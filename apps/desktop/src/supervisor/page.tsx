@@ -8,6 +8,7 @@ import {
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { ChatPane } from "@/agents/chat";
+import { AgentLoadingIcon } from "@/agents/activity";
 import { AgentStartedContext } from "@/agents/context";
 import { Button } from "@/components/ui/button";
 import { WorkspaceFileLinks } from "@/files/provider";
@@ -17,6 +18,7 @@ import { AgentDraftScopeContext, useAgentDraft } from "@/agents/draft";
 import { MAX_SUPERVISOR_REFERENCES, referenceLabel } from "./reference-text";
 import { useAgents } from "@/agents/context";
 import { SupervisorOverview } from "./overview";
+import { OverviewDock } from "./overview-dock";
 import { closedChatIds } from "@/agents/closed-chats";
 import {
   SupervisorClosedReferences,
@@ -126,6 +128,19 @@ export function SupervisorPage({
         `[data-pane-id="${pane?.id}"] textarea[data-agent-composer]`,
       )
       ?.focus();
+  const overview = (
+    <SupervisorOverview
+      workspace={workspace}
+      supervisorId={supervisorId}
+      canAsk={canAsk}
+      onAsk={ask}
+      focusComposer={focusComposer}
+      compact={compact}
+      open={overviewOpen}
+      onClose={onCloseOverview}
+      onOpenAgent={onOpenAgent}
+    />
+  );
   return (
     <AgentStartedContext value={undefined}>
       <SessionLinkContext value={onOpenAgent}>
@@ -169,22 +184,27 @@ export function SupervisorPage({
                     </SupervisorClosedReferences>
                   </SupervisorReferences>
                 </div>
-                {overviewOpen && (
-                  <SupervisorOverview
-                    workspace={workspace}
-                    supervisorId={supervisorId}
-                    canAsk={canAsk}
-                    onAsk={ask}
-                    focusComposer={focusComposer}
-                    compact={compact}
-                    onClose={onCloseOverview}
-                    onOpenAgent={onOpenAgent}
-                  />
+                {compact ? (
+                  overviewOpen && overview
+                ) : (
+                  <OverviewDock open={overviewOpen} onClose={onCloseOverview}>
+                    {overview}
+                  </OverviewDock>
                 )}
               </div>
             ) : (
-              <p role="status" className="p-6 text-sm text-muted-foreground">
-                {connected ? "Opening Supervisor…" : "Connect to this machine to use Supervisor."}
+              <p
+                role="status"
+                className="flex items-center gap-2 p-6 text-sm text-muted-foreground"
+              >
+                {connected ? (
+                  <>
+                    <AgentLoadingIcon />
+                    Opening Supervisor…
+                  </>
+                ) : (
+                  "Connect to this machine to use Supervisor."
+                )}
               </p>
             )}
           </div>

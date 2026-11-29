@@ -747,7 +747,7 @@ function AnsweredRow({ notice, chat }: { notice: AnsweredNotice; chat: Superviso
   const expandable = cut || line !== action;
   const id = useId();
   return (
-    <article aria-label="Answered request" className="text-sm">
+    <article aria-label="Answered request" className="supervisor-notice text-sm">
       {/* As a step row with a file link: the toggle lies under the whole line, the link above it. */}
       <div className="mobile-tap-target relative flex w-full min-w-0 items-center gap-2 py-0.5">
         <button
@@ -1011,12 +1011,15 @@ function NeedsBlock({
 }) {
   const id = useId();
   return (
-    <article aria-label={label} className="text-sm">
+    <article
+      aria-label={label}
+      className={`supervisor-notice text-sm ${failed ? "supervisor-tone-failed" : "supervisor-tone-attention"}`}
+    >
       <div className="mobile-tap-target relative flex w-full min-w-0 items-center gap-2 py-0.5">
         <RowWorkspace sessionId={sessionId} />
         <NoticeChat chat={chat} sessionId={sessionId} className="shrink" />
       </div>
-      <div className="ml-[7px] min-w-0 border-l pl-4">
+      <div className="supervisor-notice-rule ml-[7px] min-w-0 border-l pl-4">
         <div className="mobile-tap-target relative flex min-w-0 items-center gap-1.5 py-0.5">
           {toggle && (
             <button
@@ -1032,7 +1035,7 @@ function NeedsBlock({
           <span className="flex items-center">
             <span
               id={`${id}-mark`}
-              className={`text-xs font-semibold ${failed ? "text-destructive" : "text-foreground"}`}
+              className={`supervisor-notice-ink text-xs font-semibold ${failed ? "text-destructive" : "text-foreground"}`}
             >
               {state}
             </span>
@@ -1233,7 +1236,10 @@ function FinishedRow({
     </div>
   );
   return (
-    <article aria-label={`${chat.label} ${word.toLowerCase()}`} className="text-sm">
+    <article
+      aria-label={`${chat.label} ${word.toLowerCase()}`}
+      className={`supervisor-notice text-sm ${failed ? "supervisor-tone-failed" : notice.state === "done" ? "supervisor-tone-done" : "supervisor-tone-neutral"}`}
+    >
       <div className="mobile-tap-target relative flex w-full min-w-0 items-center gap-2 py-0.5">
         {expandable && (
           <button
@@ -1254,7 +1260,7 @@ function FinishedRow({
           <span className="flex shrink-0 items-center">
             <span
               id={`${id}-mark`}
-              className={`text-xs ${failed ? "text-destructive" : "text-muted-foreground"}`}
+              className={`supervisor-notice-ink text-xs ${failed ? "text-destructive" : "text-muted-foreground"}`}
             >
               {word}
             </span>
@@ -1316,7 +1322,10 @@ function PausedRow({
   }
   const word = pausedWords(notice.count);
   return (
-    <article aria-label={`${chat.label} ${word.toLowerCase()}`} className="text-sm">
+    <article
+      aria-label={`${chat.label} ${word.toLowerCase()}`}
+      className="supervisor-notice text-sm"
+    >
       <div className="mobile-tap-target relative flex w-full min-w-0 items-center gap-2 py-0.5">
         {/* On the chat's baseline, as FinishedRow's state word. */}
         <span className="flex w-full min-w-0 items-baseline gap-2">
@@ -1449,7 +1458,7 @@ function PendingBlock({
 function AnsweredGroup({ items }: { items: AgentItem[] }) {
   const [open, setOpen] = useState(false);
   return (
-    <article aria-label="Answered requests" className="text-sm">
+    <article aria-label="Answered requests" className="supervisor-notice text-sm">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -1486,6 +1495,7 @@ export function LiveLine({
   waiting,
   voice,
   startedAt,
+  supervisor,
 }: {
   step?: AgentItem | undefined;
   /** Set while the turn waits on the user: what the line says instead of the step. */
@@ -1493,6 +1503,7 @@ export function LiveLine({
   /** What the line says while it has nothing specific to: the chat's own words (`useLiveVoice`). */
   voice?: Voice | undefined;
   startedAt?: string | null | undefined;
+  supervisor?: boolean | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const kind = step && stepKind(step);
@@ -1509,7 +1520,7 @@ export function LiveLine({
         disabled={!hasDetails}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={hasDetails ? open : undefined}
-        className="flex w-full min-w-0 items-center py-0.5 text-left text-muted-foreground"
+        className={`flex w-full min-w-0 items-center py-0.5 text-left text-muted-foreground ${supervisor ? `supervisor-status-ink ${waiting ? "supervisor-tone-attention" : "supervisor-tone-working"}` : ""}`}
       >
         {/* The chevron right after the words, as on a step row (see StepRow). */}
         <span className="flex min-w-0 items-center gap-2">

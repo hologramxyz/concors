@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { ChevronRight, ListChecks, MessageCircle, X } from "lucide-react";
+import { ChevronRight, ListChecks, MessageCircle } from "lucide-react";
 import {
   agentProviderName,
   modelName,
@@ -9,6 +9,7 @@ import {
 } from "@concors/protocol";
 import { cn } from "cn";
 import { useAgents } from "@/agents/context";
+import { AgentLoadingIcon } from "@/agents/activity";
 import { useListedAgents } from "@/notifications/context";
 import { NoticeChat, RowWorkspace } from "@/agents/timeline-item";
 import { ProviderIcon } from "@/agents/provider-icon";
@@ -35,6 +36,7 @@ import {
   workspaceAgents,
   unseenDone,
   type OverviewRow,
+  type OverviewGroup,
 } from "./overview-model";
 import { ellipsisTrim } from "./finished-notice";
 import { supervisorPane } from "./pane";
@@ -73,6 +75,7 @@ export function SupervisorOverviewButton({
   return (
     <SidebarTooltip place="title-bar" content={compact ? null : "Your sessions at a glance"}>
       <Button
+        id={compact ? undefined : "supervisor-overview-toggle"}
         type="button"
         variant={open ? "secondary" : "ghost"}
         size="sm"
@@ -119,6 +122,12 @@ const pinnedHeaders = (ground: "bg-sidebar" | "bg-popover") =>
         "[&>section>div:first-child]:rounded-none [&>section>div:first-child]:bg-popover",
   );
 
+const overviewTone: Record<OverviewGroup, string> = {
+  "Needs you": "supervisor-tone-attention",
+  "In progress": "supervisor-tone-working",
+  Done: "supervisor-tone-done",
+};
+
 /**
  * Every session at a glance, beside the Supervisor chat on desktop and in a drawer on a phone: what
  * needs you, what is in progress and what is done, each saying what it needs and what it last said,
@@ -129,6 +138,7 @@ const pinnedHeaders = (ground: "bg-sidebar" | "bg-popover") =>
 export function SupervisorOverview({
   workspace,
   compact,
+  open: visible,
   onClose,
   onOpenAgent,
   supervisorId,
@@ -138,6 +148,7 @@ export function SupervisorOverview({
 }: {
   workspace: WorkspaceSnapshot | null;
   compact: boolean;
+  open: boolean;
   onClose: () => void;
   onOpenAgent: (sessionId: string) => void;
   supervisorId: string | null;
@@ -156,7 +167,7 @@ export function SupervisorOverview({
   };
   const all = useAgents();
   const known = workspaceAgents(all, workspace);
-  const { deliveries, warning } = useSupervisorDeliveries(supervisorId);
+  const { deliveries, warning, loading } = useSupervisorDeliveries(supervisorId);
   const projects = [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])];
   const names = new Map(projects.map((project) => [project.id, project.name]));
   const { shown, closed } = overviewChats(workspace, all);
@@ -177,7 +188,7 @@ export function SupervisorOverview({
   );
   const rows = overviewRows(known, deliveries, shown, briefs, now, closed);
   // While the panel is open, what it lists needs no card on top of it.
-  useListedAgents(rows.map((row) => row.agent.id).sort());
+  useListedAgents(rows.map((row) => row.agent.id).sort(), visible);
   const open = (agent: AgentInfo) => {
     // On a phone the drawer covers the session being opened; beside a desktop chat it stays.
     if (compact) onClose();
@@ -187,7 +198,13 @@ export function SupervisorOverview({
     // Rows stand apart by space alone, and groups further apart than rows.
     <div className={cn("space-y-3", pinnedHeaders(compact ? "bg-popover" : "bg-sidebar"))}>
       {warning && <SidebarEmpty tone="alert">{warning}</SidebarEmpty>}
-      {!rows.length && (
+      {loading && (
+        <p role="status" className="flex items-center gap-2 px-2 py-2 text-muted-foreground">
+          <AgentLoadingIcon className="size-3.5" />
+          Loading Overview…
+        </p>
+      )}
+      {!loading && !warning && !rows.length && (
         <SidebarEmpty>
           Sessions appear here once they reply, grouped by what they need.
         </SidebarEmpty>
@@ -224,12 +241,16 @@ export function SupervisorOverview({
               key={group}
               title={group}
               label
+              className={cn(
+                overviewTone[group],
+                "[&>div:first-child>h2>button>svg]:text-[color:var(--supervisor-status)]",
+              )}
               // Done is history: it starts folded to its header so what runs and what needs you
               // lead, and a folded Done still shows a finish nobody has opened by the rows' dot.
               defaultExpanded={group !== "Done"}
               action={(expanded) =>
                 recent.length > 0 && (
-                  <span className="shrink-0 pr-2 text-xs text-muted-foreground tabular-nums">
+                  <span className="supervisor-status-ink shrink-0 pr-2 text-xs tabular-nums">
                     {/* Beside the count as a row's sits beside its time, centred on the digits'
                         lower half: its foot is raised half the x-height less half its size. */}
                     {!expanded && grouped.some(unseenDone) && (
@@ -329,22 +350,7 @@ export function SupervisorOverview({
       </Dialog>
     );
 
-  return (
-    <aside
-      aria-label="Overview"
-      className="flex w-[340px] shrink-0 flex-col border-l bg-sidebar text-ui text-sidebar-foreground"
-    >
-      {/* The Files panel's close button with its tooltip; the toolbar's button already names it. */}
-      <div className="mx-2 mt-2 flex h-7 shrink-0 items-center justify-end px-1 select-none">
-        <SidebarTooltip place="title-bar" content="Close overview">
-          <Button size="icon-sm" variant="ghost" aria-label="Close overview" onClick={onClose}>
-            <X className="size-4" />
-          </Button>
-        </SidebarTooltip>
-      </div>
-      <div className="chat-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3">{list}</div>
-    </aside>
-  );
+  return <div className="chat-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3">{list}</div>;
 }
 
 /**
@@ -432,7 +438,16 @@ function OverviewItem({
   // spans the row and the row's own controls sit above it.
   const control = "pointer-events-auto";
   return (
-    <li className="relative rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70">
+    <li
+      className={cn(
+        "supervisor-row-enter relative rounded-md before:pointer-events-none before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-[var(--supervisor-status)] hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70",
+        row.needs?.action === "Failed" || (agent.status === "failed" && row.group === "Done")
+          ? "supervisor-tone-failed"
+          : agent.status === "interrupted" && row.group === "Done"
+            ? "supervisor-tone-neutral"
+            : overviewTone[row.group],
+      )}
+    >
       <button
         type="button"
         onClick={onOpen}

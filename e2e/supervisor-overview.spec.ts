@@ -2,6 +2,66 @@ import { DaemonConnection, describeDaemonEndpoint } from "../packages/daemon-cli
 import { test, expect, signedIn } from "./signed-in.ts";
 import { seedSupervisorWorkspaces } from "./support/supervisor-fixture.ts";
 
+test("Overview loads activity before showing its empty state", async ({ page }) => {
+  const release = Promise.withResolvers<undefined>();
+  await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((raw) => {
+      const request = JSON.parse(String(raw));
+      if (request.type === "supervisor.request" && request.operation.kind === "status") {
+        void release.promise.then(() => server.send(raw));
+      } else {
+        server.send(raw);
+      }
+    });
+  });
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Overview/ }).click();
+  const overview = page.getByRole("complementary", { name: "Overview" });
+  const loading = overview.getByRole("status").filter({ hasText: "Loading Overview…" });
+  await expect(loading.locator("svg")).toBeVisible();
+  await expect(overview.getByText("Sessions appear here", { exact: false })).toBeHidden();
+  release.resolve(undefined);
+  await expect(loading).toBeHidden();
+});
+
+test("the Overview dock can be resized, reset and restored", async ({ page }) => {
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  const toggle = page.getByRole("button", { name: /^Overview/ });
+  await toggle.click();
+  const overview = page.getByRole("complementary", { name: "Overview" });
+  const handle = overview.getByRole("separator", { name: "Resize Overview" });
+  await expect(overview).toHaveCSS("transition-property", "width");
+  await expect(overview).toHaveCSS("width", "340px");
+  const grip = await handle.boundingBox();
+  if (!grip) throw new Error("Missing Overview resize handle");
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2 - 80, grip.y + 100, { steps: 8 });
+  await page.mouse.up();
+  await expect(overview).toHaveCSS("width", "420px");
+  await handle.press("ArrowLeft");
+  await expect(handle).toHaveAttribute("aria-valuenow", "436");
+  await handle.press("Home");
+  await expect(overview).toHaveCSS("width", "240px");
+  await handle.press("End");
+  await expect(overview).toHaveCSS("width", "560px");
+  await handle.dblclick();
+  await expect(overview).toHaveCSS("width", "340px");
+  await handle.press("ArrowLeft");
+  await expect(overview).toHaveCSS("width", "356px");
+  await overview.getByRole("button", { name: "Close overview" }).click();
+  await expect(toggle).toBeFocused();
+  await expect(overview).toBeHidden();
+  await page.reload();
+  await toggle.click();
+  await expect(overview).toHaveCSS("width", "356px");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(overview).not.toHaveCSS("transition-property", "width");
+});
+
 test("Overview shows each session's status, what it needs, and the gist of its output", async ({
   page,
 }) => {
@@ -24,8 +84,12 @@ test("Overview shows each session's status, what it needs, and the gist of its o
     const needsYou = overview.getByRole("region", { name: "Needs you" });
     await expect(needsYou).toContainText("Game QA");
     await expect(needsYou).toContainText("Approve: pnpm test");
+    const approvalRow = needsYou.getByRole("button", { name: "Open Game QA" }).locator("..");
+    await expect(approvalRow).toHaveClass(/supervisor-tone-attention/);
+    await expect(approvalRow).toHaveCSS("animation-name", "supervisor-row-enter");
     const working = overview.getByRole("region", { name: "In progress" });
     await expect(working).toContainText("HUD polish");
+    await expect(working).toHaveClass(/supervisor-tone-working/);
     // A working session shows its latest update as it streams, refreshed while it works.
     await expect(working).toContainText("Hello from");
     // Done starts folded to its header, which shows the rows' dot for a finish nobody opened.
@@ -44,6 +108,7 @@ test("Overview shows each session's status, what it needs, and the gist of its o
     await expect(doneToggle).toHaveAttribute("aria-expanded", "true");
     await expect(headerDot).toHaveCount(0);
     await expect(done.getByRole("button", { name: /Release editor/ })).toBeVisible();
+    await expect(done).toHaveClass(/supervisor-tone-done/);
     // A finished session says what it produced, so it need not be opened to find out.
     await expect(done).toContainText("Release editor");
     await expect(done).toContainText("Hello from Codex");
@@ -68,6 +133,26 @@ test("Overview shows each session's status, what it needs, and the gist of its o
       path: test.info().outputPath("desktop-overview-resolved.png"),
       animations: "disabled",
     });
+
+    const connection = new DaemonConnection({
+      endpoint: describeDaemonEndpoint("ws://127.0.0.1:7429/ws"),
+      client: { kind: "test", name: "Overview failure", version: "0.0.0" },
+    });
+    const off = connection.subscribeWorkspace(() => undefined);
+    try {
+      await connection.connect();
+      await expect.poll(() => connection.workspace).not.toBeNull();
+      const result = await connection.requestAgent(
+        { kind: "send", sessionId: cleanup.notes, text: "fail" },
+        crypto.randomUUID(),
+      );
+      expect(result.outcome.status).toBe("ok");
+    } finally {
+      off();
+      connection.disconnect();
+    }
+    const failedRow = overview.getByRole("button", { name: "Open Release editor" }).locator("..");
+    await expect(failedRow).toHaveClass(/supervisor-tone-failed/);
 
     // A row opens its session.
     await done.getByRole("button", { name: /Game QA/ }).click();

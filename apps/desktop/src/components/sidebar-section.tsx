@@ -9,6 +9,7 @@ export function SidebarSection({
   icon,
   label = false,
   defaultExpanded = true,
+  className,
 }: {
   title: string;
   /** Beside the title; given as a function, it is drawn for whether the section is open. */
@@ -20,12 +21,13 @@ export function SidebarSection({
   label?: boolean;
   /** Whether the section starts open; it is not remembered once toggled. */
   defaultExpanded?: boolean;
+  className?: string;
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const action = typeof actionOf === "function" ? actionOf(expanded) : actionOf;
   const id = useId();
   return (
-    <section aria-label={title}>
+    <section aria-label={title} className={className}>
       <div
         className={`group/section flex items-center gap-1 rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible:not([data-pointer-focus])]:bg-sidebar-accent/70 ${compact ? "h-[32px] justify-center" : label ? "h-7" : "h-8"}`}
       >

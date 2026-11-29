@@ -62,6 +62,7 @@ import { PinnedSubAgents } from "./pinned-sub-agents";
 import { knownSubAgentRows, runningSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
 import { SubAgentPanel } from "./sub-agent-view";
+import { AgentLoadingIcon } from "./activity";
 
 export function ChatPane({
   project,
@@ -696,7 +697,13 @@ export function Chat({
   // Kept by the chat, not the line, so the line moving between runs keeps its words.
   const voice = useLiveVoice(showLive && genericLive(step, waitingFor));
   const liveLine = showLive && (
-    <LiveLine step={step} waiting={waitingFor} voice={voice} startedAt={agent.turnStartedAt} />
+    <LiveLine
+      step={step}
+      waiting={waitingFor}
+      voice={voice}
+      startedAt={agent.turnStartedAt}
+      supervisor={agent.supervisor}
+    />
   );
   return (
     <SubAgentViewContext value={agent?.controls?.childHistory ? setSubAgent : null}>
@@ -735,11 +742,16 @@ export function Chat({
                   )}
                 {(conversation.hasEarlier || slowLoad) && (
                   <div className="h-5 text-center text-xs text-muted-foreground" role="status">
-                    {conversation.loading === "earlier"
-                      ? "Loading earlier messages…"
-                      : slowLoad
-                        ? "Loading messages…"
-                        : ""}
+                    <HistoryLoading
+                      supervisor={agent?.supervisor}
+                      text={
+                        conversation.loading === "earlier"
+                          ? "Loading earlier messages…"
+                          : slowLoad
+                            ? "Loading messages…"
+                            : ""
+                      }
+                    />
                   </div>
                 )}
                 {conversation.error && conversation.error.direction !== "newer" && (
@@ -780,7 +792,10 @@ export function Chat({
                 {showLive && liveRow === undefined && liveLine}
                 {conversation.hasNewer && (
                   <div className="h-5 text-center text-xs text-muted-foreground" role="status">
-                    {conversation.loading === "newer" ? "Loading newer messages…" : ""}
+                    <HistoryLoading
+                      supervisor={agent?.supervisor}
+                      text={conversation.loading === "newer" ? "Loading newer messages…" : ""}
+                    />
                   </div>
                 )}
                 {conversation.error?.direction === "newer" && (
@@ -888,6 +903,16 @@ function useSlowLoad(loading: boolean) {
     };
   }, [loading]);
   return slow;
+}
+
+function HistoryLoading({ text, supervisor }: { text: string; supervisor?: boolean | undefined }) {
+  if (!text || !supervisor) return text;
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <AgentLoadingIcon className="size-3" />
+      {text}
+    </span>
+  );
 }
 
 function HistoryError({ message, onRetry }: { message: string; onRetry: () => void }) {

@@ -15,10 +15,11 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 export function useSupervisorDeliveries(supervisorId: string | null) {
   const connection = useContext(TerminalConnectionContext);
   const [loaded, setLoaded] = useState<{
+    connection: typeof connection;
     supervisorId: string | null;
     deliveries: SupervisorDelivery[];
+    warning: string | null;
   } | null>(null);
-  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!connection) return;
     let disposed = false;
@@ -31,15 +32,24 @@ export function useSupervisorDeliveries(supervisorId: string | null) {
         if (disposed || request !== generation) return;
         if (result.outcome.status === "error") throw new Error(result.outcome.message);
         setLoaded({
+          connection,
           supervisorId,
           deliveries: result.outcome.deliveries.filter(
             (item) => item.supervisorId === supervisorId,
           ),
+          warning: null,
         });
-        setError(null);
       } catch (cause) {
-        if (!disposed && request === generation)
-          setError(cause instanceof Error ? cause.message : "Could not load activity.");
+        if (disposed || request !== generation) return;
+        setLoaded((previous) => ({
+          connection,
+          supervisorId,
+          deliveries:
+            previous?.connection === connection && previous.supervisorId === supervisorId
+              ? previous.deliveries
+              : [],
+          warning: cause instanceof Error ? cause.message : "Could not load activity.",
+        }));
       }
     };
     // Subscribing replays the current agent list, which makes the first read.
@@ -56,9 +66,12 @@ export function useSupervisorDeliveries(supervisorId: string | null) {
       off();
     };
   }, [connection, supervisorId]);
+  const current =
+    loaded?.connection === connection && loaded.supervisorId === supervisorId ? loaded : null;
   return {
-    deliveries: loaded?.supervisorId === supervisorId ? loaded.deliveries : [],
-    warning: error,
+    deliveries: current?.deliveries ?? [],
+    warning: current?.warning ?? null,
+    loading: !!connection && !current,
   };
 }
 
