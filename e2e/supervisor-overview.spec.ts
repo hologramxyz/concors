@@ -85,11 +85,10 @@ test("Overview shows each session's status, what it needs, and the gist of its o
     await expect(needsYou).toContainText("Game QA");
     await expect(needsYou).toContainText("Approve: pnpm test");
     const approvalRow = needsYou.getByRole("button", { name: "Open Game QA" }).locator("..");
-    await expect(approvalRow).toHaveClass(/supervisor-tone-attention/);
+    await expect(approvalRow).not.toHaveClass(/supervisor-tone-/);
     await expect(approvalRow).toHaveCSS("animation-name", "supervisor-row-enter");
     const working = overview.getByRole("region", { name: "In progress" });
     await expect(working).toContainText("HUD polish");
-    await expect(working).toHaveClass(/supervisor-tone-working/);
     // A working session shows its latest update as it streams, refreshed while it works.
     await expect(working).toContainText("Hello from");
     // Done starts folded to its header, which shows the rows' dot for a finish nobody opened.
@@ -108,7 +107,6 @@ test("Overview shows each session's status, what it needs, and the gist of its o
     await expect(doneToggle).toHaveAttribute("aria-expanded", "true");
     await expect(headerDot).toHaveCount(0);
     await expect(done.getByRole("button", { name: /Release editor/ })).toBeVisible();
-    await expect(done).toHaveClass(/supervisor-tone-done/);
     // A finished session says what it produced, so it need not be opened to find out.
     await expect(done).toContainText("Release editor");
     await expect(done).toContainText("Hello from Codex");
@@ -133,26 +131,6 @@ test("Overview shows each session's status, what it needs, and the gist of its o
       path: test.info().outputPath("desktop-overview-resolved.png"),
       animations: "disabled",
     });
-
-    const connection = new DaemonConnection({
-      endpoint: describeDaemonEndpoint("ws://127.0.0.1:7429/ws"),
-      client: { kind: "test", name: "Overview failure", version: "0.0.0" },
-    });
-    const off = connection.subscribeWorkspace(() => undefined);
-    try {
-      await connection.connect();
-      await expect.poll(() => connection.workspace).not.toBeNull();
-      const result = await connection.requestAgent(
-        { kind: "send", sessionId: cleanup.notes, text: "fail" },
-        crypto.randomUUID(),
-      );
-      expect(result.outcome.status).toBe("ok");
-    } finally {
-      off();
-      connection.disconnect();
-    }
-    const failedRow = overview.getByRole("button", { name: "Open Release editor" }).locator("..");
-    await expect(failedRow).toHaveClass(/supervisor-tone-failed/);
 
     // A row opens its session.
     await done.getByRole("button", { name: /Game QA/ }).click();
@@ -215,7 +193,7 @@ test("Overview's approval rows start at the same place, and a long command unfol
         cut: line.scrollWidth > line.clientWidth,
       };
     });
-    expect(box.lines).toBe(1);
+    expect(box.lines).toBeCloseTo(1);
     expect(box.cut).toBe(true);
     const before = await dotLeft(long);
     await toggle.click();

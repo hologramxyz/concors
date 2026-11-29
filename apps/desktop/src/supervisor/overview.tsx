@@ -36,7 +36,6 @@ import {
   workspaceAgents,
   unseenDone,
   type OverviewRow,
-  type OverviewGroup,
 } from "./overview-model";
 import { ellipsisTrim } from "./finished-notice";
 import { supervisorPane } from "./pane";
@@ -121,12 +120,6 @@ const pinnedHeaders = (ground: "bg-sidebar" | "bg-popover") =>
       : // Square on a phone, where it has no hover tint, so rows do not show at its corners.
         "[&>section>div:first-child]:rounded-none [&>section>div:first-child]:bg-popover",
   );
-
-const overviewTone: Record<OverviewGroup, string> = {
-  "Needs you": "supervisor-tone-attention",
-  "In progress": "supervisor-tone-working",
-  Done: "supervisor-tone-done",
-};
 
 /**
  * Every session at a glance, beside the Supervisor chat on desktop and in a drawer on a phone: what
@@ -241,16 +234,12 @@ export function SupervisorOverview({
               key={group}
               title={group}
               label
-              className={cn(
-                overviewTone[group],
-                "[&>div:first-child>h2>button>svg]:text-[color:var(--supervisor-status)]",
-              )}
               // Done is history: it starts folded to its header so what runs and what needs you
               // lead, and a folded Done still shows a finish nobody has opened by the rows' dot.
               defaultExpanded={group !== "Done"}
               action={(expanded) =>
                 recent.length > 0 && (
-                  <span className="supervisor-status-ink shrink-0 pr-2 text-xs tabular-nums">
+                  <span className="shrink-0 pr-2 text-xs text-muted-foreground tabular-nums">
                     {/* Beside the count as a row's sits beside its time, centred on the digits'
                         lower half: its foot is raised half the x-height less half its size. */}
                     {!expanded && grouped.some(unseenDone) && (
@@ -438,16 +427,7 @@ function OverviewItem({
   // spans the row and the row's own controls sit above it.
   const control = "pointer-events-auto";
   return (
-    <li
-      className={cn(
-        "supervisor-row-enter relative rounded-md before:pointer-events-none before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-[var(--supervisor-status)] hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70",
-        row.needs?.action === "Failed" || (agent.status === "failed" && row.group === "Done")
-          ? "supervisor-tone-failed"
-          : agent.status === "interrupted" && row.group === "Done"
-            ? "supervisor-tone-neutral"
-            : overviewTone[row.group],
-      )}
-    >
+    <li className="supervisor-row-enter relative rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70">
       <button
         type="button"
         onClick={onOpen}

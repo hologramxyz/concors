@@ -51,8 +51,8 @@ OpenCode or other configured harness and sign-in; Supervisor does not create ano
    button; **Review queue** opens the chat to resume it. An open request in the same chat shows
    instead. Once the queue is resumed or emptied, the chat goes back to where it belongs.
    **Done** starts collapsed. It shows the last day's finishes and any not yet opened; older ones
-   fold under **Earlier**. Status accents distinguish approval/input, active work, and finished or
-   failed sessions. While activity is first being fetched, Overview shows a loading indicator.
+   fold under **Earlier**. While activity is first being fetched, Overview shows a loading
+   indicator.
    While Overview is open in a window in front, the sessions it lists raise no banner. Desktop
    keeps Overview beside the chat. Drag its left edge, or focus **Resize Overview** and use the
    arrow keys to change its width. Home and End set the limits; double-click resets it. Concors
