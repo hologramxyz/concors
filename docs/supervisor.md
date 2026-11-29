@@ -40,23 +40,23 @@ OpenCode or other configured harness and sign-in; Supervisor does not create ano
    you resolve a target approval. Ask it to stop watching a chat when you no longer need updates.
 8. Open **Overview** in the header to triage your sessions without opening each one. Sections
    (Needs you, In progress, Done) list each session once, with its status, where it runs, and its
-   one-liners, with replies shown up to two lines: what it needs (a question, a failure, a paused queue), its latest update while it works, and
-   the gist of its final reply once done. An approval row shows only the action ("Approve: pnpm
-   test") on one line; a longer one unfolds in place to show it in full. The gist is the reply's own
-   TL;DR or summary line, else its opening; no model is asked. A row opens the session. An approval
-   row offers **Allow once** and **Decline**, as Supervisor's message about it does, and **Ask
-   Supervisor**, which drafts a question about it; plans and questions are answered in the chat.
-   A chat whose queue is paused with instructions waiting is listed under Needs you, as the
-   Supervisor chat marks it ("Queue paused: 2 instructions waiting"), and counts on the Overview
-   button; **Review queue** opens the chat to resume it. An open request in the same chat shows
-   instead. Once the queue is resumed or emptied, the chat goes back to where it belongs.
+   latest update while it works or the gist of its final reply once done. **Needs you** groups
+   approvals, questions, other input, failures, and paused queues. Each row shows a title and a
+   one- or two-sentence summary drawn from the request, the matching saved turn, and any Supervisor
+   instruction available; no model is asked. Select a row for fuller context and request details.
+   Use the previous and next buttons to review other items, or **Open chat** to take over in the
+   original conversation. Supported tool requests offer **Allow once** and **Decline** in the
+   card, plus **Ask Supervisor** to draft a question about the request. Plans and questions are
+   answered in the chat, and paused queues are resumed there. An open request takes precedence
+   over a paused queue in the same chat. Once resolved, the chat goes back to where it belongs.
    **Done** starts collapsed. It shows the last day's finishes and any not yet opened; older ones
    fold under **Earlier**. While activity is first being fetched, Overview shows a loading
    indicator.
    While Overview is open in a window in front, the sessions it lists raise no banner. Desktop
    keeps Overview beside the chat. Drag its left edge, or focus **Resize Overview** and use the
    arrow keys to change its width. Home and End set the limits; double-click resets it. Concors
-   remembers the chosen width. A phone opens Overview in a drawer. Gists need a daemon with
+   remembers the chosen width. A phone opens Overview in a drawer and the review card in a sheet.
+   Saved-turn context needs a daemon with
    `supervisor-briefs-v1`. A chat you closed (no open pane shows it) stays out of In progress and
    Done, and of the button's count and dot, unless Supervisor sent it work; it still shows under
    Needs you while it waits on you.

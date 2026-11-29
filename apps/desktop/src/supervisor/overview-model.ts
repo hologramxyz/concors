@@ -4,7 +4,8 @@ import type {
   SupervisorDelivery,
   WorkspaceSnapshot,
 } from "@concors/protocol";
-import { approvalParts, approvalSummary } from "@/agents/approval-summary";
+import { approvalDetails } from "@/agents/approval-details";
+import { approvalParts } from "@/agents/approval-summary";
 import { closedChatIds } from "@/agents/closed-chats";
 import { chatState } from "@/workspace/sidebar-rows";
 import { briefLine } from "./brief";
@@ -30,16 +31,29 @@ export const DONE_LIMIT = 20;
  */
 export const RECENT_MS = 24 * 60 * 60 * 1000;
 
+export const needsKinds = ["Approval", "Question", "Input", "Failure", "Paused queue"] as const;
+export type NeedsKind = (typeof needsKinds)[number];
+export const needsLabels: Record<NeedsKind, string> = {
+  Approval: "Approvals",
+  Question: "Questions",
+  Input: "Input",
+  Failure: "Failures",
+  "Paused queue": "Paused queues",
+};
+
+interface OverviewNeed {
+  key: string;
+  kind: NeedsKind;
+  title: string;
+  summary: string;
+  detail: string;
+  context: { label: string; text: string }[];
+}
+
 export interface OverviewRow {
   agent: AgentInfo;
   group: OverviewGroup;
-  /**
-   * What the person must do, in full: approve a request, answer a question, look at a failure.
-   * `code` marks a command, shown as code rather than prose. A request a tool makes on a file or
-   * address has `verb` (the tool) apart from `text` (what it acts on, in full), so the two can be
-   * set side by side without a separator; `path` says `text` is a file, which the row shortens.
-   */
-  needs: { action: string; text: string; code?: boolean; verb?: string; path?: boolean } | null;
+  needs: OverviewNeed | null;
   /** The gist of its latest reply: progress while it works, the outcome once it is done. */
   update: string;
   /**
@@ -89,29 +103,117 @@ export const needsYou = (agent: AgentInfo) =>
   !agent.supervisor &&
   (agent.pending.length > 0 || chatState(agent) === "attention" || queuePaused(agent));
 
-function needs(agent: AgentInfo): OverviewRow["needs"] {
+const sentence = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`);
+const excerpt = (text: string) => briefLine(text, 135).split(/(?<=[.!?])\s+/)[0] ?? "";
+
+function needs(
+  agent: AgentInfo,
+  brief: SupervisorBrief | undefined,
+  delivery: SupervisorDelivery | undefined,
+): OverviewNeed | null {
   const pending = agent.pending[0];
+  const turnId = pending?.turnId ?? agent.turnId;
+  const turn = turnId && brief?.sessionId === agent.id && brief.turnId === turnId ? brief : null;
+  const activeDelivery = delivery?.status === "working" || delivery?.status === "needs_input";
+  const context = [
+    { label: "Task", text: briefLine(turn?.prompt ?? "", 420) },
+    { label: "Agent update", text: briefLine(turn?.reply ?? "", 420) },
+    {
+      label: activeDelivery ? "Supervisor instruction" : "Previous Supervisor instruction",
+      text: briefLine(delivery?.text ?? "", 420),
+    },
+  ].filter(
+    (entry, index, entries) =>
+      entry.text && entries.findIndex((e) => e.text === entry.text) === index,
+  );
+  const task = context.find((entry) => entry.label === "Task");
+  const update = context.find((entry) => entry.label === "Agent update");
+  const instruction = context.find((entry) => entry.label === "Supervisor instruction");
+  const source = task ?? update ?? instruction;
+  const summary = (ask: string, extra = source ? `${source.label}: ${excerpt(source.text)}` : "") =>
+    [sentence(ask), extra && sentence(extra)].filter(Boolean).join(" ");
+  const item = (kind: NeedsKind, title: string, summary: string, detail = "") => ({
+    key: pending?.id ?? `${agent.id}:${kind}:${turnId ?? ""}`,
+    kind,
+    title,
+    summary,
+    detail,
+    context,
+  });
   if (pending?.kind === "approval") {
-    const summary = approvalSummary(pending);
-    if (!summary) return { action: "Approve", text: pending.title };
-    // A file operation reads as its verb and the file, e.g. "Edit src/app.ts".
+    if (pending.approvalKind === "plan" || pending.plan !== undefined) {
+      const plan = pending.plan ?? "";
+      return item(
+        "Approval",
+        "Review the agent’s plan",
+        summary(
+          "The agent is waiting for a decision on its plan",
+          source ? undefined : excerpt(plan),
+        ),
+        briefLine(plan, 420),
+      );
+    }
+    if (pending.approvalKind === "mode")
+      return item(
+        "Approval",
+        "Review a mode change",
+        summary("The agent is asking to change modes"),
+      );
+    const purpose = approvalDetails(pending)?.description ?? "";
     const { tool, target, path } = approvalParts(pending);
-    if (tool && target)
-      return { action: "Approve", verb: tool, text: target, ...(path ? { path: true } : {}) };
-    return { action: "Approve", text: firstLine(summary), code: true };
+    const file = path && target?.split(/[\\/]/).filter(Boolean).at(-1);
+    const title = file
+      ? `Review ${excerpt(file)}`
+      : tool
+        ? `Approve ${excerpt(tool)}`
+        : excerpt(pending.title) || "Review an approval";
+    const ask = file
+      ? `The agent needs permission for a file operation on ${excerpt(file)}`
+      : tool
+        ? `The agent needs permission to use ${excerpt(tool)}`
+        : "The agent is waiting for your approval before continuing";
+    return item("Approval", title, summary(ask, purpose ? excerpt(purpose) : undefined), purpose);
   }
-  if (pending?.kind === "questions")
-    return {
-      action: "Answer",
-      text: pending.questions.map((q) => q.question).join(" ") || pending.title,
-    };
-  if (pending) return { action: "Respond", text: pending.summary || pending.title };
+  if (pending?.kind === "questions") {
+    const question = excerpt(pending.questions[0]?.question ?? "");
+    const title = excerpt(pending.questions[0]?.header ?? "") || "Answer the agent";
+    return item(
+      "Question",
+      title,
+      summary(question || "The agent has a question for you"),
+      pending.questions.map((q) => q.question).join("\n"),
+    );
+  }
+  if (pending)
+    return item(
+      "Input",
+      excerpt(pending.title) || "Respond to the agent",
+      summary(excerpt(pending.summary) || "The agent needs your input"),
+      pending.summary,
+    );
   // A failure already seen needs nothing more; its paused queue, if any, still does.
   if (agent.status === "failed" && chatState(agent) === "attention")
-    return { action: "Failed", text: firstLine(agent.error ?? "") || "The turn failed." };
-  if (agent.status === "needs_input") return { action: "Respond", text: "It is waiting for you." };
-  if (queuePaused(agent))
-    return { action: "Queue paused", text: waitingWords(agent.queue?.length ?? 0) };
+    return item(
+      "Failure",
+      "Review a failed turn",
+      summary(excerpt(agent.error ?? "") || "The turn failed"),
+      agent.error ?? "",
+    );
+  if (agent.status === "needs_input")
+    return item("Input", "Respond to the agent", summary("The agent needs your input"));
+  if (queuePaused(agent)) {
+    const next = agent.queue?.[0]?.text ?? "";
+    const preview = excerpt(next);
+    return item(
+      "Paused queue",
+      "Review the paused queue",
+      summary(
+        `The queue is paused with ${waitingWords(agent.queue?.length ?? 0)}`,
+        preview ? `Next instruction: ${preview}` : "",
+      ),
+      briefLine(next, 420),
+    );
+  }
   return null;
 }
 
@@ -155,7 +257,7 @@ export function overviewRows(
       {
         agent,
         group,
-        needs: group === "Needs you" ? needs(agent) : null,
+        needs: group === "Needs you" ? needs(agent, brief, delivery) : null,
         update: turn ? briefLine(turn.reply) : "",
         task: firstLine(turn?.prompt ?? "") || firstLine(delivery?.text ?? ""),
         queued,

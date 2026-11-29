@@ -92,7 +92,9 @@ export function useSupervisorBriefs(sessions: readonly AgentInfo[]) {
   const [briefs, setBriefs] = useState<ReadonlyMap<string, SupervisorBrief>>(new Map());
   const key = sessions
     .slice(0, 64)
-    .map((agent) => `${agent.id} ${agent.turnId ?? ""} ${agent.status}`)
+    .map(
+      (agent) => `${agent.id} ${agent.turnId ?? ""} ${agent.status} ${agent.pending[0]?.id ?? ""}`,
+    )
     .join("\n");
   useEffect(() => {
     if (!connection || !supported || !key) return;

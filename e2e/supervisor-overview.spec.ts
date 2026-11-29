@@ -83,8 +83,12 @@ test("Overview shows each session's status, what it needs, and the gist of its o
     const overview = page.getByRole("complementary", { name: "Overview" });
     const needsYou = overview.getByRole("region", { name: "Needs you" });
     await expect(needsYou).toContainText("Game QA");
-    await expect(needsYou).toContainText("Approve: pnpm test");
-    const approvalRow = needsYou.getByRole("button", { name: "Open Game QA" }).locator("..");
+    await expect(needsYou).toContainText(
+      "The agent is waiting for your approval before continuing.",
+    );
+    await expect(needsYou).toContainText("Task: Please approve the test command.");
+    const review = needsYou.getByRole("button", { name: /Game QA/ });
+    const approvalRow = review.locator("..");
     await expect(approvalRow).not.toHaveClass(/supervisor-tone-/);
     await expect(approvalRow).toHaveCSS("animation-name", "supervisor-row-enter");
     const working = overview.getByRole("region", { name: "In progress" });
@@ -117,13 +121,18 @@ test("Overview shows each session's status, what it needs, and the gist of its o
 
     // Ask Supervisor drafts the question; it is not sent, as later specs share this conversation.
     const composer = page.getByRole("textbox", { name: "Message Codex", exact: true });
-    await needsYou.getByRole("button", { name: "Ask Supervisor" }).click();
+    await review.click();
+    const card = page.getByRole("dialog", { name: "Review Needs you item" });
+    await expect(card).toContainText("pnpm test");
+    await card.getByRole("button", { name: "Ask Supervisor" }).click();
     await expect(composer).toBeFocused();
     await expect(composer).toHaveValue("Should I approve @Game QA’s request “pnpm test”?");
     await composer.fill("");
 
-    // The approval is answered on its row, as in its chat; its result then reads in Done.
-    await needsYou.getByRole("button", { name: "Allow once", exact: true }).click();
+    // The approval is answered in its review card; its result then reads in Done.
+    await review.click();
+    await card.getByRole("button", { name: "Allow once", exact: true }).click();
+    await expect(card).toHaveCount(0);
     await expect(page.getByTestId("supervisor-page")).toBeVisible();
     await expect(overview.getByRole("region", { name: "Needs you" })).toHaveCount(0);
     await expect(done).toContainText("The fixture test suite finished.");
@@ -140,75 +149,68 @@ test("Overview shows each session's status, what it needs, and the gist of its o
   }
 });
 
-test("Overview's approval rows start at the same place, and a long command unfolds from its chevron", async ({
-  page,
-}) => {
+test("Needs you groups blockers and navigates between full review cards", async ({ page }) => {
   test.setTimeout(90_000);
-  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", {
-    delegate: false,
-    work: true,
-  });
+  const url = "ws://127.0.0.1:7429/ws";
+  const cleanup = await seedSupervisorWorkspaces(url, { delegate: false });
   const control = new DaemonConnection({
-    endpoint: describeDaemonEndpoint("ws://127.0.0.1:7429/ws"),
-    client: { kind: "test", name: "approval rows", version: "0.0.0" },
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "Needs you review", version: "0.0.0" },
   });
   const off = control.subscribeWorkspace(() => undefined);
   try {
     await control.connect();
     await expect.poll(() => control.workspace).not.toBeNull();
-    // Release editor asks to run a command too long for one line; Game QA's "pnpm test" fits.
-    const sent = await control.requestAgent(
-      { kind: "send", sessionId: cleanup.notes, text: "Please approve the long command" },
-      crypto.randomUUID(),
-    );
-    expect(sent.outcome.status).toBe("ok");
-    await expect
-      .poll(() => control.agents.find((a) => a.id === cleanup.notes)?.status)
-      .toBe("needs_input");
+    for (const [sessionId, text] of [
+      [cleanup.notes, "Please approve the long command"],
+      [cleanup.tests, "I have a question"],
+    ] as const) {
+      const sent = await control.requestAgent(
+        { kind: "send", sessionId, text },
+        crypto.randomUUID(),
+      );
+      expect(sent.outcome.status).toBe("ok");
+      await expect
+        .poll(() => control.agents.find((a) => a.id === sessionId)?.status)
+        .toBe("needs_input");
+    }
+
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
     await page.getByRole("button", { name: "Overview, 2 need you" }).click();
     const needsYou = page
       .getByRole("complementary", { name: "Overview" })
       .getByRole("region", { name: "Needs you" });
-    const short = needsYou.getByRole("listitem").filter({ hasText: "Game QA" });
-    const long = needsYou.getByRole("listitem").filter({ hasText: "Release editor" });
-    await expect(short).toContainText("Approve: pnpm test");
-    // Both dots stand at the same place, whether or not the row can unfold.
-    const dotLeft = async (row: typeof short) =>
-      (await row.getByText("Approve:").evaluate((el) => {
-        const dot = el.previousElementSibling;
-        return dot ? dot.getBoundingClientRect().left : NaN;
-      })) as number;
-    expect(await dotLeft(long)).toBe(await dotLeft(short));
-    // The short one fits and has nothing to unfold; the long one is one line, cut, and unfolds.
-    await expect(short.getByRole("button", { expanded: false })).toHaveCount(0);
-    const toggle = long.getByRole("button", { expanded: false });
-    await expect(toggle).toBeVisible();
-    const code = long.locator("code");
-    const box = await code.evaluate((el) => {
-      const line = el.parentElement as HTMLElement;
-      return {
-        lines: line.getBoundingClientRect().height / parseFloat(getComputedStyle(line).lineHeight),
-        cut: line.scrollWidth > line.clientWidth,
-      };
-    });
-    expect(box.lines).toBeCloseTo(1);
-    expect(box.cut).toBe(true);
-    const before = await dotLeft(long);
-    await toggle.click();
-    await expect(long.getByRole("button", { expanded: true })).toBeVisible();
-    await expect(code).toContainText("echo TIMEOUT");
-    expect(
-      (await code.evaluate((el) => el.parentElement?.getBoundingClientRect().height)) ?? 0,
-    ).toBeGreaterThan(20);
-    expect(await dotLeft(long)).toBe(before);
-    await page.screenshot({
-      path: test.info().outputPath("desktop-approval-unfolded.png"),
-      animations: "disabled",
-    });
-    await long.getByRole("button", { expanded: true }).click();
-    await expect(toggle).toBeVisible();
+    const approval = needsYou.getByRole("group", { name: "Approvals" });
+    const question = needsYou.getByRole("group", { name: "Questions" });
+    const review = approval.getByRole("button", { name: /Release editor/ });
+    await expect(approval).toContainText("Task: Please approve the long command.");
+    await expect(approval).not.toContainText("echo TIMEOUT");
+    await expect(question).toContainText("Which color?");
+    await expect(needsYou.getByRole("button", { name: "Allow once" })).toHaveCount(0);
+    await review.click();
+
+    const card = page.getByRole("dialog", { name: "Review Needs you item" });
+    await expect(card.getByRole("status")).toHaveText("Needs you · 1 of 2");
+    await expect(card).toContainText("echo TIMEOUT");
+    await expect(card).toContainText("Runs in ");
+    await expect(card.getByRole("button", { name: "Decline" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "Previous item" })).toBeDisabled();
+    await card.getByRole("button", { name: "Next item" }).click();
+    await expect(card.getByRole("status")).toHaveText("Needs you · 2 of 2");
+    await expect(card).toContainText("Which color?");
+    await expect(card.getByRole("button", { name: "Allow once" })).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "Next item" })).toBeDisabled();
+    await card.getByRole("button", { name: "Previous item" }).click();
+    await expect(card).toContainText("echo TIMEOUT");
+    await card.getByRole("button", { name: "Close review" }).click();
+    await expect(card).toHaveCount(0);
+    await expect(review).toBeFocused();
+
+    await question.getByRole("button", { name: /Game QA/ }).click();
+    await card.getByRole("button", { name: "Open chat" }).click();
+    await expect(page.getByTestId("supervisor-page")).toHaveCount(0);
+    await expect(page.getByText("Which color?", { exact: true })).toBeVisible();
   } finally {
     off();
     control.disconnect();

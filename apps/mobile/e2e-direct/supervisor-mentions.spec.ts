@@ -22,7 +22,7 @@ test("the phone shows Overview in a drawer and mentions an agent with @", async 
     const drawer = ui.getByRole("dialog", { name: "Overview" });
     await expect(drawer).toHaveAttribute("data-mobile-drawer", "true");
     await expect(drawer.getByRole("region", { name: "Needs you" })).toContainText(
-      "Approve: pnpm test",
+      "The agent is waiting for your approval",
     );
     // Done starts folded to its header, its dot standing for the finish nobody has opened.
     const done = drawer.getByRole("region", { name: "Done" });
@@ -51,9 +51,7 @@ test("the phone shows Overview in a drawer and mentions an agent with @", async 
   }
 });
 
-test("the phone Overview keeps the answers as close under a long command as under a short one", async ({
-  page,
-}) => {
+test("the phone reviews full approval requests in a sheet above Overview", async ({ page }) => {
   test.setTimeout(180_000);
   const cleanup = await seedSupervisorWorkspaces(mobileDesktopSocket, {
     delegate: false,
@@ -83,23 +81,26 @@ test("the phone Overview keeps the answers as close under a long command as unde
     if (await dismissAccount.isVisible()) await dismissAccount.click();
     // The phone's daemon keeps the earlier test's chats, so it counts theirs too.
     await ui.getByRole("button", { name: /^Overview, \d+ need you$/ }).click();
-    const needsYou = ui
-      .getByRole("dialog", { name: "Overview" })
-      .getByRole("region", { name: "Needs you" });
-    const long = needsYou.getByRole("listitem").filter({ hasText: "Release editor" });
-    const short = needsYou.getByRole("listitem").filter({ hasText: "Game QA" }).first();
-    await expect(long.getByRole("button", { expanded: false })).toBeVisible();
-    // From the bottom of the command's line to the top of Allow once.
-    const gap = (row: typeof long) =>
-      row.evaluate((li) => {
-        const line = li.querySelector("code")?.parentElement?.parentElement;
-        const allow = [...li.querySelectorAll("button")].find(
-          (b) => b.textContent === "Allow once",
-        );
-        if (!line || !allow) return NaN;
-        return allow.getBoundingClientRect().top - line.getBoundingClientRect().bottom;
-      });
-    expect(await gap(long)).toBe(await gap(short));
+    const drawer = ui.getByRole("dialog", { name: "Overview", exact: true });
+    const needsYou = drawer.getByRole("region", { name: "Needs you" });
+    const long = needsYou.getByRole("button", { name: /Release editor/ });
+    const short = needsYou.getByRole("button", { name: /Game QA/ });
+    await expect(long).toContainText("Task: Please approve the long command.");
+    await expect(short).toContainText("Task: Please approve the test command.");
+    await long.click();
+    const card = ui.getByRole("dialog", { name: "Review Needs you item" });
+    await expect(card).toHaveAttribute("data-mobile-drawer", "true");
+    await expect(card).toContainText("echo TIMEOUT");
+    await expect(card.getByRole("button", { name: "Allow once" })).toBeVisible();
+    await card.getByRole("button", { name: "Close review" }).click();
+    await expect(card).toHaveCount(0);
+    await expect(long).toBeFocused();
+    await short.click();
+    await expect(card).toContainText("pnpm test");
+    await card.getByRole("button", { name: "Open chat" }).click();
+    await expect(drawer).toHaveCount(0);
+    await expect(ui.getByTestId("supervisor-page")).toHaveCount(0);
+    await expect(ui.getByRole("button", { name: "Allow once", exact: true })).toBeVisible();
   } finally {
     off();
     control.disconnect();
