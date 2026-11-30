@@ -10,6 +10,7 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { useAgents } from "@/agents/context";
 import { supervisorChats, supervisorNeedsYou } from "./bot-counts";
 import { botShape } from "./bot-shapes";
+import { briefLine } from "./brief";
 import { botOf } from "./pane";
 import { workspaceAgents } from "./overview-model";
 
@@ -114,7 +115,8 @@ export function useSupervisorSidebar(workspace: WorkspaceSnapshot | null) {
   return useMemo(
     () => ({
       counts: supervisorNeedsYou(all, chats),
-      latest: new Map((status?.latest ?? []).map((item) => [item.projectId, item.text])),
+      // One plain line, as Overview shows a reply: no links, code marks or headings.
+      latest: new Map((status?.latest ?? []).map((item) => [item.projectId, briefLine(item.text)])),
     }),
     [all, chats, status],
   );

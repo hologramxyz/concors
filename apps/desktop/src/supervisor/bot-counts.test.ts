@@ -4,6 +4,7 @@ import { supervisorChats, supervisorNeedsYou } from "./bot-counts";
 import { botOf, supervisorPane, supervisorProject } from "./pane";
 import { noticePlace } from "@/notifications/place";
 import { botShape } from "./bot-shapes";
+import { briefLine } from "./brief";
 
 let next = 0;
 const id = () => `00000000-0000-4000-8000-${String(++next).padStart(12, "0")}`;
@@ -149,5 +150,18 @@ describe("bot shapes", () => {
     ]);
     expect(botShape(ws, null)).toBe("supervisor");
     expect(botShape(ws, id())).toBe("supervisor");
+  });
+});
+
+describe("a bot row's last message", () => {
+  it("is one plain line, without a chat link's address or code marks", () => {
+    expect(
+      briefLine(
+        "I started [Notes](concors://session/00000000-0000-4000-8000-000000000001), a chat on Haiku.\n\nMore.",
+      ),
+    ).toBe("I started Notes, a chat on Haiku.");
+    expect(briefLine("Done: `agent-sandbox-bots` was closed and reopened.")).toBe(
+      "Done: agent-sandbox-bots was closed and reopened.",
+    );
   });
 });
