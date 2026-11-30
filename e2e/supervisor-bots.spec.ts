@@ -98,6 +98,10 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
       });
     await expect(sidebar.locator(`[data-chat-owner="${name}"]`)).toHaveCount(3);
 
+    // The approval Game QA waits on is posted in the bot's own chat.
+    await expect(bot.getByRole("log").getByText("Needs your approval").first()).toBeVisible();
+    await expect(bot.getByRole("log")).toContainText("Game QA");
+
     // Its Overview lists its own chats, and its badge is the count on its sidebar row.
     const row = page.getByRole("button", { name, exact: true });
     await expect(row.getByLabel("1 need you")).toBeVisible();
