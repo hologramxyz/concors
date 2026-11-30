@@ -23,6 +23,7 @@ export function OverviewReview({
   onOpen,
   onAsk,
   canAsk,
+  askLabel = "Ask Supervisor",
 }: {
   row: OverviewRow;
   workspace: string;
@@ -36,6 +37,8 @@ export function OverviewReview({
   /** Mentions the item's chat in the Supervisor's message, with what was selected in the card. */
   onAsk: (quote?: string) => void;
   canAsk: boolean;
+  /** "Ask <bot name>" on a bot's page. */
+  askLabel?: string;
 }) {
   const { agent } = row;
   const pending = agent.pending[0];
@@ -110,7 +113,7 @@ export function OverviewReview({
       }}
     >
       <MessageCircle className="size-3.5" />
-      <span className="[text-box:trim-both_cap_alphabetic]">Ask Supervisor</span>
+      <span className="[text-box:trim-both_cap_alphabetic]">{askLabel}</span>
     </button>
   );
   return (

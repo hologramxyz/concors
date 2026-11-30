@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight, ListChecks, MessageCircle } from "lucide-react";
-import { Popover } from "radix-ui";
 import {
   agentProviderName,
   modelName,
@@ -39,7 +38,6 @@ import {
   unseenDone,
   type OverviewRow,
 } from "./overview-model";
-import { OverviewReview } from "./overview-review";
 import { ellipsisTrim } from "./finished-notice";
 import { supervisorPane, supervisorProject } from "./pane";
 import { ApprovalAction, QuickApproval } from "./quick-approval";
@@ -149,10 +147,18 @@ export function SupervisorOverview({
   onAsk,
   focusComposer,
   botId = null,
+  reviewing,
+  onReview,
+  askLabel = "Ask Supervisor",
 }: {
   workspace: WorkspaceSnapshot | null;
   /** The bot whose chats this lists; null for the original Supervisor. */
   botId?: string | null;
+  /** The Needs you item the review card shows, which opens under the page's header. */
+  reviewing: string | null;
+  onReview: (key: string, trigger: HTMLElement) => void;
+  /** "Ask <bot name>" on a bot's page. */
+  askLabel?: string;
   compact: boolean;
   open: boolean;
   onClose: () => void;
@@ -194,69 +200,6 @@ export function SupervisorOverview({
     listed.filter((row) => !unopened.has(row)).map((row) => row.agent),
   );
   const rows = overviewRows(known, deliveries, shown, briefs, now, closed);
-  const listRef = useRef<HTMLDivElement>(null);
-  const [selected, setSelected] = useState<{
-    key: string;
-    trigger: HTMLButtonElement;
-    following: string[];
-  } | null>(null);
-  const returnFocus = useRef<HTMLButtonElement | null>(null);
-  const reviewable = rows.filter((row) => row.group === "Needs you" && canReview(row));
-  const keys = reviewable.map(reviewKey);
-  const position = selected ? keys.indexOf(selected.key) : -1;
-  const active = visible && !compact ? reviewable[position] : undefined;
-  const choose = (key: string, trigger: HTMLButtonElement, following: string[]) => {
-    returnFocus.current = trigger;
-    setSelected({ key, trigger, following });
-  };
-  const findTrigger = (key: string) =>
-    listRef.current?.querySelector<HTMLButtonElement>(
-      `[data-overview-review="${CSS.escape(key)}"]`,
-    );
-  useLayoutEffect(() => {
-    if (!selected) return;
-    let current = true;
-    queueMicrotask(() => {
-      if (!current) return;
-      if (!visible || compact) {
-        returnFocus.current = null;
-        setSelected(null);
-      } else if (position < 0) {
-        for (const [index, key] of selected.following.entries()) {
-          const trigger = findTrigger(key);
-          if (trigger) {
-            choose(key, trigger, selected.following.slice(index + 1));
-            return;
-          }
-        }
-        setSelected(null);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [compact, position, selected, visible]);
-  const move = (index: number) => {
-    const key = keys[index];
-    const trigger = key && findTrigger(key);
-    if (key && trigger) {
-      trigger.scrollIntoView({ block: "nearest" });
-      choose(key, trigger, keys.slice(index + 1));
-    }
-  };
-  const closeReview = () => setSelected(null);
-  // The chat's width beside the panel, which the card is never wider than.
-  const [room, setRoom] = useState<number | null>(null);
-  const reviewing = !!selected;
-  useLayoutEffect(() => {
-    const chat = listRef.current?.closest('aside[aria-label="Overview"]')?.previousElementSibling;
-    if (!reviewing || !chat) return;
-    const measure = () => setRoom(chat.getBoundingClientRect().width);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(chat);
-    return () => observer.disconnect();
-  }, [reviewing]);
   // While the panel is open, what it lists needs no card on top of it.
   useListedAgents(visible ? rows.map((row) => row.agent.id).sort() : []);
   const open = (agent: AgentInfo) => {
@@ -294,17 +237,14 @@ export function SupervisorOverview({
             workspace={names.get(row.agent.projectId) ?? ""}
             now={now}
             onOpen={() => open(row.agent)}
-            selected={active ? reviewKey(active) === reviewKey(row) : false}
+            selected={visible && !compact && reviewing === reviewKey(row)}
             onReview={
               !compact && row.group === "Needs you" && canReview(row)
-                ? (trigger) => {
-                    const key = reviewKey(row);
-                    if (selected?.key === key) closeReview();
-                    else choose(key, trigger, keys.slice(keys.indexOf(key) + 1));
-                  }
+                ? (trigger: HTMLElement) => onReview(reviewKey(row), trigger)
                 : undefined
             }
             onAsk={row.agent.pending[0]?.kind === "approval" ? () => ask(row.agent) : undefined}
+            askLabel={askLabel}
             canAsk={canAsk}
           />
         );
@@ -419,80 +359,7 @@ export function SupervisorOverview({
       </Dialog>
     );
 
-  return (
-    <Popover.Root open={!!selected && visible} onOpenChange={(open) => !open && closeReview()}>
-      <div ref={listRef} className="chat-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-        {list}
-      </div>
-      {selected && <Popover.Anchor virtualRef={{ current: selected.trigger.closest("li") }} />}
-      <Popover.Portal>
-        <Popover.Content
-          aria-label="Review Needs you item"
-          side="left"
-          align="start"
-          sideOffset={8}
-          sticky="always"
-          onInteractOutside={(event) => {
-            if (
-              event.target instanceof Element &&
-              event.target.closest("[data-overview-needs-row]")
-            )
-              event.preventDefault();
-            else returnFocus.current = null;
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            const trigger = returnFocus.current;
-            returnFocus.current = null;
-            if (trigger?.isConnected) trigger.focus();
-            else if (trigger) document.getElementById("supervisor-overview-toggle")?.focus();
-          }}
-          // Up to 480px, as the chat beside the panel allows, short of its far edge.
-          style={room ? { maxWidth: `min(calc(100vw - 2rem), ${room - 16}px)` } : undefined}
-          className="z-50 flex max-h-dvh w-[480px] max-w-[calc(100vw-2rem)] flex-col rounded-xl border bg-popover p-5 text-popover-foreground shadow-lg outline-none"
-        >
-          {active && (
-            <OverviewReview
-              row={active}
-              workspace={names.get(active.agent.projectId) ?? ""}
-              sentence={
-                active.needs?.action === "Queue paused"
-                  ? "Queue paused"
-                  : active.needs && (
-                      <NeedsText
-                        // A failure's title is its whole error, which the card then says nowhere else.
-                        needs={
-                          active.needs.action === "Failed" && active.agent.error
-                            ? { ...active.needs, text: active.agent.error.trim() }
-                            : active.needs
-                        }
-                        short={(path) => path}
-                        dot={false}
-                        title
-                      />
-                    )
-              }
-              index={position}
-              count={keys.length}
-              onMove={(offset) => move(position + offset)}
-              onClose={closeReview}
-              onOpen={() => {
-                returnFocus.current = null;
-                closeReview();
-                open(active.agent);
-              }}
-              onAsk={(quote) => {
-                returnFocus.current = null;
-                closeReview();
-                ask(active.agent, quote);
-              }}
-              canAsk={canAsk}
-            />
-          )}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
-  );
+  return <div className="chat-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3">{list}</div>;
 }
 
 /**
@@ -514,6 +381,7 @@ function OverviewItem({
   selected,
   onReview,
   onAsk,
+  askLabel,
   canAsk,
 }: {
   row: OverviewRow;
@@ -521,8 +389,9 @@ function OverviewItem({
   now: number;
   onOpen: () => void;
   selected: boolean;
-  onReview?: ((trigger: HTMLButtonElement) => void) | undefined;
+  onReview?: ((trigger: HTMLElement) => void) | undefined;
   onAsk: (() => void) | undefined;
+  askLabel: string;
   canAsk: boolean;
 }) {
   const { agent } = row;
@@ -755,7 +624,7 @@ function OverviewItem({
                 <MessageCircle className="size-3.5" />
                 {/* Trimmed to its capitals, so the icon centres on the letters rather than on a line
                     box that runs below them. */}
-                <span className="[text-box:trim-both_cap_alphabetic]">Ask Supervisor</span>
+                <span className="[text-box:trim-both_cap_alphabetic]">{askLabel}</span>
               </button>
             </div>
           )}
@@ -784,7 +653,7 @@ function OverviewItem({
  * by its font alone: a highlight would turn a long one into a block, and a clamped one would show
  * the next line's edge.
  */
-function NeedsText({
+export function NeedsText({
   needs,
   short,
   lead = false,

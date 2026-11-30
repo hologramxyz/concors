@@ -22,9 +22,10 @@ import {
   supervisorReferences,
 } from "./reference-context";
 import { supervisorPane, supervisorProject } from "./pane";
+import { reviewKey } from "./overview-model";
 import { ChatStartNoteContext } from "@/agents/start-note";
-import { BotHeader } from "./bot-header";
-import { useNeedsYouRows } from "./needs-you-rows";
+import { BotHeader, HeaderReview } from "./bot-header";
+import { toggleReview, useNeedsYouRows, type ReviewState } from "./needs-you-rows";
 
 /** The ordinary unified chat, including its provider picker and native mobile composer. */
 export function SupervisorPage({
@@ -125,12 +126,32 @@ export function SupervisorPage({
         `[data-pane-id="${pane?.id}"] textarea[data-agent-composer]`,
       )
       ?.focus();
+  // The review card opens under the centred header, from it or from an Overview row.
+  const botName = botId ? workspace?.bots?.find((bot) => bot.id === botId)?.name : undefined;
+  const askLabel = `Ask ${botName ?? "Supervisor"}`;
   const waiting = useNeedsYouRows(workspace, botId, supervisorId);
+  // Kept per bot, so switching bots never shows another bot's card.
+  const [reviewed, setReviewed] = useState<{ botId: string | null; review: ReviewState | null }>({
+    botId,
+    review: null,
+  });
+  const review = reviewed.botId === botId ? reviewed.review : null;
+  const setReview = (next: ReviewState | null) => setReviewed({ botId, review: next });
   const header = useRef<HTMLElement>(null);
+  const trigger = useRef<HTMLElement>(null);
+  const column = useRef<HTMLDivElement>(null);
+  const reviewFrom = (key: string, element: HTMLElement) => {
+    trigger.current = element;
+    setReview(toggleReview(review, waiting, key));
+  };
+  const oldest = waiting.at(-1);
   const overview = (
     <SupervisorOverview
       workspace={workspace}
       botId={botId}
+      reviewing={review?.key ?? null}
+      onReview={reviewFrom}
+      askLabel={askLabel}
       supervisorId={supervisorId}
       canAsk={canAsk}
       onAsk={ask}
@@ -164,15 +185,46 @@ export function SupervisorPage({
               // A chat's keys (Escape stops its turn, the dictation shortcut) act only where focus
               // is inside its pane, which the workspace marks with this attribute; so does this page.
               <div className="flex min-h-0 min-w-0 flex-1">
-                <div data-pane-id={pane.id} className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <div
+                  ref={column}
+                  data-pane-id={pane.id}
+                  className="flex min-h-0 min-w-0 flex-1 flex-col"
+                >
                   <BotHeader
                     workspace={workspace}
                     botId={botId}
                     count={waiting.length}
-                    open={false}
+                    open={!!review}
                     anchor={header}
-                    onPress={undefined}
+                    onPress={
+                      compact || !oldest
+                        ? undefined
+                        : () => {
+                            trigger.current = header.current;
+                            setReview(
+                              review ? null : toggleReview(null, waiting, reviewKey(oldest)),
+                            );
+                          }
+                    }
                   />
+                  {!compact && (
+                    <HeaderReview
+                      rows={waiting}
+                      review={review}
+                      setReview={setReview}
+                      anchor={header}
+                      trigger={trigger}
+                      column={column}
+                      names={names}
+                      askLabel={askLabel}
+                      canAsk={canAsk}
+                      onAsk={(worker, quote) => {
+                        ask(worker, quote);
+                        requestAnimationFrame(focusComposer);
+                      }}
+                      onOpenAgent={onOpenAgent}
+                    />
+                  )}
                   <SupervisorReferences value={references}>
                     <SupervisorClosedReferences value={closedReferences}>
                       <WorkspaceFileLinks

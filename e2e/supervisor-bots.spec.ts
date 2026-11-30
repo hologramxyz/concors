@@ -129,13 +129,38 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     // Its Overview lists its own chats, and its badge is the count on its sidebar row.
     const row = page.getByRole("button", { name, exact: true });
     await expect(row.getByLabel("1 need you")).toBeVisible();
-    // Its centred header says the same.
-    await expect(page.locator("[data-bot-header] [data-bot-needs-you]")).toHaveText("1 needs you");
+    // Its centred header says the same, and opens the review card under it, which asks this bot.
+    const header = page.locator("[data-bot-header]");
+    await expect(header.locator("[data-bot-needs-you]")).toHaveText("1 needs you");
+    await header.click();
+    const card = page.getByRole("dialog", { name: "Review Needs you item" });
+    await expect(card.getByRole("status")).toHaveText("Needs you 1 of 1");
+    await expect(card).toContainText("Game QA");
+    const [headerBox, cardBox] = await Promise.all([header.boundingBox(), card.boundingBox()]);
+    if (!headerBox || !cardBox) throw new Error("Missing header or card");
+    expect(cardBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height);
+    await expect(card.getByRole("button", { name: "Ask Supervisor" })).toHaveCount(0);
+    await card.getByRole("button", { name: `Ask ${name}`, exact: true }).click();
+    await expect(card).toHaveCount(0);
+    const composer = bot.getByRole("textbox", { name: "Message Codex", exact: true });
+    await expect(composer).toBeFocused();
+    await expect(bot.getByRole("button", { name: /Game QA/ }).first()).toBeVisible();
+    await composer.fill("");
     await page.getByRole("button", { name: "Overview, 1 need you" }).click();
     const overview = page.getByRole("complementary", { name: "Overview" });
     for (const chat of ["Game QA", "HUD polish", "Release editor"])
       await expect(overview).toContainText(chat);
     await expect(overview.getByRole("region", { name: "Needs you" })).toContainText("Game QA");
+    // A Needs you row opens the same card in the same place.
+    await overview
+      .getByRole("button", { name: "Review Game QA" })
+      .click({ position: { x: 30, y: 12 } });
+    await expect(card.getByRole("status")).toHaveText("Needs you 1 of 1");
+    const fromRow = await card.boundingBox();
+    expect(Math.abs((fromRow?.y ?? -100) - cardBox.y)).toBeLessThan(1);
+    await page.keyboard.press("Escape");
+    await expect(card).toHaveCount(0);
+
     // The original Supervisor's Overview does not list the bot's chats.
     await page.getByRole("button", { name: "Supervisor", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Supervisor" })).toBeVisible();

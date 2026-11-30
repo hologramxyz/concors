@@ -5,6 +5,7 @@ import {
   canReview,
   overviewChats,
   overviewRows,
+  reviewKey,
   workspaceAgents,
   type OverviewRow,
 } from "./overview-model";
@@ -35,3 +36,20 @@ export function useNeedsYouRows(
 }
 
 export const needsYouLine = (count: number) => `${count} ${count === 1 ? "needs" : "need"} you`;
+
+/** Which Needs you item the card shows, and those after it, to show if it is answered. */
+export interface ReviewState {
+  key: string;
+  following: string[];
+}
+
+/** Opens the card on an item, or closes it when that item already shows. */
+export function toggleReview(
+  review: ReviewState | null,
+  rows: readonly OverviewRow[],
+  key: string,
+): ReviewState | null {
+  if (review?.key === key) return null;
+  const keys = rows.map(reviewKey);
+  return { key, following: keys.slice(keys.indexOf(key) + 1) };
+}

@@ -213,7 +213,7 @@ test("Overview shows each session's status, what it needs, and the gist of its o
   }
 });
 
-test("Needs you reviews and answers approvals and questions beside their rows", async ({
+test("Needs you reviews and answers approvals and questions under the Supervisor's header", async ({
   page,
 }) => {
   test.setTimeout(90_000);
@@ -261,18 +261,24 @@ test("Needs you reviews and answers approvals and questions beside their rows", 
     await expect(card).toContainText("echo TIMEOUT");
     await expect(card).toContainText("Runs in ");
     await expect(card.getByRole("button", { name: "Decline" })).toBeVisible();
-    // While its card is open, the row leaves its answers to the card, and stays level with it.
+    // While its card is open, the row leaves its answers to the card. The card opens under the
+    // Supervisor's centred header, centred over its chat, not beside the row.
     for (const name of ["Allow once", "Decline", "Ask Supervisor"])
       await expect(row.getByRole("button", { name, exact: true })).toHaveCount(0);
     await expect(row.locator("code")).toBeVisible();
-    const level = async () => {
-      const [li, popover] = await Promise.all([
-        row.locator("xpath=ancestor-or-self::li[1]").boundingBox(),
+    const under = async () => {
+      const [header, popover, chat] = await Promise.all([
+        page.locator("[data-bot-header]").boundingBox(),
         card.boundingBox(),
+        page.locator("[data-pane-id]").first().boundingBox(),
       ]);
-      return Math.abs((li?.y ?? 0) - (popover?.y ?? -100));
+      if (!header || !popover || !chat) return [false, false];
+      return [
+        popover.y >= header.y + header.height,
+        Math.abs(popover.x + popover.width / 2 - (chat.x + chat.width / 2)) < 1,
+      ];
     };
-    await expect.poll(level).toBeLessThan(1);
+    await expect.poll(under).toEqual([true, true]);
     await page.keyboard.press("Escape");
     await expect(card).toHaveCount(0);
     await expect(review).toBeFocused();
@@ -735,86 +741,55 @@ test("the review fits in the window without scrolling its answer controls", asyn
       if (!box) throw new Error("Row has no box");
       await trigger.click({ position: { x: 30, y: box.height - 8 } });
     };
-    const position = async (trigger: typeof short) => {
-      const row = await trigger.locator("xpath=ancestor::li[1]").boundingBox();
-      const popover = await card.boundingBox();
-      const window = page.viewportSize();
-      if (!row || !popover || !window) throw new Error("Missing review geometry");
-      return { rowTop: row.y, top: popover.y, height: popover.height, bottom: window.height };
+    // Under the centred header, centred over the chat, and never down over its composer.
+    const geometry = async () => {
+      const [header, popover, chat, composer] = await Promise.all([
+        page.locator("[data-bot-header]").boundingBox(),
+        card.boundingBox(),
+        page.locator("[data-pane-id]").first().boundingBox(),
+        page
+          .locator("[data-pane-id] form:has(textarea[data-agent-composer])")
+          .first()
+          .boundingBox(),
+      ]);
+      if (!header || !popover || !chat || !composer) throw new Error("Missing review geometry");
+      return [
+        popover.y >= header.y + header.height,
+        Math.abs(popover.x + popover.width / 2 - (chat.x + chat.width / 2)) < 1,
+        popover.width <= chat.width,
+        popover.y + popover.height <= composer.y,
+      ];
     };
 
     await press(short);
     await expect(card.locator("pre")).toHaveText("pnpm test");
     // Its own words are its title; the command stays in the box.
     await expect(card.getByRole("heading")).toHaveText("Run the test suite");
-    await expect
-      .poll(async () => {
-        const p = await position(short);
-        return Math.abs(p.top - p.rowTop);
-      })
-      .toBeLessThan(1);
+    await expect.poll(geometry).toEqual([true, true, true, true]);
     await page.keyboard.press("Escape");
     await expect(card).toBeHidden();
     await expect(short).toBeFocused();
 
-    await page.setViewportSize({ width: 1360, height: 390 });
+    // At the smallest window the card still fits above the composer with its answers in view.
+    await page.setViewportSize({ width: 960, height: 600 });
     await press(long);
-    await expect
-      .poll(async () => {
-        const p = await position(long);
-        return p.rowTop - p.top;
-      })
-      .toBeGreaterThan(1);
-    await expect
-      .poll(async () => {
-        const p = await position(long);
-        return Math.abs(p.top + p.height - p.bottom);
-      })
-      .toBeLessThan(1);
-
-    await page.setViewportSize({ width: 1360, height: 220 });
-    const commandBox = card.locator("[data-overview-review-details] .chat-scroll");
-    await expect
-      .poll(() => commandBox.evaluate((el) => el.scrollHeight - el.clientHeight))
-      .toBeGreaterThan(0);
+    await expect.poll(geometry).toEqual([true, true, true, true]);
     await expect(card.getByRole("button", { name: "Allow once" })).toBeInViewport({ ratio: 1 });
     await expect(card.getByRole("button", { name: "Decline" })).toBeInViewport({ ratio: 1 });
     await expect(card.getByRole("button", { name: "Ask Supervisor" })).toBeInViewport({
       ratio: 1,
     });
-    expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
     await card.getByRole("button", { name: "Close review" }).click();
     await expect(card).toBeHidden();
     await expect(long).toBeFocused();
 
-    // At the narrowest window the card stays beside its row, within the chat and the window.
-    await page.setViewportSize({ width: 960, height: 600 });
-    await press(short);
-    await expect(card.locator("pre")).toHaveText("pnpm test");
-    const narrow = async () => {
-      const [popover, row, chat] = await Promise.all([
-        card.boundingBox(),
-        short.locator("xpath=ancestor::li[1]").boundingBox(),
-        page.locator("[data-pane-id]").first().boundingBox(),
-      ]);
-      if (!popover || !row || !chat) throw new Error("Missing review geometry");
-      return { popover, row, chat };
-    };
-    await expect
-      .poll(async () => {
-        const { popover, row, chat } = await narrow();
-        return [
-          popover.x >= chat.x,
-          popover.x + popover.width <= row.x,
-          popover.width <= chat.width,
-          popover.y >= 0 && popover.y + popover.height <= 600,
-        ];
-      })
-      .toEqual([true, true, true, true]);
+    // Shorter still, it scrolls inside rather than reach the composer.
+    await page.setViewportSize({ width: 1360, height: 420 });
+    await press(long);
+    await expect.poll(geometry).toEqual([true, true, true, true]);
     await page.keyboard.press("Escape");
     await expect(card).toBeHidden();
 
-    await page.setViewportSize({ width: 1360, height: 220 });
     await press(long);
     await card.getByRole("button", { name: "Decline" }).click();
     await expect(card).toBeHidden();
