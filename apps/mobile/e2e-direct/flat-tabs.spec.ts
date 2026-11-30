@@ -248,7 +248,7 @@ test("flat mobile tabs stay synced with desktop nested splits without flattening
       })
       .toBe("opencode");
     await actions(`${tabId}:${second}`);
-    await ui.getByRole("menuitem", { name: "Close tab…", exact: true }).click();
+    await ui.getByRole("menuitem", { name: "Close tab", exact: true }).click();
     await ui.getByRole("button", { name: "Close tab", exact: true }).click();
     await expect(picker).toHaveAttribute("data-value", `${tabId}:${paneId}`);
     await expect.poll(() => splitTab().nodes.some((node) => node.id === second)).toBe(false);

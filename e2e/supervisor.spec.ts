@@ -260,7 +260,7 @@ test("the Supervisor's MCP servers open from its title bar, as a chat's do from 
   // At the narrowest window, the open menu sits inside it with its label whole.
   await page.setViewportSize({ width: 960, height: 700 });
   await page.getByRole("button", { name: "Supervisor actions", exact: true }).click();
-  const item = page.getByRole("menuitem", { name: "MCP servers…" });
+  const item = page.getByRole("menuitem", { name: "MCP servers" });
   await expect(item).toBeVisible();
   const fit = await item.evaluate((el) => {
     const menu = el.closest<HTMLElement>('[role="menu"]');
