@@ -1,5 +1,5 @@
 import { useContext, useState } from "react";
-import { Network, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { SUPERVISOR_BOTS_CAPABILITY, type WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
 import { chatAgentStatus } from "@/agents/agent-status";
@@ -8,10 +8,11 @@ import { AgentLoadingIcon } from "@/agents/activity";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { FormDialog } from "@/workspace/form-dialog";
-import { ProjectImage } from "@/workspace/project-image";
 import { chatState } from "@/workspace/sidebar-rows";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { supervisorPane } from "./pane";
+import { botShape } from "./bot-shapes";
+import { BotIcon } from "./bot-icon";
 import { useSupervisorNeedsYou } from "./use-overview";
 
 export function SupervisorNav({
@@ -33,6 +34,7 @@ export function SupervisorNav({
   const agent = useAgents().find((item) => item.id === sessionId);
   const bot = botId ? workspace?.bots?.find((item) => item.id === botId) : undefined;
   const name = bot?.name ?? "Supervisor";
+
   // Its chat is in no workspace, so this row is where it shows what a chat's row would: a
   // question or failure, a finish not yet read, or a reply still coming.
   const state = agent && chatState(agent);
@@ -50,11 +52,11 @@ export function SupervisorNav({
           : "text-muted-foreground",
       )}
     >
-      {bot ? (
-        <ProjectImage source={null} isGit name={bot.name} size={16} />
-      ) : (
-        <Network className="size-4 shrink-0" aria-hidden="true" />
-      )}
+      <BotIcon
+        shape={botShape(workspace, bot?.id ?? null)}
+        className="size-4 shrink-0"
+        aria-hidden="true"
+      />
       <span className="min-w-0 flex-1 truncate text-left">{name}</span>
       {agent && (state === "attention" || state === "done" || state === "working") && (
         <span

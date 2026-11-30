@@ -2,6 +2,8 @@ import { SupervisorOverviewButton } from "@/supervisor/overview";
 import { SupervisorPage } from "@/supervisor/page";
 import { SupervisorActions } from "@/supervisor/actions";
 import { botOf } from "@/supervisor/pane";
+import { botShape } from "@/supervisor/bot-shapes";
+import { BotIcon } from "@/supervisor/bot-icon";
 import { X } from "lucide-react";
 import { SchedulesPage } from "@/schedules/page";
 import { WebhooksPage } from "@/webhooks/page";
@@ -212,6 +214,7 @@ function AppContent() {
     hostScope,
   );
   const workspace = connection.workspace;
+  const selectedBot = botOf(workspace, botId ?? "");
   const background = useBackgroundTerminals(connection, {
     onReopen: () => setView("projects"),
     onError: setError,
@@ -596,8 +599,19 @@ function AppContent() {
                           >
                             {titleBarToggle}
                             {view === "supervisor" ? (
-                              <h1 className="min-w-0 truncate border border-transparent px-2 py-0.5 text-ui">
-                                {botOf(workspace, botId ?? "")?.name ?? "Supervisor"}
+                              <h1 className="flex min-w-0 items-center gap-2 border border-transparent px-2 py-0.5 text-ui">
+                                {/* A bot's shape beside its name; the original Supervisor's
+                                    title stays as it was. */}
+                                {selectedBot && (
+                                  <BotIcon
+                                    shape={botShape(workspace, selectedBot.id)}
+                                    className="size-4 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <span className="truncate">
+                                  {selectedBot?.name ?? "Supervisor"}
+                                </span>
                               </h1>
                             ) : (
                               <>

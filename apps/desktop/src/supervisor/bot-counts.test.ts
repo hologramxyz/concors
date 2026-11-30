@@ -3,6 +3,7 @@ import type { AgentInfo, AgentPending, WorkspaceSnapshot } from "@concors/protoc
 import { supervisorNeedsYou } from "./bot-counts";
 import { botOf, supervisorPane, supervisorProject } from "./pane";
 import { noticePlace } from "@/notifications/place";
+import { botShape } from "./bot-shapes";
 
 let next = 0;
 const id = () => `00000000-0000-4000-8000-${String(++next).padStart(12, "0")}`;
@@ -117,5 +118,23 @@ describe("a bot's chat is found and named as the Supervisor's is", () => {
   it("places a bot's notices under its name", () => {
     expect(noticePlace(workspace, supervisorChat(REVIEWER)).workspace).toBe("Reviewer");
     expect(noticePlace(workspace, supervisorChat(ORIGINAL)).workspace).toBe("Supervisor");
+  });
+});
+
+describe("bot shapes", () => {
+  it("gives bots shapes in the order they were made, repeating, and the original none", () => {
+    const bots = Array.from({ length: 7 }, () => ({ id: id() }));
+    const ws = { bots } as unknown as WorkspaceSnapshot;
+    expect(bots.map((bot) => botShape(ws, bot.id))).toEqual([
+      "circle",
+      "square",
+      "triangle",
+      "diamond",
+      "hexagon",
+      "pentagon",
+      "circle",
+    ]);
+    expect(botShape(ws, null)).toBe("supervisor");
+    expect(botShape(ws, id())).toBe("supervisor");
   });
 });
