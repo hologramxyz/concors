@@ -405,6 +405,9 @@ export function SupervisorOverview({
     );
 
   const pending = active?.agent.pending[0];
+  const reviewBoundary = selected?.trigger
+    .closest('[data-testid="supervisor-page"]')
+    ?.querySelector('[role="log"]');
   return (
     <Popover.Root open={!!selected && visible} onOpenChange={(open) => !open && closeReview()}>
       <div ref={listRef} className="chat-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3">
@@ -417,11 +420,7 @@ export function SupervisorOverview({
           side="left"
           align="start"
           sideOffset={8}
-          collisionBoundary={
-            selected?.trigger
-              .closest('[data-testid="supervisor-page"]')
-              ?.querySelector('[role="log"]') ?? undefined
-          }
+          {...(reviewBoundary ? { collisionBoundary: reviewBoundary } : {})}
           sticky="always"
           onInteractOutside={(event) => {
             if (
