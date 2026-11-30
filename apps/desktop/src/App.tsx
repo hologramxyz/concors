@@ -2,6 +2,7 @@ import { SupervisorOverviewButton } from "@/supervisor/overview";
 import { SupervisorPage } from "@/supervisor/page";
 import { SupervisorActions } from "@/supervisor/actions";
 import { botOf } from "@/supervisor/pane";
+import { logBotSelection } from "@/supervisor/selection-log";
 import { botShape } from "@/supervisor/bot-shapes";
 import { BotIcon } from "@/supervisor/bot-icon";
 import { X } from "lucide-react";
@@ -109,7 +110,15 @@ function AppContent() {
   const windowChrome = useWindowChrome();
   const [supervisorOverview, setSupervisorOverview] = useState(false);
   /** The bot the Supervisor view shows; null for the original Supervisor. */
-  const [botId, setBotId] = useState<string | null>(null);
+  const [botId, setBotIdState] = useState<string | null>(null);
+  const selectedBotRef = useRef<string | null>(null);
+  const setBotId = useCallback((next: string | null, reason: string) => {
+    if (selectedBotRef.current !== next) logBotSelection(selectedBotRef.current, next, reason);
+    selectedBotRef.current = next;
+    setBotIdState(next);
+  }, []);
+  // A remount or reload also lands on the original Supervisor, so it is logged as one.
+  useEffect(() => logBotSelection(null, null, "app mounted"), []);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const toggleSidebar = (collapsed: boolean) => {
     setSidebarCollapsed(collapsed);
@@ -354,7 +363,10 @@ function AppContent() {
     (id: string) => {
       const supervisor = transport?.agents.find((a) => a.id === id && a.supervisor);
       if (supervisor) {
-        setBotId(botOf(transport?.workspace, supervisor.projectId)?.id ?? null);
+        setBotId(
+          botOf(transport?.workspace, supervisor.projectId)?.id ?? null,
+          `opened Supervisor chat ${id}`,
+        );
         setView("supervisor");
         return;
       }
@@ -372,7 +384,7 @@ function AppContent() {
             setError(cause instanceof Error ? cause.message : "Could not open agent"),
           );
     },
-    [transport, openPane],
+    [transport, openPane, setBotId],
   );
   const openSearch = useCallback(() => setSearchOpen(true), []);
   const beforeLeaveFiles = useRef<(() => boolean | Promise<boolean>) | null>(null);
@@ -542,7 +554,7 @@ function AppContent() {
                           onOpenSettings={() => openSettings("account")}
                           supervisorBotId={view === "supervisor" ? botId : undefined}
                           onOpenSupervisor={(id) => {
-                            setBotId(id);
+                            setBotId(id, "sidebar row or new bot");
                             setView("supervisor");
                           }}
                           onOpenSchedules={() => {
