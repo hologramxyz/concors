@@ -552,8 +552,9 @@ function OverviewItem({
   // quieter, since it is the request rather than anything the session said. An approval or a
   // paused queue says what it needs and nothing more, as the Supervisor chat's rows do.
   const said = row.group === "Needs you" ? "" : row.update || (row.group === "Done" ? "" : task);
-  // The whole row opens its session, as a notice row's toggle lies under its line: the button
-  // spans the row and the row's own controls sit above it.
+  // The whole row is one target, as a notice row's toggle lies under its line: the button spans
+  // the row and the row's own controls sit above it. A row with a review card opens the card, and
+  // its chat's name is then the way to the chat; any other row opens its session.
   const control = "pointer-events-auto";
   return (
     <li
@@ -563,13 +564,26 @@ function OverviewItem({
         selected && "bg-sidebar-accent",
       )}
     >
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label={`Open ${name}`}
-        data-overview-row={row.group}
-        className="absolute inset-0 rounded-md outline-none"
-      />
+      {onReview ? (
+        <button
+          type="button"
+          onClick={(event) => onReview(event.currentTarget)}
+          aria-label={`Review ${name}`}
+          aria-haspopup="dialog"
+          aria-expanded={selected}
+          data-overview-row={row.group}
+          data-overview-review={reviewKey(row)}
+          className="absolute inset-0 rounded-md outline-none"
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Open ${name}`}
+          data-overview-row={row.group}
+          className="absolute inset-0 rounded-md outline-none"
+        />
+      )}
       <div className="pointer-events-none relative flex min-w-0 items-start gap-2 px-2 py-2 text-ui">
         <span className="flex h-5 shrink-0 items-center">
           <RowWorkspace sessionId={agent.id} />
@@ -581,6 +595,7 @@ function OverviewItem({
               title
               chat={{ workspace, label: name }}
               sessionId={agent.id}
+              onOpen={onReview ? onOpen : undefined}
               className="flex-1"
             >
               {extras.length > 0 &&
@@ -615,27 +630,11 @@ function OverviewItem({
               </span>
             )}
           </div>
-          {row.needs?.text &&
-            (!approval || approval.description) &&
-            (onReview ? (
-              <button
-                type="button"
-                data-overview-review={reviewKey(row)}
-                aria-haspopup="dialog"
-                aria-expanded={selected}
-                onClick={(event) => onReview(event.currentTarget)}
-                className={cn(
-                  control,
-                  "mt-1 block w-full rounded text-left leading-5 break-words text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                )}
-              >
-                <NeedsText needs={row.needs} short={short} />
-              </button>
-            ) : (
-              <span className="mt-1 block leading-5 break-words text-muted-foreground">
-                <NeedsText needs={row.needs} short={short} />
-              </span>
-            ))}
+          {row.needs?.text && (!approval || approval.description) && (
+            <span className="mt-1 block leading-5 break-words text-muted-foreground">
+              <NeedsText needs={row.needs} short={short} />
+            </span>
+          )}
           {approval &&
             !approval.description &&
             (() => {
@@ -643,7 +642,8 @@ function OverviewItem({
               // in each row: what it would do on one line after them, cut with "…" when too long,
               // and then, right after it, the chevron that unfolds it in place, wrapped under its
               // own first letter, since nobody should approve what they cannot read in full. A line
-              // that fits leaves the row's own button, which opens the session, under it.
+              // that fits, or one in a row with a review card, which shows it whole, leaves the row's
+              // own button under it.
               const content = (
                 <>
                   <span className="shrink-0 whitespace-pre">
@@ -670,16 +670,12 @@ function OverviewItem({
                 </>
               );
               const line = "mt-1 flex w-full min-w-0 items-start leading-5 text-muted-foreground";
-              return foldable || onReview ? (
+              return foldable && !onReview ? (
                 <button
                   type="button"
-                  data-overview-fold={onReview ? undefined : ""}
-                  data-overview-review={onReview ? reviewKey(row) : undefined}
-                  aria-haspopup={onReview ? "dialog" : undefined}
-                  aria-expanded={onReview ? selected : unfolded}
-                  onClick={(event) =>
-                    onReview ? onReview(event.currentTarget) : setUnfolded(!unfolded)
-                  }
+                  data-overview-fold=""
+                  aria-expanded={unfolded}
+                  onClick={() => setUnfolded(!unfolded)}
                   className={cn(
                     control,
                     line,

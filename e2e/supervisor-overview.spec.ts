@@ -84,7 +84,9 @@ test("Overview shows each session's status, what it needs, and the gist of its o
     const needsYou = overview.getByRole("region", { name: "Needs you" });
     await expect(needsYou).toContainText("Game QA");
     await expect(needsYou).toContainText("pnpm test");
-    await expect(needsYou.getByRole("button", { name: "Open Game QA" })).toBeVisible();
+    // A row with a review card opens the card; its chat's name is the way to the chat.
+    await expect(needsYou.getByRole("button", { name: "Review Game QA" })).toBeVisible();
+    await expect(needsYou.getByRole("link", { name: "Game QA", exact: true })).toBeVisible();
     const working = overview.getByRole("region", { name: "In progress" });
     await expect(working).toContainText("HUD polish");
     // A working session shows its latest update as it streams, refreshed while it works.
@@ -173,11 +175,12 @@ test("Needs you reviews and answers approvals and questions beside their rows", 
       .getByRole("complementary", { name: "Overview" })
       .getByRole("region", { name: "Needs you" });
     const row = needsYou.locator("[data-overview-needs-row]").filter({ hasText: "Release editor" });
-    const review = row.getByRole("button", { name: /^Approve:/ });
+    const review = row.getByRole("button", { name: "Review Release editor" });
     await expect(needsYou.getByRole("group", { name: "Approvals" })).toHaveCount(0);
     await expect(needsYou.getByText("Which color?", { exact: true })).toBeVisible();
     await expect(needsYou.getByRole("button", { name: "Allow once" })).toBeVisible();
-    await review.click();
+    // On its first line: the row's middle holds its answers.
+    await review.click({ position: { x: 30, y: 12 } });
 
     const card = page.getByRole("dialog", { name: "Review Needs you item" });
     await expect(review).toHaveAttribute("aria-expanded", "true");
@@ -189,8 +192,8 @@ test("Needs you reviews and answers approvals and questions beside their rows", 
     await expect(card).toHaveCount(0);
     await expect(review).toBeFocused();
 
-    const question = needsYou.getByRole("button", { name: "Which color?", exact: true });
-    await question.click();
+    const question = needsYou.getByRole("button", { name: "Review Game QA" });
+    await question.click({ position: { x: 30, y: 12 } });
     await expect(card.getByRole("radio").first()).toBeVisible();
     const next = card.getByRole("button", { name: "Next item" });
     await (
@@ -199,10 +202,118 @@ test("Needs you reviews and answers approvals and questions beside their rows", 
     await expect(card).toContainText("echo TIMEOUT");
     await card.getByRole("button", { name: "Decline" }).click();
     await expect(review).toHaveCount(0);
-    if (!(await card.isVisible())) await question.click();
+    if (!(await card.isVisible())) await question.click({ position: { x: 30, y: 12 } });
     await card.getByRole("button", { name: "Open chat" }).click();
     await expect(page.getByTestId("supervisor-page")).toHaveCount(0);
     await expect(page.getByText("Which color?", { exact: true })).toBeVisible();
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
+});
+
+test("a Needs you row with a review card opens it from anywhere but its chat's name", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const url = "ws://127.0.0.1:7429/ws";
+  const cleanup = await seedSupervisorWorkspaces(url, { delegate: false });
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "Needs you row target", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  const agent = (id: string) => control.agents.find((a) => a.id === id);
+  const run = async (operation: Parameters<typeof control.requestAgent>[0]) => {
+    const result = await control.requestAgent(operation, crypto.randomUUID());
+    expect(result.outcome.status).toBe("ok");
+  };
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    // An approval, which has a review card; a paused queue and a finish, which have none.
+    await run({ kind: "send", sessionId: cleanup.tests, text: "Please approve the test command" });
+    await expect.poll(() => agent(cleanup.tests)?.status).toBe("needs_input");
+    await run({ kind: "send", sessionId: cleanup.notes, text: "Check the release notes" });
+    await expect.poll(() => agent(cleanup.notes)?.status).toBe("done");
+    await run({
+      kind: "send",
+      sessionId: cleanup.ui,
+      text: "Review the HUD and hold for feedback",
+    });
+    await expect.poll(() => agent(cleanup.ui)?.status).toBe("working");
+    await run({ kind: "queue-add", sessionId: cleanup.ui, text: "Then the pause menu" });
+    await run({
+      kind: "interrupt",
+      sessionId: cleanup.ui,
+      turnId: agent(cleanup.ui)?.turnId ?? "",
+    });
+    await expect.poll(() => agent(cleanup.ui)?.queuePaused).toBe(true);
+
+    await signedIn(page, "Simone", undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const supervisor = page.getByTestId("supervisor-page");
+    const overview = page.getByRole("complementary", { name: "Overview" });
+    const toggle = page.locator("#supervisor-overview-toggle");
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    const needsYou = overview.getByRole("region", { name: "Needs you" });
+    const row = needsYou.locator("[data-overview-needs-row]").filter({ hasText: "Game QA" });
+    const target = row.getByRole("button", { name: "Review Game QA" });
+    const name = row.getByRole("link", { name: "Game QA", exact: true });
+    const card = page.getByRole("dialog", { name: "Review Needs you item" });
+    await expect(target).toHaveAttribute("aria-expanded", "false");
+
+    // Line 1 away from the chat's name, at its workspace and at its age, opens the card; a click on
+    // its own row again closes it.
+    const box = await target.boundingBox();
+    if (!box) throw new Error("Row has no box");
+    await target.click({ position: { x: 30, y: 12 } });
+    await expect(card).toBeVisible();
+    await expect(target).toHaveAttribute("aria-expanded", "true");
+    await target.click({ position: { x: 30, y: 12 } });
+    await expect(card).toHaveCount(0);
+    await target.click({ position: { x: box.width - 12, y: 12 } });
+    await expect(card).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(card).toHaveCount(0);
+    await expect(target).toBeFocused();
+
+    // One stop for the row, which Enter or Space opens; then the chat's name; then its buttons.
+    await page.keyboard.press("Enter");
+    await expect(card).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(target).toBeFocused();
+    await page.keyboard.press(" ");
+    await expect(card).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(target).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(name).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(row.getByRole("button", { name: "Allow once", exact: true })).toBeFocused();
+
+    // Rows with no card open their chat from anywhere, and their chat's name is no link.
+    const paused = needsYou.locator("[data-overview-needs-row]").filter({ hasText: "HUD polish" });
+    await expect(paused.getByRole("link")).toHaveCount(0);
+    await paused
+      .getByRole("button", { name: "Open HUD polish" })
+      .click({ position: { x: 30, y: 12 } });
+    await expect(supervisor).toHaveCount(0);
+    await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+    const done = overview.getByRole("region", { name: "Done" });
+    const doneToggle = done.getByRole("button", { name: "Done", exact: true });
+    if ((await doneToggle.getAttribute("aria-expanded")) !== "true") await doneToggle.click();
+    const finished = done.getByRole("button", { name: "Open Release editor" });
+    await expect(done.getByRole("link")).toHaveCount(0);
+    await finished.click({ position: { x: 30, y: 12 } });
+    await expect(supervisor).toHaveCount(0);
+
+    // The chat's name opens the chat, without the card.
+    await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+    await name.click();
+    await expect(supervisor).toHaveCount(0);
+    await expect(card).toHaveCount(0);
   } finally {
     off();
     control.disconnect();
@@ -243,8 +354,15 @@ test("the review fits in the window without scrolling its answer controls", asyn
     await page.getByRole("button", { name: "Overview, 3 need you" }).click();
     const needs = page.getByRole("region", { name: "Needs you" });
     const card = page.getByRole("dialog", { name: "Review Needs you item" });
-    const short = needs.getByRole("button", { name: "Run the test suite" });
-    const long = needs.getByRole("button", { name: /^Approve:/ });
+    const short = needs.getByRole("button", { name: "Review Game QA" });
+    const long = needs.getByRole("button", { name: "Review Release editor" });
+    // On a row's model line, its last: its middle holds its answers, and the pinned group header
+    // can cover its first line once it is scrolled to the list's edge.
+    const press = async (trigger: typeof short) => {
+      const box = await trigger.boundingBox();
+      if (!box) throw new Error("Row has no box");
+      await trigger.click({ position: { x: 30, y: box.height - 8 } });
+    };
     const position = async (trigger: typeof short) => {
       const row = await trigger.locator("xpath=ancestor::li[1]").boundingBox();
       const popover = await card.boundingBox();
@@ -253,7 +371,7 @@ test("the review fits in the window without scrolling its answer controls", asyn
       return { rowTop: row.y, top: popover.y, height: popover.height, bottom: window.height };
     };
 
-    await short.click();
+    await press(short);
     await expect(card.locator("pre")).toHaveText("pnpm test");
     await expect
       .poll(async () => {
@@ -266,7 +384,7 @@ test("the review fits in the window without scrolling its answer controls", asyn
     await expect(short).toBeFocused();
 
     await page.setViewportSize({ width: 1360, height: 390 });
-    await long.click();
+    await press(long);
     await expect
       .poll(async () => {
         const p = await position(long);
@@ -293,7 +411,7 @@ test("the review fits in the window without scrolling its answer controls", asyn
     await expect(card).toBeHidden();
     await expect(long).toBeFocused();
 
-    await long.click();
+    await press(long);
     await card.getByRole("button", { name: "Decline" }).click();
     await expect(card).toBeHidden();
   } finally {

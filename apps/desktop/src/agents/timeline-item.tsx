@@ -851,12 +851,18 @@ export function NoticeChat({
   sessionId,
   className,
   title = false,
+  onOpen,
   children,
 }: {
   chat: Pick<SupervisorReference, "workspace" | "label">;
   sessionId: string;
   className: string;
   title?: boolean;
+  /**
+   * Overview's title only: makes the chat's name its own way to the chat, in a row whose own
+   * target is something else. It reads as the notice rows' link once hovered or focused.
+   */
+  onOpen?: (() => void) | undefined;
   children?: React.ReactNode;
 }) {
   const openSession = useContext(SessionLinkContext);
@@ -880,7 +886,17 @@ export function NoticeChat({
             {" / "}
           </span>
         )}
-        {title ? (
+        {title && onOpen ? (
+          <button
+            ref={name as RefObject<HTMLButtonElement>}
+            type="button"
+            role="link"
+            onClick={onOpen}
+            className={`text-link pointer-events-auto relative min-w-0 truncate rounded-sm py-1 text-left font-medium text-sidebar-foreground underline-offset-2 hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${capitals}`}
+          >
+            {chat.label}
+          </button>
+        ) : title ? (
           <span
             ref={name as RefObject<HTMLSpanElement>}
             className={`min-w-0 truncate py-1 font-medium text-sidebar-foreground ${capitals}`}
