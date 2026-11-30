@@ -83,42 +83,41 @@ export function PendingInput({
     const frame = requestAnimationFrame(() => section.current && revealIn(section.current));
     return () => cancelAnimationFrame(frame);
   }, [revealOnce]);
-  // A question's answers, which name its form so they submit it from outside it too.
-  const answerButtons = (
-    <>
-      {pending.decisions
-        .filter((d) => d !== "accept")
-        .map((decision) => (
-          <Button
-            key={decision}
-            type="button"
-            form={formId}
-            variant="ghost"
-            disabled={disabled}
-            onClick={() => void onRespond({ decision })}
-          >
-            {label(decision)}
-          </Button>
-        ))}
+  // A question's answers, which name its form so they submit it from outside it too. A card it is
+  // embedded in offers only the answer itself; the chat keeps dismissing and cancelling.
+  const otherButtons = pending.decisions
+    .filter((d) => d !== "accept")
+    .map((decision) => (
       <Button
-        type="submit"
+        key={decision}
+        type="button"
         form={formId}
-        disabled={
-          disabled ||
-          pending.questions.some(
-            (q) => q.required !== false && !answers[q.id]?.length && !other[q.id]?.trim(),
-          )
-        }
+        variant="ghost"
+        disabled={disabled}
+        onClick={() => void onRespond({ decision })}
       >
-        {pending.elicitation?.url
-          ? "Authentication completed"
-          : pending.questions.length > 1
-            ? "Submit answers"
-            : pending.questions.length
-              ? "Submit answer"
-              : "Continue"}
+        {label(decision)}
       </Button>
-    </>
+    ));
+  const submitButton = (
+    <Button
+      type="submit"
+      form={formId}
+      disabled={
+        disabled ||
+        pending.questions.some(
+          (q) => q.required !== false && !answers[q.id]?.length && !other[q.id]?.trim(),
+        )
+      }
+    >
+      {pending.elicitation?.url
+        ? "Authentication completed"
+        : pending.questions.length > 1
+          ? "Submit answers"
+          : pending.questions.length
+            ? "Submit answer"
+            : "Continue"}
+    </Button>
   );
   return (
     <section
@@ -415,10 +414,11 @@ export function PendingInput({
             })}
           </div>
           {embeddedQuestion && embeddedActions !== undefined ? (
-            embeddedActions && createPortal(answerButtons, embeddedActions)
+            embeddedActions && createPortal(submitButton, embeddedActions)
           ) : (
             <footer className="flex flex-wrap justify-end gap-2 border-t bg-muted/50 px-4 py-2.5">
-              {answerButtons}
+              {otherButtons}
+              {submitButton}
             </footer>
           )}
         </form>

@@ -726,7 +726,8 @@ function OverviewItem({
               </Button>
             </div>
           )}
-          {onAsk && (
+          {/* While its card is open, the card holds these answers; the row keeps only what it says. */}
+          {onAsk && !selected && (
             // Further from the answers than they are from each other, so asking reads as its own,
             // quieter choice.
             <div className="my-2.5 flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -752,7 +753,7 @@ function OverviewItem({
           <span
             className={cn(
               "flex min-w-0 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground",
-              !paused && !onAsk && "mt-1",
+              !paused && (!onAsk || selected) && "mt-1",
             )}
           >
             <span className="flex size-3.5 shrink-0 items-center justify-center opacity-80">

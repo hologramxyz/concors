@@ -261,9 +261,23 @@ test("Needs you reviews and answers approvals and questions beside their rows", 
     await expect(card).toContainText("echo TIMEOUT");
     await expect(card).toContainText("Runs in ");
     await expect(card.getByRole("button", { name: "Decline" })).toBeVisible();
+    // While its card is open, the row leaves its answers to the card, and stays level with it.
+    for (const name of ["Allow once", "Decline", "Ask Supervisor"])
+      await expect(row.getByRole("button", { name, exact: true })).toHaveCount(0);
+    await expect(row.locator("code")).toBeVisible();
+    const level = async () => {
+      const [li, popover] = await Promise.all([
+        row.locator("xpath=ancestor-or-self::li[1]").boundingBox(),
+        card.boundingBox(),
+      ]);
+      return Math.abs((li?.y ?? 0) - (popover?.y ?? -100));
+    };
+    await expect.poll(level).toBeLessThan(1);
     await page.keyboard.press("Escape");
     await expect(card).toHaveCount(0);
     await expect(review).toBeFocused();
+    for (const name of ["Allow once", "Decline", "Ask Supervisor"])
+      await expect(row.getByRole("button", { name, exact: true })).toBeVisible();
 
     const question = needsYou.getByRole("button", { name: "Review Game QA" });
     await question.click({ position: { x: 30, y: 12 } });
@@ -294,12 +308,12 @@ test("Needs you reviews and answers approvals and questions beside their rows", 
     await expect(review).toHaveCount(0);
     if (!(await card.isVisible())) await question.click({ position: { x: 30, y: 12 } });
     // One row of actions: asking the Supervisor, then the question's own answers, submit last.
+    // Dismissing and cancelling stay in the chat's own form.
     await expect(card.locator("[data-overview-review-actions]").getByRole("button")).toHaveText([
       "Ask Supervisor",
-      "Dismiss",
-      "Cancel turn",
       "Submit answer",
     ]);
+    await expect(card.getByRole("button", { name: /Dismiss|Cancel turn/ })).toHaveCount(0);
     await card.getByRole("radio").first().click();
     await expect(card.getByRole("button", { name: "Submit answer" })).toBeEnabled();
     // The chat's name is the way to the chat; there is no "Open chat" button.
@@ -547,6 +561,18 @@ test("the review card says what the agent last said, and nothing twice", async (
     ).toEqual({ clamp: "4", cut: true });
     await expect(card.locator("[aria-expanded]")).toHaveCount(0);
     await expect(card.getByRole("button", { name: /message|more/i })).toHaveCount(0);
+    // The agent's words start where the title does, with no rule or indent of their own.
+    expect(
+      await message.evaluate((el) => {
+        const style = getComputedStyle(el);
+        const title = el.closest("[role=dialog]")?.querySelector("h3")?.getBoundingClientRect();
+        return {
+          rule: style.borderLeftWidth,
+          indent: style.paddingLeft,
+          edge: Math.round(el.getBoundingClientRect().left - (title?.left ?? 0)),
+        };
+      }),
+    ).toEqual({ rule: "0px", indent: "0px", edge: 0 });
     await expect(card.getByRole("heading")).toHaveText("Approve a command");
     const actions = card.locator("[data-overview-review-actions]").getByRole("button");
     await expect(actions).toHaveText(["Ask Supervisor", "Decline", "Allow once"]);

@@ -214,9 +214,8 @@ export function OverviewReview({
 const REPLY_LIMIT = 1200;
 
 /**
- * The agent's own words, quoted as a Supervisor chat notice row quotes a reply, so they read as its
- * and not the card's. At most four lines of it as rendered, cut after a word; the rest is in the
- * chat, which its name opens. Selectable, to quote from.
+ * The agent's own words, as its chat renders them. At most four lines of it as rendered, cut after
+ * a word; the rest is in the chat, which its name opens. Selectable, to quote from.
  */
 function AgentMessage({ text }: { text: string }) {
   const body = useRef<HTMLDivElement>(null);
@@ -237,14 +236,12 @@ function AgentMessage({ text }: { text: string }) {
     };
   }, [text]);
   return (
-    <div className="selectable min-w-0 shrink-0 border-l pl-4">
-      <div
-        ref={body}
-        data-overview-review-message=""
-        className="line-clamp-4 text-sm break-words text-muted-foreground"
-      >
-        <AgentMarkdown>{text}</AgentMarkdown>
-      </div>
+    <div
+      ref={body}
+      data-overview-review-message=""
+      className="selectable line-clamp-4 min-w-0 shrink-0 text-sm break-words text-foreground"
+    >
+      <AgentMarkdown>{text}</AgentMarkdown>
     </div>
   );
 }
