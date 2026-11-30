@@ -2,6 +2,8 @@ import { z } from "zod";
 import { WorkspaceCommandSchema, WorkspaceProjectSchema } from "./workspace.ts";
 
 const Id = z.string().uuid();
+/** Daemons that keep bots: extra Supervisors made with "create-bot" and opened by ID. */
+export const SUPERVISOR_BOTS_CAPABILITY = "supervisor-bots-v1";
 /** Daemons that answer "briefs": each session's latest reply, which Overview summarizes. */
 export const SUPERVISOR_BRIEFS_CAPABILITY = "supervisor-briefs-v1";
 /**
@@ -52,7 +54,13 @@ export const SupervisorRequestSchema = z.object({
   type: z.literal("supervisor.request"),
   requestId: Id,
   operation: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("open") }),
+    /** Without `botId`, the original Supervisor. */
+    z.object({ kind: z.literal("open"), botId: Id.optional() }),
+    z.object({
+      kind: z.literal("create-bot"),
+      name: z.string().trim().min(1).max(60),
+      role: z.string().trim().min(1).max(200),
+    }),
     z.object({ kind: z.literal("status") }),
     z.object({ kind: z.literal("briefs"), sessionIds: z.array(Id).max(64) }),
     z.object({ kind: z.literal("revoke-sharing") }),
@@ -69,6 +77,11 @@ export const SupervisorResultSchema = z.object({
       project: WorkspaceProjectSchema.optional(),
       deliveries: z.array(SupervisorDeliverySchema).max(128),
       briefs: z.array(SupervisorBriefSchema).max(64).optional(),
+      /** The chats each Supervisor conversation follows. Absent from daemons without bots. */
+      watches: z
+        .array(z.object({ supervisorId: Id, sessionId: Id }))
+        .max(1024)
+        .optional(),
     }),
     z.object({ status: z.literal("error"), message: z.string() }),
   ]),

@@ -75,6 +75,15 @@ export const WorkspaceProjectSchema = z.object({
   tabs: z.array(WorkspaceTabSchema).max(32),
 });
 export type WorkspaceProject = z.infer<typeof WorkspaceProjectSchema>;
+/**
+ * An extra Supervisor ("bot"): its own private chat container, like `supervisor`, plus the
+ * one-line role its instructions open with. The container's name is the bot's name and its ID is
+ * the bot's ID.
+ */
+export const SupervisorBotSchema = WorkspaceProjectSchema.extend({
+  role: z.string().trim().min(1).max(200),
+});
+export type SupervisorBot = z.infer<typeof SupervisorBotSchema>;
 /** A closed workspace, kept by the daemon until its folder is opened again. */
 export const ClosedProjectSchema = z.object({
   id: Id,
@@ -97,6 +106,8 @@ export const WorkspaceSnapshotSchema = z.object({
   projects: z.array(WorkspaceProjectSchema).max(64),
   /** Private chat container: reuses pane/session bindings without becoming a user workspace. */
   supervisor: WorkspaceProjectSchema.optional(),
+  /** Bots after the original Supervisor, oldest first. Absent until one is created. */
+  bots: z.array(SupervisorBotSchema).max(16).optional(),
   /** Newest first. Absent from daemons without the "project-close" capability. */
   closedProjects: z.array(ClosedProjectSchema).max(64).optional(),
   selection: z.object({ projectId: Id, tabId: Id.nullable() }).nullable(),
@@ -105,7 +116,17 @@ export type WorkspaceSnapshot = z.infer<typeof WorkspaceSnapshotSchema>;
 
 /** Session plumbing includes the Supervisor; workspace lists and project tools deliberately do not. */
 export function sessionProjects(workspace: WorkspaceSnapshot): WorkspaceProject[] {
-  return workspace.supervisor ? [...workspace.projects, workspace.supervisor] : workspace.projects;
+  return [...workspace.projects, ...supervisorProjects(workspace)];
+}
+/** Every Supervisor's private container: the original first, then each bot. */
+export function supervisorProjects(workspace: WorkspaceSnapshot): WorkspaceProject[] {
+  return [...(workspace.supervisor ? [workspace.supervisor] : []), ...(workspace.bots ?? [])];
+}
+export function isSupervisorProject(
+  workspace: WorkspaceSnapshot,
+  projectId: string | null | undefined,
+): boolean {
+  return !!projectId && supervisorProjects(workspace).some((project) => project.id === projectId);
 }
 
 const ProjectTarget = { projectId: Id, expectedVersion: Version };
