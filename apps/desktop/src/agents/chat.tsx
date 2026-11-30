@@ -11,7 +11,7 @@ import { genericLive, useLiveVoice } from "./live-voice";
 import { HIDE_NATIVE_SCROLLBAR, OverlayScrollbar } from "./overlay-scrollbar";
 import { liveLineRow, liveStep, stepGroups } from "./step-groups";
 import { answeredRuns } from "@/supervisor/answered-notice";
-import { finishedRuns } from "@/supervisor/finished-notice";
+import { finishedFolds, finishedRuns } from "@/supervisor/finished-notice";
 import { pausedRuns } from "@/supervisor/paused-notice";
 import { SupervisorReferences, type SupervisorReference } from "@/supervisor/reference-context";
 import { useViewedAgent } from "@/notifications/context";
@@ -904,7 +904,8 @@ function HistoryError({ message, onRetry }: { message: string; onRetry: () => vo
 /**
  * What the timeline shows: `timelineView`, with each run of quiet steps folded into a summary
  * line, and the step the turn in progress is on, which its live line shows. A call an open request
- * names keeps its own card. In Supervisor, runs of answered-request notices fold the same way.
+ * names keeps its own card. In Supervisor, runs of answered-request notices fold the same way,
+ * and so do runs of one chat's "Finished" rows, down to the latest.
  */
 function useTimelineRows(
   items: AgentItem[],
@@ -922,8 +923,11 @@ function useTimelineRows(
     const waiting = new Set(pending?.flatMap((p) => (p.sourceItemId ? [p.sourceItemId] : [])));
     const chats = new Set(references.flatMap((ref) => (ref.kind === "Agent" ? [ref.id] : [])));
     return {
-      view: finishedRuns(
-        pausedRuns(answeredRuns(stepGroups(view, live, waiting), (id) => chats.has(id))),
+      view: finishedFolds(
+        finishedRuns(
+          pausedRuns(answeredRuns(stepGroups(view, live, waiting), (id) => chats.has(id))),
+        ),
+        (id) => chats.has(id),
       ),
       step: liveStep(view, live, waiting),
     };

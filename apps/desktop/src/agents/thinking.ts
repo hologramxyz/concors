@@ -8,7 +8,8 @@ import { toolGroupKey } from "./tool-label";
  * (see `stepGroups`), and `answered` a run of Supervisor's answered-request notices folded into
  * one line (see `answeredRuns`). `pausedLater` marks a paused-queue notice that the same chat
  * posted another after (see `pausedRuns`), and `finishedLater` a turn-ended notice likewise (see
- * `finishedRuns`).
+ * `finishedRuns`). `earlierResults` holds the "Finished" rows a run from one chat folds away
+ * above its latest (see `finishedFolds`).
  */
 export type TimelineEntry = AgentItem & {
   group?: AgentItem[];
@@ -19,6 +20,7 @@ export type TimelineEntry = AgentItem & {
   answered?: TimelineEntry[];
   pausedLater?: true;
   finishedLater?: true;
+  earlierResults?: TimelineEntry[];
 };
 
 /**

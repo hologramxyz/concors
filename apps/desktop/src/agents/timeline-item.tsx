@@ -18,6 +18,7 @@ import { useHomePath } from "@/workspace/home-path";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { answeredNotice, answeredSummary, type AnsweredNotice } from "@/supervisor/answered-notice";
 import {
+  earlierResults,
   finishedNotice,
   finishedWord,
   imagesLine,
@@ -37,7 +38,16 @@ import { SupervisorReferences, type SupervisorReference } from "@/supervisor/ref
 import { SessionLinkContext } from "@/supervisor/session-link";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { MessageAttachments } from "./attachment-preview";
-import { memo, useContext, useId, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import {
+  memo,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type RefObject,
+} from "react";
 import { FileLinkContext } from "@/files/context";
 import { formatDuration } from "./duration";
 import { extractToolCallFilePath } from "./paseo/extract-tool-call-file-path";
@@ -178,7 +188,22 @@ export const TimelineItem = memo(function TimelineItem({
   if (data?.type === "plan" || item.kind === "plan") return <PlanProgress item={item} />;
   if (data?.type === "thinking") return <Thinking item={item} running={running} />;
   if (data?.type === "sub_agent") return <SubAgentCard item={item} running={running} />;
-  if (item.answered) return <AnsweredGroup items={item.answered} />;
+  if (item.answered)
+    return (
+      <NoticeFold
+        label="Answered requests"
+        summary={answeredSummary(item.answered)}
+        items={item.answered}
+      />
+    );
+  if (item.earlierResults)
+    return (
+      <NoticeFold
+        label="Earlier results"
+        summary={earlierResults(item.earlierResults.length)}
+        items={item.earlierResults}
+      />
+    );
   if (item.kind === "system" && item.origin) return <SupervisorNotice item={item} />;
   if (item.kind === "system")
     return (
@@ -706,7 +731,14 @@ function SupervisorNotice({ item }: { item: TimelineEntry }) {
   const finished = finishedNotice(item);
   const finishedChat = finished && answeredChat(references, finished.sessionId);
   if (finished && finishedChat)
-    return <FinishedRow notice={finished} chat={finishedChat} latest={!item.finishedLater} />;
+    return (
+      <FinishedRow
+        itemId={item.id}
+        notice={finished}
+        chat={finishedChat}
+        latest={!item.finishedLater}
+      />
+    );
   const pending = pendingNotice(item);
   const pendingChat = pending && answeredChat(references, pending.sessionId);
   if (pending && pendingChat)
@@ -1124,11 +1156,28 @@ function trimClampEnd(element: HTMLElement): (() => void) | null {
   return restore;
 }
 
+/**
+ * Which Finished rows are open, by notice ID: a row moves into a run's fold and out of it as rows
+ * arrive, which draws it anew, and it keeps being open across the move.
+ */
+const openFinished = new Set<string>();
+
+function useKeptOpen(itemId: string) {
+  const [open, setOpen] = useState(() => openFinished.has(itemId));
+  useEffect(() => {
+    if (open) openFinished.add(itemId);
+    else openFinished.delete(itemId);
+  }, [itemId, open]);
+  return [open, setOpen] as const;
+}
+
 function FinishedRow({
+  itemId,
   notice,
   chat,
   latest,
 }: {
+  itemId: string;
   notice: FinishedNotice;
   chat: SupervisorReference;
   latest: boolean;
@@ -1136,7 +1185,7 @@ function FinishedRow({
   const agent = useAgents().find((a) => a.id === notice.sessionId);
   const failed = notice.state === "failed";
   const needed = failed && latest && agent?.status === "failed" && chatDot(agent) === "attention";
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useKeptOpen(itemId);
   const [clamped, setClamped] = useState(false);
   const quote = useRef<HTMLDivElement>(null);
   // Whether the closed quote is cut short (two lines, or six in a row that needs the person),
@@ -1443,13 +1492,22 @@ function PendingBlock({
 }
 
 /**
- * A run of answered requests as one muted line, "3 approvals answered", folded and opened as a
- * run of steps is. It keeps its first notice's id, so it stays open as more are answered.
+ * A run of Supervisor's notices as one muted line, folded and opened as a run of steps is: answered
+ * requests ("3 approvals answered"), or the "Finished" rows a chat's run holds above its latest
+ * ("8 earlier results"). It keeps its first notice's id, so it stays open as more join it.
  */
-function AnsweredGroup({ items }: { items: AgentItem[] }) {
+function NoticeFold({
+  label,
+  summary,
+  items,
+}: {
+  label: string;
+  summary: string;
+  items: TimelineEntry[];
+}) {
   const [open, setOpen] = useState(false);
   return (
-    <article aria-label="Answered requests" className="text-sm">
+    <article aria-label={label} className="text-sm">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -1458,7 +1516,7 @@ function AnsweredGroup({ items }: { items: AgentItem[] }) {
         // stays clickable after it, so the toggle is no narrower.
         className="mobile-tap-target flex max-w-full items-center py-0.5 pr-2 text-left text-muted-foreground transition-colors hover:text-foreground motion-reduce:transition-none"
       >
-        <span className="min-w-0 truncate">{answeredSummary(items)}</span>
+        <span className="min-w-0 truncate">{summary}</span>
         <ChevronRight
           className={`size-3 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
         />
