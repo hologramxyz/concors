@@ -23,7 +23,9 @@ import {
 } from "./reference-context";
 import { supervisorPane, supervisorProject } from "./pane";
 import { reviewKey } from "./overview-model";
-import { ChatStartNoteContext } from "@/agents/start-note";
+import { ChatStartContext } from "@/agents/start-note";
+import { AgentMarkdown } from "@/agents/markdown";
+import { botWelcome } from "./bot-roles";
 import { BotHeader, HeaderReview } from "./bot-header";
 import { toggleReview, useNeedsYouRows, type ReviewState } from "./needs-you-rows";
 
@@ -90,8 +92,15 @@ export function SupervisorPage({
   const project = supervisorProject(workspace, botId),
     tab = project?.tabs[0],
     pane = supervisorPane(workspace, botId);
-  // A bot's role is the line under its empty chat's heading, so the person can tell bots apart.
-  const role = botId ? workspace?.bots?.find((bot) => bot.id === botId)?.role : undefined;
+  // An empty chat opens with the bot's welcome, in its own message style: fixed text, never sent.
+  const bot = botId ? workspace?.bots?.find((item) => item.id === botId) : undefined;
+  const welcome = (
+    <article data-bot-welcome="" className="py-1 text-left text-foreground">
+      <div className="chat-markdown break-words">
+        <AgentMarkdown>{botWelcome(bot ? bot.name : null, bot?.role)}</AgentMarkdown>
+      </div>
+    </article>
+  );
   const supervisorId = pane?.sessionId ?? null;
   const agent = agents.find((value) => value.id === supervisorId);
   const draft = useAgentDraft(
@@ -127,7 +136,7 @@ export function SupervisorPage({
       )
       ?.focus();
   // The review card opens under the centred header, from it or from an Overview row.
-  const botName = botId ? workspace?.bots?.find((bot) => bot.id === botId)?.name : undefined;
+  const botName = bot?.name;
   const askLabel = `Ask ${botName ?? "Supervisor"}`;
   const waiting = useNeedsYouRows(workspace, botId, supervisorId);
   // Kept per bot, so switching bots never shows another bot's card.
@@ -231,7 +240,7 @@ export function SupervisorPage({
                         projects={workspace?.projects ?? []}
                         onShowProject={onOpenProject}
                       >
-                        <ChatStartNoteContext value={role}>
+                        <ChatStartContext value={welcome}>
                           <ChatPane
                             key={project.id}
                             project={project}
@@ -241,7 +250,7 @@ export function SupervisorPage({
                             // Keep the normal desktop new-chat layout and the phone's bottom composer.
                             start={compact ? undefined : <></>}
                           />
-                        </ChatStartNoteContext>
+                        </ChatStartContext>
                       </WorkspaceFileLinks>
                     </SupervisorClosedReferences>
                   </SupervisorReferences>

@@ -60,15 +60,19 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await expect(row.locator("[data-bot-detail]")).toHaveText("reviews changes and reports problems");
   await expect(page.getByRole("heading", { name: "Bots", exact: true })).toBeVisible();
   const bot = page.getByTestId("supervisor-page");
-  await expect(bot.getByText("reviews changes and reports problems", { exact: true })).toHaveCount(
-    1,
-  );
+  // Its empty chat opens with its welcome, in its own message style, in place of the start heading.
+  const welcome = bot.locator("[data-bot-welcome]");
+  await expect(welcome).toHaveText(`Hi, I'm ${name}. Reviews changes and reports problems.`);
+  await expect(bot.getByText("What should we build?")).toHaveCount(0);
 
   // Its chat is a Supervisor chat of its own.
   await chooseProvider(page);
   await bot.getByRole("textbox", { name: "Message Codex", exact: true }).fill("Bot first message");
   await bot.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(bot.getByRole("log")).toContainText("Bot first message");
+  // The welcome was never sent, and goes once the chat has a message.
+  await expect(welcome).toHaveCount(0);
+  await expect(bot.getByRole("log")).not.toContainText("Hi, I'm");
   // Once it has said something, the second line is its last message.
   await expect(row.locator("[data-bot-detail]")).not.toHaveText(
     "reviews changes and reports problems",
@@ -78,7 +82,7 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await page.getByRole("button", { name: "Supervisor", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Supervisor" })).toBeVisible();
   await expect(page.getByTestId("supervisor-page")).not.toContainText("Bot first message");
-  await expect(page.getByText("reviews changes and reports problems")).toHaveCount(0);
+  await expect(page.getByText(/reviews changes and reports problems/i)).toHaveCount(0);
 
   // Coming back, and after a reload, the bot's conversation is where it was left.
   await row.click();

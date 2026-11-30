@@ -1,4 +1,6 @@
-import { createContext } from "react";
+import { createContext, type ReactNode } from "react";
 
-/** A line under the start screen's heading, which a bot's page sets to the bot's role. */
-export const ChatStartNoteContext = createContext<string | undefined>(undefined);
+/**
+ * What the start screen shows in place of its heading: a bot's page sets it to the bot's welcome.
+ */
+export const ChatStartContext = createContext<ReactNode>(undefined);

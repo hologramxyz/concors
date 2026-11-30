@@ -16,7 +16,7 @@ import { pausedRuns } from "@/supervisor/paused-notice";
 import { SupervisorReferences, type SupervisorReference } from "@/supervisor/reference-context";
 import { useViewedAgent } from "@/notifications/context";
 import { CompactLayoutContext, PaneVisibilityContext } from "@/components/compact-layout";
-import { ChatStartNoteContext } from "./start-note";
+import { ChatStartContext } from "./start-note";
 import {
   type ReactNode,
   useCallback,
@@ -316,7 +316,13 @@ const START_PLACEHOLDER = "Ask anything…";
 
 /** Above the start screen's prompt box: the mark of the provider its chip has selected. */
 function StartHeading({ provider, listing }: { provider: string | null; listing?: boolean }) {
-  const note = useContext(ChatStartNoteContext);
+  const welcome = useContext(ChatStartContext);
+  if (welcome)
+    return (
+      <div className="start-heading flex shrink-0 justify-center px-[24px] pt-2 pb-[calc(48px-0.5rem)]">
+        <div className="w-full max-w-chat">{welcome}</div>
+      </div>
+    );
   return (
     // 48px to the prompt box, less the 0.5rem its footer already pads above it.
     <div className="start-heading flex shrink-0 flex-col items-center gap-3 px-[24px] pt-2 pb-[calc(48px-0.5rem)] text-center text-muted-foreground">
@@ -330,7 +336,6 @@ function StartHeading({ provider, listing }: { provider: string | null; listing?
         )}
       </span>
       <h2 className="text-lg font-medium text-foreground">What should we build?</h2>
-      {note && <p data-chat-start-note>{note}</p>}
     </div>
   );
 }
