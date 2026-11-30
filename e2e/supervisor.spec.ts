@@ -257,8 +257,26 @@ test("the Supervisor's MCP servers open from its title bar, as a chat's do from 
   await expect(page.getByTestId("supervisor-page")).toBeVisible();
   await chooseProvider(page);
   await expect(page.getByRole("textbox", { name: "Message Codex", exact: true })).toBeEnabled();
+  // At the narrowest window, the open menu sits inside it with its label whole.
+  await page.setViewportSize({ width: 960, height: 700 });
   await page.getByRole("button", { name: "Supervisor actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "MCP servers…" }).click();
+  const item = page.getByRole("menuitem", { name: "MCP servers…" });
+  await expect(item).toBeVisible();
+  const fit = await item.evaluate((el) => {
+    const menu = el.closest<HTMLElement>('[role="menu"]');
+    const label = el.querySelector("span");
+    return {
+      menuRight: menu?.getBoundingClientRect().right ?? Infinity,
+      labelRight: label?.getBoundingClientRect().right ?? Infinity,
+      itemRight: el.getBoundingClientRect().right,
+      clipped:
+        el.scrollWidth > el.clientWidth + 1 || (!!menu && menu.scrollWidth > menu.clientWidth + 1),
+    };
+  });
+  expect(fit.clipped).toBe(false);
+  expect(fit.menuRight).toBeLessThanOrEqual(960);
+  expect(fit.labelRight).toBeLessThan(fit.itemRight);
+  await item.click();
   const status = page.getByRole("list", { name: "MCP server status" });
   await expect(status.getByRole("listitem")).toHaveText([
     /Concors schedules \(built in\)\s*Connected/,
