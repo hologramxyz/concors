@@ -9,6 +9,8 @@ import {
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { useAgents } from "@/agents/context";
 import { supervisorNeedsYou } from "./bot-counts";
+import { botShape } from "./bot-shapes";
+import { botOf } from "./pane";
 import { workspaceAgents } from "./overview-model";
 
 interface SupervisorStatus {
@@ -17,6 +19,8 @@ interface SupervisorStatus {
   watches: { supervisorId: string; sessionId: string }[];
   /** Each Supervisor's last message, by its container's ID. */
   latest: { projectId: string; text: string }[];
+  /** Which Supervisor's container each chat belongs to. */
+  owners: { sessionId: string; projectId: string }[];
 }
 
 /**
@@ -43,6 +47,7 @@ function useSupervisorStatus() {
           deliveries: result.outcome.deliveries,
           watches: result.outcome.watches ?? [],
           latest: result.outcome.latest ?? [],
+          owners: result.outcome.owners ?? [],
         });
         setError(null);
       } catch (cause) {
@@ -75,6 +80,27 @@ export function useSupervisorDeliveries(supervisorId: string | null) {
     [status, supervisorId],
   );
   return { deliveries, warning: error };
+}
+
+/** Each chat's owning Supervisor, by session ID: its shape and name, for the chat's row. */
+export function useChatOwners(workspace: WorkspaceSnapshot | null) {
+  const { status } = useSupervisorStatus();
+  return useMemo(
+    () =>
+      new Map(
+        (status?.owners ?? []).flatMap(({ sessionId, projectId }) => {
+          const bot = botOf(workspace, projectId);
+          if (!bot && workspace?.supervisor?.id !== projectId) return [];
+          return [
+            [
+              sessionId,
+              { shape: botShape(workspace, bot?.id ?? null), name: bot?.name ?? "Supervisor" },
+            ] as const,
+          ];
+        }),
+      ),
+    [status, workspace],
+  );
 }
 
 /**

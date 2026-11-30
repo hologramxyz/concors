@@ -1247,6 +1247,40 @@ describe("bots", () => {
     expect(latest().find((l) => l.projectId === f.store.snapshot().supervisor!.id)).toBeUndefined();
   });
 
+  it("gives each chat to the Supervisor that started it, or else the first that sent it work", async () => {
+    const f = await setup();
+    const { project, chat } = await bot(f, "Product Engineer", "builds features");
+    const owners = () => {
+      const outcome = f.manager.request({
+        type: "supervisor.request",
+        requestId: randomUUID(),
+        operation: { kind: "status" },
+      }).outcome;
+      return new Map(
+        (outcome.status === "ok" ? (outcome.owners ?? []) : []).map((o) => [
+          o.sessionId,
+          o.projectId,
+        ]),
+      );
+    };
+    const started = (await f.manager.control(chat.id, {
+      operation: { kind: "start", projectId: f.projectId, provider: "claude", open: false },
+    })) as { sessionId: string };
+    const mine = await f.target(),
+      untouched = await f.target();
+    // The person's own chat goes to the first Supervisor that sends it work, not a later one.
+    await f.control({ kind: "send", sessionId: mine.id, text: "First" });
+    await f.manager.control(chat.id, {
+      operation: { kind: "send", sessionId: mine.id, text: "Second" },
+    });
+    // Sending to a chat the bot started does not take it from the bot.
+    await f.control({ kind: "send", sessionId: started.sessionId, text: "Also this" });
+    const map = owners();
+    expect(map.get(started.sessionId)).toBe(project.id);
+    expect(map.get(mine.id)).toBe(f.store.snapshot().supervisor!.id);
+    expect(map.has(untouched.id)).toBe(false);
+  });
+
   it("opens a bot's instructions with its name and role, and leaves the original's as they were", async () => {
     const f = await setup(),
       tools = new SupervisorTools();

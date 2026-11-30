@@ -90,6 +90,14 @@ export const SupervisorResultSchema = z.object({
         .array(z.object({ projectId: Id, text: z.string().max(300) }))
         .max(17)
         .optional(),
+      /**
+       * Which Supervisor each chat belongs to, by the Supervisor's container ID: the one that
+       * started it, or else the first that sent it work. Absent from daemons without bots.
+       */
+      owners: z
+        .array(z.object({ sessionId: Id, projectId: Id }))
+        .max(1024)
+        .optional(),
     }),
     z.object({ status: z.literal("error"), message: z.string() }),
   ]),

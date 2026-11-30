@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { SUPERVISOR_BOTS_CAPABILITY, type WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
@@ -13,7 +13,8 @@ import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { supervisorPane } from "./pane";
 import { botShape } from "./bot-shapes";
 import { BotIcon } from "./bot-icon";
-import { useSupervisorSidebar } from "./use-overview";
+import { useChatOwners, useSupervisorSidebar } from "./use-overview";
+import { ChatOwnerContext } from "./chat-owner";
 import { SidebarSection } from "@/components/sidebar-section";
 
 export function SupervisorNav({
@@ -182,4 +183,15 @@ export function SupervisorBotsNav({
       )}
     </SidebarSection>
   );
+}
+
+/** Tells the workspace list which Supervisor each chat belongs to. */
+export function SidebarChatOwners({
+  workspace,
+  children,
+}: {
+  workspace: WorkspaceSnapshot | null;
+  children: ReactNode;
+}) {
+  return <ChatOwnerContext value={useChatOwners(workspace)}>{children}</ChatOwnerContext>;
 }

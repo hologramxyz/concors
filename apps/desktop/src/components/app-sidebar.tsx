@@ -1,4 +1,4 @@
-import { SupervisorBotsNav } from "@/supervisor/nav";
+import { SidebarChatOwners, SupervisorBotsNav } from "@/supervisor/nav";
 import { SchedulesNav } from "@/schedules/nav";
 import { WebhooksNav } from "@/webhooks/nav";
 import { PullRequestsNav } from "@/pull-requests/nav";
@@ -154,20 +154,22 @@ export function AppSidebar(props: AppSidebarProps) {
                   />
                 }
               >
-                <WorkspaceTree
-                  workspace={props.workspace}
-                  canEdit={props.canEdit}
-                  collapsed={false}
-                  selection={
-                    props.view === "projects" ? (props.workspace?.selection ?? null) : null
-                  }
-                  onSelectAgent={props.onSelectAgent}
-                  onSelectTab={props.onSelectTab}
-                  onSelectProject={props.onSelectProject}
-                  onOpenPullRequests={props.onOpenPullRequests}
-                  execute={props.execute}
-                  onCommand={props.onCommand}
-                />
+                <SidebarChatOwners workspace={props.workspace}>
+                  <WorkspaceTree
+                    workspace={props.workspace}
+                    canEdit={props.canEdit}
+                    collapsed={false}
+                    selection={
+                      props.view === "projects" ? (props.workspace?.selection ?? null) : null
+                    }
+                    onSelectAgent={props.onSelectAgent}
+                    onSelectTab={props.onSelectTab}
+                    onSelectProject={props.onSelectProject}
+                    onOpenPullRequests={props.onOpenPullRequests}
+                    execute={props.execute}
+                    onCommand={props.onCommand}
+                  />
+                </SidebarChatOwners>
                 {props.workspace?.projects.length === 0 && (
                   <SidebarEmpty>No workspaces yet.</SidebarEmpty>
                 )}

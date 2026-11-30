@@ -1,5 +1,6 @@
 import { test, expect, signedIn } from "./signed-in.ts";
 import { chooseProvider } from "./support/agents.ts";
+import { delegationPrompt, seedSupervisorWorkspaces } from "./support/supervisor-fixture.ts";
 
 test("a bot is created from the sidebar and keeps a chat of its own beside the Supervisor", async ({
   page,
@@ -60,4 +61,40 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
   await expect(page.getByRole("log")).toContainText("Bot first message");
   await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("a bot's work marks its chats, fills its Overview and names it as the sender", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", { delegate: false });
+  try {
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    await expect(page.getByTestId("supervisor-page")).toBeVisible();
+    const name = `Engineer ${String(Date.now()).slice(-5)}`;
+    await page.getByRole("button", { name: "New bot", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "New bot" });
+    await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+    await dialog.getByRole("textbox", { name: "Role", exact: true }).fill("builds features");
+    await dialog.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+
+    // The bot sends work to the three fixture chats.
+    await chooseProvider(page);
+    const bot = page.getByTestId("supervisor-page");
+    await bot.getByRole("textbox", { name: "Message Codex", exact: true }).fill(delegationPrompt);
+    await bot.getByRole("button", { name: "Send message", exact: true }).click();
+
+    // Each chat it sent work to carries its icon on its sidebar row; others carry none.
+    const sidebar = page.getByRole("navigation", { name: "Primary" });
+    const workerRow = (id: string) => sidebar.locator(`[data-agent-id="${id}"]`);
+    for (const id of [cleanup.tests, cleanup.ui, cleanup.notes])
+      await expect(workerRow(id).locator(`[data-chat-owner="${name}"]`)).toBeVisible({
+        timeout: 20000,
+      });
+    await expect(sidebar.locator(`[data-chat-owner="${name}"]`)).toHaveCount(3);
+  } finally {
+    await cleanup();
+  }
 });

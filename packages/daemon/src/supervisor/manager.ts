@@ -157,6 +157,7 @@ export class SupervisorManager {
           deliveries: this.deliveries(),
           watches: this.watches.followed(),
           latest: this.latest(),
+          owners: this.owners(),
         },
       };
     } catch (error) {
@@ -169,6 +170,35 @@ export class SupervisorManager {
         },
       };
     }
+  }
+
+  /**
+   * A chat belongs to the Supervisor that started it or, failing that, the first that sent it
+   * work. Only the first claim is kept, by the Supervisor's container so that it outlives /clear.
+   */
+  private own(sessionId: string, source: AgentInfo): void {
+    const key = "owner:" + sessionId;
+    if (this.store.supervisorRecord(key)) return;
+    this.store.saveSupervisorRecord(key, { projectId: source.projectId });
+  }
+  /** Every owned chat. Work sent before owners were recorded falls back to its first delivery. */
+  private owners(): { sessionId: string; projectId: string }[] {
+    const owned = new Map<string, string>();
+    for (const { key, value } of this.store.supervisorRecordEntries("owner:"))
+      owned.set(key.slice("owner:".length), (value as { projectId: string }).projectId);
+    // Deliveries are newest first, so the last one seen for a chat is its first.
+    const first = new Map<string, string>();
+    for (const delivery of this.allDeliveries())
+      first.set(delivery.sessionId, delivery.supervisorId);
+    for (const [sessionId, supervisorId] of first) {
+      if (owned.has(sessionId)) continue;
+      try {
+        owned.set(sessionId, this.store.agent(supervisorId).projectId);
+      } catch {
+        // A Supervisor conversation since retired leaves its old work unowned.
+      }
+    }
+    return [...owned].slice(0, 1024).map(([sessionId, projectId]) => ({ sessionId, projectId }));
   }
 
   /** The newest message in each Supervisor's shown conversation, for its sidebar row. */
@@ -520,12 +550,14 @@ export class SupervisorManager {
         if (opened.outcome.status === "error") throw new Error(opened.outcome.message);
       }
       this.watches.track(source.id, agent.id, receipt.id);
+      this.own(agent.id, source);
       return { sessionId: agent.id, projectId: agent.projectId, status: agent.status };
     }
     const target = this.target(op.sessionId);
     if (op.kind === "send") {
       this.recipient(source, target.provider);
       this.watches.track(source.id, target.id, receipt.id);
+      this.own(target.id, source);
     }
     if (!receipt.agentRequest) {
       if (op.kind === "send") {
