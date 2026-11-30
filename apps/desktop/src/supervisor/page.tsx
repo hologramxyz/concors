@@ -26,6 +26,7 @@ import { reviewKey } from "./overview-model";
 import { ChatStartContext } from "@/agents/start-note";
 import { AgentMarkdown } from "@/agents/markdown";
 import { botWelcome } from "./bot-roles";
+import { QuickActions } from "./quick-actions";
 import { BotHeader, HeaderReview } from "./bot-header";
 import { toggleReview, useNeedsYouRows, type ReviewState } from "./needs-you-rows";
 
@@ -92,15 +93,7 @@ export function SupervisorPage({
   const project = supervisorProject(workspace, botId),
     tab = project?.tabs[0],
     pane = supervisorPane(workspace, botId);
-  // An empty chat opens with the bot's welcome, in its own message style: fixed text, never sent.
   const bot = botId ? workspace?.bots?.find((item) => item.id === botId) : undefined;
-  const welcome = (
-    <article data-bot-welcome="" className="py-1 text-left text-foreground">
-      <div className="chat-markdown break-words">
-        <AgentMarkdown>{botWelcome(bot ? bot.name : null, bot?.role)}</AgentMarkdown>
-      </div>
-    </article>
-  );
   const supervisorId = pane?.sessionId ?? null;
   const agent = agents.find((value) => value.id === supervisorId);
   const draft = useAgentDraft(
@@ -135,6 +128,25 @@ export function SupervisorPage({
         `[data-pane-id="${pane?.id}"] textarea[data-agent-composer]`,
       )
       ?.focus();
+  // An empty chat opens with the bot's welcome, in its own message style: fixed text, never sent.
+  // Under it, its quick actions fill the composer without sending.
+  const welcome = (
+    <>
+      <article data-bot-welcome="" className="py-1 text-left text-foreground">
+        <div className="chat-markdown break-words">
+          <AgentMarkdown>{botWelcome(bot ? bot.name : null, bot?.role)}</AgentMarkdown>
+        </div>
+      </article>
+      <QuickActions
+        supervisor={!bot}
+        role={bot?.role}
+        onPick={(text) => {
+          if (text !== null) draft.setDraft(text);
+          requestAnimationFrame(focusComposer);
+        }}
+      />
+    </>
+  );
   // The review card opens under the centred header, from it or from an Overview row.
   const botName = bot?.name;
   const askLabel = `Ask ${botName ?? "Supervisor"}`;

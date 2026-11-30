@@ -64,14 +64,20 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   const welcome = bot.locator("[data-bot-welcome]");
   await expect(welcome).toHaveText(`Hi, I'm ${name}. Reviews changes and reports problems.`);
   await expect(bot.getByText("What should we build?")).toHaveCount(0);
+  // A custom role has no quick actions of its own, only "Type your own", which focuses the composer.
+  const actions = bot.getByRole("list", { name: "Quick actions" }).getByRole("button");
+  await expect(actions).toHaveText(["Type your own"]);
 
   // Its chat is a Supervisor chat of its own.
   await chooseProvider(page);
+  await actions.first().click();
+  await expect(bot.getByRole("textbox", { name: "Message Codex", exact: true })).toBeFocused();
   await bot.getByRole("textbox", { name: "Message Codex", exact: true }).fill("Bot first message");
   await bot.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(bot.getByRole("log")).toContainText("Bot first message");
   // The welcome was never sent, and goes once the chat has a message.
   await expect(welcome).toHaveCount(0);
+  await expect(bot.getByRole("list", { name: "Quick actions" })).toHaveCount(0);
   await expect(bot.getByRole("log")).not.toContainText("Hi, I'm");
   // Once it has said something, the second line is its last message.
   await expect(row.locator("[data-bot-detail]")).not.toHaveText(
@@ -107,12 +113,32 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await page.getByRole("button", { name: "New bot", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "New bot" });
     await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-    await dialog.getByRole("textbox", { name: "Role", exact: true }).fill("builds features");
+    await dialog.getByRole("group", { name: "Role choices" }).getByText("Engineer").click();
     await dialog.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 
-    // The bot sends work to the three fixture chats.
+    // An Engineer's welcome and its quick actions; one fills the composer and sends nothing.
+    const start = page.getByTestId("supervisor-page");
+    await expect(start.locator("[data-bot-welcome]")).toContainText(
+      `Hi, I'm ${name}. I build features and fix bugs`,
+    );
     await chooseProvider(page);
+    const quick = start.getByRole("list", { name: "Quick actions" }).getByRole("button");
+    await expect(quick).toHaveText([
+      "Fix a bug",
+      "Build a small feature",
+      "Add tests for a file",
+      "Type your own",
+    ]);
+    await quick.filter({ hasText: "Fix a bug" }).click();
+    const field = start.getByRole("textbox", { name: "Message Codex", exact: true });
+    await expect(field).toHaveValue("Fix a bug");
+    await expect(field).toBeFocused();
+    await expect(start.locator("[data-bot-welcome]")).toBeVisible();
+    await expect(start.getByRole("log")).not.toContainText("Fix a bug");
+    await field.fill("");
+
+    // The bot sends work to the three fixture chats.
     const bot = page.getByTestId("supervisor-page");
     await bot.getByRole("textbox", { name: "Message Codex", exact: true }).fill(delegationPrompt);
     await bot.getByRole("button", { name: "Send message", exact: true }).click();
