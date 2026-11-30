@@ -1,6 +1,5 @@
-import { useRef, useState } from "react";
-import { ChevronRight, ListChecks } from "lucide-react";
-import { Popover } from "radix-ui";
+import { useLayoutEffect, useRef, useState } from "react";
+import { ChevronRight, ListChecks, MessageCircle, X } from "lucide-react";
 import {
   agentProviderName,
   modelName,
@@ -9,8 +8,8 @@ import {
   type WorkspaceSnapshot,
 } from "@concors/protocol";
 import { cn } from "cn";
-import { useAgents } from "@/agents/context";
 import { AgentLoadingIcon } from "@/agents/activity";
+import { useAgents } from "@/agents/context";
 import { useListedAgents } from "@/notifications/context";
 import { NoticeChat, RowWorkspace } from "@/agents/timeline-item";
 import { ProviderIcon } from "@/agents/provider-icon";
@@ -31,8 +30,6 @@ import { briefLine } from "./brief";
 import {
   doneInView,
   earlierFold,
-  needsKinds,
-  needsLabels,
   overviewChats,
   overviewGroups,
   overviewRows,
@@ -40,8 +37,11 @@ import {
   unseenDone,
   type OverviewRow,
 } from "./overview-model";
-import { NeedsCard, NeedsItem, type NeedsRow } from "./overview-needs";
+import { ellipsisTrim } from "./finished-notice";
 import { supervisorPane } from "./pane";
+import { ApprovalAction, QuickApproval } from "./quick-approval";
+import { shortPath } from "@/agents/short-path";
+import { useHomePath } from "@/workspace/home-path";
 import { supervisorAgentName } from "./reference-context";
 import { useSupervisorBriefs, useSupervisorDeliveries } from "./use-overview";
 
@@ -74,7 +74,6 @@ export function SupervisorOverviewButton({
   return (
     <SidebarTooltip place="title-bar" content={compact ? null : "Your sessions at a glance"}>
       <Button
-        id={compact ? undefined : "supervisor-overview-toggle"}
         type="button"
         variant={open ? "secondary" : "ghost"}
         size="sm"
@@ -125,12 +124,12 @@ const pinnedHeaders = (ground: "bg-sidebar" | "bg-popover") =>
  * Every session at a glance, beside the Supervisor chat on desktop and in a drawer on a phone: what
  * needs you, what is in progress and what is done, each saying what it needs and what it last said,
  * so sessions need not be opened one by one to know where they stand. It is drawn with
- * the sidebar's own parts (sections, rows, dots, spinner), so the two read as one product.
+ * the sidebar's own parts (sections, rows, dots, spinner), so the two read as one product. A row
+ * opens its session, where approvals are answered; an approval also offers to ask Supervisor.
  */
 export function SupervisorOverview({
   workspace,
   compact,
-  open: visible,
   onClose,
   onOpenAgent,
   supervisorId,
@@ -153,10 +152,7 @@ export function SupervisorOverview({
   const asked = useRef(false);
   const ask = (agent: AgentInfo, request: AgentPending) => {
     onAsk(agent, request);
-    if (!compact) {
-      requestAnimationFrame(focusComposer);
-      return;
-    }
+    if (!compact) return requestAnimationFrame(focusComposer);
     asked.current = true;
     onClose();
   };
@@ -167,8 +163,6 @@ export function SupervisorOverview({
   const names = new Map(projects.map((project) => [project.id, project.name]));
   const { shown, closed } = overviewChats(workspace, all);
   const now = useMinuteClock();
-  const [selected, setSelected] = useState<string | null>(null);
-  const trigger = useRef<HTMLButtonElement | null>(null);
   const [earlierOpen, setEarlierOpen] = useState(false);
   const [doneAll, setDoneAllState] = useState(doneAllKept);
   const setDoneAll = (next: boolean) => {
@@ -184,70 +178,18 @@ export function SupervisorOverview({
     listed.filter((row) => !unopened.has(row)).map((row) => row.agent),
   );
   const rows = overviewRows(known, deliveries, shown, briefs, now, closed);
-  const byKind = needsKinds.map((kind) => ({
-    kind,
-    items: rows.filter((row): row is NeedsRow => row.needs?.kind === kind),
-  }));
-  const needs = byKind.flatMap(({ items }) => items);
-  const index = needs.findIndex((row) => row.needs.key === selected);
-  const current = visible ? needs[index] : undefined;
-  if (selected && !current) setSelected(null);
-  const closeReview = () => setSelected(null);
-  const restoreFocus = (event: Event) => {
-    if (!trigger.current) return;
-    event.preventDefault();
-    const target = trigger.current;
-    trigger.current = null;
-    if (target.isConnected && !target.closest("[inert]")) target.focus();
-    else if (!compact) document.getElementById("supervisor-overview-toggle")?.focus();
-  };
   // While the panel is open, what it lists needs no card on top of it.
-  useListedAgents(rows.map((row) => row.agent.id).sort(), visible);
+  useListedAgents(rows.map((row) => row.agent.id).sort());
   const open = (agent: AgentInfo) => {
     // On a phone the drawer covers the session being opened; beside a desktop chat it stays.
     if (compact) onClose();
     onOpenAgent(agent.id);
   };
-  const request = current?.agent.pending[0];
-  const card = current && (
-    <NeedsCard
-      row={current}
-      workspace={names.get(current.agent.projectId) ?? ""}
-      index={index}
-      total={needs.length}
-      onNavigate={(offset) => {
-        const next = needs[index + offset];
-        if (next) setSelected(next.needs.key);
-      }}
-      onClose={closeReview}
-      onOpenChat={() => {
-        trigger.current = null;
-        closeReview();
-        open(current.agent);
-      }}
-      onAsk={
-        request?.kind === "approval"
-          ? () => {
-              trigger.current = null;
-              closeReview();
-              ask(current.agent, request);
-            }
-          : undefined
-      }
-      canAsk={canAsk}
-    />
-  );
   const list = (
     // Rows stand apart by space alone, and groups further apart than rows.
     <div className={cn("space-y-3", pinnedHeaders(compact ? "bg-popover" : "bg-sidebar"))}>
       {warning && <SidebarEmpty tone="alert">{warning}</SidebarEmpty>}
-      {loading && (
-        <p role="status" className="flex items-center gap-2 px-2 py-2 text-muted-foreground">
-          <AgentLoadingIcon className="size-3.5" />
-          Loading Overview…
-        </p>
-      )}
-      {!loading && !warning && !rows.length && (
+      {!rows.length && (
         <SidebarEmpty>
           Sessions appear here once they reply, grouped by what they need.
         </SidebarEmpty>
@@ -267,6 +209,15 @@ export function SupervisorOverview({
             workspace={names.get(row.agent.projectId) ?? ""}
             now={now}
             onOpen={() => open(row.agent)}
+            onAsk={
+              row.agent.pending[0]?.kind === "approval"
+                ? () => {
+                    const request = row.agent.pending[0];
+                    if (request) ask(row.agent, request);
+                  }
+                : undefined
+            }
+            canAsk={canAsk}
           />
         );
         return (
@@ -296,81 +247,53 @@ export function SupervisorOverview({
                 )
               }
             >
-              {group === "Needs you" ? (
-                <div className="space-y-3">
-                  {byKind.map(
-                    ({ kind, items }) =>
-                      items.length > 0 && (
-                        <div key={kind} role="group" aria-label={needsLabels[kind]}>
-                          <h3 className="px-2 pt-1 text-xs font-medium text-muted-foreground">
-                            {needsLabels[kind]}
-                          </h3>
-                          <ul>
-                            {items.map((row) => (
-                              <NeedsItem
-                                key={row.needs.key}
-                                row={row}
-                                expanded={current?.needs.key === row.needs.key}
-                                onReview={(button) => {
-                                  trigger.current = button;
-                                  setSelected(row.needs.key);
-                                }}
-                              />
-                            ))}
-                          </ul>
-                        </div>
-                      ),
-                  )}
-                </div>
-              ) : (
-                <ul className="space-y-2">
-                  {inView.map(item)}
-                  {earlier.length > 0 && (!more || doneAll) && (
-                    // Finishes from past days, folded as the sidebar folds closed chats: history,
-                    // not work in hand.
-                    <li>
-                      <button
-                        type="button"
-                        aria-expanded={earlierOpen}
-                        onClick={() => setEarlierOpen(!earlierOpen)}
-                        className="flex h-7 w-full items-center gap-2 rounded-md pr-2 pl-2 text-left text-xs text-muted-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-foreground"
-                      >
-                        <span className="flex size-[20px] shrink-0 items-center justify-center">
-                          <ChevronRight
-                            aria-hidden="true"
-                            className={cn(
-                              "size-3.5 transition-transform motion-reduce:transition-none",
-                              earlierOpen && "rotate-90",
-                            )}
-                          />
-                        </span>
-                        <span className="flex-1">Earlier</span>
-                      </button>
-                      {earlierOpen && (
-                        <ul aria-label="Earlier" className="mt-1 space-y-1">
-                          {earlier.map(item)}
-                        </ul>
+              <ul className="space-y-2">
+                {inView.map(item)}
+                {earlier.length > 0 && (!more || doneAll) && (
+                  // Finishes from past days, folded as the sidebar folds closed chats: history,
+                  // not work in hand.
+                  <li>
+                    <button
+                      type="button"
+                      aria-expanded={earlierOpen}
+                      onClick={() => setEarlierOpen(!earlierOpen)}
+                      className="flex h-7 w-full items-center gap-2 rounded-md pr-2 pl-2 text-left text-xs text-muted-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-foreground"
+                    >
+                      <span className="flex size-[20px] shrink-0 items-center justify-center">
+                        <ChevronRight
+                          aria-hidden="true"
+                          className={cn(
+                            "size-3.5 transition-transform motion-reduce:transition-none",
+                            earlierOpen && "rotate-90",
+                          )}
+                        />
+                      </span>
+                      <span className="flex-1">Earlier</span>
+                    </button>
+                    {earlierOpen && (
+                      <ul aria-label="Earlier" className="mt-1 space-y-1">
+                        {earlier.map(item)}
+                      </ul>
+                    )}
+                  </li>
+                )}
+                {more && (
+                  <li>
+                    {/* Quiet as the Earlier fold, in the rows' text column; a full tap on a phone. */}
+                    <button
+                      type="button"
+                      aria-expanded={doneAll}
+                      onClick={() => setDoneAll(!doneAll)}
+                      className={cn(
+                        "flex w-full items-center rounded-md pr-2 pl-8 text-left text-xs text-muted-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-foreground",
+                        compact ? "min-h-[44px]" : "h-7",
                       )}
-                    </li>
-                  )}
-                  {more && (
-                    <li>
-                      {/* Quiet as the Earlier fold, in the rows' text column; a full tap on a phone. */}
-                      <button
-                        type="button"
-                        aria-expanded={doneAll}
-                        onClick={() => setDoneAll(!doneAll)}
-                        className={cn(
-                          "flex w-full items-center rounded-md pr-2 pl-8 text-left text-xs text-muted-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-foreground",
-                          compact ? "min-h-[44px]" : "h-7",
-                        )}
-                      >
-                        {doneAll ? "Show fewer" : "Show all"}
-                      </button>
-                    </li>
-                  )}
-                </ul>
-              )}
+                    >
+                      {doneAll ? "Show fewer" : "Show all"}
+                    </button>
+                  </li>
+                )}
+              </ul>
             </SidebarSection>
           )
         );
@@ -404,69 +327,77 @@ export function SupervisorOverview({
             />
             {list}
           </div>
-          <Dialog open={!!current} onOpenChange={(next) => !next && closeReview()}>
-            <DialogContent
-              showCloseButton={false}
-              className="gap-0"
-              onCloseAutoFocus={restoreFocus}
-            >
-              <DialogTitle className="sr-only">Review Needs you item</DialogTitle>
-              <DialogDescription className="sr-only">
-                Context and actions for the selected session
-              </DialogDescription>
-              {card}
-            </DialogContent>
-          </Dialog>
         </DialogContent>
       </Dialog>
     );
 
-  return (
-    <Popover.Root open={!!current} onOpenChange={(next) => !next && closeReview()}>
-      <Popover.Anchor asChild>
-        <div className="chat-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3">{list}</div>
-      </Popover.Anchor>
-      <Popover.Portal>
-        <Popover.Content
-          aria-label="Review Needs you item"
-          side="left"
-          align="start"
-          sideOffset={12}
-          collisionPadding={12}
-          onCloseAutoFocus={restoreFocus}
-          onInteractOutside={(event) => {
-            if (event.target instanceof Element && event.target.closest("[data-overview-needs]"))
-              event.preventDefault();
-            else trigger.current = null;
-          }}
-          className="chat-scroll z-50 max-h-[var(--radix-popover-content-available-height)] w-[380px] max-w-[var(--radix-popover-content-available-width)] overflow-y-auto rounded-xl border bg-popover p-4 text-popover-foreground shadow-lg outline-none"
-        >
-          {card}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
-  );
+  return <div className="chat-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3">{list}</div>;
 }
 
 /**
  * One session, led by the Supervisor chat's notice line so the two read as one row: its provider's
  * mark, "Workspace / Chat" with the chat's name in the stronger weight, how it ended or what is
- * queued, then its age (a spinner while it works, the unseen dot before an unopened finish).
- * Under it, what it is doing or what it did, and its model.
+ * queued, then its age (a spinner while it works, the unseen dot before an unopened finish). Under
+ * it, in the text's column, its one-liners, because they are the reason to look: what it needs from
+ * you, what it is doing or what it did, two lines at most; last, its model, quietest of all. A
+ * paused queue offers "Review queue", which opens the session where it is resumed. An approval says only what it
+ * would do, on one line so several fit at once and each starts where the others do; a longer one
+ * unfolds in place from the chevron after its cut, since nobody should approve what they cannot
+ * read in full.
  */
 function OverviewItem({
   row,
   workspace,
   now,
   onOpen,
+  onAsk,
+  canAsk,
 }: {
   row: OverviewRow;
   workspace: string;
   now: number;
   onOpen: () => void;
+  onAsk: (() => void) | undefined;
+  canAsk: boolean;
 }) {
   const { agent } = row;
+  const home = useHomePath();
+  // A file the request names, written from the session's folder, else with "~" for home.
+  const short = (path: string) => {
+    const relative = shortPath(path, [agent.directory], null);
+    return relative === path ? home(path) : relative;
+  };
+  // An approval is answered here as in its chat; anything else is answered by opening it.
+  const request = agent.pending[0]?.kind === "approval" ? agent.pending[0] : undefined;
+  const approval = request && row.needs ? row.needs : null;
+  const [unfolded, setUnfolded] = useState(false);
+  const [cut, setCut] = useState(false);
+  // Held as state, not a ref: the line becomes a button once it is cut, which mounts it afresh.
+  const [action, setAction] = useState<HTMLSpanElement | null>(null);
+  // Whether one line cuts what the approval would do short, measured again as the panel or the
+  // text changes; a cut one's "…" follows a word, never a stop (see `trimTruncateEnd`).
+  const approvalText = approval ? `${approval.verb ?? ""} ${approval.text}` : "";
+  useLayoutEffect(() => {
+    const element = action;
+    if (!element || unfolded) return;
+    let restore: (() => void) | null = null;
+    const check = () => {
+      restore?.();
+      const over = element.scrollWidth > element.clientWidth + 0.5;
+      setCut(over);
+      restore = over ? trimTruncateEnd(element) : null;
+    };
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      restore?.();
+    };
+  }, [action, unfolded, approvalText]);
+  const foldable = !!approval && (cut || unfolded);
   const name = supervisorAgentName(agent);
+  const task = briefLine(row.task);
   const state = chatState(agent);
   const outcome =
     row.group === "Done" && agent.status === "failed"
@@ -477,10 +408,18 @@ function OverviewItem({
   const model = agent.model
     ? modelName(agent.model)
     : (agent.providerLabel ?? agentProviderName(agent.provider));
-  const extras = [row.queued ? `${row.queued} queued` : "", outcome].filter(Boolean);
-  const said = row.update || (row.group === "Done" ? "" : briefLine(row.task));
+  // A paused queue says what waits in its own line, with the action that resumes it.
+  const paused = row.needs?.action === "Queue paused";
+  const extras = [row.queued && !paused ? `${row.queued} queued` : "", outcome].filter(Boolean);
+  // The latest update leads; before a session has said anything, what it was asked stands in,
+  // quieter, since it is the request rather than anything the session said. An approval or a
+  // paused queue says what it needs and nothing more, as the Supervisor chat's rows do.
+  const said = row.group === "Needs you" ? "" : row.update || (row.group === "Done" ? "" : task);
+  // The whole row opens its session, as a notice row's toggle lies under its line: the button
+  // spans the row and the row's own controls sit above it.
+  const control = "pointer-events-auto";
   return (
-    <li className="supervisor-row-enter relative rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70">
+    <li className="relative rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70">
       <button
         type="button"
         onClick={onOpen}
@@ -533,17 +472,118 @@ function OverviewItem({
               </span>
             )}
           </div>
+          {row.needs?.text && !approval && (
+            <span className="mt-1 block leading-5 break-words text-muted-foreground">
+              <NeedsText needs={row.needs} short={short} />
+            </span>
+          )}
+          {approval?.description && (
+            <span className="mt-1 block leading-5 break-words text-muted-foreground">
+              <NeedsText needs={approval} short={short} />
+            </span>
+          )}
+          {approval &&
+            !approval.description &&
+            (() => {
+              // Every approval reads the same way, so the dot and "Approve:" stand at the same place
+              // in each row: what it would do on one line after them, cut with "…" when too long,
+              // and then, right after it, the chevron that unfolds it in place, wrapped under its
+              // own first letter, since nobody should approve what they cannot read in full. A line
+              // that fits leaves the row's own button, which opens the session, under it.
+              const content = (
+                <>
+                  <span className="shrink-0 whitespace-pre">
+                    <NeedsText needs={approval} short={short} lead />{" "}
+                  </span>
+                  <span
+                    ref={setAction}
+                    className={cn("min-w-0", unfolded ? "break-words" : "truncate")}
+                  >
+                    <ApprovalAction needs={approval} short={short} />
+                  </span>
+                  {foldable && (
+                    // As the chevron after "Finished" on a Supervisor chat row, right after its word.
+                    <span className="flex h-5 shrink-0 items-center">
+                      <ChevronRight
+                        aria-hidden="true"
+                        className={cn(
+                          "size-3 text-muted-foreground transition-transform motion-reduce:transition-none",
+                          unfolded && "rotate-90",
+                        )}
+                      />
+                    </span>
+                  )}
+                </>
+              );
+              const line = "mt-1 flex w-full min-w-0 items-start leading-5 text-muted-foreground";
+              return foldable ? (
+                <button
+                  type="button"
+                  data-overview-fold=""
+                  aria-expanded={unfolded}
+                  onClick={() => setUnfolded(!unfolded)}
+                  className={cn(
+                    control,
+                    line,
+                    "mobile-hit-area rounded text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  )}
+                >
+                  {content}
+                </button>
+              ) : (
+                <span className={line}>{content}</span>
+              );
+            })()}
           {said && (
             <span
               className={cn(
+                // A step smaller than the title above it, so the title reads as one.
                 "mt-1 block text-xs leading-5 break-words text-muted-foreground",
-                unseenDone(row) ? "line-clamp-2" : "truncate",
+                // Needs you keeps its line as it is; an unopened finish keeps two lines, as it is
+                // news; the rest say their gist in one.
+                row.needs ? "" : unseenDone(row) ? "line-clamp-2" : "truncate",
               )}
             >
               {said}
             </span>
           )}
-          <span className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
+          {paused && (
+            <div className="my-2.5 flex">
+              {/* Outlined as the Supervisor chat's "Review queue" and the approval card's Decline. */}
+              <Button size="xs" variant="outline" className={control} onClick={onOpen}>
+                Review queue
+              </Button>
+            </div>
+          )}
+          {onAsk && (
+            // Further from the answers than they are from each other, so asking reads as its own,
+            // quieter choice.
+            <div className="my-2.5 flex flex-wrap items-center gap-x-5 gap-y-2">
+              {request && <QuickApproval agent={agent} pending={request} className={control} />}
+              <button
+                type="button"
+                disabled={!canAsk}
+                onClick={onAsk}
+                className={cn(
+                  control,
+                  "mobile-hit-area flex items-center gap-1 rounded text-xs text-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                )}
+              >
+                <MessageCircle className="size-3.5" />
+                {/* Trimmed to its capitals, so the icon centres on the letters rather than on a line
+                    box that runs below them. */}
+                <span className="[text-box:trim-both_cap_alphabetic]">Ask Supervisor</span>
+              </button>
+            </div>
+          )}
+          {/* The provider's mark before the model's name, as the composer's model picker has them;
+              set off from the line above it as lines in a row are, unless actions already are. */}
+          <span
+            className={cn(
+              "flex min-w-0 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground",
+              !paused && !onAsk && "mt-1",
+            )}
+          >
             <span className="flex size-3.5 shrink-0 items-center justify-center opacity-80">
               <ProviderIcon provider={agent.provider} size={12} />
             </span>
@@ -553,4 +593,93 @@ function OverviewItem({
       </div>
     </li>
   );
+}
+
+/**
+ * What a session needs. The action leads in full ink and what it is about follows a step quieter;
+ * only a failure keeps the error colour, since a request is not an error. A command reads as code
+ * by its font alone: a highlight would turn a long one into a block, and a clamped one would show
+ * the next line's edge.
+ */
+function NeedsText({
+  needs,
+  short,
+  lead = false,
+}: {
+  needs: NonNullable<OverviewRow["needs"]>;
+  short: (path: string) => string;
+  /** Only the dot and the action, for a line that sets what it is about apart. */
+  lead?: boolean;
+}) {
+  return (
+    <>
+      {/* Everything under Needs you waits on a person, so its state wears the attention dot, as the
+          Supervisor chat's Needs block does, even when the chat's own state is quiet. */}
+      <span className="mr-1.5 inline-flex h-5 items-center align-top">
+        <SidebarDot dot="attention" />
+      </span>
+      <span
+        className={
+          needs.action === "Failed"
+            ? "font-medium text-destructive"
+            : "font-semibold text-sidebar-foreground"
+        }
+      >
+        {needs.description ?? (needs.action ? `${needs.action}:` : "")}
+      </span>
+      {!lead && !needs.description && (
+        <>
+          {needs.action && " "}
+          <ApprovalAction needs={needs} short={short} />
+        </>
+      )}
+    </>
+  );
+}
+
+/**
+ * Takes the stops a one-line cut would leave before its "…" (see `ellipsisTrim`) out of the shown
+ * text, writing the "…" itself after the word, so a cut path never reads "permission-3.…". Only
+ * when the cut falls in the last text, so nothing after it shows; left alone if the line would still
+ * overflow. Returns what puts the text back, unless React has since rewritten it.
+ */
+function trimTruncateEnd(element: HTMLElement): (() => void) | null {
+  const style = getComputedStyle(element);
+  const context = document.createElement("canvas").getContext("2d");
+  if (!context) return null;
+  context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  // The line ends where its "…" begins.
+  const edge =
+    element.getBoundingClientRect().right -
+    parseFloat(style.paddingRight) -
+    context.measureText("…").width;
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  let end: { node: Text; offset: number } | null = null;
+  let last: Text | null = null;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node as Text;
+    last = text;
+    for (let offset = 0; offset < text.length; offset++) {
+      range.setStart(text, offset);
+      range.setEnd(text, offset + 1);
+      const rect = range.getClientRects()[0];
+      if (rect?.width && rect.right <= edge + 0.5) end = { node: text, offset: offset + 1 };
+    }
+  }
+  if (!end || end.node !== last) return null;
+  const { node, offset } = end;
+  const original = node.data;
+  const drop = ellipsisTrim(original.slice(0, offset));
+  if (!drop) return null;
+  const trimmed = `${original.slice(0, offset - drop)}…`;
+  node.data = trimmed;
+  const restore = () => {
+    if (node.data === trimmed) node.data = original;
+  };
+  if (element.scrollWidth > element.clientWidth + 0.5) {
+    restore();
+    return null;
+  }
+  return restore;
 }

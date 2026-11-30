@@ -96,16 +96,16 @@ it("lists each session once, under what it needs, with what it needs said in ful
     ]),
   );
   expect(
-    rows.map((row) => [
-      row.agent.name,
-      row.group,
-      row.needs?.kind ?? null,
-      row.update,
-      row.task,
-      row.queued,
-    ]),
+    rows.map((row) => [row.agent.name, row.group, row.needs, row.update, row.task, row.queued]),
   ).toEqual([
-    ["Game QA", "Needs you", "Approval", "On it: reading base.css, then running the tests.", "", 0],
+    [
+      "Game QA",
+      "Needs you",
+      { action: "Approve", text: "pnpm test", code: true },
+      "On it: reading base.css, then running the tests.",
+      "",
+      0,
+    ],
     [
       "HUD polish",
       "In progress",
@@ -129,7 +129,7 @@ it("says what a failure was until it is seen, then lists it under Done", () => {
   const failed = agent("Build", { status: "failed", error: "Tests failed\nstack" });
   expect(overviewRows([failed], [])[0]).toMatchObject({
     group: "Needs you",
-    needs: { kind: "Failure", summary: "Tests failed.", detail: "Tests failed\nstack" },
+    needs: { action: "Failed", text: "Tests failed" },
   });
   const stopped = agent("Docs", { status: "interrupted" });
   expect(
@@ -158,10 +158,7 @@ describe("a paused queue with instructions waiting", () => {
     const qa = paused();
     expect(overviewRows([qa], [delivered(qa, "Run QA", "done")])[0]).toMatchObject({
       group: "Needs you",
-      needs: {
-        kind: "Paused queue",
-        summary: "The queue is paused with 2 instructions waiting. Next instruction: Step 0.",
-      },
+      needs: { action: "Queue paused", text: "2 instructions waiting" },
       queued: 2,
     });
     expect(needsYou(qa)).toBe(true);
@@ -178,7 +175,7 @@ describe("a paused queue with instructions waiting", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       group: "Needs you",
-      needs: { kind: "Approval", title: "Allow command execution?" },
+      needs: { action: "Approve", text: "pnpm test" },
     });
     expect(needsYou(qa)).toBe(true);
   });
@@ -189,11 +186,11 @@ describe("a paused queue with instructions waiting", () => {
       error: "Provider exited",
       updatedAt: "2026-11-18T11:00:00.000Z",
     });
-    expect(overviewRows([qa], [])[0]?.needs?.kind).toBe("Failure");
+    expect(overviewRows([qa], [])[0]?.needs?.action).toBe("Failed");
     markFailureSeen(qa);
     expect(overviewRows([qa], [])[0]).toMatchObject({
       group: "Needs you",
-      needs: { kind: "Paused queue" },
+      needs: { action: "Queue paused", text: "2 instructions waiting" },
     });
   });
 
@@ -306,7 +303,7 @@ describe("Done in view", () => {
   });
 });
 
-it("names file and tool approvals without showing raw inputs in the summary", () => {
+it("names a file approval by its verb and the file inside the workspace, a command as code", () => {
   const edit = agent("Footer", {
     status: "needs_input",
     directory: "/work/shop",
@@ -319,106 +316,19 @@ it("names file and tool approvals without showing raw inputs in the summary", ()
     directory: "/work/shop",
     pending: [approval],
   });
-  expect(overviewRows([edit, run], []).map((row) => row.needs?.title)).toEqual([
-    "Review index.html",
-    "Allow command execution?",
+  expect(overviewRows([edit, run], []).map((row) => row.needs)).toEqual([
+    // The tool and its file apart, with no separator: the row writes the path from its folder.
+    { action: "Approve", verb: "Edit", text: "/work/shop/src/index.html", path: true },
+    { action: "Approve", text: "pnpm test", code: true },
   ]);
   const fetch = agent("Docs", {
     status: "needs_input",
     pending: [{ ...approval, summary: '{"url":"https://example.com"}\nWebFetch' }],
   });
-  expect(overviewRows([fetch], [])[0]?.needs).toMatchObject({
-    title: "Approve WebFetch",
-    summary: "The agent needs permission to use WebFetch.",
-  });
-});
-
-it("uses the pending request's turn for context and keeps the fuller sources distinct", () => {
-  const qa = agent("Game QA", {
-    status: "needs_input",
-    turnId: "latest",
-    pending: [approval],
-  });
-  const deliveries = [delivered(qa, "Check the game and update the release notes.", "needs_input")];
-  const briefs = new Map([
-    [
-      qa.id,
-      {
-        sessionId: qa.id,
-        turnId: approval.turnId,
-        prompt: "Check the save menu before release. Include touch controls.",
-        reply: "**Summary:** The menu closes before it finishes saving.",
-      },
-    ],
-  ]);
-  expect(overviewRows([qa], deliveries, new Set(), briefs)[0]?.needs).toMatchObject({
-    key: approval.id,
-    summary:
-      "The agent is waiting for your approval before continuing. Task: Check the save menu before release.",
-    context: [
-      { label: "Task", text: "Check the save menu before release. Include touch controls." },
-      { label: "Agent update", text: "The menu closes before it finishes saving." },
-      { label: "Supervisor instruction", text: "Check the game and update the release notes." },
-    ],
-  });
-  const stale = new Map([brief(qa, "An unrelated reply.", "An unrelated task.")]);
-  expect(overviewRows([qa], deliveries, new Set(), stale)[0]?.needs).toMatchObject({
-    summary:
-      "The agent is waiting for your approval before continuing. Supervisor instruction: Check the game and update the release notes.",
-    context: [{ label: "Supervisor instruction", text: deliveries[0]?.text }],
-  });
-  expect(overviewRows([qa], [delivered(qa, "Previous task", "done")])[0]?.needs).toMatchObject({
-    summary: "The agent is waiting for your approval before continuing.",
-    context: [{ label: "Previous Supervisor instruction", text: "Previous task" }],
-  });
-});
-
-it("uses the provider's command purpose and summarizes a question without losing the full ask", () => {
-  const qa = agent("Game QA", {
-    pending: [
-      {
-        ...approval,
-        detail: JSON.stringify({
-          command: JSON.stringify({
-            command: "pnpm test",
-            description: "Confirm the release checks pass before shipping.",
-          }),
-        }),
-      },
-    ],
-  });
-  expect(overviewRows([qa], [])[0]?.needs?.summary).toBe(
-    "The agent is waiting for your approval before continuing. Confirm the release checks pass before shipping.",
-  );
-  const docs = agent("Docs", {
-    pending: [
-      {
-        ...approval,
-        kind: "questions",
-        questions: [
-          {
-            id: "checks",
-            header: "Choose release checks",
-            question: "Which checks should run?",
-            isSecret: false,
-            options: null,
-          },
-          {
-            id: "notes",
-            header: "Notes",
-            question: "Any release notes to add?",
-            isSecret: false,
-            options: null,
-          },
-        ],
-      },
-    ],
-  });
-  expect(overviewRows([docs], [])[0]?.needs).toMatchObject({
-    kind: "Question",
-    title: "Choose release checks",
-    summary: "Which checks should run?",
-    detail: "Which checks should run?\nAny release notes to add?",
+  expect(overviewRows([fetch], [])[0]?.needs).toEqual({
+    action: "Approve",
+    verb: "WebFetch",
+    text: "https://example.com",
   });
 });
 
@@ -434,24 +344,6 @@ it("says what the current turn was asked, not an instruction from an earlier one
       new Map([brief(docs, "Done.", "Fix the typo in README")]),
     )[0]?.task,
   ).toBe("Fix the typo in README");
-});
-
-it("can summarize a standalone plan request without suggesting it is a command approval", () => {
-  const qa = agent("Game QA", {
-    pending: [
-      {
-        ...approval,
-        approvalKind: "plan",
-        plan: "Check controller input before shipping. Repeat with touch controls.",
-      },
-    ],
-  });
-  expect(overviewRows([qa], [])[0]?.needs).toMatchObject({
-    title: "Review the agent’s plan",
-    summary:
-      "The agent is waiting for a decision on its plan. Check controller input before shipping.",
-    detail: "Check controller input before shipping. Repeat with touch controls.",
-  });
 });
 
 it("counts only sessions in the machine's workspaces", () => {
@@ -602,4 +494,36 @@ describe("closed chats", () => {
       "Agent 0",
     ]);
   });
+});
+it("shows provider wording when it is present and never substitutes the generic title", () => {
+  const qa = agent("Game QA", {
+    status: "needs_input",
+    provider: "claude",
+    pending: [
+      {
+        ...approval,
+        detail: JSON.stringify({
+          command: JSON.stringify({ command: "pnpm test", description: "Run the test suite" }),
+        }),
+      },
+    ],
+  });
+  const codex = agent("Codex QA", {
+    status: "needs_input",
+    pending: [{ ...approval, detail: JSON.stringify({ reason: "Verify the release" }) }],
+  });
+  const open = agent("OpenCode QA", {
+    status: "needs_input",
+    provider: "opencode",
+    pending: [
+      { ...approval, summary: '["pnpm test"]\nbash', detail: JSON.stringify({ reason: "bash" }) },
+    ],
+  });
+  expect(overviewRows([qa, codex, open], []).map((row) => row.needs)).toEqual([
+    { action: "Approve", text: "pnpm test", code: true, description: "Run the test suite" },
+    { action: "Approve", text: "pnpm test", code: true, description: "Verify the release" },
+    { action: "Approve", text: "pnpm test", code: true },
+  ]);
+  const blank = agent("Blank", { status: "needs_input", pending: [{ ...approval, summary: "" }] });
+  expect(overviewRows([blank], [])[0]?.needs).toBeNull();
 });
