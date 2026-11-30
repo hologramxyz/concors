@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { ChevronRight, ListChecks, MessageCircle, X } from "lucide-react";
+import { ChevronRight, ListChecks, MessageCircle } from "lucide-react";
 import { Popover } from "radix-ui";
 import {
   agentProviderName,
@@ -83,7 +83,7 @@ export function SupervisorOverviewButton({
         size="sm"
         aria-expanded={open}
         aria-label={label}
-        data-overview-toggle=""
+        id="supervisor-overview-toggle"
         onClick={onClick}
         className={cn(
           "relative text-muted-foreground hover:text-foreground",
@@ -205,19 +205,26 @@ export function SupervisorOverview({
     );
   useLayoutEffect(() => {
     if (!selected) return;
-    if (!visible || compact) {
-      returnFocus.current = null;
-      setSelected(null);
-    } else if (position < 0) {
-      for (const [index, key] of selected.following.entries()) {
-        const trigger = findTrigger(key);
-        if (trigger) {
-          choose(key, trigger, selected.following.slice(index + 1));
-          return;
+    let current = true;
+    queueMicrotask(() => {
+      if (!current) return;
+      if (!visible || compact) {
+        returnFocus.current = null;
+        setSelected(null);
+      } else if (position < 0) {
+        for (const [index, key] of selected.following.entries()) {
+          const trigger = findTrigger(key);
+          if (trigger) {
+            choose(key, trigger, selected.following.slice(index + 1));
+            return;
+          }
         }
+        setSelected(null);
       }
-      setSelected(null);
-    }
+    });
+    return () => {
+      current = false;
+    };
   }, [compact, position, selected, visible]);
   const move = (index: number) => {
     const key = keys[index];
@@ -229,7 +236,7 @@ export function SupervisorOverview({
   };
   const closeReview = () => setSelected(null);
   // While the panel is open, what it lists needs no card on top of it.
-  useListedAgents(rows.map((row) => row.agent.id).sort());
+  useListedAgents(visible ? rows.map((row) => row.agent.id).sort() : []);
   const open = (agent: AgentInfo) => {
     // On a phone the drawer covers the session being opened; beside a desktop chat it stays.
     if (compact) onClose();
@@ -239,7 +246,13 @@ export function SupervisorOverview({
     // Rows stand apart by space alone, and groups further apart than rows.
     <div className={cn("space-y-3", pinnedHeaders(compact ? "bg-popover" : "bg-sidebar"))}>
       {warning && <SidebarEmpty tone="alert">{warning}</SidebarEmpty>}
-      {!rows.length && (
+      {loading && (
+        <p role="status" className="flex items-center gap-2 px-2 py-2 text-muted-foreground">
+          <AgentLoadingIcon className="size-3.5" />
+          Loading Overview…
+        </p>
+      )}
+      {!loading && !warning && !rows.length && (
         <SidebarEmpty>
           Sessions appear here once they reply, grouped by what they need.
         </SidebarEmpty>
@@ -423,8 +436,7 @@ export function SupervisorOverview({
             const trigger = returnFocus.current;
             returnFocus.current = null;
             if (trigger?.isConnected) trigger.focus();
-            else if (trigger)
-              document.querySelector<HTMLButtonElement>("[data-overview-toggle]")?.focus();
+            else if (trigger) document.getElementById("supervisor-overview-toggle")?.focus();
           }}
           className="chat-scroll z-50 max-h-[var(--radix-popover-content-available-height)] w-[380px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border bg-popover p-4 text-popover-foreground shadow-lg outline-none"
         >
