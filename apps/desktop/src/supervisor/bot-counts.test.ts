@@ -60,61 +60,45 @@ const workspace = {
 } as unknown as WorkspaceSnapshot;
 
 describe("each bot's Needs you count", () => {
-  it("counts the blocked chats a bot sent work to or watches, once each", () => {
-    const original = supervisorChat(ORIGINAL),
-      reviewer = supervisorChat(REVIEWER),
-      reviewerBeforeClear = supervisorChat(REVIEWER),
-      engineer = supervisorChat(ENGINEER);
+  it("lists and counts each chat under its owner only", () => {
     const sent = blocked(),
-      watched = blocked(),
+      started = blocked(),
       shared = blocked(),
       idle = agent(),
-      nobodys = blocked();
-    const all = [
-      original,
-      reviewer,
-      reviewerBeforeClear,
-      engineer,
-      sent,
-      watched,
-      shared,
-      idle,
-      nobodys,
-    ];
+      nobodys = blocked(),
+      gone = blocked();
+    const all = [supervisorChat(ORIGINAL), supervisorChat(REVIEWER), sent, started, shared];
+    all.push(idle, nobodys, gone);
     const chats = supervisorChats(
       all,
       [
-        { supervisorId: reviewer.id, sessionId: sent.id },
-        { supervisorId: reviewer.id, sessionId: sent.id },
-        { supervisorId: reviewer.id, sessionId: idle.id },
-        { supervisorId: original.id, sessionId: shared.id },
+        { sessionId: sent.id, projectId: REVIEWER },
+        { sessionId: idle.id, projectId: REVIEWER },
+        { sessionId: started.id, projectId: ENGINEER },
+        // Two bots sent it work; the first, its owner, is the only one that lists it.
+        { sessionId: shared.id, projectId: ENGINEER },
+        // Owned by a Supervisor that no longer exists.
+        { sessionId: gone.id, projectId: id() },
       ],
-      [
-        // An earlier conversation of the same bot still counts for the bot.
-        { supervisorId: reviewerBeforeClear.id, sessionId: watched.id },
-        { supervisorId: engineer.id, sessionId: shared.id },
-      ],
+      [ORIGINAL, REVIEWER, ENGINEER],
       ORIGINAL,
     );
+    expect([...(chats.get(REVIEWER) ?? [])].sort()).toEqual([sent.id, idle.id].sort());
+    expect([...(chats.get(ENGINEER) ?? [])].sort()).toEqual([started.id, shared.id].sort());
+    // The original takes the chats nobody owns, and never a bot's.
+    expect([...(chats.get(ORIGINAL) ?? [])].sort()).toEqual([nobodys.id, gone.id].sort());
+    // Supervisor chats are in no Overview.
+    expect([...chats.values()].flatMap((set) => [...set])).toHaveLength(6);
     const counts = supervisorNeedsYou(all, chats);
-    expect(counts.get(REVIEWER)).toBe(2);
-    // Two bots following one blocked chat both count it.
-    expect(counts.get(ENGINEER)).toBe(1);
-    // The original counts what it touched and every chat no Supervisor touched.
+    expect(counts.get(REVIEWER)).toBe(1);
+    expect(counts.get(ENGINEER)).toBe(2);
     expect(counts.get(ORIGINAL)).toBe(2);
-    // Overview lists the same chats the count is taken from, finished ones too.
-    expect([...(chats.get(REVIEWER) ?? [])].sort()).toEqual([sent.id, idle.id, watched.id].sort());
-    expect(chats.get(ORIGINAL)?.has(nobodys.id)).toBe(true);
-    expect(chats.get(REVIEWER)?.has(nobodys.id)).toBe(false);
   });
 
-  it("ignores records whose Supervisor is not a Supervisor chat", () => {
-    const stranger = agent(),
-      target = blocked();
-    expect(
-      supervisorChats([stranger, target], [{ supervisorId: stranger.id, sessionId: target.id }], [])
-        .size,
-    ).toBe(0);
+  it("gives every chat to the original when nothing is owned", () => {
+    const target = blocked();
+    const chats = supervisorChats([target], [], [ORIGINAL], ORIGINAL);
+    expect([...(chats.get(ORIGINAL) ?? [])]).toEqual([target.id]);
   });
 });
 

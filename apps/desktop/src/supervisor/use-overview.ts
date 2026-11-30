@@ -5,6 +5,7 @@ import {
   type SupervisorBrief,
   type SupervisorDelivery,
   type WorkspaceSnapshot,
+  supervisorProjects,
 } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { useAgents } from "@/agents/context";
@@ -144,9 +145,9 @@ export function useSupervisorChats(workspace: WorkspaceSnapshot | null) {
   return useMemo(
     () =>
       supervisorChats(
-        [...all.filter((agent) => agent.supervisor), ...workspaceAgents(all, workspace)],
-        status?.deliveries ?? [],
-        status?.watches ?? [],
+        workspaceAgents(all, workspace),
+        status?.owners ?? [],
+        workspace ? supervisorProjects(workspace).map((project) => project.id) : [],
         workspace?.supervisor?.id,
       ),
     [all, workspace, status],

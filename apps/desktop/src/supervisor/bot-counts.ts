@@ -1,35 +1,35 @@
-import type { AgentInfo, SupervisorDelivery } from "@concors/protocol";
+import type { AgentInfo } from "@concors/protocol";
 import { needsYou } from "./overview-model";
 
 /**
- * The chats each Supervisor answers for, by its container's ID: those one of its conversations
- * sent work to or follows. The original Supervisor also answers for every chat no Supervisor has
- * touched, so each chat on the machine is in at least one Overview.
+ * The chats each Supervisor answers for, by its container's ID. Each chat is in exactly one: its
+ * owner's (the Supervisor that started it or first sent it work), or the original Supervisor's when
+ * it has no owner, or one that is gone.
  */
 export function supervisorChats(
   agents: readonly AgentInfo[],
-  deliveries: readonly Pick<SupervisorDelivery, "supervisorId" | "sessionId">[],
-  watches: readonly { supervisorId: string; sessionId: string }[],
-  /** The original Supervisor's container, which takes the chats nobody touched. */
+  owners: readonly { sessionId: string; projectId: string }[],
+  /** Every Supervisor's container ID, the original's included. */
+  supervisorIds: readonly string[],
+  /** The original Supervisor's container, which takes the chats nobody owns. */
   originalId?: string | undefined,
 ): Map<string, Set<string>> {
-  const byId = new Map(agents.map((agent) => [agent.id, agent]));
-  const owned = new Map<string, Set<string>>();
-  const touched = new Set<string>();
-  for (const { supervisorId, sessionId } of [...deliveries, ...watches]) {
-    const supervisor = byId.get(supervisorId);
-    if (!supervisor?.supervisor || !byId.has(sessionId)) continue;
-    touched.add(sessionId);
-    const set = owned.get(supervisor.projectId) ?? new Set<string>();
-    set.add(sessionId);
-    owned.set(supervisor.projectId, set);
+  const known = new Set(supervisorIds);
+  const ownerOf = new Map(
+    owners
+      .filter(({ projectId }) => known.has(projectId))
+      .map(({ sessionId, projectId }) => [sessionId, projectId]),
+  );
+  const chats = new Map<string, Set<string>>();
+  for (const agent of agents) {
+    if (agent.supervisor) continue;
+    const home = ownerOf.get(agent.id) ?? originalId;
+    if (!home) continue;
+    const set = chats.get(home) ?? new Set<string>();
+    set.add(agent.id);
+    chats.set(home, set);
   }
-  if (originalId) {
-    const set = owned.get(originalId) ?? new Set<string>();
-    for (const agent of agents) if (!agent.supervisor && !touched.has(agent.id)) set.add(agent.id);
-    owned.set(originalId, set);
-  }
-  return owned;
+  return chats;
 }
 
 /** Each Supervisor's Needs you count: how many of its chats (see `supervisorChats`) need you. */

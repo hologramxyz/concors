@@ -138,11 +138,37 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     for (const chat of ["Game QA", "HUD polish", "Release editor"])
       await expect(original).not.toContainText(chat);
 
-    // In a chat it sent work to, its message names the bot as the sender.
+    // A second bot sending work to the same chats does not list them: each chat is in one
+    // Overview only, its owner's, and counts only there.
+    const second = `Writer ${String(Date.now()).slice(-5)}`;
+    await page.getByRole("button", { name: "New bot", exact: true }).click();
+    const again = page.getByRole("dialog", { name: "New bot" });
+    await again.getByRole("textbox", { name: "Name", exact: true }).fill(second);
+    await again.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: second })).toBeVisible();
+    await chooseProvider(page);
+    await bot.getByRole("textbox", { name: "Message Codex", exact: true }).fill(delegationPrompt);
+    await bot.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(bot.getByRole("log")).toContainText("Game QA", { timeout: 20000 });
+    const secondOverview = page.getByRole("complementary", { name: "Overview" });
+    if (!(await secondOverview.isVisible()))
+      await page.getByRole("button", { name: /^Overview/ }).click();
+    await expect(secondOverview).toBeVisible();
+    for (const chat of ["Game QA", "HUD polish", "Release editor"])
+      await expect(secondOverview).not.toContainText(chat);
+    await expect(
+      page.getByRole("button", { name: second, exact: true }).getByLabel(/need you/),
+    ).toHaveCount(0);
+    await expect(sidebar.locator(`[data-chat-owner="${second}"]`)).toHaveCount(0);
+    await expect(row.getByLabel("1 need you")).toBeVisible();
+
+    // In a chat they sent work to, each message names its bot as the sender.
     await workerRow(cleanup.notes).click();
     const sent = page.getByRole("log").getByText("Check the release notes", { exact: true });
-    await expect(sent).toBeVisible();
+    await expect(sent).toHaveCount(2);
+    // Each bot's message names that bot.
     await expect(page.getByRole("log").getByText(`From ${name}`, { exact: true })).toBeVisible();
+    await expect(page.getByRole("log").getByText(`From ${second}`, { exact: true })).toBeVisible();
     await expect(page.getByRole("log").getByText("From Supervisor", { exact: true })).toHaveCount(
       0,
     );
