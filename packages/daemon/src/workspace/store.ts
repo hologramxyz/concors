@@ -36,6 +36,8 @@ import {
   WorkspaceOperationError,
   WorkspaceProjectSchema,
   WorkspaceSnapshotSchema,
+  SupervisorBotSchema,
+  type SupervisorBot,
   WorkspaceResultSchema,
   SUPERVISOR_REFERENCES_MARKER,
   type ClosedProject,
@@ -180,6 +182,42 @@ export class WorkspaceStore {
       state.revision++;
       this.#db.prepare("UPDATE workspace SET snapshot = ? WHERE id = 1").run(JSON.stringify(state));
       return state.supervisor;
+    });
+  }
+
+  /**
+   * Another Supervisor beside the original, with a container and folder of its own. Bots are
+   * kept in their own list so that the original's saved shape never changes.
+   */
+  createBot(name: string, role: string): SupervisorBot {
+    this.ensureSupervisor();
+    return this.transaction(() => {
+      const state = this.snapshot();
+      const bots = state.bots ?? [];
+      if (bots.length >= 16) throw new Error("This machine already has 16 bots.");
+      const id = randomUUID();
+      const directory = join(this.attachmentsDirectory, "..", "supervisor-" + id);
+      mkdirSync(directory, { recursive: true, mode: 0o700 });
+      const paneId = randomUUID();
+      const bot = SupervisorBotSchema.parse({
+        id,
+        name,
+        role,
+        directory: resolve(directory),
+        version: 0,
+        tabs: [
+          {
+            id: randomUUID(),
+            name,
+            root: paneId,
+            nodes: [{ id: paneId, kind: "pane", profile: "chat", sessionId: null }],
+          },
+        ],
+      });
+      state.bots = [...bots, bot];
+      state.revision++;
+      this.#db.prepare("UPDATE workspace SET snapshot = ? WHERE id = 1").run(JSON.stringify(state));
+      return bot;
     });
   }
 
@@ -673,7 +711,7 @@ export class WorkspaceStore {
    */
   #pruneTerminals(state: WorkspaceSnapshot): void {
     const shown = new Set(
-      [...state.projects, ...(state.supervisor ? [state.supervisor] : [])].flatMap((project) =>
+      sessionProjects(state).flatMap((project) =>
         project.tabs.flatMap((tab) =>
           tab.nodes.flatMap((node) =>
             node.kind === "pane" && node.sessionId ? [node.sessionId] : [],

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   SupervisorControlSchema,
   AgentOperation,
@@ -1091,4 +1091,155 @@ it("clears the approval notice when the user answers and the worker resumes", as
       .agentConversation(f.source.id)
       .items.filter((i) => i.title === "Agent needs your input"),
   ).toHaveLength(0);
+});
+
+describe("bots", () => {
+  /** Creates a bot through the client request and starts its first chat, as opening it does. */
+  async function bot(f: Awaited<ReturnType<typeof setup>>, name: string, role: string) {
+    const created = f.manager.request({
+      type: "supervisor.request",
+      requestId: randomUUID(),
+      operation: { kind: "create-bot", name, role },
+    });
+    if (created.outcome.status !== "ok" || !created.outcome.project) throw new Error("not created");
+    const project = created.outcome.project;
+    const tab = project.tabs[0]!,
+      pane = tab.nodes[0]!;
+    const start = await f.request({
+      kind: "start",
+      epoch: f.store.snapshot().epoch,
+      expectedVersion: project.version,
+      projectId: project.id,
+      tabId: tab.id,
+      paneId: pane.id,
+      provider: "codex",
+    });
+    expect(start.outcome).toMatchObject({ status: "ok" });
+    const chat = f.store.agents().find((a) => a.projectId === project.id)!;
+    await expect.poll(() => f.store.agent(chat.id).status).toBe("idle");
+    return { project, chat };
+  }
+
+  it("creates a bot beside the original, with its own container, folder and role", async () => {
+    const f = await setup();
+    const { project } = await bot(f, "Reviewer", "reviews changes and reports problems");
+    const snapshot = f.store.snapshot();
+    expect(snapshot.supervisor).toBeDefined();
+    expect(snapshot.bots).toEqual([
+      expect.objectContaining({
+        id: project.id,
+        name: "Reviewer",
+        role: "reviews changes and reports problems",
+      }),
+    ]);
+    expect(project.directory).toContain("supervisor-" + project.id);
+    expect(project.directory).not.toBe(snapshot.supervisor!.directory);
+    // Bots are not workspaces.
+    expect(snapshot.projects.map((p) => p.name)).toEqual(["App"]);
+    const open = (botId?: string) =>
+      f.manager.request({
+        type: "supervisor.request",
+        requestId: randomUUID(),
+        operation: { kind: "open", ...(botId ? { botId } : {}) },
+      }).outcome;
+    expect(open(project.id)).toMatchObject({ status: "ok", project: { id: project.id } });
+    // Without an ID, "open" still means the original Supervisor.
+    expect(open()).toMatchObject({ status: "ok", project: { id: snapshot.supervisor!.id } });
+    expect(open(randomUUID())).toMatchObject({ status: "error" });
+  });
+
+  it("treats a bot's chat as a Supervisor chat everywhere the original's is", async () => {
+    const f = await setup();
+    const { project, chat } = await bot(f, "Product Engineer", "builds and tests features");
+    expect(f.store.agent(chat.id).supervisor).toBe(true);
+    // Its tools work, and what it sends is attributed to its own conversation.
+    const target = await f.target();
+    const sent = (await f.manager.control(chat.id, {
+      operation: { kind: "send", sessionId: target.id, text: "Add a test" },
+    })) as { delivery: SupervisorDelivery };
+    expect(sent.delivery.supervisorId).toBe(chat.id);
+    // A bot cannot delegate to the original Supervisor, nor the original to a bot.
+    await expect(
+      f.manager.control(chat.id, {
+        operation: { kind: "send", sessionId: f.source.id, text: "hi" },
+      }),
+    ).rejects.toThrow("another Supervisor");
+    await expect(f.control({ kind: "send", sessionId: chat.id, text: "hi" })).rejects.toThrow(
+      "another Supervisor",
+    );
+    // Its container cannot be moved or closed by a Supervisor.
+    await expect(
+      f.control({
+        kind: "workspace",
+        command: {
+          type: "workspace.command",
+          commandId: randomUUID(),
+          epoch: f.store.snapshot().epoch,
+          operation: { kind: "project.close", projectId: project.id, expectedVersion: 0 },
+        },
+      }),
+    ).rejects.toThrow("cannot be moved or closed");
+    // Its sessions are hidden from the session list, as the original's are.
+    const listed = (await f.control({ kind: "sessions", offset: 0 })) as {
+      sessions: { id: string }[];
+    };
+    expect(listed.sessions.map((s) => s.id)).not.toContain(chat.id);
+    // After /clear the earlier conversation is no longer selected, as for the original.
+    await f.request({ kind: "send", sessionId: chat.id, text: "/clear" });
+    await expect
+      .poll(() => f.store.agents().filter((a) => a.projectId === project.id).length)
+      .toBe(2);
+    await expect(f.manager.control(chat.id, { operation: { kind: "workspaces" } })).rejects.toThrow(
+      "no longer selected",
+    );
+  });
+
+  it("keeps bot chats bound to their bot across a restart", async () => {
+    const f = await setup();
+    const { project, chat } = await bot(f, "Reviewer", "reviews changes");
+    const path = join(f.directory, "workspace.sqlite");
+    const reopened = new WorkspaceStore(path);
+    try {
+      // A chat whose container were unknown would be moved into a closed workspace.
+      expect(reopened.agent(chat.id).projectId).toBe(project.id);
+      expect(reopened.snapshot().closedProjects ?? []).toEqual([]);
+    } finally {
+      reopened.close();
+    }
+  });
+
+  it("reports which chats each Supervisor conversation follows", async () => {
+    const f = await setup();
+    const { chat } = await bot(f, "Reviewer", "reviews changes");
+    const mine = await f.target(),
+      theirs = await f.target();
+    await f.control({ kind: "watch", sessionId: mine.id });
+    await f.manager.control(chat.id, { operation: { kind: "watch", sessionId: theirs.id } });
+    const status = f.manager.request({
+      type: "supervisor.request",
+      requestId: randomUUID(),
+      operation: { kind: "status" },
+    }).outcome;
+    expect(status.status === "ok" && status.watches).toEqual(
+      expect.arrayContaining([
+        { supervisorId: f.source.id, sessionId: mine.id },
+        { supervisorId: chat.id, sessionId: theirs.id },
+      ]),
+    );
+  });
+
+  it("opens a bot's instructions with its name and role, and leaves the original's as they were", async () => {
+    const f = await setup(),
+      tools = new SupervisorTools();
+    await tools.start(f.manager);
+    cleanups.push(() => tools.close());
+    const original = tools.context(f.source).instructions ?? "";
+    expect(original.startsWith("You are Supervisor in Concors,")).toBe(true);
+    const instructions =
+      tools.context(f.source, { name: "Reviewer", role: "reviews changes and reports problems." })
+        .instructions ?? "";
+    expect(instructions).toBe(
+      "You are Reviewer, reviews changes and reports problems. " + original,
+    );
+  });
 });

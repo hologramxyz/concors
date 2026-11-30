@@ -10,6 +10,9 @@ import {
   type SupervisorRequest,
   type SupervisorResult,
   type WorkspaceCommand,
+  type WorkspaceProject,
+  isSupervisorProject,
+  supervisorProjects,
 } from "@concors/protocol";
 import type { WorkspaceStore } from "../workspace/store.ts";
 import type { AgentManager } from "../agents/manager.ts";
@@ -128,8 +131,17 @@ export class SupervisorManager {
           outcome: { status: "ok", deliveries: [], briefs },
         };
       }
+      let project: WorkspaceProject | undefined;
       if (request.operation.kind === "open") {
+        const botId = request.operation.botId;
         this.store.ensureSupervisor();
+        if (botId) {
+          project = this.store.snapshot().bots?.find((bot) => bot.id === botId);
+          if (!project) throw new Error("This bot is no longer available.");
+        }
+        this.changed();
+      } else if (request.operation.kind === "create-bot") {
+        project = this.store.createBot(request.operation.name, request.operation.role);
         this.changed();
       } else if (request.operation.kind === "revoke-sharing") {
         for (const info of this.store.agents().filter((a) => a.supervisor))
@@ -140,8 +152,9 @@ export class SupervisorManager {
         requestId: request.requestId,
         outcome: {
           status: "ok",
-          project: this.store.snapshot().supervisor,
+          project: project ?? this.store.snapshot().supervisor,
           deliveries: this.deliveries(),
+          watches: this.watches.followed(),
         },
       };
     } catch (error) {
@@ -156,16 +169,16 @@ export class SupervisorManager {
     }
   }
 
-  /** The shown Supervisor session and the sessions of its other harnesses. */
+  /** Each Supervisor's shown session and the sessions of its other harnesses. */
   private selected(): Set<string> {
     const shown = new Set(
-      this.store
-        .snapshot()
-        .supervisor?.tabs.flatMap((tab) =>
+      supervisorProjects(this.store.snapshot()).flatMap((project) =>
+        project.tabs.flatMap((tab) =>
           tab.nodes.flatMap((node) =>
             node.kind === "pane" && node.sessionId ? [node.sessionId] : [],
           ),
-        ) ?? [],
+        ),
+      ),
     );
     const sessions = this.store.agents().filter((agent) => agent.supervisor);
     const groups = new Set(
@@ -246,13 +259,10 @@ export class SupervisorManager {
   }
   private source(id: string): AgentInfo {
     const source = this.store.agent(id);
-    if (!source.supervisor || source.projectId !== this.store.snapshot().supervisor?.id)
+    const own = supervisorProjects(this.store.snapshot()).find((p) => p.id === source.projectId);
+    if (!source.supervisor || !own)
       throw new Error("These tools belong to the Supervisor conversation.");
-    if (
-      !this.store
-        .snapshot()
-        .supervisor?.tabs.some((t) => t.nodes.some((n) => n.kind === "pane" && n.sessionId === id))
-    )
+    if (!own.tabs.some((t) => t.nodes.some((n) => n.kind === "pane" && n.sessionId === id)))
       throw new Error(
         "This Supervisor harness is no longer selected. Switch back to it in Concors.",
       );
@@ -459,8 +469,8 @@ export class SupervisorManager {
           "This operation requires the user's workspace controls. Use project.close to keep its files and history.",
         );
       if (
-        ("projectId" in action && action.projectId === snapshot.supervisor?.id) ||
-        ("targetProjectId" in action && action.targetProjectId === snapshot.supervisor?.id)
+        ("projectId" in action && isSupervisorProject(snapshot, action.projectId)) ||
+        ("targetProjectId" in action && isSupervisorProject(snapshot, action.targetProjectId))
       )
         throw new Error("Supervisor's own conversation cannot be moved or closed.");
       return this.workspace(op.command);

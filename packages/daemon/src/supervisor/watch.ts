@@ -240,6 +240,10 @@ export class SupervisorWatches {
     // Always show an existing blocker, even if the new instruction is only queued behind it.
     if (publishCurrent || target.pending.length) this.notify(watch);
   }
+  /** Every chat a Supervisor conversation follows, for the person's per-bot counts. */
+  followed(): { supervisorId: string; sessionId: string }[] {
+    return this.records().map(({ supervisorId, sessionId }) => ({ supervisorId, sessionId }));
+  }
   stop(supervisorId: string, sessionId: string): void {
     const key = this.key(supervisorId, sessionId);
     const watch = this.store.supervisorRecord(key) as Watch | undefined;

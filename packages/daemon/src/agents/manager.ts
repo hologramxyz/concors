@@ -1,4 +1,4 @@
-import { sessionProjects } from "@concors/protocol";
+import { isSupervisorProject, sessionProjects } from "@concors/protocol";
 import { runsUnattended, UNATTENDED_REFUSAL } from "../triggers/manager.ts";
 import { questionAnswers } from "./questions.ts";
 import { NativeSessions } from "./native-sessions.ts";
@@ -1503,7 +1503,7 @@ export class AgentManager {
         const info: AgentInfo = {
           id: randomUUID(),
           projectId: project.id,
-          ...(project.id === this.#store.snapshot().supervisor?.id
+          ...(isSupervisorProject(this.#store.snapshot(), project.id)
             ? { supervisor: true as const, supervisorSharing: request.sharing }
             : {}),
           name: UNTITLED_CHAT_NAME,

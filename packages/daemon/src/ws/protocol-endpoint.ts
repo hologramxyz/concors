@@ -1,6 +1,6 @@
 import { SupervisorManager } from "../supervisor/manager.ts";
 import { SupervisorTools } from "../supervisor/tools.ts";
-import { SUPERVISOR_CAPABILITY } from "@concors/protocol";
+import { SUPERVISOR_CAPABILITY, isSupervisorProject } from "@concors/protocol";
 import { ScheduleManager } from "../schedules/manager.ts";
 import { ScheduleStore } from "../schedules/store.ts";
 import { ScheduleTools } from "../schedules/tools.ts";
@@ -109,8 +109,11 @@ export function registerProtocolEndpoint(
       if (message.type === "agent.item" && supervisorSessions.has(message.item.sessionId)) return;
       if (message.type === "agent.list")
         message = { ...message, agents: message.agents.filter((a) => !a.supervisor) };
-      if (message.type === "workspace.snapshot" && message.snapshot.supervisor) {
-        const { supervisor: _supervisor, ...snapshot } = message.snapshot;
+      if (
+        message.type === "workspace.snapshot" &&
+        (message.snapshot.supervisor || message.snapshot.bots)
+      ) {
+        const { supervisor: _supervisor, bots: _bots, ...snapshot } = message.snapshot;
         message = { ...message, snapshot };
       }
     }
@@ -226,7 +229,13 @@ export function registerProtocolEndpoint(
     options.agentProviderFactory ?? providerFactory(providers),
     providers,
     options.accountBackendFactory,
-    (info) => (info.supervisor ? supervisorTools.context(info) : scheduleTools.context(info)),
+    (info) =>
+      info.supervisor
+        ? supervisorTools.context(
+            info,
+            options.workspace.snapshot().bots?.find((bot) => bot.id === info.projectId),
+          )
+        : scheduleTools.context(info),
   );
   const schedules = new ScheduleManager(
     new ScheduleStore(
@@ -402,7 +411,7 @@ export function registerProtocolEndpoint(
             (("sessionId" in message.operation &&
               supervisorSessions.has(message.operation.sessionId)) ||
               ("projectId" in message.operation &&
-                message.operation.projectId === options.workspace.snapshot().supervisor?.id))))
+                isSupervisorProject(options.workspace.snapshot(), message.operation.projectId)))))
       ) {
         send(socket, {
           type: "agent.result",
