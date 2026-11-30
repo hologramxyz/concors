@@ -19,10 +19,13 @@ import { supervisorPane } from "./pane";
  */
 export function SupervisorActions({
   workspace,
+  botId = null,
 }: {
-  workspace: Pick<WorkspaceSnapshot, "supervisor"> | null;
+  workspace: Pick<WorkspaceSnapshot, "supervisor" | "bots"> | null;
+  /** The bot whose page this is; null for the original Supervisor. */
+  botId?: string | null;
 }) {
-  const sessionId = supervisorPane(workspace)?.sessionId;
+  const sessionId = supervisorPane(workspace, botId)?.sessionId;
   const agent = useAgents().find((item) => item.id === sessionId);
   const [menuOpen, setMenuOpen] = useState(false);
   const [mcpOpen, setMcpOpen] = useState(false);

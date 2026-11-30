@@ -11,10 +11,16 @@ export const SUPERVISOR_PLACE = "Supervisor";
  * workspace, so it is placed by name, or its notices would say nothing of where to look.
  */
 export function noticePlace(
-  workspace: Pick<WorkspaceSnapshot, "projects"> | null,
+  workspace: Pick<WorkspaceSnapshot, "projects" | "bots"> | null,
   agent: Pick<AgentInfo, "id" | "projectId" | "supervisor">,
 ): NoticePlace {
-  if (agent.supervisor) return { projectId: agent.projectId, workspace: SUPERVISOR_PLACE, tab: "" };
+  if (agent.supervisor)
+    return {
+      projectId: agent.projectId,
+      // A bot's chat is placed by the bot's name.
+      workspace: workspace?.bots?.find((b) => b.id === agent.projectId)?.name ?? SUPERVISOR_PLACE,
+      tab: "",
+    };
   const pane = agentPane(workspace, agent.id);
   return {
     projectId: agent.projectId,

@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+import type { AgentInfo, AgentPending, WorkspaceSnapshot } from "@concors/protocol";
+import { supervisorNeedsYou } from "./bot-counts";
+import { botOf, supervisorPane, supervisorProject } from "./pane";
+import { noticePlace } from "@/notifications/place";
+
+let next = 0;
+const id = () => `00000000-0000-4000-8000-${String(++next).padStart(12, "0")}`;
+const ORIGINAL = id(),
+  REVIEWER = id(),
+  ENGINEER = id(),
+  WORKSPACE = id();
+const agent = (patch: Partial<AgentInfo> = {}) =>
+  ({
+    id: id(),
+    projectId: WORKSPACE,
+    name: "Chat",
+    provider: "codex",
+    status: "idle",
+    pending: [],
+    attention: null,
+    error: null,
+    turnId: null,
+    updatedAt: "2026-11-30T10:00:00.000Z",
+    ...patch,
+  }) as AgentInfo;
+const approval = { kind: "approval", id: "a", title: "Run tests" } as unknown as AgentPending;
+const blocked = () => agent({ status: "needs_input", pending: [approval] });
+const supervisorChat = (projectId: string) => agent({ projectId, supervisor: true });
+const container = (projectId: string, name: string) => ({
+  id: projectId,
+  name,
+  directory: "/tmp/" + name,
+  version: 0,
+  tabs: [
+    {
+      id: id(),
+      name,
+      root: projectId + "-pane",
+      nodes: [
+        {
+          id: projectId + "-pane",
+          kind: "pane" as const,
+          profile: "chat" as const,
+          sessionId: null,
+        },
+      ],
+    },
+  ],
+});
+const workspace = {
+  projects: [],
+  supervisor: container(ORIGINAL, "Supervisor"),
+  bots: [
+    { ...container(REVIEWER, "Reviewer"), role: "reviews changes" },
+    { ...container(ENGINEER, "Product Engineer"), role: "builds features" },
+  ],
+} as unknown as WorkspaceSnapshot;
+
+describe("each bot's Needs you count", () => {
+  it("counts the blocked chats a bot sent work to or watches, once each", () => {
+    const original = supervisorChat(ORIGINAL),
+      reviewer = supervisorChat(REVIEWER),
+      reviewerBeforeClear = supervisorChat(REVIEWER),
+      engineer = supervisorChat(ENGINEER);
+    const sent = blocked(),
+      watched = blocked(),
+      shared = blocked(),
+      idle = agent(),
+      nobodys = blocked();
+    const counts = supervisorNeedsYou(
+      [original, reviewer, reviewerBeforeClear, engineer, sent, watched, shared, idle, nobodys],
+      [
+        { supervisorId: reviewer.id, sessionId: sent.id },
+        { supervisorId: reviewer.id, sessionId: sent.id },
+        { supervisorId: reviewer.id, sessionId: idle.id },
+        { supervisorId: original.id, sessionId: shared.id },
+      ],
+      [
+        // An earlier conversation of the same bot still counts for the bot.
+        { supervisorId: reviewerBeforeClear.id, sessionId: watched.id },
+        { supervisorId: engineer.id, sessionId: shared.id },
+      ],
+    );
+    expect(counts.get(REVIEWER)).toBe(2);
+    // Two bots following one blocked chat both count it.
+    expect(counts.get(ENGINEER)).toBe(1);
+    expect(counts.get(ORIGINAL)).toBe(1);
+    // A chat no Supervisor touched counts for none of them.
+    expect([...counts.values()].reduce((a, b) => a + b, 0)).toBe(4);
+  });
+
+  it("ignores records whose Supervisor is not a Supervisor chat", () => {
+    const stranger = agent(),
+      target = blocked();
+    expect(
+      supervisorNeedsYou(
+        [stranger, target],
+        [{ supervisorId: stranger.id, sessionId: target.id }],
+        [],
+      ).size,
+    ).toBe(0);
+  });
+});
+
+describe("a bot's chat is found and named as the Supervisor's is", () => {
+  it("finds each bot's container and pane, and the original's without an ID", () => {
+    expect(supervisorProject(workspace)?.id).toBe(ORIGINAL);
+    expect(supervisorProject(workspace, REVIEWER)?.id).toBe(REVIEWER);
+    expect(supervisorPane(workspace, ENGINEER)?.id).toBe(ENGINEER + "-pane");
+    // A bot that is gone falls back to the original rather than showing nothing.
+    expect(supervisorProject(workspace, id())?.id).toBe(ORIGINAL);
+    expect(botOf(workspace, REVIEWER)?.role).toBe("reviews changes");
+    expect(botOf(workspace, ORIGINAL)).toBeNull();
+  });
+
+  it("places a bot's notices under its name", () => {
+    expect(noticePlace(workspace, supervisorChat(REVIEWER)).workspace).toBe("Reviewer");
+    expect(noticePlace(workspace, supervisorChat(ORIGINAL)).workspace).toBe("Supervisor");
+  });
+});

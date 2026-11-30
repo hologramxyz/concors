@@ -1,6 +1,7 @@
 import { SupervisorOverviewButton } from "@/supervisor/overview";
 import { SupervisorPage } from "@/supervisor/page";
 import { SupervisorActions } from "@/supervisor/actions";
+import { botOf } from "@/supervisor/pane";
 import { X } from "lucide-react";
 import { SchedulesPage } from "@/schedules/page";
 import { WebhooksPage } from "@/webhooks/page";
@@ -105,6 +106,8 @@ export function App() {
 function AppContent() {
   const windowChrome = useWindowChrome();
   const [supervisorOverview, setSupervisorOverview] = useState(false);
+  /** The bot the Supervisor view shows; null for the original Supervisor. */
+  const [botId, setBotId] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const toggleSidebar = (collapsed: boolean) => {
     setSidebarCollapsed(collapsed);
@@ -346,7 +349,9 @@ function AppContent() {
   );
   const openAgent = useCallback(
     (id: string) => {
-      if (transport?.agents.some((a) => a.id === id && a.supervisor)) {
+      const supervisor = transport?.agents.find((a) => a.id === id && a.supervisor);
+      if (supervisor) {
+        setBotId(botOf(transport?.workspace, supervisor.projectId)?.id ?? null);
         setView("supervisor");
         return;
       }
@@ -532,7 +537,11 @@ function AppContent() {
                           onSelectTab={selectTab}
                           view={view}
                           onOpenSettings={() => openSettings("account")}
-                          onOpenSupervisor={() => setView("supervisor")}
+                          supervisorBotId={view === "supervisor" ? botId : undefined}
+                          onOpenSupervisor={(id) => {
+                            setBotId(id);
+                            setView("supervisor");
+                          }}
                           onOpenSchedules={() => {
                             setView("schedules");
                           }}
@@ -588,7 +597,7 @@ function AppContent() {
                             {titleBarToggle}
                             {view === "supervisor" ? (
                               <h1 className="min-w-0 truncate border border-transparent px-2 py-0.5 text-ui">
-                                Supervisor
+                                {botOf(workspace, botId ?? "")?.name ?? "Supervisor"}
                               </h1>
                             ) : (
                               <>
@@ -613,8 +622,9 @@ function AppContent() {
                                   workspace={workspace}
                                   open={supervisorOverview}
                                   onClick={() => setSupervisorOverview(!supervisorOverview)}
+                                  botId={botId}
                                 />
-                                <SupervisorActions workspace={workspace} />
+                                <SupervisorActions workspace={workspace} botId={botId} />
                               </>
                             )}
                             <WindowControls />
@@ -726,6 +736,7 @@ function AppContent() {
                               overviewOpen={supervisorOverview}
                               onCloseOverview={() => setSupervisorOverview(false)}
                               onOpenProject={selectProject}
+                              botId={botOf(workspace, botId ?? "")?.id ?? null}
                             />
                           ) : view === "schedules" ? (
                             <SchedulesPage

@@ -24,7 +24,8 @@ import {
   supervisorAgentName,
   supervisorReferences,
 } from "./reference-context";
-import { supervisorPane } from "./pane";
+import { supervisorPane, supervisorProject } from "./pane";
+import { ChatStartNoteContext } from "@/agents/start-note";
 import { askQuestion } from "./ask-question";
 import { useHomePath } from "@/workspace/home-path";
 
@@ -36,8 +37,11 @@ export function SupervisorPage({
   onOpenProject,
   overviewOpen,
   onCloseOverview,
+  botId = null,
 }: {
   workspace: WorkspaceSnapshot | null;
+  /** The bot to show; null for the original Supervisor. */
+  botId?: string | null;
   connected: boolean;
   onOpenAgent: (id: string) => void;
   overviewOpen: boolean;
@@ -72,7 +76,7 @@ export function SupervisorPage({
     if (!connection || !connected || !supported) return;
     let current = true;
     void connection
-      .requestSupervisor({ kind: "open" }, crypto.randomUUID())
+      .requestSupervisor({ kind: "open", ...(botId ? { botId } : {}) }, crypto.randomUUID())
       .then((result) => {
         if (!current) return;
         if (result.outcome.status === "error") throw new Error(result.outcome.message);
@@ -84,10 +88,12 @@ export function SupervisorPage({
     return () => {
       current = false;
     };
-  }, [connection, connected, supported, retry]);
-  const project = workspace?.supervisor,
+  }, [connection, connected, supported, retry, botId]);
+  const project = supervisorProject(workspace, botId),
     tab = project?.tabs[0],
-    pane = supervisorPane(workspace);
+    pane = supervisorPane(workspace, botId);
+  // A bot's role is the line under its empty chat's heading, so the person can tell bots apart.
+  const role = botId ? workspace?.bots?.find((bot) => bot.id === botId)?.role : undefined;
   const supervisorId = pane?.sessionId ?? null;
   const agent = agents.find((value) => value.id === supervisorId);
   const draft = useAgentDraft(
@@ -156,15 +162,17 @@ export function SupervisorPage({
                         projects={workspace?.projects ?? []}
                         onShowProject={onOpenProject}
                       >
-                        <ChatPane
-                          key={project.id}
-                          project={project}
-                          tab={tab}
-                          node={pane}
-                          canEdit={connected}
-                          // Keep the normal desktop new-chat layout and the phone's bottom composer.
-                          start={compact ? undefined : <></>}
-                        />
+                        <ChatStartNoteContext value={role}>
+                          <ChatPane
+                            key={project.id}
+                            project={project}
+                            tab={tab}
+                            node={pane}
+                            canEdit={connected}
+                            // Keep the normal desktop new-chat layout and the phone's bottom composer.
+                            start={compact ? undefined : <></>}
+                          />
+                        </ChatStartNoteContext>
                       </WorkspaceFileLinks>
                     </SupervisorClosedReferences>
                   </SupervisorReferences>

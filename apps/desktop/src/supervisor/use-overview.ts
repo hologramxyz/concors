@@ -1,23 +1,30 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import {
   SUPERVISOR_BRIEFS_CAPABILITY,
   type AgentInfo,
   type SupervisorBrief,
   type SupervisorDelivery,
+  type WorkspaceSnapshot,
 } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { useAgents } from "@/agents/context";
+import { supervisorNeedsYou } from "./bot-counts";
+import { workspaceAgents } from "./overview-model";
+
+interface SupervisorStatus {
+  deliveries: SupervisorDelivery[];
+  /** Absent from daemons without bots. */
+  watches: { supervisorId: string; sessionId: string }[];
+}
 
 /**
- * What this Supervisor conversation has sent, newest first: the daemon's own delivery records,
- * which every Supervisor-capable daemon reports through `status`. Agent events say when a turn,
+ * The daemon's own Supervisor records, read through `status`: every delivery any Supervisor
+ * conversation sent, newest first, and the chats each one follows. Agent events say when a turn,
  * queue or request changed, so a burst of them is coalesced into one read.
  */
-export function useSupervisorDeliveries(supervisorId: string | null) {
+function useSupervisorStatus() {
   const connection = useContext(TerminalConnectionContext);
-  const [loaded, setLoaded] = useState<{
-    supervisorId: string | null;
-    deliveries: SupervisorDelivery[];
-  } | null>(null);
+  const [loaded, setLoaded] = useState<SupervisorStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!connection) return;
@@ -31,10 +38,8 @@ export function useSupervisorDeliveries(supervisorId: string | null) {
         if (disposed || request !== generation) return;
         if (result.outcome.status === "error") throw new Error(result.outcome.message);
         setLoaded({
-          supervisorId,
-          deliveries: result.outcome.deliveries.filter(
-            (item) => item.supervisorId === supervisorId,
-          ),
+          deliveries: result.outcome.deliveries,
+          watches: result.outcome.watches ?? [],
         });
         setError(null);
       } catch (cause) {
@@ -55,11 +60,33 @@ export function useSupervisorDeliveries(supervisorId: string | null) {
       clearTimeout(timer);
       off();
     };
-  }, [connection, supervisorId]);
-  return {
-    deliveries: loaded?.supervisorId === supervisorId ? loaded.deliveries : [],
-    warning: error,
-  };
+  }, [connection]);
+  return { status: loaded, error };
+}
+
+/** What this Supervisor conversation has sent, newest first. */
+export function useSupervisorDeliveries(supervisorId: string | null) {
+  const { status, error } = useSupervisorStatus();
+  const deliveries = useMemo(
+    () => (status?.deliveries ?? []).filter((item) => item.supervisorId === supervisorId),
+    [status, supervisorId],
+  );
+  return { deliveries, warning: error };
+}
+
+/** Each Supervisor's Needs you count, by its container's ID (see `supervisorNeedsYou`). */
+export function useSupervisorNeedsYou(workspace: WorkspaceSnapshot | null) {
+  const { status } = useSupervisorStatus();
+  const all = useAgents();
+  return useMemo(
+    () =>
+      supervisorNeedsYou(
+        [...all.filter((agent) => agent.supervisor), ...workspaceAgents(all, workspace)],
+        status?.deliveries ?? [],
+        status?.watches ?? [],
+      ),
+    [all, workspace, status],
+  );
 }
 
 /** How often a working session's latest update is read again. */

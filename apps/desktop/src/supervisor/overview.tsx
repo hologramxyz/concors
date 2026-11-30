@@ -55,15 +55,20 @@ export function SupervisorOverviewButton({
   open,
   compact = false,
   onClick,
+  botId = null,
 }: {
   workspace: WorkspaceSnapshot | null;
   open: boolean;
   compact?: boolean;
   onClick: () => void;
+  /** The bot whose page this is; null for the original Supervisor. Its count stays machine-wide. */
+  botId?: string | null;
 }) {
   const all = useAgents();
   const agents = workspaceAgents(all, workspace);
-  const { deliveries } = useSupervisorDeliveries(supervisorPane(workspace)?.sessionId ?? null);
+  const { deliveries } = useSupervisorDeliveries(
+    supervisorPane(workspace, botId)?.sessionId ?? null,
+  );
   const { shown, closed } = overviewChats(workspace, all);
   const now = useMinuteClock();
   const rows = overviewRows(agents, deliveries, shown, null, now, closed);

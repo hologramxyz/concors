@@ -14,6 +14,8 @@ export interface FormField {
   name: string;
   value?: string;
   placeholder?: string;
+  /** Characters allowed; 4096 for a folder or address, 120 otherwise. */
+  maxLength?: number;
 }
 /**
  * The phone's form sheet, laid out as its Workspaces sheet is: the fields, then one full-width
@@ -30,7 +32,8 @@ export function FormDialog({
   onClose,
 }: {
   title: string;
-  description: ReactNode;
+  /** Optional: a form whose fields say enough has none. */
+  description?: ReactNode;
   fields: FormField[];
   submitLabel?: string;
   /** Whether these values would change anything; Save stays disabled until they do. */
@@ -54,6 +57,7 @@ export function FormDialog({
     >
       <DialogContent
         className="mobile-select-sheet"
+        {...(description ? {} : { "aria-describedby": undefined })}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           first.current?.focus({ preventScroll: true });
@@ -62,7 +66,7 @@ export function FormDialog({
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         <form
           className="flex flex-col gap-4"
@@ -93,7 +97,9 @@ export function FormDialog({
               }}
               placeholder={field.placeholder}
               enterKeyHint="done"
-              maxLength={field.name === "directory" || field.name === "url" ? 4096 : 120}
+              maxLength={
+                field.maxLength ?? (field.name === "directory" || field.name === "url" ? 4096 : 120)
+              }
               disabled={pending}
             />
           ))}
