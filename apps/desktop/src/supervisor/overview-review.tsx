@@ -46,6 +46,13 @@ export function OverviewReview({
   // A paused queue's instructions in full, as they were queued; one sent with only files is named
   // by them.
   const paused = row.needs?.action === "Queue paused";
+  // A command with no words of its own is said once, in its box with where it runs: the title
+  // only says what is asked.
+  const commandOnce =
+    !!approval &&
+    !row.needs?.description &&
+    !!row.needs?.code &&
+    (review?.kind === "command" || !!fallback);
   const waiting = paused
     ? (agent.queue ?? [])
         .map((item) => item.text.trim() || item.attachments.map((file) => file.name).join(", "))
@@ -92,7 +99,7 @@ export function OverviewReview({
                 : "text-sm font-medium break-words"
             }
           >
-            {sentence}
+            {commandOnce ? "Approve" : sentence}
           </h3>
         )}
         <p className="text-xs break-words text-muted-foreground">
@@ -115,7 +122,12 @@ export function OverviewReview({
         <p className="text-sm break-words whitespace-pre-wrap">{agent.error}</p>
       )}
       {pending?.kind === "questions" && (
-        <QuestionAnswer key={pending.id} sessionId={agent.id} pending={pending} />
+        <QuestionAnswer
+          key={pending.id}
+          sessionId={agent.id}
+          pending={pending}
+          title={row.needs?.text}
+        />
       )}
       <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2">
         {approval && <QuickApproval key={approval.id} agent={agent} pending={approval} />}
@@ -139,7 +151,16 @@ export function OverviewReview({
   );
 }
 
-function QuestionAnswer({ sessionId, pending }: { sessionId: string; pending: AgentPending }) {
+function QuestionAnswer({
+  sessionId,
+  pending,
+  title,
+}: {
+  sessionId: string;
+  pending: AgentPending;
+  /** The card's title, which a single question is. */
+  title: string | undefined;
+}) {
   const connection = useContext(TerminalConnectionContext);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -148,6 +169,7 @@ function QuestionAnswer({ sessionId, pending }: { sessionId: string; pending: Ag
       <PendingInput
         pending={pending}
         embeddedQuestion
+        embeddedTitle={title}
         disabled={busy || connection?.state.status !== "ready"}
         onRespond={async (value) => {
           if (!connection || busy) return;

@@ -14,6 +14,7 @@ export function PendingInput({
   disabled,
   reveal = false,
   embeddedQuestion = false,
+  embeddedTitle,
   onRespond,
 }: {
   pending: AgentPending;
@@ -23,6 +24,11 @@ export function PendingInput({
   /** Scroll the request fully into view when it appears: the reader is at the chat's bottom. */
   reveal?: boolean;
   embeddedQuestion?: boolean;
+  /**
+   * The title the card around an embedded question already shows. A question with the same words
+   * leaves them to that title, kept for screen readers as its answers' name.
+   */
+  embeddedTitle?: string | undefined;
   onRespond: (value: {
     decision?: "accept" | "decline" | "cancel";
     actionId?: string;
@@ -235,7 +241,11 @@ export function PendingInput({
                       </span>
                     )}
                     <span className="block text-sm leading-snug font-medium break-words text-foreground">
-                      {q.question}
+                      {embeddedQuestion && q.question.trim() === embeddedTitle?.trim() ? (
+                        <span className="sr-only">{q.question}</span>
+                      ) : (
+                        q.question
+                      )}
                       {q.required === false && (
                         <span className="ml-1.5 text-xs font-normal text-muted-foreground">
                           Optional

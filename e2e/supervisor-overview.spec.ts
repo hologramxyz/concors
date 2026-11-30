@@ -195,6 +195,23 @@ test("Needs you reviews and answers approvals and questions beside their rows", 
     const question = needsYou.getByRole("button", { name: "Review Game QA" });
     await question.click({ position: { x: 30, y: 12 } });
     await expect(card.getByRole("radio").first()).toBeVisible();
+    // The question is the card's title, so its answers do not say it again; their label stays.
+    await expect(card.getByRole("heading")).toHaveText("Which color?");
+    await expect(card.getByRole("radiogroup", { name: "Which color?" })).toBeVisible();
+    await expect(card.getByText("Color", { exact: true })).toBeVisible();
+    const said = (text: string) =>
+      card.evaluate(
+        (el, text) =>
+          [...el.querySelectorAll("*")].filter(
+            (node) =>
+              !node.closest(".sr-only") &&
+              [...node.childNodes].some(
+                (child) => child.nodeType === 3 && child.textContent?.trim() === text,
+              ),
+          ).length,
+        text,
+      );
+    expect(await said("Which color?")).toBe(1);
     const next = card.getByRole("button", { name: "Next item" });
     await (
       (await next.isEnabled()) ? next : card.getByRole("button", { name: "Previous item" })
@@ -271,6 +288,11 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     await target.click({ position: { x: 30, y: 12 } });
     await expect(card).toBeVisible();
     await expect(target).toHaveAttribute("aria-expanded", "true");
+    // With no words of its own, the command is said once, in its box with where it runs.
+    await expect(card.getByRole("heading")).toHaveText("Approve");
+    await expect(card.locator("pre")).toHaveText("pnpm test");
+    await expect(card.locator("[data-overview-review-details]")).toContainText("Runs in ");
+    expect((await card.textContent())?.split("pnpm test").length).toBe(2);
     await target.click({ position: { x: 30, y: 12 } });
     await expect(card).toHaveCount(0);
     await target.click({ position: { x: box.width - 12, y: 12 } });
@@ -400,6 +422,8 @@ test("the review fits in the window without scrolling its answer controls", asyn
 
     await press(short);
     await expect(card.locator("pre")).toHaveText("pnpm test");
+    // Its own words are its title; the command stays in the box.
+    await expect(card.getByRole("heading")).toHaveText("Run the test suite");
     await expect
       .poll(async () => {
         const p = await position(short);
