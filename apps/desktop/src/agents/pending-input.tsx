@@ -476,7 +476,14 @@ export function ApprovalReview({ view }: { view: ApprovalView }) {
  * when the card cut it short, then where it runs, how long it may take and what it reaches, when
  * the request says. See `approvalDetails` and `reviewView`.
  */
-export function ApprovalDetailsView({ view }: { view: ApprovalView }) {
+export function ApprovalDetailsView({
+  view,
+  prose = false,
+}: {
+  view: ApprovalView;
+  /** Plain text that is sentences, not code: the same box, in the text's own font. */
+  prose?: boolean;
+}) {
   return (
     <OverlayScroll className="chat-scroll max-h-40 min-h-0 overflow-auto rounded-lg border bg-background px-3 py-2 text-xs">
       {view.kind === "write" ? (
@@ -511,7 +518,9 @@ export function ApprovalDetailsView({ view }: { view: ApprovalView }) {
             ))}
         </div>
       ) : (
-        <pre className="font-mono break-words whitespace-pre-wrap">{view.text}</pre>
+        <pre className={`${prose ? "font-sans" : "font-mono"} break-words whitespace-pre-wrap`}>
+          {view.text}
+        </pre>
       )}
     </OverlayScroll>
   );

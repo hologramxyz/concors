@@ -423,11 +423,16 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
       .click({ position: { x: 30, y: 12 } });
     await expect(card.getByRole("heading")).toHaveText("Queue paused");
     await expect(card).toContainText("Star Catcher / HUD polish");
-    await expect(card.locator("[data-overview-review-details]")).toHaveText("Then the pause menu");
-    await expect(card.getByRole("button", { name: "Review queue", exact: true })).toBeVisible();
-    await expect(card.getByRole("button", { name: "Open chat", exact: true })).toBeVisible();
+    const waiting = card.locator("[data-overview-review-details]");
+    await expect(waiting).toHaveText("Then the pause menu");
+    // Sentences, so in the text's own font; the row keeps "Review queue", the card its one way on.
+    expect(
+      await waiting.locator("pre").evaluate((el) => getComputedStyle(el).fontFamily),
+    ).not.toMatch(/mono/i);
+    await expect(card.getByRole("button", { name: "Review queue" })).toHaveCount(0);
+    await expect(paused.getByRole("button", { name: "Review queue", exact: true })).toBeVisible();
     await expect(status).toHaveText(/^Needs you [123] of 3$/);
-    await card.getByRole("button", { name: "Review queue", exact: true }).click();
+    await card.getByRole("button", { name: "Open chat", exact: true }).click();
     await expect(supervisor).toHaveCount(0);
 
     // The chat's name opens the chat, without the card.

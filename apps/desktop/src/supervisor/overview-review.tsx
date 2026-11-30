@@ -109,7 +109,10 @@ export function OverviewReview({
       </div>
       {(review || fallback || waiting) && (
         <div className="flex min-h-0 flex-col" data-overview-review-details="">
-          <ApprovalDetailsView view={review ?? { kind: "input", text: fallback || waiting }} />
+          <ApprovalDetailsView
+            view={review ?? { kind: "input", text: fallback || waiting }}
+            prose={!!waiting}
+          />
         </div>
       )}
       {grants.map((grant) => (
@@ -131,12 +134,6 @@ export function OverviewReview({
       )}
       <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2">
         {approval && <QuickApproval key={approval.id} agent={agent} pending={approval} />}
-        {paused && (
-          // As the row's own: the queue is resumed in its chat.
-          <Button size="xs" variant="outline" onClick={onOpen}>
-            Review queue
-          </Button>
-        )}
         {onAsk && (
           <Button variant="ghost" size="xs" disabled={!canAsk} onClick={onAsk}>
             <MessageCircle />
