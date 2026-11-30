@@ -443,7 +443,7 @@ export function SupervisorOverview({
                 active.needs?.action === "Queue paused"
                   ? "Queue paused"
                   : active.needs && (
-                      <NeedsText needs={active.needs} short={(path) => path} dot={false} />
+                      <NeedsText needs={active.needs} short={(path) => path} dot={false} title />
                     )
               }
               index={position}
@@ -766,13 +766,21 @@ function NeedsText({
   short,
   lead = false,
   dot = true,
+  title = false,
 }: {
   needs: NonNullable<OverviewRow["needs"]>;
   short: (path: string) => string;
   /** Only the dot and the action, for a line that sets what it is about apart. */
   lead?: boolean;
   dot?: boolean;
+  /** The review card's title, which keeps its own weight. */
+  title?: boolean;
 }) {
+  // A whole sentence, a request's own words or a question, reads in the regular weight and full
+  // ink, so the chat's name above it stays the row's one bold line; a label ("Approve:") stays
+  // bold before its detail.
+  const sentence = (text: React.ReactNode) =>
+    title ? text : <span className="text-sidebar-foreground">{text}</span>;
   return (
     <>
       {/* Everything under Needs you waits on a person, so its state wears the attention dot, as the
@@ -782,19 +790,27 @@ function NeedsText({
           <SidebarDot dot="attention" />
         </span>
       )}
-      <span
-        className={
-          needs.action === "Failed"
-            ? "font-medium text-destructive"
-            : "font-semibold text-sidebar-foreground"
-        }
-      >
-        {needs.description ?? (needs.action ? `${needs.action}:` : "")}
-      </span>
+      {needs.description && !title ? (
+        sentence(needs.description)
+      ) : (
+        <span
+          className={
+            needs.action === "Failed"
+              ? "font-medium text-destructive"
+              : "font-semibold text-sidebar-foreground"
+          }
+        >
+          {needs.description ?? (needs.action ? `${needs.action}:` : "")}
+        </span>
+      )}
       {!lead && !needs.description && (
         <>
           {needs.action && " "}
-          <ApprovalAction needs={needs} short={short} />
+          {needs.action ? (
+            <ApprovalAction needs={needs} short={short} />
+          ) : (
+            sentence(<ApprovalAction needs={needs} short={short} />)
+          )}
         </>
       )}
     </>
