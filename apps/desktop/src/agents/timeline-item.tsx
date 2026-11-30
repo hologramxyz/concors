@@ -60,6 +60,7 @@ import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import type { TimelineEntry } from "./thinking";
 import type { Voice } from "./live-voice";
 import { promptSourceLabel } from "./prompt-source";
+import { useSenderName } from "@/supervisor/sender";
 import {
   commandSummary,
   controlStep,
@@ -101,6 +102,7 @@ export const TimelineItem = memo(function TimelineItem({
   const summary = useRef<HTMLSpanElement>(null);
   const cut = useCutOff(summary, open);
   const nameOf = useNameOf();
+  const sender = useSenderName(item.origin);
   const data = item.presentation;
   const running = live && item.status === "running";
   if (item.steps) return <StepGroup item={item} steps={item.steps} />;
@@ -116,8 +118,8 @@ export const TimelineItem = memo(function TimelineItem({
             : "py-1"
         }
       >
-        {promptSourceLabel(item) && (
-          <p className="mb-1 text-xs text-muted-foreground">{promptSourceLabel(item)}</p>
+        {promptSourceLabel(item, sender) && (
+          <p className="mb-1 text-xs text-muted-foreground">{promptSourceLabel(item, sender)}</p>
         )}
         {item.kind === "user" && <MessageAttachments item={item} className="mb-2" />}
         <div className="chat-markdown break-words">

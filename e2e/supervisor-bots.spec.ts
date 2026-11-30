@@ -116,6 +116,15 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await expect(original).toBeVisible();
     for (const chat of ["Game QA", "HUD polish", "Release editor"])
       await expect(original).not.toContainText(chat);
+
+    // In a chat it sent work to, its message names the bot as the sender.
+    await workerRow(cleanup.notes).click();
+    const sent = page.getByRole("log").getByText("Check the release notes", { exact: true });
+    await expect(sent).toBeVisible();
+    await expect(page.getByRole("log").getByText(`From ${name}`, { exact: true })).toBeVisible();
+    await expect(page.getByRole("log").getByText("From Supervisor", { exact: true })).toHaveCount(
+      0,
+    );
   } finally {
     await cleanup();
   }
