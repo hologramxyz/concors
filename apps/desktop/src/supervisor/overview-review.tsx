@@ -31,7 +31,8 @@ export function OverviewReview({
   onMove: (direction: number) => void;
   onClose: () => void;
   onOpen: () => void;
-  onAsk: (() => void) | undefined;
+  /** Mentions the item's chat in the Supervisor's message, with what was selected in the card. */
+  onAsk: (quote?: string) => void;
   canAsk: boolean;
 }) {
   const { agent } = row;
@@ -73,8 +74,44 @@ export function OverviewReview({
     .some((text) => plain(text) === plain(said));
   // The brief carries a reply's start; a longer one shows where it was cut.
   const message = said && !repeats ? (said.length >= REPLY_LIMIT ? `${said}…` : said) : "";
+  const root = useRef<HTMLDivElement>(null);
+  // The words selected in the card when "Ask Supervisor" is pressed, taken as it is pressed, before
+  // anything can clear the selection.
+  const quote = useRef<string | undefined>(undefined);
+  const takeQuote = () => {
+    const selection = window.getSelection();
+    const inside = (node: Node | null) => !!node && !!root.current?.contains(node);
+    quote.current =
+      selection &&
+      !selection.isCollapsed &&
+      inside(selection.anchorNode) &&
+      inside(selection.focusNode)
+        ? selection.toString().trim() || undefined
+        : undefined;
+  };
+  // Set apart from the answers as on the row; on a card with none, beside "Open chat".
+  const ask = (
+    <Button
+      variant="ghost"
+      size="xs"
+      className={approval ? undefined : "ml-auto"}
+      disabled={!canAsk}
+      onPointerDown={takeQuote}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") takeQuote();
+      }}
+      onClick={() => {
+        if (quote.current === undefined) takeQuote();
+        onAsk(quote.current);
+        quote.current = undefined;
+      }}
+    >
+      <MessageCircle />
+      Ask Supervisor
+    </Button>
+  );
   return (
-    <div className="flex min-h-0 min-w-0 flex-col gap-3">
+    <div ref={root} className="flex min-h-0 min-w-0 flex-col gap-3">
       <div className="flex shrink-0 items-center gap-1">
         <span role="status" className="mr-auto text-sm">
           Needs you{" "}
@@ -146,13 +183,13 @@ export function OverviewReview({
       )}
       <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2">
         {approval && <QuickApproval key={approval.id} agent={agent} pending={approval} />}
-        {onAsk && (
-          <Button variant="ghost" size="xs" disabled={!canAsk} onClick={onAsk}>
-            <MessageCircle />
-            Ask Supervisor
-          </Button>
-        )}
-        <Button variant="outline" size="xs" className="ml-auto" onClick={onOpen}>
+        {ask}
+        <Button
+          variant="outline"
+          size="xs"
+          className={approval ? "ml-auto" : undefined}
+          onClick={onOpen}
+        >
           Open chat
         </Button>
       </div>

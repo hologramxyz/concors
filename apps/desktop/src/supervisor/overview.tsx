@@ -5,7 +5,6 @@ import {
   agentProviderName,
   modelName,
   type AgentInfo,
-  type AgentPending,
   type WorkspaceSnapshot,
 } from "@concors/protocol";
 import { cn } from "cn";
@@ -150,14 +149,14 @@ export function SupervisorOverview({
   onOpenAgent: (sessionId: string) => void;
   supervisorId: string | null;
   canAsk: boolean;
-  /** Drafts a question about the request in the Supervisor's message. */
-  onAsk: (agent: AgentInfo, request: AgentPending) => void;
+  /** Mentions the item's chat in the Supervisor's message, with the words quoted from it. */
+  onAsk: (agent: AgentInfo, quote?: string) => void;
   focusComposer: () => void;
 }) {
   // A phone's drawer returns focus to its button as it closes; after asking, the message takes it.
   const asked = useRef(false);
-  const ask = (agent: AgentInfo, request: AgentPending) => {
-    onAsk(agent, request);
+  const ask = (agent: AgentInfo, quote?: string) => {
+    onAsk(agent, quote);
     if (!compact) return requestAnimationFrame(focusComposer);
     asked.current = true;
     onClose();
@@ -282,14 +281,7 @@ export function SupervisorOverview({
                   }
                 : undefined
             }
-            onAsk={
-              row.agent.pending[0]?.kind === "approval"
-                ? () => {
-                    const request = row.agent.pending[0];
-                    if (request) ask(row.agent, request);
-                  }
-                : undefined
-            }
+            onAsk={row.agent.pending[0]?.kind === "approval" ? () => ask(row.agent) : undefined}
             canAsk={canAsk}
           />
         );
@@ -404,7 +396,6 @@ export function SupervisorOverview({
       </Dialog>
     );
 
-  const pending = active?.agent.pending[0];
   return (
     <Popover.Root open={!!selected && visible} onOpenChange={(open) => !open && closeReview()}>
       <div ref={listRef} className="chat-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3">
@@ -465,15 +456,11 @@ export function SupervisorOverview({
                 closeReview();
                 open(active.agent);
               }}
-              onAsk={
-                pending?.kind === "approval"
-                  ? () => {
-                      returnFocus.current = null;
-                      closeReview();
-                      ask(active.agent, pending);
-                    }
-                  : undefined
-              }
+              onAsk={(quote) => {
+                returnFocus.current = null;
+                closeReview();
+                ask(active.agent, quote);
+              }}
               canAsk={canAsk}
             />
           )}

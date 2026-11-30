@@ -188,11 +188,11 @@ test("Overview shows each session's status, what it needs, and the gist of its o
       animations: "disabled",
     });
 
-    // Ask Supervisor drafts the question; it is not sent, as later specs share this conversation.
+    // Ask Supervisor mentions the chat; it is not sent, as later specs share this conversation.
     const composer = page.getByRole("textbox", { name: "Message Codex", exact: true });
     await needsYou.getByRole("button", { name: "Ask Supervisor" }).click();
     await expect(composer).toBeFocused();
-    await expect(composer).toHaveValue("Should I approve @Game QA’s request “pnpm test”?");
+    await expect(composer).toHaveValue("@Game QA ");
     await composer.fill("");
 
     // The approval is answered on its row; its result then reads in Done.
@@ -555,6 +555,34 @@ test("the review card says what the agent last said, and nothing twice", async (
     await open("HUD polish");
     await expect(card.getByRole("heading")).toHaveText("Which color?");
     await expect(message).toHaveCount(0);
+
+    // Every card can ask about its item: the chat is mentioned under the draft, nothing is sent.
+    const composer = page.getByRole("textbox", { name: "Message Codex", exact: true });
+    const log = page.getByTestId("supervisor-page").getByRole("log");
+    const sent = await log.textContent();
+    await card.getByRole("button", { name: "Ask Supervisor" }).click();
+    await expect(card).toHaveCount(0);
+    await expect(composer).toBeFocused();
+    await expect(composer).toHaveValue("@HUD polish ");
+    await composer.fill("Please look at two things.");
+    // With words selected in the card, they are quoted under the mention.
+    await open("Game QA");
+    await message.getByText("Before I run the tests:").selectText();
+    await card.getByRole("button", { name: "Ask Supervisor" }).click();
+    await expect(card).toHaveCount(0);
+    await expect(composer).toBeFocused();
+    await expect(composer).toHaveValue(
+      "Please look at two things.\n\n@Game QA\n\n> Before I run the tests:\n\n",
+    );
+    // A failed card asks too, beside "Open chat".
+    await open("Release editor");
+    const ask = card.getByRole("button", { name: "Ask Supervisor" });
+    const openChat = card.getByRole("button", { name: "Open chat" });
+    const [askBox, openBox] = await Promise.all([ask.boundingBox(), openChat.boundingBox()]);
+    expect((askBox?.x ?? 0) + (askBox?.width ?? 0)).toBeLessThan(openBox?.x ?? 0);
+    await page.keyboard.press("Escape");
+    expect(await log.textContent()).toBe(sent);
+    await composer.fill("");
   } finally {
     off();
     control.disconnect();
