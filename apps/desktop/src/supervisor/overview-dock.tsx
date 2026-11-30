@@ -22,6 +22,9 @@ export function OverviewDock({
   const shell = useRef<HTMLElement>(null);
   const drag = useRef<{ x: number; width: number } | null>(null);
   const [dragging, setDragging] = useState(false);
+  // Just after a drag, the edge keeps its hover look until the pointer moves again, wherever it
+  // is: it is held at rest until then.
+  const [settled, setSettled] = useState(false);
   const [present, setPresent] = useState(open);
   const [available, setAvailable] = useState(1000);
   const [preferred, setPreferred] = useState(() => {
@@ -60,9 +63,29 @@ export function OverviewDock({
     if (bounds.min < bounds.max) remember(clampOverviewWidth(next, bounds));
   };
   const stop = () => {
+    if (!drag.current) return;
     drag.current = null;
+    delete document.documentElement.dataset["paneResizing"];
     setDragging(false);
+    setSettled(true);
   };
+  // A drag ends however the pointer leaves it: released outside the window, the window losing
+  // focus, or the panel going away mid-drag, which must not leave the app unselectable.
+  useEffect(() => {
+    if (!dragging) return;
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("blur", stop);
+    return () => {
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("blur", stop);
+    };
+  });
+  useEffect(
+    () => () => {
+      if (drag.current) delete document.documentElement.dataset["paneResizing"];
+    },
+    [],
+  );
   return (
     <aside
       ref={shell}
@@ -91,16 +114,29 @@ export function OverviewDock({
             aria-valuetext={`${width} pixels`}
             tabIndex={0}
             title="Drag to resize. Double-click to reset."
-            className="absolute inset-y-0 left-0 z-30 w-1.5 cursor-col-resize touch-none hover:bg-primary/30 focus-visible:bg-primary/30 focus-visible:outline-none"
+            className={`absolute inset-y-0 left-0 z-30 w-1.5 cursor-col-resize touch-none focus-visible:bg-primary/30 focus-visible:outline-none ${dragging ? "bg-primary/30" : settled ? "" : "hover:bg-primary/30"}`}
             onPointerDown={(event) => {
               if (event.button !== 0) return;
+              // Otherwise the press starts a text selection that sweeps across the chat as the
+              // pointer moves, and a double-click selects a word; a selection made before stays.
+              event.preventDefault();
               drag.current = { x: event.clientX, width };
               setDragging(true);
-              event.currentTarget.focus();
+              setSettled(false);
+              event.currentTarget.focus({ preventScroll: true });
+              // The split panes' rule: the resize cursor and no selection anywhere while it runs.
+              document.documentElement.dataset["paneResizing"] = "column";
               event.currentTarget.setPointerCapture(event.pointerId);
             }}
             onPointerMove={(event) => {
               if (drag.current) resize(drag.current.width + drag.current.x - event.clientX);
+              else if (settled) setSettled(false);
+            }}
+            onPointerLeave={() => !drag.current && setSettled(false)}
+            onPointerUp={(event) => {
+              if (event.currentTarget.hasPointerCapture(event.pointerId))
+                event.currentTarget.releasePointerCapture(event.pointerId);
+              stop();
             }}
             onLostPointerCapture={stop}
             onPointerCancel={stop}
