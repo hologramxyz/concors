@@ -582,11 +582,22 @@ test("the review card says what the agent last said, and nothing twice", async (
       buttons.evaluateAll((all) => all.map((button) => button.getBoundingClientRect().left));
     const boxes = await lefts(actions);
     expect([...boxes].sort((a, b) => a - b)).toEqual(boxes);
-    const edge = await card
-      .locator("h3")
-      .first()
-      .evaluate((el) => el.getBoundingClientRect().left);
-    expect(Math.abs((boxes[0] ?? 0) - edge)).toBeLessThan(1);
+    // The answers start at the card's left edge; asking ends at its right edge.
+    const sides = await card.evaluate((el) => {
+      const title = el.querySelector("h3")?.getBoundingClientRect();
+      const ask = [...el.querySelectorAll("button")]
+        .find((button) => button.textContent?.trim() === "Ask Supervisor")
+        ?.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return {
+        left: title?.left ?? 0,
+        right: box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight),
+        askRight: ask?.right ?? 0,
+      };
+    });
+    expect(Math.abs((boxes[0] ?? 0) - sides.left)).toBeLessThan(1);
+    expect(Math.abs(sides.askRight - sides.right)).toBeLessThan(1);
     await actions.first().focus();
     for (const name of order.slice(1)) {
       await page.keyboard.press("Tab");
@@ -604,6 +615,28 @@ test("the review card says what the agent last said, and nothing twice", async (
     await expect(rowActions).toHaveText(order);
     const rowBoxes = await lefts(rowActions);
     expect([...rowBoxes].sort((a, b) => a - b)).toEqual(rowBoxes);
+    // On the row too: the answers at the left under the chat's line, asking at the right edge,
+    // under the time.
+    const rowSides = await ownRow.evaluate((li) => {
+      const named = (name: string) =>
+        [...li.querySelectorAll("button")]
+          .find((button) => button.textContent?.trim() === name)
+          ?.getBoundingClientRect();
+      const age = [...li.querySelectorAll("span")].find(
+        (span) => span.textContent?.trim() === "now",
+      );
+      const sentence = [...li.querySelectorAll("span")].find(
+        (span) => span.textContent?.trim() === "Approve: pnpm test",
+      );
+      return {
+        timeRight: Math.round(age?.getBoundingClientRect().right ?? 0),
+        askRight: Math.round(named("Ask Supervisor")?.right ?? 0),
+        allowLeft: Math.round(named("Allow once")?.left ?? 0),
+        lineLeft: Math.round(sentence?.getBoundingClientRect().left ?? -1),
+      };
+    });
+    expect(rowSides.askRight).toBe(rowSides.timeRight);
+    expect(rowSides.allowLeft).toBe(rowSides.lineLeft);
     await open("Game QA");
     await expect(card.getByRole("button", { name: "Open chat" })).toHaveCount(0);
     expect(await times("pnpm test")).toBe(1);

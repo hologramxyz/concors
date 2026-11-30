@@ -93,12 +93,12 @@ export function OverviewReview({
   };
   // Where a question's own answer goes, at the start of the card's one row of actions.
   const [answers, setAnswers] = useState<HTMLDivElement | null>(null);
-  // Quiet, with its icon, as on the row.
+  // Quiet, with its icon, at the right edge, as on the row.
   const ask = (
     <button
       type="button"
       disabled={!canAsk}
-      className="mobile-hit-area flex items-center gap-1 rounded text-xs text-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+      className="mobile-hit-area ml-auto flex items-center gap-1 rounded text-xs text-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
       onPointerDown={takeQuote}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") takeQuote();
@@ -187,8 +187,8 @@ export function OverviewReview({
           actions={answers}
         />
       )}
-      {/* The card's one row of actions, laid out as its row's: the answers from the left, then
-          asking the Supervisor, set apart. */}
+      {/* The card's one row of actions, laid out as its row's: the answers from the left, and
+          asking the Supervisor at the right edge. */}
       <div
         data-overview-review-actions=""
         className="-mx-5 flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 border-t px-5 pt-4"

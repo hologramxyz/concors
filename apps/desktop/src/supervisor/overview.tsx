@@ -728,8 +728,8 @@ function OverviewItem({
           )}
           {/* While its card is open, the card holds these answers; the row keeps only what it says. */}
           {onAsk && !selected && (
-            // Further from the answers than they are from each other, so asking reads as its own,
-            // quieter choice.
+            // Asking is not an answer: it stands apart at the row's right edge, under the time,
+            // and on a line of its own there when the row is too narrow for both.
             <div className="my-2.5 flex flex-wrap items-center gap-x-5 gap-y-2">
               {request && <QuickApproval agent={agent} pending={request} className={control} />}
               <button
@@ -738,7 +738,7 @@ function OverviewItem({
                 onClick={onAsk}
                 className={cn(
                   control,
-                  "mobile-hit-area flex items-center gap-1 rounded text-xs text-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                  "mobile-hit-area ml-auto flex items-center gap-1 rounded text-xs text-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
                 )}
               >
                 <MessageCircle className="size-3.5" />
