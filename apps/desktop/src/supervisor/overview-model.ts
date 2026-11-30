@@ -66,12 +66,12 @@ export function reviewKey(row: OverviewRow) {
   return row.agent.pending[0]?.id ?? `${row.agent.id}:${row.agent.turnId ?? ""}`;
 }
 
+/**
+ * Every Needs you row has a review card, so the card's count is always the group's: a request, a
+ * failure and a paused queue each show what they can, and any of them opens its chat.
+ */
 export function canReview(row: OverviewRow) {
-  const pending = row.agent.pending[0];
-  if (!row.needs?.text) return false;
-  if (pending?.kind === "questions") return pending.questions.length > 0;
-  if (pending?.kind === "approval") return !!(approvalSummary(pending) || pending.plan);
-  return row.needs.action === "Failed" && !!row.agent.error;
+  return row.group === "Needs you";
 }
 
 /** Sessions in the machine's workspaces, open or closed: what Overview lists and its button counts. */

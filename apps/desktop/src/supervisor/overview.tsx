@@ -435,11 +435,17 @@ export function SupervisorOverview({
           }}
           className="z-50 flex max-h-dvh w-[380px] max-w-[calc(100vw-2rem)] flex-col rounded-xl border bg-popover p-4 text-popover-foreground shadow-lg outline-none"
         >
-          {active?.needs && (
+          {active && (
             <OverviewReview
               row={active}
               workspace={names.get(active.agent.projectId) ?? ""}
-              sentence={<NeedsText needs={active.needs} short={(path) => path} dot={false} />}
+              sentence={
+                active.needs?.action === "Queue paused"
+                  ? "Queue paused"
+                  : active.needs && (
+                      <NeedsText needs={active.needs} short={(path) => path} dot={false} />
+                    )
+              }
               index={position}
               count={keys.length}
               onMove={(offset) => move(position + offset)}

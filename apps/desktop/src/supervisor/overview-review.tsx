@@ -43,6 +43,15 @@ export function OverviewReview({
       : details;
   const grants = approval && review ? approvalParts(approval).grants : [];
   const fallback = approval && !review ? approvalSummary(approval) : "";
+  // A paused queue's instructions in full, as they were queued; one sent with only files is named
+  // by them.
+  const paused = row.needs?.action === "Queue paused";
+  const waiting = paused
+    ? (agent.queue ?? [])
+        .map((item) => item.text.trim() || item.attachments.map((file) => file.name).join(", "))
+        .filter(Boolean)
+        .join("\n\n")
+    : "";
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-3">
       <div className="flex shrink-0 items-center gap-1">
@@ -75,23 +84,25 @@ export function OverviewReview({
         </Button>
       </div>
       <div className="shrink-0 space-y-1">
-        <h3
-          className={
-            review?.kind === "command" && !row.needs?.description
-              ? "truncate text-sm font-medium"
-              : "text-sm font-medium break-words"
-          }
-        >
-          {sentence}
-        </h3>
+        {sentence && (
+          <h3
+            className={
+              review?.kind === "command" && !row.needs?.description
+                ? "truncate text-sm font-medium"
+                : "text-sm font-medium break-words"
+            }
+          >
+            {sentence}
+          </h3>
+        )}
         <p className="text-xs break-words text-muted-foreground">
           {workspace && `${workspace} / `}
           <span className="font-medium">{supervisorAgentName(agent)}</span>
         </p>
       </div>
-      {(review || fallback) && (
+      {(review || fallback || waiting) && (
         <div className="flex min-h-0 flex-col" data-overview-review-details="">
-          <ApprovalDetailsView view={review ?? { kind: "input", text: fallback }} />
+          <ApprovalDetailsView view={review ?? { kind: "input", text: fallback || waiting }} />
         </div>
       )}
       {grants.map((grant) => (
@@ -108,6 +119,12 @@ export function OverviewReview({
       )}
       <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2">
         {approval && <QuickApproval key={approval.id} agent={agent} pending={approval} />}
+        {paused && (
+          // As the row's own: the queue is resumed in its chat.
+          <Button size="xs" variant="outline" onClick={onOpen}>
+            Review queue
+          </Button>
+        )}
         {onAsk && (
           <Button variant="ghost" size="xs" disabled={!canAsk} onClick={onAsk}>
             <MessageCircle />

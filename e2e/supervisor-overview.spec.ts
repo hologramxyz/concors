@@ -232,11 +232,11 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
   try {
     await control.connect();
     await expect.poll(() => control.workspace).not.toBeNull();
-    // An approval, which has a review card; a paused queue and a finish, which have none.
+    // An approval, a question and a paused queue: every Needs you row has a review card.
     await run({ kind: "send", sessionId: cleanup.tests, text: "Please approve the test command" });
     await expect.poll(() => agent(cleanup.tests)?.status).toBe("needs_input");
-    await run({ kind: "send", sessionId: cleanup.notes, text: "Check the release notes" });
-    await expect.poll(() => agent(cleanup.notes)?.status).toBe("done");
+    await run({ kind: "send", sessionId: cleanup.notes, text: "I have a question" });
+    await expect.poll(() => agent(cleanup.notes)?.status).toBe("needs_input");
     await run({
       kind: "send",
       sessionId: cleanup.ui,
@@ -293,20 +293,47 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     await page.keyboard.press("Tab");
     await expect(row.getByRole("button", { name: "Allow once", exact: true })).toBeFocused();
 
-    // Rows with no card open their chat from anywhere, and their chat's name is no link.
-    const paused = needsYou.locator("[data-overview-needs-row]").filter({ hasText: "HUD polish" });
-    await expect(paused.getByRole("link")).toHaveCount(0);
-    await paused
-      .getByRole("button", { name: "Open HUD polish" })
+    // The card counts what the group does, and its arrows reach every row in the list's order.
+    await expect(page.getByRole("button", { name: "Overview, 3 need you" })).toBeVisible();
+    await expect(needsYou.getByText("3", { exact: true })).toBeVisible();
+    await expect(needsYou.locator("[data-overview-needs-row]")).toHaveCount(3);
+    const listed = await needsYou
+      .locator("[data-overview-needs-row]")
+      .evaluateAll((rows) =>
+        rows.map((row) => row.querySelector("[data-overview-review]")?.getAttribute("aria-label")),
+      );
+    await needsYou
+      .getByRole("button", { name: listed[0] ?? "" })
       .click({ position: { x: 30, y: 12 } });
-    await expect(supervisor).toHaveCount(0);
-    await page.getByRole("button", { name: "Supervisor", exact: true }).click();
-    const done = overview.getByRole("region", { name: "Done" });
-    const doneToggle = done.getByRole("button", { name: "Done", exact: true });
-    if ((await doneToggle.getAttribute("aria-expanded")) !== "true") await doneToggle.click();
-    const finished = done.getByRole("button", { name: "Open Release editor" });
-    await expect(done.getByRole("link")).toHaveCount(0);
-    await finished.click({ position: { x: 30, y: 12 } });
+    const status = card.getByRole("status");
+    const next = card.getByRole("button", { name: "Next item" });
+    const reached: string[] = [];
+    for (let i = 1; i <= 3; i++) {
+      await expect(status).toHaveText(`Needs you ${i} of 3`);
+      reached.push((await card.locator("p.text-xs").first().textContent()) ?? "");
+      if (i < 3) await next.click();
+    }
+    await expect(next).toBeDisabled();
+    expect(reached.map((line) => `Review ${line.split(" / ").at(-1)}`)).toEqual(listed);
+    for (let i = 2; i >= 1; i--) {
+      await card.getByRole("button", { name: "Previous item" }).click();
+      await expect(status).toHaveText(`Needs you ${i} of 3`);
+    }
+    await page.keyboard.press("Escape");
+
+    // A paused queue's card: what waits, in full, and where it is resumed.
+    const paused = needsYou.locator("[data-overview-needs-row]").filter({ hasText: "HUD polish" });
+    await expect(paused.getByRole("link", { name: "HUD polish", exact: true })).toBeVisible();
+    await paused
+      .getByRole("button", { name: "Review HUD polish" })
+      .click({ position: { x: 30, y: 12 } });
+    await expect(card.getByRole("heading")).toHaveText("Queue paused");
+    await expect(card).toContainText("Star Catcher / HUD polish");
+    await expect(card.locator("[data-overview-review-details]")).toHaveText("Then the pause menu");
+    await expect(card.getByRole("button", { name: "Review queue", exact: true })).toBeVisible();
+    await expect(card.getByRole("button", { name: "Open chat", exact: true })).toBeVisible();
+    await expect(status).toHaveText(/^Needs you [123] of 3$/);
+    await card.getByRole("button", { name: "Review queue", exact: true }).click();
     await expect(supervisor).toHaveCount(0);
 
     // The chat's name opens the chat, without the card.
