@@ -1232,43 +1232,6 @@ html[data-pane-resizing="row"] * {
   opacity: 0;
   visibility: hidden;
 }
-
-.supervisor-tone-attention {
-  --supervisor-status: var(--warning);
-}
-.supervisor-tone-working {
-  --supervisor-status: var(--link);
-}
-.supervisor-tone-done {
-  --supervisor-status: var(--success);
-}
-.supervisor-tone-failed {
-  --supervisor-status: var(--destructive);
-}
-.supervisor-tone-neutral {
-  --supervisor-status: var(--muted-foreground);
-}
-.supervisor-status-ink,
-[data-testid="supervisor-page"] .supervisor-notice-ink {
-  color: color-mix(in oklab, var(--supervisor-status) 45%, var(--foreground));
-}
-[data-testid="supervisor-page"] .supervisor-notice-rule {
-  border-color: color-mix(in oklab, var(--supervisor-status) 60%, var(--border));
-}
-@media (prefers-reduced-motion: no-preference) {
-  .supervisor-row-enter,
-  [data-testid="supervisor-page"] .supervisor-notice {
-    animation: supervisor-row-enter 160ms ease-out;
-  }
-
-  @keyframes supervisor-row-enter {
-    from {
-      opacity: 0;
-      transform: translateY(3px);
-    }
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .sidebar-collapse {
     transition: none;

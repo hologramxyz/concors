@@ -8,7 +8,6 @@ import {
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { ChatPane } from "@/agents/chat";
-import { AgentLoadingIcon } from "@/agents/activity";
 import { AgentStartedContext } from "@/agents/context";
 import { Button } from "@/components/ui/button";
 import { WorkspaceFileLinks } from "@/files/provider";
@@ -193,18 +192,8 @@ export function SupervisorPage({
                 )}
               </div>
             ) : (
-              <p
-                role="status"
-                className="flex items-center gap-2 p-6 text-sm text-muted-foreground"
-              >
-                {connected ? (
-                  <>
-                    <AgentLoadingIcon />
-                    Opening Supervisor…
-                  </>
-                ) : (
-                  "Connect to this machine to use Supervisor."
-                )}
+              <p role="status" className="p-6 text-sm text-muted-foreground">
+                {connected ? "Opening Supervisor…" : "Connect to this machine to use Supervisor."}
               </p>
             )}
           </div>

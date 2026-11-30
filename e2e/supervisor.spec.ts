@@ -42,24 +42,8 @@ test("Supervisor uses the unified chat and retains its selected harness after na
   await expect(
     page.getByRole("textbox", { name: "Message Claude Code", exact: true }),
   ).toBeVisible();
-  const releaseHistory = Promise.withResolvers<undefined>();
-  await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
-    const server = socket.connectToServer();
-    socket.onMessage((raw) => {
-      const request = JSON.parse(String(raw));
-      if (request.type === "agent.request" && request.operation.kind === "read") {
-        void releaseHistory.promise.then(() => server.send(raw));
-      } else {
-        server.send(raw);
-      }
-    });
-  });
   await page.reload();
   await expect(page.getByTestId("supervisor-page")).toBeVisible();
-  const historyLoading = page.getByRole("status").filter({ hasText: "Loading messages…" });
-  await expect(historyLoading.locator("svg")).toBeVisible();
-  releaseHistory.resolve(undefined);
-  await expect(historyLoading).toBeHidden();
   await expect(
     page.getByRole("textbox", { name: "Message Claude Code", exact: true }),
   ).toBeVisible();
@@ -433,11 +417,6 @@ test("a finished chat's reply folds to two lines in Supervisor, and opens in pla
     const toggle = row.getByRole("button", { name: "Finished", exact: true });
     // Folded: two lines of the reply's text, its list read as lines, ending where it is cut.
     await expect(quote).toContainText("Release notes reviewed:");
-    await expect(row).toHaveClass(/supervisor-tone-done/);
-    await expect(row).toHaveCSS("animation-name", "supervisor-row-enter");
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await expect(row).toHaveCSS("animation-name", "none");
-    await page.emulateMedia({ reducedMotion: "no-preference" });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(row.getByRole("list")).toHaveCount(0);
     const lines = await quote.evaluate((el) => {

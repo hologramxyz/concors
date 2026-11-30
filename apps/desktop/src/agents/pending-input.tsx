@@ -79,54 +79,51 @@ export function PendingInput({
       // the room the chat can give it, and its details scroll inside it, never the dock around it.
       className={`selectable min-w-0 overflow-hidden rounded-xl border bg-card shadow-sm ${pending.kind === "approval" ? "flex max-h-[max(calc(100cqh-12rem),12rem)] flex-col" : ""}`}
     >
-      {!embeddedQuestion && (
-        <header
-          className={`flex shrink-0 items-start gap-2.5 px-4 pt-3.5 ${pending.kind === "approval" && !body ? "pb-3.5" : ""}`}
-        >
-          <span className="mt-px flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-            <Icon className="size-3.5" aria-hidden />
-          </span>
-          <div className="min-w-0 space-y-0.5">
-            <h3 className="text-[length:var(--text-ui)] leading-6 font-medium">{pending.title}</h3>
-            {target ? (
-              // The tool and what it acts on sit side by side, set apart by space and ink, as a
-              // step row's verb and target are.
-              <p className="flex min-w-0 gap-1.5 text-xs text-muted-foreground">
-                {tool && <span className="shrink-0">{tool}</span>}
-                <span ref={measure} className="min-w-0 truncate text-foreground" title={target}>
-                  {path ? short(target) : target}
-                </span>
-              </p>
-            ) : (
-              lead && (
-                <>
-                  {/* What Claude Code says a command is for, in words above it. */}
-                  {review?.description && (
-                    <p className="text-xs break-words text-muted-foreground">
-                      {review.description}
-                    </p>
+      <header
+        hidden={embeddedQuestion}
+        className={`${embeddedQuestion ? "hidden" : "flex"} shrink-0 items-start gap-2.5 px-4 pt-3.5 ${pending.kind === "approval" && !body ? "pb-3.5" : ""}`}
+      >
+        <span className="mt-px flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+          <Icon className="size-3.5" aria-hidden />
+        </span>
+        <div className="min-w-0 space-y-0.5">
+          <h3 className="text-[length:var(--text-ui)] leading-6 font-medium">{pending.title}</h3>
+          {target ? (
+            // The tool and what it acts on sit side by side, set apart by space and ink, as a
+            // step row's verb and target are.
+            <p className="flex min-w-0 gap-1.5 text-xs text-muted-foreground">
+              {tool && <span className="shrink-0">{tool}</span>}
+              <span ref={measure} className="min-w-0 truncate text-foreground" title={target}>
+                {path ? short(target) : target}
+              </span>
+            </p>
+          ) : (
+            lead && (
+              <>
+                {/* What Claude Code says a command is for, in words above it. */}
+                {review?.description && (
+                  <p className="text-xs break-words text-muted-foreground">{review.description}</p>
+                )}
+                <p
+                  ref={pending.kind === "approval" ? measure : undefined}
+                  className={`text-xs break-words whitespace-pre-wrap text-muted-foreground ${pending.kind === "approval" ? "line-clamp-3" : ""}`}
+                >
+                  {pending.kind === "approval" ? (
+                    <LeadText text={leadPreview(lead)} command={command} />
+                  ) : (
+                    lead
                   )}
-                  <p
-                    ref={pending.kind === "approval" ? measure : undefined}
-                    className={`text-xs break-words whitespace-pre-wrap text-muted-foreground ${pending.kind === "approval" ? "line-clamp-3" : ""}`}
-                  >
-                    {pending.kind === "approval" ? (
-                      <LeadText text={leadPreview(lead)} command={command} />
-                    ) : (
-                      lead
-                    )}
-                  </p>
-                </>
-              )
-            )}
-            {grants.map((grant) => (
-              <p key={grant} className="text-xs break-words text-muted-foreground">
-                {grant}
-              </p>
-            ))}
-          </div>
-        </header>
-      )}
+                </p>
+              </>
+            )
+          )}
+          {grants.map((grant) => (
+            <p key={grant} className="text-xs break-words text-muted-foreground">
+              {grant}
+            </p>
+          ))}
+        </div>
+      </header>
       {pending.kind === "approval" ? (
         <>
           {body && (
