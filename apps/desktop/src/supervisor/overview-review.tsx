@@ -1,5 +1,5 @@
 import { useContext, useLayoutEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, ChevronUp, MessageCircle, X } from "lucide-react";
+import { ChevronDown, ChevronUp, MessageCircle, X } from "lucide-react";
 import type { AgentPending } from "@concors/protocol";
 import { approvalDetails } from "@/agents/approval-details";
 import { approvalParts, approvalSummary } from "@/agents/approval-summary";
@@ -7,6 +7,7 @@ import { AgentMarkdown } from "@/agents/markdown";
 import { ApprovalDetailsView, PendingInput } from "@/agents/pending-input";
 import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { trimClampEnd } from "./finished-notice";
 import type { OverviewRow } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
 import { supervisorAgentName } from "./reference-context";
@@ -30,6 +31,7 @@ export function OverviewReview({
   count: number;
   onMove: (direction: number) => void;
   onClose: () => void;
+  /** Opens the item's chat, from its name. */
   onOpen: () => void;
   /** Mentions the item's chat in the Supervisor's message, with what was selected in the card. */
   onAsk: (quote?: string) => void;
@@ -89,12 +91,12 @@ export function OverviewReview({
         ? selection.toString().trim() || undefined
         : undefined;
   };
-  // Set apart from the answers as on the row; on a card with none, beside "Open chat".
+  // Where a question's own answers go, at the end of the card's one row of actions.
+  const [answers, setAnswers] = useState<HTMLDivElement | null>(null);
   const ask = (
     <Button
       variant="ghost"
       size="xs"
-      className={approval ? undefined : "ml-auto"}
       disabled={!canAsk}
       onPointerDown={takeQuote}
       onKeyDown={(event) => {
@@ -111,7 +113,7 @@ export function OverviewReview({
     </Button>
   );
   return (
-    <div ref={root} className="flex min-h-0 min-w-0 flex-col gap-3">
+    <div ref={root} className="flex min-h-0 min-w-0 flex-col gap-4">
       <div className="flex shrink-0 items-center gap-1">
         <span role="status" className="mr-auto text-sm">
           Needs you{" "}
@@ -143,19 +145,21 @@ export function OverviewReview({
       </div>
       <div className="shrink-0 space-y-1">
         {sentence && (
-          <h3
-            className={
-              review?.kind === "command" && !row.needs?.description
-                ? "truncate text-sm font-medium"
-                : "text-sm font-medium break-words"
-            }
-          >
-            {commandOnce ? "Approve" : sentence}
+          <h3 className="text-base font-medium break-words">
+            {commandOnce ? "Approve a command" : sentence}
           </h3>
         )}
+        {/* The chat's name is the way to it, linked as a Supervisor chat notice row links it. */}
         <p className="text-xs break-words text-muted-foreground">
           {workspace && `${workspace} / `}
-          <span className="font-medium">{supervisorAgentName(agent)}</span>
+          <button
+            type="button"
+            role="link"
+            onClick={onOpen}
+            className="text-link rounded-sm text-left break-words underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            {supervisorAgentName(agent)}
+          </button>
         </p>
       </div>
       {message && <AgentMessage key={agent.id} text={message} />}
@@ -179,19 +183,28 @@ export function OverviewReview({
           sessionId={agent.id}
           pending={pending}
           title={row.needs?.text}
+          actions={answers}
         />
       )}
-      <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2">
-        {approval && <QuickApproval key={approval.id} agent={agent} pending={approval} />}
+      {/* The card's one row of actions: asking the Supervisor about it, then its answers, the main
+          one last. */}
+      <div
+        data-overview-review-actions=""
+        className="-mx-5 flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 border-t px-5 pt-4"
+      >
         {ask}
-        <Button
-          variant="outline"
-          size="xs"
-          className={approval ? "ml-auto" : undefined}
-          onClick={onOpen}
-        >
-          Open chat
-        </Button>
+        {approval && (
+          <QuickApproval
+            key={approval.id}
+            agent={agent}
+            pending={approval}
+            primaryLast
+            className="ml-auto"
+          />
+        )}
+        {pending?.kind === "questions" && (
+          <div ref={setAnswers} className="ml-auto flex flex-wrap items-center gap-1.5" />
+        )}
       </div>
     </div>
   );
@@ -201,46 +214,36 @@ export function OverviewReview({
 const REPLY_LIMIT = 1200;
 
 /**
- * The agent's own words, as its chat renders them, folded to six lines with a chevron that opens
- * them in place, as a Supervisor chat row folds a reply. Selectable, to quote from. It gives way
- * first when the card runs out of room, so the answers below it stay in reach.
+ * The agent's own words, quoted as a Supervisor chat notice row quotes a reply, so they read as its
+ * and not the card's. At most four lines of it as rendered, cut after a word; the rest is in the
+ * chat, which its name opens. Selectable, to quote from.
  */
 function AgentMessage({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
-  const [clamped, setClamped] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = body.current;
-    if (!element || open) return;
-    const check = () => setClamped(element.scrollHeight > element.clientHeight + 1);
+    if (!element) return;
+    let restore: (() => void) | null = null;
+    const check = () => {
+      restore?.();
+      restore = element.scrollHeight > element.clientHeight + 1 ? trimClampEnd(element, 4) : null;
+    };
     check();
     const observer = new ResizeObserver(check);
     observer.observe(element);
-    return () => observer.disconnect();
-  }, [open, text]);
+    return () => {
+      observer.disconnect();
+      restore?.();
+    };
+  }, [text]);
   return (
-    <div className="chat-scroll selectable flex min-h-0 shrink overflow-y-auto">
-      <div className="flex min-w-0 flex-1 items-start gap-1">
-        <div
-          ref={body}
-          data-overview-review-message=""
-          className={`min-w-0 flex-1 text-sm break-words text-foreground ${open ? "" : "line-clamp-6"}`}
-        >
-          <AgentMarkdown>{text}</AgentMarkdown>
-        </div>
-        {(clamped || open) && (
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-label={open ? "Fold message" : "Show whole message"}
-            onClick={() => setOpen((value) => !value)}
-            className="mobile-hit-area mt-1 flex shrink-0 items-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            <ChevronRight
-              className={`size-3 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
-            />
-          </button>
-        )}
+    <div className="selectable min-w-0 shrink-0 border-l pl-4">
+      <div
+        ref={body}
+        data-overview-review-message=""
+        className="line-clamp-4 text-sm break-words text-muted-foreground"
+      >
+        <AgentMarkdown>{text}</AgentMarkdown>
       </div>
     </div>
   );
@@ -250,11 +253,14 @@ function QuestionAnswer({
   sessionId,
   pending,
   title,
+  actions,
 }: {
   sessionId: string;
   pending: AgentPending;
   /** The card's title, which a single question is. */
   title: string | undefined;
+  /** Where its answers go, in the card's row of actions. */
+  actions: HTMLElement | null;
 }) {
   const connection = useContext(TerminalConnectionContext);
   const [busy, setBusy] = useState(false);
@@ -265,6 +271,7 @@ function QuestionAnswer({
         pending={pending}
         embeddedQuestion
         embeddedTitle={title}
+        embeddedActions={actions}
         disabled={busy || connection?.state.status !== "ready"}
         onRespond={async (value) => {
           if (!connection || busy) return;

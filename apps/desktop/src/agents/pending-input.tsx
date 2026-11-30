@@ -1,6 +1,7 @@
 import { approvalParts, leadPreview } from "./approval-summary";
 import { approvalDetails, reviewView, type ApprovalView } from "./approval-details";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Check, ChevronRight, MessageCircleQuestionMark, ShieldAlert } from "lucide-react";
 import { Collapse } from "./collapse";
 import { OverlayScroll } from "./overlay-scrollbar";
@@ -15,6 +16,7 @@ export function PendingInput({
   reveal = false,
   embeddedQuestion = false,
   embeddedTitle,
+  embeddedActions,
   onRespond,
 }: {
   pending: AgentPending;
@@ -29,6 +31,11 @@ export function PendingInput({
    * leaves them to that title, kept for screen readers as its answers' name.
    */
   embeddedTitle?: string | undefined;
+  /**
+   * Where an embedded question's buttons go, in the row of actions of the card around it, instead
+   * of a footer of its own. They still submit its form.
+   */
+  embeddedActions?: HTMLElement | null | undefined;
   onRespond: (value: {
     decision?: "accept" | "decline" | "cancel";
     actionId?: string;
@@ -68,6 +75,7 @@ export function PendingInput({
   // With neither a plan nor details, the header sits straight on the answers, as evenly spaced.
   const body = pending.plan !== undefined || reviewable;
   const section = useRef<HTMLElement>(null);
+  const formId = useId();
   // Only when it appears: a reader who scrolled away keeps their place.
   const [revealOnce] = useState(reveal);
   useEffect(() => {
@@ -75,6 +83,43 @@ export function PendingInput({
     const frame = requestAnimationFrame(() => section.current && revealIn(section.current));
     return () => cancelAnimationFrame(frame);
   }, [revealOnce]);
+  // A question's answers, which name its form so they submit it from outside it too.
+  const answerButtons = (
+    <>
+      {pending.decisions
+        .filter((d) => d !== "accept")
+        .map((decision) => (
+          <Button
+            key={decision}
+            type="button"
+            form={formId}
+            variant="ghost"
+            disabled={disabled}
+            onClick={() => void onRespond({ decision })}
+          >
+            {label(decision)}
+          </Button>
+        ))}
+      <Button
+        type="submit"
+        form={formId}
+        disabled={
+          disabled ||
+          pending.questions.some(
+            (q) => q.required !== false && !answers[q.id]?.length && !other[q.id]?.trim(),
+          )
+        }
+      >
+        {pending.elicitation?.url
+          ? "Authentication completed"
+          : pending.questions.length > 1
+            ? "Submit answers"
+            : pending.questions.length
+              ? "Submit answer"
+              : "Continue"}
+      </Button>
+    </>
+  );
   return (
     <section
       ref={section}
@@ -179,6 +224,7 @@ export function PendingInput({
         </>
       ) : (
         <form
+          id={formId}
           onSubmit={(e) => {
             e.preventDefault();
             void onRespond({
@@ -368,38 +414,13 @@ export function PendingInput({
               );
             })}
           </div>
-          <footer className="flex flex-wrap justify-end gap-2 border-t bg-muted/50 px-4 py-2.5">
-            {pending.decisions
-              .filter((d) => d !== "accept")
-              .map((decision) => (
-                <Button
-                  key={decision}
-                  type="button"
-                  variant="ghost"
-                  disabled={disabled}
-                  onClick={() => void onRespond({ decision })}
-                >
-                  {label(decision)}
-                </Button>
-              ))}
-            <Button
-              type="submit"
-              disabled={
-                disabled ||
-                pending.questions.some(
-                  (q) => q.required !== false && !answers[q.id]?.length && !other[q.id]?.trim(),
-                )
-              }
-            >
-              {pending.elicitation?.url
-                ? "Authentication completed"
-                : pending.questions.length > 1
-                  ? "Submit answers"
-                  : pending.questions.length
-                    ? "Submit answer"
-                    : "Continue"}
-            </Button>
-          </footer>
+          {embeddedQuestion && embeddedActions !== undefined ? (
+            embeddedActions && createPortal(answerButtons, embeddedActions)
+          ) : (
+            <footer className="flex flex-wrap justify-end gap-2 border-t bg-muted/50 px-4 py-2.5">
+              {answerButtons}
+            </footer>
+          )}
         </form>
       )}
     </section>

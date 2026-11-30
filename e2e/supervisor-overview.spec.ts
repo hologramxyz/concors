@@ -293,7 +293,18 @@ test("Needs you reviews and answers approvals and questions beside their rows", 
     await card.getByRole("button", { name: "Decline" }).click();
     await expect(review).toHaveCount(0);
     if (!(await card.isVisible())) await question.click({ position: { x: 30, y: 12 } });
-    await card.getByRole("button", { name: "Open chat" }).click();
+    // One row of actions: asking the Supervisor, then the question's own answers, submit last.
+    await expect(card.locator("[data-overview-review-actions]").getByRole("button")).toHaveText([
+      "Ask Supervisor",
+      "Dismiss",
+      "Cancel turn",
+      "Submit answer",
+    ]);
+    await card.getByRole("radio").first().click();
+    await expect(card.getByRole("button", { name: "Submit answer" })).toBeEnabled();
+    // The chat's name is the way to the chat; there is no "Open chat" button.
+    await expect(card.getByRole("button", { name: "Open chat" })).toHaveCount(0);
+    await card.getByRole("link", { name: "Game QA" }).click();
     await expect(page.getByTestId("supervisor-page")).toHaveCount(0);
     await expect(page.getByText("Which color?", { exact: true })).toBeVisible();
   } finally {
@@ -362,7 +373,7 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     await expect(card).toBeVisible();
     await expect(target).toHaveAttribute("aria-expanded", "true");
     // With no words of its own, the command is said once, in its box with where it runs.
-    await expect(card.getByRole("heading")).toHaveText("Approve");
+    await expect(card.getByRole("heading")).toHaveText("Approve a command");
     await expect(card.locator("pre")).toHaveText("pnpm test");
     await expect(card.locator("[data-overview-review-details]")).toContainText("Runs in ");
     expect((await card.textContent())?.split("pnpm test").length).toBe(2);
@@ -433,7 +444,8 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     await expect(card.getByRole("button", { name: "Review queue" })).toHaveCount(0);
     await expect(paused.getByRole("button", { name: "Review queue", exact: true })).toBeVisible();
     await expect(status).toHaveText(/^Needs you [123] of 3$/);
-    await card.getByRole("button", { name: "Open chat", exact: true }).click();
+    await expect(card.getByRole("button", { name: "Open chat" })).toHaveCount(0);
+    await card.getByRole("link", { name: "HUD polish" }).click();
     await expect(supervisor).toHaveCount(0);
 
     // The chat's name opens the chat, without the card.
@@ -523,18 +535,26 @@ test("the review card says what the agent last said, and nothing twice", async (
     };
     const times = async (text: string) => ((await card.textContent()) ?? "").split(text).length - 1;
 
-    // The approval: its message, folded to six lines, then the command once.
+    // The approval: its message as a quote cut to four lines, with nothing to open it; then the
+    // command once, then one row of actions ending on its main answer.
     await open("Game QA");
     await expect(message).toContainText("Before I run the tests:");
-    expect(await message.evaluate((el) => el.scrollHeight > el.clientHeight + 1)).toBe(true);
-    const more = card.getByRole("button", { name: "Show whole message" });
-    await more.click();
-    await expect(card.getByRole("button", { name: "Fold message" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
+    expect(
+      await message.evaluate((el) => ({
+        clamp: getComputedStyle(el).webkitLineClamp,
+        cut: el.scrollHeight > el.clientHeight + 1,
+      })),
+    ).toEqual({ clamp: "4", cut: true });
+    await expect(card.locator("[aria-expanded]")).toHaveCount(0);
+    await expect(card.getByRole("button", { name: /message|more/i })).toHaveCount(0);
+    await expect(card.getByRole("heading")).toHaveText("Approve a command");
+    const actions = card.locator("[data-overview-review-actions]").getByRole("button");
+    await expect(actions).toHaveText(["Ask Supervisor", "Decline", "Allow once"]);
+    const boxes = await actions.evaluateAll((buttons) =>
+      buttons.map((button) => button.getBoundingClientRect().left),
     );
-    await expect(message).toContainText("The last part needs the network.");
-    await expect(card.getByRole("heading")).toHaveText("Approve");
+    expect([...boxes].sort((a, b) => a - b)).toEqual(boxes);
+    await expect(card.getByRole("button", { name: "Open chat" })).toHaveCount(0);
     expect(await times("pnpm test")).toBe(1);
     expect(await times("Before I run the tests")).toBe(1);
     // Its words can be selected, to quote.
@@ -574,12 +594,11 @@ test("the review card says what the agent last said, and nothing twice", async (
     await expect(composer).toHaveValue(
       "Please look at two things.\n\n@Game QA\n\n> Before I run the tests:\n\n",
     );
-    // A failed card asks too, beside "Open chat".
+    // A failed card has nothing to answer: it only asks.
     await open("Release editor");
-    const ask = card.getByRole("button", { name: "Ask Supervisor" });
-    const openChat = card.getByRole("button", { name: "Open chat" });
-    const [askBox, openBox] = await Promise.all([ask.boundingBox(), openChat.boundingBox()]);
-    expect((askBox?.x ?? 0) + (askBox?.width ?? 0)).toBeLessThan(openBox?.x ?? 0);
+    await expect(card.locator("[data-overview-review-actions]").getByRole("button")).toHaveText([
+      "Ask Supervisor",
+    ]);
     await page.keyboard.press("Escape");
     expect(await log.textContent()).toBe(sent);
     await composer.fill("");
@@ -676,12 +695,42 @@ test("the review fits in the window without scrolling its answer controls", asyn
       .toBeGreaterThan(0);
     await expect(card.getByRole("button", { name: "Allow once" })).toBeInViewport({ ratio: 1 });
     await expect(card.getByRole("button", { name: "Decline" })).toBeInViewport({ ratio: 1 });
-    await expect(card.getByRole("button", { name: "Open chat" })).toBeInViewport({ ratio: 1 });
+    await expect(card.getByRole("button", { name: "Ask Supervisor" })).toBeInViewport({
+      ratio: 1,
+    });
     expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
     await card.getByRole("button", { name: "Close review" }).click();
     await expect(card).toBeHidden();
     await expect(long).toBeFocused();
 
+    // At the narrowest window the card stays beside its row, within the chat and the window.
+    await page.setViewportSize({ width: 960, height: 600 });
+    await press(short);
+    await expect(card.locator("pre")).toHaveText("pnpm test");
+    const narrow = async () => {
+      const [popover, row, chat] = await Promise.all([
+        card.boundingBox(),
+        short.locator("xpath=ancestor::li[1]").boundingBox(),
+        page.locator("[data-pane-id]").first().boundingBox(),
+      ]);
+      if (!popover || !row || !chat) throw new Error("Missing review geometry");
+      return { popover, row, chat };
+    };
+    await expect
+      .poll(async () => {
+        const { popover, row, chat } = await narrow();
+        return [
+          popover.x >= chat.x,
+          popover.x + popover.width <= row.x,
+          popover.width <= chat.width,
+          popover.y >= 0 && popover.y + popover.height <= 600,
+        ];
+      })
+      .toEqual([true, true, true, true]);
+    await page.keyboard.press("Escape");
+    await expect(card).toBeHidden();
+
+    await page.setViewportSize({ width: 1360, height: 220 });
     await press(long);
     await card.getByRole("button", { name: "Decline" }).click();
     await expect(card).toBeHidden();

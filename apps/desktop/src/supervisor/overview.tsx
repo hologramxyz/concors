@@ -234,6 +234,18 @@ export function SupervisorOverview({
     }
   };
   const closeReview = () => setSelected(null);
+  // The chat's width beside the panel, which the card is never wider than.
+  const [room, setRoom] = useState<number | null>(null);
+  const reviewing = !!selected;
+  useLayoutEffect(() => {
+    const chat = listRef.current?.closest('aside[aria-label="Overview"]')?.previousElementSibling;
+    if (!reviewing || !chat) return;
+    const measure = () => setRoom(chat.getBoundingClientRect().width);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(chat);
+    return () => observer.disconnect();
+  }, [reviewing]);
   // While the panel is open, what it lists needs no card on top of it.
   useListedAgents(visible ? rows.map((row) => row.agent.id).sort() : []);
   const open = (agent: AgentInfo) => {
@@ -424,7 +436,9 @@ export function SupervisorOverview({
             if (trigger?.isConnected) trigger.focus();
             else if (trigger) document.getElementById("supervisor-overview-toggle")?.focus();
           }}
-          className="z-50 flex max-h-dvh w-[380px] max-w-[calc(100vw-2rem)] flex-col rounded-xl border bg-popover p-4 text-popover-foreground shadow-lg outline-none"
+          // Up to 480px, as the chat beside the panel allows, short of its far edge.
+          style={room ? { maxWidth: `min(calc(100vw - 2rem), ${room - 16}px)` } : undefined}
+          className="z-50 flex max-h-dvh w-[480px] max-w-[calc(100vw-2rem)] flex-col rounded-xl border bg-popover p-5 text-popover-foreground shadow-lg outline-none"
         >
           {active && (
             <OverviewReview

@@ -281,3 +281,54 @@ function inlineCode(code: string): string {
 export function ellipsisTrim(text: string): number {
   return /[.,:;\s]*$/.exec(text)?.[0].length ?? 0;
 }
+
+/** The last character a clamp to `count` lines shows in `element`, as its text node and the offset after it. */
+function clampEnd(element: HTMLElement, count: number) {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  let lines = 0;
+  let bottom = -Infinity;
+  let end: { node: Text; offset: number } | null = null;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node as Text;
+    for (let offset = 0; offset < text.length; offset++) {
+      range.setStart(text, offset);
+      range.setEnd(text, offset + 1);
+      const rect = range.getClientRects()[0];
+      if (!rect?.width) continue;
+      // A glyph below everything on the line so far starts the next line.
+      if (rect.top >= bottom) {
+        if (++lines > count) return end;
+        bottom = rect.bottom;
+      } else bottom = Math.max(bottom, rect.bottom);
+      end = { node: text, offset: offset + 1 };
+    }
+  }
+  return end;
+}
+
+/**
+ * Takes the stops a clamp to `count` lines would leave before its "…" (see `ellipsisTrim`) out of
+ * the shown text, so a cut sentence never reads "phones.…". Left alone if taking them out lets more
+ * of the text up onto the last line. Returns what puts them back, unless React has since rewritten
+ * the text.
+ */
+export function trimClampEnd(element: HTMLElement, count = 2): (() => void) | null {
+  const end = clampEnd(element, count);
+  if (!end) return null;
+  const { node, offset } = end;
+  const original = node.data;
+  const drop = ellipsisTrim(original.slice(0, offset));
+  if (!drop) return null;
+  const trimmed = original.slice(0, offset - drop) + original.slice(offset);
+  node.data = trimmed;
+  const after = clampEnd(element, count);
+  const restore = () => {
+    if (node.data === trimmed) node.data = original;
+  };
+  if (after?.node !== node || after.offset !== offset - drop) {
+    restore();
+    return null;
+  }
+  return restore;
+}
