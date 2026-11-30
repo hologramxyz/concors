@@ -23,6 +23,7 @@ import { botShape } from "./bot-shapes";
 import { BotIcon } from "./bot-icon";
 import { useChatOwners, useSupervisorSidebar } from "./use-overview";
 import { ChatOwnerContext } from "./chat-owner";
+import { BOT_ROLES, botRole } from "./bot-roles";
 import { SidebarSection } from "@/components/sidebar-section";
 
 export function SupervisorNav({
@@ -197,7 +198,7 @@ export function SidebarChatOwners({
 /**
  * Names a new bot, as the desktop's other small dialogs name things: the fields, then the main
  * button where those dialogs put theirs. The placeholders say what each field is; a role is
- * optional, so Create waits only for a name.
+ * optional, so Create waits only for a name. The role choices under the field fill it in.
  */
 function NewBotDialog({
   onCreate,
@@ -266,6 +267,22 @@ function NewBotDialog({
               autoComplete="off"
               onChange={(event) => setRole(event.target.value)}
             />
+            {/* Fills the role; the field stays free to edit or clear. */}
+            <div role="group" aria-label="Role choices" className="flex flex-wrap gap-1.5">
+              {BOT_ROLES.map((choice) => (
+                <Button
+                  key={choice}
+                  type="button"
+                  size="xs"
+                  variant={botRole(role) === choice ? "secondary" : "outline"}
+                  aria-pressed={botRole(role) === choice}
+                  disabled={pending}
+                  onClick={() => setRole(choice)}
+                >
+                  {choice}
+                </Button>
+              ))}
+            </div>
             {error && (
               <p role="alert" className="text-sm text-destructive">
                 {error}

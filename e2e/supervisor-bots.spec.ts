@@ -19,9 +19,17 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await expect(create).toBeDisabled();
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await expect(create).toBeEnabled();
-  await dialog
-    .getByRole("textbox", { name: "Role", exact: true })
-    .fill("reviews changes and reports problems");
+  // Under the Role field, four choices fill it; it stays editable.
+  const choices = dialog.getByRole("group", { name: "Role choices" }).getByRole("button");
+  await expect(choices).toHaveText(["Engineer", "Designer", "Reviewer", "Writer"]);
+  const roleField = dialog.getByRole("textbox", { name: "Role", exact: true });
+  await choices.filter({ hasText: "Designer" }).click();
+  await expect(roleField).toHaveValue("Designer");
+  await expect(choices.filter({ hasText: "Designer" })).toHaveAttribute("aria-pressed", "true");
+  await choices.filter({ hasText: "Reviewer" }).click();
+  await expect(roleField).toHaveValue("Reviewer");
+  await roleField.fill("reviews changes and reports problems");
+  await expect(choices.filter({ hasText: "Reviewer" })).toHaveAttribute("aria-pressed", "false");
   await create.click();
   await expect(dialog).toHaveCount(0);
 
