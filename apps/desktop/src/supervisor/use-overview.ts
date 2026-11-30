@@ -8,7 +8,7 @@ import {
 } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { useAgents } from "@/agents/context";
-import { supervisorNeedsYou } from "./bot-counts";
+import { supervisorChats, supervisorNeedsYou } from "./bot-counts";
 import { botShape } from "./bot-shapes";
 import { botOf } from "./pane";
 import { workspaceAgents } from "./overview-model";
@@ -110,15 +110,28 @@ export function useChatOwners(workspace: WorkspaceSnapshot | null) {
 export function useSupervisorSidebar(workspace: WorkspaceSnapshot | null) {
   const { status } = useSupervisorStatus();
   const all = useAgents();
+  const chats = useSupervisorChats(workspace);
   return useMemo(
     () => ({
-      counts: supervisorNeedsYou(
+      counts: supervisorNeedsYou(all, chats),
+      latest: new Map((status?.latest ?? []).map((item) => [item.projectId, item.text])),
+    }),
+    [all, chats, status],
+  );
+}
+
+/** The chats each Supervisor answers for, by its container's ID (see `supervisorChats`). */
+export function useSupervisorChats(workspace: WorkspaceSnapshot | null) {
+  const { status } = useSupervisorStatus();
+  const all = useAgents();
+  return useMemo(
+    () =>
+      supervisorChats(
         [...all.filter((agent) => agent.supervisor), ...workspaceAgents(all, workspace)],
         status?.deliveries ?? [],
         status?.watches ?? [],
+        workspace?.supervisor?.id,
       ),
-      latest: new Map((status?.latest ?? []).map((item) => [item.projectId, item.text])),
-    }),
     [all, workspace, status],
   );
 }

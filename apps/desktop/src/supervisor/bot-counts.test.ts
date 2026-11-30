@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentInfo, AgentPending, WorkspaceSnapshot } from "@concors/protocol";
-import { supervisorNeedsYou } from "./bot-counts";
+import { supervisorChats, supervisorNeedsYou } from "./bot-counts";
 import { botOf, supervisorPane, supervisorProject } from "./pane";
 import { noticePlace } from "@/notifications/place";
 import { botShape } from "./bot-shapes";
@@ -69,8 +69,19 @@ describe("each bot's Needs you count", () => {
       shared = blocked(),
       idle = agent(),
       nobodys = blocked();
-    const counts = supervisorNeedsYou(
-      [original, reviewer, reviewerBeforeClear, engineer, sent, watched, shared, idle, nobodys],
+    const all = [
+      original,
+      reviewer,
+      reviewerBeforeClear,
+      engineer,
+      sent,
+      watched,
+      shared,
+      idle,
+      nobodys,
+    ];
+    const chats = supervisorChats(
+      all,
       [
         { supervisorId: reviewer.id, sessionId: sent.id },
         { supervisorId: reviewer.id, sessionId: sent.id },
@@ -82,24 +93,26 @@ describe("each bot's Needs you count", () => {
         { supervisorId: reviewerBeforeClear.id, sessionId: watched.id },
         { supervisorId: engineer.id, sessionId: shared.id },
       ],
+      ORIGINAL,
     );
+    const counts = supervisorNeedsYou(all, chats);
     expect(counts.get(REVIEWER)).toBe(2);
     // Two bots following one blocked chat both count it.
     expect(counts.get(ENGINEER)).toBe(1);
-    expect(counts.get(ORIGINAL)).toBe(1);
-    // A chat no Supervisor touched counts for none of them.
-    expect([...counts.values()].reduce((a, b) => a + b, 0)).toBe(4);
+    // The original counts what it touched and every chat no Supervisor touched.
+    expect(counts.get(ORIGINAL)).toBe(2);
+    // Overview lists the same chats the count is taken from, finished ones too.
+    expect([...(chats.get(REVIEWER) ?? [])].sort()).toEqual([sent.id, idle.id, watched.id].sort());
+    expect(chats.get(ORIGINAL)?.has(nobodys.id)).toBe(true);
+    expect(chats.get(REVIEWER)?.has(nobodys.id)).toBe(false);
   });
 
   it("ignores records whose Supervisor is not a Supervisor chat", () => {
     const stranger = agent(),
       target = blocked();
     expect(
-      supervisorNeedsYou(
-        [stranger, target],
-        [{ supervisorId: stranger.id, sessionId: target.id }],
-        [],
-      ).size,
+      supervisorChats([stranger, target], [{ supervisorId: stranger.id, sessionId: target.id }], [])
+        .size,
     ).toBe(0);
   });
 });

@@ -37,12 +37,12 @@ import {
   type OverviewRow,
 } from "./overview-model";
 import { ellipsisTrim } from "./finished-notice";
-import { supervisorPane } from "./pane";
+import { supervisorPane, supervisorProject } from "./pane";
 import { ApprovalAction, QuickApproval } from "./quick-approval";
 import { shortPath } from "@/agents/short-path";
 import { useHomePath } from "@/workspace/home-path";
 import { supervisorAgentName } from "./reference-context";
-import { useSupervisorBriefs, useSupervisorDeliveries } from "./use-overview";
+import { useSupervisorBriefs, useSupervisorChats, useSupervisorDeliveries } from "./use-overview";
 
 /**
  * Opens Overview. It counts what needs you, in the destructive colour the sidebar's dots use; a
@@ -65,7 +65,9 @@ export function SupervisorOverviewButton({
   botId?: string | null;
 }) {
   const all = useAgents();
-  const agents = workspaceAgents(all, workspace);
+  // Only the selected Supervisor's chats, so the badge matches its sidebar row.
+  const mine = useSupervisorChats(workspace).get(supervisorProject(workspace, botId)?.id ?? "");
+  const agents = workspaceAgents(all, workspace).filter((agent) => !!mine?.has(agent.id));
   const { deliveries } = useSupervisorDeliveries(
     supervisorPane(workspace, botId)?.sessionId ?? null,
   );
@@ -140,8 +142,11 @@ export function SupervisorOverview({
   canAsk,
   onAsk,
   focusComposer,
+  botId = null,
 }: {
   workspace: WorkspaceSnapshot | null;
+  /** The bot whose chats this lists; null for the original Supervisor. */
+  botId?: string | null;
   compact: boolean;
   onClose: () => void;
   onOpenAgent: (sessionId: string) => void;
@@ -160,7 +165,8 @@ export function SupervisorOverview({
     onClose();
   };
   const all = useAgents();
-  const known = workspaceAgents(all, workspace);
+  const mine = useSupervisorChats(workspace).get(supervisorProject(workspace, botId)?.id ?? "");
+  const known = workspaceAgents(all, workspace).filter((agent) => !!mine?.has(agent.id));
   const { deliveries, warning } = useSupervisorDeliveries(supervisorId);
   const projects = [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])];
   const names = new Map(projects.map((project) => [project.id, project.name]));

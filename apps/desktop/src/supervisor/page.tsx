@@ -180,6 +180,7 @@ export function SupervisorPage({
                 {overviewOpen && (
                   <SupervisorOverview
                     workspace={workspace}
+                    botId={botId}
                     supervisorId={supervisorId}
                     canAsk={canAsk}
                     onAsk={ask}

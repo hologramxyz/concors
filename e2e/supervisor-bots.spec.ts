@@ -94,6 +94,25 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
         timeout: 20000,
       });
     await expect(sidebar.locator(`[data-chat-owner="${name}"]`)).toHaveCount(3);
+
+    // Its Overview lists its own chats, and its badge is the count on its sidebar row.
+    const row = page.getByRole("button", { name, exact: true });
+    await expect(row.getByLabel("1 need you")).toBeVisible();
+    await page.getByRole("button", { name: "Overview, 1 need you" }).click();
+    const overview = page.getByRole("complementary", { name: "Overview" });
+    for (const chat of ["Game QA", "HUD polish", "Release editor"])
+      await expect(overview).toContainText(chat);
+    await expect(overview.getByRole("region", { name: "Needs you" })).toContainText("Game QA");
+
+    // The original Supervisor's Overview does not list the bot's chats.
+    await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Supervisor" })).toBeVisible();
+    const original = page.getByRole("complementary", { name: "Overview" });
+    if (!(await original.isVisible()))
+      await page.getByRole("button", { name: /^Overview/ }).click();
+    await expect(original).toBeVisible();
+    for (const chat of ["Game QA", "HUD polish", "Release editor"])
+      await expect(original).not.toContainText(chat);
   } finally {
     await cleanup();
   }
