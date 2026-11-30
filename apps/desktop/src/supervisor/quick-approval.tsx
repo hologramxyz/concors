@@ -11,13 +11,10 @@ export function QuickApproval({
   agent,
   pending,
   className,
-  primaryLast = false,
 }: {
   agent: AgentInfo;
   pending: AgentPending;
   className?: string;
-  /** Decline before Allow, as a card's row of actions ends on its main one. */
-  primaryLast?: boolean;
 }) {
   const connection = useContext(TerminalConnectionContext);
   // Answered stays answered: the buttons stay off until the request's row or message goes.
@@ -49,41 +46,24 @@ export function QuickApproval({
       setBusy(false);
     }
   };
-  const allow = (
-    <Button
-      size="xs"
-      disabled={busy || answered || !ready}
-      onClick={() => void respond(choices.allow)}
-    >
-      {choices.allow.label}
-    </Button>
-  );
-  const decline = (
-    <Button
-      size="xs"
-      variant="outline"
-      disabled={busy || answered || !ready}
-      onClick={() => void respond(choices.decline)}
-    >
-      {choices.decline.label}
-    </Button>
-  );
-  const problem = error && <span className="text-xs text-destructive">{error}</span>;
   return (
     <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
-      {primaryLast ? (
-        <>
-          {problem}
-          {decline}
-          {allow}
-        </>
-      ) : (
-        <>
-          {allow}
-          {decline}
-          {problem}
-        </>
-      )}
+      <Button
+        size="xs"
+        disabled={busy || answered || !ready}
+        onClick={() => void respond(choices.allow)}
+      >
+        {choices.allow.label}
+      </Button>
+      <Button
+        size="xs"
+        variant="outline"
+        disabled={busy || answered || !ready}
+        onClick={() => void respond(choices.decline)}
+      >
+        {choices.decline.label}
+      </Button>
+      {error && <span className="text-xs text-destructive">{error}</span>}
     </div>
   );
 }

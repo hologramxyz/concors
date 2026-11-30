@@ -307,11 +307,11 @@ test("Needs you reviews and answers approvals and questions beside their rows", 
     await card.getByRole("button", { name: "Decline" }).click();
     await expect(review).toHaveCount(0);
     if (!(await card.isVisible())) await question.click({ position: { x: 30, y: 12 } });
-    // One row of actions: asking the Supervisor, then the question's own answers, submit last.
-    // Dismissing and cancelling stay in the chat's own form.
+    // One row of actions: the question's answer, then asking the Supervisor. Dismissing and
+    // cancelling stay in the chat's own form.
     await expect(card.locator("[data-overview-review-actions]").getByRole("button")).toHaveText([
-      "Ask Supervisor",
       "Submit answer",
+      "Ask Supervisor",
     ]);
     await expect(card.getByRole("button", { name: /Dismiss|Cancel turn/ })).toHaveCount(0);
     await card.getByRole("radio").first().click();
@@ -550,7 +550,7 @@ test("the review card says what the agent last said, and nothing twice", async (
     const times = async (text: string) => ((await card.textContent()) ?? "").split(text).length - 1;
 
     // The approval: its message as a quote cut to four lines, with nothing to open it; then the
-    // command once, then one row of actions ending on its main answer.
+    // command once, then one row of actions in its row's order.
     await open("Game QA");
     await expect(message).toContainText("Before I run the tests:");
     expect(
@@ -575,11 +575,36 @@ test("the review card says what the agent last said, and nothing twice", async (
     ).toEqual({ rule: "0px", indent: "0px", edge: 0 });
     await expect(card.getByRole("heading")).toHaveText("Approve a command");
     const actions = card.locator("[data-overview-review-actions]").getByRole("button");
-    await expect(actions).toHaveText(["Ask Supervisor", "Decline", "Allow once"]);
-    const boxes = await actions.evaluateAll((buttons) =>
-      buttons.map((button) => button.getBoundingClientRect().left),
-    );
+    const order = ["Allow once", "Decline", "Ask Supervisor"];
+    await expect(actions).toHaveText(order);
+    // From the card's left edge, nothing pushed right; tabbing goes the same way.
+    const lefts = async (buttons: typeof actions) =>
+      buttons.evaluateAll((all) => all.map((button) => button.getBoundingClientRect().left));
+    const boxes = await lefts(actions);
     expect([...boxes].sort((a, b) => a - b)).toEqual(boxes);
+    const edge = await card
+      .locator("h3")
+      .first()
+      .evaluate((el) => el.getBoundingClientRect().left);
+    expect(Math.abs((boxes[0] ?? 0) - edge)).toBeLessThan(1);
+    await actions.first().focus();
+    for (const name of order.slice(1)) {
+      await page.keyboard.press("Tab");
+      await expect(card.getByRole("button", { name, exact: true })).toBeFocused();
+    }
+    // The same order as its own row's buttons, once the card is closed.
+    const ownRow = needsYou
+      .locator("[data-overview-needs-row]")
+      .filter({ has: page.getByRole("button", { name: "Review Game QA" }) });
+    await page.keyboard.press("Escape");
+    await expect(card).toHaveCount(0);
+    const rowActions = ownRow.getByRole("button", {
+      name: /^(Allow once|Decline|Ask Supervisor)$/,
+    });
+    await expect(rowActions).toHaveText(order);
+    const rowBoxes = await lefts(rowActions);
+    expect([...rowBoxes].sort((a, b) => a - b)).toEqual(rowBoxes);
+    await open("Game QA");
     await expect(card.getByRole("button", { name: "Open chat" })).toHaveCount(0);
     expect(await times("pnpm test")).toBe(1);
     expect(await times("Before I run the tests")).toBe(1);

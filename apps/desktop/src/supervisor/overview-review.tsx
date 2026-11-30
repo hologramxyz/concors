@@ -91,13 +91,14 @@ export function OverviewReview({
         ? selection.toString().trim() || undefined
         : undefined;
   };
-  // Where a question's own answers go, at the end of the card's one row of actions.
+  // Where a question's own answer goes, at the start of the card's one row of actions.
   const [answers, setAnswers] = useState<HTMLDivElement | null>(null);
+  // Quiet, with its icon, as on the row.
   const ask = (
-    <Button
-      variant="ghost"
-      size="xs"
+    <button
+      type="button"
       disabled={!canAsk}
+      className="mobile-hit-area flex items-center gap-1 rounded text-xs text-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
       onPointerDown={takeQuote}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") takeQuote();
@@ -108,9 +109,9 @@ export function OverviewReview({
         quote.current = undefined;
       }}
     >
-      <MessageCircle />
-      Ask Supervisor
-    </Button>
+      <MessageCircle className="size-3.5" />
+      <span className="[text-box:trim-both_cap_alphabetic]">Ask Supervisor</span>
+    </button>
   );
   return (
     <div ref={root} className="flex min-h-0 min-w-0 flex-col gap-4">
@@ -186,25 +187,17 @@ export function OverviewReview({
           actions={answers}
         />
       )}
-      {/* The card's one row of actions: asking the Supervisor about it, then its answers, the main
-          one last. */}
+      {/* The card's one row of actions, laid out as its row's: the answers from the left, then
+          asking the Supervisor, set apart. */}
       <div
         data-overview-review-actions=""
         className="-mx-5 flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 border-t px-5 pt-4"
       >
-        {ask}
-        {approval && (
-          <QuickApproval
-            key={approval.id}
-            agent={agent}
-            pending={approval}
-            primaryLast
-            className="ml-auto"
-          />
-        )}
+        {approval && <QuickApproval key={approval.id} agent={agent} pending={approval} />}
         {pending?.kind === "questions" && (
-          <div ref={setAnswers} className="ml-auto flex flex-wrap items-center gap-1.5" />
+          <div ref={setAnswers} className="flex flex-wrap items-center gap-1.5" />
         )}
+        {ask}
       </div>
     </div>
   );
