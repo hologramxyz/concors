@@ -752,7 +752,7 @@ function Pane({
             </DropdownMenuItem>
             {agent?.controls?.mcpStatus && (
               <DropdownMenuItem onSelect={() => setMcpOpen(true)}>
-                <Plug /> <span className="whitespace-nowrap">MCP servers…</span>
+                <Plug /> <span className="whitespace-nowrap">MCP servers</span>
               </DropdownMenuItem>
             )}
             {forkOffered && (

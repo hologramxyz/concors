@@ -257,8 +257,26 @@ test("the Supervisor's MCP servers open from its title bar, as a chat's do from 
   await expect(page.getByTestId("supervisor-page")).toBeVisible();
   await chooseProvider(page);
   await expect(page.getByRole("textbox", { name: "Message Codex", exact: true })).toBeEnabled();
+  // At the narrowest window, the open menu sits inside it with its label whole.
+  await page.setViewportSize({ width: 960, height: 700 });
   await page.getByRole("button", { name: "Supervisor actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "MCP servers…" }).click();
+  const item = page.getByRole("menuitem", { name: "MCP servers" });
+  await expect(item).toBeVisible();
+  const fit = await item.evaluate((el) => {
+    const menu = el.closest<HTMLElement>('[role="menu"]');
+    const label = el.querySelector("span");
+    return {
+      menuRight: menu?.getBoundingClientRect().right ?? Infinity,
+      labelRight: label?.getBoundingClientRect().right ?? Infinity,
+      itemRight: el.getBoundingClientRect().right,
+      clipped:
+        el.scrollWidth > el.clientWidth + 1 || (!!menu && menu.scrollWidth > menu.clientWidth + 1),
+    };
+  });
+  expect(fit.clipped).toBe(false);
+  expect(fit.menuRight).toBeLessThanOrEqual(960);
+  expect(fit.labelRight).toBeLessThan(fit.itemRight);
+  await item.click();
   const status = page.getByRole("list", { name: "MCP server status" });
   await expect(status.getByRole("listitem")).toHaveText([
     /Concors schedules \(built in\)\s*Connected/,
@@ -439,6 +457,101 @@ test("a finished chat's reply folds to two lines in Supervisor, and opens in pla
     // Copy gives the whole reply, folded or not.
     await row.getByRole("button", { name: "Copy quote", exact: true }).click();
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(reply);
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
+});
+
+test("a run of one chat's Finished rows folds to the latest, under one line for the rest", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws");
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint("ws://127.0.0.1:7429/ws"),
+    client: { kind: "test", name: "finished runs", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const log = page.getByTestId("supervisor-page").getByRole("log");
+    const rows = log
+      .getByRole("article", { name: "Release editor finished" })
+      .filter({ hasText: "Release notes reviewed" });
+    const fold = log.getByRole("article", { name: "Earlier results", exact: true });
+    const summary = fold.getByRole("button").first();
+    const send = async (text: string) => {
+      const sent = await control.requestAgent(
+        { kind: "send", sessionId: cleanup.notes, text },
+        crypto.randomUUID(),
+      );
+      expect(sent.outcome.status).toBe("ok");
+    };
+    // A failed turn ends a run and stays in view. The specs share one Supervisor chat, and the
+    // fixture's own work for this chat may have just finished, so the run starts after one.
+    const failures = log.getByRole("article", { name: "Release editor failed" });
+    const fail = async (count: number) => {
+      await send("fail now");
+      await expect(failures).toHaveCount(count, { timeout: 15_000 });
+    };
+    await fail(1);
+    const finish = async (turns: number) => {
+      await send(`long-reply ${turns}`);
+      // Two in a row stay as they are; from three, the earlier ones fold above the latest.
+      if (turns < 3) await expect(rows).toHaveCount(turns, { timeout: 15_000 });
+      else await expect(summary).toHaveText(`${turns - 1} earlier results`, { timeout: 15_000 });
+    };
+    for (let turns = 1; turns <= 9; turns++) await finish(turns);
+    await expect(fold).toHaveCount(1);
+    await expect(rows).toHaveCount(1);
+    await expect(summary).toHaveAttribute("aria-expanded", "false");
+    // The fold sits directly above the latest row.
+    const [foldBox, rowBox] = await Promise.all([fold.boundingBox(), rows.boundingBox()]);
+    expect(foldBox?.y ?? Infinity).toBeLessThan(rowBox?.y ?? -Infinity);
+
+    // Opening the latest row, then a new arrival: it joins the fold still open, and the count rises.
+    const latest = rows.last();
+    await latest.getByRole("button", { name: "Finished", exact: true }).click();
+    await finish(10);
+    await expect(rows).toHaveCount(1);
+    await summary.click();
+    await expect(summary).toHaveAttribute("aria-expanded", "true");
+    await expect(rows).toHaveCount(10);
+    const toggles = rows.getByRole("button", { name: "Finished", exact: true });
+    await expect(toggles.nth(8)).toHaveAttribute("aria-expanded", "true");
+    for (const i of [0, 7, 9])
+      await expect(toggles.nth(i)).toHaveAttribute("aria-expanded", "false");
+    // Each earlier row is as it was, its link and copy button still there.
+    await expect(
+      rows.first().getByRole("button", { name: "Copy quote", exact: true }),
+    ).toBeVisible();
+    await expect(
+      rows.first().getByRole("button", { name: "Release editor", exact: true }),
+    ).toBeVisible();
+
+    // Another arrival keeps the open fold open and joins it.
+    await finish(11);
+    await expect(summary).toHaveAttribute("aria-expanded", "true");
+    await expect(rows).toHaveCount(11);
+    // Closed by keyboard, as a run of steps is.
+    await summary.focus();
+    await page.keyboard.press("Enter");
+    await expect(summary).toHaveAttribute("aria-expanded", "false");
+    await expect(rows).toHaveCount(1);
+
+    // A failed turn ends the run; the two after it stay as they are.
+    await fail(2);
+    for (const turn of [12, 13]) {
+      await send(`long-reply ${turn}`);
+      await expect(rows).toHaveCount(turn - 10, { timeout: 15_000 });
+    }
+    await expect(fold).toHaveCount(1);
+    await expect(summary).toHaveText("10 earlier results");
   } finally {
     off();
     control.disconnect();

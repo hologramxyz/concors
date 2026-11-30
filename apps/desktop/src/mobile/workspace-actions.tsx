@@ -210,7 +210,7 @@ export function WorkspaceActions({
             immediate={!!onStep}
             onSelect={() => begin("close")}
           >
-            Close tab…
+            Close tab
           </RowMenuItem>
           {onDelete && (
             <RowMenuItem
@@ -219,7 +219,7 @@ export function WorkspaceActions({
               immediate={!!onStep}
               onSelect={() => begin("delete")}
             >
-              Delete…
+              Delete
             </RowMenuItem>
           )}
         </RowMenuSheet>

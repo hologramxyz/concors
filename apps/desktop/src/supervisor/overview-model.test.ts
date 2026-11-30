@@ -495,3 +495,35 @@ describe("closed chats", () => {
     ]);
   });
 });
+it("shows provider wording when it is present and never substitutes the generic title", () => {
+  const qa = agent("Game QA", {
+    status: "needs_input",
+    provider: "claude",
+    pending: [
+      {
+        ...approval,
+        detail: JSON.stringify({
+          command: JSON.stringify({ command: "pnpm test", description: "Run the test suite" }),
+        }),
+      },
+    ],
+  });
+  const codex = agent("Codex QA", {
+    status: "needs_input",
+    pending: [{ ...approval, detail: JSON.stringify({ reason: "Verify the release" }) }],
+  });
+  const open = agent("OpenCode QA", {
+    status: "needs_input",
+    provider: "opencode",
+    pending: [
+      { ...approval, summary: '["pnpm test"]\nbash', detail: JSON.stringify({ reason: "bash" }) },
+    ],
+  });
+  expect(overviewRows([qa, codex, open], []).map((row) => row.needs)).toEqual([
+    { action: "Approve", text: "pnpm test", code: true, description: "Run the test suite" },
+    { action: "Approve", text: "pnpm test", code: true, description: "Verify the release" },
+    { action: "Approve", text: "pnpm test", code: true },
+  ]);
+  const blank = agent("Blank", { status: "needs_input", pending: [{ ...approval, summary: "" }] });
+  expect(overviewRows([blank], [])[0]?.needs).toBeNull();
+});

@@ -18,12 +18,13 @@ import { useHomePath } from "@/workspace/home-path";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { answeredNotice, answeredSummary, type AnsweredNotice } from "@/supervisor/answered-notice";
 import {
+  earlierResults,
   finishedNotice,
   finishedWord,
   imagesLine,
   quoteImages,
   quotePreview,
-  ellipsisTrim,
+  trimClampEnd,
   type FinishedNotice,
 } from "@/supervisor/finished-notice";
 import {
@@ -37,7 +38,16 @@ import { SupervisorReferences, type SupervisorReference } from "@/supervisor/ref
 import { SessionLinkContext } from "@/supervisor/session-link";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { MessageAttachments } from "./attachment-preview";
-import { memo, useContext, useId, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import {
+  memo,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type RefObject,
+} from "react";
 import { FileLinkContext } from "@/files/context";
 import { formatDuration } from "./duration";
 import { extractToolCallFilePath } from "./paseo/extract-tool-call-file-path";
@@ -180,7 +190,22 @@ export const TimelineItem = memo(function TimelineItem({
   if (data?.type === "plan" || item.kind === "plan") return <PlanProgress item={item} />;
   if (data?.type === "thinking") return <Thinking item={item} running={running} />;
   if (data?.type === "sub_agent") return <SubAgentCard item={item} running={running} />;
-  if (item.answered) return <AnsweredGroup items={item.answered} />;
+  if (item.answered)
+    return (
+      <NoticeFold
+        label="Answered requests"
+        summary={answeredSummary(item.answered)}
+        items={item.answered}
+      />
+    );
+  if (item.earlierResults)
+    return (
+      <NoticeFold
+        label="Earlier results"
+        summary={earlierResults(item.earlierResults.length)}
+        items={item.earlierResults}
+      />
+    );
   if (item.kind === "system" && item.origin) return <SupervisorNotice item={item} />;
   if (item.kind === "system")
     return (
@@ -708,7 +733,14 @@ function SupervisorNotice({ item }: { item: TimelineEntry }) {
   const finished = finishedNotice(item);
   const finishedChat = finished && answeredChat(references, finished.sessionId);
   if (finished && finishedChat)
-    return <FinishedRow notice={finished} chat={finishedChat} latest={!item.finishedLater} />;
+    return (
+      <FinishedRow
+        itemId={item.id}
+        notice={finished}
+        chat={finishedChat}
+        latest={!item.finishedLater}
+      />
+    );
   const pending = pendingNotice(item);
   const pendingChat = pending && answeredChat(references, pending.sessionId);
   if (pending && pendingChat)
@@ -821,12 +853,18 @@ export function NoticeChat({
   sessionId,
   className,
   title = false,
+  onOpen,
   children,
 }: {
   chat: Pick<SupervisorReference, "workspace" | "label">;
   sessionId: string;
   className: string;
   title?: boolean;
+  /**
+   * Overview's title only: makes the chat's name its own way to the chat, in a row whose own
+   * target is something else. It reads as the notice rows' link once hovered or focused.
+   */
+  onOpen?: (() => void) | undefined;
   children?: React.ReactNode;
 }) {
   const openSession = useContext(SessionLinkContext);
@@ -850,7 +888,17 @@ export function NoticeChat({
             {" / "}
           </span>
         )}
-        {title ? (
+        {title && onOpen ? (
+          <button
+            ref={name as RefObject<HTMLButtonElement>}
+            type="button"
+            role="link"
+            onClick={onOpen}
+            className={`text-link pointer-events-auto relative min-w-0 truncate rounded-sm py-1 text-left font-medium text-sidebar-foreground underline-offset-2 hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${capitals}`}
+          >
+            {chat.label}
+          </button>
+        ) : title ? (
           <span
             ref={name as RefObject<HTMLSpanElement>}
             className={`min-w-0 truncate py-1 font-medium text-sidebar-foreground ${capitals}`}
@@ -1075,62 +1123,28 @@ function OpenChatAction({ sessionId, label }: { sessionId: string; label: string
  * past six lines it is clamped, and the row opens it in place. Without a reply a quiet row stands
  * alone, since its link already opens the chat.
  */
-/** The last character a two-line clamp shows in `element`, as its text node and the offset after it. */
-function clampEnd(element: HTMLElement) {
-  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-  const range = document.createRange();
-  let lines = 0;
-  let bottom = -Infinity;
-  let end: { node: Text; offset: number } | null = null;
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = node as Text;
-    for (let offset = 0; offset < text.length; offset++) {
-      range.setStart(text, offset);
-      range.setEnd(text, offset + 1);
-      const rect = range.getClientRects()[0];
-      if (!rect?.width) continue;
-      // A glyph below everything on the line so far starts the next line.
-      if (rect.top >= bottom) {
-        if (++lines > 2) return end;
-        bottom = rect.bottom;
-      } else bottom = Math.max(bottom, rect.bottom);
-      end = { node: text, offset: offset + 1 };
-    }
-  }
-  return end;
-}
-
 /**
- * Takes the stops a two-line clamp would leave before its "…" (see `ellipsisTrim`) out of the
- * shown text, so a cut sentence never reads "phones.…". Left alone if taking them out lets more of
- * the text up onto the second line. Returns what puts them back, unless React has since rewritten
- * the text.
+ * Which Finished rows are open, by notice ID: a row moves into a run's fold and out of it as rows
+ * arrive, which draws it anew, and it keeps being open across the move.
  */
-function trimClampEnd(element: HTMLElement): (() => void) | null {
-  const end = clampEnd(element);
-  if (!end) return null;
-  const { node, offset } = end;
-  const original = node.data;
-  const drop = ellipsisTrim(original.slice(0, offset));
-  if (!drop) return null;
-  const trimmed = original.slice(0, offset - drop) + original.slice(offset);
-  node.data = trimmed;
-  const after = clampEnd(element);
-  const restore = () => {
-    if (node.data === trimmed) node.data = original;
-  };
-  if (after?.node !== node || after.offset !== offset - drop) {
-    restore();
-    return null;
-  }
-  return restore;
+const openFinished = new Set<string>();
+
+function useKeptOpen(itemId: string) {
+  const [open, setOpen] = useState(() => openFinished.has(itemId));
+  useEffect(() => {
+    if (open) openFinished.add(itemId);
+    else openFinished.delete(itemId);
+  }, [itemId, open]);
+  return [open, setOpen] as const;
 }
 
 function FinishedRow({
+  itemId,
   notice,
   chat,
   latest,
 }: {
+  itemId: string;
   notice: FinishedNotice;
   chat: SupervisorReference;
   latest: boolean;
@@ -1138,7 +1152,7 @@ function FinishedRow({
   const agent = useAgents().find((a) => a.id === notice.sessionId);
   const failed = notice.state === "failed";
   const needed = failed && latest && agent?.status === "failed" && chatDot(agent) === "attention";
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useKeptOpen(itemId);
   const [clamped, setClamped] = useState(false);
   const quote = useRef<HTMLDivElement>(null);
   // Whether the closed quote is cut short (two lines, or six in a row that needs the person),
@@ -1445,13 +1459,22 @@ function PendingBlock({
 }
 
 /**
- * A run of answered requests as one muted line, "3 approvals answered", folded and opened as a
- * run of steps is. It keeps its first notice's id, so it stays open as more are answered.
+ * A run of Supervisor's notices as one muted line, folded and opened as a run of steps is: answered
+ * requests ("3 approvals answered"), or the "Finished" rows a chat's run holds above its latest
+ * ("8 earlier results"). It keeps its first notice's id, so it stays open as more join it.
  */
-function AnsweredGroup({ items }: { items: AgentItem[] }) {
+function NoticeFold({
+  label,
+  summary,
+  items,
+}: {
+  label: string;
+  summary: string;
+  items: TimelineEntry[];
+}) {
   const [open, setOpen] = useState(false);
   return (
-    <article aria-label="Answered requests" className="text-sm">
+    <article aria-label={label} className="text-sm">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -1460,7 +1483,7 @@ function AnsweredGroup({ items }: { items: AgentItem[] }) {
         // stays clickable after it, so the toggle is no narrower.
         className="mobile-tap-target flex max-w-full items-center py-0.5 pr-2 text-left text-muted-foreground transition-colors hover:text-foreground motion-reduce:transition-none"
       >
-        <span className="min-w-0 truncate">{answeredSummary(items)}</span>
+        <span className="min-w-0 truncate">{summary}</span>
         <ChevronRight
           className={`size-3 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
         />

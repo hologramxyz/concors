@@ -281,7 +281,7 @@ test("repository picker switches personal and organization repos and prepares th
     await page.getByRole("button", { name: "Switch machine" }).click();
     await page.getByRole("menuitem", { name: /Second machine/ }).click();
     await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Clone repository…", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Clone repository", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("button", { name: /alice\/project/ })).toBeVisible();
     const avatar = dialog.locator("[data-account-avatar]");
@@ -390,7 +390,7 @@ test("clone dialog keeps its layout, rows and selection through focus and slow o
   await page.getByRole("button", { name: "Switch machine" }).click();
   await page.getByRole("menuitem", { name: /Second machine/ }).click();
   await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Clone repository…", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Clone repository", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(
     dialog.getByRole("status", { name: "Loading repositories", exact: true }),
@@ -467,7 +467,7 @@ test("reopening the clone dialog reuses GitHub accounts and repositories", async
   await page.getByRole("menuitem", { name: /Second machine/ }).click();
   const open = async () => {
     await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Clone repository…", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Clone repository", exact: true }).click();
   };
   await open();
   const dialog = page.getByRole("dialog");
@@ -500,7 +500,7 @@ test("repository access rejection removes cached rows instead of treating them a
   await page.getByRole("button", { name: "Switch machine" }).click();
   await page.getByRole("menuitem", { name: /Second machine/ }).click();
   await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Clone repository…", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Clone repository", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const repository = dialog.getByRole("button", { name: /alice\/project/ });
   await expect(repository).toBeVisible();

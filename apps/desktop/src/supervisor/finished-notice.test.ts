@@ -11,6 +11,7 @@ import { SessionLinkContext } from "./session-link";
 import {
   FINISHED_TITLE,
   finishedNotice,
+  finishedFolds,
   finishedRuns,
   finishedWord,
   quoteImages,
@@ -372,6 +373,18 @@ describe("the finished row", () => {
     const html = render(failure(), [failedChat("2026-11-24T13:00:00.000Z")]);
     expect(text(html)).toContain("Open chat");
   });
+  it("folds a run's earlier results into one quiet line, closed", () => {
+    const done = (turn: number) =>
+      notice(`${sentence()}\n\nAgent’s reply:\n\n> Reply ${turn}`, {
+        id: `supervisor-watch:${SUPERVISOR}:${CHAT}:turn-${turn}:done`,
+      });
+    const [fold, latest] = finishedFolds([done(1), done(2), done(3)], (id) => id === CHAT);
+    const html = render(fold!);
+    expect(html).toContain('aria-label="Earlier results"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(text(html)).toMatch(/^2 earlier results/);
+    expect(text(render(latest!))).toBe("Star Catcher / Game QA Finished Reply 3");
+  });
 });
 
 describe("quotePreview", () => {
@@ -485,5 +498,71 @@ describe("finishedRuns", () => {
   it("keeps every notice in its place", () => {
     const view = [ended(1), reply, ended(2)];
     expect(finishedRuns(view).map((entry) => entry.id)).toEqual(view.map((entry) => entry.id));
+  });
+});
+
+describe("finishedFolds", () => {
+  const OTHER = "33333333-3333-4333-8333-333333333333";
+  const known = (id: string) => id === CHAT || id === OTHER;
+  const ended = (turn: number, status = "done", chat = CHAT): TimelineEntry =>
+    notice(
+      `**Star Catcher / [Chat](concors://session/${chat})** ${status === "done" ? "finished" : status}.\n\n> Reply ${turn}`,
+      { id: `supervisor-watch:${SUPERVISOR}:${chat}:turn-${turn}:${status}` },
+    );
+  const run = (count: number) => Array.from({ length: count }, (_, i) => ended(i + 1));
+  /** Each row as its id's turn, with a fold as "fold:" and the turns it holds. */
+  const shape = (view: TimelineEntry[]) =>
+    finishedFolds(view, known).map((entry) =>
+      entry.earlierResults
+        ? `fold:${entry.earlierResults.map((row) => row.id.split(":").at(-2)).join(",")}`
+        : (entry.id.split(":").at(-2) ?? entry.id),
+    );
+
+  it("leaves two results in a row as they are", () => {
+    const view = run(2);
+    expect(finishedFolds(view, known)).toEqual(view);
+  });
+
+  it("folds three to the latest, under one line for the two before it", () => {
+    const rows = finishedFolds(run(3), known);
+    expect(shape(run(3))).toEqual(["fold:turn-1,turn-2", "turn-3"]);
+    expect(rows[0]!.id).toBe(run(3)[0]!.id);
+  });
+
+  it("folds a run of nine to the latest and eight earlier results", () => {
+    const rows = finishedFolds(run(9), known);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.earlierResults).toHaveLength(8);
+    expect(rows[1]!.id).toBe(run(9)[8]!.id);
+  });
+
+  it("ends a run at a failed or stopped result, which stays in view", () => {
+    const view = [ended(1), ended(2), ended(3, "failed"), ended(4), ended(5), ended(6)];
+    expect(shape(view)).toEqual(["turn-1", "turn-2", "turn-3", "fold:turn-4,turn-5", "turn-6"]);
+    const stopped = [...run(2), ended(3, "interrupted"), ended(4)];
+    expect(finishedFolds(stopped, known)).toEqual(stopped);
+  });
+
+  it("ends a run at another chat's result, or any other row", () => {
+    const other = [ended(1), ended(2), ended(3, "done", OTHER), ended(4)];
+    expect(finishedFolds(other, known)).toEqual(other);
+    const reply = { ...notice("Done."), id: "reply", kind: "assistant" as const };
+    const replied = [ended(1), ended(2), reply, ended(3), ended(4)];
+    expect(finishedFolds(replied, known)).toEqual(replied);
+  });
+
+  it("leaves a chat it cannot name as written, ending the run", () => {
+    const stranger = "44444444-4444-4444-8444-444444444444";
+    const view = [ended(1), ended(2), ended(3, "done", stranger), ended(4)];
+    expect(finishedFolds(view, known)).toEqual(view);
+  });
+
+  it("takes a new arrival as the latest, keeping the fold's id and raising its count", () => {
+    const before = finishedFolds(run(3), known);
+    const after = finishedFolds(run(4), known);
+    expect(after[0]!.id).toBe(before[0]!.id);
+    expect(before[0]!.earlierResults).toHaveLength(2);
+    expect(after[0]!.earlierResults).toHaveLength(3);
+    expect(after[1]!.id).toBe(run(4)[3]!.id);
   });
 });

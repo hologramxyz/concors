@@ -135,11 +135,11 @@ export function ProjectStep({
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" onClick={onOpenFolder}>
               <FolderOpen aria-hidden="true" />
-              Open a folder…
+              Open a folder
             </Button>
             <Button variant="outline" size="sm" onClick={onClone}>
               <GitBranch aria-hidden="true" />
-              Clone a repository…
+              Clone a repository
             </Button>
             <Button
               variant="outline"

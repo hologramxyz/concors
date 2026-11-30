@@ -90,6 +90,53 @@ export function finishedRuns<T extends AgentItem & { finishedLater?: true }>(
   return out.reverse();
 }
 
+/** A run of this many "Finished" rows from one chat shows only its latest; two stay as they are. */
+export const FOLD_FROM = 3;
+
+/** "8 earlier results": a fold holds two or more. */
+export const earlierResults = (count: number) => `${count} earlier results`;
+
+/**
+ * Folds each run of `FOLD_FROM` or more "Finished" rows from one chat, with nothing between them,
+ * to its latest row and, just above it, one entry holding the rows before it, keyed by the run's
+ * first so the fold stays open as more arrive. Only a finished turn folds: any other row, a failed
+ * or stopped turn, another chat's row, or a notice whose chat cannot be named ends a run. Nothing
+ * is dropped: the rows are only drawn folded, and seen state never reads them.
+ */
+export function finishedFolds<T extends AgentItem & { earlierResults?: T[] }>(
+  view: readonly T[],
+  known: (sessionId: string) => boolean,
+): T[] {
+  const out: T[] = [];
+  let run: T[] = [];
+  let chat: string | null = null;
+  const flush = () => {
+    const latest = run.at(-1);
+    const earlier = run.slice(0, -1);
+    const [first] = earlier;
+    if (latest && first && run.length >= FOLD_FROM)
+      out.push({ ...first, earlierResults: earlier } as T, latest);
+    else out.push(...run);
+    run = [];
+    chat = null;
+  };
+  for (const entry of view) {
+    const notice = finishedNotice(entry);
+    const id = notice?.state === "done" && known(notice.sessionId) ? notice.sessionId : null;
+    if (id && id === chat) {
+      run.push(entry);
+      continue;
+    }
+    flush();
+    if (id) {
+      run = [entry];
+      chat = id;
+    } else out.push(entry);
+  }
+  flush();
+  return out;
+}
+
 /** A Markdown image, `![alt](source "title")`, which a quoted reply can only name, never show. */
 const IMAGE = /!\[(?:[^\]\\]|\\.)*\]\((?:<[^>]*>|[^()\s]*)(?:\s+(?:"[^"]*"|'[^']*'))?\)/g;
 
@@ -233,4 +280,55 @@ function inlineCode(code: string): string {
  */
 export function ellipsisTrim(text: string): number {
   return /[.,:;\s]*$/.exec(text)?.[0].length ?? 0;
+}
+
+/** The last character a clamp to `count` lines shows in `element`, as its text node and the offset after it. */
+function clampEnd(element: HTMLElement, count: number) {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  let lines = 0;
+  let bottom = -Infinity;
+  let end: { node: Text; offset: number } | null = null;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node as Text;
+    for (let offset = 0; offset < text.length; offset++) {
+      range.setStart(text, offset);
+      range.setEnd(text, offset + 1);
+      const rect = range.getClientRects()[0];
+      if (!rect?.width) continue;
+      // A glyph below everything on the line so far starts the next line.
+      if (rect.top >= bottom) {
+        if (++lines > count) return end;
+        bottom = rect.bottom;
+      } else bottom = Math.max(bottom, rect.bottom);
+      end = { node: text, offset: offset + 1 };
+    }
+  }
+  return end;
+}
+
+/**
+ * Takes the stops a clamp to `count` lines would leave before its "…" (see `ellipsisTrim`) out of
+ * the shown text, so a cut sentence never reads "phones.…". Left alone if taking them out lets more
+ * of the text up onto the last line. Returns what puts them back, unless React has since rewritten
+ * the text.
+ */
+export function trimClampEnd(element: HTMLElement, count = 2): (() => void) | null {
+  const end = clampEnd(element, count);
+  if (!end) return null;
+  const { node, offset } = end;
+  const original = node.data;
+  const drop = ellipsisTrim(original.slice(0, offset));
+  if (!drop) return null;
+  const trimmed = original.slice(0, offset - drop) + original.slice(offset);
+  node.data = trimmed;
+  const after = clampEnd(element, count);
+  const restore = () => {
+    if (node.data === trimmed) node.data = original;
+  };
+  if (after?.node !== node || after.offset !== offset - drop) {
+    restore();
+    return null;
+  }
+  return restore;
 }

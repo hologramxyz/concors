@@ -31,8 +31,11 @@ interface SupervisorStatus {
  */
 function useSupervisorStatus() {
   const connection = useContext(TerminalConnectionContext);
-  const [loaded, setLoaded] = useState<SupervisorStatus | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState<{
+    connection: typeof connection;
+    status: SupervisorStatus | null;
+    warning: string | null;
+  } | null>(null);
   useEffect(() => {
     if (!connection) return;
     let disposed = false;
@@ -45,15 +48,22 @@ function useSupervisorStatus() {
         if (disposed || request !== generation) return;
         if (result.outcome.status === "error") throw new Error(result.outcome.message);
         setLoaded({
-          deliveries: result.outcome.deliveries,
-          watches: result.outcome.watches ?? [],
-          latest: result.outcome.latest ?? [],
-          owners: result.outcome.owners ?? [],
+          connection,
+          status: {
+            deliveries: result.outcome.deliveries,
+            watches: result.outcome.watches ?? [],
+            latest: result.outcome.latest ?? [],
+            owners: result.outcome.owners ?? [],
+          },
+          warning: null,
         });
-        setError(null);
       } catch (cause) {
-        if (!disposed && request === generation)
-          setError(cause instanceof Error ? cause.message : "Could not load activity.");
+        if (disposed || request !== generation) return;
+        setLoaded((previous) => ({
+          connection,
+          status: previous?.connection === connection ? previous.status : null,
+          warning: cause instanceof Error ? cause.message : "Could not load activity.",
+        }));
       }
     };
     // Subscribing replays the current agent list, which makes the first read.
@@ -70,17 +80,22 @@ function useSupervisorStatus() {
       off();
     };
   }, [connection]);
-  return { status: loaded, error };
+  const current = loaded?.connection === connection ? loaded : null;
+  return {
+    status: current?.status ?? null,
+    error: current?.warning ?? null,
+    loading: !!connection && !current,
+  };
 }
 
 /** What this Supervisor conversation has sent, newest first. */
 export function useSupervisorDeliveries(supervisorId: string | null) {
-  const { status, error } = useSupervisorStatus();
+  const { status, error, loading } = useSupervisorStatus();
   const deliveries = useMemo(
     () => (status?.deliveries ?? []).filter((item) => item.supervisorId === supervisorId),
     [status, supervisorId],
   );
-  return { deliveries, warning: error };
+  return { deliveries, warning: error, loading };
 }
 
 /** Each chat's owning Supervisor, by session ID: its shape and name, for the chat's row. */
@@ -155,7 +170,9 @@ export function useSupervisorBriefs(sessions: readonly AgentInfo[]) {
   const [briefs, setBriefs] = useState<ReadonlyMap<string, SupervisorBrief>>(new Map());
   const key = sessions
     .slice(0, 64)
-    .map((agent) => `${agent.id} ${agent.turnId ?? ""} ${agent.status}`)
+    .map(
+      (agent) => `${agent.id} ${agent.turnId ?? ""} ${agent.status} ${agent.pending[0]?.id ?? ""}`,
+    )
     .join("\n");
   useEffect(() => {
     if (!connection || !supported || !key) return;

@@ -30,8 +30,8 @@ const fileRequest = (text: string, cwd: string) => {
     return {
       reason: "Bash",
       command: JSON.stringify({
-        command: "pnpm --filter @concors/desktop test",
-        description: "Run the desktop unit tests",
+        command: "pnpm test",
+        description: "Run the test suite",
         timeout: 120000,
       }),
     };
