@@ -209,3 +209,96 @@ test("Needs you reviews and answers approvals and questions beside their rows", 
     await cleanup();
   }
 });
+
+test("the review fits in the window without scrolling its answer controls", async ({ page }) => {
+  const url = "ws://127.0.0.1:7429/ws";
+  const cleanup = await seedSupervisorWorkspaces(url, { delegate: false });
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "Overview card position", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    for (const [sessionId, text] of [
+      [cleanup.notes, "Please approve the long command"],
+      [cleanup.ui, "I have a question"],
+      [cleanup.tests, "Please approve the described command"],
+    ] as const) {
+      const sent = await control.requestAgent(
+        { kind: "send", sessionId, text },
+        crypto.randomUUID(),
+      );
+      expect(sent.outcome.status).toBe("ok");
+      await expect
+        .poll(() => control.agents.find((agent) => agent.id === sessionId)?.status)
+        .toBe("needs_input");
+    }
+
+    await signedIn(page, "Simone", undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const dismiss = page.getByRole("button", { name: "Dismiss account connection" });
+    if (await dismiss.isVisible()) await dismiss.click();
+    await page.getByRole("button", { name: "Overview, 3 need you" }).click();
+    const needs = page.getByRole("region", { name: "Needs you" });
+    const card = page.getByRole("dialog", { name: "Review Needs you item" });
+    const short = needs.getByRole("button", { name: "Run the test suite" });
+    const long = needs.getByRole("button", { name: /^Approve:/ });
+    const position = async (trigger: typeof short) => {
+      const row = await trigger.locator("xpath=ancestor::li[1]").boundingBox();
+      const popover = await card.boundingBox();
+      const window = page.viewportSize();
+      if (!row || !popover || !window) throw new Error("Missing review geometry");
+      return { rowTop: row.y, top: popover.y, height: popover.height, bottom: window.height };
+    };
+
+    await short.click();
+    await expect(card.locator("pre")).toHaveText("pnpm test");
+    await expect
+      .poll(async () => {
+        const p = await position(short);
+        return Math.abs(p.top - p.rowTop);
+      })
+      .toBeLessThan(1);
+    await page.keyboard.press("Escape");
+    await expect(card).toBeHidden();
+    await expect(short).toBeFocused();
+
+    await page.setViewportSize({ width: 1360, height: 390 });
+    await long.click();
+    await expect
+      .poll(async () => {
+        const p = await position(long);
+        return p.rowTop - p.top;
+      })
+      .toBeGreaterThan(1);
+    await expect
+      .poll(async () => {
+        const p = await position(long);
+        return Math.abs(p.top + p.height - p.bottom);
+      })
+      .toBeLessThan(1);
+
+    await page.setViewportSize({ width: 1360, height: 220 });
+    const commandBox = card.locator("[data-overview-review-details] .chat-scroll");
+    await expect
+      .poll(() => commandBox.evaluate((el) => el.scrollHeight - el.clientHeight))
+      .toBeGreaterThan(0);
+    await expect(card.getByRole("button", { name: "Allow once" })).toBeInViewport({ ratio: 1 });
+    await expect(card.getByRole("button", { name: "Decline" })).toBeInViewport({ ratio: 1 });
+    await expect(card.getByRole("button", { name: "Open chat" })).toBeInViewport({ ratio: 1 });
+    expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    await card.getByRole("button", { name: "Close review" }).click();
+    await expect(card).toBeHidden();
+    await expect(long).toBeFocused();
+
+    await long.click();
+    await card.getByRole("button", { name: "Decline" }).click();
+    await expect(card).toBeHidden();
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
+});

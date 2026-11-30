@@ -42,9 +42,10 @@ export function OverviewReview({
       ? { ...details, folder: details.folder ?? agent.directory }
       : details;
   const grants = approval && review ? approvalParts(approval).grants : [];
+  const fallback = approval && !review ? approvalSummary(approval) : "";
   return (
-    <div className="min-w-0 space-y-3">
-      <div className="flex items-center gap-1">
+    <div className="flex min-h-0 min-w-0 flex-col gap-3">
+      <div className="flex shrink-0 items-center gap-1">
         <span role="status" className="mr-auto text-sm">
           Needs you{" "}
           <span className="text-muted-foreground">
@@ -73,16 +74,25 @@ export function OverviewReview({
           <X />
         </Button>
       </div>
-      <div className="space-y-1">
-        <h3 className="text-sm font-medium break-words">{sentence}</h3>
+      <div className="shrink-0 space-y-1">
+        <h3
+          className={
+            review?.kind === "command" && !row.needs?.description
+              ? "truncate text-sm font-medium"
+              : "text-sm font-medium break-words"
+          }
+        >
+          {sentence}
+        </h3>
         <p className="text-xs break-words text-muted-foreground">
           {workspace && `${workspace} / `}
           <span className="font-medium">{supervisorAgentName(agent)}</span>
         </p>
       </div>
-      {review && <ApprovalDetailsView view={review} />}
-      {approval && !review && approvalSummary(approval) && (
-        <ApprovalDetailsView view={{ kind: "input", text: approvalSummary(approval) }} />
+      {(review || fallback) && (
+        <div className="flex min-h-0 flex-col" data-overview-review-details="">
+          <ApprovalDetailsView view={review ?? { kind: "input", text: fallback }} />
+        </div>
       )}
       {grants.map((grant) => (
         <p key={grant} className="text-xs break-words text-muted-foreground">
@@ -96,7 +106,7 @@ export function OverviewReview({
       {pending?.kind === "questions" && (
         <QuestionAnswer key={pending.id} sessionId={agent.id} pending={pending} />
       )}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2">
         {approval && <QuickApproval key={approval.id} agent={agent} pending={approval} />}
         {onAsk && (
           <Button variant="ghost" size="xs" disabled={!canAsk} onClick={onAsk}>
