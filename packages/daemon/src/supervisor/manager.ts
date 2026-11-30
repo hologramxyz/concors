@@ -1,6 +1,7 @@
 import {
   SupervisorControlSchema,
   SupervisorDeliverySchema,
+  SUPERVISOR_REFERENCES_MARKER,
   type AgentInfo,
   type AgentRequest,
   type AgentEvent,
@@ -155,6 +156,7 @@ export class SupervisorManager {
           project: project ?? this.store.snapshot().supervisor,
           deliveries: this.deliveries(),
           watches: this.watches.followed(),
+          latest: this.latest(),
         },
       };
     } catch (error) {
@@ -167,6 +169,28 @@ export class SupervisorManager {
         },
       };
     }
+  }
+
+  /** The newest message in each Supervisor's shown conversation, for its sidebar row. */
+  private latest(): { projectId: string; text: string }[] {
+    return supervisorProjects(this.store.snapshot()).flatMap((project) => {
+      const pane = project.tabs[0]?.nodes.find((node) => node.kind === "pane");
+      if (pane?.kind !== "pane" || !pane.sessionId) return [];
+      try {
+        const item = this.store
+          .agentConversation(pane.sessionId)
+          .items.findLast(
+            (i) =>
+              (i.kind === "user" || i.kind === "assistant") &&
+              i.presentation?.type !== "thinking" &&
+              !!i.text.trim(),
+          );
+        const text = item?.text.split(SUPERVISOR_REFERENCES_MARKER)[0]?.trim() ?? "";
+        return text ? [{ projectId: project.id, text: text.slice(0, 300) }] : [];
+      } catch {
+        return [];
+      }
+    });
   }
 
   /** Each Supervisor's shown session and the sessions of its other harnesses. */

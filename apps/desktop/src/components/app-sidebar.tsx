@@ -120,11 +120,6 @@ export function AppSidebar(props: AppSidebarProps) {
         )}
         <div className={cn("min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-2 py-3")}>
           <div className="space-y-0.5">
-            <SupervisorBotsNav
-              workspace={props.workspace}
-              selected={props.view === "supervisor" ? (props.supervisorBotId ?? null) : undefined}
-              onOpen={props.onOpenSupervisor}
-            />
             <SchedulesNav
               selected={props.view === "schedules"}
               compact={false}
@@ -139,6 +134,11 @@ export function AppSidebar(props: AppSidebarProps) {
             />
           </div>
           <>
+            <SupervisorBotsNav
+              workspace={props.workspace}
+              selected={props.view === "supervisor" ? (props.supervisorBotId ?? null) : undefined}
+              onOpen={props.onOpenSupervisor}
+            />
             <div>
               <SidebarSection
                 title="Workspaces"

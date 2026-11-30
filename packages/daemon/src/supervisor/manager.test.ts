@@ -1228,6 +1228,25 @@ describe("bots", () => {
     );
   });
 
+  it("reports each Supervisor's last message for its sidebar row", async () => {
+    const f = await setup();
+    const { project, chat } = await bot(f, "Reviewer", "reviews changes");
+    const latest = () => {
+      const outcome = f.manager.request({
+        type: "supervisor.request",
+        requestId: randomUUID(),
+        operation: { kind: "status" },
+      }).outcome;
+      return outcome.status === "ok" ? (outcome.latest ?? []) : [];
+    };
+    // A bot that has said nothing yet has no line; the sidebar shows its role instead.
+    expect(latest().find((l) => l.projectId === project.id)).toBeUndefined();
+    await f.request({ kind: "send", sessionId: chat.id, text: "Check the build" });
+    await expect.poll(() => f.store.agent(chat.id).status).toBe("done");
+    expect(latest().find((l) => l.projectId === project.id)?.text).toBeTruthy();
+    expect(latest().find((l) => l.projectId === f.store.snapshot().supervisor!.id)).toBeUndefined();
+  });
+
   it("opens a bot's instructions with its name and role, and leaves the original's as they were", async () => {
     const f = await setup(),
       tools = new SupervisorTools();

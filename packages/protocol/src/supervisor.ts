@@ -82,6 +82,14 @@ export const SupervisorResultSchema = z.object({
         .array(z.object({ supervisorId: Id, sessionId: Id }))
         .max(1024)
         .optional(),
+      /**
+       * Each Supervisor's last message, by its container's ID: the newest message in the
+       * conversation it shows, cut short. Absent from daemons without bots.
+       */
+      latest: z
+        .array(z.object({ projectId: Id, text: z.string().max(300) }))
+        .max(17)
+        .optional(),
     }),
     z.object({ status: z.literal("error"), message: z.string() }),
   ]),

@@ -13,7 +13,8 @@ import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { supervisorPane } from "./pane";
 import { botShape } from "./bot-shapes";
 import { BotIcon } from "./bot-icon";
-import { useSupervisorNeedsYou } from "./use-overview";
+import { useSupervisorSidebar } from "./use-overview";
+import { SidebarSection } from "@/components/sidebar-section";
 
 export function SupervisorNav({
   workspace,
@@ -21,6 +22,7 @@ export function SupervisorNav({
   onClick,
   botId = null,
   count,
+  detail,
 }: {
   workspace: Pick<WorkspaceSnapshot, "supervisor" | "bots"> | null;
   selected: boolean;
@@ -29,6 +31,8 @@ export function SupervisorNav({
   botId?: string | null;
   /** Its Needs you count, at the right as the Pull requests row shows its count. */
   count?: number | undefined;
+  /** A second line: its last message, or a new bot's role. One line when absent. */
+  detail?: string | undefined;
 }) {
   const sessionId = supervisorPane(workspace, botId)?.sessionId;
   const agent = useAgents().find((item) => item.id === sessionId);
@@ -46,35 +50,46 @@ export function SupervisorNav({
       aria-current={selected ? "page" : undefined}
       data-bot-id={botId ?? undefined}
       className={cn(
-        "flex w-full items-center gap-2 rounded-md px-2 py-2 text-ui hover:bg-sidebar-accent/70",
+        "flex w-full flex-col rounded-md px-2 py-2 text-ui hover:bg-sidebar-accent/70",
         selected
           ? "bg-sidebar-accent text-sidebar-foreground hover:bg-sidebar-accent"
           : "text-muted-foreground",
       )}
     >
-      <BotIcon
-        shape={botShape(workspace, bot?.id ?? null)}
-        className="size-4 shrink-0"
-        aria-hidden="true"
-      />
-      <span className="min-w-0 flex-1 truncate text-left">{name}</span>
-      {agent && (state === "attention" || state === "done" || state === "working") && (
+      <span className="flex w-full items-center gap-2">
+        <BotIcon
+          shape={botShape(workspace, bot?.id ?? null)}
+          className="size-4 shrink-0"
+          aria-hidden="true"
+        />
+        <span className="min-w-0 flex-1 truncate text-left">{name}</span>
+        {agent && (state === "attention" || state === "done" || state === "working") && (
+          <span
+            role="img"
+            aria-label={`Agent status: ${chatAgentStatus(agent).status}`}
+            data-row-state={state}
+            className="flex size-4 shrink-0 items-center justify-center"
+          >
+            {state === "working" ? (
+              <AgentLoadingIcon className="size-3.5" />
+            ) : (
+              <SidebarDot dot={state} />
+            )}
+          </span>
+        )}
+        {!!count && (
+          <span className="text-xs tabular-nums" aria-label={`${count} need you`}>
+            {count}
+          </span>
+        )}
+      </span>
+      {detail && (
+        // Under the name, past the icon and its gap.
         <span
-          role="img"
-          aria-label={`Agent status: ${chatAgentStatus(agent).status}`}
-          data-row-state={state}
-          className="flex size-4 shrink-0 items-center justify-center"
+          data-bot-detail
+          className="block w-full truncate pl-6 text-left text-xs text-muted-foreground"
         >
-          {state === "working" ? (
-            <AgentLoadingIcon className="size-3.5" />
-          ) : (
-            <SidebarDot dot={state} />
-          )}
-        </span>
-      )}
-      {!!count && (
-        <span className="text-xs tabular-nums" aria-label={`${count} need you`}>
-          {count}
+          {detail}
         </span>
       )}
     </button>
@@ -82,8 +97,9 @@ export function SupervisorNav({
 }
 
 /**
- * The sidebar's Supervisors: the original first, then each bot, each with its Needs you count,
- * and a "+" at the end to create another, as Workspaces has one to add a workspace.
+ * The sidebar's Bots section: the original Supervisor first, then each bot, each with its Needs
+ * you count and last message, and a "+" at the heading's right edge to make another, as Workspaces
+ * has one to add a workspace.
  */
 export function SupervisorBotsNav({
   workspace,
@@ -96,31 +112,16 @@ export function SupervisorBotsNav({
   onOpen: (botId: string | null) => void;
 }) {
   const connection = useContext(TerminalConnectionContext);
-  const counts = useSupervisorNeedsYou(workspace);
+  const { counts, latest } = useSupervisorSidebar(workspace);
   const [creating, setCreating] = useState(false);
   const supported =
     connection?.state.status === "ready" &&
     !!connection.state.daemon.capabilities?.includes(SUPERVISOR_BOTS_CAPABILITY);
   return (
-    <>
-      <SupervisorNav
-        workspace={workspace}
-        selected={selected === null}
-        onClick={() => onOpen(null)}
-        count={workspace?.supervisor ? counts.get(workspace.supervisor.id) : undefined}
-      />
-      {(workspace?.bots ?? []).map((bot) => (
-        <SupervisorNav
-          key={bot.id}
-          workspace={workspace}
-          botId={bot.id}
-          selected={selected === bot.id}
-          onClick={() => onOpen(bot.id)}
-          count={counts.get(bot.id)}
-        />
-      ))}
-      {supported && (
-        <div className="flex px-1">
+    <SidebarSection
+      title="Bots"
+      action={
+        supported ? (
           <SidebarTooltip content="New bot">
             <button
               type="button"
@@ -131,8 +132,29 @@ export function SupervisorBotsNav({
               <Plus className="size-4" />
             </button>
           </SidebarTooltip>
-        </div>
-      )}
+        ) : undefined
+      }
+    >
+      <div className="space-y-0.5">
+        <SupervisorNav
+          workspace={workspace}
+          selected={selected === null}
+          onClick={() => onOpen(null)}
+          count={workspace?.supervisor ? counts.get(workspace.supervisor.id) : undefined}
+          detail={workspace?.supervisor ? latest.get(workspace.supervisor.id) : undefined}
+        />
+        {(workspace?.bots ?? []).map((bot) => (
+          <SupervisorNav
+            key={bot.id}
+            workspace={workspace}
+            botId={bot.id}
+            selected={selected === bot.id}
+            onClick={() => onOpen(bot.id)}
+            count={counts.get(bot.id)}
+            detail={latest.get(bot.id) ?? bot.role}
+          />
+        ))}
+      </div>
       {creating && connection && (
         <FormDialog
           title="New bot"
@@ -158,6 +180,6 @@ export function SupervisorBotsNav({
           onClose={() => setCreating(false)}
         />
       )}
-    </>
+    </SidebarSection>
   );
 }

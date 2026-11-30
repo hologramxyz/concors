@@ -28,6 +28,9 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await expect(page.getByRole("button", { name: "Supervisor", exact: true })).not.toHaveAttribute(
     "aria-current",
   );
+  // Its row has two lines: before anything is said, the second is its role.
+  await expect(row.locator("[data-bot-detail]")).toHaveText("reviews changes and reports problems");
+  await expect(page.getByRole("heading", { name: "Bots", exact: true })).toBeVisible();
   const bot = page.getByTestId("supervisor-page");
   await expect(bot.getByText("reviews changes and reports problems", { exact: true })).toHaveCount(
     1,
@@ -38,6 +41,10 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await bot.getByRole("textbox", { name: "Message Codex", exact: true }).fill("Bot first message");
   await bot.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(bot.getByRole("log")).toContainText("Bot first message");
+  // Once it has said something, the second line is its last message.
+  await expect(row.locator("[data-bot-detail]")).not.toHaveText(
+    "reviews changes and reports problems",
+  );
 
   // The original Supervisor is still there, with neither the bot's role nor its conversation.
   await page.getByRole("button", { name: "Supervisor", exact: true }).click();

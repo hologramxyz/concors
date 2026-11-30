@@ -15,6 +15,8 @@ interface SupervisorStatus {
   deliveries: SupervisorDelivery[];
   /** Absent from daemons without bots. */
   watches: { supervisorId: string; sessionId: string }[];
+  /** Each Supervisor's last message, by its container's ID. */
+  latest: { projectId: string; text: string }[];
 }
 
 /**
@@ -40,6 +42,7 @@ function useSupervisorStatus() {
         setLoaded({
           deliveries: result.outcome.deliveries,
           watches: result.outcome.watches ?? [],
+          latest: result.outcome.latest ?? [],
         });
         setError(null);
       } catch (cause) {
@@ -74,17 +77,22 @@ export function useSupervisorDeliveries(supervisorId: string | null) {
   return { deliveries, warning: error };
 }
 
-/** Each Supervisor's Needs you count, by its container's ID (see `supervisorNeedsYou`). */
-export function useSupervisorNeedsYou(workspace: WorkspaceSnapshot | null) {
+/**
+ * What the sidebar's Bots rows show, by each Supervisor's container ID: its Needs you count (see
+ * `supervisorNeedsYou`) and its last message.
+ */
+export function useSupervisorSidebar(workspace: WorkspaceSnapshot | null) {
   const { status } = useSupervisorStatus();
   const all = useAgents();
   return useMemo(
-    () =>
-      supervisorNeedsYou(
+    () => ({
+      counts: supervisorNeedsYou(
         [...all.filter((agent) => agent.supervisor), ...workspaceAgents(all, workspace)],
         status?.deliveries ?? [],
         status?.watches ?? [],
       ),
+      latest: new Map((status?.latest ?? []).map((item) => [item.projectId, item.text])),
+    }),
     [all, workspace, status],
   );
 }
