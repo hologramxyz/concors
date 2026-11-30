@@ -21,9 +21,7 @@ test("the phone shows Overview in a drawer and mentions an agent with @", async 
     await ui.getByRole("button", { name: "Overview, 1 need you" }).click();
     const drawer = ui.getByRole("dialog", { name: "Overview" });
     await expect(drawer).toHaveAttribute("data-mobile-drawer", "true");
-    await expect(drawer.getByRole("region", { name: "Needs you" })).toContainText(
-      "The agent is waiting for your approval",
-    );
+    await expect(drawer.getByRole("region", { name: "Needs you" })).toContainText("pnpm test");
     // Done starts folded to its header, its dot standing for the finish nobody has opened.
     const done = drawer.getByRole("region", { name: "Done" });
     const doneToggle = done.getByRole("button", { name: "Done", exact: true });
@@ -51,7 +49,7 @@ test("the phone shows Overview in a drawer and mentions an agent with @", async 
   }
 });
 
-test("the phone reviews full approval requests in a sheet above Overview", async ({ page }) => {
+test("the phone expands a long command and answers directly in Overview", async ({ page }) => {
   test.setTimeout(180_000);
   const cleanup = await seedSupervisorWorkspaces(mobileDesktopSocket, {
     delegate: false,
@@ -83,21 +81,23 @@ test("the phone reviews full approval requests in a sheet above Overview", async
     await ui.getByRole("button", { name: /^Overview, \d+ need you$/ }).click();
     const drawer = ui.getByRole("dialog", { name: "Overview", exact: true });
     const needsYou = drawer.getByRole("region", { name: "Needs you" });
-    const long = needsYou.getByRole("button", { name: /Release editor/ });
-    const short = needsYou.getByRole("button", { name: /Game QA/ });
-    await expect(long).toContainText("Task: Please approve the long command.");
-    await expect(short).toContainText("Task: Please approve the test command.");
+    const longRow = needsYou
+      .locator("[data-overview-needs-row]")
+      .filter({ hasText: "Release editor" });
+    const shortRow = needsYou
+      .locator("[data-overview-needs-row]")
+      .filter({ hasText: "Game QA" })
+      .first();
+    const long = longRow.locator("[data-overview-fold]");
+    await expect(shortRow).toContainText("pnpm test");
     await long.click();
     const card = ui.getByRole("dialog", { name: "Review Needs you item" });
-    await expect(card).toHaveAttribute("data-mobile-drawer", "true");
-    await expect(card).toContainText("echo TIMEOUT");
-    await expect(card.getByRole("button", { name: "Allow once" })).toBeVisible();
-    await card.getByRole("button", { name: "Close review" }).click();
     await expect(card).toHaveCount(0);
-    await expect(long).toBeFocused();
-    await short.click();
-    await expect(card).toContainText("pnpm test");
-    await card.getByRole("button", { name: "Open chat" }).click();
+    await expect(long).toHaveAttribute("aria-expanded", "true");
+    await expect(long).toContainText("echo TIMEOUT");
+    await longRow.getByRole("button", { name: "Decline" }).click();
+    await expect(longRow).toHaveCount(0);
+    await shortRow.getByRole("button", { name: "Open Game QA" }).click();
     await expect(drawer).toHaveCount(0);
     await expect(ui.getByTestId("supervisor-page")).toHaveCount(0);
     await expect(ui.getByRole("button", { name: "Allow once", exact: true })).toBeVisible();

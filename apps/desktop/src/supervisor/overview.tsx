@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight, ListChecks, MessageCircle, X } from "lucide-react";
+import { Popover } from "radix-ui";
 import {
   agentProviderName,
   modelName,
@@ -28,15 +29,18 @@ import { RowWorking, SidebarDot } from "@/workspace/sidebar-tabs";
 import { chatState, useMinuteClock } from "@/workspace/sidebar-rows";
 import { briefLine } from "./brief";
 import {
+  canReview,
   doneInView,
   earlierFold,
   overviewChats,
   overviewGroups,
   overviewRows,
+  reviewKey,
   workspaceAgents,
   unseenDone,
   type OverviewRow,
 } from "./overview-model";
+import { OverviewReview } from "./overview-review";
 import { ellipsisTrim } from "./finished-notice";
 import { supervisorPane } from "./pane";
 import { ApprovalAction, QuickApproval } from "./quick-approval";
@@ -79,6 +83,7 @@ export function SupervisorOverviewButton({
         size="sm"
         aria-expanded={open}
         aria-label={label}
+        data-overview-toggle=""
         onClick={onClick}
         className={cn(
           "relative text-muted-foreground hover:text-foreground",
@@ -130,6 +135,7 @@ const pinnedHeaders = (ground: "bg-sidebar" | "bg-popover") =>
 export function SupervisorOverview({
   workspace,
   compact,
+  open: visible,
   onClose,
   onOpenAgent,
   supervisorId,
@@ -178,6 +184,50 @@ export function SupervisorOverview({
     listed.filter((row) => !unopened.has(row)).map((row) => row.agent),
   );
   const rows = overviewRows(known, deliveries, shown, briefs, now, closed);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [selected, setSelected] = useState<{
+    key: string;
+    trigger: HTMLButtonElement;
+    following: string[];
+  } | null>(null);
+  const returnFocus = useRef<HTMLButtonElement | null>(null);
+  const reviewable = rows.filter((row) => row.group === "Needs you" && canReview(row));
+  const keys = reviewable.map(reviewKey);
+  const position = selected ? keys.indexOf(selected.key) : -1;
+  const active = visible && !compact ? reviewable[position] : undefined;
+  const choose = (key: string, trigger: HTMLButtonElement, following: string[]) => {
+    returnFocus.current = trigger;
+    setSelected({ key, trigger, following });
+  };
+  const findTrigger = (key: string) =>
+    listRef.current?.querySelector<HTMLButtonElement>(
+      `[data-overview-review="${CSS.escape(key)}"]`,
+    );
+  useLayoutEffect(() => {
+    if (!selected) return;
+    if (!visible || compact) {
+      returnFocus.current = null;
+      setSelected(null);
+    } else if (position < 0) {
+      for (const [index, key] of selected.following.entries()) {
+        const trigger = findTrigger(key);
+        if (trigger) {
+          choose(key, trigger, selected.following.slice(index + 1));
+          return;
+        }
+      }
+      setSelected(null);
+    }
+  }, [compact, position, selected, visible]);
+  const move = (index: number) => {
+    const key = keys[index];
+    const trigger = key && findTrigger(key);
+    if (key && trigger) {
+      trigger.scrollIntoView({ block: "nearest" });
+      choose(key, trigger, keys.slice(index + 1));
+    }
+  };
+  const closeReview = () => setSelected(null);
   // While the panel is open, what it lists needs no card on top of it.
   useListedAgents(rows.map((row) => row.agent.id).sort());
   const open = (agent: AgentInfo) => {
@@ -209,6 +259,16 @@ export function SupervisorOverview({
             workspace={names.get(row.agent.projectId) ?? ""}
             now={now}
             onOpen={() => open(row.agent)}
+            selected={active ? reviewKey(active) === reviewKey(row) : false}
+            onReview={
+              !compact && row.group === "Needs you" && canReview(row)
+                ? (trigger) => {
+                    const key = reviewKey(row);
+                    if (selected?.key === key) closeReview();
+                    else choose(key, trigger, keys.slice(keys.indexOf(key) + 1));
+                  }
+                : undefined
+            }
             onAsk={
               row.agent.pending[0]?.kind === "approval"
                 ? () => {
@@ -331,7 +391,73 @@ export function SupervisorOverview({
       </Dialog>
     );
 
-  return <div className="chat-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3">{list}</div>;
+  const pending = active?.agent.pending[0];
+  return (
+    <Popover.Root open={!!selected && visible} onOpenChange={(open) => !open && closeReview()}>
+      <div ref={listRef} className="chat-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+        {list}
+      </div>
+      {selected && <Popover.Anchor virtualRef={{ current: selected.trigger.closest("li") }} />}
+      <Popover.Portal>
+        <Popover.Content
+          aria-label="Review Needs you item"
+          side="left"
+          align="start"
+          sideOffset={8}
+          collisionBoundary={
+            selected?.trigger
+              .closest('[data-testid="supervisor-page"]')
+              ?.querySelector('[role="log"]') ?? undefined
+          }
+          sticky="always"
+          onInteractOutside={(event) => {
+            if (
+              event.target instanceof Element &&
+              event.target.closest("[data-overview-needs-row]")
+            )
+              event.preventDefault();
+            else returnFocus.current = null;
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const trigger = returnFocus.current;
+            returnFocus.current = null;
+            if (trigger?.isConnected) trigger.focus();
+            else if (trigger)
+              document.querySelector<HTMLButtonElement>("[data-overview-toggle]")?.focus();
+          }}
+          className="chat-scroll z-50 max-h-[var(--radix-popover-content-available-height)] w-[380px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border bg-popover p-4 text-popover-foreground shadow-lg outline-none"
+        >
+          {active?.needs && (
+            <OverviewReview
+              row={active}
+              workspace={names.get(active.agent.projectId) ?? ""}
+              sentence={<NeedsText needs={active.needs} short={(path) => path} dot={false} />}
+              index={position}
+              count={keys.length}
+              onMove={(offset) => move(position + offset)}
+              onClose={closeReview}
+              onOpen={() => {
+                returnFocus.current = null;
+                closeReview();
+                open(active.agent);
+              }}
+              onAsk={
+                pending?.kind === "approval"
+                  ? () => {
+                      returnFocus.current = null;
+                      closeReview();
+                      ask(active.agent, pending);
+                    }
+                  : undefined
+              }
+              canAsk={canAsk}
+            />
+          )}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
 }
 
 /**
@@ -350,6 +476,8 @@ function OverviewItem({
   workspace,
   now,
   onOpen,
+  selected,
+  onReview,
   onAsk,
   canAsk,
 }: {
@@ -357,6 +485,8 @@ function OverviewItem({
   workspace: string;
   now: number;
   onOpen: () => void;
+  selected: boolean;
+  onReview?: ((trigger: HTMLButtonElement) => void) | undefined;
   onAsk: (() => void) | undefined;
   canAsk: boolean;
 }) {
@@ -419,7 +549,13 @@ function OverviewItem({
   // spans the row and the row's own controls sit above it.
   const control = "pointer-events-auto";
   return (
-    <li className="relative rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70">
+    <li
+      data-overview-needs-row={row.group === "Needs you" ? "" : undefined}
+      className={cn(
+        "relative rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70",
+        selected && "bg-sidebar-accent",
+      )}
+    >
       <button
         type="button"
         onClick={onOpen}
@@ -472,16 +608,27 @@ function OverviewItem({
               </span>
             )}
           </div>
-          {row.needs?.text && !approval && (
-            <span className="mt-1 block leading-5 break-words text-muted-foreground">
-              <NeedsText needs={row.needs} short={short} />
-            </span>
-          )}
-          {approval?.description && (
-            <span className="mt-1 block leading-5 break-words text-muted-foreground">
-              <NeedsText needs={approval} short={short} />
-            </span>
-          )}
+          {row.needs?.text &&
+            (!approval || approval.description) &&
+            (onReview ? (
+              <button
+                type="button"
+                data-overview-review={reviewKey(row)}
+                aria-haspopup="dialog"
+                aria-expanded={selected}
+                onClick={(event) => onReview(event.currentTarget)}
+                className={cn(
+                  control,
+                  "mt-1 block w-full rounded text-left leading-5 break-words text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                )}
+              >
+                <NeedsText needs={row.needs} short={short} />
+              </button>
+            ) : (
+              <span className="mt-1 block leading-5 break-words text-muted-foreground">
+                <NeedsText needs={row.needs} short={short} />
+              </span>
+            ))}
           {approval &&
             !approval.description &&
             (() => {
@@ -516,12 +663,16 @@ function OverviewItem({
                 </>
               );
               const line = "mt-1 flex w-full min-w-0 items-start leading-5 text-muted-foreground";
-              return foldable ? (
+              return foldable || onReview ? (
                 <button
                   type="button"
-                  data-overview-fold=""
-                  aria-expanded={unfolded}
-                  onClick={() => setUnfolded(!unfolded)}
+                  data-overview-fold={onReview ? undefined : ""}
+                  data-overview-review={onReview ? reviewKey(row) : undefined}
+                  aria-haspopup={onReview ? "dialog" : undefined}
+                  aria-expanded={onReview ? selected : unfolded}
+                  onClick={(event) =>
+                    onReview ? onReview(event.currentTarget) : setUnfolded(!unfolded)
+                  }
                   className={cn(
                     control,
                     line,
@@ -605,19 +756,23 @@ function NeedsText({
   needs,
   short,
   lead = false,
+  dot = true,
 }: {
   needs: NonNullable<OverviewRow["needs"]>;
   short: (path: string) => string;
   /** Only the dot and the action, for a line that sets what it is about apart. */
   lead?: boolean;
+  dot?: boolean;
 }) {
   return (
     <>
       {/* Everything under Needs you waits on a person, so its state wears the attention dot, as the
           Supervisor chat's Needs block does, even when the chat's own state is quiet. */}
-      <span className="mr-1.5 inline-flex h-5 items-center align-top">
-        <SidebarDot dot="attention" />
-      </span>
+      {dot && (
+        <span className="mr-1.5 inline-flex h-5 items-center align-top">
+          <SidebarDot dot="attention" />
+        </span>
+      )}
       <span
         className={
           needs.action === "Failed"

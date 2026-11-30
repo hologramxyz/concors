@@ -62,6 +62,18 @@ export interface OverviewRow {
   updatedAt: string;
 }
 
+export function reviewKey(row: OverviewRow) {
+  return row.agent.pending[0]?.id ?? `${row.agent.id}:${row.agent.turnId ?? ""}`;
+}
+
+export function canReview(row: OverviewRow) {
+  const pending = row.agent.pending[0];
+  if (!row.needs?.text) return false;
+  if (pending?.kind === "questions") return pending.questions.length > 0;
+  if (pending?.kind === "approval") return !!(approvalSummary(pending) || pending.plan);
+  return row.needs.action === "Failed" && !!row.agent.error;
+}
+
 /** Sessions in the machine's workspaces, open or closed: what Overview lists and its button counts. */
 export function workspaceAgents(agents: readonly AgentInfo[], workspace: WorkspaceSnapshot | null) {
   const projects = new Set(

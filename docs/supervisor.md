@@ -40,14 +40,13 @@ OpenCode or other configured harness and sign-in; Supervisor does not create ano
    you resolve a target approval. Ask it to stop watching a chat when you no longer need updates.
 8. Open **Overview** in the header to triage your sessions without opening each one. Sections
    (Needs you, In progress, Done) list each session once, with its status, where it runs, and its
-   latest update while it works or the gist of its final reply once done. **Needs you** groups
-   approvals, questions, other input, failures, and paused queues. Each row shows a title and a
-   one- or two-sentence summary drawn from the request, the matching saved turn, and any Supervisor
-   instruction available; no model is asked. Select a row for fuller context and request details.
-   Use the previous and next buttons to review other items, or **Open chat** to take over in the
-   original conversation. Supported tool requests offer **Allow once** and **Decline** in the
-   card, plus **Ask Supervisor** to draft a question about the request. Plans and questions are
-   answered in the chat, and paused queues are resumed there. An open request takes precedence
+   latest update while it works or the gist of its final reply once done. **Needs you** shows
+   the agent's request wording when available, otherwise the approval command or question.
+   Supported approvals offer **Allow once**, **Decline**, and **Ask Supervisor** on the row.
+   On desktop, select the request line for full details and supported answers, or the chat name
+   to open the chat directly. Use the previous and next buttons to review other items, or
+   **Open chat** to take over in the original conversation. Paused queues are resumed in the chat.
+   An open request takes precedence
    over a paused queue in the same chat. Once resolved, the chat goes back to where it belongs.
    **Done** starts collapsed. It shows the last day's finishes and any not yet opened; older ones
    fold under **Earlier**. While activity is first being fetched, Overview shows a loading
@@ -55,7 +54,7 @@ OpenCode or other configured harness and sign-in; Supervisor does not create ano
    While Overview is open in a window in front, the sessions it lists raise no banner. Desktop
    keeps Overview beside the chat. Drag its left edge, or focus **Resize Overview** and use the
    arrow keys to change its width. Home and End set the limits; double-click resets it. Concors
-   remembers the chosen width. A phone opens Overview in a drawer and the review card in a sheet.
+   remembers the chosen width. On a phone, Overview opens in a drawer without a review card.
    Saved-turn context needs a daemon with
    `supervisor-briefs-v1`. A chat you closed (no open pane shows it) stays out of In progress and
    Done, and of the button's count and dot, unless Supervisor sent it work; it still shows under
