@@ -1,4 +1,4 @@
-import { useContext, useState, type ReactNode } from "react";
+import { useContext, useRef, useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { SUPERVISOR_BOTS_CAPABILITY, type WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
@@ -7,7 +7,15 @@ import { useAgents } from "@/agents/context";
 import { AgentLoadingIcon } from "@/agents/activity";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import { FormDialog } from "@/workspace/form-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { chatState } from "@/workspace/sidebar-rows";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { supervisorPane } from "./pane";
@@ -156,22 +164,12 @@ export function SupervisorBotsNav({
           />
         ))}
       </div>
-      {creating && connection && (
-        <FormDialog
-          title="New bot"
-          fields={[
-            { label: "Name", name: "name", placeholder: "Name", maxLength: 60 },
-            { label: "Role", name: "role", placeholder: "Role", maxLength: 200 },
-          ]}
-          submitLabel="Create"
-          canSubmit={(values) => !!values["name"]?.trim() && !!values["role"]?.trim()}
-          onSubmit={async (values) => {
+      {creating && (
+        <NewBotDialog
+          onCreate={async (name, role) => {
+            if (!connection) throw new Error("Connect to this machine to make a bot.");
             const result = await connection.requestSupervisor(
-              {
-                kind: "create-bot",
-                name: values["name"]?.trim() ?? "",
-                role: values["role"]?.trim() ?? "",
-              },
+              { kind: "create-bot", name, ...(role ? { role } : {}) },
               crypto.randomUUID(),
             );
             if (result.outcome.status === "error") throw new Error(result.outcome.message);
@@ -194,4 +192,93 @@ export function SidebarChatOwners({
   children: ReactNode;
 }) {
   return <ChatOwnerContext value={useChatOwners(workspace)}>{children}</ChatOwnerContext>;
+}
+
+/**
+ * Names a new bot, as the desktop's other small dialogs name things: the fields, then the main
+ * button where those dialogs put theirs. The placeholders say what each field is; a role is
+ * optional, so Create waits only for a name.
+ */
+function NewBotDialog({
+  onCreate,
+  onClose,
+}: {
+  onCreate: (name: string, role: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [role, setRole] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const first = useRef<HTMLInputElement>(null);
+  const canCreate = !!name.trim() && !pending;
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !pending) onClose();
+      }}
+    >
+      <DialogContent
+        className="max-w-md"
+        aria-describedby={undefined}
+        showCloseButton={!pending}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          first.current?.focus();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>New bot</DialogTitle>
+        </DialogHeader>
+        <form
+          className="flex flex-col gap-5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!canCreate) return;
+            setPending(true);
+            setError(null);
+            void onCreate(name.trim(), role.trim())
+              .then(onClose)
+              .catch((cause: unknown) =>
+                setError(cause instanceof Error ? cause.message : "Could not make the bot"),
+              )
+              .finally(() => setPending(false));
+          }}
+        >
+          <div className="space-y-2">
+            <Input
+              ref={first}
+              aria-label="Name"
+              placeholder="Name"
+              value={name}
+              maxLength={60}
+              disabled={pending}
+              autoComplete="off"
+              onChange={(event) => setName(event.target.value)}
+            />
+            <Input
+              aria-label="Role"
+              placeholder="Role"
+              value={role}
+              maxLength={200}
+              disabled={pending}
+              autoComplete="off"
+              onChange={(event) => setRole(event.target.value)}
+            />
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button type="submit" disabled={!canCreate}>
+              Create
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
 }

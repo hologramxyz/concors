@@ -1294,5 +1294,16 @@ describe("bots", () => {
     expect(instructions).toBe(
       "You are Reviewer, reviews changes and reports problems. " + original,
     );
+    // A role is optional.
+    expect(tools.context(f.source, { name: "Writer" }).instructions).toBe(
+      "You are Writer. " + original,
+    );
+    const created = f.manager.request({
+      type: "supervisor.request",
+      requestId: randomUUID(),
+      operation: { kind: "create-bot", name: "Writer", role: "  " },
+    }).outcome;
+    expect(created.status === "ok" && created.project).toBeTruthy();
+    expect(f.store.snapshot().bots?.at(-1)).not.toHaveProperty("role");
   });
 });

@@ -81,7 +81,8 @@ export type WorkspaceProject = z.infer<typeof WorkspaceProjectSchema>;
  * the bot's ID.
  */
 export const SupervisorBotSchema = WorkspaceProjectSchema.extend({
-  role: z.string().trim().min(1).max(200),
+  /** Absent when the person gave none. */
+  role: z.string().trim().min(1).max(200).optional(),
 });
 export type SupervisorBot = z.infer<typeof SupervisorBotSchema>;
 /** A closed workspace, kept by the daemon until its folder is opened again. */

@@ -189,7 +189,7 @@ export class WorkspaceStore {
    * Another Supervisor beside the original, with a container and folder of its own. Bots are
    * kept in their own list so that the original's saved shape never changes.
    */
-  createBot(name: string, role: string): SupervisorBot {
+  createBot(name: string, role?: string): SupervisorBot {
     this.ensureSupervisor();
     return this.transaction(() => {
       const state = this.snapshot();
@@ -202,7 +202,7 @@ export class WorkspaceStore {
       const bot = SupervisorBotSchema.parse({
         id,
         name,
-        role,
+        ...(role?.trim() ? { role: role.trim() } : {}),
         directory: resolve(directory),
         version: 0,
         tabs: [

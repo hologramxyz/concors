@@ -13,9 +13,12 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await page.getByRole("button", { name: "New bot", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New bot" });
   const create = dialog.getByRole("button", { name: "Create", exact: true });
-  // Both fields are needed.
-  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  // The fields say what they are only by their placeholders, and Create waits for a name.
+  await expect(dialog.getByPlaceholder("Name", { exact: true })).toBeVisible();
+  await expect(dialog.getByPlaceholder("Role", { exact: true })).toBeVisible();
   await expect(create).toBeDisabled();
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  await expect(create).toBeEnabled();
   await dialog
     .getByRole("textbox", { name: "Role", exact: true })
     .fill("reviews changes and reports problems");

@@ -8,7 +8,8 @@ import type { SupervisorManager } from "./manager.ts";
 
 /** "You are <name>, <role>." and a space, before the Supervisor instructions. */
 export function botIntroduction(bot: Pick<SupervisorBot, "name" | "role">): string {
-  return `You are ${bot.name}, ${bot.role.replace(/[.\s]+$/, "")}. `;
+  const role = bot.role?.replace(/[.\s]+$/, "");
+  return role ? `You are ${bot.name}, ${role}. ` : `You are ${bot.name}. `;
 }
 
 /** Private, session-scoped bridge. The model never receives the machine's gateway credential. */

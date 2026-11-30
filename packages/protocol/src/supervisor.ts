@@ -59,7 +59,8 @@ export const SupervisorRequestSchema = z.object({
     z.object({
       kind: z.literal("create-bot"),
       name: z.string().trim().min(1).max(60),
-      role: z.string().trim().min(1).max(200),
+      /** Optional; an empty role is the same as none. */
+      role: z.string().trim().max(200).optional(),
     }),
     z.object({ kind: z.literal("status") }),
     z.object({ kind: z.literal("briefs"), sessionIds: z.array(Id).max(64) }),
