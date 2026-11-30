@@ -136,17 +136,17 @@ describe("a bot's chat is found and named as the Supervisor's is", () => {
 });
 
 describe("bot shapes", () => {
-  it("gives bots shapes in the order they were made, repeating, and the original none", () => {
+  it("gives bots shapes in the order they were made, repeating, and the original the logo", () => {
     const bots = Array.from({ length: 7 }, () => ({ id: id() }));
     const ws = { bots } as unknown as WorkspaceSnapshot;
     expect(bots.map((bot) => botShape(ws, bot.id))).toEqual([
-      "circle",
       "square",
       "triangle",
       "diamond",
       "hexagon",
       "pentagon",
-      "circle",
+      "square",
+      "triangle",
     ]);
     expect(botShape(ws, null)).toBe("supervisor");
     expect(botShape(ws, id())).toBe("supervisor");

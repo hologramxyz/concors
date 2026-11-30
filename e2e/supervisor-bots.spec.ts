@@ -32,6 +32,15 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await expect(page.getByRole("button", { name: "Supervisor", exact: true })).not.toHaveAttribute(
     "aria-current",
   );
+  // The original Supervisor's mark is the logo; a bot's is a solid shape.
+  const supervisorRow = page.getByRole("button", { name: "Supervisor", exact: true });
+  await expect(supervisorRow.locator('[data-bot-mark="supervisor"] svg')).toBeVisible();
+  const mark = row.locator("svg[data-bot-mark]");
+  await expect(mark).toHaveAttribute("fill", "currentColor");
+  await expect(mark).toHaveAttribute(
+    "data-bot-mark",
+    /^(square|triangle|diamond|hexagon|pentagon)$/,
+  );
   // Its row has two lines: before anything is said, the second is its role.
   await expect(row.locator("[data-bot-detail]")).toHaveText("reviews changes and reports problems");
   await expect(page.getByRole("heading", { name: "Bots", exact: true })).toBeVisible();
@@ -97,6 +106,14 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
         timeout: 20000,
       });
     await expect(sidebar.locator(`[data-chat-owner="${name}"]`)).toHaveCount(3);
+    // The same solid shape its own row shows.
+    const shape = await page
+      .getByRole("button", { name, exact: true })
+      .locator("svg[data-bot-mark]")
+      .getAttribute("data-bot-mark");
+    await expect(
+      workerRow(cleanup.notes).locator(`[data-chat-owner="${name}"] svg[data-bot-mark="${shape}"]`),
+    ).toHaveAttribute("fill", "currentColor");
 
     // The approval Game QA waits on is posted in the bot's own chat.
     await expect(bot.getByRole("log").getByText("Needs your approval").first()).toBeVisible();

@@ -612,15 +612,11 @@ function AppContent() {
                             {titleBarToggle}
                             {view === "supervisor" ? (
                               <h1 className="flex min-w-0 items-center gap-2 border border-transparent px-2 py-0.5 text-ui">
-                                {/* A bot's shape beside its name; the original Supervisor's
-                                    title stays as it was. */}
-                                {selectedBot && (
-                                  <BotIcon
-                                    shape={botShape(workspace, selectedBot.id)}
-                                    className="size-4 shrink-0"
-                                    aria-hidden="true"
-                                  />
-                                )}
+                                <BotIcon
+                                  shape={botShape(workspace, selectedBot?.id ?? null)}
+                                  className="size-4 shrink-0"
+                                  aria-hidden="true"
+                                />
                                 <span className="truncate">
                                   {selectedBot?.name ?? "Supervisor"}
                                 </span>
