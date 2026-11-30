@@ -443,7 +443,17 @@ export function SupervisorOverview({
                 active.needs?.action === "Queue paused"
                   ? "Queue paused"
                   : active.needs && (
-                      <NeedsText needs={active.needs} short={(path) => path} dot={false} title />
+                      <NeedsText
+                        // A failure's title is its whole error, which the card then says nowhere else.
+                        needs={
+                          active.needs.action === "Failed" && active.agent.error
+                            ? { ...active.needs, text: active.agent.error.trim() }
+                            : active.needs
+                        }
+                        short={(path) => path}
+                        dot={false}
+                        title
+                      />
                     )
               }
               index={position}

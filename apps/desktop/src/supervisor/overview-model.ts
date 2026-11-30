@@ -51,6 +51,11 @@ export interface OverviewRow {
   /** The gist of its latest reply: progress while it works, the outcome once it is done. */
   update: string;
   /**
+   * The current turn's last reply as the agent wrote it, from its brief, cut at the brief's limit:
+   * what it said before it asked or failed. Empty until the brief arrives or when it said nothing.
+   */
+  reply: string;
+  /**
    * What the current turn was asked. Supervisor's latest instruction stands in until the turn's
    * brief arrives, or on a daemon without briefs, though it may belong to an earlier turn.
    */
@@ -194,6 +199,7 @@ export function overviewRows(
         group,
         needs: group === "Needs you" ? needs(agent) : null,
         update: turn ? briefLine(turn.reply) : "",
+        reply: turn?.reply ?? "",
         task: firstLine(turn?.prompt ?? "") || firstLine(delivery?.text ?? ""),
         queued,
         earlier:

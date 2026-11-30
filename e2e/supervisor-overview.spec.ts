@@ -1,4 +1,5 @@
 import { DaemonConnection, describeDaemonEndpoint } from "../packages/daemon-client/src/index.ts";
+import type { Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { seedSupervisorWorkspaces } from "./support/supervisor-fixture.ts";
 
@@ -440,6 +441,120 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     await name.click();
     await expect(supervisor).toHaveCount(0);
     await expect(card).toHaveCount(0);
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
+});
+
+/**
+ * Sets the reply the daemon's briefs carry for the given chats, as the turn's last message: the
+ * fixture's agents ask and fail without saying anything first.
+ */
+async function replies(page: Page, url: string, said: (sessionId: string) => string | undefined) {
+  await page.routeWebSocket(url, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((message) => {
+      if (typeof message !== "string" || !message.includes('"briefs"')) return socket.send(message);
+      const data = JSON.parse(message) as {
+        type?: string;
+        outcome?: { briefs?: { sessionId: string; reply: string }[] };
+      };
+      for (const brief of data.outcome?.briefs ?? [])
+        brief.reply = said(brief.sessionId) ?? brief.reply;
+      socket.send(JSON.stringify(data));
+    });
+  });
+}
+
+test("the review card says what the agent last said, and nothing twice", async ({ page }) => {
+  test.setTimeout(90_000);
+  const url = "ws://127.0.0.1:7429/ws";
+  const cleanup = await seedSupervisorWorkspaces(url, { delegate: false });
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "Needs you context", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  const agent = (id: string) => control.agents.find((a) => a.id === id);
+  const run = async (operation: Parameters<typeof control.requestAgent>[0]) => {
+    const result = await control.requestAgent(operation, crypto.randomUUID());
+    expect(result.outcome.status).toBe("ok");
+  };
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    await run({ kind: "send", sessionId: cleanup.tests, text: "Please approve the test command" });
+    await expect.poll(() => agent(cleanup.tests)?.status).toBe("needs_input");
+    await run({ kind: "send", sessionId: cleanup.ui, text: "I have a question" });
+    await expect.poll(() => agent(cleanup.ui)?.status).toBe("needs_input");
+    const lines = Array.from(
+      { length: 10 },
+      (_, i) => `${i + 1}. Checked part ${i + 1} of the suite.`,
+    );
+    const said: Record<string, () => string> = {
+      [cleanup.tests]: () =>
+        `Before I run the tests:\n\n${lines.join("\n")}\n\nThe last part needs the network.`,
+      // A failure that said only its error, and a question that said only itself: no repeat.
+      [cleanup.notes]: () => agent(cleanup.notes)?.error ?? "",
+      [cleanup.ui]: () => "Which color?",
+    };
+    await replies(page, url, (sessionId) => said[sessionId]?.());
+
+    await signedIn(page, "Simone", undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const toggle = page.locator("#supervisor-overview-toggle");
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    const needsYou = page
+      .getByRole("complementary", { name: "Overview" })
+      .getByRole("region", { name: "Needs you" });
+    // A failure from before the app first ran counts as seen; this one needs the person.
+    await run({ kind: "send", sessionId: cleanup.notes, text: "fail now" });
+    await expect.poll(() => agent(cleanup.notes)?.status).toBe("failed");
+    await expect(needsYou.locator("[data-overview-needs-row]")).toHaveCount(3);
+    const card = page.getByRole("dialog", { name: "Review Needs you item" });
+    const message = card.locator("[data-overview-review-message]");
+    const open = async (chat: string) => {
+      await needsYou
+        .getByRole("button", { name: `Review ${chat}` })
+        .click({ position: { x: 30, y: 12 } });
+      await expect(card).toBeVisible();
+    };
+    const times = async (text: string) => ((await card.textContent()) ?? "").split(text).length - 1;
+
+    // The approval: its message, folded to six lines, then the command once.
+    await open("Game QA");
+    await expect(message).toContainText("Before I run the tests:");
+    expect(await message.evaluate((el) => el.scrollHeight > el.clientHeight + 1)).toBe(true);
+    const more = card.getByRole("button", { name: "Show whole message" });
+    await more.click();
+    await expect(card.getByRole("button", { name: "Fold message" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await expect(message).toContainText("The last part needs the network.");
+    await expect(card.getByRole("heading")).toHaveText("Approve");
+    expect(await times("pnpm test")).toBe(1);
+    expect(await times("Before I run the tests")).toBe(1);
+    // Its words can be selected, to quote.
+    await message.getByText("Before I run the tests:").selectText();
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toContain("Before I run");
+    await page.keyboard.press("Escape");
+
+    // The failure: its error once, as the title; its last message only repeated it.
+    const error = agent(cleanup.notes)?.error ?? "";
+    expect(error).not.toBe("");
+    await open("Release editor");
+    await expect(card.getByRole("heading")).toHaveText(`Failed: ${error}`);
+    expect(await times(error)).toBe(1);
+    await expect(message).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    // The question said only itself.
+    await open("HUD polish");
+    await expect(card.getByRole("heading")).toHaveText("Which color?");
+    await expect(message).toHaveCount(0);
   } finally {
     off();
     control.disconnect();
