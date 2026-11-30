@@ -41,6 +41,13 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
     "data-bot-mark",
     /^(square|triangle|diamond|hexagon|pentagon)$/,
   );
+  // Its mark and name are centred over its chat, not at the left of the page's header, and with
+  // nothing waiting there is no Needs you line.
+  const header = page.locator("[data-bot-header]");
+  await expect(header).toContainText(name);
+  await expect(header.locator(`[data-bot-mark]`)).toHaveCount(1);
+  await expect(header.locator("[data-bot-needs-you]")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name })).toHaveClass(/sr-only/);
   // Its row has two lines: before anything is said, the second is its role.
   await expect(row.locator("[data-bot-detail]")).toHaveText("reviews changes and reports problems");
   await expect(page.getByRole("heading", { name: "Bots", exact: true })).toBeVisible();
@@ -122,12 +129,13 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     // Its Overview lists its own chats, and its badge is the count on its sidebar row.
     const row = page.getByRole("button", { name, exact: true });
     await expect(row.getByLabel("1 need you")).toBeVisible();
+    // Its centred header says the same.
+    await expect(page.locator("[data-bot-header] [data-bot-needs-you]")).toHaveText("1 needs you");
     await page.getByRole("button", { name: "Overview, 1 need you" }).click();
     const overview = page.getByRole("complementary", { name: "Overview" });
     for (const chat of ["Game QA", "HUD polish", "Release editor"])
       await expect(overview).toContainText(chat);
     await expect(overview.getByRole("region", { name: "Needs you" })).toContainText("Game QA");
-
     // The original Supervisor's Overview does not list the bot's chats.
     await page.getByRole("button", { name: "Supervisor", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Supervisor" })).toBeVisible();

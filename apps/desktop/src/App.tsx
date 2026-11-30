@@ -3,8 +3,6 @@ import { SupervisorPage } from "@/supervisor/page";
 import { SupervisorActions } from "@/supervisor/actions";
 import { botOf } from "@/supervisor/pane";
 import { logBotSelection } from "@/supervisor/selection-log";
-import { botShape } from "@/supervisor/bot-shapes";
-import { BotIcon } from "@/supervisor/bot-icon";
 import { X } from "lucide-react";
 import { SchedulesPage } from "@/schedules/page";
 import { WebhooksPage } from "@/webhooks/page";
@@ -611,16 +609,8 @@ function AppContent() {
                           >
                             {titleBarToggle}
                             {view === "supervisor" ? (
-                              <h1 className="flex min-w-0 items-center gap-2 border border-transparent px-2 py-0.5 text-ui">
-                                <BotIcon
-                                  shape={botShape(workspace, selectedBot?.id ?? null)}
-                                  className="size-4 shrink-0"
-                                  aria-hidden="true"
-                                />
-                                <span className="truncate">
-                                  {selectedBot?.name ?? "Supervisor"}
-                                </span>
-                              </h1>
+                              // The page centres its mark and name over the chat instead.
+                              <h1 className="sr-only">{selectedBot?.name ?? "Supervisor"}</h1>
                             ) : (
                               <>
                                 {/* Match the tab bar's height on pages that title themselves. */}

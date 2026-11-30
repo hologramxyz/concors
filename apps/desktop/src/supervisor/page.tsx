@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { SUPERVISOR_CAPABILITY, type AgentInfo, type WorkspaceSnapshot } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { CompactLayoutContext } from "@/components/compact-layout";
@@ -23,6 +23,8 @@ import {
 } from "./reference-context";
 import { supervisorPane, supervisorProject } from "./pane";
 import { ChatStartNoteContext } from "@/agents/start-note";
+import { BotHeader } from "./bot-header";
+import { useNeedsYouRows } from "./needs-you-rows";
 
 /** The ordinary unified chat, including its provider picker and native mobile composer. */
 export function SupervisorPage({
@@ -123,6 +125,8 @@ export function SupervisorPage({
         `[data-pane-id="${pane?.id}"] textarea[data-agent-composer]`,
       )
       ?.focus();
+  const waiting = useNeedsYouRows(workspace, botId, supervisorId);
+  const header = useRef<HTMLElement>(null);
   const overview = (
     <SupervisorOverview
       workspace={workspace}
@@ -161,6 +165,14 @@ export function SupervisorPage({
               // is inside its pane, which the workspace marks with this attribute; so does this page.
               <div className="flex min-h-0 min-w-0 flex-1">
                 <div data-pane-id={pane.id} className="flex min-h-0 min-w-0 flex-1 flex-col">
+                  <BotHeader
+                    workspace={workspace}
+                    botId={botId}
+                    count={waiting.length}
+                    open={false}
+                    anchor={header}
+                    onPress={undefined}
+                  />
                   <SupervisorReferences value={references}>
                     <SupervisorClosedReferences value={closedReferences}>
                       <WorkspaceFileLinks
