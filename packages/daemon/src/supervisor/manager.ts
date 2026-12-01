@@ -1,6 +1,7 @@
 import {
   SupervisorControlSchema,
   SupervisorDeliverySchema,
+  SupervisorHandoffSchema,
   SUPERVISOR_REFERENCES_MARKER,
   type AgentInfo,
   type AgentRequest,
@@ -8,6 +9,7 @@ import {
   type SupervisorBrief,
   type SupervisorControl,
   type SupervisorDelivery,
+  type SupervisorHandoff,
   type SupervisorRequest,
   type SupervisorResult,
   type WorkspaceCommand,
@@ -36,12 +38,25 @@ const finished = (status: SupervisorDelivery["status"]) =>
 /** Operations that change something. Only these keep a receipt, so retrying one cannot repeat it. */
 const CHANGES: readonly SupervisorControl["operation"]["kind"][] = [
   "send",
+  "ask-bot",
   "start",
   "workspace",
   "interrupt",
   "queue-remove",
   "open-session",
 ];
+/** A hand-off chain stops after this many steps: A asks B, B asks C, C asks D. */
+export const HANDOFF_STEPS = 3;
+/** Hand-offs kept, newest first. */
+const HANDOFF_HISTORY = 128;
+const handoffStatus = (status: SupervisorDelivery["status"]): SupervisorHandoff["status"] =>
+  status === "done"
+    ? "done"
+    : ["failed", "interrupted", "cancelled"].includes(status)
+      ? "failed"
+      : status === "needs_input"
+        ? "needs you"
+        : "in progress";
 interface Receipt {
   sessionId: string;
   request: SupervisorControl;
@@ -318,6 +333,188 @@ export class SupervisorManager {
       ...stopped.map((entry) => entry.key),
     ]);
   }
+  /** A Supervisor's name as people see it: the original is "Supervisor". */
+  private botName(projectId: string): string {
+    const snapshot = this.store.snapshot();
+    if (snapshot.supervisor?.id === projectId) return "Supervisor";
+    return snapshot.bots?.find((bot) => bot.id === projectId)?.name ?? "A bot";
+  }
+  /** Every hand-off between bots, newest first. */
+  handoffs(): SupervisorHandoff[] {
+    return this.store
+      .supervisorRecords("handoff:")
+      .flatMap((row) => SupervisorHandoffSchema.safeParse(row).data ?? [])
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+  private saveHandoff(handoff: SupervisorHandoff): void {
+    this.store.saveSupervisorRecord("handoff:" + handoff.id, handoff);
+    const old = this.handoffs().slice(HANDOFF_HISTORY);
+    if (old.length) this.store.deleteSupervisorRecords(old.map((h) => "handoff:" + h.id));
+  }
+  /**
+   * Hands a request from one bot's conversation to another bot's. The request is the bot's own
+   * message there, from the asking bot; when that bot's turn ends its reply comes back as a notice.
+   * A chain stops at three steps, and never returns to a bot already in it.
+   */
+  private async askBot(
+    source: AgentInfo,
+    op: Extract<SupervisorControl["operation"], { kind: "ask-bot" }>,
+    receipt: Receipt,
+  ): Promise<unknown> {
+    const snapshot = this.store.snapshot();
+    const asked = supervisorProjects(snapshot).find((project) => project.id === op.botId);
+    const team = supervisorProjects(snapshot)
+      .map((project) => `${this.botName(project.id)} (${project.id})`)
+      .join(", ");
+    if (!asked) throw new Error(`There is no bot with that ID. Bots: ${team}.`);
+    if (asked.id === source.projectId) throw new Error("A bot cannot hand a request to itself.");
+    const askedName = this.botName(asked.id);
+    // A request this bot is working on for another starts the chain; otherwise it starts here.
+    const parent = this.handoffs().find(
+      (h) =>
+        h.askedSessionId === source.id && (h.status === "in progress" || h.status === "needs you"),
+    );
+    const before = parent?.chain ?? [source.projectId];
+    const route = (ids: readonly string[]) => ids.map((id) => this.botName(id)).join(" → ");
+    if (before.includes(asked.id))
+      throw new Error(
+        `Hand-off stopped: ${askedName} is already in this chain (${route([...before, asked.id])}), so it cannot be asked again. Do this part yourself, or reply with what you have.`,
+      );
+    if (before.length > HANDOFF_STEPS)
+      throw new Error(
+        `Hand-off stopped: a chain of hand-offs stops at ${HANDOFF_STEPS} steps (${route(before)}). Do this part yourself, or reply with what you have.`,
+      );
+    const pane = asked.tabs[0]?.nodes.find((node) => node.kind === "pane");
+    const sessionId = pane?.kind === "pane" ? pane.sessionId : null;
+    if (!sessionId)
+      throw new Error(
+        `${askedName} has no conversation yet. Ask the person to open it in Concors once.`,
+      );
+    const target = this.store.agent(sessionId);
+    if (target.supervisorSharing === null)
+      throw new Error(
+        `${askedName}'s AI sharing was withdrawn. Ask the person to review it in Concors.`,
+      );
+    const chain = [...before, asked.id];
+    const askerName = this.botName(source.projectId);
+    if (!receipt.agentRequest) {
+      // The asker is named in the message's references, marked as the bot that handed it over;
+      // people see it as the message's sender, not in its text.
+      const text =
+        op.text.trimEnd() +
+        SUPERVISOR_REFERENCES_MARKER +
+        JSON.stringify({ id: source.projectId, kind: "Bot", label: askerName, handoff: true });
+      receipt.agentRequest = {
+        type: "agent.request",
+        requestId: receipt.id,
+        ...(target.supervisorSharing ? { sharing: target.supervisorSharing } : {}),
+        operation: {
+          kind: active(target) ? "queue-add" : "send",
+          sessionId,
+          text,
+          origin: { supervisorId: source.id, deliveryId: receipt.id },
+        },
+      };
+      const now = new Date().toISOString();
+      this.saveDelivery({
+        id: receipt.id,
+        supervisorId: source.id,
+        sessionId,
+        projectId: asked.id,
+        text: op.text,
+        status: "pending",
+        createdAt: now,
+        updatedAt: now,
+      });
+      this.saveHandoff({
+        id: receipt.id,
+        askerId: source.projectId,
+        askerSessionId: source.id,
+        askedId: asked.id,
+        askedSessionId: sessionId,
+        chain,
+        title: (op.text.split("\n")[0] ?? "").slice(0, 240),
+        status: "in progress",
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    const result = await this.agents.request(receipt.agentRequest, "supervisor:" + source.id);
+    if (result.outcome.status === "error") {
+      this.finishHandoff(receipt.id, "failed", result.outcome.message);
+      const delivery = this.deliveries().find((d) => d.id === receipt.id);
+      if (delivery)
+        this.saveDelivery({ ...delivery, status: "failed", error: result.outcome.message });
+      throw new Error(result.outcome.message);
+    }
+    this.observe({ type: "agent.state", agent: this.store.agent(sessionId) });
+    return {
+      handoff: receipt.id,
+      bot: askedName,
+      chain: route(chain),
+      delivered: receipt.agentRequest.operation.kind === "queue-add" ? "queued" : "sent",
+      note: `${askedName}'s reply will be posted here when it finishes.`,
+    };
+  }
+  private finishHandoff(id: string, status: SupervisorHandoff["status"], error?: string): void {
+    const handoff = this.handoffs().find((h) => h.id === id);
+    if (!handoff || handoff.status === status) return;
+    this.saveHandoff({
+      ...handoff,
+      status,
+      ...(error ? { error: error.slice(0, 4000) } : {}),
+      updatedAt: new Date().toISOString(),
+    });
+  }
+  /** The asked bot's reply, posted in the asking bot's chat as a worker's result is. */
+  private postHandoffResult(handoff: SupervisorHandoff, delivery: SupervisorDelivery): void {
+    let reply = "";
+    try {
+      const prompt = this.store.supervisorPrompt(handoff.askedSessionId, delivery.id);
+      const items = prompt?.turnId
+        ? this.store.agentTurnItems(handoff.askedSessionId, prompt.turnId)
+        : [];
+      reply = latestReply(this.store, this.store.agent(handoff.askedSessionId), items)?.text ?? "";
+    } catch {
+      // A retired conversation leaves no reply to quote.
+    }
+    const name = this.botName(handoff.askedId);
+    const outcome = delivery.status === "done" ? "finished" : delivery.status;
+    const quoted = reply
+      .slice(0, 3000)
+      .split("\n")
+      .map((line) => "> " + line)
+      .join("\n");
+    const text = `**${name}** ${outcome} your request.\n\n${
+      reply
+        ? `${name}’s reply:\n\n${quoted}${reply.length > 3000 ? `\n\nRead ${name}’s chat for the full reply.` : ""}`
+        : delivery.error
+          ? `> ${delivery.error.slice(0, 3000)}`
+          : "No reply was saved."
+    }`;
+    const id = `supervisor-handoff:${handoff.id}:${delivery.status}`;
+    const previous = this.store.agentItem(handoff.askerSessionId, id);
+    if (previous?.text === text) return;
+    try {
+      this.store.agent(handoff.askerSessionId);
+    } catch {
+      return;
+    }
+    this.agents.recordSupervisorUpdate(handoff.askerSessionId, {
+      id,
+      sessionId: handoff.askerSessionId,
+      turnId: `supervisor:${handoff.id}`,
+      position: 0,
+      revision: 0,
+      kind: "system",
+      title: "Bot result",
+      text,
+      detail: "",
+      status: "completed",
+      createdAt: previous?.createdAt ?? new Date().toISOString(),
+      origin: { supervisorId: handoff.askerSessionId, deliveryId: handoff.id },
+    });
+  }
   private source(id: string): AgentInfo {
     const source = this.store.agent(id);
     const own = supervisorProjects(this.store.snapshot()).find((p) => p.id === source.projectId);
@@ -560,6 +757,7 @@ export class SupervisorManager {
       this.own(agent.id, source);
       return { sessionId: agent.id, projectId: agent.projectId, status: agent.status };
     }
+    if (op.kind === "ask-bot") return this.askBot(source, op, receipt);
     const target = this.target(op.sessionId);
     if (op.kind === "send") {
       this.recipient(source, target.provider);
@@ -671,11 +869,18 @@ export class SupervisorManager {
           status = "done";
       } else if (delivery.status === "queued") status = "cancelled";
       if (status !== delivery.status) {
-        this.saveDelivery({
+        const next = {
           ...delivery,
           status,
           ...(info.error ? { error: info.error.slice(0, 4000) } : {}),
-        });
+        };
+        this.saveDelivery(next);
+        // A hand-off follows its delivery; once it ends, its asker hears the result.
+        const handoff = this.handoffs().find((h) => h.id === delivery.id);
+        if (handoff) {
+          this.finishHandoff(handoff.id, handoffStatus(status), next.error);
+          if (finished(status)) this.postHandoffResult(handoff, next);
+        }
       }
     }
     this.watches.observe(event);

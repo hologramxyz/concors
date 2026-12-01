@@ -40,6 +40,35 @@ const fileRequest = (text: string, cwd: string) => {
 };
 
 /** Deterministic provider used only by integration tests and the acceptance-test server. */
+/**
+ * The bot a message mentions (a Concors reference of kind Bot that is not the one handing the
+ * message over), with the message's own words as the request to hand it.
+ */
+function mentionedBot(text: string): { id: string; label: string; request: string } | null {
+  const marker = "\n\nConcors references (resolve by ID):\n";
+  const at = text.lastIndexOf(marker);
+  if (at < 0) return null;
+  for (const line of text.slice(at + marker.length).split("\n")) {
+    try {
+      const ref = JSON.parse(line) as {
+        id?: string;
+        kind?: string;
+        label?: string;
+        handoff?: boolean;
+      };
+      if (ref.kind === "Bot" && !ref.handoff && ref.id && ref.label)
+        return {
+          id: ref.id,
+          label: ref.label,
+          request: text.slice(0, at).replace(`@${ref.label}`, "").trim() || "Please help.",
+        };
+    } catch {
+      // Not a reference line.
+    }
+  }
+  return null;
+}
+
 export class TestAgentProvider implements AgentProvider {
   static turns = 0;
   /** Like Codex, takes attachments mid-turn; a test turns it off for agents that cannot. */
@@ -282,6 +311,19 @@ export class TestAgentProvider implements AgentProvider {
     ) {
       const turnId = this.turnId;
       void this.supervisorDelegationFixture(turnId).catch(() => this.finish("failed", turnId));
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
+    // A bot mentioned in a bot's message: the request is handed to it, as a model would.
+    const mentioned = this.tools?.env?.CONCORS_CONTROL_URL ? mentionedBot(text) : null;
+    if (mentioned) {
+      const turnId = this.turnId;
+      void this.supervisorControl({ kind: "ask-bot", botId: mentioned.id, text: mentioned.request })
+        .then(
+          () => this.reply(turnId, `I asked ${mentioned.label}. Its reply will come back here.`),
+          (error: unknown) =>
+            this.reply(turnId, error instanceof Error ? error.message : "Hand-off failed"),
+        )
+        .catch(() => this.finish("failed", turnId));
       return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
     if (this.tools?.env?.CONCORS_CONTROL_URL && text === "Send the approval samples") {

@@ -1,6 +1,6 @@
 import { SupervisorManager } from "../supervisor/manager.ts";
 import { SupervisorTools } from "../supervisor/tools.ts";
-import { SUPERVISOR_CAPABILITY, isSupervisorProject } from "@concors/protocol";
+import { SUPERVISOR_CAPABILITY, isSupervisorProject, type AgentInfo } from "@concors/protocol";
 import { ScheduleManager } from "../schedules/manager.ts";
 import { ScheduleStore } from "../schedules/store.ts";
 import { ScheduleTools } from "../schedules/tools.ts";
@@ -204,6 +204,19 @@ export function registerProtocolEndpoint(
   );
   const scheduleTools = new ScheduleTools();
   const supervisorTools = new SupervisorTools();
+  // A bot's name and role open its instructions; every other bot is listed for hand-offs.
+  const supervisorContext = (info: AgentInfo) => {
+    const snapshot = options.workspace.snapshot();
+    const team = [
+      ...(snapshot.supervisor ? [{ id: snapshot.supervisor.id, name: "Supervisor" }] : []),
+      ...(snapshot.bots ?? []).map(({ id, name, role }) => ({ id, name, role })),
+    ].filter((bot) => bot.id !== info.projectId);
+    return supervisorTools.context(
+      info,
+      snapshot.bots?.find((bot) => bot.id === info.projectId),
+      team,
+    );
+  };
   const agents = new AgentManager(
     options.workspace,
     (event) => {
@@ -229,13 +242,7 @@ export function registerProtocolEndpoint(
     options.agentProviderFactory ?? providerFactory(providers),
     providers,
     options.accountBackendFactory,
-    (info) =>
-      info.supervisor
-        ? supervisorTools.context(
-            info,
-            options.workspace.snapshot().bots?.find((bot) => bot.id === info.projectId),
-          )
-        : scheduleTools.context(info),
+    (info) => (info.supervisor ? supervisorContext(info) : scheduleTools.context(info)),
   );
   const schedules = new ScheduleManager(
     new ScheduleStore(

@@ -50,6 +50,24 @@ export const SupervisorDeliverySchema = z.object({
   error: z.string().max(4000).optional(),
 });
 export type SupervisorDelivery = z.infer<typeof SupervisorDeliverySchema>;
+/** A request one bot handed another, as the daemon records it. */
+export const SupervisorHandoffSchema = z.object({
+  id: Id,
+  /** The asking and asked bots' containers, and their conversations when it was sent. */
+  askerId: Id,
+  askerSessionId: Id,
+  askedId: Id,
+  askedSessionId: Id,
+  /** Every bot the request passed through, the first asker first and the asked bot last. */
+  chain: z.array(Id).min(2).max(8),
+  /** The request's first line. */
+  title: z.string().max(240),
+  status: z.enum(["in progress", "needs you", "done", "failed"]),
+  error: z.string().max(4000).optional(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type SupervisorHandoff = z.infer<typeof SupervisorHandoffSchema>;
 export const SupervisorRequestSchema = z.object({
   type: z.literal("supervisor.request"),
   requestId: Id,
@@ -154,6 +172,15 @@ export const SupervisorControlSchema = z.object({
     }),
     z.object({ kind: z.literal("queue-remove"), sessionId: Id, id: Id }),
     z.object({ kind: z.literal("status") }),
+    /**
+     * Hands a request to another bot (by its container ID). It arrives in that bot's chat from
+     * this one; its reply comes back here as a notice.
+     */
+    z.object({
+      kind: z.literal("ask-bot"),
+      botId: Id,
+      text: z.string().trim().min(1).max(16000),
+    }),
     z.object({ kind: z.literal("capabilities") }),
     z.object({ kind: z.literal("watch"), sessionId: Id, enabled: z.boolean().default(true) }),
     z.object({

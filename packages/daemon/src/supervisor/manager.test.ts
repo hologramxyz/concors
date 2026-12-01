@@ -15,7 +15,7 @@ import { AgentManager } from "../agents/manager.ts";
 import { ProviderRegistry } from "../agents/providers/registry.ts";
 import { TestAgentProvider } from "../agents/testing/provider.ts";
 import { SupervisorManager } from "./manager.ts";
-import { SupervisorTools } from "./tools.ts";
+import { SupervisorTools, teamInstructions } from "./tools.ts";
 import { WATCH_LIMIT } from "./watch.ts";
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -1337,5 +1337,120 @@ describe("bots", () => {
     // The original Supervisor is not a bot.
     expect(update(f.store.snapshot().supervisor!.id, "Boss")).toMatchObject({ status: "error" });
     expect(f.store.snapshot().supervisor?.name).not.toBe("Boss");
+  });
+
+  describe("hand-offs between bots", () => {
+    it("hands a request to another bot, which answers its asker with a result notice", async () => {
+      const f = await setup();
+      const builder = await bot(f, "Builder", "Engineer");
+      const checker = await bot(f, "Checker", "Reviewer");
+      const asked = (await f.manager.control(builder.chat.id, {
+        operation: { kind: "ask-bot", botId: checker.project.id, text: "Review farewell.js" },
+      })) as { handoff: string; bot: string; delivered: string };
+      expect(asked).toMatchObject({ bot: "Checker", delivered: "sent" });
+      // It arrives in Checker's chat from Builder's conversation, naming Builder as the asker.
+      await expect
+        .poll(() =>
+          f.store
+            .agentConversation(checker.chat.id)
+            .items.find((i) => i.kind === "user" && i.text.startsWith("Review farewell.js")),
+        )
+        .toMatchObject({ origin: { supervisorId: builder.chat.id, deliveryId: asked.handoff } });
+      const sent = f.store
+        .agentConversation(checker.chat.id)
+        .items.find((i) => i.kind === "user" && i.text.startsWith("Review farewell.js"));
+      expect(sent?.text).toContain('"kind":"Bot","label":"Builder","handoff":true');
+      // Its reply comes back to Builder as a notice, and the record says it is done.
+      await expect
+        .poll(() =>
+          f.store
+            .agentConversation(builder.chat.id)
+            .items.find((i) => i.title === "Bot result" && i.origin?.deliveryId === asked.handoff),
+        )
+        .toMatchObject({ kind: "system" });
+      const notice = f.store
+        .agentConversation(builder.chat.id)
+        .items.find((i) => i.title === "Bot result");
+      expect(notice?.text).toContain("**Checker** finished your request.");
+      expect(notice?.text).toContain("> Hello from Codex");
+      expect(f.manager.handoffs()).toEqual([
+        expect.objectContaining({
+          id: asked.handoff,
+          askerId: builder.project.id,
+          askedId: checker.project.id,
+          chain: [builder.project.id, checker.project.id],
+          title: "Review farewell.js",
+          status: "done",
+        }),
+      ]);
+      // The original Supervisor's chat got nothing from a hand-off between two other bots.
+      expect(
+        f.store.agentConversation(f.source.id).items.filter((i) => i.title === "Bot result"),
+      ).toHaveLength(0);
+    });
+
+    it("stops a chain at three steps, and never hands a request back into it", async () => {
+      const f = await setup();
+      const bots = [];
+      for (const name of ["A", "B", "C", "D", "E"]) bots.push(await bot(f, name, "Engineer"));
+      const [a, b, c, d, e] = bots as [
+        (typeof bots)[0],
+        (typeof bots)[0],
+        (typeof bots)[0],
+        (typeof bots)[0],
+        (typeof bots)[0],
+      ];
+      // A asked B, B asked C, C asked D, and each is still at work on it.
+      const working = (asker: typeof a, askedBot: typeof a, chain: string[]) =>
+        f.store.saveSupervisorRecord("handoff:" + randomUUID(), {
+          id: randomUUID(),
+          askerId: asker.project.id,
+          askerSessionId: asker.chat.id,
+          askedId: askedBot.project.id,
+          askedSessionId: askedBot.chat.id,
+          chain,
+          title: "Work",
+          status: "in progress",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+      const ids = bots.map((item) => item.project.id);
+      working(a, b, ids.slice(0, 2));
+      working(b, c, ids.slice(0, 3));
+      working(c, d, ids.slice(0, 4));
+      const ask = (from: typeof a, to: typeof a) =>
+        f.manager.control(from.chat.id, {
+          operation: { kind: "ask-bot", botId: to.project.id, text: "Help" },
+        });
+      // A fourth step is refused, and the asker is told why.
+      await expect(ask(d, e)).rejects.toThrow(
+        "Hand-off stopped: a chain of hand-offs stops at 3 steps (A → B → C → D)",
+      );
+      // A bot already in the chain cannot be asked again.
+      await expect(ask(c, a)).rejects.toThrow(
+        "Hand-off stopped: A is already in this chain (A → B → C → A)",
+      );
+      // Nor can a bot ask itself, or one that does not exist.
+      await expect(ask(e, e)).rejects.toThrow("cannot hand a request to itself");
+      await expect(
+        f.manager.control(e.chat.id, {
+          operation: { kind: "ask-bot", botId: randomUUID(), text: "Help" },
+        }),
+      ).rejects.toThrow("There is no bot with that ID");
+      // A request that starts a new chain is fine.
+      await expect(ask(e, a)).resolves.toMatchObject({ bot: "A", chain: "E → A" });
+    });
+
+    it("lists the other bots, and how to hand them work, in every bot's instructions", () => {
+      const team = [
+        { id: randomUUID(), name: "Checker", role: "Reviewer" },
+        { id: randomUUID(), name: "Supervisor" },
+      ];
+      const text = teamInstructions(team);
+      expect(text).toContain(`Checker (botId ${team[0]!.id}, Reviewer)`);
+      expect(text).toContain(`Supervisor (botId ${team[1]!.id})`);
+      expect(text).toContain("ask-bot(botId,text)");
+      expect(teamInstructions([])).toBe("");
+    });
   });
 });

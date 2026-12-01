@@ -310,6 +310,11 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     // Its chip carries the bot's avatar, so it reads differently from a chat's.
     const chip = bot.getByRole("log").locator(`[data-mention="${name}"]`);
     await expect(chip.locator("svg[data-bot-mark]")).toBeVisible();
+    // Mentioning a bot hands it the request; its reply comes back here as a result notice.
+    await expect(bot.getByRole("log")).toContainText(`I asked ${name}.`);
+    await expect(bot.getByRole("log")).toContainText(`${name} finished your request.`, {
+      timeout: 20000,
+    });
     await expect(bot.getByRole("log")).toContainText("Hello from Codex");
     await message.fill(delegationPrompt);
     await bot.getByRole("button", { name: "Send message", exact: true }).click();
@@ -325,6 +330,11 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     ).toHaveCount(0);
     await expect(sidebar.locator(`[data-chat-owner="${second}"]`)).toHaveCount(0);
     await expect(row.getByLabel("1 need you")).toBeVisible();
+
+    // In the asked bot's own chat, the request is labelled as coming from the asking bot.
+    await page.getByRole("button", { name, exact: true }).click();
+    await expect(bot.getByRole("log").getByText("please look", { exact: true })).toBeVisible();
+    await expect(bot.getByRole("log").getByText(`From ${second}`, { exact: true })).toBeVisible();
 
     // In a chat they sent work to, each message names its bot as the sender.
     await workerRow(cleanup.notes).click();
