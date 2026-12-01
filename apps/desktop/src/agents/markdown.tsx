@@ -1,7 +1,7 @@
 import { MentionIcon } from "@/supervisor/mention-menu";
 import { copyChips, type SupervisorReference } from "@/supervisor/reference-text";
 import { SessionLinkContext, sessionLink } from "@/supervisor/session-link";
-import { useContext } from "react";
+import { useContext, useMemo } from "react";
 import { FileLinkContext, FileLinkTargetContext } from "@/files/context";
 import {
   Children,
@@ -13,7 +13,12 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import Markdown, { defaultUrlTransform, type Components, type ExtraProps } from "react-markdown";
+import Markdown, {
+  defaultUrlTransform,
+  type Components,
+  type ExtraProps,
+  type Options,
+} from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Check, Copy, ImageOff } from "lucide-react";
 import type { AgentItem } from "@concors/protocol";
@@ -26,6 +31,9 @@ import { canSaveFiles, saveFile } from "@/tauri";
 import { LinkMenu } from "./link-menu";
 import { isFileLink, localPreviewLink, previewLinkUrl } from "./preview-links";
 import { remarkFileMentions } from "./file-mentions";
+import { remarkOwnPaths } from "./own-paths";
+import { OwnFolderContext } from "./short-path";
+import { useHomePath } from "@/workspace/home-path";
 import { InlineImage } from "./attachment-preview";
 import { messageImageIndex } from "./message-images";
 import { quotedSource } from "./markdown-quote";
@@ -319,11 +327,26 @@ export function AgentMarkdown({
   item?: AgentItem;
 }) {
   const openFile = useContext(FileLinkContext);
+  // In a bot's own chat, its own folder's paths from inside it, the whole path on hover.
+  const own = useContext(OwnFolderContext);
+  const home = useHomePath();
+  const tilde = own ? home(own) : null;
+  const base = openFile ? WITH_FILE_MENTIONS : PLAIN;
+  const plugins = useMemo<NonNullable<Options["remarkPlugins"]>>(
+    () =>
+      own
+        ? [
+            [remarkOwnPaths, { folders: tilde && tilde !== own ? [own, tilde] : [own] }] as const,
+            ...base,
+          ]
+        : base,
+    [own, tilde, base],
+  );
   return (
     <MarkdownScope value={{ item, sourcePath, source: children }}>
       <div className="chat-markdown min-w-0 break-words" onCopy={copyChips}>
         <Markdown
-          remarkPlugins={openFile ? WITH_FILE_MENTIONS : PLAIN}
+          remarkPlugins={plugins}
           // Image sources are only matched against the images the daemon kept, never loaded.
           urlTransform={(url, key) =>
             key === "src" ||

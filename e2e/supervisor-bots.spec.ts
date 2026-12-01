@@ -581,6 +581,14 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
       timeout: 20000,
     });
     await expect(secondRow.getByLabel(/need you/)).toHaveCount(0);
+    // In its own chat, the file in its own folder reads by its name, its whole path on hover.
+    const block = page.locator("[data-pending-input]");
+    await expect(block).toContainText("Writehaiku.txt");
+    await expect(block).not.toContainText("supervisor-");
+    await expect(block.getByText("haiku.txt", { exact: true })).toHaveAttribute(
+      "title",
+      /^\/.*\/supervisor-[^/]+\/haiku\.txt$/,
+    );
     // One number on the page: the header's. Overview's button carries none.
     await expect(page.locator("#supervisor-overview-toggle")).toHaveAccessibleName(/^Overview/);
     await expect(page.locator("#supervisor-overview-toggle .rounded-full")).toHaveCount(0);
