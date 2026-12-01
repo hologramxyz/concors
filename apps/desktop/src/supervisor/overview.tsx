@@ -40,6 +40,7 @@ import {
   type OverviewRow,
 } from "./overview-model";
 import { ellipsisTrim } from "./finished-notice";
+import { fromWorkspace } from "./card-path";
 import { supervisorPane, supervisorProject } from "./pane";
 import { ApprovalAction, QuickApproval } from "./quick-approval";
 import { shortPath } from "@/agents/short-path";
@@ -252,6 +253,7 @@ export function SupervisorOverview({
       project.name,
     ]),
   );
+  const roots = (workspace?.projects ?? []).map((project) => project.directory);
   const { shown, closed } = overviewChats(workspace, all);
   const now = useMinuteClock();
   const [earlierOpen, setEarlierOpen] = useState(false);
@@ -311,6 +313,7 @@ export function SupervisorOverview({
             key={row.agent.id}
             row={row}
             workspace={names.get(row.agent.projectId) ?? ""}
+            roots={roots}
             now={now}
             onOpen={() => open(row.agent)}
             selected={visible && !compact && reviewing === reviewKey(row)}
@@ -452,6 +455,7 @@ export function SupervisorOverview({
 function OverviewItem({
   row,
   workspace,
+  roots,
   now,
   onOpen,
   selected,
@@ -462,6 +466,8 @@ function OverviewItem({
 }: {
   row: OverviewRow;
   workspace: string;
+  /** The machine's workspace folders. */
+  roots: readonly string[];
   now: number;
   onOpen: () => void;
   selected: boolean;
@@ -472,10 +478,12 @@ function OverviewItem({
 }) {
   const { agent } = row;
   const home = useHomePath();
-  // A file the request names, written from the session's folder, else with "~" for home.
+  // A file the request names, written from the session's folder; a bot's request on a workspace's
+  // file from that workspace's folder down, as its cards write it; else with "~" for home.
   const short = (path: string) => {
     const relative = shortPath(path, [agent.directory], null);
-    return relative === path ? home(path) : relative;
+    if (relative !== path) return relative;
+    return (agent.supervisor && fromWorkspace(path, roots)) || home(path);
   };
   // An approval is answered here as in its chat; anything else is answered by opening it.
   const request = agent.pending[0]?.kind === "approval" ? agent.pending[0] : undefined;
