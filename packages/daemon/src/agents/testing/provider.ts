@@ -313,6 +313,33 @@ export class TestAgentProvider implements AgentProvider {
       void this.supervisorDelegationFixture(turnId).catch(() => this.finish("failed", turnId));
       return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
+    // A Supervisor starting a sub chat of its own in the first workspace with chats and giving it
+    // work, as a model would: "Start a sub chat named <name>".
+    const subChat = /^Start a sub chat named (.+)$/.exec(text)?.[1];
+    if (this.tools?.env?.CONCORS_CONTROL_URL && subChat) {
+      const turnId = this.turnId;
+      void (async () => {
+        const { sessions } = (await this.supervisorControl({ kind: "sessions" })) as {
+          sessions: { projectId: string }[];
+        };
+        const projectId = sessions[0]?.projectId;
+        if (!projectId) throw new Error("Fixture workspace not found");
+        const started = (await this.supervisorControl({
+          kind: "start",
+          projectId,
+          provider: "codex",
+          name: subChat,
+          open: false,
+        })) as { sessionId: string };
+        await this.supervisorControl({
+          kind: "send",
+          sessionId: started.sessionId,
+          text: "Write a haiku about the level",
+        });
+        this.reply(turnId, `I started ${subChat}.`);
+      })().catch(() => this.finish("failed", turnId));
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
     // A bot mentioned in a bot's message: the request is handed to it, as a model would.
     const mentioned = this.tools?.env?.CONCORS_CONTROL_URL ? mentionedBot(text) : null;
     if (mentioned) {

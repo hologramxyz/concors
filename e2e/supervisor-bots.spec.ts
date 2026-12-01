@@ -708,3 +708,62 @@ test("the Supervisor's avatar is 16px or more on the chat rows it owns", async (
     await cleanup();
   }
 });
+
+test("chats the person started stay off the board until a bot sends them work", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", {
+    delegate: false,
+    work: true,
+  });
+  const sub = `Level QA ${String(Date.now()).slice(-5)}`;
+  try {
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const start = page.getByTestId("supervisor-page");
+    await expect(start).toBeVisible();
+    await chooseProvider(start);
+    const sidebar = page.getByRole("navigation", { name: "Primary" });
+    const qa = sidebar.locator(`[data-agent-id="${cleanup.tests}"]`);
+    // Game QA waits on an approval, but only the person has used it: no avatar on its row, still
+    // its dot, and on no board and in no count.
+    await expect(qa).toBeVisible();
+    await expect(qa.locator("[data-chat-owner]")).toHaveCount(0);
+    await expect(qa.getByRole("img", { name: /^Agent status/ })).toBeVisible();
+    const supervisorRow = sidebar.getByRole("button", { name: "Supervisor", exact: true });
+    await expect(supervisorRow.getByLabel(/need you/)).toHaveCount(0);
+    const views = page.getByRole("tablist", { name: "Supervisor view" });
+    await views.getByRole("tab", { name: /^Board/ }).click();
+    const board = page.locator("[data-board]");
+    await expect(board).toBeVisible();
+    for (const chat of ["Game QA", "HUD polish", "Release editor"])
+      await expect(board.locator("[data-board-card]", { hasText: chat })).toHaveCount(0);
+
+    // Once the Supervisor sends them work, they are the Supervisor's, on the board under it.
+    await views.getByRole("tab", { name: "Chat" }).click();
+    const composer = start.getByRole("textbox", { name: "Message Codex", exact: true });
+    await composer.fill(delegationPrompt);
+    await start.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(qa.locator('[data-chat-owner="Supervisor"]')).toBeVisible({ timeout: 20000 });
+    await expect(supervisorRow.getByLabel(/need you/)).toBeVisible();
+    await views.getByRole("tab", { name: /^Board/ }).click();
+    const card = board.locator("[data-board-card]", { hasText: "Game QA" });
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText("Supervisor");
+    await expect(card.locator('svg[data-bot-mark="supervisor"]')).toHaveCount(1);
+
+    // A sub chat the Supervisor starts is the Supervisor's from the start.
+    await views.getByRole("tab", { name: "Chat" }).click();
+    await composer.fill(`Start a sub chat named ${sub}`);
+    await start.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(start.getByRole("log")).toContainText(`I started ${sub}.`, { timeout: 20000 });
+    await views.getByRole("tab", { name: /^Board/ }).click();
+    const subCard = board.locator("[data-board-card]", { hasText: sub });
+    await expect(subCard).toHaveCount(1, { timeout: 20000 });
+    await expect(subCard.locator('svg[data-bot-mark="supervisor"]')).toHaveCount(1);
+    await views.getByRole("tab", { name: "Chat" }).click();
+  } finally {
+    await cleanup();
+  }
+});

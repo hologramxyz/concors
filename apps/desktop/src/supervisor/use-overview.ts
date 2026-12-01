@@ -175,7 +175,6 @@ export function useSupervisorChats(workspace: WorkspaceSnapshot | null) {
         workspaceAgents(all, workspace),
         status?.owners ?? [],
         workspace ? supervisorProjects(workspace).map((project) => project.id) : [],
-        workspace?.supervisor?.id,
       ),
     [all, workspace, status],
   );
@@ -228,13 +227,16 @@ export function useSupervisorBriefs(sessions: readonly AgentInfo[]) {
 }
 
 /**
- * What the Supervisor's board shows: every chat on the machine as Overview groups it, each with
- * the Supervisor that owns it (the original takes those nobody owns), and every hand-off.
+ * What the Supervisor's board shows: every chat some Supervisor owns, as Overview groups it, with
+ * its owner, and every hand-off. A chat the person started and only the person has used is not
+ * on it, until a bot sends it work.
  */
 export function useBoard(workspace: WorkspaceSnapshot | null) {
   const { status } = useSupervisorStatus();
   const all = useAgents();
-  const known = workspaceAgents(all, workspace);
+  const chats = useSupervisorChats(workspace);
+  const owned = new Set([...chats.values()].flatMap((set) => [...set]));
+  const known = workspaceAgents(all, workspace).filter((agent) => owned.has(agent.id));
   const { shown, closed } = overviewChats(workspace, all);
   const now = useMinuteClock();
   const deliveries = status?.deliveries ?? [];
@@ -248,7 +250,6 @@ export function useBoard(workspace: WorkspaceSnapshot | null) {
       (row) => row.group !== "Needs you",
     ),
   ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const chats = useSupervisorChats(workspace);
   const owner = new Map<string, string>();
   for (const [projectId, set] of chats) for (const id of set) owner.set(id, projectId);
   for (const [projectId, sessionId] of supervisorSessions(workspace))

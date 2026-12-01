@@ -1282,9 +1282,19 @@ describe("bots", () => {
     });
     // Sending to a chat the bot started does not take it from the bot.
     await f.control({ kind: "send", sessionId: started.sessionId, text: "Also this" });
+    // A sub chat the original Supervisor starts is the Supervisor's, as a bot's is the bot's.
+    const sub = (await f.control({
+      kind: "start",
+      projectId: f.projectId,
+      provider: "claude",
+      open: false,
+    })) as { sessionId: string };
     const map = owners();
     expect(map.get(started.sessionId)).toBe(project.id);
     expect(map.get(mine.id)).toBe(f.store.snapshot().supervisor!.id);
+    expect(map.get(sub.sessionId)).toBe(f.store.snapshot().supervisor!.id);
+    // A chat the person started and only the person has used belongs to no one: the board
+    // leaves it out, and no Supervisor counts it.
     expect(map.has(untouched.id)).toBe(false);
   });
 

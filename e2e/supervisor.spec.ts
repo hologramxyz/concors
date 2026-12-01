@@ -22,6 +22,10 @@ test("Supervisor uses the unified chat and retains its selected harness after na
     .fill("Find context across my workspaces");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(page.getByRole("log")).toContainText("Hello from");
+  // Specs share the Supervisor's conversation, so earlier ones may have left replies in it.
+  const hello = page.getByRole("log").getByText("Hello from Codex", { exact: true });
+  await expect(hello.last()).toBeVisible();
+  const replies = await hello.count();
   await page.screenshot({ path: test.info().outputPath("supervisor-desktop.png") });
   await page.getByRole("button", { name: "Agent and model", exact: true }).click();
   await page.getByRole("button", { name: "Back to providers", exact: true }).click();
@@ -64,7 +68,7 @@ test("Supervisor uses the unified chat and retains its selected harness after na
     .fill("Continue the original conversation");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(page.getByRole("log")).toContainText("Continue the original conversation");
-  await expect(page.getByRole("log").getByText("Hello from Codex", { exact: true })).toHaveCount(2);
+  await expect(hello).toHaveCount(replies + 1);
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 

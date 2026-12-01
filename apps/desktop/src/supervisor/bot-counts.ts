@@ -8,17 +8,16 @@ import { supervisorProjects } from "@concors/protocol";
 import type { OverviewRow } from "./overview-model";
 
 /**
- * The chats each Supervisor answers for, by its container's ID. Each chat is in exactly one: its
- * owner's (the Supervisor that started it or first sent it work), or the original Supervisor's when
- * it has no owner, or one that is gone.
+ * The chats each Supervisor answers for, by its container's ID: those it owns, having started
+ * them or sent them work first. A chat the person started and only the person has used belongs to
+ * none, so it is on no board and in no count; it keeps its own row's dot. A chat owned by a
+ * Supervisor that is gone belongs to none either.
  */
 export function supervisorChats(
   agents: readonly AgentInfo[],
   owners: readonly { sessionId: string; projectId: string }[],
   /** Every Supervisor's container ID, the original's included. */
   supervisorIds: readonly string[],
-  /** The original Supervisor's container, which takes the chats nobody owns. */
-  originalId?: string | undefined,
 ): Map<string, Set<string>> {
   const known = new Set(supervisorIds);
   const ownerOf = new Map(
@@ -29,7 +28,7 @@ export function supervisorChats(
   const chats = new Map<string, Set<string>>();
   for (const agent of agents) {
     if (agent.supervisor) continue;
-    const home = ownerOf.get(agent.id) ?? originalId;
+    const home = ownerOf.get(agent.id);
     if (!home) continue;
     const set = chats.get(home) ?? new Set<string>();
     set.add(agent.id);

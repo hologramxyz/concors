@@ -87,14 +87,13 @@ describe("each bot's Needs you count", () => {
         { sessionId: gone.id, projectId: id() },
       ],
       [ORIGINAL, REVIEWER, ENGINEER],
-      ORIGINAL,
     );
     expect([...(chats.get(REVIEWER) ?? [])].sort()).toEqual([sent.id, idle.id].sort());
     expect([...(chats.get(ENGINEER) ?? [])].sort()).toEqual([started.id, shared.id].sort());
-    // The original takes the chats nobody owns, and never a bot's.
-    expect([...(chats.get(ORIGINAL) ?? [])].sort()).toEqual([nobodys.id, gone.id].sort());
+    // A chat nobody owns, or whose owner is gone, is in no bot's list, the original's included.
+    expect(chats.get(ORIGINAL)).toBeUndefined();
     // Supervisor chats are in no Overview.
-    expect([...chats.values()].flatMap((set) => [...set])).toHaveLength(6);
+    expect([...chats.values()].flatMap((set) => [...set])).toHaveLength(4);
     const count = (own: AgentInfo[]) => {
       const sessions = new Map(own.map((chat) => [chat.projectId, chat.id]));
       const rows = overviewRows(
@@ -111,7 +110,7 @@ describe("each bot's Needs you count", () => {
     const counts = count([]);
     expect(counts.get(REVIEWER)).toBe(1);
     expect(counts.get(ENGINEER)).toBe(2);
-    expect(counts.get(ORIGINAL)).toBe(2);
+    expect(counts.get(ORIGINAL) ?? 0).toBe(0);
   });
 
   it("counts a bot's own waiting approval with its chats', once", () => {
@@ -123,7 +122,6 @@ describe("each bot's Needs you count", () => {
       all,
       [{ sessionId: sent.id, projectId: REVIEWER }],
       [ORIGINAL, REVIEWER, ENGINEER],
-      ORIGINAL,
     );
     const sessions = new Map([
       [REVIEWER, own.id],
@@ -150,9 +148,15 @@ describe("each bot's Needs you count", () => {
     expect(overviewRows(all, [], new Set(), null, Date.now(), new Set())).toHaveLength(1);
   });
 
-  it("gives every chat to the original when nothing is owned", () => {
+  it("leaves a chat the person started off every list until a bot sends it work", () => {
     const target = blocked();
-    const chats = supervisorChats([target], [], [ORIGINAL], ORIGINAL);
+    expect(supervisorChats([target], [], [ORIGINAL]).size).toBe(0);
+    // Once the Supervisor sends it work, it is the Supervisor's.
+    const chats = supervisorChats(
+      [target],
+      [{ sessionId: target.id, projectId: ORIGINAL }],
+      [ORIGINAL],
+    );
     expect([...(chats.get(ORIGINAL) ?? [])]).toEqual([target.id]);
   });
 });
