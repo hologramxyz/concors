@@ -1530,6 +1530,43 @@ describe("bots", () => {
       expect(f.manager.handoffs()[0]?.status).toBe("needs you");
     });
 
+    it("keeps one record when a bot repeats a request, and marks a failed one", async () => {
+      const f = await setup();
+      const builder = await bot(f, "Builder", "Engineer");
+      const checker = await bot(f, "Checker", "Reviewer");
+      const ask = (text: string) =>
+        f.manager.control(builder.chat.id, {
+          operation: { kind: "ask-bot", botId: checker.project.id, text },
+        }) as Promise<{ handoff: string; repeated?: boolean }>;
+      // While the first is open, more to the same bot belongs to it, under its first words.
+      const first = await ask("Please hold");
+      await expect.poll(() => f.manager.handoffs()[0]?.status).toBe("in progress");
+      const again = await ask("The person has answered your question");
+      expect(again).toMatchObject({ handoff: first.handoff, repeated: true });
+      expect(f.manager.handoffs()).toHaveLength(1);
+      expect(f.manager.handoffs()[0]).toMatchObject({ title: "Please hold" });
+      // A restart ends it, and it is recorded as failed with the reason.
+      f.restart();
+      expect(f.manager.handoffs()).toEqual([
+        expect.objectContaining({
+          id: first.handoff,
+          status: "failed",
+          error: expect.stringContaining("Daemon restarted"),
+        }),
+      ]);
+      // Asking the same again after it failed reuses it; the reason goes with the failure.
+      const retried = await ask("  please   HOLD ");
+      expect(retried.handoff).toBe(first.handoff);
+      expect(f.manager.handoffs()).toHaveLength(1);
+      expect(f.manager.handoffs()[0]?.status).toBe("in progress");
+      expect(f.manager.handoffs()[0]?.error).toBeUndefined();
+      // Something else, after it failed, is a new request.
+      f.restart();
+      const other = await ask("Review farewell.js");
+      expect(other.handoff).not.toBe(first.handoff);
+      expect(f.manager.handoffs()).toHaveLength(2);
+    });
+
     it("tells only the original Supervisor that it manages the bots", async () => {
       const f = await setup(),
         tools = new SupervisorTools();

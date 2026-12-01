@@ -393,6 +393,30 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
       }),
     });
     expect(saved.ok).toBe(true);
+    // One a daemon restart ended.
+    const ended = crypto.randomUUID();
+    const failed = await fetch("http://127.0.0.1:7429/e2e/record", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        key: "handoff:" + ended,
+        value: {
+          id: ended,
+          askerId: asker,
+          askerSessionId: crypto.randomUUID(),
+          askedId: asked,
+          askedSessionId: crypto.randomUUID(),
+          chain: [asker, asked],
+          title: "Tidy the notes",
+          status: "failed",
+          error:
+            "Daemon restarted. Check the target chat before sending another instruction.\nMore detail",
+          createdAt: now,
+          updatedAt: now,
+        },
+      }),
+    });
+    expect(failed.ok).toBe(true);
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: "Supervisor" })).toBeAttached();
     await page.locator("#supervisor-overview-toggle").click();
@@ -407,7 +431,19 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await expect(page.locator("#supervisor-overview-toggle")).toHaveAccessibleName(
       `Board, ${await needs.count()} need you`,
     );
-    const handoff = page.locator('[data-board-column="Done"] [data-board-card="handoff"]').first();
+    // A failed hand-off is in Done, marked Failed as Overview marks a failed row, with its reason
+    // on one line.
+    const endedCard = page.locator('[data-board-column="Done"] [data-board-card="handoff"]', {
+      hasText: "Tidy the notes",
+    });
+    await expect(endedCard).toHaveCount(1);
+    await expect(endedCard.locator("[data-board-failed]")).toHaveText("Failed");
+    await expect(endedCard.locator("[data-board-failed]")).toHaveClass(/text-destructive/);
+    await expect(endedCard).toContainText("Daemon restarted.");
+    await expect(endedCard).not.toContainText("More detail");
+    const handoff = page
+      .locator('[data-board-column="Done"] [data-board-card="handoff"]', { hasText: "please look" })
+      .first();
     await expect(handoff).toContainText("please look");
     // Under the request, what the asked bot replied to it.
     await expect(handoff).toContainText("Hello from Codex");
@@ -467,7 +503,9 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await page.getByRole("button", { name: "Supervisor", exact: true }).click();
     if (!(await page.locator("[data-board]").isVisible()))
       await page.locator("#supervisor-overview-toggle").click();
-    const asking = needs.filter({ hasText: "Please approve the deploy" });
+    // Writer's "Check the scores" request to it is still open, so this one is the same request
+    // repeated: one card, under the first request's words.
+    const asking = needs.filter({ hasText: "Check the scores" });
     await expect(asking).toHaveCount(1, { timeout: 20000 });
     await expect(asking).toHaveAttribute("data-board-card", "handoff");
     await expect(asking.locator("svg[data-bot-mark]")).toHaveCount(2);
@@ -475,13 +513,14 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     // What it waits on: the asked bot's own approval.
     await expect(asking).toContainText("echo test");
     await expect(
-      page.locator('[data-board-column="In progress"]', { hasText: "Please approve the deploy" }),
+      page.locator("[data-board-card]", { hasText: "Please approve the deploy" }),
     ).toHaveCount(0);
+    await expect(page.locator("[data-board-card]", { hasText: "Check the scores" })).toHaveCount(1);
     await expect(page.locator("#supervisor-overview-toggle")).toHaveAccessibleName(
       `Board, ${await needs.count()} need you`,
     );
     // Clicking it opens the review on that item.
-    await asking.getByRole("button", { name: "Review Please approve the deploy" }).click();
+    await asking.getByRole("button", { name: "Review Check the scores" }).click();
     const reviewed = page.getByRole("dialog", { name: "Review Needs you item" });
     await expect(reviewed).toContainText("echo test");
     await page.keyboard.press("Escape");
@@ -490,7 +529,7 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await expect(asking).toHaveCount(0);
     await expect(
       page.locator('[data-board-column="Done"] [data-board-card="handoff"]', {
-        hasText: "Please approve the deploy",
+        hasText: "Check the scores",
       }),
     ).toHaveCount(1, { timeout: 20000 });
   } finally {

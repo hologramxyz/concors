@@ -49,6 +49,12 @@ const CHANGES: readonly SupervisorControl["operation"]["kind"][] = [
 export const HANDOFF_STEPS = 3;
 /** Hand-offs kept, newest first. */
 const HANDOFF_HISTORY = 128;
+/** Two requests' first lines say the same, ignoring case and spacing. */
+const sameRequest = (a: string, b: string) => {
+  const first = (text: string) =>
+    (text.split("\n")[0] ?? "").trim().replace(/\s+/g, " ").toLowerCase().slice(0, 240);
+  return first(a) === first(b);
+};
 const handoffStatus = (status: SupervisorDelivery["status"]): SupervisorHandoff["status"] =>
   status === "done"
     ? "done"
@@ -423,6 +429,21 @@ export class SupervisorManager {
       );
     const chain = [...before, asked.id];
     const askerName = this.botName(source.projectId);
+    // Asking the same bot again while its request is open, or again after it failed, is the same
+    // request repeated: its record is reused, so the board keeps one card for it under the
+    // request's first words. A failed one is the same request when its first line matches,
+    // ignoring case and spacing; while one is open, anything more the asker sends that bot belongs
+    // to it. A finished request is never reused.
+    const repeated =
+      this.handoffRecords().find((h) => (h.deliveryId ?? h.id) === receipt.id) ??
+      this.handoffRecords().find(
+        (h) =>
+          h.askerId === source.projectId &&
+          h.askedId === asked.id &&
+          (h.status === "in progress" ||
+            h.status === "needs you" ||
+            (h.status === "failed" && sameRequest(h.title, op.text))),
+      );
     if (!receipt.agentRequest) {
       // The asker is named in the message's references, marked as the bot that handed it over;
       // people see it as the message's sender, not in its text.
@@ -452,22 +473,36 @@ export class SupervisorManager {
         createdAt: now,
         updatedAt: now,
       });
-      this.saveHandoff({
-        id: receipt.id,
-        askerId: source.projectId,
-        askerSessionId: source.id,
-        askedId: asked.id,
-        askedSessionId: sessionId,
-        chain,
-        title: (op.text.split("\n")[0] ?? "").slice(0, 240),
-        status: "in progress",
-        createdAt: now,
-        updatedAt: now,
-      });
+      if (repeated) {
+        const { error: _error, reply: _reply, ...kept } = repeated;
+        this.saveHandoff({
+          ...kept,
+          askerSessionId: source.id,
+          askedSessionId: sessionId,
+          chain,
+          status: "in progress",
+          deliveryId: receipt.id,
+          updatedAt: now,
+        });
+      } else
+        this.saveHandoff({
+          id: receipt.id,
+          askerId: source.projectId,
+          askerSessionId: source.id,
+          askedId: asked.id,
+          askedSessionId: sessionId,
+          chain,
+          title: (op.text.split("\n")[0] ?? "").slice(0, 240),
+          status: "in progress",
+          createdAt: now,
+          updatedAt: now,
+        });
     }
+    const handoffId =
+      this.handoffRecords().find((h) => (h.deliveryId ?? h.id) === receipt.id)?.id ?? receipt.id;
     const result = await this.agents.request(receipt.agentRequest, "supervisor:" + source.id);
     if (result.outcome.status === "error") {
-      this.finishHandoff(receipt.id, "failed", result.outcome.message);
+      this.finishHandoff(handoffId, "failed", result.outcome.message);
       const delivery = this.deliveries().find((d) => d.id === receipt.id);
       if (delivery)
         this.saveDelivery({ ...delivery, status: "failed", error: result.outcome.message });
@@ -475,7 +510,8 @@ export class SupervisorManager {
     }
     this.observe({ type: "agent.state", agent: this.store.agent(sessionId) });
     return {
-      handoff: receipt.id,
+      handoff: handoffId,
+      ...(repeated ? { repeated: true } : {}),
       bot: askedName,
       chain: route(chain),
       delivered: receipt.agentRequest.operation.kind === "queue-add" ? "queued" : "sent",
@@ -589,7 +625,7 @@ export class SupervisorManager {
           ? `> ${delivery.error.slice(0, 3000)}`
           : "No reply was saved."
     }`;
-    const id = `supervisor-handoff:${handoff.id}:${delivery.status}`;
+    const id = `supervisor-handoff:${delivery.id}:${delivery.status}`;
     const previous = this.store.agentItem(handoff.askerSessionId, id);
     if (previous?.text === text) return;
     try {
@@ -974,7 +1010,8 @@ export class SupervisorManager {
         };
         this.saveDelivery(next);
         // A hand-off follows its delivery; once it ends, its asker hears the result.
-        const handoff = this.handoffRecords().find((h) => h.id === delivery.id);
+        // A repeated request follows only its latest delivery.
+        const handoff = this.handoffRecords().find((h) => (h.deliveryId ?? h.id) === delivery.id);
         if (handoff) {
           const reply = finished(status) ? this.handoffReply(handoff, delivery.id) : "";
           this.finishHandoff(handoff.id, handoffStatus(status), next.error, reply);

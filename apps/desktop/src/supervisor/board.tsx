@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ChevronRight, MessageCircle } from "lucide-react";
 import type { AgentInfo, SupervisorHandoff, WorkspaceSnapshot } from "@concors/protocol";
+import { cn } from "cn";
 import { SidebarSection } from "@/components/sidebar-section";
 import { BotIcon } from "./bot-icon";
 import { botShape } from "./bot-shapes";
@@ -158,9 +159,10 @@ export function SupervisorBoard({
                       title={card.handoff.title}
                       // What this request got back once it ended. While it runs, nothing: the
                       // asked bot's latest message may be about something else.
+                      failed={card.handoff.status === "failed"}
                       line={
                         card.handoff.status === "failed"
-                          ? (card.handoff.error ?? "")
+                          ? (card.handoff.error?.trim().split("\n")[0] ?? "")
                           : card.handoff.status === "done"
                             ? briefLine(card.handoff.reply ?? "")
                             : ""
@@ -250,8 +252,11 @@ function BoardCard({
   line,
   onOpen,
   actions,
+  failed = false,
 }: {
   kind: "chat" | "handoff";
+  /** Ended without its request done: "Failed" beside the title, and the reason on one line. */
+  failed?: boolean;
   label: string;
   who: ReactNode;
   title: string;
@@ -275,9 +280,28 @@ function BoardCard({
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           {who}
         </span>
-        <span className="truncate font-medium">{title}</span>
+        {failed ? (
+          // As Overview marks a failed row: the word beside its name, in the destructive colour.
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 truncate font-medium">{title}</span>
+            <span data-board-failed="" className="shrink-0 text-xs text-destructive">
+              Failed
+            </span>
+          </span>
+        ) : (
+          <span className="truncate font-medium">{title}</span>
+        )}
         {workspace && <span className="truncate text-xs text-muted-foreground">{workspace}</span>}
-        {line && <span className="line-clamp-2 text-xs break-words text-foreground">{line}</span>}
+        {line && (
+          <span
+            className={cn(
+              "text-xs break-words text-foreground",
+              failed ? "truncate" : "line-clamp-2",
+            )}
+          >
+            {line}
+          </span>
+        )}
         {actions && (
           <div className="mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-2">{actions}</div>
         )}

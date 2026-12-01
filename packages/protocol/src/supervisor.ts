@@ -66,6 +66,11 @@ export const SupervisorHandoffSchema = z.object({
   error: z.string().max(4000).optional(),
   /** The start of the asked bot's reply, once it finished. */
   reply: z.string().max(600).optional(),
+  /**
+   * The delivery carrying the request now, when the asker repeated it and this record was reused;
+   * absent while it is the record's own ID.
+   */
+  deliveryId: Id.optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
