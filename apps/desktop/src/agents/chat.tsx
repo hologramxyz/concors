@@ -818,9 +818,10 @@ export function Chat({
                 data-chat-latest
                 className={`pointer-events-none absolute inset-x-0 bottom-2 z-10 flex justify-center ${compact ? "px-3" : "px-[24px]"}`}
               >
+                {/* The tooltip's glass: translucent, so the blur behind the label shows. */}
                 <Button
                   variant="outline"
-                  className="pointer-events-auto bg-popover text-popover-foreground shadow-md hover:bg-raised-opaque dark:hover:bg-none"
+                  className="pointer-events-auto bg-popover/60 text-popover-foreground shadow-md backdrop-blur-md hover:bg-raised-opaque dark:bg-popover/60 dark:hover:bg-none"
                   onClick={latest}
                 >
                   <ArrowDown className="size-3" />
