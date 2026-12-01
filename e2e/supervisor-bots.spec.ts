@@ -1280,3 +1280,27 @@ test("the Chat and Kanban switch shows its focus ring only for the keyboard", as
   await page.keyboard.press("Enter");
   await expect(chat).toHaveAttribute("aria-selected", "true");
 });
+
+test("a failed step in a bot's chat says what happened in plain words, its output behind the chevron", async ({
+  page,
+}) => {
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  const start = page.getByTestId("supervisor-page");
+  await expect(start).toBeVisible();
+  await chooseProvider(start);
+  await start
+    .getByRole("textbox", { name: "Message Codex", exact: true })
+    .fill("primitive-failed-command");
+  await start.getByRole("button", { name: "Send message", exact: true }).click();
+  const step = page.locator('article[data-tool-status="failed"]');
+  await expect(step).toBeVisible({ timeout: 20000 });
+  await expect(step.locator("[data-step-failure]")).toHaveText("Something went wrong");
+  // Never the raw output on the row: no error text, no JSON.
+  await expect(step).not.toContainText("Error: expected");
+  await expect(step).not.toContainText("{");
+  // The raw detail stays behind the row's chevron.
+  await step.getByRole("button").first().click();
+  await expect(step).toContainText("Error: expected 'Ran a command' to be 'Ran pnpm test'");
+  await expect(step.locator("[data-step-failure]")).toHaveCount(0);
+});

@@ -1,6 +1,7 @@
 import type { AgentItem } from "@concors/protocol";
 import type { TimelineEntry } from "./thinking";
 import { parseToolTitle, toolDisplayName } from "./tool-label";
+import { failureWords } from "./failure-words";
 
 /**
  * A finished turn's quiet steps, folded into one summary line each run. A quiet step is a call
@@ -326,6 +327,20 @@ const FAILURE =
 const COMPLAINT = /^[\w.-]+: .+: \S/;
 /** A listing's lines, which a command prints on success: "total 16", "drwxr-xr-x  3 me  staff". */
 const LISTING = /^total \d+$|^[bcdlps-][rwxsStT-]{9}[@+.]?\s/;
+
+/**
+ * A failed step in plain words, as cards and notices word a failure (see `failureWords`): never
+ * its raw output, which stays behind the step's chevron. Its "Exit code N" line is the row's own
+ * and says nothing about why, so a command that exited non-zero did not stop unexpectedly.
+ */
+export function stepFailure(item: AgentItem): string {
+  return failureWords(
+    item.detail
+      .split("\n")
+      .filter((line) => !EXIT_LINE.test(line.trim()))
+      .join("\n"),
+  );
+}
 
 /**
  * The line of a failed call's output that says what went wrong. A program's complaint on stderr

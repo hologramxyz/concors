@@ -5,6 +5,7 @@ import {
   diffStat,
   exitCode,
   firstErrorLine,
+  stepFailure,
   liveLineRow,
   liveStep,
   shellOutput,
@@ -588,5 +589,28 @@ describe("liveLineRow", () => {
     expect(view).toHaveLength(1);
     expect(view[0]?.live).toBe(true);
     expect(liveLineRow(view)).toBe(view[0]?.id);
+  });
+});
+
+describe("stepFailure", () => {
+  const step = (detail: string) =>
+    ({ id: "s", sessionId: "a", kind: "tool", status: "failed", detail }) as unknown as Parameters<
+      typeof stepFailure
+    >[0];
+  it("says a failed step in plain words, never its raw output", () => {
+    expect(stepFailure(step('{\n  "error": "EACCES: permission denied"\n}'))).toBe(
+      "Something went wrong",
+    );
+    expect(stepFailure(step("{"))).toBe("Something went wrong");
+    // A command's own exit code is not a stop.
+    expect(stepFailure(step("Exit code 1\nError: expected 1 to be 2"))).toBe(
+      "Something went wrong",
+    );
+    expect(stepFailure(step("Tool permission stream closed before response received"))).toBe(
+      "The approval request was closed",
+    );
+    expect(stepFailure(step("Claude Code process exited with code 143"))).toBe(
+      "Stopped unexpectedly",
+    );
   });
 });

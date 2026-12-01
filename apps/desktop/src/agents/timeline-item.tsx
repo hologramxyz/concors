@@ -88,7 +88,7 @@ import {
   commandLine,
   diffStat,
   exitCode,
-  firstErrorLine,
+  stepFailure,
   shellOutput,
   stepKind,
   stepSummary,
@@ -582,7 +582,8 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
         )
       : null;
   const code = failed ? exitCode(item) : undefined;
-  const error = failed ? firstErrorLine(item) : "";
+  // Under a failed step, what went wrong in plain words; its raw output stays behind the chevron.
+  const error = failed ? stepFailure(item) : "";
   const nameOf = useNameOf();
   // Supervisor's own calls read as what they did to which chat, in place of "Used Concors control".
   const control = kind === "tool" ? controlStep(item, nameOf, running) : undefined;
@@ -706,7 +707,9 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
         </button>
       )}
       {error && !open && (
-        <p className="ml-[22px] truncate font-mono text-xs text-muted-foreground">{error}</p>
+        <p data-step-failure="" className="ml-[22px] truncate text-xs text-muted-foreground">
+          {error}
+        </p>
       )}
       <Collapse open={open}>
         <div className="pt-1 pb-2">
