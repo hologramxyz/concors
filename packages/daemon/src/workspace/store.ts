@@ -37,6 +37,8 @@ import {
   WorkspaceProjectSchema,
   WorkspaceSnapshotSchema,
   SupervisorBotSchema,
+  botShapeAt,
+  nextBotShape,
   type SupervisorBot,
   WorkspaceResultSchema,
   SUPERVISOR_REFERENCES_MARKER,
@@ -143,6 +145,7 @@ export class WorkspaceStore {
       // Only machines that opened Supervisor need the new format; ordinary stores stay compatible.
       if (this.snapshot().supervisor) this.#db.exec("PRAGMA user_version = 5");
       this.#closeStrandedChats();
+      this.#keepBotShapes();
       // Stores from before receipts were bounded can hold any number of them.
       this.#pruneReceipts();
     } catch (error) {
@@ -222,6 +225,7 @@ export class WorkspaceStore {
         id,
         name,
         ...(role?.trim() ? { role: role.trim() } : {}),
+        shape: nextBotShape(bots),
         directory: resolve(directory),
         version: 0,
         tabs: [
@@ -521,6 +525,18 @@ export class WorkspaceStore {
    * workspaces instead of closing them): each folder's chats become a closed workspace, listed
    * with the others to reopen, closed when its newest chat was last used.
    */
+  /** Bots saved before shapes were kept take the shape they showed: the one for their place. */
+  #keepBotShapes(): void {
+    this.transaction(() => {
+      const state = this.snapshot();
+      const bots = state.bots ?? [];
+      if (bots.every((bot) => bot.shape)) return;
+      state.bots = bots.map((bot, index) => ({ ...bot, shape: botShapeAt(bots, index) }));
+      state.revision++;
+      this.#db.prepare("UPDATE workspace SET snapshot = ? WHERE id = 1").run(JSON.stringify(state));
+    });
+  }
+
   #closeStrandedChats(): void {
     this.transaction(() => {
       const state = this.snapshot();

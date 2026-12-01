@@ -424,3 +424,34 @@ describe("moving chats between workspaces", () => {
     }
   });
 });
+
+describe("bot shapes", () => {
+  it("saves each bot's shape when it is made, and older bots keep the shape they showed", () => {
+    const directory = mkdtempSync(join(tmpdir(), "concors-workspace-"));
+    const path = join(directory, "workspace.sqlite");
+    let store = new WorkspaceStore(path);
+    try {
+      const made = ["One", "Two", "Three"].map((name) => store.createBot(name));
+      expect(made.map((bot) => bot.shape)).toEqual(["square", "triangle", "diamond"]);
+      // A store saved before shapes were kept: its bots take the shape for their place.
+      const db = new DatabaseSync(path);
+      const row = db.prepare("SELECT snapshot FROM workspace WHERE id = 1").get();
+      const saved = JSON.parse(String(row?.["snapshot"]));
+      for (const bot of saved.bots) delete bot.shape;
+      db.prepare("UPDATE workspace SET snapshot = ? WHERE id = 1").run(JSON.stringify(saved));
+      db.close();
+      store.close();
+      store = new WorkspaceStore(path);
+      expect(store.snapshot().bots?.map((bot) => bot.shape)).toEqual([
+        "square",
+        "triangle",
+        "diamond",
+      ]);
+      // The next one carries on from the newest bot's shape.
+      expect(store.createBot("Four").shape).toBe("hexagon");
+    } finally {
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+});

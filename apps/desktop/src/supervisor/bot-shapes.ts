@@ -1,18 +1,17 @@
-import type { WorkspaceSnapshot } from "@concors/protocol";
+import { BOT_SHAPES, botShapeAt, type WorkspaceSnapshot } from "@concors/protocol";
 
-/** Bots take these shapes in the order they were made, then the list repeats. */
-export const BOT_SHAPES = ["square", "triangle", "diamond", "hexagon", "pentagon"] as const;
+export { BOT_SHAPES };
 export type BotShape = (typeof BOT_SHAPES)[number] | "supervisor";
 
 /**
- * A Supervisor's mark: the original's is the logo mark, each bot's the shape for its place in the
- * list. Bots are kept oldest first and never removed, so a bot keeps its shape across restarts
- * without saving one.
+ * A Supervisor's mark: the original's is the logo mark, each bot's the shape saved when it was
+ * made (older bots: the shape for their place in the list), so deleting a bot never changes another.
  */
 export function botShape(
   workspace: Pick<WorkspaceSnapshot, "bots"> | null | undefined,
   botId: string | null,
 ): BotShape {
-  const index = botId ? (workspace?.bots?.findIndex((bot) => bot.id === botId) ?? -1) : -1;
-  return index < 0 ? "supervisor" : (BOT_SHAPES[index % BOT_SHAPES.length] ?? "square");
+  const bots = workspace?.bots ?? [];
+  const index = botId ? bots.findIndex((bot) => bot.id === botId) : -1;
+  return index < 0 ? "supervisor" : botShapeAt(bots, index);
 }

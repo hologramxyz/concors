@@ -80,10 +80,33 @@ export type WorkspaceProject = z.infer<typeof WorkspaceProjectSchema>;
  * one-line role its instructions open with. The container's name is the bot's name and its ID is
  * the bot's ID.
  */
+/** Bots take these shapes in the order they were made, then the list repeats. */
+export const BOT_SHAPES = ["square", "triangle", "diamond", "hexagon", "pentagon"] as const;
+export type BotShapeName = (typeof BOT_SHAPES)[number];
 export const SupervisorBotSchema = WorkspaceProjectSchema.extend({
   /** Absent when the person gave none. */
   role: z.string().trim().min(1).max(200).optional(),
+  /**
+   * Its avatar's shape, saved when it was made so that deleting another bot never changes it.
+   * Absent from bots saved before shapes were kept: they take the shape for their place in the list.
+   */
+  shape: z.enum(BOT_SHAPES).optional(),
 });
+
+/** The shape a new bot takes: the one after the newest bot's, so the order carries on past a delete. */
+export function nextBotShape(bots: readonly Pick<SupervisorBot, "shape">[]): BotShapeName {
+  const last = bots.length ? botShapeAt(bots, bots.length - 1) : null;
+  return last
+    ? (BOT_SHAPES[(BOT_SHAPES.indexOf(last) + 1) % BOT_SHAPES.length] ?? "square")
+    : "square";
+}
+/** A listed bot's shape: the saved one, or for an older bot the shape for its place in the list. */
+export function botShapeAt(
+  bots: readonly Pick<SupervisorBot, "shape">[],
+  index: number,
+): BotShapeName {
+  return bots[index]?.shape ?? BOT_SHAPES[index % BOT_SHAPES.length] ?? "square";
+}
 export type SupervisorBot = z.infer<typeof SupervisorBotSchema>;
 /** A closed workspace, kept by the daemon until its folder is opened again. */
 export const ClosedProjectSchema = z.object({
