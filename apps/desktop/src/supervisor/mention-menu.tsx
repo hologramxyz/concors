@@ -146,21 +146,33 @@ export function MentionMenu({
       onMouseMove={() => onActive(index)}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => onChoose(reference)}
-      className={`flex w-full shrink-0 items-center gap-3 px-4 py-2.5 text-left text-sm ${active === index ? "bg-accent" : "hover:bg-accent/60"}`}
+      // Keys bring a row into view below its group's pinned heading, not under it.
+      className={`flex w-full shrink-0 scroll-mt-7 items-center gap-3 px-4 py-2.5 text-left text-sm ${active === index ? "bg-accent" : "hover:bg-accent/60"}`}
     >
       <MentionIcon reference={reference} />
       <span className="min-w-0 truncate">{reference.label}</span>
       {meta}
     </button>
   );
-  // In the menus' label style, set in from the rows' edge as they are.
+  // In the menus' label style, set in from the rows' edge as they are. Pinned to the top of the
+  // list while its group scrolls under it, over the menu's own background so rows do not show
+  // through, as Overview pins its group headers; its group's box bounds it, so it leaves with it.
+  // It pins over the list's top padding too, where rows would otherwise show above it.
   const heading = (title: string) => (
     <div
       key={`heading-${title}`}
       role="presentation"
-      className="shrink-0 px-4 pt-2 pb-1 text-xs font-medium text-muted-foreground"
+      data-mention-heading={title}
+      className="sticky -top-1 z-10 shrink-0 bg-popover px-4 pt-2 pb-1 text-xs font-medium text-muted-foreground"
     >
       {title}
+    </div>
+  );
+  // A group stacks upward as the list does: its rows from the message up, its heading on top.
+  const group = (title: string, rows: ReactNode) => (
+    <div key={`group-${title}`} role="presentation" className="flex shrink-0 flex-col-reverse">
+      {rows}
+      {heading(title)}
     </div>
   );
   useEffect(() => {
@@ -198,51 +210,60 @@ export function MentionMenu({
           >
             {/* The list stacks upward from the message: the bots first, under their heading,
                 then the chats under theirs, the closed ones last, folded. */}
-            {bots.map((reference, index) =>
-              option(
-                reference,
-                index,
-                // A bot's role, where a chat's row shows its workspace.
-                <span className="min-w-0 flex-1 truncate text-right text-[11px] text-muted-foreground">
-                  {reference.role}
-                </span>,
-              ),
-            )}
-            {bots.length > 0 && heading("Bots")}
-            {matches.slice(botCount).map((reference, offset) => {
-              const index = botCount + offset;
-              const place = workspaceImage(
-                agents.find((agent) => agent.id === reference.id)?.projectId ?? "",
-              );
-              const row = option(
-                reference,
-                index,
-                // The workspace's own icon says what it is; only a screen reader hears it.
-                // A chat's workspace is the quietest meta type, led by the sidebar's image for
-                // it, and given only the room the name leaves over; the name shortens first.
-                reference.kind === "Agent" ? (
-                  <span className="flex min-w-0 flex-1 items-center justify-end gap-1 text-[11px] text-muted-foreground">
-                    <ProjectImage
-                      key={place?.source ?? "fallback"}
-                      {...projectImageProps(place, reference.workspace)}
-                      size={12}
-                    />
-                    <span className="min-w-0 truncate">{reference.workspace}</span>
-                  </span>
-                ) : (
-                  <span className="sr-only">Workspace</span>
+            {bots.length > 0 &&
+              group(
+                "Bots",
+                bots.map((reference, index) =>
+                  option(
+                    reference,
+                    index,
+                    // A bot's role, where a chat's row shows its workspace.
+                    <span className="min-w-0 flex-1 truncate text-right text-[11px] text-muted-foreground">
+                      {reference.role}
+                    </span>,
+                  ),
                 ),
-              );
-              // The menus' separator sets the closed rows apart from the open ones beneath them.
-              return index === closedFrom && offset > 0
-                ? [
-                    <DropdownMenuSeparator key="separator" aria-hidden className="mx-0 shrink-0" />,
-                    row,
-                  ]
-                : row;
-            })}
-            {closedFrom !== null && closedHeader}
-            {(matches.length > botCount || closedFrom !== null) && heading("Chats")}
+              )}
+            {(matches.length > botCount || closedFrom !== null) &&
+              group("Chats", [
+                ...matches.slice(botCount).map((reference, offset) => {
+                  const index = botCount + offset;
+                  const place = workspaceImage(
+                    agents.find((agent) => agent.id === reference.id)?.projectId ?? "",
+                  );
+                  const row = option(
+                    reference,
+                    index,
+                    // The workspace's own icon says what it is; only a screen reader hears it.
+                    // A chat's workspace is the quietest meta type, led by the sidebar's image for
+                    // it, and given only the room the name leaves over; the name shortens first.
+                    reference.kind === "Agent" ? (
+                      <span className="flex min-w-0 flex-1 items-center justify-end gap-1 text-[11px] text-muted-foreground">
+                        <ProjectImage
+                          key={place?.source ?? "fallback"}
+                          {...projectImageProps(place, reference.workspace)}
+                          size={12}
+                        />
+                        <span className="min-w-0 truncate">{reference.workspace}</span>
+                      </span>
+                    ) : (
+                      <span className="sr-only">Workspace</span>
+                    ),
+                  );
+                  // The menus' separator sets the closed rows apart from the open ones beneath them.
+                  return index === closedFrom && offset > 0
+                    ? [
+                        <DropdownMenuSeparator
+                          key="separator"
+                          aria-hidden
+                          className="mx-0 shrink-0"
+                        />,
+                        row,
+                      ]
+                    : row;
+                }),
+                closedFrom !== null && closedHeader,
+              ])}
           </div>
         </Popover.Content>
       </Popover.Portal>

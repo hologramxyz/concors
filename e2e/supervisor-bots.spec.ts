@@ -336,13 +336,46 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await expect(menu.getByText("Bots", { exact: true })).toBeVisible();
     await expect(menu.getByText("Chats", { exact: true })).toBeVisible();
     const headings = await menu.evaluate((list) =>
-      [...list.querySelectorAll('[role="presentation"]')]
+      [...list.querySelectorAll("[data-mention-heading]")]
         .map((el) => ({ text: el.textContent, top: el.getBoundingClientRect().top }))
         .sort((a, b) => a.top - b.top)
         .map((h) => h.text),
     );
     // The list stacks upward from the message, so the bots, first, sit nearest it.
     expect(headings).toEqual(["Chats", "Bots"]);
+    // Each heading is pinned while its group scrolls, so in a short list both stay readable.
+    // Room for the bots (earlier specs leave some) and a few chats above them.
+    await menu.evaluate((list) => {
+      const bots = list.querySelector('[data-mention-heading="Bots"]')?.parentElement;
+      (list as HTMLElement).style.maxHeight = `${(bots?.offsetHeight ?? 0) + 90}px`;
+    });
+    const inView = () =>
+      menu.evaluate((list) => {
+        const box = list.getBoundingClientRect();
+        return [...list.querySelectorAll<HTMLElement>("[data-mention-heading]")]
+          .filter((heading) => {
+            const at = heading.getBoundingClientRect();
+            // On top of whatever row is under it.
+            const top = document.elementFromPoint(at.left + 20, at.top + at.height / 2);
+            return at.top >= box.top - 1 && at.bottom <= box.bottom + 1 && heading.contains(top);
+          })
+          .map((heading) => heading.dataset["mentionHeading"])
+          .sort();
+      });
+    await expect.poll(inView).toEqual(["Bots", "Chats"]);
+    // Scrolled partway up through the chats, the Chats heading stays at the top.
+    await menu.evaluate((list) => list.scrollBy(0, -60));
+    await expect.poll(inView).toContain("Chats");
+    const pinnedTop = await menu.evaluate(
+      (list) =>
+        (list.querySelector('[data-mention-heading="Chats"]')?.getBoundingClientRect().top ?? 0) -
+        list.getBoundingClientRect().top,
+    );
+    expect(pinnedTop).toBeLessThan(2);
+    await menu.evaluate((list) => {
+      (list as HTMLElement).style.maxHeight = "";
+      list.scrollTo(0, 0);
+    });
     await expect(menu.getByRole("option", { name: name })).toBeVisible();
     await expect(menu.getByRole("option", { name: "Supervisor" })).toBeVisible();
     await expect(menu.getByRole("option", { name: second })).toHaveCount(0);
