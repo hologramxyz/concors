@@ -258,7 +258,20 @@ test("the Supervisor's MCP servers open from its title bar, as a chat's do from 
   await chooseProvider(page);
   await expect(page.getByRole("textbox", { name: "Message Codex", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "Supervisor actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "MCP servers…" }).click();
+  const item = page.getByRole("menuitem", { name: "MCP servers…" });
+  // The whole label shows: the menu is as wide as its items, not as its "…" button.
+  const label = item.locator("span");
+  await expect
+    .poll(() => label.evaluate((span) => span.scrollWidth <= span.getBoundingClientRect().width))
+    .toBe(true);
+  // And it ends inside the menu's edge rather than past it.
+  expect(
+    await label.evaluate((span) => {
+      const menu = span.closest('[role="menu"]');
+      return !!menu && span.getBoundingClientRect().right <= menu.getBoundingClientRect().right;
+    }),
+  ).toBe(true);
+  await item.click();
   const status = page.getByRole("list", { name: "MCP server status" });
   await expect(status.getByRole("listitem")).toHaveText([
     /Concors schedules \(built in\)\s*Connected/,

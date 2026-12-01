@@ -38,7 +38,9 @@ export function SupervisorActions({
             <Ellipsis className="size-4" />
           </DropdownMenuTrigger>
         </SidebarTooltip>
-        <DropdownMenuContent align="end">
+        {/* As wide as its items, as the pane's menu is: a menu is otherwise only as wide as its
+            "…" button, at least 8rem, which cut "MCP servers…" off. */}
+        <DropdownMenuContent align="end" className="w-max max-w-[calc(100vw-16px)]">
           <DropdownMenuItem onSelect={() => setMcpOpen(true)}>
             <Plug /> <span className="whitespace-nowrap">MCP servers…</span>
           </DropdownMenuItem>
