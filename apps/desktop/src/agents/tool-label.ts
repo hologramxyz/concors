@@ -235,6 +235,20 @@ function askedQuestions(input: string | undefined): string[] {
   }
 }
 
+/**
+ * A question the person dismissed: its call (Claude's AskUserQuestion, OpenCode's question) ended
+ * because they declined it, which the harness reports as a failed call it was told not to run.
+ * Nothing went wrong, so its row says "Dismissed" in quiet ink.
+ */
+export function dismissedQuestion(item: AgentItem): boolean {
+  if (item.kind !== "tool" || item.status !== "failed") return false;
+  const { tool } = parseToolTitle(item.title);
+  if (tool !== "AskUserQuestion" && tool !== "question") return false;
+  return /doesn't want to proceed|does not want to proceed|tool use was rejected|declined|dismissed/i.test(
+    item.detail,
+  );
+}
+
 export function toolSummary(item: AgentItem, nameOf?: NameOf): string {
   const { tool, server } = parseToolTitle(item.title);
   if (isConcorsControl(item) && item.presentation?.input?.trim())

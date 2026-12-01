@@ -490,6 +490,24 @@ export class TestAgentProvider implements AgentProvider {
         },
       });
       this.finish();
+    } else if (text === "primitive-dismissed-question") {
+      // A question the person dismissed, as Claude Code reports one: its call fails, saying the
+      // person did not want to go on.
+      this.emit("item/completed", {
+        item: {
+          id: `dismissed-${this.turnId}`,
+          type: "mcpToolCall",
+          status: "failed",
+          tool: "AskUserQuestion",
+          arguments: { questions: [{ question: "Which heading style?", options: [] }] },
+          result: null,
+          error: {
+            message:
+              "The user doesn't want to proceed with this tool use. The tool use was rejected.",
+          },
+        },
+      });
+      this.reply(this.turnId, "Understood, I will not ask again.");
     } else if (text === "primitive-empty-reply") {
       // A reply that says nothing, as Claude gives one to a message that asked for none.
       this.reply(this.turnId, "No response requested.");

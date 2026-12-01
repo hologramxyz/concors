@@ -5,6 +5,7 @@ import {
   commandSummary,
   controlStep,
   controlSummary,
+  dismissedQuestion,
   parseToolTitle,
   toolDisplayName,
   toolSummary,
@@ -160,6 +161,25 @@ describe("Concors control rows", () => {
       toolSummary(item("s", { presentation: { type: "mcp", input: '{"operation":{"ki' } })),
     ).toBe("");
     expect(controlStep(item("t", { title: " · ToolSearch", text: "ToolSearch" }))).toBeUndefined();
+  });
+});
+
+describe("a dismissed question", () => {
+  const asked = (detail: string, status: AgentItem["status"] = "failed") =>
+    item("ask", { title: " · AskUserQuestion", text: "AskUserQuestion", detail, status });
+  it("is one the person declined, never one that broke or finished", () => {
+    expect(
+      dismissedQuestion(
+        asked('{"output":{"content":"The user doesn\'t want to proceed with this tool use."}}'),
+      ),
+    ).toBe(true);
+    expect(dismissedQuestion(asked("Claude Code process exited with code 143"))).toBe(false);
+    expect(dismissedQuestion(asked("The user doesn't want to proceed", "completed"))).toBe(false);
+    expect(
+      dismissedQuestion(
+        item("edit", { title: " · Write", detail: "The tool use was rejected", status: "failed" }),
+      ),
+    ).toBe(false);
   });
 });
 

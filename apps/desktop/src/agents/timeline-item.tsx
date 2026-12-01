@@ -80,6 +80,7 @@ import {
   controlStep,
   toolDisplayName,
   toolSummary,
+  dismissedQuestion,
   type NameOf,
 } from "./tool-label";
 import { shortPath, useShortPath } from "./short-path";
@@ -566,7 +567,9 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
   // command"), in the row's quiet ink, and leaves out what only a call that ran has (an exit code,
   // a diff's counts, a file to open). It still opens to what was asked for.
   const declined = item.approval === DECLINED;
-  const failed = item.status === "failed" && !declined;
+  // A question the person dismissed ended as the harness's failed call, but nothing went wrong.
+  const dismissed = dismissedQuestion(item);
+  const failed = item.status === "failed" && !declined && !dismissed;
   // Running only while its turn is: a finished turn has nothing left running, even when the
   // client's copy of a call never heard it end (it would read "Editing" for good).
   const running = live && item.status === "running";
@@ -631,6 +634,7 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
           {code === undefined ? "Failed" : `Exit code ${code}`}
         </span>
       )}
+      {dismissed && <span className="shrink-0 text-xs text-muted-foreground">Dismissed</span>}
       {item.status === "interrupted" && !declined && (
         <span className="shrink-0 text-xs text-muted-foreground">Stopped</span>
       )}

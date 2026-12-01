@@ -1553,3 +1553,25 @@ test("the chat timeline fades out above the composer and ends with its last mess
     true,
   );
 });
+
+test("a dismissed question reads as dismissed, not as a failure", async ({ page }) => {
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  const start = page.getByTestId("supervisor-page");
+  await expect(start).toBeVisible();
+  await chooseProvider(start);
+  await start
+    .getByRole("textbox", { name: "Message Codex", exact: true })
+    .fill("primitive-dismissed-question");
+  await start.getByRole("button", { name: "Send message", exact: true }).click();
+  const row = start
+    .getByRole("log")
+    .getByRole("article", { name: "Tool call" })
+    .filter({ hasText: "Which heading style?" })
+    .last();
+  await expect(row).toBeVisible({ timeout: 20000 });
+  await expect(row.getByText("Dismissed", { exact: true })).toHaveClass(/text-muted-foreground/);
+  await expect(row.locator(".text-destructive")).toHaveCount(0);
+  await expect(row).not.toContainText("Failed");
+  await expect(row.locator("[data-step-failure]")).toHaveCount(0);
+});
