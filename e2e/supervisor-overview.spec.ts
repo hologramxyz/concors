@@ -569,7 +569,9 @@ async function replies(page: Page, url: string, said: (sessionId: string) => str
 }
 
 test("the review card says what the agent last said, and nothing twice", async ({ page }) => {
-  const bot = botName();
+  // Its explanations fail (the test daemon writes none for this bot's items), so the card shows
+  // what it showed before them: the dialog still opens and works.
+  const bot = `EXPLAIN-FAIL ${crypto.randomUUID().slice(0, 4)}`;
   test.setTimeout(90_000);
   const url = "ws://127.0.0.1:7429/ws";
   const cleanup = await seedSupervisorWorkspaces(url, { bot, delegate: false });
@@ -629,6 +631,8 @@ test("the review card says what the agent last said, and nothing twice", async (
     // command once, then one row of actions in its row's order.
     await open("Game QA");
     await expect(message).toContainText("Before I run the tests:");
+    await expect(card.locator("[data-overview-review-explanation]")).toHaveCount(0);
+    await expect(card.locator("[data-overview-review-explanation-loading]")).toHaveCount(0);
     expect(
       await message.evaluate((el) => ({
         clamp: getComputedStyle(el).webkitLineClamp,
@@ -766,6 +770,83 @@ test("the review card says what the agent last said, and nothing twice", async (
     await page.keyboard.press("Escape");
     expect(await log.textContent()).toBe(sent);
     await composer.fill("");
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
+});
+
+test("each waiting item has a written explanation in place of the agent's message", async ({
+  page,
+}) => {
+  const bot = botName();
+  test.setTimeout(90_000);
+  const url = "ws://127.0.0.1:7429/ws";
+  const cleanup = await seedSupervisorWorkspaces(url, { bot, delegate: false });
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "Needs you explanations", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  const agent = (id: string) => control.agents.find((a) => a.id === id);
+  const run = async (operation: Parameters<typeof control.requestAgent>[0]) => {
+    const result = await control.requestAgent(operation, crypto.randomUUID());
+    expect(result.outcome.status).toBe("ok");
+  };
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    await signedIn(page, "Simone", undefined, { supervisorLanding: true });
+    await page.goto("/");
+    await openBot(page, bot);
+    const toggle = page.locator("#supervisor-overview-toggle");
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    const needsYou = page
+      .getByRole("complementary", { name: "Overview" })
+      .getByRole("region", { name: "Needs you" });
+    const card = page.getByRole("dialog", { name: "Review Needs you item" });
+    const loading = card.locator("[data-overview-review-explanation-loading]");
+    const explanation = card.locator("[data-overview-review-explanation]");
+    const open = async (chat: string) => {
+      await needsYou
+        .getByRole("button", { name: `Review ${chat}` })
+        .click({ position: { x: 30, y: 12 } });
+      await expect(card).toBeVisible();
+    };
+    // The dialog opens at once, with a loading line while the explanation is written, which then
+    // takes the agent's message's place, after the title and whose it is, before the request.
+    await run({ kind: "send", sessionId: cleanup.tests, text: "Please approve the test command" });
+    await open("Game QA");
+    await expect(loading).toBeVisible();
+    await expect(card.getByRole("button", { name: "Allow once" })).toBeVisible();
+    await expect(explanation).toHaveText(new RegExp(`^${bot} is waiting on you: Approval`));
+    await expect(loading).toHaveCount(0);
+    await expect(card.locator("[data-overview-review-message]")).toHaveCount(0);
+    const tops = await card.evaluate((el) =>
+      [
+        "[data-overview-review-owner]",
+        "[data-overview-review-explanation]",
+        "[data-overview-review-details]",
+      ].map((selector) => el.querySelector(selector)?.getBoundingClientRect().top ?? -1),
+    );
+    expect([...tops].sort((a, b) => a - b)).toEqual(tops);
+    // Saved with the item: opened again, it shows at once.
+    await page.keyboard.press("Escape");
+    await open("Game QA");
+    await expect(explanation).toBeVisible();
+    await expect(loading).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    // A question and a failure have theirs too.
+    await run({ kind: "send", sessionId: cleanup.ui, text: "I have a question" });
+    await open("HUD polish");
+    await expect(explanation).toHaveText(/is waiting on you: Question for the person/);
+    await page.keyboard.press("Escape");
+    await run({ kind: "send", sessionId: cleanup.notes, text: "fail now" });
+    await expect.poll(() => agent(cleanup.notes)?.status).toBe("failed");
+    await open("Release editor");
+    await expect(explanation).toHaveText(/is waiting on you: The turn failed/);
+    await page.keyboard.press("Escape");
   } finally {
     off();
     control.disconnect();

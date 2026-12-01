@@ -22,6 +22,7 @@ import type { AgentManager } from "../agents/manager.ts";
 import { SupervisorWatches, busy, latestReply, permissionMode, sessionReport } from "./watch.ts";
 import type { ProviderRegistry } from "../agents/providers/registry.ts";
 import { randomUUID } from "node:crypto";
+import { Explanations, explainKey, waitingText, type ExplainModel } from "./explain.ts";
 
 const active = busy;
 /** Finished deliveries kept across restarts; status reports the newest 128 of all deliveries. */
@@ -113,13 +114,19 @@ export class SupervisorManager {
   private readonly providers: ProviderRegistry;
   private readonly changed: () => void;
   private readonly workspace: (command: WorkspaceCommand) => unknown;
+  /** Each waiting item's written explanation (see `Explanations`). */
+  private readonly explanations: Explanations;
   constructor(
     store: WorkspaceStore,
     agents: AgentManager,
     providers: ProviderRegistry,
     changed: () => void,
     workspace: (command: WorkspaceCommand) => unknown,
+    /** Writes explanations; without one, items have none and the review shows what it did. */
+    explain: ExplainModel | null = null,
+    explainTimeoutMs?: number,
   ) {
+    this.explanations = new Explanations(store, explain, explainTimeoutMs);
     this.store = store;
     this.agents = agents;
     this.providers = providers;
@@ -1070,8 +1077,73 @@ export class SupervisorManager {
   }
 
   /** All adapters already normalize their native turn hooks into these events. */
+  /**
+   * The explanation of what waits on the person, asked for as an item starts waiting: in a bot's
+   * own conversation or a chat a bot owns, never a chat only the person has used.
+   */
+  private explainWaiting(agent: AgentInfo, key = explainKey(agent)): boolean {
+    if (!key || this.explanations.known(key)) return !!key;
+    const owner = agent.supervisor
+      ? agent.projectId
+      : this.owners().find((item) => item.sessionId === agent.id)?.projectId;
+    if (!owner) return false;
+    this.explanations.start(key, agent.provider, () => this.explainContext(agent, owner));
+    return true;
+  }
+
+  /** Only what the explanation is written from: what waits, what led to it, what was last said. */
+  private explainContext(agent: AgentInfo, owner: string) {
+    const items = agent.turnId ? this.store.agentTurnItems(agent.id, agent.turnId) : [];
+    const prompt =
+      items
+        .find((item) => item.kind === "user")
+        ?.text.split(SUPERVISOR_REFERENCES_MARKER)[0]
+        ?.trim() ?? "";
+    const handoff = this.handoffRecords().find(
+      (h) =>
+        h.askedSessionId === agent.id && (h.status === "in progress" || h.status === "needs you"),
+    );
+    const workspace = agent.supervisor
+      ? ""
+      : (this.store.snapshot().projects.find((project) => project.id === agent.projectId)?.name ??
+        "");
+    return {
+      bot: this.botName(owner),
+      place: agent.supervisor
+        ? "its own conversation"
+        : `a chat named "${agent.paneName || agent.tabName || agent.name}"${workspace ? ` in the ${workspace} workspace` : ""}`,
+      waiting: waitingText(agent),
+      cause: handoff
+        ? `${this.botName(handoff.askerId)} handed it this request: ${handoff.title}`
+        : prompt
+          ? `It was asked: ${prompt}`
+          : "",
+      said: latestReply(this.store, agent, items)?.text.trim() ?? "",
+    };
+  }
+
+  /** A waiting item's explanation, once written, failed or out of time. */
+  async explain(request: SupervisorRequest): Promise<SupervisorResult> {
+    const op = request.operation;
+    if (op.kind !== "explain") return this.request(request);
+    try {
+      // Asked for now if it never was: an item that waited before the daemon started, say.
+      const agent = this.store.agent(op.sessionId);
+      if (explainKey(agent) === op.key) this.explainWaiting(agent, op.key);
+    } catch {
+      // A session since retired has nothing more to explain.
+    }
+    const explanation = await this.explanations.read(op.key);
+    return {
+      type: "supervisor.result",
+      requestId: request.requestId,
+      outcome: { status: "ok", deliveries: [], explanation: { key: op.key, ...explanation } },
+    };
+  }
+
   observe(event: AgentEvent): void {
     if (this.closed || (event.type !== "agent.state" && event.type !== "agent.item")) return;
+    if (event.type === "agent.state") this.explainWaiting(event.agent);
     const sessionId = event.type === "agent.state" ? event.agent.id : event.item.sessionId;
     // A delivery follows the target's state and the prompt it saves, never streamed reply text,
     // which arrives many times a second.

@@ -1,0 +1,244 @@
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AgentOperation } from "@concors/protocol";
+import { WorkspaceStore } from "../workspace/store.ts";
+import { AgentManager } from "../agents/manager.ts";
+import { ProviderRegistry } from "../agents/providers/registry.ts";
+import { TestAgentProvider } from "../agents/testing/provider.ts";
+import { SupervisorManager } from "./manager.ts";
+import {
+  EXPLANATION_LIMIT,
+  cleanExplanation,
+  explainPrompt,
+  type ExplainInput,
+  type ExplainModel,
+} from "./explain.ts";
+
+const cleanups: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+  vi.restoreAllMocks();
+});
+
+/** A daemon with the Supervisor's own conversation open, and the explainer the test gives it. */
+async function setup(model: ExplainModel, timeoutMs?: number) {
+  const directory = await mkdtemp(join(tmpdir(), "concors-explain-test-"));
+  const store = new WorkspaceStore(join(directory, "workspace.sqlite"));
+  const registry = new ProviderRegistry(join(directory, "providers"));
+  vi.spyOn(registry, "installed").mockReturnValue(true);
+  let manager: SupervisorManager | undefined;
+  const agents = new AgentManager(
+    store,
+    (event) => queueMicrotask(() => manager?.observe(event)),
+    () => undefined,
+    (cwd, handler, id) => {
+      const provider = new TestAgentProvider(handler, id);
+      provider.cwd = cwd;
+      return provider;
+    },
+    registry,
+    undefined,
+    (info) =>
+      info.supervisor
+        ? {
+            mcp: { name: "concors-supervisor", type: "http", url: "http://127.0.0.1:9/mcp" },
+            preapproved: true,
+          }
+        : {},
+  );
+  const create = () =>
+    new SupervisorManager(
+      store,
+      agents,
+      registry,
+      () => undefined,
+      (command) => store.execute(command, { preserveSelection: true }).result,
+      model,
+      timeoutMs,
+    );
+  manager = create();
+  const project = store.ensureSupervisor(),
+    tab = project.tabs[0]!,
+    pane = tab.nodes[0]!;
+  const request = (operation: AgentOperation) =>
+    agents.request({ type: "agent.request", requestId: randomUUID(), operation });
+  const started = await request({
+    kind: "start",
+    epoch: store.snapshot().epoch,
+    expectedVersion: project.version,
+    projectId: project.id,
+    tabId: tab.id,
+    paneId: pane.id,
+    provider: "codex",
+  });
+  expect(started.outcome).toMatchObject({ status: "ok" });
+  const source = store.agents().find((a) => a.supervisor)!;
+  await expect.poll(() => store.agent(source.id).status).toBe("idle");
+  cleanups.push(async () => {
+    manager?.close();
+    await agents.close();
+    registry.close();
+    store.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  /** Its own approval, waiting on the person, and the key that names it. */
+  const waitForApproval = async () => {
+    const sent = await request({
+      kind: "send",
+      sessionId: source.id,
+      text: "Please approve the haiku write",
+    });
+    expect(sent.outcome).toMatchObject({ status: "ok" });
+    await expect.poll(() => store.agent(source.id).pending[0]?.kind).toBe("approval");
+    return `${source.id}:${store.agent(source.id).pending[0]!.id}`;
+  };
+  const explain = (key: string) =>
+    manager!.explain({
+      type: "supervisor.request",
+      requestId: randomUUID(),
+      operation: { kind: "explain", sessionId: source.id, key },
+    });
+  return {
+    store,
+    source,
+    waitForApproval,
+    explain,
+    restart: () => {
+      manager!.close();
+      manager = create();
+    },
+  };
+}
+
+const text = (result: Awaited<ReturnType<Awaited<ReturnType<typeof setup>>["explain"]>>) =>
+  result.outcome.status === "ok" ? result.outcome.explanation : undefined;
+
+describe("a waiting item's explanation", () => {
+  it("is asked for once, as the item starts waiting, saved, and reused", async () => {
+    const calls: ExplainInput[] = [];
+    const daemon = await setup(async (input) => {
+      calls.push(input);
+      return {
+        text: "Supervisor wants to write **haiku.txt** in /Users/me/bots/supervisor/haiku.txt.",
+        model: "fake-small",
+        costUsd: 0.001,
+      };
+    });
+    const key = await daemon.waitForApproval();
+    // Asked for as it started waiting, before anyone opened the review.
+    await expect.poll(() => calls.length).toBe(1);
+    expect(calls[0]?.provider).toBe("codex");
+    // Only what waits, what led to it and what was last said: the request and the instruction.
+    expect(calls[0]?.prompt).toContain("Please approve the haiku write");
+    expect(calls[0]?.prompt).toContain("haiku.txt");
+    const first = text(await daemon.explain(key));
+    expect(first).toEqual({
+      key,
+      status: "ready",
+      text: "Supervisor wants to write haiku.txt in haiku.txt.",
+    });
+    // Read again, and after a restart, it is the saved one: never asked twice.
+    expect(text(await daemon.explain(key))).toEqual(first);
+    daemon.restart();
+    expect(text(await daemon.explain(key))).toEqual(first);
+    expect(calls).toHaveLength(1);
+    expect(daemon.store.supervisorRecord(`explanation:${key}`)).toMatchObject({
+      status: "ready",
+      provider: "codex",
+      model: "fake-small",
+      costUsd: 0.001,
+    });
+  });
+
+  it("leaves the agent's own conversation untouched", async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const daemon = await setup(async () => {
+      await held;
+      return { text: "It wants to write haiku.txt.", model: "fake-small" };
+    });
+    await daemon.waitForApproval();
+    const before = daemon.store.agentConversation(daemon.source.id).items;
+    const agent = daemon.store.agent(daemon.source.id);
+    release();
+    const key = `${daemon.source.id}:${agent.pending[0]!.id}`;
+    expect(text(await daemon.explain(key))?.status).toBe("ready");
+    expect(daemon.store.agentConversation(daemon.source.id).items).toEqual(before);
+    const after = daemon.store.agent(daemon.source.id);
+    expect(after.threadId).toBe(agent.threadId);
+    expect(after.turnId).toBe(agent.turnId);
+    expect(after.pending).toEqual(agent.pending);
+  });
+
+  it("fails without retrying when the model fails, and the review shows what it did", async () => {
+    let calls = 0;
+    const daemon = await setup(async () => {
+      calls++;
+      throw new Error("model unavailable");
+    });
+    const key = await daemon.waitForApproval();
+    expect(text(await daemon.explain(key))).toEqual({ key, status: "failed" });
+    expect(text(await daemon.explain(key))).toEqual({ key, status: "failed" });
+    expect(calls).toBe(1);
+    expect(daemon.store.supervisorRecord(`explanation:${key}`)).toMatchObject({
+      status: "failed",
+      reason: "model unavailable",
+    });
+  });
+
+  it("fails without retrying when it takes too long", async () => {
+    let calls = 0;
+    let aborted = false;
+    const daemon = await setup(({ signal }) => {
+      calls++;
+      signal.addEventListener("abort", () => (aborted = true));
+      return new Promise(() => undefined);
+    }, 50);
+    const key = await daemon.waitForApproval();
+    expect(text(await daemon.explain(key))).toEqual({ key, status: "failed" });
+    expect(aborted).toBe(true);
+    expect(daemon.store.supervisorRecord(`explanation:${key}`)).toMatchObject({
+      status: "failed",
+      reason: "timeout",
+    });
+    daemon.restart();
+    expect(text(await daemon.explain(key))).toEqual({ key, status: "failed" });
+    expect(calls).toBe(1);
+  });
+
+  it("is none for an item nobody asked for", async () => {
+    const daemon = await setup(async () => ({ text: "x", model: "m" }));
+    const key = `${daemon.source.id}:${randomUUID()}`;
+    expect(text(await daemon.explain(key))).toEqual({ key, status: "failed" });
+  });
+});
+
+describe("cleanExplanation", () => {
+  it("is plain text, file names only, two sentences and 280 characters at most", () => {
+    expect(
+      cleanExplanation(
+        '"**Builder** wants to run `pnpm test` in ~/Documents/sandbox/app.\n\n- It was asked to check the build. If you allow it, the tests run. Then more."',
+      ),
+    ).toBe("Builder wants to run pnpm test in app. It was asked to check the build.");
+    const long = `${"word ".repeat(80)}end.`;
+    const cleaned = cleanExplanation(long);
+    expect(cleaned.length).toBeLessThanOrEqual(EXPLANATION_LIMIT);
+    expect(cleaned.endsWith("…")).toBe(true);
+  });
+
+  it("gives the model only what waits, what led to it and the last message", () => {
+    const prompt = explainPrompt({
+      bot: "Builder",
+      place: 'a chat named "Notes"',
+      waiting: "Approval requested: Write",
+      cause: "Checker handed it this request: create REPEAT.md",
+      said: "",
+    });
+    expect(prompt).toContain("Bot: Builder");
+    expect(prompt).toContain("What led to it: Checker handed it this request: create REPEAT.md");
+    expect(prompt).not.toContain("last message");
+  });
+});

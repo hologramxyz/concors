@@ -616,6 +616,10 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     const both = reviewed.locator("[data-overview-review-owner]");
     await expect(both.locator("svg[data-bot-mark]")).toHaveCount(2);
     await expect(both).toContainText(new RegExp(`${second}.*${name}`));
+    // Its explanation, from the asked bot's own approval and the hand-off that led to it.
+    await expect(reviewed.locator("[data-overview-review-explanation]")).toContainText(
+      `${name} is waiting on you`,
+    );
     await page.keyboard.press("Escape");
     await expect(reviewed).toHaveCount(0);
     await asking.getByRole("button", { name: "Allow once" }).click();

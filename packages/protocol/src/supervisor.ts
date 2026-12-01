@@ -4,6 +4,27 @@ import { WorkspaceCommandSchema, WorkspaceProjectSchema } from "./workspace.ts";
 const Id = z.string().uuid();
 /** Daemons that keep bots: extra Supervisors made with "create-bot" and opened by ID. */
 export const SUPERVISOR_BOTS_CAPABILITY = "supervisor-bots-v1";
+/**
+ * Daemons that answer "explain": one or two plain sentences on what an item waiting on the person
+ * is, why, and what happens next, written once by a small model of the chat's provider.
+ */
+export const SUPERVISOR_EXPLAIN_CAPABILITY = "supervisor-explain-v1";
+/**
+ * The item a session waits on the person for, as "explain" names it: the session's ID, then its
+ * open request's, or "failed:" and its failed turn's. Null when nothing waits.
+ */
+export function supervisorExplainKey(agent: {
+  id: string;
+  status: string;
+  turnId: string | null;
+  pending: readonly { id: string; kind: string }[];
+}): string | null {
+  const pending = agent.pending[0];
+  if (pending && (pending.kind === "approval" || pending.kind === "questions"))
+    return `${agent.id}:${pending.id}`;
+  if (agent.status === "failed") return `${agent.id}:failed:${agent.turnId ?? "none"}`;
+  return null;
+}
 /** Daemons that answer "briefs": each session's latest reply, which Overview summarizes. */
 export const SUPERVISOR_BRIEFS_CAPABILITY = "supervisor-briefs-v1";
 /**
@@ -96,6 +117,11 @@ export const SupervisorRequestSchema = z.object({
     }),
     z.object({ kind: z.literal("status") }),
     z.object({ kind: z.literal("briefs"), sessionIds: z.array(Id).max(64) }),
+    /**
+     * A waiting item's explanation: answered once it is written, has failed or took too long.
+     * `key` names the item: the session's ID, then its request's ID, or "failed:" and its turn's.
+     */
+    z.object({ kind: z.literal("explain"), sessionId: Id, key: z.string().min(1).max(300) }),
     z.object({ kind: z.literal("revoke-sharing") }),
   ]),
 });
@@ -133,6 +159,14 @@ export const SupervisorResultSchema = z.object({
         .optional(),
       /** Every hand-off between bots, newest first. Absent from daemons without hand-offs. */
       handoffs: z.array(SupervisorHandoffSchema).max(128).optional(),
+      /** What "explain" asked for: its text, or "failed" when there is none to show. */
+      explanation: z
+        .object({
+          key: z.string().max(300),
+          status: z.enum(["ready", "failed"]),
+          text: z.string().max(300).optional(),
+        })
+        .optional(),
     }),
     z.object({ status: z.literal("error"), message: z.string() }),
   ]),

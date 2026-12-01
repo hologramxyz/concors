@@ -10,6 +10,7 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { trimClampEnd } from "./finished-notice";
 import type { OverviewRow } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
+import { useExplanation } from "./explanation";
 import { supervisorAgentName } from "./reference-context";
 
 export function OverviewReview({
@@ -48,6 +49,7 @@ export function OverviewReview({
   askLabel?: string;
 }) {
   const { agent } = row;
+  const explanation = useExplanation(agent);
   const pending = agent.pending[0];
   const approval = pending?.kind === "approval" ? pending : undefined;
   const details = approval ? approvalDetails(approval)?.view : null;
@@ -173,7 +175,25 @@ export function OverviewReview({
           </p>
         )}
       </div>
-      {message && <AgentMessage key={agent.id} text={message} />}
+      {/* What it is, why and what happens next, in a small model's plain words: in place of the
+          agent's last message, with a loading line while it is written. Without one, as before. */}
+      {explanation.status === "pending" ? (
+        <span
+          data-overview-review-explanation-loading=""
+          aria-hidden="true"
+          className="block h-5 shrink-0 rounded bg-muted/60 motion-safe:animate-pulse"
+        />
+      ) : explanation.status === "ready" ? (
+        <p
+          key={agent.id}
+          data-overview-review-explanation=""
+          className="selectable shrink-0 text-sm break-words text-foreground duration-200 motion-safe:animate-in motion-safe:fade-in-0"
+        >
+          {explanation.text}
+        </p>
+      ) : (
+        message && <AgentMessage key={agent.id} text={message} />
+      )}
       {(review || fallback || waiting || error) && (
         <div className="flex min-h-0 flex-col gap-2" data-overview-review-details="">
           {/* A failure's whole error, as the chat gave it; the title only names it. */}

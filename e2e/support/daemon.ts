@@ -37,6 +37,22 @@ const server = createDaemonServer(loadDaemonConfig({ port, logLevel: "warn" }, {
   claudeHome: join(directory, "claude-home"),
   accountBackendFactory: (info) => new TestAccountBackend(info),
   gitHub: fixtureGitHub,
+  // Explanations of waiting items, from what the model is given: a moment late, so the review
+  // shows its loading line first; a request that says EXPLAIN-FAIL gets none.
+  explainModel: async ({ prompt, signal }) => {
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    if (signal.aborted || prompt.includes("EXPLAIN-FAIL")) throw new Error("No explanation");
+    const line = (label: string) =>
+      prompt
+        .split("\n")
+        .find((entry) => entry.startsWith(label))
+        ?.slice(label.length)
+        .trim() ?? "";
+    return {
+      text: `${line("Bot:")} is waiting on you: ${line("Waiting:").replace(/[.:]+$/, "")}. Once you answer, it carries on.`,
+      model: "test-small",
+    };
+  },
   agentProviderFactory: (cwd, handler, provider, tools) => {
     const agent = new TestAgentProvider(handler, provider, tools);
     agent.cwd = cwd;
