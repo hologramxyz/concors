@@ -269,14 +269,27 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await page.keyboard.press("Escape");
     await expect(card).toHaveCount(0);
 
-    // The original Supervisor has no Overview panel: its Board shows every bot's work instead,
-    // in place of its chat, and the same button returns to the chat.
+    // The original Supervisor has no Overview panel: a Chat | Board switch shows every bot's
+    // work in place of its chat, and back. The current view is always the selected one.
     await page.getByRole("button", { name: "Supervisor", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Supervisor" })).toBeAttached();
     await expect(page.getByRole("complementary", { name: "Overview" })).toHaveCount(0);
-    const boardButton = page.locator("#supervisor-overview-toggle");
-    await expect(boardButton).toHaveAccessibleName(/^Board/);
+    await expect(page.locator("#supervisor-overview-toggle")).toHaveCount(0);
+    const views = page.getByRole("tablist", { name: "Supervisor view" });
+    const chatTab = views.getByRole("tab", { name: "Chat" });
+    const boardButton = views.getByRole("tab", { name: /^Board/ });
+    await expect(chatTab).toHaveAttribute("aria-selected", "true");
+    await expect(boardButton).toHaveAttribute("aria-selected", "false");
+    await expect(page.locator("header [data-bot-title]")).toHaveCount(0);
     await boardButton.click();
+    await expect(boardButton).toHaveAttribute("aria-selected", "true");
+    await expect(chatTab).toHaveAttribute("aria-selected", "false");
+    // Whose board it is: the Supervisor's avatar and name at the header's left.
+    await expect(page.locator("header [data-bot-title]")).toHaveText("Supervisor");
+    await expect(page.locator("header [data-bot-title] svg[data-bot-mark]")).toHaveAttribute(
+      "data-bot-mark",
+      "supervisor",
+    );
     const board = page.locator("[data-board]");
     const column = (title: string) => board.locator(`[data-board-column="${title}"]`);
     await expect(column("Needs you").getByRole("heading", { name: "Needs you" })).toBeVisible();
@@ -291,9 +304,14 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await qa.getByRole("button", { name: "Review Game QA" }).click();
     await expect(page.getByRole("dialog", { name: "Review Needs you item" })).toBeVisible();
     await page.keyboard.press("Escape");
+    // Clicking the selected view again keeps it.
     await boardButton.click();
+    await expect(board).toBeVisible();
+    await chatTab.click();
     await expect(board).toHaveCount(0);
+    await expect(chatTab).toHaveAttribute("aria-selected", "true");
     await expect(page.locator("[data-bot-header]")).toBeVisible();
+    await expect(page.locator("header [data-bot-title]")).toHaveCount(0);
 
     // A second bot sending work to the same chats does not list them: each chat is in one
     // Overview only, its owner's, and counts only there.
@@ -426,7 +444,7 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     expect(failed.ok).toBe(true);
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: "Supervisor" })).toBeAttached();
-    await page.locator("#supervisor-overview-toggle").click();
+    await page.getByRole("tab", { name: /^Board/ }).click();
     const needs = page.locator('[data-board-column="Needs you"] [data-board-card]');
     // What it waits on is a Needs you card of its own; the hand-off stays in progress.
     await expect(
@@ -435,7 +453,7 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
       }),
     ).toHaveCount(1);
     await expect(needs.filter({ hasText: "Game QA" })).toHaveCount(1);
-    await expect(page.locator("#supervisor-overview-toggle")).toHaveAccessibleName(
+    await expect(page.getByRole("tab", { name: /^Board/ })).toHaveAccessibleName(
       `Board, ${await needs.count()} need you`,
     );
     // A failed hand-off is in Done, marked Failed as Overview marks a failed row, with its reason
@@ -478,7 +496,7 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
         .getByRole("region", { name: "Needs you" }),
     ).toContainText(`${second}nowWrite`);
     await page.getByRole("button", { name: "Supervisor", exact: true }).click();
-    await page.locator("#supervisor-overview-toggle").click();
+    await page.getByRole("tab", { name: /^Board/ }).click();
     const own = needs.filter({ hasText: second });
     await expect(own).toHaveCount(1);
     await expect(own.getByRole("button", { name: "Allow once" })).toBeVisible();
@@ -490,7 +508,7 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
       return sum;
     };
     await expect.poll(total).toBe(await needs.count());
-    await expect(page.locator("#supervisor-overview-toggle")).toHaveAccessibleName(
+    await expect(page.getByRole("tab", { name: /^Board/ })).toHaveAccessibleName(
       `Board, ${await needs.count()} need you`,
     );
     // Allowing it from the board clears it everywhere.
@@ -508,8 +526,7 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await bot.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(bot.getByRole("log")).toContainText(`I asked ${name}.`, { timeout: 20000 });
     await page.getByRole("button", { name: "Supervisor", exact: true }).click();
-    if (!(await page.locator("[data-board]").isVisible()))
-      await page.locator("#supervisor-overview-toggle").click();
+    await page.getByRole("tab", { name: /^Board/ }).click();
     // Writer's "Check the scores" request to it is still open, so this one is the same request
     // repeated: one card, under the first request's words.
     const asking = needs.filter({ hasText: "Check the scores" });
@@ -523,7 +540,7 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
       page.locator("[data-board-card]", { hasText: "Please approve the deploy" }),
     ).toHaveCount(0);
     await expect(page.locator("[data-board-card]", { hasText: "Check the scores" })).toHaveCount(1);
-    await expect(page.locator("#supervisor-overview-toggle")).toHaveAccessibleName(
+    await expect(page.getByRole("tab", { name: /^Board/ })).toHaveAccessibleName(
       `Board, ${await needs.count()} need you`,
     );
     // Clicking it opens the review on that item.

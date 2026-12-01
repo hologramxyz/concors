@@ -139,45 +139,60 @@ export function BotTitle({
   working = false,
 }: {
   workspace: WorkspaceSnapshot | null;
-  botId: string;
+  /** The bot; null for the original Supervisor, named over its board, whose settings are fixed. */
+  botId: string | null;
   working?: boolean;
   /** What waits on the person for this bot, from the shared count (`useNeedsYou`). */
   count: number;
   /** The review opened from the Needs you line is showing. */
   open: boolean;
   onNeedsYou: (() => void) | undefined;
-  onSettings: () => void;
+  onSettings?: (() => void) | undefined;
 }) {
-  const name = workspace?.bots?.find((bot) => bot.id === botId)?.name ?? "";
+  const name = (botId && workspace?.bots?.find((bot) => bot.id === botId)?.name) || "Supervisor";
   const press = "rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  const avatar = (
+    <BotIcon
+      shape={botShape(workspace, botId)}
+      animate={!!botId}
+      working={working}
+      className="block size-[20px] shrink-0 text-foreground"
+      aria-hidden="true"
+    />
+  );
   return (
     <div data-bot-title="" className="flex min-w-0 items-center gap-2 pl-1">
-      <button
-        type="button"
-        aria-label={`${name} settings`}
-        onClick={onSettings}
-        className={`shrink-0 ${press}`}
-      >
-        <BotIcon
-          shape={botShape(workspace, botId)}
-          animate
-          working={working}
-          className="block size-[20px] text-foreground"
-          aria-hidden="true"
-        />
-      </button>
-      {/* A second place to click, out of the Tab order, so the page has one "<name>" button: its
-          sidebar row. */}
-      <button
-        type="button"
-        data-bot-name=""
-        tabIndex={-1}
-        aria-hidden="true"
-        onClick={onSettings}
-        className={`min-w-0 truncate text-ui font-medium text-foreground ${press}`}
-      >
-        {name}
-      </button>
+      {onSettings ? (
+        <>
+          <button
+            type="button"
+            aria-label={`${name} settings`}
+            onClick={onSettings}
+            className={`shrink-0 ${press}`}
+          >
+            {avatar}
+          </button>
+          {/* A second place to click, out of the Tab order, so the page has one "<name>"
+              button: its sidebar row. */}
+          <button
+            type="button"
+            data-bot-name=""
+            tabIndex={-1}
+            aria-hidden="true"
+            onClick={onSettings}
+            className={`min-w-0 truncate text-ui font-medium text-foreground ${press}`}
+          >
+            {name}
+          </button>
+        </>
+      ) : (
+        <>
+          {avatar}
+          <span data-bot-name="" className="min-w-0 truncate text-ui font-medium text-foreground">
+            {name}
+          </span>
+        </>
+      )}
       {count > 0 &&
         (onNeedsYou ? (
           <button

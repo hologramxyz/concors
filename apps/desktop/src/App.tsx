@@ -1,4 +1,4 @@
-import { SupervisorOverviewButton } from "@/supervisor/overview";
+import { SupervisorOverviewButton, SupervisorViewSwitch } from "@/supervisor/overview";
 import { SupervisorPage } from "@/supervisor/page";
 import { SupervisorActions } from "@/supervisor/actions";
 import { botOf } from "@/supervisor/pane";
@@ -641,16 +641,20 @@ function AppContent() {
                             <span className="flex-1" aria-hidden="true" />
                             {view === "supervisor" && (
                               <>
-                                <SupervisorOverviewButton
-                                  workspace={workspace}
-                                  open={selectedBot ? supervisorOverview : supervisorBoard}
-                                  onClick={() =>
-                                    selectedBot
-                                      ? setSupervisorOverview(!supervisorOverview)
-                                      : setSupervisorBoard(!supervisorBoard)
-                                  }
-                                  botId={selectedBot?.id ?? null}
-                                />
+                                {selectedBot ? (
+                                  <SupervisorOverviewButton
+                                    workspace={workspace}
+                                    open={supervisorOverview}
+                                    onClick={() => setSupervisorOverview(!supervisorOverview)}
+                                    botId={selectedBot.id}
+                                  />
+                                ) : (
+                                  <SupervisorViewSwitch
+                                    workspace={workspace}
+                                    board={supervisorBoard}
+                                    onChange={setSupervisorBoard}
+                                  />
+                                )}
                                 <SupervisorActions workspace={workspace} botId={botId} />
                               </>
                             )}

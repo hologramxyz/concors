@@ -259,6 +259,20 @@ export function SupervisorPage({
                 // A chat's keys (Escape stops its turn, the dictation shortcut) act only where focus
                 // is inside its pane, which the workspace marks with this attribute; so does this page.
                 <div className="flex min-h-0 min-w-0 flex-1">
+                  {boardOpen &&
+                    titleSlot &&
+                    // Whose board this is: the Supervisor's avatar and name at the header's left,
+                    // as a bot's page has its own there.
+                    createPortal(
+                      <BotTitle
+                        workspace={workspace}
+                        botId={null}
+                        count={0}
+                        open={false}
+                        onNeedsYou={undefined}
+                      />,
+                      titleSlot,
+                    )}
                   {boardOpen && (
                     <SupervisorBoard
                       workspace={workspace}

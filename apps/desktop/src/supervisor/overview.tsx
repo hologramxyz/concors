@@ -73,33 +73,23 @@ export function SupervisorOverviewButton({
   botId?: string | null;
 }) {
   const all = useAgents();
-  // On the original Supervisor's page it opens the board of every bot's work, and counts all of
-  // it; on a bot's page, only that bot's, so the badge matches its sidebar row.
-  const board = !botId && !compact;
+  // Only this Supervisor's chats, so the badge matches its sidebar row. (The original's page on
+  // a desktop switches to its board instead; see `SupervisorViewSwitch`.)
   const project = supervisorProject(workspace, botId)?.id ?? "";
   const mine = useSupervisorChats(workspace).get(project);
-  const agents = workspaceAgents(all, workspace).filter((agent) => board || !!mine?.has(agent.id));
+  const agents = workspaceAgents(all, workspace).filter((agent) => !!mine?.has(agent.id));
   const { deliveries } = useSupervisorDeliveries(
     supervisorPane(workspace, botId)?.sessionId ?? null,
   );
   const { shown, closed } = overviewChats(workspace, all);
   const now = useMinuteClock();
   const rows = overviewRows(agents, deliveries, shown, null, now, closed);
-  // The count is the shared one: the board's Needs you column, or this bot's own and its chats'.
-  const waiting = useNeedsYou(workspace);
-  const blockers = board
-    ? [...waiting.values()].reduce((sum, list) => sum + list.length, 0)
-    : (waiting.get(project)?.length ?? 0);
+  // The count is the shared one: this Supervisor's own items and its chats'.
+  const blockers = useNeedsYou(workspace).get(project)?.length ?? 0;
   const unseen = rows.some(unseenDone);
-  const name = board ? "Board" : "Overview";
-  const label = blockers ? `${name}, ${blockers} need you` : unseen ? `${name}, new` : name;
+  const label = blockers ? `Overview, ${blockers} need you` : unseen ? "Overview, new" : "Overview";
   return (
-    <SidebarTooltip
-      place="title-bar"
-      content={
-        compact ? null : board ? "Every bot's work at a glance" : "Your sessions at a glance"
-      }
-    >
+    <SidebarTooltip place="title-bar" content={compact ? null : "Your sessions at a glance"}>
       <Button
         type="button"
         variant={open ? "secondary" : "ghost"}
@@ -113,8 +103,8 @@ export function SupervisorOverviewButton({
           compact && "font-normal",
         )}
       >
-        {board ? <Columns3 className="size-4" /> : <ListChecks className="size-4" />}
-        {name}
+        <ListChecks className="size-4" />
+        Overview
         {blockers > 0 ? (
           <span className="rounded-full bg-destructive px-1.5 text-[11px] leading-4 font-medium text-white tabular-nums">
             {blockers}
@@ -128,6 +118,66 @@ export function SupervisorOverviewButton({
         )}
       </Button>
     </SidebarTooltip>
+  );
+}
+
+/**
+ * The original Supervisor's page shows its chat or the board of every bot's work: a two-part
+ * switch, as the Pull requests page switches states, with the current view selected. Board keeps
+ * the count of what needs you, the board's Needs you column.
+ */
+export function SupervisorViewSwitch({
+  workspace,
+  board,
+  onChange,
+}: {
+  workspace: WorkspaceSnapshot | null;
+  board: boolean;
+  onChange: (board: boolean) => void;
+}) {
+  const waiting = useNeedsYou(workspace);
+  const blockers = [...waiting.values()].reduce((sum, list) => sum + list.length, 0);
+  const tab = (selected: boolean) =>
+    cn(
+      "mobile-hit-area flex h-7 items-center gap-1.5 rounded-md px-2.5 text-ui",
+      selected
+        ? "bg-background text-foreground shadow-xs"
+        : "text-muted-foreground hover:text-foreground",
+    );
+  return (
+    <div
+      role="tablist"
+      aria-label="Supervisor view"
+      data-supervisor-switch=""
+      className="inline-flex rounded-[calc(var(--radius-md)+(0.125rem+1px)*var(--concentric))] border bg-muted/50 p-0.5"
+    >
+      <button
+        type="button"
+        role="tab"
+        aria-selected={!board}
+        onClick={() => onChange(false)}
+        className={tab(!board)}
+      >
+        <MessageCircle className="size-3.5" aria-hidden="true" />
+        Chat
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={board}
+        aria-label={blockers ? `Board, ${blockers} need you` : "Board"}
+        onClick={() => onChange(true)}
+        className={tab(board)}
+      >
+        <Columns3 className="size-3.5" aria-hidden="true" />
+        Board
+        {blockers > 0 && (
+          <span className="rounded-full bg-destructive px-1.5 text-[11px] leading-4 font-medium text-white tabular-nums">
+            {blockers}
+          </span>
+        )}
+      </button>
+    </div>
   );
 }
 
