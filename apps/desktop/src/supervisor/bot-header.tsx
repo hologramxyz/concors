@@ -31,7 +31,7 @@ export function BotHeader({
   working?: boolean;
   /**
    * What waits on the person for this Supervisor, from the shared count (`useNeedsYou`): its own
-   * items and its chats'. The original Supervisor's line reads it too.
+   * items and its chats'; for the original Supervisor, the whole team's (`useNeedsYouRows`).
    */
   count: number;
   /** The review opened from the Needs you line is showing. */

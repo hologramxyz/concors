@@ -6,6 +6,7 @@ import { botOf, supervisorPane, supervisorProject } from "./pane";
 import { noticePlace } from "@/notifications/place";
 import { botShape } from "./bot-shapes";
 import { briefLine } from "./brief";
+import { teamRows } from "./needs-you-rows";
 
 let next = 0;
 const id = () => `00000000-0000-4000-8000-${String(++next).padStart(12, "0")}`;
@@ -144,6 +145,18 @@ describe("each bot's Needs you count", () => {
         .sort(),
     ).toEqual([own.id, sent.id].sort());
     expect(byBot.get(ENGINEER)).toEqual([]);
+    // The original Supervisor's header counts the whole team: every bot's rows, newest first.
+    const older = rows
+      .map((row) => ({ ...row, updatedAt: "2026-11-30T09:00:00.000Z" }))
+      .slice(0, 1);
+    const team = teamRows(
+      new Map([
+        [ENGINEER, older],
+        [REVIEWER, byBot.get(REVIEWER) ?? []],
+      ]),
+    );
+    expect(team).toHaveLength(3);
+    expect(team.at(-1)?.updatedAt).toBe("2026-11-30T09:00:00.000Z");
     // A Supervisor conversation nobody passes as its own stays out, as before.
     expect(overviewRows(all, [], new Set(), null, Date.now(), new Set())).toHaveLength(1);
   });

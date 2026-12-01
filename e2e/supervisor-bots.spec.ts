@@ -674,7 +674,11 @@ test("the Supervisor's header says what needs you and opens the review on the ol
   await chooseProvider(start);
   const header = page.locator("[data-bot-header]");
   await expect(header.locator("[data-bot-name]")).toHaveText("Supervisor");
-  await expect(header.locator("[data-bot-needs-you]")).toHaveCount(0);
+  // It counts the whole team, so what other tests left waiting counts too.
+  const line = header.locator("[data-bot-needs-you]");
+  const shown = async () =>
+    (await line.count()) ? Number((await line.textContent())?.split(" ")[0]) : 0;
+  const before = await shown();
   // Behind it the chat fades out toward the top in the page's colour, over the header's height
   // and no more; the name card keeps its own surface.
   const fade = header.locator("[data-bot-header-fade]");
@@ -694,11 +698,14 @@ test("the Supervisor's header says what needs you and opens the review on the ol
     .getByRole("textbox", { name: "Message Codex", exact: true })
     .fill("Please approve the haiku write");
   await start.getByRole("button", { name: "Send message", exact: true }).click();
-  const line = header.locator("[data-bot-needs-you]");
-  await expect(line).toHaveText("1 needs you", { timeout: 20000 });
-  await expect(
-    page.getByRole("button", { name: "Supervisor", exact: true }).getByLabel("1 need you"),
-  ).toBeVisible();
+  await expect.poll(shown, { timeout: 20000 }).toBe(before + 1);
+  const total = before + 1;
+  // The same number the Kanban's Needs you column holds.
+  await page.getByRole("tab", { name: "Kanban" }).click();
+  await expect(page.locator('[data-board-column="Needs you"] [data-board-card]')).toHaveCount(
+    total,
+  );
+  await page.getByRole("tab", { name: "Chat" }).click();
   // Under its name, centred under the large avatar.
   const [avatar, text] = [
     await header.locator("svg[data-bot-mark]").boundingBox(),
@@ -708,13 +715,22 @@ test("the Supervisor's header says what needs you and opens the review on the ol
     avatar && text && Math.abs(avatar.x + avatar.width / 2 - (text.x + text.width / 2)),
   ).toBeLessThan(1);
   expect(avatar && text && text.y > avatar.y + avatar.height).toBe(true);
+  // It opens the review on the chat page, on the oldest item, and steps through every item to
+  // the newest: the Supervisor's own approval.
   await line.click();
   const card = page.getByRole("dialog", { name: "Review Needs you item" });
-  await expect(card.getByRole("status")).toHaveText("Needs you 1 of 1");
+  await expect(card.getByRole("status")).toHaveText(`Needs you 1 of ${total}`);
+  await expect(page.locator("[data-board]")).toHaveCount(0);
+  const next = card.getByRole("button", { name: "Next item" });
+  for (let i = 2; i <= total; i++) {
+    await next.click();
+    await expect(card.getByRole("status")).toHaveText(`Needs you ${i} of ${total}`);
+  }
+  await expect(next).toBeDisabled();
   await expect(card).toContainText("Write");
   await card.getByRole("button", { name: "Allow once" }).click();
   await expect(card).toHaveCount(0);
-  await expect(line).toHaveCount(0);
+  await expect.poll(shown).toBe(before);
 });
 
 test("the Supervisor's avatar is 16px or more, with its eyes, on the chat rows it owns", async ({

@@ -24,7 +24,7 @@ import {
   botReferences,
 } from "./reference-context";
 import { supervisorPane, supervisorProject } from "./pane";
-import { canReview, reviewKey } from "./overview-model";
+import { reviewKey } from "./overview-model";
 import { SupervisorBoard } from "./board";
 import { useKanbanGlide } from "./kanban-glide";
 import { cn } from "cn";
@@ -193,6 +193,7 @@ export function SupervisorPage({
   // The Needs you review opens as a dialog, from the header's Needs you line or an Overview row.
   const botName = bot?.name;
   const askLabel = `Ask ${botName ?? "Supervisor"}`;
+  // The original Supervisor's are the whole team's, its Kanban's Needs you column, on either view.
   const waiting = useNeedsYouRows(workspace, botId);
   // The original Supervisor's page shows every bot's work on a board in place of its chat, from
   // the button that opens Overview on a bot's page. Only read there.
@@ -201,8 +202,6 @@ export function SupervisorPage({
   const board = useBoard(boardPage ? workspace : null);
   // Chat and Kanban switch with the avatar gliding between the centre and the header.
   const { leaving, avatar: glideAvatar } = useKanbanGlide(boardOpen, boardPage);
-  const boardWaiting = board.rows.filter((row) => row.group === "Needs you" && canReview(row));
-  const reviewRows = boardOpen ? boardWaiting : waiting;
   // Kept per bot, so switching bots never shows another bot's card.
   const [reviewed, setReviewed] = useState<{ botId: string | null; review: ReviewState | null }>({
     botId,
@@ -214,13 +213,15 @@ export function SupervisorPage({
   // A bot's name and role are changed from its avatar; the original Supervisor's are fixed.
   const [settings, setSettings] = useState(false);
   const working = agent?.status === "working" || agent?.status === "starting";
+  // The review works through them oldest first, so it opens on "1 of N" and Next goes newer.
+  const reviewRows = [...waiting].reverse();
   const reviewFrom = (key: string) => setReview(toggleReview(review, reviewRows, key));
-  const oldest = waiting.at(-1);
+  const oldest = reviewRows[0];
   // The header's Needs you line opens the review on the oldest item.
   const needsYou =
     compact || !oldest
       ? undefined
-      : () => setReview(toggleReview(null, waiting, reviewKey(oldest)));
+      : () => setReview(toggleReview(null, reviewRows, reviewKey(oldest)));
   const overview = (
     <SupervisorOverview
       workspace={workspace}

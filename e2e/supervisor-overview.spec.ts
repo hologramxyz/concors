@@ -464,7 +464,8 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     await page.keyboard.press("Tab");
     await expect(row.getByRole("button", { name: "Allow once", exact: true })).toBeFocused();
 
-    // The card counts what the group does, and its arrows reach every row in the list's order.
+    // The card counts what the group does, and its arrows reach every row, oldest first: the
+    // list's last row is its first.
     await expect(page.getByRole("button", { name: "Overview, 3 need you" })).toBeVisible();
     await expect(needsYou.getByText("3", { exact: true })).toBeVisible();
     await expect(needsYou.locator("[data-overview-needs-row]")).toHaveCount(3);
@@ -474,7 +475,7 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
         rows.map((row) => row.querySelector("[data-overview-review]")?.getAttribute("aria-label")),
       );
     await needsYou
-      .getByRole("button", { name: listed[0] ?? "" })
+      .getByRole("button", { name: listed.at(-1) ?? "" })
       .click({ position: { x: 30, y: 12 } });
     const status = card.getByRole("status");
     const next = card.getByRole("button", { name: "Next item" });
@@ -485,7 +486,9 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
       if (i < 3) await next.click();
     }
     await expect(next).toBeDisabled();
-    expect(reached.map((line) => `Review ${line.split(" / ").at(-1)}`)).toEqual(listed);
+    expect(reached.map((line) => `Review ${line.split(" / ").at(-1)}`)).toEqual(
+      [...listed].reverse(),
+    );
     for (let i = 2; i >= 1; i--) {
       await card.getByRole("button", { name: "Previous item" }).click();
       await expect(status).toHaveText(`Needs you ${i} of 3`);
@@ -842,6 +845,9 @@ test("the review fits in the window without scrolling its answer controls", asyn
 
     await press(long);
     await card.getByRole("button", { name: "Decline" }).click();
+    // Answered, it gives way to the next item still waiting, or closes when none is left.
+    await expect(long).toHaveCount(0);
+    if (await card.count()) await page.keyboard.press("Escape");
     await expect(card).toBeHidden();
   } finally {
     off();

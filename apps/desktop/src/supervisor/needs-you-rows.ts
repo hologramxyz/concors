@@ -6,13 +6,20 @@ import { useNeedsYou } from "./use-overview";
 /**
  * What waits on the person for this Supervisor, newest first, from the shared source every count
  * reads (see `useNeedsYou`): the header counts these, and the review dialog steps through them.
+ * The original Supervisor's are the whole team's, every bot's added up, as its Kanban's Needs you
+ * column holds them.
  */
 export function useNeedsYouRows(
   workspace: WorkspaceSnapshot | null,
   botId: string | null,
 ): OverviewRow[] {
-  return useNeedsYou(workspace).get(supervisorProject(workspace, botId)?.id ?? "") ?? [];
+  const byBot = useNeedsYou(workspace);
+  return botId ? (byBot.get(supervisorProject(workspace, botId)?.id ?? "") ?? []) : teamRows(byBot);
 }
+
+/** Every bot's Needs you rows in one list, newest first, as the Kanban orders its cards. */
+export const teamRows = (byBot: ReadonlyMap<string, readonly OverviewRow[]>): OverviewRow[] =>
+  [...byBot.values()].flat().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
 export const needsYouLine = (count: number) => `${count} ${count === 1 ? "needs" : "need"} you`;
 
