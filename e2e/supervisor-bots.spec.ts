@@ -163,6 +163,19 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   ).toHaveValue("Writer");
   await page.keyboard.press("Escape");
 
+  // Its question block names it, not its agent.
+  await bot
+    .getByRole("textbox", { name: "Message Codex", exact: true })
+    .fill("Please ask me a question");
+  await bot.getByRole("button", { name: "Send message", exact: true }).click();
+  const block = page.locator("[data-pending-input]");
+  await expect(block.locator("h3")).toHaveText(`${renamed} needs your input`, { timeout: 20000 });
+  await expect(block).toHaveAccessibleName(`${renamed} needs your input`);
+  // Answered, so it waits on no later test.
+  await block.getByRole("radio").first().click();
+  await block.getByRole("button", { name: "Submit answer" }).click();
+  await expect(block).toHaveCount(0);
+
   // The original Supervisor keeps its large avatar centred over its chat, at 40px, with its
   // eyes; it opens nothing.
   await page.getByRole("button", { name: "Supervisor", exact: true }).click();
@@ -904,6 +917,8 @@ test("a question card on the board answers from the Needs you review", async ({ 
   await expect(page.locator("[data-bot-header] [data-bot-needs-you]")).toBeVisible({
     timeout: 20000,
   });
+  // In its own chat, its question block names it, not its agent.
+  await expect(page.locator("[data-pending-input] h3")).toHaveText("Supervisor needs your input");
   await page.getByRole("tab", { name: /^Kanban/ }).click();
   const card = page
     .locator('[data-board-column="Needs you"] [data-board-card]')

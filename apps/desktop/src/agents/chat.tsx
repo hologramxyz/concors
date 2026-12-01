@@ -19,6 +19,7 @@ import { CompactLayoutContext, PaneVisibilityContext } from "@/components/compac
 import { ChatStartContext } from "./start-note";
 import { ChatTopInsetContext } from "./top-inset";
 import { OwnFolderContext } from "./short-path";
+import { botName } from "@/supervisor/pane";
 import {
   type ReactNode,
   useCallback,
@@ -619,10 +620,12 @@ export function Chat({
     window.addEventListener("keydown", keydown, true);
     return () => window.removeEventListener("keydown", keydown, true);
   });
+  const bot = agent?.supervisor ? botName(connection?.workspace ?? null, agent.projectId) : null;
   const pendingInputs = agent?.pending.map((pending) => (
     <PendingInput
       key={pending.id}
       pending={pending}
+      bot={bot}
       item={conversation.items.find((item) => item.id === approvalItemId(pending))}
       disabled={!connected || busy}
       reveal={atBottom}

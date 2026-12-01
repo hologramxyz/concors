@@ -17,9 +17,12 @@ export function PendingInput({
   embeddedQuestion = false,
   embeddedTitle,
   embeddedActions,
+  bot,
   onRespond,
 }: {
   pending: AgentPending;
+  /** In a bot's own chat, the bot's name: its question reads "Builder needs your input". */
+  bot?: string | null | undefined;
   /** The timeline item the request is about, which holds a Codex file change's diff. */
   item?: AgentItem | undefined;
   disabled: boolean;
@@ -53,6 +56,8 @@ export function PendingInput({
   // A lone question needs no "Question 1" label; several are numbered so answers can be matched.
   const numbered = pending.questions.length > 1;
   const { lead, grants, tool, target, path } = approvalParts(pending);
+  // A bot asks in its own name, where a worker chat's question names its agent.
+  const heading = bot && pending.kind === "questions" ? `${bot} needs your input` : pending.title;
   const short = useShortPath();
   const review = useMemo(() => approvalDetails(pending, item), [pending, item]);
   // Whether the header had to cut its text short, measured again as the card or the text changes.
@@ -122,7 +127,7 @@ export function PendingInput({
   return (
     <section
       ref={section}
-      aria-label={pending.title}
+      aria-label={heading}
       // Sits below the timeline, outside its selectable area: what it asks is worth copying too.
       data-pending-input
       // An approval stays whole above the composer, its answers always in view: it is capped to
@@ -137,7 +142,7 @@ export function PendingInput({
           <Icon className="size-3.5" aria-hidden />
         </span>
         <div className="min-w-0 space-y-0.5">
-          <h3 className="text-[length:var(--text-ui)] leading-6 font-medium">{pending.title}</h3>
+          <h3 className="text-[length:var(--text-ui)] leading-6 font-medium">{heading}</h3>
           {target ? (
             // The tool and what it acts on sit side by side, set apart by space and ink, as a
             // step row's verb and target are.
