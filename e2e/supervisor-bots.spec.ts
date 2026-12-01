@@ -596,6 +596,9 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await page.getByRole("tab", { name: /^Kanban/ }).click();
     const own = needs.filter({ hasText: second });
     await expect(own).toHaveCount(1);
+    // A file in its own folder reads from inside it: the folder's name is only its ID.
+    await expect(own).toContainText("Write haiku.txt");
+    await expect(own).not.toContainText("supervisor-");
     await expect(own.getByRole("button", { name: "Allow once" })).toBeVisible();
     // The badge is the column, and the column is every bot's count added up.
     const total = async () => {
@@ -771,12 +774,13 @@ test("the Supervisor's header says what needs you and opens the review on the ol
   }
   await expect(next).toBeDisabled();
   // Its short title, no "Approve:" and no path; under it, whose it is. Its own item, so no chat
-  // line; in the box, the file from its folder down, the full path only in the tooltip.
+  // line; in the box, the file, the full path only in the tooltip.
   await expect(card.getByRole("heading")).toHaveText("Write haiku.txt");
   await expect(card.locator("[data-overview-review-owner]")).toHaveText("Supervisor");
   await expect(card.getByRole("link")).toHaveCount(0);
   const file = card.locator("[data-overview-review-details] p[title]");
-  await expect(file).toHaveText(/^[^/]+\/haiku\.txt$/);
+  // Its own folder's name is only its ID: the file reads from inside it.
+  await expect(file).toHaveText("haiku.txt");
   await expect(file).toHaveAttribute("title", /^\/.*\/haiku\.txt$/);
   expect(await card.evaluate((el) => el.innerText)).not.toMatch(/\/(Users|tmp|var|private)\//);
   // The order: title, whose it is, the request, then the answers.

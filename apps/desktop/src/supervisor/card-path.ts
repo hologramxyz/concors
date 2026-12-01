@@ -30,6 +30,15 @@ export function fromWorkspace(path: string, roots: readonly string[]): string | 
   return name ? `${name}/${relative}` : relative;
 }
 
+/**
+ * Paths inside a bot's own folder, from inside it ("PLAIN7.md"): the folder's name is only the
+ * bot's ID, so it is never shown. Null `folder` leaves the text as it is.
+ */
+export function insideOwn(text: string, folder: string | null): string {
+  if (!folder) return text;
+  return text.split(`${folder.replace(/[\\/]+$/, "")}/`).join("");
+}
+
 // An absolute or home path that starts a word, up to the next space, quote or bracket.
 const PATH = /(?<=^|[\s'"`([{])~?\/[^\s'"`()[\]{}<>,;]+/g;
 

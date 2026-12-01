@@ -6,7 +6,7 @@ import { BotIcon } from "./bot-icon";
 import { botShape } from "./bot-shapes";
 import { needsYouLine, reviewTitle, type ReviewState } from "./needs-you-rows";
 import { BotWho } from "./bot-who";
-import { fromWorkspace } from "./card-path";
+import { fromWorkspace, insideOwn } from "./card-path";
 import { useNeedsYouOwners } from "./use-overview";
 import { reviewKey, type OverviewRow } from "./overview-model";
 import { OverviewReview } from "./overview-review";
@@ -267,11 +267,17 @@ export function NeedsYouDialog({
   const position = review ? keys.indexOf(review.key) : -1;
   const active = rows[position];
   const { owner, waits } = useNeedsYouOwners(workspace);
-  // Paths inside a workspace from its folder's name down; the item's own folder counts as one.
+  // Paths inside a workspace from its folder's name down, as is a chat's own folder; a bot's
+  // own folder, whose name is only its ID, from inside it.
+  const home = active?.agent.supervisor ? active.agent.directory : null;
   const roots = [
     ...(workspace?.projects ?? []).map((project) => project.directory),
-    ...(active ? [active.agent.directory] : []),
+    ...(active && !home ? [active.agent.directory] : []),
   ];
+  const short = (path: string) => {
+    const inside = insideOwn(path, home);
+    return inside === path ? (fromWorkspace(path, roots) ?? path) : inside;
+  };
   // An item answered while it shows gives way to the next one still waiting.
   useLayoutEffect(() => {
     if (!review || position >= 0) return;
@@ -315,7 +321,7 @@ export function NeedsYouDialog({
                 handoff={waits.get(active.agent.id)}
               />
             }
-            short={(path) => fromWorkspace(path, roots) ?? path}
+            short={short}
             index={position}
             count={keys.length}
             onMove={(offset) => {

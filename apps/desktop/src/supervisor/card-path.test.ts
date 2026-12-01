@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fromWorkspace, cardPath, shortenPaths } from "./card-path";
+import { fromWorkspace, cardPath, insideOwn, shortenPaths } from "./card-path";
 import { reviewTitle } from "./needs-you-rows";
 import type { OverviewRow } from "./overview-model";
 
@@ -83,5 +83,13 @@ describe("reviewTitle", () => {
       ),
     ).toBe("Run the tests");
     expect(reviewTitle(row({ action: "", text: "Which color?" }))).toBe("Which color?");
+  });
+});
+
+describe("insideOwn", () => {
+  it("writes a path in a bot's own folder from inside it, never the folder's ID name", () => {
+    const own = "/Users/me/.concors-bots/profiles/1/supervisor-fdc8a414";
+    expect(insideOwn(`Write ${own}/PLAIN7.md`, own)).toBe("Write PLAIN7.md");
+    expect(insideOwn(`Write ${own}/PLAIN7.md`, null)).toBe(`Write ${own}/PLAIN7.md`);
   });
 });

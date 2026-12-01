@@ -11,7 +11,7 @@ import { failureWords } from "@/agents/failure-words";
 import { NeedsText } from "./overview";
 import { overviewGroups, reviewKey, type OverviewGroup, type OverviewRow } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
-import { cardPath, shortenPaths } from "./card-path";
+import { cardPath, insideOwn, shortenPaths } from "./card-path";
 import { supervisorAgentName } from "./reference-context";
 import type { useBoard } from "./use-overview";
 
@@ -219,21 +219,27 @@ function ChatCard({
   const question = agent.pending[0]?.kind === "questions";
   // Paths from the session's folder or the workspace it is in (a bot works from its own folder);
   // any other path by its last two parts. Titles and lines alike, so no card shows a full path.
-  const places = [agent.directory, ...roots];
+  // A bot's own conversation works in its own folder, whose name is only its ID: a path there
+  // is written from inside it.
+  const home = agent.supervisor ? agent.directory : null;
+  const places = home ? roots : [agent.directory, ...roots];
+  const shorten = (text: string) => shortenPaths(insideOwn(text, home), places);
+  const pathOf = (path: string) => {
+    const inside = insideOwn(path, home);
+    return inside === path ? cardPath(path, places) : inside;
+  };
   // What it needs, as its Overview row says it; otherwise its latest update or what it was asked.
-  const line = shortenPaths(
+  const line = shorten(
     needs
-      ? needs.description ||
-          [needs.verb, needs.path ? cardPath(needs.text, places) : needs.text]
-            .filter(Boolean)
-            .join(" ")
+      ? // Codex gives the tool's name as the reason, which is no words of its own.
+        (needs.description !== needs.verb && needs.description) ||
+          [needs.verb, needs.path ? pathOf(needs.text) : needs.text].filter(Boolean).join(" ")
       : briefLine(row.update || row.task),
-    places,
   );
   // A bot's own item is that bot's conversation, which the card's first line already names: what
   // it needs is the title.
   const own = !!agent.supervisor && !request;
-  const title = shortenPaths(request ?? (own ? line : supervisorAgentName(agent)), places);
+  const title = shorten(request ?? (own ? line : supervisorAgentName(agent)));
   // A bot's own failed turn or paused queue reads as its Overview row does ("Failed: …" in the
   // failure colour, "Queue paused: …"), and the bot itself is the one to ask about it.
   const stopped =
@@ -258,8 +264,8 @@ function ChatCard({
         title={title}
         titleText={
           <NeedsText
-            needs={{ ...stopped, text: shortenPaths(stopped.text, places) }}
-            short={(path) => cardPath(path, places)}
+            needs={{ ...stopped, text: shorten(stopped.text) }}
+            short={pathOf}
             dot={false}
             title
           />
