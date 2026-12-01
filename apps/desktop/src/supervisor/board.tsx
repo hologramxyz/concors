@@ -7,6 +7,7 @@ import { SidebarSection } from "@/components/sidebar-section";
 import { BotIcon } from "./bot-icon";
 import { botShape } from "./bot-shapes";
 import { briefLine } from "./brief";
+import { NeedsText } from "./overview";
 import { overviewGroups, reviewKey, type OverviewGroup, type OverviewRow } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
 import { cardPath, shortenPaths } from "./card-path";
@@ -42,6 +43,7 @@ export function SupervisorBoard({
   onOpenBot,
   onReview,
   onAsk,
+  onAskBot,
   canAsk,
 }: {
   workspace: WorkspaceSnapshot | null;
@@ -51,6 +53,8 @@ export function SupervisorBoard({
   onOpenBot: (botId: string | null) => void;
   onReview: (key: string) => void;
   onAsk: (agent: AgentInfo) => void;
+  /** Asks a bot about its own failed turn or paused queue, on its page; null is the original's. */
+  onAskBot: (botId: string | null) => void;
   canAsk: boolean;
 }) {
   const { rows, owner, handoffs, waits } = board;
@@ -155,6 +159,11 @@ export function SupervisorBoard({
                           : open(card.owner)
                       }
                       onAsk={() => onAsk(card.row.agent)}
+                      askBot={{
+                        label: `Ask ${botName(card.owner)}`,
+                        onAsk: () => onAskBot(card.owner === supervisorId ? null : card.owner),
+                        onOpen: () => open(card.owner),
+                      }}
                       canAsk={canAsk}
                     />
                   ) : (
@@ -195,10 +204,13 @@ function ChatCard({
   roots,
   onOpen,
   onAsk,
+  askBot,
   canAsk,
 }: {
   row: OverviewRow;
   who: ReactNode;
+  /** For a bot's own failed turn or paused queue: asking that bot, and opening its page. */
+  askBot: { label: string; onAsk: () => void; onOpen: () => void };
   /** The hand-off's original request, when this item waits for one: the card's title then. */
   request?: string | undefined;
   workspace: string;
@@ -229,6 +241,57 @@ function ChatCard({
   // it needs is the title.
   const own = !!agent.supervisor && !request;
   const title = shortenPaths(request ?? (own ? line : supervisorAgentName(agent)), places);
+  // A bot's own failed turn or paused queue reads as its Overview row does ("Failed: …" in the
+  // failure colour, "Queue paused: …"), and the bot itself is the one to ask about it.
+  const stopped =
+    own && (needs?.action === "Failed" || needs?.action === "Queue paused") ? needs : null;
+  const ask = (label: string, onClick: () => void) => (
+    <button
+      type="button"
+      disabled={!canAsk}
+      onClick={onClick}
+      className="mobile-hit-area pointer-events-auto ml-auto flex items-center gap-1 rounded text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+    >
+      <MessageCircle className="size-3.5" />
+      <span className="[text-box:trim-both_cap_alphabetic]">{label}</span>
+    </button>
+  );
+  if (stopped)
+    return (
+      <BoardCard
+        kind="chat"
+        label={`Review ${title}`}
+        who={who}
+        title={title}
+        titleText={
+          <NeedsText
+            needs={{ ...stopped, text: shortenPaths(stopped.text, places) }}
+            short={(path) => cardPath(path, places)}
+            dot={false}
+            title
+          />
+        }
+        failed={stopped.action === "Failed"}
+        line=""
+        onOpen={onOpen}
+        actions={
+          <>
+            {stopped.action === "Queue paused" && (
+              // As on its Overview row, outlined as the chat's own "Review queue".
+              <Button
+                size="xs"
+                variant="outline"
+                className="pointer-events-auto"
+                onClick={askBot.onOpen}
+              >
+                Review queue
+              </Button>
+            )}
+            {ask(askBot.label, askBot.onAsk)}
+          </>
+        }
+      />
+    );
   return (
     <BoardCard
       kind={request ? "handoff" : "chat"}
@@ -250,15 +313,7 @@ function ChatCard({
                 Answer
               </Button>
             )}
-            <button
-              type="button"
-              disabled={!canAsk}
-              onClick={onAsk}
-              className="mobile-hit-area pointer-events-auto ml-auto flex items-center gap-1 rounded text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-            >
-              <MessageCircle className="size-3.5" />
-              <span className="[text-box:trim-both_cap_alphabetic]">Ask Supervisor</span>
-            </button>
+            {ask("Ask Supervisor", onAsk)}
           </>
         )
       }
@@ -280,8 +335,11 @@ function BoardCard({
   onOpen,
   actions,
   failed = false,
+  titleText,
 }: {
   kind: "chat" | "handoff";
+  /** The title as styled text, in place of `title`, which still names the card. */
+  titleText?: ReactNode;
   /** Ended without its request done: "Failed" beside the title, and the reason on one line. */
   failed?: boolean;
   label: string;
@@ -307,7 +365,11 @@ function BoardCard({
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           {who}
         </span>
-        {failed ? (
+        {titleText ? (
+          <span data-board-failed={failed ? "" : undefined} className="truncate font-medium">
+            {titleText}
+          </span>
+        ) : failed ? (
           // As Overview marks a failed row: the word beside its name, in the destructive colour.
           <span className="flex min-w-0 items-center gap-2">
             <span className="min-w-0 truncate font-medium">{title}</span>

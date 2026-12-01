@@ -288,6 +288,20 @@ export function SupervisorPage({
                         onCloseBoard();
                         requestAnimationFrame(focusComposer);
                       }}
+                      onAskBot={(id) => {
+                        onCloseBoard();
+                        if (id) onOpenBot?.(id);
+                        // That bot's page, once it shows: its composer, ready for the question.
+                        let tries = 20;
+                        const focus = () => {
+                          const field = document.querySelector<HTMLTextAreaElement>(
+                            '[data-testid="supervisor-page"] [data-pane-id]:not(.hidden) textarea[data-agent-composer]',
+                          );
+                          if (field && field.offsetParent) field.focus();
+                          else if (--tries > 0) setTimeout(focus, 50);
+                        };
+                        requestAnimationFrame(focus);
+                      }}
                     />
                   )}
                   {/* Hidden, not removed, behind the board, so what is drafted there stays. */}

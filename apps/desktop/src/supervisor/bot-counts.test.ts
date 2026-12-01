@@ -148,6 +148,38 @@ describe("each bot's Needs you count", () => {
     expect(overviewRows(all, [], new Set(), null, Date.now(), new Set())).toHaveLength(1);
   });
 
+  it("counts a bot's own failed turn and paused queue as its own items", () => {
+    const failed = agent({
+      projectId: REVIEWER,
+      supervisor: true,
+      status: "failed",
+      error: "Model overloaded",
+      updatedAt: new Date().toISOString(),
+    });
+    const paused = agent({
+      projectId: ENGINEER,
+      supervisor: true,
+      queuePaused: true,
+      queue: [{ id: "q", text: "Next" }] as AgentInfo["queue"],
+    });
+    const sessions = new Map([
+      [REVIEWER, failed.id],
+      [ENGINEER, paused.id],
+    ]);
+    const rows = overviewRows(
+      [failed, paused],
+      [],
+      new Set(),
+      null,
+      Date.now(),
+      new Set(),
+      new Set(sessions.values()),
+    );
+    const byBot = needsYouByBot(rows, new Map(), sessions);
+    expect(byBot.get(REVIEWER)?.map((row) => row.needs?.action)).toEqual(["Failed"]);
+    expect(byBot.get(ENGINEER)?.map((row) => row.needs?.action)).toEqual(["Queue paused"]);
+  });
+
   it("leaves a chat the person started off every list until a bot sends it work", () => {
     const target = blocked();
     expect(supervisorChats([target], [], [ORIGINAL]).size).toBe(0);

@@ -1617,6 +1617,23 @@ describe("bots", () => {
       expect(f.manager.deliveries()).toHaveLength(sent + 1);
     });
 
+    it("counts a bot's own failed turn as waiting on the person", async () => {
+      const f = await setup();
+      const builder = await bot(f, "Builder", "Engineer");
+      const team = async () =>
+        (
+          (await f.control({ kind: "team" })) as {
+            bots: { name: string; waitingOnPerson: boolean; needs?: string }[];
+          }
+        ).bots.find((b) => b.name === "Builder");
+      expect(await team()).toMatchObject({ waitingOnPerson: false });
+      expect((await team())?.needs).toBeUndefined();
+      // Its own turn fails: it waits on the person, as an approval on its turn would.
+      await f.request({ kind: "send", sessionId: builder.chat.id, text: "Please fail" });
+      await expect.poll(() => f.store.agent(builder.chat.id).status).toBe("failed");
+      expect(await team()).toMatchObject({ waitingOnPerson: true, needs: "failed" });
+    });
+
     it("tells only the original Supervisor that it manages the bots", async () => {
       const f = await setup(),
         tools = new SupervisorTools();

@@ -552,8 +552,24 @@ export class SupervisorManager {
         const pane = project.tabs[0]?.nodes.find((node) => node.kind === "pane");
         const sessionId = pane?.kind === "pane" ? pane.sessionId : null;
         let status = "not started";
+        // What its own conversation waits on the person for, as the app counts it: an approval or
+        // a question on its own turn, a failed turn, or a paused queue.
+        let needs: "approval" | "question" | "failed" | "queue paused" | null = null;
         try {
-          if (sessionId) status = this.store.agent(sessionId).status;
+          if (sessionId) {
+            const own = this.store.agent(sessionId);
+            status = own.status;
+            const pending = own.pending[0];
+            needs = pending
+              ? pending.kind === "approval"
+                ? "approval"
+                : "question"
+              : own.status === "failed"
+                ? "failed"
+                : own.queuePaused && own.queue?.length
+                  ? "queue paused"
+                  : null;
+          }
         } catch {
           // Retired.
         }
@@ -562,6 +578,8 @@ export class SupervisorManager {
           name: this.botName(project.id),
           ...("role" in project && project.role ? { role: project.role } : {}),
           status,
+          waitingOnPerson: needs !== null,
+          ...(needs ? { needs } : {}),
           chats: owned
             .filter((o) => o.projectId === project.id)
             .flatMap(({ sessionId: id }) => {

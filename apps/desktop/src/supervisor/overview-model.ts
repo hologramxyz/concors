@@ -110,10 +110,13 @@ const firstLine = (text: string) => text.trim().split("\n")[0]?.trim() ?? "";
 export const queuePaused = (agent: AgentInfo) => !!agent.queuePaused && !!agent.queue?.length;
 
 /**
- * A bot's own conversation waits on the person: an approval or a question on its own turn, in its
- * own chat. Only the conversation its page shows counts, which the caller passes as `own`.
+ * A bot's own conversation waits on the person: an approval or a question on its own turn, a
+ * failed turn not yet seen, or a paused queue, in its own chat, as any chat's would. Only the
+ * conversation its page shows counts, which the caller passes as `own`.
  */
-export const ownNeedsYou = (agent: AgentInfo) => !!agent.supervisor && agent.pending.length > 0;
+export const ownNeedsYou = (agent: AgentInfo) =>
+  !!agent.supervisor &&
+  (agent.pending.length > 0 || chatState(agent) === "attention" || queuePaused(agent));
 
 /** Whether a session belongs under Needs you, which the Overview button also counts. */
 export const needsYou = (agent: AgentInfo) =>

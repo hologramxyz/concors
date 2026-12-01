@@ -866,3 +866,53 @@ test("a request repeated to a bot while the first is open is held, and runs once
   await expect(bot.getByRole("log").getByText("Please hold", { exact: true })).toHaveCount(1);
   await bot.getByRole("button", { name: "Interrupt agent", exact: true }).click();
 });
+
+test("a bot's own failed turn counts as its item and shows failed on the board", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  const stamp = String(Date.now()).slice(-5);
+  const create = async (name: string) => {
+    await page.getByRole("button", { name: "New bot", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "New bot" });
+    await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+    await dialog.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name })).toBeAttached();
+    await chooseProvider(page);
+  };
+  const [name, asker] = [`Breaker ${stamp}`, `Sender ${stamp}`];
+  await create(name);
+  await create(asker);
+  // Its turn fails while the person is elsewhere: a failure seen as it happens needs nothing.
+  const bot = page.getByTestId("supervisor-page");
+  const message = bot.getByRole("textbox", { name: "Message Codex", exact: true });
+  await message.fill(`@${name.slice(0, 6)}`);
+  await page.getByRole("listbox", { name: "Mention" }).getByRole("option", { name }).click();
+  await message.pressSequentially("Please fail now");
+  await bot.getByRole("button", { name: "Send message", exact: true }).click();
+  // Its own failure is its count's.
+  const row = page.getByRole("button", { name, exact: true });
+  await expect(row.getByLabel("1 need you")).toBeVisible({ timeout: 20000 });
+  // On the Supervisor's board, a Needs you card worded as Overview words a failed row, with
+  // asking the bot itself at the right.
+  await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+  await page.getByRole("tab", { name: /^Board/ }).click();
+  const needs = page.locator('[data-board-column="Needs you"] [data-board-card]');
+  const card = needs.filter({ hasText: name }).filter({ hasText: "Failed:" });
+  await expect(card).toHaveCount(1);
+  await expect(card.locator("[data-board-failed] .text-destructive")).toHaveText("Failed:");
+  const ask = card.getByRole("button", { name: `Ask ${name}`, exact: true });
+  await expect(ask).toBeVisible();
+  // Every count agrees: the badge is the column's.
+  await expect(page.getByRole("tab", { name: /^Board/ })).toHaveAccessibleName(
+    `Board, ${await needs.count()} need you`,
+  );
+  // Asking it opens its page, ready to type. Its failure is then seen, as any chat's is when
+  // opened, so it no longer waits.
+  await ask.click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeAttached();
+  await expect(message).toBeFocused();
+  await expect(row.getByLabel(/need you/)).toHaveCount(0);
+});
