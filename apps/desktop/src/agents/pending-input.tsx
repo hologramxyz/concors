@@ -9,6 +9,7 @@ import type { AgentItem, AgentPending } from "@concors/protocol";
 import { AgentMarkdown } from "./markdown";
 import { Button } from "@/components/ui/button";
 import { useShortPath } from "./short-path";
+import { pressSource } from "./press-source";
 export function PendingInput({
   pending,
   item,
@@ -43,6 +44,8 @@ export function PendingInput({
     decision?: "accept" | "decline" | "cancel";
     actionId?: string;
     answers?: Record<string, string[]>;
+    /** Which control sent a decline or cancel, and how (see `pressSource`), for the daemon's log. */
+    source?: string;
   }) => Promise<void>;
 }) {
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
@@ -53,6 +56,7 @@ export function PendingInput({
     pending.decisionLabels?.[decision] ??
     (decision === "accept" ? "Allow once" : decision === "decline" ? "Dismiss" : "Cancel turn");
   const Icon = pending.kind === "approval" ? ShieldAlert : MessageCircleQuestionMark;
+  const place = embeddedQuestion ? "Needs you dialog" : "chat";
   // A lone question needs no "Question 1" label; several are numbered so answers can be matched.
   const numbered = pending.questions.length > 1;
   const { lead, grants, tool, target, path } = approvalParts(pending);
@@ -99,7 +103,12 @@ export function PendingInput({
         form={formId}
         variant="ghost"
         disabled={disabled}
-        onClick={() => void onRespond({ decision })}
+        onClick={(event) =>
+          void onRespond({
+            decision,
+            source: pressSource(event, `${place} ${label(decision)} button`),
+          })
+        }
       >
         {label(decision)}
       </Button>
@@ -214,10 +223,13 @@ export function PendingInput({
                     : "outline"
                 }
                 disabled={disabled}
-                onClick={() =>
+                onClick={(event) =>
                   void onRespond({
                     decision: choice.decision,
                     ...(choice.actionId ? { actionId: choice.actionId } : {}),
+                    ...(choice.decision === "accept"
+                      ? {}
+                      : { source: pressSource(event, `${place} ${choice.label} button`) }),
                   })
                 }
               >

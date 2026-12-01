@@ -13,6 +13,14 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
 }) => {
   test.setTimeout(60000);
   await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  // What the page sends to answer a request, to read how a dismissal names its control.
+  const sent: string[] = [];
+  page.on("websocket", (socket) =>
+    socket.on("framesent", (frame) => {
+      if (typeof frame.payload === "string" && frame.payload.includes('"respond"'))
+        sent.push(frame.payload);
+    }),
+  );
   await page.goto("/");
   await expect(page.getByTestId("supervisor-page")).toBeVisible();
   const name = `Reviewer ${String(Date.now()).slice(-5)}`;
@@ -171,10 +179,12 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   const block = page.locator("[data-pending-input]");
   await expect(block.locator("h3")).toHaveText(`${renamed} needs your input`, { timeout: 20000 });
   await expect(block).toHaveAccessibleName(`${renamed} needs your input`);
-  // Answered, so it waits on no later test.
-  await block.getByRole("radio").first().click();
-  await block.getByRole("button", { name: "Submit answer" }).click();
+  // Dismissed with its own button, which says so and how it was pressed, for the daemon's log.
+  await block.getByRole("button", { name: "Dismiss", exact: true }).click();
   await expect(block).toHaveCount(0);
+  await expect
+    .poll(() => sent.find((frame) => frame.includes('"decision":"decline"')))
+    .toContain('"source":"chat Dismiss button, mouse click"');
 
   // The original Supervisor keeps its large avatar centred over its chat, at 40px, with its
   // eyes; it opens nothing.
