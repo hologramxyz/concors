@@ -454,6 +454,45 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await own.getByRole("button", { name: "Allow once" }).click();
     await expect(needs.filter({ hasText: second })).toHaveCount(0);
     await expect(secondRow.getByLabel(/need you/)).toHaveCount(0);
+
+    // A hand-off that waits on the person is one card under Needs you: the request it came from
+    // as its title, both bots, and what it waits on, answered there.
+    await secondRow.click();
+    await expect(page.getByRole("heading", { level: 1, name: second })).toBeAttached();
+    await message.fill(`@${name.slice(0, 6)}`);
+    await menu.getByRole("option", { name }).click();
+    await message.pressSequentially("Please approve the deploy");
+    await bot.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(bot.getByRole("log")).toContainText(`I asked ${name}.`, { timeout: 20000 });
+    await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+    if (!(await page.locator("[data-board]").isVisible()))
+      await page.locator("#supervisor-overview-toggle").click();
+    const asking = needs.filter({ hasText: "Please approve the deploy" });
+    await expect(asking).toHaveCount(1, { timeout: 20000 });
+    await expect(asking).toHaveAttribute("data-board-card", "handoff");
+    await expect(asking.locator("svg[data-bot-mark]")).toHaveCount(2);
+    await expect(asking).toContainText(new RegExp(`${second}.*${name}`));
+    // What it waits on: the asked bot's own approval.
+    await expect(asking).toContainText("echo test");
+    await expect(
+      page.locator('[data-board-column="In progress"]', { hasText: "Please approve the deploy" }),
+    ).toHaveCount(0);
+    await expect(page.locator("#supervisor-overview-toggle")).toHaveAccessibleName(
+      `Board, ${await needs.count()} need you`,
+    );
+    // Clicking it opens the review on that item.
+    await asking.getByRole("button", { name: "Review Please approve the deploy" }).click();
+    const reviewed = page.getByRole("dialog", { name: "Review Needs you item" });
+    await expect(reviewed).toContainText("echo test");
+    await page.keyboard.press("Escape");
+    await expect(reviewed).toHaveCount(0);
+    await asking.getByRole("button", { name: "Allow once" }).click();
+    await expect(asking).toHaveCount(0);
+    await expect(
+      page.locator('[data-board-column="Done"] [data-board-card="handoff"]', {
+        hasText: "Please approve the deploy",
+      }),
+    ).toHaveCount(1, { timeout: 20000 });
   } finally {
     await cleanup();
   }

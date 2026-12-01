@@ -14,11 +14,16 @@ import type { useBoard } from "./use-overview";
 const DONE_LIMIT = 20;
 
 type Card =
-  | { kind: "chat"; row: OverviewRow; owner: string; updatedAt: string }
+  | {
+      kind: "chat";
+      row: OverviewRow;
+      owner: string;
+      /** The open hand-off this waiting item came from, whose card it then is. */
+      handoff?: SupervisorHandoff | undefined;
+      updatedAt: string;
+    }
   | { kind: "handoff"; handoff: SupervisorHandoff; updatedAt: string };
 
-// What a waiting hand-off needs is a card of its own under Needs you, from the shared list, so the
-// hand-off itself stays under In progress until it ends.
 const handoffGroup = (status: SupervisorHandoff["status"]): OverviewGroup =>
   status === "needs you" || status === "in progress" ? "In progress" : "Done";
 
@@ -45,7 +50,7 @@ export function SupervisorBoard({
   onAsk: (agent: AgentInfo) => void;
   canAsk: boolean;
 }) {
-  const { rows, owner, handoffs, latest } = board;
+  const { rows, owner, handoffs, waits } = board;
   const supervisorId = workspace?.supervisor?.id ?? "";
   const names = new Map(
     [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])].map((project) => [
@@ -64,19 +69,34 @@ export function SupervisorBoard({
       aria-hidden="true"
     />
   );
+  // Asker first, then the bot it asked.
+  const pair = (handoff: SupervisorHandoff) => (
+    <>
+      {avatar(handoff.askerId)}
+      <span className="min-w-0 truncate">{botName(handoff.askerId)}</span>
+      <ChevronRight className="size-3 shrink-0" aria-hidden="true" />
+      {avatar(handoff.askedId)}
+      <span className="min-w-0 truncate">{botName(handoff.askedId)}</span>
+    </>
+  );
   const open = (id: string) => onOpenBot(id === supervisorId ? null : id);
+  // A hand-off whose waiting item shows as its card is not shown a second time.
+  const shownAsWaiting = new Set([...waits.values()].map((handoff) => handoff.id));
   const cards: Card[] = [
     ...rows.map((row) => ({
       kind: "chat" as const,
       row,
       owner: owner.get(row.agent.id) ?? supervisorId,
+      handoff: waits.get(row.agent.id),
       updatedAt: row.updatedAt,
     })),
-    ...handoffs.map((handoff) => ({
-      kind: "handoff" as const,
-      handoff,
-      updatedAt: handoff.updatedAt,
-    })),
+    ...handoffs
+      .filter((handoff) => !shownAsWaiting.has(handoff.id))
+      .map((handoff) => ({
+        kind: "handoff" as const,
+        handoff,
+        updatedAt: handoff.updatedAt,
+      })),
   ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const group = (card: Card) =>
     card.kind === "chat" ? card.row.group : handoffGroup(card.handoff.status);
@@ -109,8 +129,17 @@ export function SupervisorBoard({
                     <ChatCard
                       key={card.row.agent.id}
                       row={card.row}
-                      who={botName(card.owner)}
-                      avatars={avatar(card.owner)}
+                      who={
+                        card.handoff ? (
+                          pair(card.handoff)
+                        ) : (
+                          <>
+                            {avatar(card.owner)}
+                            <span className="min-w-0 truncate">{botName(card.owner)}</span>
+                          </>
+                        )
+                      }
+                      request={card.handoff?.title}
                       workspace={names.get(card.row.agent.projectId) ?? ""}
                       onOpen={() =>
                         card.row.group === "Needs you"
@@ -125,24 +154,16 @@ export function SupervisorBoard({
                       key={card.handoff.id}
                       kind="handoff"
                       label={`Open ${botName(card.handoff.askedId)}`}
-                      who={
-                        <>
-                          {avatar(card.handoff.askerId)}
-                          <span className="min-w-0 truncate">{botName(card.handoff.askerId)}</span>
-                          <ChevronRight className="size-3 shrink-0" aria-hidden="true" />
-                          {avatar(card.handoff.askedId)}
-                          <span className="min-w-0 truncate">{botName(card.handoff.askedId)}</span>
-                        </>
-                      }
+                      who={pair(card.handoff)}
                       title={card.handoff.title}
-                      // What this request got back once it ended; while it runs, the asked
-                      // bot's latest message.
+                      // What this request got back once it ended. While it runs, nothing: the
+                      // asked bot's latest message may be about something else.
                       line={
                         card.handoff.status === "failed"
                           ? (card.handoff.error ?? "")
                           : card.handoff.status === "done"
                             ? briefLine(card.handoff.reply ?? "")
-                            : (latest.get(card.handoff.askedId) ?? "")
+                            : ""
                       }
                       onOpen={() => open(card.handoff.askedId)}
                     />
@@ -160,46 +181,46 @@ export function SupervisorBoard({
 function ChatCard({
   row,
   who,
-  avatars,
+  request,
   workspace,
   onOpen,
   onAsk,
   canAsk,
 }: {
   row: OverviewRow;
-  who: string;
-  avatars: ReactNode;
+  who: ReactNode;
+  /** The hand-off's original request, when this item waits for one: the card's title then. */
+  request?: string | undefined;
   workspace: string;
   onOpen: () => void;
   onAsk: () => void;
   canAsk: boolean;
 }) {
   const { agent, needs } = row;
-  const request = agent.pending[0]?.kind === "approval" ? agent.pending[0] : undefined;
+  const approval = agent.pending[0]?.kind === "approval" ? agent.pending[0] : undefined;
   // What it needs, as its Overview row says it; otherwise its latest update or what it was asked.
   const line = needs
     ? needs.description || [needs.verb, needs.text].filter(Boolean).join(" ")
     : briefLine(row.update || row.task);
+  // A bot's own item is that bot's conversation, which the card's first line already names: what
+  // it needs is the title.
+  const own = !!agent.supervisor && !request;
+  const title = request ?? (own ? line : supervisorAgentName(agent));
   return (
     <BoardCard
-      kind="chat"
-      label={`${row.group === "Needs you" ? "Review" : "Open"} ${supervisorAgentName(agent)}`}
-      who={
-        <>
-          {avatars}
-          <span className="min-w-0 truncate">{who}</span>
-        </>
-      }
-      title={supervisorAgentName(agent)}
+      kind={request ? "handoff" : "chat"}
+      label={`${row.group === "Needs you" ? "Review" : "Open"} ${title}`}
+      who={who}
+      title={title}
       workspace={workspace}
-      line={line}
+      line={own ? "" : line}
       onOpen={onOpen}
       actions={
         row.group === "Needs you" &&
-        request && (
+        approval && (
           // As on its Overview row: the answers from the left, asking at the right edge.
           <>
-            <QuickApproval agent={agent} pending={request} className="pointer-events-auto" />
+            <QuickApproval agent={agent} pending={approval} className="pointer-events-auto" />
             <button
               type="button"
               disabled={!canAsk}

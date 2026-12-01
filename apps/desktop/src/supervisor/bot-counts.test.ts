@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentInfo, AgentPending, WorkspaceSnapshot } from "@concors/protocol";
-import { needsYouByBot, supervisorChats } from "./bot-counts";
+import { handoffWaits, needsYouByBot, supervisorChats } from "./bot-counts";
 import { overviewRows } from "./overview-model";
 import { botOf, supervisorPane, supervisorProject } from "./pane";
 import { noticePlace } from "@/notifications/place";
@@ -154,6 +154,52 @@ describe("each bot's Needs you count", () => {
     const target = blocked();
     const chats = supervisorChats([target], [], [ORIGINAL], ORIGINAL);
     expect([...(chats.get(ORIGINAL) ?? [])]).toEqual([target.id]);
+  });
+});
+
+describe("what a waiting hand-off waits on", () => {
+  it("links the asked bot's own item, and a chat it sent work to since it was asked", () => {
+    const asked = agent({ projectId: REVIEWER, supervisor: true, pending: [approval] });
+    const sentTo = blocked(),
+      earlier = blocked(),
+      other = blocked();
+    const handoff = {
+      id: id(),
+      askerId: ENGINEER,
+      askerSessionId: id(),
+      askedId: REVIEWER,
+      askedSessionId: asked.id,
+      chain: [ENGINEER, REVIEWER],
+      title: "Write CONTRIBUTING.md",
+      status: "needs you" as const,
+      createdAt: "2026-11-30T10:00:00.000Z",
+      updatedAt: "2026-11-30T10:00:00.000Z",
+    };
+    const delivery = (sessionId: string, createdAt: string) => ({
+      id: id(),
+      supervisorId: asked.id,
+      sessionId,
+      projectId: WORKSPACE,
+      text: "Do it",
+      status: "needs_input" as const,
+      createdAt,
+      updatedAt: createdAt,
+    });
+    const all = [asked, sentTo, earlier, other];
+    const rows = overviewRows(all, [], new Set(), null, Date.now(), new Set(), new Set([asked.id]));
+    const waits = handoffWaits(
+      rows,
+      [handoff, { ...handoff, id: id(), askedSessionId: id(), status: "done" as const }],
+      [
+        delivery(sentTo.id, "2026-11-30T10:01:00.000Z"),
+        delivery(earlier.id, "2026-11-30T09:00:00.000Z"),
+      ],
+    );
+    expect(waits.get(asked.id)?.id).toBe(handoff.id);
+    expect(waits.get(sentTo.id)?.id).toBe(handoff.id);
+    // Work sent before the request, or by someone else, is not part of it.
+    expect(waits.has(earlier.id)).toBe(false);
+    expect(waits.has(other.id)).toBe(false);
   });
 });
 

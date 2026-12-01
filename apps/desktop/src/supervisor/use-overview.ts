@@ -10,7 +10,7 @@ import {
 } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { useAgents } from "@/agents/context";
-import { needsYouByBot, supervisorChats, supervisorSessions } from "./bot-counts";
+import { handoffWaits, needsYouByBot, supervisorChats, supervisorSessions } from "./bot-counts";
 import { botShape } from "./bot-shapes";
 import { briefLine } from "./brief";
 import { botOf } from "./pane";
@@ -253,11 +253,14 @@ export function useBoard(workspace: WorkspaceSnapshot | null) {
   for (const [projectId, set] of chats) for (const id of set) owner.set(id, projectId);
   for (const [projectId, sessionId] of supervisorSessions(workspace))
     owner.set(sessionId, projectId);
+  const handoffs = status?.handoffs ?? [];
   return {
     rows,
     /** The owning Supervisor's container ID, by chat. */
     owner,
-    handoffs: status?.handoffs ?? [],
+    handoffs,
+    /** The open hand-off each waiting session waits for (see `handoffWaits`). */
+    waits: handoffWaits(rows, handoffs, deliveries),
     latest: new Map((status?.latest ?? []).map((item) => [item.projectId, briefLine(item.text)])),
     now,
   };

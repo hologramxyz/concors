@@ -1,4 +1,9 @@
-import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
+import type {
+  AgentInfo,
+  SupervisorDelivery,
+  SupervisorHandoff,
+  WorkspaceSnapshot,
+} from "@concors/protocol";
 import { supervisorProjects } from "@concors/protocol";
 import type { OverviewRow } from "./overview-model";
 
@@ -70,4 +75,32 @@ export function needsYouByBot(
     if (owner) byBot.get(owner)?.push(row);
   }
   return byBot;
+}
+
+/**
+ * Which open hand-off each waiting session waits for, by session ID: the asked bot's own
+ * conversation while it works on the request, or a chat that bot sent work to since it was asked.
+ * The board shows such an item as the hand-off's card, under the request it came from.
+ */
+export function handoffWaits(
+  rows: readonly OverviewRow[],
+  handoffs: readonly SupervisorHandoff[],
+  deliveries: readonly SupervisorDelivery[],
+): Map<string, SupervisorHandoff> {
+  const open = handoffs.filter((h) => h.status === "in progress" || h.status === "needs you");
+  const waits = new Map<string, SupervisorHandoff>();
+  for (const row of rows) {
+    if (row.group !== "Needs you") continue;
+    const id = row.agent.id;
+    const handoff =
+      open.find((h) => h.askedSessionId === id) ??
+      open.find((h) =>
+        deliveries.some(
+          (d) =>
+            d.sessionId === id && d.supervisorId === h.askedSessionId && d.createdAt >= h.createdAt,
+        ),
+      );
+    if (handoff) waits.set(id, handoff);
+  }
+  return waits;
 }
