@@ -124,6 +124,8 @@ export const SupervisorResultSchema = z.object({
         .array(z.object({ sessionId: Id, projectId: Id }))
         .max(1024)
         .optional(),
+      /** Every hand-off between bots, newest first. Absent from daemons without hand-offs. */
+      handoffs: z.array(SupervisorHandoffSchema).max(128).optional(),
     }),
     z.object({ status: z.literal("error"), message: z.string() }),
   ]),
@@ -181,6 +183,8 @@ export const SupervisorControlSchema = z.object({
       botId: Id,
       text: z.string().trim().min(1).max(16000),
     }),
+    /** What every bot is doing: its conversation, the chats it owns, and every hand-off. */
+    z.object({ kind: z.literal("team") }),
     z.object({ kind: z.literal("capabilities") }),
     z.object({ kind: z.literal("watch"), sessionId: Id, enabled: z.boolean().default(true) }),
     z.object({

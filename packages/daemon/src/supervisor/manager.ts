@@ -180,6 +180,7 @@ export class SupervisorManager {
           watches: this.watches.followed(),
           latest: this.latest(),
           owners: this.owners(),
+          handoffs: this.handoffs(),
         },
       };
     } catch (error) {
@@ -339,16 +340,40 @@ export class SupervisorManager {
     if (snapshot.supervisor?.id === projectId) return "Supervisor";
     return snapshot.bots?.find((bot) => bot.id === projectId)?.name ?? "A bot";
   }
-  /** Every hand-off between bots, newest first. */
-  handoffs(): SupervisorHandoff[] {
+  /** Every hand-off between bots as recorded, newest first. */
+  private handoffRecords(): SupervisorHandoff[] {
     return this.store
       .supervisorRecords("handoff:")
       .flatMap((row) => SupervisorHandoffSchema.safeParse(row).data ?? [])
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
+  /**
+   * Every hand-off between bots, newest first. One still in progress needs the person when the
+   * asked bot, or a chat it owns, waits on an approval or a question.
+   */
+  handoffs(): SupervisorHandoff[] {
+    const records = this.handoffRecords();
+    if (!records.some((h) => h.status === "in progress")) return records;
+    const owned = this.owners();
+    const waiting = (projectId: string, sessionId: string) =>
+      [sessionId, ...owned.filter((o) => o.projectId === projectId).map((o) => o.sessionId)].some(
+        (id) => {
+          try {
+            return this.store.agent(id).pending.length > 0;
+          } catch {
+            return false;
+          }
+        },
+      );
+    return records.map((h) =>
+      h.status === "in progress" && waiting(h.askedId, h.askedSessionId)
+        ? { ...h, status: "needs you" as const }
+        : h,
+    );
+  }
   private saveHandoff(handoff: SupervisorHandoff): void {
     this.store.saveSupervisorRecord("handoff:" + handoff.id, handoff);
-    const old = this.handoffs().slice(HANDOFF_HISTORY);
+    const old = this.handoffRecords().slice(HANDOFF_HISTORY);
     if (old.length) this.store.deleteSupervisorRecords(old.map((h) => "handoff:" + h.id));
   }
   /**
@@ -370,7 +395,7 @@ export class SupervisorManager {
     if (asked.id === source.projectId) throw new Error("A bot cannot hand a request to itself.");
     const askedName = this.botName(asked.id);
     // A request this bot is working on for another starts the chain; otherwise it starts here.
-    const parent = this.handoffs().find(
+    const parent = this.handoffRecords().find(
       (h) =>
         h.askedSessionId === source.id && (h.status === "in progress" || h.status === "needs you"),
     );
@@ -456,8 +481,66 @@ export class SupervisorManager {
       note: `${askedName}'s reply will be posted here when it finishes.`,
     };
   }
+  /**
+   * What every bot is doing, from the daemon's own records: each bot's conversation and the chats
+   * it owns, and every hand-off between bots. Nothing here prompts a model.
+   */
+  private team() {
+    const snapshot = this.store.snapshot();
+    const owned = this.owners();
+    const route = (ids: readonly string[]) => ids.map((id) => this.botName(id)).join(" → ");
+    return {
+      bots: supervisorProjects(snapshot).map((project) => {
+        const pane = project.tabs[0]?.nodes.find((node) => node.kind === "pane");
+        const sessionId = pane?.kind === "pane" ? pane.sessionId : null;
+        let status = "not started";
+        try {
+          if (sessionId) status = this.store.agent(sessionId).status;
+        } catch {
+          // Retired.
+        }
+        return {
+          botId: project.id,
+          name: this.botName(project.id),
+          ...("role" in project && project.role ? { role: project.role } : {}),
+          status,
+          chats: owned
+            .filter((o) => o.projectId === project.id)
+            .flatMap(({ sessionId: id }) => {
+              try {
+                const report = sessionReport(this.store, this.store.agent(id), false);
+                return [
+                  {
+                    sessionId: id,
+                    name: report.name,
+                    workspace: report.workspace,
+                    status: report.status,
+                    waitingOnPerson: report.pending.length > 0,
+                  },
+                ];
+              } catch {
+                return [];
+              }
+            })
+            .slice(0, 40),
+        };
+      }),
+      handoffs: this.handoffs()
+        .slice(0, 40)
+        .map((h) => ({
+          asker: this.botName(h.askerId),
+          asked: this.botName(h.askedId),
+          chain: route(h.chain),
+          request: h.title,
+          status: h.status,
+          ...(h.error ? { error: h.error.slice(0, 500) } : {}),
+          createdAt: h.createdAt,
+          updatedAt: h.updatedAt,
+        })),
+    };
+  }
   private finishHandoff(id: string, status: SupervisorHandoff["status"], error?: string): void {
-    const handoff = this.handoffs().find((h) => h.id === id);
+    const handoff = this.handoffRecords().find((h) => h.id === id);
     if (!handoff || handoff.status === status) return;
     this.saveHandoff({
       ...handoff,
@@ -693,6 +776,7 @@ export class SupervisorManager {
           .map((d) => ({ ...d, text: d.text.slice(0, 500) })),
         watching: this.watches.status(source.id),
       };
+    if (op.kind === "team") return this.team();
     if (op.kind === "capabilities")
       return {
         machineId: snapshot.machineId,
@@ -876,7 +960,7 @@ export class SupervisorManager {
         };
         this.saveDelivery(next);
         // A hand-off follows its delivery; once it ends, its asker hears the result.
-        const handoff = this.handoffs().find((h) => h.id === delivery.id);
+        const handoff = this.handoffRecords().find((h) => h.id === delivery.id);
         if (handoff) {
           this.finishHandoff(handoff.id, handoffStatus(status), next.error);
           if (finished(status)) this.postHandoffResult(handoff, next);

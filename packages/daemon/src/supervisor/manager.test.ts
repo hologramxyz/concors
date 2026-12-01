@@ -15,7 +15,7 @@ import { AgentManager } from "../agents/manager.ts";
 import { ProviderRegistry } from "../agents/providers/registry.ts";
 import { TestAgentProvider } from "../agents/testing/provider.ts";
 import { SupervisorManager } from "./manager.ts";
-import { SupervisorTools, teamInstructions } from "./tools.ts";
+import { MANAGER, SupervisorTools, teamInstructions } from "./tools.ts";
 import { WATCH_LIMIT } from "./watch.ts";
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -1439,6 +1439,91 @@ describe("bots", () => {
       ).rejects.toThrow("There is no bot with that ID");
       // A request that starts a new chain is fine.
       await expect(ask(e, a)).resolves.toMatchObject({ bot: "A", chain: "E → A" });
+    });
+
+    it("records every hand-off for the Supervisor, which reads it as the team's work", async () => {
+      const f = await setup();
+      const builder = await bot(f, "Builder", "Engineer");
+      const checker = await bot(f, "Checker", "Reviewer");
+      const asked = (await f.manager.control(builder.chat.id, {
+        operation: {
+          kind: "ask-bot",
+          botId: checker.project.id,
+          text: "Review farewell.js\nThanks",
+        },
+      })) as { handoff: string };
+      await expect.poll(() => f.manager.handoffs()[0]?.status).toBe("done");
+      const team = (await f.control({ kind: "team" })) as {
+        bots: { name: string; role?: string }[];
+        handoffs: {
+          asker: string;
+          asked: string;
+          chain: string;
+          request: string;
+          status: string;
+        }[];
+      };
+      expect(team.bots.map((b) => b.name)).toEqual(["Supervisor", "Builder", "Checker"]);
+      expect(team.bots[2]).toMatchObject({ role: "Reviewer" });
+      expect(team.handoffs).toEqual([
+        expect.objectContaining({
+          asker: "Builder",
+          asked: "Checker",
+          chain: "Builder → Checker",
+          request: "Review farewell.js",
+          status: "done",
+        }),
+      ]);
+      // The board reads the same record through status.
+      const status = f.manager.request({
+        type: "supervisor.request",
+        requestId: randomUUID(),
+        operation: { kind: "status" },
+      }).outcome;
+      expect(status.status === "ok" && status.handoffs?.map((h) => h.id)).toEqual([asked.handoff]);
+      // The Supervisor's own chat got nothing from it.
+      expect(
+        f.store.agentConversation(f.source.id).items.filter((i) => i.kind === "system"),
+      ).toHaveLength(0);
+    });
+
+    it("says a hand-off needs the person when a chat the asked bot owns waits on them", async () => {
+      const f = await setup();
+      const builder = await bot(f, "Builder", "Engineer");
+      const checker = await bot(f, "Checker", "Reviewer");
+      const worker = await f.target();
+      await f.manager.control(checker.chat.id, {
+        operation: { kind: "send", sessionId: worker.id, text: "Please approve the test command" },
+      });
+      await expect.poll(() => f.store.agent(worker.id).pending.length).toBe(1);
+      const now = new Date().toISOString();
+      f.store.saveSupervisorRecord("handoff:x", {
+        id: randomUUID(),
+        askerId: builder.project.id,
+        askerSessionId: builder.chat.id,
+        askedId: checker.project.id,
+        askedSessionId: checker.chat.id,
+        chain: [builder.project.id, checker.project.id],
+        title: "Run the tests",
+        status: "in progress",
+        createdAt: now,
+        updatedAt: now,
+      });
+      expect(f.manager.handoffs()[0]?.status).toBe("needs you");
+    });
+
+    it("tells only the original Supervisor that it manages the bots", async () => {
+      const f = await setup(),
+        tools = new SupervisorTools();
+      await tools.start(f.manager);
+      cleanups.push(() => tools.close());
+      const team = [{ id: randomUUID(), name: "Checker", role: "Reviewer" }];
+      const original = tools.context(f.source, undefined, team).instructions ?? "";
+      expect(original).toContain(MANAGER);
+      expect(original).toContain(teamInstructions(team));
+      const asBot = tools.context(f.source, { name: "Builder" }, team).instructions ?? "";
+      expect(asBot).not.toContain("manager of these bots");
+      expect(asBot).toContain(teamInstructions(team));
     });
 
     it("lists the other bots, and how to hand them work, in every bot's instructions", () => {
