@@ -853,6 +853,16 @@ test("each waiting item has a written explanation in place of the agent's messag
     await open("Release editor");
     await expect(explanation).toHaveText(/is waiting on you: The turn failed/);
     await page.keyboard.press("Escape");
+    // A question whose explanation would only restate it has none, and nothing in its place:
+    // the question is the title.
+    await run({ kind: "send", sessionId: cleanup.notes, text: "A question EXPLAIN-SKIP" });
+    await expect.poll(() => agent(cleanup.notes)?.pending[0]?.kind).toBe("questions");
+    await open("Release editor");
+    await expect(card.getByRole("heading", { level: 3 })).toBeVisible();
+    await expect(loading).toHaveCount(0, { timeout: 10000 });
+    await expect(explanation).toHaveCount(0);
+    await expect(card.locator("[data-overview-review-message]")).toHaveCount(0);
+    await page.keyboard.press("Escape");
   } finally {
     off();
     control.disconnect();

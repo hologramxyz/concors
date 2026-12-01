@@ -159,11 +159,14 @@ export const SupervisorResultSchema = z.object({
         .optional(),
       /** Every hand-off between bots, newest first. Absent from daemons without hand-offs. */
       handoffs: z.array(SupervisorHandoffSchema).max(128).optional(),
-      /** What "explain" asked for: its text, or "failed" when there is none to show. */
+      /**
+       * What "explain" asked for: its text, "skipped" for a question's that would only restate
+       * the question, or "failed" when there is none to show.
+       */
       explanation: z
         .object({
           key: z.string().max(300),
-          status: z.enum(["ready", "failed"]),
+          status: z.enum(["ready", "failed", "skipped"]),
           text: z.string().max(300).optional(),
         })
         .optional(),

@@ -16,6 +16,7 @@ import { ProviderRegistry } from "../agents/providers/registry.ts";
 import { TestAgentProvider } from "../agents/testing/provider.ts";
 import { HANDOFF_DEDUPE_RECORD, SupervisorManager, emptyReply, handoffRepeats } from "./manager.ts";
 import { MANAGER, SupervisorTools, teamInstructions } from "./tools.ts";
+import type { ExplainModel } from "./explain.ts";
 import { WATCH_LIMIT } from "./watch.ts";
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -23,7 +24,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   vi.restoreAllMocks();
 });
-async function setup() {
+async function setup(model?: ExplainModel) {
   const directory = await mkdtemp(join(tmpdir(), "concors-supervisor-"));
   const store = new WorkspaceStore(join(directory, "workspace.sqlite"));
   const registry = new ProviderRegistry(join(directory, "providers"));
@@ -60,6 +61,7 @@ async function setup() {
       registry,
       () => undefined,
       (command) => store.execute(command, { preserveSelection: true }).result,
+      model,
     );
   manager = createManager();
   const projectId = randomUUID();
@@ -1860,6 +1862,43 @@ describe("bots", () => {
           operation: { kind: "read-bot", botId: randomUUID() },
         }),
       ).rejects.toThrow("No bot with that botId");
+    });
+
+    it("gives the explanation the exact trigger, labelled by who wrote it", async () => {
+      const prompts: string[] = [];
+      const f = await setup(async ({ prompt }) => {
+        prompts.push(prompt);
+        return { text: "Checker wants to write a file.", model: "fake" };
+      });
+      const builder = await bot(f, "Builder", "Engineer");
+      const checker = await bot(f, "Checker", "Reviewer");
+      // A hand-off: the whole request Builder sent, not only its first line.
+      await f.manager.control(builder.chat.id, {
+        operation: {
+          kind: "ask-bot",
+          botId: checker.project.id,
+          text: "Please approve the notes write\nKeep it to one line.",
+        },
+      });
+      await expect.poll(() => prompts.find((p) => p.includes("Bot: Checker"))).toBeTruthy();
+      const handoff = prompts.find((p) => p.includes("Bot: Checker"))!;
+      expect(handoff).toContain(
+        "Trigger: The hand-off request Builder sent, exactly as written: Please approve the notes write\nKeep it to one line.",
+      );
+      expect(handoff).toContain("the person can only allow or decline the request");
+      // An instruction a bot sent into a chat it owns.
+      const target = await f.target();
+      await f.control({
+        kind: "send",
+        sessionId: target.id,
+        text: "approve this command",
+        whenBusy: "queue",
+      });
+      await expect
+        .poll(() => prompts.find((p) => p.includes("Where: a chat named")))
+        .toContain(
+          "Trigger: The instruction Supervisor sent, exactly as written: approve this command",
+        );
     });
 
     it("tells every bot to read a mentioned bot's waiting item and recommend, not hand it over", () => {

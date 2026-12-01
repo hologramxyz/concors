@@ -21,7 +21,7 @@ export const EXPLANATION_WORDS = 25;
  * Which instructions a saved explanation was written under. One saved under older instructions is
  * written again the next time its item is shown.
  */
-export const EXPLANATION_VERSION = 3;
+export const EXPLANATION_VERSION = 4;
 /** How long one may take before the review shows what it shows without one. */
 export const EXPLAIN_TIMEOUT_MS = 20_000;
 
@@ -53,11 +53,45 @@ export interface ExplainContext {
   place: string;
   /** What waits: the request, the questions, or the error. */
   waiting: string;
-  /** The instruction or hand-off that led to it. */
-  cause: string;
+  /** Which of the three it is, which decides what the person can do about it. */
+  kind: ExplainKind;
+  /**
+   * The message that started the turn, exactly, labelled by who wrote it (see `explainTrigger`):
+   * the person's own, a hand-off request, or an instruction a bot sent. Empty when there is none.
+   */
+  trigger: string;
   /** The agent's last message before it asked or failed. */
   said: string;
 }
+
+export type ExplainKind = "approval" | "question" | "failure";
+
+/** Who wrote the message that started the turn. */
+export type TriggerSource =
+  { kind: "person" } | { kind: "handoff"; from: string } | { kind: "instruction"; from: string };
+
+/** The trigger as the model is told it: who wrote it, then exactly what they wrote. */
+export function explainTrigger(source: TriggerSource, text: string): string {
+  const said = text.trim();
+  if (!said) return "";
+  const label =
+    source.kind === "person"
+      ? "The person's own message"
+      : source.kind === "handoff"
+        ? `The hand-off request ${source.from} sent`
+        : `The instruction ${source.from} sent`;
+  return `${label}, exactly as written: ${cut(said, 600)}`;
+}
+
+/** What the Needs you dialog offers for each kind of item; nothing else may be described. */
+export const EXPLAIN_ACTIONS: Record<ExplainKind, string> = {
+  approval: "allow or decline the request, or ask a bot about it",
+  question: "answer the question, or ask a bot about it",
+  failure: "open its chat, or ask a bot about it",
+};
+
+/** What a question's explanation is when it would only restate the question. */
+export const NO_EXPLANATION = "NONE";
 
 /** The item a session waits on the person for (see `supervisorExplainKey`). */
 export const explainKey = (agent: AgentInfo) => supervisorExplainKey(agent);
@@ -66,6 +100,11 @@ const cut = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max).trimEnd()} [cut]` : text;
 
 /** What is waiting, as the model is told it: a request, the questions, or the error. */
+export function explainKind(agent: AgentInfo): ExplainKind {
+  const pending = agent.pending[0];
+  return pending?.kind === "approval" ? "approval" : pending ? "question" : "failure";
+}
+
 export function waitingText(agent: AgentInfo): string {
   const pending = agent.pending[0];
   if (pending?.kind === "approval")
@@ -93,13 +132,20 @@ export function waitingText(agent: AgentInfo): string {
 /** The model's whole prompt: its task, then only what it is given. */
 export function explainPrompt(context: ExplainContext): string {
   return [
-    `A coding bot is waiting on a person. Write at most two sentences and about ${EXPLANATION_WORDS} words in total for that person. First sentence: what the bot wants or what went wrong, and why (the instruction or hand-off that led to it). Second sentence, only if needed: what happens next if the person agrees.`,
-    `Rules: plain text only, no markdown, no lists, no quotes around the answer. Call a bot by its name alone ("${context.bot}", never "the ${context.bot} bot" or "the bot ${context.bot}"). The person sees the request itself right below your words, so never name or restate what is waiting: not the file or its contents, not the command, not the question or its options. For a question, never repeat or paraphrase what it asks: say only who is asking, why and what happens once you answer. Say who wants it, why and what happens next, and never repeat instructions such as "and do nothing else" or "directly with its file tool". Name a file by its file name alone, never a folder path. Never quote an error message: say what happened in everyday words. At most ${EXPLANATION_LIMIT} characters. Say only what the facts below support.`,
+    `A coding bot is waiting on a person. Write at most two sentences and about ${EXPLANATION_WORDS} words in total for that person. First sentence: what the bot wants or what went wrong. Second sentence, only if needed: what happens next.`,
+    `Rules: plain text only, no markdown, no lists, no quotes around the answer. Call a bot by its name alone ("${context.bot}", never "the ${context.bot} bot" or "the bot ${context.bot}"). The person sees the request itself right below your words, so never name or restate what is waiting: not the file or its contents, not the command, not the question or its options. Never repeat instructions such as "and do nothing else" or "directly with its file tool". Name a file by its file name alone, never a folder path. Never quote an error message: say what happened in everyday words. At most ${EXPLANATION_LIMIT} characters.`,
+    `Reasons: state why only if the trigger or the agent's last message below says why; otherwise leave the reason out. Never guess, infer or invent a reason, and never say the trigger asked for something it does not say. Say only what the facts below support.`,
+    `Actions: in the dialog, the person can only ${EXPLAIN_ACTIONS[context.kind]}. Never describe, suggest or promise any other action, such as rerunning a step, retrying or undoing.`,
+    ...(context.kind === "question"
+      ? [
+          `The question is already the dialog's title. Never repeat or paraphrase what it asks. If you have nothing to add beyond the question itself, such as a reason given below or what happens once it is answered, answer exactly ${NO_EXPLANATION}.`,
+        ]
+      : []),
     "",
     `Bot: ${context.bot}`,
     ...(context.place ? [`Where: ${context.place}`] : []),
     `Waiting: ${context.waiting}`,
-    ...(context.cause ? [`What led to it: ${cut(context.cause, 600)}`] : []),
+    `Trigger: ${context.trigger || "none given"}`,
     ...(context.said ? [`The agent's last message: ${cut(context.said, 600)}`] : []),
   ].join("\n");
 }
@@ -310,7 +356,8 @@ async function codexExplain(model: string, prompt: string, signal: AbortSignal) 
 
 /** An explanation as the daemon keeps it, under `explanation:<key>`. */
 export interface ExplanationRecord {
-  status: "pending" | "ready" | "failed";
+  /** "skipped": a question's, which would only have restated the question. */
+  status: "pending" | "ready" | "failed" | "skipped";
   text?: string;
   provider: string;
   model?: string;
@@ -417,6 +464,20 @@ export class Explanations {
         let out = await ask(prompt);
         let costUsd = out.costUsd;
         const first = plainExplanation(out.text);
+        // A question's that would only restate it is none: the question is the dialog's title.
+        const restates = (text: string) =>
+          facts.kind === "question" &&
+          (new RegExp(`^${NO_EXPLANATION}\\.?$`, "i").test(text.trim()) ||
+            repeated(text, facts).includes("the question"));
+        const skip = (retried: boolean) =>
+          save({
+            status: "skipped",
+            model: out.model,
+            ...(costUsd === undefined ? {} : { costUsd }),
+            ms: Date.now() - started,
+            ...(retried ? { retried } : {}),
+          });
+        if (first && restates(first)) return skip(false);
         // Over the limit, or naming what the request shows: asked once more with the limit
         // restated and what to leave out, then cut at a whole sentence.
         const repeats = first ? repeated(first, facts) : [];
@@ -424,6 +485,7 @@ export class Explanations {
         if (retried) {
           out = await ask(shorterPrompt(prompt, first, repeats));
           if (out.costUsd !== undefined) costUsd = (costUsd ?? 0) + out.costUsd;
+          if (restates(plainExplanation(out.text))) return skip(true);
         }
         const text = cleanExplanation(out.text);
         if (!text) throw new Error("Empty explanation");
@@ -449,10 +511,14 @@ export class Explanations {
     this.running.set(key, run);
   }
 
-  /** The item's explanation once it is written or has failed; failed when never asked for. */
-  async read(key: string): Promise<{ status: "ready" | "failed"; text?: string }> {
+  /**
+   * The item's explanation once it is written, skipped or has failed; failed when never asked
+   * for.
+   */
+  async read(key: string): Promise<{ status: "ready" | "failed" | "skipped"; text?: string }> {
     await this.running.get(key);
     const record = this.record(key);
+    if (record?.status === "skipped") return { status: "skipped" };
     return record?.status === "ready" && record.text
       ? { status: "ready", text: record.text }
       : { status: "failed" };

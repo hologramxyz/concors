@@ -13,7 +13,9 @@ import {
   EXPLANATION_LIMIT,
   EXPLANATION_VERSION,
   cleanExplanation,
+  NO_EXPLANATION,
   explainPrompt,
+  explainTrigger,
   repeated,
   type ExplainInput,
   type ExplainModel,
@@ -97,6 +99,17 @@ async function setup(model: ExplainModel, timeoutMs?: number) {
     await expect.poll(() => store.agent(source.id).pending[0]?.kind).toBe("approval");
     return `${source.id}:${store.agent(source.id).pending[0]!.id}`;
   };
+  /** Its own question, waiting on the person, and the key that names it. */
+  const waitForQuestion = async () => {
+    const sent = await request({
+      kind: "send",
+      sessionId: source.id,
+      text: "Please ask me a question",
+    });
+    expect(sent.outcome).toMatchObject({ status: "ok" });
+    await expect.poll(() => store.agent(source.id).pending[0]?.kind).toBe("questions");
+    return `${source.id}:${store.agent(source.id).pending[0]!.id}`;
+  };
   const explain = (key: string) =>
     manager!.explain({
       type: "supervisor.request",
@@ -107,6 +120,7 @@ async function setup(model: ExplainModel, timeoutMs?: number) {
     store,
     source,
     waitForApproval,
+    waitForQuestion,
     explain,
     restart: () => {
       manager!.close();
@@ -134,8 +148,13 @@ describe("a waiting item's explanation", () => {
     await expect.poll(() => calls.length).toBe(1);
     expect(calls[0]?.provider).toBe("codex");
     // Only what waits, what led to it and what was last said: the request and the instruction.
-    expect(calls[0]?.prompt).toContain("Please approve the haiku write");
+    expect(calls[0]?.prompt).toContain(
+      "Trigger: The person's own message, exactly as written: Please approve the haiku write",
+    );
     expect(calls[0]?.prompt).toContain("haiku.txt");
+    expect(calls[0]?.prompt).toContain(
+      "in the dialog, the person can only allow or decline the request, or ask a bot about it",
+    );
     const first = text(await daemon.explain(key));
     expect(first).toEqual({
       key,
@@ -153,6 +172,25 @@ describe("a waiting item's explanation", () => {
       model: "fake-small",
       costUsd: 0.001,
     });
+  });
+
+  it("is none for a question when it would only restate the question", async () => {
+    const calls: ExplainInput[] = [];
+    const daemon = await setup(async (input) => {
+      calls.push(input);
+      return { text: "NONE.", model: "fake-small" };
+    });
+    const key = await daemon.waitForQuestion();
+    expect(text(await daemon.explain(key))).toEqual({ key, status: "skipped" });
+    expect(calls[0]?.prompt).toContain("The question is already the dialog's title");
+    expect(daemon.store.supervisorRecord(`explanation:${key}`)).toMatchObject({
+      status: "skipped",
+      version: EXPLANATION_VERSION,
+    });
+    // Saved as skipped: never asked again, after a restart either.
+    daemon.restart();
+    expect(text(await daemon.explain(key))).toEqual({ key, status: "skipped" });
+    expect(calls).toHaveLength(1);
   });
 
   it("leaves the agent's own conversation untouched", async () => {
@@ -342,17 +380,30 @@ describe("cleanExplanation", () => {
     ).toBe("Checker wants to write HANDOFF8.md because Painter asked it to. Supervisor saw it.");
   });
 
-  it("gives the model only what waits, what led to it and the last message", () => {
+  it("gives the model only what waits, its exact trigger and the last message", () => {
     const prompt = explainPrompt({
       bot: "Builder",
       place: 'a chat named "Notes"',
       waiting: "Approval requested: Write",
-      cause: "Checker handed it this request: create REPEAT.md",
+      kind: "approval",
+      trigger: explainTrigger({ kind: "handoff", from: "Checker" }, "create REPEAT.md"),
       said: "",
     });
     expect(prompt).toContain("Bot: Builder");
-    expect(prompt).toContain("What led to it: Checker handed it this request: create REPEAT.md");
-    expect(prompt).not.toContain("last message");
+    expect(prompt).toContain(
+      "Trigger: The hand-off request Checker sent, exactly as written: create REPEAT.md",
+    );
+    expect(prompt).not.toContain("The agent's last message:");
+    // A reason only when it is given, and no action the dialog lacks.
+    expect(prompt).toContain(
+      "state why only if the trigger or the agent's last message below says why; otherwise leave the reason out",
+    );
+    expect(prompt).toContain("Never guess, infer or invent a reason");
+    expect(prompt).toContain(
+      "the person can only allow or decline the request, or ask a bot about it",
+    );
+    expect(prompt).toContain("such as rerunning a step");
+    expect(prompt).not.toContain(NO_EXPLANATION);
     // An error is said in everyday words, never quoted.
     expect(prompt).toContain("Never quote an error message");
     // Short and even, by name, nothing the request box already shows.
@@ -383,5 +434,41 @@ describe("repeated", () => {
       ),
     ).toEqual(["the question"]);
     expect(repeated("Supervisor needs your choice before it goes on.", question)).toEqual([]);
+  });
+});
+
+describe("an explanation's trigger", () => {
+  it("is labelled by who wrote it, and says there is none when there is none", () => {
+    expect(explainTrigger({ kind: "person" }, " Write a haiku ")).toBe(
+      "The person's own message, exactly as written: Write a haiku",
+    );
+    expect(explainTrigger({ kind: "instruction", from: "Builder" }, "Run the tests")).toBe(
+      "The instruction Builder sent, exactly as written: Run the tests",
+    );
+    expect(explainTrigger({ kind: "person" }, "  ")).toBe("");
+    expect(
+      explainPrompt({
+        bot: "Scribe",
+        place: "its own conversation",
+        waiting: "The turn failed with this error: exit 143",
+        kind: "failure",
+        trigger: "",
+        said: "",
+      }),
+    ).toContain("Trigger: none given");
+  });
+
+  it("offers a question no explanation when it would only restate the question", () => {
+    const prompt = explainPrompt({
+      bot: "Scribe",
+      place: "its own conversation",
+      waiting: "Question for the person: Which color? (options: Red, Blue)",
+      kind: "question",
+      trigger: explainTrigger({ kind: "person" }, "Please ask me a question"),
+      said: "",
+    });
+    expect(prompt).toContain("The question is already the dialog's title");
+    expect(prompt).toContain(`answer exactly ${NO_EXPLANATION}`);
+    expect(prompt).toContain("the person can only answer the question, or ask a bot about it");
   });
 });

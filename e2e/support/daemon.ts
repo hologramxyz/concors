@@ -38,10 +38,12 @@ const server = createDaemonServer(loadDaemonConfig({ port, logLevel: "warn" }, {
   accountBackendFactory: (info) => new TestAccountBackend(info),
   gitHub: fixtureGitHub,
   // Explanations of waiting items, from what the model is given: a moment late, so the review
-  // shows its loading line first; a request that says EXPLAIN-FAIL gets none.
+  // shows its loading line first; a request that says EXPLAIN-FAIL gets none, and a question
+  // whose trigger says EXPLAIN-SKIP has nothing to add to itself.
   explainModel: async ({ prompt, signal }) => {
     await new Promise((resolve) => setTimeout(resolve, 1200));
     if (signal.aborted || prompt.includes("EXPLAIN-FAIL")) throw new Error("No explanation");
+    if (prompt.includes("EXPLAIN-SKIP")) return { text: "NONE", model: "test-small" };
     const line = (label: string) =>
       prompt
         .split("\n")

@@ -22,7 +22,14 @@ import type { AgentManager } from "../agents/manager.ts";
 import { SupervisorWatches, busy, latestReply, permissionMode, sessionReport } from "./watch.ts";
 import type { ProviderRegistry } from "../agents/providers/registry.ts";
 import { randomUUID } from "node:crypto";
-import { Explanations, explainKey, waitingText, type ExplainModel } from "./explain.ts";
+import {
+  Explanations,
+  explainKey,
+  explainKind,
+  explainTrigger,
+  waitingText,
+  type ExplainModel,
+} from "./explain.ts";
 
 const active = busy;
 /** Finished deliveries kept across restarts; status reports the newest 128 of all deliveries. */
@@ -1122,18 +1129,34 @@ export class SupervisorManager {
     return true;
   }
 
-  /** Only what the explanation is written from: what waits, what led to it, what was last said. */
+  /**
+   * Only what the explanation is written from: what waits, the exact message that started the
+   * turn labelled by who wrote it, and what was last said.
+   */
   private explainContext(agent: AgentInfo, owner: string) {
     const items = agent.turnId ? this.store.agentTurnItems(agent.id, agent.turnId) : [];
-    const prompt =
-      items
-        .find((item) => item.kind === "user")
-        ?.text.split(SUPERVISOR_REFERENCES_MARKER)[0]
-        ?.trim() ?? "";
+    const first = items.find((item) => item.kind === "user");
+    const prompt = first?.text.split(SUPERVISOR_REFERENCES_MARKER)[0]?.trim() ?? "";
     const handoff = this.handoffRecords().find(
       (h) =>
         h.askedSessionId === agent.id && (h.status === "in progress" || h.status === "needs you"),
     );
+    // The hand-off's whole request as it was sent, not only its first line.
+    const request = handoff
+      ? (this.allDeliveries()
+          .find((d) => d.id === (handoff.deliveryId ?? handoff.id))
+          ?.text.split(SUPERVISOR_REFERENCES_MARKER)[0]
+          ?.trim() ?? handoff.title)
+      : "";
+    const sender = (() => {
+      const from = first?.origin?.supervisorId;
+      if (!from) return null;
+      try {
+        return this.botName(this.store.agent(from).projectId);
+      } catch {
+        return "A bot";
+      }
+    })();
     const workspace = agent.supervisor
       ? ""
       : (this.store.snapshot().projects.find((project) => project.id === agent.projectId)?.name ??
@@ -1144,11 +1167,13 @@ export class SupervisorManager {
         ? "its own conversation"
         : `a chat named "${agent.paneName || agent.tabName || agent.name}"${workspace ? ` in the ${workspace} workspace` : ""}`,
       waiting: waitingText(agent),
-      cause: handoff
-        ? `${this.botName(handoff.askerId)} handed it this request: ${handoff.title}`
-        : prompt
-          ? `It was asked: ${prompt}`
-          : "",
+      kind: explainKind(agent),
+      trigger: handoff
+        ? explainTrigger({ kind: "handoff", from: this.botName(handoff.askerId) }, request)
+        : explainTrigger(
+            sender ? { kind: "instruction", from: sender } : { kind: "person" },
+            prompt,
+          ),
       said: latestReply(this.store, agent, items)?.text.trim() ?? "",
     };
   }

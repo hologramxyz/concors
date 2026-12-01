@@ -13,7 +13,9 @@ export type Explanation =
   | { status: "pending" }
   | { status: "ready"; text: string }
   /** None to show: the daemon has none, the call failed or took too long. */
-  | { status: "failed" };
+  | { status: "failed" }
+  /** None on purpose: a question's would only have restated the question, its title. */
+  | { status: "skipped" };
 
 /** Answers already had, by item, kept while the app is open, so stepping back shows them at once. */
 const answered = new Map<string, Explanation>();
@@ -43,6 +45,7 @@ export function useExplanation(agent: AgentInfo): Explanation {
           .then((result): Explanation => {
             const explanation =
               result.outcome.status === "ok" ? result.outcome.explanation : undefined;
+            if (explanation?.status === "skipped") return { status: "skipped" };
             return explanation?.status === "ready" && explanation.text
               ? { status: "ready", text: explanation.text }
               : { status: "failed" };

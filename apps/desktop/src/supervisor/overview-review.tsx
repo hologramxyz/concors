@@ -176,7 +176,8 @@ export function OverviewReview({
         )}
       </div>
       {/* What it is, why and what happens next, in a small model's plain words: in place of the
-          agent's last message, with a loading line while it is written. Without one, as before. */}
+          agent's last message, with a loading line while it is written. Without one, as before; none
+          at all for a question whose explanation would only restate it. */}
       {explanation.status === "pending" ? (
         <span
           data-overview-review-explanation-loading=""
@@ -191,7 +192,7 @@ export function OverviewReview({
         >
           {explanation.text}
         </p>
-      ) : (
+      ) : explanation.status === "skipped" ? null : (
         message && <AgentMessage key={agent.id} text={message} />
       )}
       {(review || fallback || waiting || error) && (
