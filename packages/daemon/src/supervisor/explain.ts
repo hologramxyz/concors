@@ -118,8 +118,9 @@ export function cleanExplanation(raw: string): string {
         return parts.at(-1) ?? path;
       },
     );
-  // A stop ends a sentence only before a space: "haiku.txt" is one word.
-  const sentences = text.split(/(?<=[.!?])\s+/);
+  // A stop ends a sentence only before a space ("haiku.txt" is one word), a closing quote or
+  // bracket after it included: '"round seven." The bot…' is two sentences.
+  const sentences = text.split(/(?<=[.!?]|[.!?]["'”’)\]])\s+/);
   text = sentences.slice(0, 2).join(" ").trim();
   if (text.length <= EXPLANATION_LIMIT) return text;
   const first = sentences[0]?.trim() ?? "";

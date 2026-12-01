@@ -223,6 +223,11 @@ describe("cleanExplanation", () => {
         '"**Builder** wants to run `pnpm test` in ~/Documents/sandbox/app.\n\n- It was asked to check the build. If you allow it, the tests run. Then more."',
       ),
     ).toBe("Builder wants to run pnpm test in app. It was asked to check the build.");
+    // A stop inside a closing quote still ends its sentence, so the cut falls between them.
+    const quoted = `Checker wants to create HANDOFF7B.md containing just the words "round seven." ${"Painter asked it to make this file directly, and it is stopped until you say yes. ".repeat(3)}`;
+    expect(cleanExplanation(quoted)).toBe(
+      'Checker wants to create HANDOFF7B.md containing just the words "round seven." Painter asked it to make this file directly, and it is stopped until you say yes.',
+    );
     const long = `${"word ".repeat(80)}end.`;
     const cleaned = cleanExplanation(long);
     expect(cleaned.length).toBeLessThanOrEqual(EXPLANATION_LIMIT);
