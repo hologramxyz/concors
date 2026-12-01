@@ -4,6 +4,7 @@ import type {
   SupervisorDelivery,
   WorkspaceSnapshot,
 } from "@concors/protocol";
+import { failureWords } from "@/agents/failure-words";
 import { approvalDetails } from "@/agents/approval-details";
 import { approvalParts, approvalSummary, field } from "@/agents/approval-summary";
 import { closedChatIds } from "@/agents/closed-chats";
@@ -160,7 +161,8 @@ function needs(agent: AgentInfo): OverviewRow["needs"] {
   if (pending) return { action: "Respond", text: pending.summary };
   // A failure already seen needs nothing more; its paused queue, if any, still does.
   if (agent.status === "failed" && chatState(agent) === "attention")
-    return { action: "Failed", text: firstLine(agent.error ?? "") };
+    // In plain words; the raw error is in the chat and the review's box.
+    return { action: "Failed", text: failureWords(agent.error) };
   if (queuePaused(agent))
     return { action: "Queue paused", text: waitingWords(agent.queue?.length ?? 0) };
   return null;

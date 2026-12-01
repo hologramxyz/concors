@@ -1,4 +1,5 @@
 import { copyChips, mentionSegments, splitSupervisorReferences } from "@/supervisor/reference-text";
+import { failureWords } from "./failure-words";
 import { MentionChip } from "@/supervisor/mention-menu";
 import { ApprovalAction, WatchedApproval } from "@/supervisor/quick-approval";
 import {
@@ -1205,6 +1206,17 @@ function FinishedRow({
     [shown],
   );
   const word = finishedWord(notice.state);
+  // A failure in plain words; what it said, or its raw error, is behind the chevron.
+  const plain = failed
+    ? failureWords(
+        notice.error ? notice.quote : agent?.status === "failed" ? agent.error : notice.quote,
+      )
+    : null;
+  const plainLine = plain && (
+    <p data-failure-words="" className="py-0.5 leading-5 text-foreground">
+      {plain}
+    </p>
+  );
   const id = useId();
   // The reply as the agent wrote it, or within six lines while a row that needs the person is
   // closed.
@@ -1238,15 +1250,16 @@ function FinishedRow({
         sessionId={notice.sessionId}
         state={word}
         failed
-        toggle={clamped || open ? { open, onToggle: () => setOpen((v) => !v) } : null}
+        toggle={notice.quote !== null ? { open, onToggle: () => setOpen((v) => !v) } : null}
       >
-        {full}
+        {plainLine}
+        {open && full}
         <OpenChatAction sessionId={notice.sessionId} label="Open chat" />
       </NeedsBlock>
     );
   // Every other row folds its reply to two lines of its text, which open it in place, as the
   // chevron does. A reply that fits shows whole, with nothing to open.
-  const expandable = notice.quote !== null && (clamped || open || notice.cut);
+  const expandable = notice.quote !== null && (clamped || open || notice.cut || failed);
   const folded = notice.quote !== null && !open && (
     <div className="flex min-w-0 items-start gap-2">
       <div
@@ -1300,8 +1313,15 @@ function FinishedRow({
           </span>
         </span>
       </div>
-      {notice.quote !== null && (
-        <div className="ml-[7px] min-w-0 border-l pl-4">{open ? full : folded}</div>
+      {failed ? (
+        <div className="ml-[7px] min-w-0 border-l pl-4">
+          {plainLine}
+          {open && full}
+        </div>
+      ) : (
+        notice.quote !== null && (
+          <div className="ml-[7px] min-w-0 border-l pl-4">{open ? full : folded}</div>
+        )
       )}
     </article>
   );
@@ -1343,6 +1363,7 @@ function PausedRow({
   latest: boolean;
 }) {
   const agent = useAgents().find((a) => a.id === notice.sessionId);
+  const [open, setOpen] = useState(false);
   if (latest && agent?.queuePaused && agent.queue?.length) {
     return (
       <NeedsBlock
@@ -1350,12 +1371,18 @@ function PausedRow({
         chat={chat}
         sessionId={notice.sessionId}
         state="Queue paused"
-        toggle={null}
+        // The chat's error in plain words; as it was given, behind the chevron.
+        toggle={notice.error ? { open, onToggle: () => setOpen((v) => !v) } : null}
       >
         {notice.count !== null && (
           <p className="py-0.5 leading-5 text-foreground">{waitingWords(notice.count)}</p>
         )}
         {notice.error && (
+          <p data-failure-words="" className="py-0.5 leading-5 text-muted-foreground">
+            {failureWords(notice.error)}
+          </p>
+        )}
+        {notice.error && open && (
           <p className="py-0.5 leading-5 break-words whitespace-pre-line text-muted-foreground">
             {notice.error}
           </p>

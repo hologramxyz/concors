@@ -86,6 +86,7 @@ describe("finishedNotice", () => {
       state: "failed",
       quote: "Provider exited with code 1",
       cut: false,
+      error: true,
     });
   });
 
@@ -226,6 +227,7 @@ describe("the daemon's finished notice", () => {
       state: "failed",
       quote: "Provider exited with code 1",
       cut: false,
+      error: true,
     });
   });
 
@@ -333,9 +335,11 @@ describe("the finished row", () => {
   const failedChat = (updatedAt = "2026-11-24T10:00:00.000Z") =>
     chatState({ status: "failed", updatedAt });
 
-  it("puts Failed first in the block, in the error colour, then the error, then Open chat", () => {
+  it("puts Failed first in the block, in the error colour, then plain words, then Open chat", () => {
     const html = render(failure(), [failedChat()]);
-    expect(text(html)).toBe("Star Catcher / Game QA Failed Provider exited with code 1 Open chat");
+    // The raw error is behind the chevron.
+    expect(text(html)).toBe("Star Catcher / Game QA Failed Stopped unexpectedly Open chat");
+    expect(html).toContain('aria-expanded="false"');
     expect(html).toMatch(/text-destructive">Failed</);
     expect(html).not.toContain("bg-warning"); // no attention dot
   });
@@ -355,15 +359,15 @@ describe("the finished row", () => {
       },
     ],
   ])(
-    "is a quiet row after %s: Failed small in the error colour, its error in two lines",
+    "is a quiet row after %s: Failed small in the error colour, then plain words",
     (_, extra, agents) => {
       const html = render({ ...failure(), ...extra }, agents());
-      expect(text(html)).toBe("Star Catcher / Game QA Failed Provider exited with code 1");
+      expect(text(html)).toBe("Star Catcher / Game QA Failed Stopped unexpectedly");
       expect(html).toMatch(/text-xs text-destructive">Failed</);
-      expect(html).toContain("line-clamp-2");
       expect(html).not.toContain("font-semibold");
-      // One line of error fits: nothing to open.
-      expect(html).not.toContain("aria-expanded");
+      // The raw error is behind the chevron.
+      expect(html).not.toContain("exited with code");
+      expect(html).toContain('aria-expanded="false"');
       expect(html).not.toContain("Open chat");
     },
   );

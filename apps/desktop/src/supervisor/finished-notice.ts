@@ -25,6 +25,8 @@ export interface FinishedNotice {
   quote: string | null;
   /** The daemon cut the reply short; the chat holds the rest. */
   cut: boolean;
+  /** The quote is the chat's error, not a reply. */
+  error?: boolean;
 }
 
 /** The daemon's word for each ending: "finished" for a done turn, else the status itself. */
@@ -62,7 +64,7 @@ export function finishedNotice(
   }
   // The chat's error, quoted with no label.
   const quote = unquote(body);
-  return quote === null ? null : { sessionId, state, quote, cut: false };
+  return quote === null ? null : { sessionId, state, quote, cut: false, error: true };
 }
 
 /** A bot's note that a request it handed another bot has ended. */

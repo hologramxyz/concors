@@ -729,12 +729,12 @@ test("the review card says what the agent last said, and nothing twice", async (
     expect(await page.evaluate(() => window.getSelection()?.toString())).toContain("Before I run");
     await page.keyboard.press("Escape");
 
-    // The failure: its error's first line as the title, and the whole error in the box under it;
-    // its last message only repeated it.
+    // The failure: in plain words as the title, and the whole error in the box under it; its
+    // last message only repeated it.
     const error = agent(cleanup.notes)?.error ?? "";
     expect(error).not.toBe("");
     await open("Release editor");
-    await expect(card.getByRole("heading")).toHaveText(error.split("\n")[0] ?? "");
+    await expect(card.getByRole("heading")).toHaveText("Something went wrong");
     await expect(card.locator("[data-overview-review-details]")).toContainText(error.trim());
     await expect(message).toHaveCount(0);
     await page.keyboard.press("Escape");

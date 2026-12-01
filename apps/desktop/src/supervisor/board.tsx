@@ -7,6 +7,7 @@ import { SidebarSection } from "@/components/sidebar-section";
 import { BotWho } from "./bot-who";
 import { botName as nameOf } from "./pane";
 import { briefLine } from "./brief";
+import { failureWords } from "@/agents/failure-words";
 import { NeedsText } from "./overview";
 import { overviewGroups, reviewKey, type OverviewGroup, type OverviewRow } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
@@ -170,7 +171,7 @@ export function SupervisorBoard({
                       failed={card.handoff.status === "failed"}
                       line={
                         card.handoff.status === "failed"
-                          ? shortenPaths(card.handoff.error?.trim().split("\n")[0] ?? "", roots)
+                          ? failureWords(card.handoff.error)
                           : card.handoff.status === "done"
                             ? shortenPaths(briefLine(card.handoff.reply ?? ""), roots)
                             : ""

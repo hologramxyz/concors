@@ -125,11 +125,19 @@ it("lists each session once, under what it needs, with what it needs said in ful
   ]);
 });
 
-it("says what a failure was until it is seen, then lists it under Done", () => {
+it("says what a failure was, in plain words, until it is seen, then lists it under Done", () => {
   const failed = agent("Build", { status: "failed", error: "Tests failed\nstack" });
   expect(overviewRows([failed], [])[0]).toMatchObject({
     group: "Needs you",
-    needs: { action: "Failed", text: "Tests failed" },
+    needs: { action: "Failed", text: "Something went wrong" },
+  });
+  const exited = agent("Build", {
+    status: "failed",
+    error: "Claude Code process exited with code 143",
+  });
+  expect(overviewRows([exited], [])[0]?.needs).toEqual({
+    action: "Failed",
+    text: "Stopped unexpectedly",
   });
   const stopped = agent("Docs", { status: "interrupted" });
   expect(

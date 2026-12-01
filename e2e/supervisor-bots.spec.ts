@@ -547,7 +547,9 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await expect(endedCard).toHaveCount(1);
     await expect(endedCard.locator("[data-board-failed]")).toHaveText("Failed");
     await expect(endedCard.locator("[data-board-failed]")).toHaveClass(/text-destructive/);
-    await expect(endedCard).toContainText("Daemon restarted.");
+    // Its reason in plain words, never the raw error.
+    await expect(endedCard).toContainText("Stopped unexpectedly");
+    await expect(endedCard).not.toContainText("Daemon restarted");
     // A path in a card's title is as short as on its second line: outside a workspace, the last
     // two parts only.
     await expect(endedCard).toContainText("Tidy the notes in painter/notes.md");
@@ -985,6 +987,9 @@ test("a request repeated while the first is open runs once, and a bot's own fail
   const card = needs.filter({ hasText: name }).filter({ hasText: "Failed:" });
   await expect(card).toHaveCount(1);
   await expect(card.locator("[data-board-failed] .text-destructive")).toHaveText("Failed:");
+  // In plain words, never the raw error ("Fixture failure" from the test provider).
+  await expect(card).toContainText("Failed: Something went wrong");
+  await expect(card).not.toContainText("Fixture failure");
   // Red is for failures: its sidebar dot is red, where a question's or an approval's is yellow.
   await expect(row.locator('[data-row-state="attention"] > span')).toHaveClass(/bg-destructive/);
   const ask = card.getByRole("button", { name: `Ask ${name}`, exact: true });

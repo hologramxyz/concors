@@ -173,11 +173,13 @@ describe("the paused row", () => {
     expect(html).not.toContain("<blockquote");
   });
 
-  it("shows the chat's error, muted, under what waits", () => {
+  it("shows the chat's error in plain words, muted, under what waits", () => {
     const html = render(at(1, CHAT, "Provider exited"));
     expect(text(html)).toBe(
-      "Star Catcher / Game QA Queue paused 1 instruction waiting Provider exited Review queue",
+      "Star Catcher / Game QA Queue paused 1 instruction waiting Stopped unexpectedly Review queue",
     );
+    // As it was given, behind the chevron.
+    expect(html).toContain('aria-expanded="false"');
   });
 
   it("says only that the queue is paused when the daemon's number cannot be read", () => {
