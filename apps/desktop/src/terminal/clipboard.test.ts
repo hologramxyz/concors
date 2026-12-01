@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { clipboardAction, terminalClipboardHandler } from "./clipboard";
+import { clipboardAction, osc52Text, terminalClipboardHandler } from "./clipboard";
 
 function key(overrides: Partial<KeyboardEvent> = {}) {
   return {
@@ -146,5 +146,27 @@ describe("terminal clipboard shortcuts", () => {
 
     agent = false;
     expect(handle(key({ key: "v", ctrlKey: true }))).toBe(true);
+  });
+});
+
+describe("OSC 52 copies", () => {
+  const encode = (text: string) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+  // As Claude Code sends an MCP server's sign-in URL: long, full of escaped characters.
+  const url =
+    "https://mcp.avastudio.com/oauth/authorize?response_type=code&client_id=https%3A%2F%2Fclaude.ai%2Foauth%2Fclaude-code-client-metadata&code_challenge=dqEuAldPxMab01ZvSYFkAgCtT3amuvnqY8&code_challenge_method=S256&redirect_uri=http%3A%2F%2Flocalhost%3A56158%2Fcallback&state=SszLvU&scope=account%3Aread+brands%3Aread";
+
+  it("copies the exact text a program sends, whatever its targets", () => {
+    expect(osc52Text(`c;${encode(url)}`)).toBe(url);
+    expect(osc52Text(`;${encode(url)}`)).toBe(url);
+    expect(osc52Text(`pc;${encode("naïve – ✓")}`)).toBe("naïve – ✓");
+  });
+
+  it("never answers a query, clears, or takes something that is not text", () => {
+    expect(osc52Text("c;?")).toBeNull();
+    expect(osc52Text("c;")).toBeNull();
+    expect(osc52Text("no separator")).toBeNull();
+    expect(osc52Text("c;not base64!")).toBeNull();
+    expect(osc52Text(`c;${btoa(String.fromCharCode(0xff, 0xfe, 0xfd))}`)).toBeNull();
+    expect(osc52Text(`c;${"A".repeat(2_000_000)}`)).toBeNull();
   });
 });
