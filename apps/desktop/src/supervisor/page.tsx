@@ -23,7 +23,9 @@ import {
   botReferences,
 } from "./reference-context";
 import { supervisorPane, supervisorProject } from "./pane";
-import { reviewKey } from "./overview-model";
+import { canReview, reviewKey } from "./overview-model";
+import { SupervisorBoard } from "./board";
+import { cn } from "cn";
 import { ChatStartContext } from "@/agents/start-note";
 import { ChatTopInsetContext } from "@/agents/top-inset";
 import { AgentMarkdown } from "@/agents/markdown";
@@ -35,6 +37,7 @@ import { BotAvatar } from "./bot-avatar";
 import { botShape } from "./bot-shapes";
 import { BotHeader, NeedsYouDialog } from "./bot-header";
 import { toggleReview, useNeedsYouRows, type ReviewState } from "./needs-you-rows";
+import { useBoard } from "./use-overview";
 
 /** The ordinary unified chat, including its provider picker and native mobile composer. */
 export function SupervisorPage({
@@ -44,6 +47,9 @@ export function SupervisorPage({
   onOpenProject,
   overviewOpen,
   onCloseOverview,
+  boardOpen: boardShown = false,
+  onCloseBoard = () => undefined,
+  onOpenBot,
   botId = null,
 }: {
   workspace: WorkspaceSnapshot | null;
@@ -52,6 +58,11 @@ export function SupervisorPage({
   connected: boolean;
   onOpenAgent: (id: string) => void;
   overviewOpen: boolean;
+  /** The original Supervisor's board is showing in place of its chat (desktop only). */
+  boardOpen?: boolean;
+  onCloseBoard?: () => void;
+  /** Opens a bot's page from the board; null is the original Supervisor's. */
+  onOpenBot?: ((botId: string | null) => void) | undefined;
   onCloseOverview: () => void;
   /** Brings up a workspace, where a file the Supervisor links to opens. */
   onOpenProject: (projectId: string) => void;
@@ -174,6 +185,13 @@ export function SupervisorPage({
   const botName = bot?.name;
   const askLabel = `Ask ${botName ?? "Supervisor"}`;
   const waiting = useNeedsYouRows(workspace, botId, supervisorId);
+  // The original Supervisor's page shows every bot's work on a board in place of its chat, from
+  // the button that opens Overview on a bot's page. Only read there.
+  const boardPage = !botId && !compact;
+  const boardOpen = boardPage && boardShown;
+  const board = useBoard(boardPage ? workspace : null);
+  const boardWaiting = board.rows.filter((row) => row.group === "Needs you" && canReview(row));
+  const reviewRows = boardOpen ? boardWaiting : waiting;
   // Kept per bot, so switching bots never shows another bot's card.
   const [reviewed, setReviewed] = useState<{ botId: string | null; review: ReviewState | null }>({
     botId,
@@ -185,7 +203,7 @@ export function SupervisorPage({
   // A bot's name and role are changed from its avatar; the original Supervisor's are fixed.
   const [settings, setSettings] = useState(false);
   const working = agent?.status === "working" || agent?.status === "starting";
-  const reviewFrom = (key: string) => setReview(toggleReview(review, waiting, key));
+  const reviewFrom = (key: string) => setReview(toggleReview(review, reviewRows, key));
   const oldest = waiting.at(-1);
   const overview = (
     <SupervisorOverview
@@ -228,9 +246,30 @@ export function SupervisorPage({
                 // A chat's keys (Escape stops its turn, the dictation shortcut) act only where focus
                 // is inside its pane, which the workspace marks with this attribute; so does this page.
                 <div className="flex min-h-0 min-w-0 flex-1">
+                  {boardOpen && (
+                    <SupervisorBoard
+                      workspace={workspace}
+                      board={board}
+                      onOpenBot={(id) => {
+                        onCloseBoard();
+                        onOpenBot?.(id);
+                      }}
+                      onReview={reviewFrom}
+                      canAsk={canAsk}
+                      onAsk={(worker) => {
+                        ask(worker);
+                        onCloseBoard();
+                        requestAnimationFrame(focusComposer);
+                      }}
+                    />
+                  )}
+                  {/* Hidden, not removed, behind the board, so what is drafted there stays. */}
                   <div
                     data-pane-id={pane.id}
-                    className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+                    className={cn(
+                      "relative flex min-h-0 min-w-0 flex-1 flex-col",
+                      boardOpen && "hidden",
+                    )}
                   >
                     <BotHeader
                       workspace={workspace}
@@ -277,7 +316,7 @@ export function SupervisorPage({
                     )}
                     {!compact && (
                       <NeedsYouDialog
-                        rows={waiting}
+                        rows={reviewRows}
                         review={review}
                         setReview={setReview}
                         names={names}
@@ -285,6 +324,8 @@ export function SupervisorPage({
                         canAsk={canAsk}
                         onAsk={(worker, quote) => {
                           ask(worker, quote);
+                          // Asking is done in the chat, so the board gives way to it.
+                          if (boardOpen) onCloseBoard();
                           requestAnimationFrame(focusComposer);
                         }}
                         onOpenAgent={onOpenAgent}
@@ -313,13 +354,14 @@ export function SupervisorPage({
                       </SupervisorClosedReferences>
                     </SupervisorReferences>
                   </div>
-                  {compact ? (
-                    overviewOpen && overview
-                  ) : (
-                    <OverviewDock open={overviewOpen} onClose={onCloseOverview}>
-                      {overview}
-                    </OverviewDock>
-                  )}
+                  {compact
+                    ? overviewOpen && overview
+                    : // The original Supervisor has the board instead.
+                      !boardPage && (
+                        <OverviewDock open={overviewOpen} onClose={onCloseOverview}>
+                          {overview}
+                        </OverviewDock>
+                      )}
                 </div>
               ) : (
                 <p role="status" className="p-6 text-sm text-muted-foreground">

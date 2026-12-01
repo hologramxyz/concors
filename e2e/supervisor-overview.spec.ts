@@ -1,9 +1,21 @@
 import { DaemonConnection, describeDaemonEndpoint } from "../packages/daemon-client/src/index.ts";
 import type { Locator, Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
-import { seedSupervisorWorkspaces } from "./support/supervisor-fixture.ts";
+import { makeBot, seedSupervisorWorkspaces } from "./support/supervisor-fixture.ts";
+
+/**
+ * The original Supervisor shows a board instead of Overview, so these specs use a bot's page,
+ * whose Overview lists the chats it owns.
+ */
+const botName = () => `Ov ${crypto.randomUUID().slice(0, 6)}`;
+async function openBot(page: Page, name: string) {
+  await page.getByRole("button", { name, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeAttached();
+}
 
 test("Overview loads activity before showing its empty state", async ({ page }) => {
+  const bot = botName();
+  await makeBot("ws://127.0.0.1:7429/ws", bot);
   const release = Promise.withResolvers<undefined>();
   await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
     const server = socket.connectToServer();
@@ -18,6 +30,7 @@ test("Overview loads activity before showing its empty state", async ({ page }) 
   });
   await signedIn(page, undefined, undefined, { supervisorLanding: true });
   await page.goto("/");
+  await openBot(page, bot);
   await page.getByRole("button", { name: /^Overview/ }).click();
   const overview = page.getByRole("complementary", { name: "Overview" });
   const loading = overview.getByRole("status").filter({ hasText: "Loading Overview…" });
@@ -28,8 +41,11 @@ test("Overview loads activity before showing its empty state", async ({ page }) 
 });
 
 test("the Overview dock can be resized, reset and restored", async ({ page }) => {
+  const bot = botName();
+  await makeBot("ws://127.0.0.1:7429/ws", bot);
   await signedIn(page, undefined, undefined, { supervisorLanding: true });
   await page.goto("/");
+  await openBot(page, bot);
   const toggle = page.getByRole("button", { name: /^Overview/ });
   await toggle.click();
   const overview = page.getByRole("complementary", { name: "Overview" });
@@ -57,6 +73,7 @@ test("the Overview dock can be resized, reset and restored", async ({ page }) =>
   await expect(toggle).toBeFocused();
   await expect(overview).toBeHidden();
   await page.reload();
+  await openBot(page, bot);
   await toggle.click();
   await expect(overview).toHaveCSS("width", "356px");
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -64,13 +81,15 @@ test("the Overview dock can be resized, reset and restored", async ({ page }) =>
 });
 
 test("dragging the Overview edge across the chat selects no text", async ({ page }) => {
+  const bot = botName();
   test.setTimeout(90_000);
   // Supervisor's work gives the chat text for the drag to cross.
-  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws");
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", { bot });
   try {
     await page.setViewportSize({ width: 1280, height: 760 });
     await signedIn(page, undefined, undefined, { supervisorLanding: true });
     await page.goto("/");
+    await openBot(page, bot);
     const log = page.getByTestId("supervisor-page").getByRole("log");
     await expect(log).toContainText("Check the game and the release notes.");
     const toggle = page.getByRole("button", { name: /^Overview/ });
@@ -138,15 +157,18 @@ test("dragging the Overview edge across the chat selects no text", async ({ page
 test("Overview shows each session's status, what it needs, and the gist of its output", async ({
   page,
 }) => {
+  const bot = botName();
   test.setTimeout(90_000);
   // The agents get their work directly: the Supervisor conversation is shared by later specs.
   const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", {
+    bot,
     delegate: false,
     work: true,
   });
   try {
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
+    await openBot(page, bot);
     const dismissAccount = page.getByRole("button", { name: "Dismiss account connection" });
     if (await dismissAccount.isVisible()) await dismissAccount.click();
     const dismissAnnouncement = page.getByRole("button", { name: "Dismiss iOS app announcement" });
@@ -190,7 +212,7 @@ test("Overview shows each session's status, what it needs, and the gist of its o
 
     // Ask Supervisor mentions the chat; it is not sent, as later specs share this conversation.
     const composer = page.getByRole("textbox", { name: "Message Codex", exact: true });
-    await needsYou.getByRole("button", { name: "Ask Supervisor" }).click();
+    await needsYou.getByRole("button", { name: `Ask ${bot}` }).click();
     await expect(composer).toBeFocused();
     await expect(composer).toHaveValue("@Game QA ");
     await composer.fill("");
@@ -224,9 +246,10 @@ async function centred(page: Page, card: Locator) {
 }
 
 test("Needs you reviews and answers approvals and questions in a dialog", async ({ page }) => {
+  const bot = botName();
   test.setTimeout(90_000);
   const url = "ws://127.0.0.1:7429/ws";
-  const cleanup = await seedSupervisorWorkspaces(url, { delegate: false });
+  const cleanup = await seedSupervisorWorkspaces(url, { bot, delegate: false });
   const control = new DaemonConnection({
     endpoint: describeDaemonEndpoint(url),
     client: { kind: "test", name: "Needs you review", version: "0.0.0" },
@@ -251,6 +274,7 @@ test("Needs you reviews and answers approvals and questions in a dialog", async 
 
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
+    await openBot(page, bot);
     await page.getByRole("button", { name: "Overview, 2 need you" }).click();
     const needsYou = page
       .getByRole("complementary", { name: "Overview" })
@@ -275,7 +299,7 @@ test("Needs you reviews and answers approvals and questions in a dialog", async 
     await page.keyboard.press("Escape");
     await expect(card).toHaveCount(0);
     await expect(review).toBeFocused();
-    for (const name of ["Allow once", "Decline", "Ask Supervisor"])
+    for (const name of ["Allow once", "Decline", `Ask ${bot}`])
       await expect(row.getByRole("button", { name, exact: true })).toBeVisible();
 
     const question = needsYou.getByRole("button", { name: "Review Game QA" });
@@ -317,7 +341,7 @@ test("Needs you reviews and answers approvals and questions in a dialog", async 
     // cancelling stay in the chat's own form.
     await expect(card.locator("[data-overview-review-actions]").getByRole("button")).toHaveText([
       "Submit answer",
-      "Ask Supervisor",
+      `Ask ${bot}`,
     ]);
     await expect(card.getByRole("button", { name: /Dismiss|Cancel turn/ })).toHaveCount(0);
     await card.getByRole("radio").first().click();
@@ -337,9 +361,10 @@ test("Needs you reviews and answers approvals and questions in a dialog", async 
 test("a Needs you row with a review card opens it from anywhere but its chat's name", async ({
   page,
 }) => {
+  const bot = botName();
   test.setTimeout(90_000);
   const url = "ws://127.0.0.1:7429/ws";
-  const cleanup = await seedSupervisorWorkspaces(url, { delegate: false });
+  const cleanup = await seedSupervisorWorkspaces(url, { bot, delegate: false });
   const control = new DaemonConnection({
     endpoint: describeDaemonEndpoint(url),
     client: { kind: "test", name: "Needs you row target", version: "0.0.0" },
@@ -374,6 +399,7 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
 
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
+    await openBot(page, bot);
     const supervisor = page.getByTestId("supervisor-page");
     const overview = page.getByRole("complementary", { name: "Overview" });
     const toggle = page.locator("#supervisor-overview-toggle");
@@ -474,7 +500,7 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     await expect(supervisor).toHaveCount(0);
 
     // The chat's name opens the chat, without the card.
-    await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+    await openBot(page, bot);
     await name.click();
     await expect(supervisor).toHaveCount(0);
     await expect(card).toHaveCount(0);
@@ -506,9 +532,10 @@ async function replies(page: Page, url: string, said: (sessionId: string) => str
 }
 
 test("the review card says what the agent last said, and nothing twice", async ({ page }) => {
+  const bot = botName();
   test.setTimeout(90_000);
   const url = "ws://127.0.0.1:7429/ws";
-  const cleanup = await seedSupervisorWorkspaces(url, { delegate: false });
+  const cleanup = await seedSupervisorWorkspaces(url, { bot, delegate: false });
   const control = new DaemonConnection({
     endpoint: describeDaemonEndpoint(url),
     client: { kind: "test", name: "Needs you context", version: "0.0.0" },
@@ -541,6 +568,7 @@ test("the review card says what the agent last said, and nothing twice", async (
 
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
+    await openBot(page, bot);
     const toggle = page.locator("#supervisor-overview-toggle");
     if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
     const needsYou = page
@@ -586,7 +614,7 @@ test("the review card says what the agent last said, and nothing twice", async (
     ).toEqual({ rule: "0px", indent: "0px", edge: 0 });
     await expect(card.getByRole("heading")).toHaveText("Approve a command");
     const actions = card.locator("[data-overview-review-actions]").getByRole("button");
-    const order = ["Allow once", "Decline", "Ask Supervisor"];
+    const order = ["Allow once", "Decline", `Ask ${bot}`];
     await expect(actions).toHaveText(order);
     // From the card's left edge, nothing pushed right; tabbing goes the same way.
     const lefts = async (buttons: typeof actions) =>
@@ -594,10 +622,10 @@ test("the review card says what the agent last said, and nothing twice", async (
     const boxes = await lefts(actions);
     expect([...boxes].sort((a, b) => a - b)).toEqual(boxes);
     // The answers start at the card's left edge; asking ends at its right edge.
-    const sides = await card.evaluate((el) => {
+    const sides = await card.evaluate((el, askLabel) => {
       const title = el.querySelector("h3")?.getBoundingClientRect();
       const ask = [...el.querySelectorAll("button")]
-        .find((button) => button.textContent?.trim() === "Ask Supervisor")
+        .find((button) => button.textContent?.trim() === askLabel)
         ?.getBoundingClientRect();
       const box = el.getBoundingClientRect();
       const style = getComputedStyle(el);
@@ -606,7 +634,7 @@ test("the review card says what the agent last said, and nothing twice", async (
         right: box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight),
         askRight: ask?.right ?? 0,
       };
-    });
+    }, `Ask ${bot}`);
     expect(Math.abs((boxes[0] ?? 0) - sides.left)).toBeLessThan(1);
     expect(Math.abs(sides.askRight - sides.right)).toBeLessThan(1);
     await actions.first().focus();
@@ -621,14 +649,14 @@ test("the review card says what the agent last said, and nothing twice", async (
     await page.keyboard.press("Escape");
     await expect(card).toHaveCount(0);
     const rowActions = ownRow.getByRole("button", {
-      name: /^(Allow once|Decline|Ask Supervisor)$/,
+      name: new RegExp(`^(Allow once|Decline|Ask ${bot})$`),
     });
     await expect(rowActions).toHaveText(order);
     const rowBoxes = await lefts(rowActions);
     expect([...rowBoxes].sort((a, b) => a - b)).toEqual(rowBoxes);
     // On the row too: the answers at the left under the chat's line, asking at the right edge,
     // under the time.
-    const rowSides = await ownRow.evaluate((li) => {
+    const rowSides = await ownRow.evaluate((li, askLabel) => {
       const named = (name: string) =>
         [...li.querySelectorAll("button")]
           .find((button) => button.textContent?.trim() === name)
@@ -641,11 +669,11 @@ test("the review card says what the agent last said, and nothing twice", async (
       );
       return {
         timeRight: Math.round(age?.getBoundingClientRect().right ?? 0),
-        askRight: Math.round(named("Ask Supervisor")?.right ?? 0),
+        askRight: Math.round(named(askLabel)?.right ?? 0),
         allowLeft: Math.round(named("Allow once")?.left ?? 0),
         lineLeft: Math.round(sentence?.getBoundingClientRect().left ?? -1),
       };
-    });
+    }, `Ask ${bot}`);
     expect(rowSides.askRight).toBe(rowSides.timeRight);
     expect(rowSides.allowLeft).toBe(rowSides.lineLeft);
     await open("Game QA");
@@ -675,7 +703,7 @@ test("the review card says what the agent last said, and nothing twice", async (
     const composer = page.getByRole("textbox", { name: "Message Codex", exact: true });
     const log = page.getByTestId("supervisor-page").getByRole("log");
     const sent = await log.textContent();
-    await card.getByRole("button", { name: "Ask Supervisor" }).click();
+    await card.getByRole("button", { name: `Ask ${bot}` }).click();
     await expect(card).toHaveCount(0);
     await expect(composer).toBeFocused();
     await expect(composer).toHaveValue("@HUD polish ");
@@ -683,7 +711,7 @@ test("the review card says what the agent last said, and nothing twice", async (
     // With words selected in the card, they are quoted under the mention.
     await open("Game QA");
     await message.getByText("Before I run the tests:").selectText();
-    await card.getByRole("button", { name: "Ask Supervisor" }).click();
+    await card.getByRole("button", { name: `Ask ${bot}` }).click();
     await expect(card).toHaveCount(0);
     await expect(composer).toBeFocused();
     await expect(composer).toHaveValue(
@@ -692,7 +720,7 @@ test("the review card says what the agent last said, and nothing twice", async (
     // A failed card has nothing to answer: it only asks.
     await open("Release editor");
     await expect(card.locator("[data-overview-review-actions]").getByRole("button")).toHaveText([
-      "Ask Supervisor",
+      `Ask ${bot}`,
     ]);
     await page.keyboard.press("Escape");
     expect(await log.textContent()).toBe(sent);
@@ -705,8 +733,9 @@ test("the review card says what the agent last said, and nothing twice", async (
 });
 
 test("the review fits in the window without scrolling its answer controls", async ({ page }) => {
+  const bot = botName();
   const url = "ws://127.0.0.1:7429/ws";
-  const cleanup = await seedSupervisorWorkspaces(url, { delegate: false });
+  const cleanup = await seedSupervisorWorkspaces(url, { bot, delegate: false });
   const control = new DaemonConnection({
     endpoint: describeDaemonEndpoint(url),
     client: { kind: "test", name: "Overview card position", version: "0.0.0" },
@@ -732,6 +761,7 @@ test("the review fits in the window without scrolling its answer controls", asyn
 
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
+    await openBot(page, bot);
     const dismiss = page.getByRole("button", { name: "Dismiss account connection" });
     if (await dismiss.isVisible()) await dismiss.click();
     await page.getByRole("button", { name: "Overview, 3 need you" }).click();
@@ -772,7 +802,7 @@ test("the review fits in the window without scrolling its answer controls", asyn
     await expect.poll(geometry).toEqual([true, true, true]);
     await expect(card.getByRole("button", { name: "Allow once" })).toBeInViewport({ ratio: 1 });
     await expect(card.getByRole("button", { name: "Decline" })).toBeInViewport({ ratio: 1 });
-    await expect(card.getByRole("button", { name: "Ask Supervisor" })).toBeInViewport({
+    await expect(card.getByRole("button", { name: `Ask ${bot}` })).toBeInViewport({
       ratio: 1,
     });
     await card.getByRole("button", { name: "Close review" }).click();

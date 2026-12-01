@@ -1,3 +1,4 @@
+import { Columns3 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight, ListChecks, MessageCircle } from "lucide-react";
 import {
@@ -67,9 +68,11 @@ export function SupervisorOverviewButton({
   botId?: string | null;
 }) {
   const all = useAgents();
-  // Only the selected Supervisor's chats, so the badge matches its sidebar row.
+  // On the original Supervisor's page it opens the board of every bot's work, and counts all of
+  // it; on a bot's page, only that bot's chats, so the badge matches its sidebar row.
+  const board = !botId && !compact;
   const mine = useSupervisorChats(workspace).get(supervisorProject(workspace, botId)?.id ?? "");
-  const agents = workspaceAgents(all, workspace).filter((agent) => !!mine?.has(agent.id));
+  const agents = workspaceAgents(all, workspace).filter((agent) => board || !!mine?.has(agent.id));
   const { deliveries } = useSupervisorDeliveries(
     supervisorPane(workspace, botId)?.sessionId ?? null,
   );
@@ -78,9 +81,15 @@ export function SupervisorOverviewButton({
   const rows = overviewRows(agents, deliveries, shown, null, now, closed);
   const blockers = rows.filter((row) => row.group === "Needs you").length;
   const unseen = rows.some(unseenDone);
-  const label = blockers ? `Overview, ${blockers} need you` : unseen ? "Overview, new" : "Overview";
+  const name = board ? "Board" : "Overview";
+  const label = blockers ? `${name}, ${blockers} need you` : unseen ? `${name}, new` : name;
   return (
-    <SidebarTooltip place="title-bar" content={compact ? null : "Your sessions at a glance"}>
+    <SidebarTooltip
+      place="title-bar"
+      content={
+        compact ? null : board ? "Every bot's work at a glance" : "Your sessions at a glance"
+      }
+    >
       <Button
         type="button"
         variant={open ? "secondary" : "ghost"}
@@ -94,8 +103,8 @@ export function SupervisorOverviewButton({
           compact && "font-normal",
         )}
       >
-        <ListChecks className="size-4" />
-        Overview
+        {board ? <Columns3 className="size-4" /> : <ListChecks className="size-4" />}
+        {name}
         {blockers > 0 ? (
           <span className="rounded-full bg-destructive px-1.5 text-[11px] leading-4 font-medium text-white tabular-nums">
             {blockers}

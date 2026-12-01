@@ -4,6 +4,7 @@ import {
   type AgentInfo,
   type SupervisorBrief,
   type SupervisorDelivery,
+  type SupervisorHandoff,
   type WorkspaceSnapshot,
   supervisorProjects,
 } from "@concors/protocol";
@@ -13,7 +14,8 @@ import { supervisorChats, supervisorNeedsYou } from "./bot-counts";
 import { botShape } from "./bot-shapes";
 import { briefLine } from "./brief";
 import { botOf } from "./pane";
-import { workspaceAgents } from "./overview-model";
+import { overviewChats, overviewRows, workspaceAgents } from "./overview-model";
+import { useMinuteClock } from "@/workspace/sidebar-rows";
 
 interface SupervisorStatus {
   deliveries: SupervisorDelivery[];
@@ -23,6 +25,8 @@ interface SupervisorStatus {
   latest: { projectId: string; text: string }[];
   /** Which Supervisor's container each chat belongs to. */
   owners: { sessionId: string; projectId: string }[];
+  /** Every hand-off between bots, newest first. */
+  handoffs: SupervisorHandoff[];
 }
 
 /**
@@ -55,6 +59,7 @@ function useSupervisorStatus() {
             watches: result.outcome.watches ?? [],
             latest: result.outcome.latest ?? [],
             owners: result.outcome.owners ?? [],
+            handoffs: result.outcome.handoffs ?? [],
           },
           warning: null,
         });
@@ -198,4 +203,31 @@ export function useSupervisorBriefs(sessions: readonly AgentInfo[]) {
     };
   }, [connection, supported, key]);
   return supported ? briefs : null;
+}
+
+/**
+ * What the Supervisor's board shows: every chat on the machine as Overview groups it, each with
+ * the Supervisor that owns it (the original takes those nobody owns), and every hand-off.
+ */
+export function useBoard(workspace: WorkspaceSnapshot | null) {
+  const { status } = useSupervisorStatus();
+  const all = useAgents();
+  const known = workspaceAgents(all, workspace);
+  const { shown, closed } = overviewChats(workspace, all);
+  const now = useMinuteClock();
+  const deliveries = status?.deliveries ?? [];
+  const listed = overviewRows(known, deliveries, shown, null, now, closed);
+  const briefs = useSupervisorBriefs(listed.map((row) => row.agent));
+  const rows = overviewRows(known, deliveries, shown, briefs, now, closed);
+  const chats = useSupervisorChats(workspace);
+  const owner = new Map<string, string>();
+  for (const [projectId, set] of chats) for (const id of set) owner.set(id, projectId);
+  return {
+    rows,
+    /** The owning Supervisor's container ID, by chat. */
+    owner,
+    handoffs: status?.handoffs ?? [],
+    latest: new Map((status?.latest ?? []).map((item) => [item.projectId, briefLine(item.text)])),
+    now,
+  };
 }

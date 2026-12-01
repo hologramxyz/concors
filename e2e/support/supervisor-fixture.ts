@@ -19,7 +19,16 @@ export const delegationPrompt =
  */
 export async function seedSupervisorWorkspaces(
   url: string,
-  { delegate = true, work = false } = {},
+  {
+    delegate = true,
+    work = false,
+    bot,
+  }: {
+    delegate?: boolean;
+    work?: boolean;
+    /** A bot to make, which owns the chats: it sends the delegation, or is given them. */
+    bot?: string;
+  } = {},
 ) {
   const directory = await mkdtemp(join(tmpdir(), "concors-supervisor-fixture-"));
   const transport = new DaemonConnection({
@@ -28,6 +37,7 @@ export async function seedSupervisorWorkspaces(
   });
   const off = transport.subscribeWorkspace(() => undefined);
   let ids: { supervisor: string; tests: string; ui: string; notes: string };
+  let made: { botId: string; botName: string } | undefined;
   try {
     await transport.connect();
     await expect.poll(() => transport.workspace).not.toBeNull();
@@ -60,7 +70,8 @@ export async function seedSupervisorWorkspaces(
       const project =
         workspace().supervisor?.id === projectId
           ? workspace().supervisor
-          : workspace().projects.find((p) => p.id === projectId);
+          : (workspace().bots?.find((p) => p.id === projectId) ??
+            workspace().projects.find((p) => p.id === projectId));
       if (!project) throw new Error("No project for preview chat");
       const result = await transport.requestAgent(
         {
@@ -127,7 +138,30 @@ export async function seedSupervisorWorkspaces(
     );
     if (!tab || !pane) throw new Error("Supervisor fixture has no pane");
     // Specs share the daemon, so an earlier one may have started Supervisor already.
-    const supervisor = pane.sessionId ?? (await start(project.id, tab.id, pane.id));
+    let supervisor = pane.sessionId ?? (await start(project.id, tab.id, pane.id));
+    if (bot) {
+      const created = await transport.requestSupervisor(
+        { kind: "create-bot", name: bot },
+        crypto.randomUUID(),
+      );
+      if (created.outcome.status !== "ok" || !created.outcome.project)
+        throw new Error("Fixture bot was not made");
+      const botProject = created.outcome.project;
+      await expect.poll(() => workspace().bots?.some((b) => b.id === botProject.id)).toBe(true);
+      const botTab = botProject.tabs[0],
+        botPane = botTab?.nodes[0];
+      if (!botTab || !botPane) throw new Error("Fixture bot has no pane");
+      supervisor = await start(botProject.id, botTab.id, botPane.id);
+      made = { botId: botProject.id, botName: bot };
+      if (!delegate) {
+        const owned = await fetch(new URL("/e2e/own", url.replace(/^ws/, "http")), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ projectId: botProject.id, sessionIds: [tests, ui, notes] }),
+        });
+        expect(owned.ok).toBe(true);
+      }
+    }
     ids = { supervisor, tests, ui, notes };
     if (!delegate) {
       if (work) {
@@ -135,7 +169,10 @@ export async function seedSupervisorWorkspaces(
         await send(ui, "Review the HUD and hold for feedback", "working");
         await send(notes, "Check the release notes", "done");
       }
-      return Object.assign(cleanup(url, directory, ids), ids);
+      return Object.assign(cleanup(url, directory, ids), ids, {
+        botId: made?.botId ?? "",
+        botName: made?.botName ?? "Supervisor",
+      });
     }
     await send(supervisor, delegationPrompt, "done");
     await expect
@@ -156,7 +193,10 @@ export async function seedSupervisorWorkspaces(
     off();
     transport.disconnect();
   }
-  return Object.assign(cleanup(url, directory, ids), ids);
+  return Object.assign(cleanup(url, directory, ids), ids, {
+    botId: made?.botId ?? "",
+    botName: made?.botName ?? "Supervisor",
+  });
 }
 
 /**
@@ -204,4 +244,27 @@ function cleanup(
       await rm(directory, { recursive: true, force: true });
     }
   };
+}
+
+/** Makes a bot with nothing to show yet, for specs about its own page. */
+export async function makeBot(url: string, name: string) {
+  const transport = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "bot fixture", version: "0.0.0" },
+  });
+  const off = transport.subscribeWorkspace(() => undefined);
+  try {
+    await transport.connect();
+    await expect.poll(() => transport.workspace).not.toBeNull();
+    const created = await transport.requestSupervisor(
+      { kind: "create-bot", name },
+      crypto.randomUUID(),
+    );
+    if (created.outcome.status !== "ok" || !created.outcome.project)
+      throw new Error("Fixture bot was not made");
+    return created.outcome.project.id;
+  } finally {
+    off();
+    transport.disconnect();
+  }
 }

@@ -262,15 +262,31 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await page.keyboard.press("Escape");
     await expect(card).toHaveCount(0);
 
-    // The original Supervisor's Overview does not list the bot's chats.
+    // The original Supervisor has no Overview panel: its Board shows every bot's work instead,
+    // in place of its chat, and the same button returns to the chat.
     await page.getByRole("button", { name: "Supervisor", exact: true }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "Supervisor" })).toBeVisible();
-    const original = page.getByRole("complementary", { name: "Overview" });
-    if (!(await original.isVisible()))
-      await page.getByRole("button", { name: /^Overview/ }).click();
-    await expect(original).toBeVisible();
-    for (const chat of ["Game QA", "HUD polish", "Release editor"])
-      await expect(original).not.toContainText(chat);
+    await expect(page.getByRole("heading", { level: 1, name: "Supervisor" })).toBeAttached();
+    await expect(page.getByRole("complementary", { name: "Overview" })).toHaveCount(0);
+    const boardButton = page.locator("#supervisor-overview-toggle");
+    await expect(boardButton).toHaveAccessibleName(/^Board/);
+    await boardButton.click();
+    const board = page.locator("[data-board]");
+    const column = (title: string) => board.locator(`[data-board-column="${title}"]`);
+    await expect(column("Needs you").getByRole("heading", { name: "Needs you" })).toBeVisible();
+    for (const title of ["In progress", "Done"])
+      await expect(column(title).getByRole("heading", { name: title })).toBeVisible();
+    const qa = column("Needs you").locator("[data-board-card]").filter({ hasText: "Game QA" });
+    await expect(qa).toContainText(name);
+    await expect(qa.locator("svg[data-bot-mark]")).toHaveCount(1);
+    await expect(qa.getByRole("button", { name: "Allow once" })).toBeVisible();
+    await expect(page.locator("[data-bot-header]")).toBeHidden();
+    // A Needs you card opens the Needs you review.
+    await qa.getByRole("button", { name: "Review Game QA" }).click();
+    await expect(page.getByRole("dialog", { name: "Review Needs you item" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await boardButton.click();
+    await expect(board).toHaveCount(0);
+    await expect(page.locator("[data-bot-header]")).toBeVisible();
 
     // A second bot sending work to the same chats does not list them: each chat is in one
     // Overview only, its owner's, and counts only there.
@@ -346,6 +362,17 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await expect(page.getByRole("log").getByText("From Supervisor", { exact: true })).toHaveCount(
       0,
     );
+
+    // On the Supervisor's board, the hand-off between the two bots shows both, asker first, and
+    // opens the bot that was asked.
+    await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+    await page.locator("#supervisor-overview-toggle").click();
+    const handoff = page.locator('[data-board-column="Done"] [data-board-card="handoff"]').first();
+    await expect(handoff).toContainText("please look");
+    await expect(handoff.locator("svg[data-bot-mark]")).toHaveCount(2);
+    await expect(handoff).toContainText(new RegExp(`${second}.*${name}`));
+    await handoff.getByRole("button", { name: `Open ${name}` }).click();
+    await expect(page.getByRole("heading", { level: 1, name })).toBeAttached();
   } finally {
     await cleanup();
   }

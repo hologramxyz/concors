@@ -107,6 +107,8 @@ export function App() {
 function AppContent() {
   const windowChrome = useWindowChrome();
   const [supervisorOverview, setSupervisorOverview] = useState(false);
+  // The original Supervisor's board, kept apart from the bots' Overview panel.
+  const [supervisorBoard, setSupervisorBoard] = useState(false);
   /** The bot the Supervisor view shows; null for the original Supervisor. */
   const [botId, setBotIdState] = useState<string | null>(null);
   const selectedBotRef = useRef<string | null>(null);
@@ -632,9 +634,13 @@ function AppContent() {
                               <>
                                 <SupervisorOverviewButton
                                   workspace={workspace}
-                                  open={supervisorOverview}
-                                  onClick={() => setSupervisorOverview(!supervisorOverview)}
-                                  botId={botId}
+                                  open={selectedBot ? supervisorOverview : supervisorBoard}
+                                  onClick={() =>
+                                    selectedBot
+                                      ? setSupervisorOverview(!supervisorOverview)
+                                      : setSupervisorBoard(!supervisorBoard)
+                                  }
+                                  botId={selectedBot?.id ?? null}
                                 />
                                 <SupervisorActions workspace={workspace} botId={botId} />
                               </>
@@ -747,6 +753,9 @@ function AppContent() {
                               onOpenAgent={openAgent}
                               overviewOpen={supervisorOverview}
                               onCloseOverview={() => setSupervisorOverview(false)}
+                              boardOpen={supervisorBoard}
+                              onCloseBoard={() => setSupervisorBoard(false)}
+                              onOpenBot={(id) => setBotId(id, "board card")}
                               onOpenProject={selectProject}
                               botId={botOf(workspace, botId ?? "")?.id ?? null}
                             />

@@ -69,5 +69,15 @@ server.app.post("/e2e/forget-agent-defaults", async () => {
   workspaceDatabase.exec("DELETE FROM agent_defaults");
   return { forgotten: true };
 });
+// Which bot owns which chats, as if that bot had started them: lets the Overview specs, written
+// for one Supervisor's panel, run on a bot's page. Test-only, like the routes above.
+server.app.post("/e2e/own", async (request) => {
+  const { projectId, sessionIds } = request.body as { projectId: string; sessionIds: string[] };
+  const save = workspaceDatabase.prepare(
+    "INSERT INTO supervisor_records (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+  );
+  for (const sessionId of sessionIds) save.run("owner:" + sessionId, JSON.stringify({ projectId }));
+  return { owned: sessionIds.length };
+});
 await server.listen();
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void server.close());
