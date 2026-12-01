@@ -165,12 +165,12 @@ export function SupervisorViewSwitch({
         type="button"
         role="tab"
         aria-selected={board}
-        aria-label={blockers ? `Board, ${blockers} need you` : "Board"}
+        aria-label={blockers ? `Kanban, ${blockers} need you` : "Kanban"}
         onClick={() => onChange(true)}
         className={tab(board)}
       >
         <Columns3 className="size-3.5" aria-hidden="true" />
-        Board
+        Kanban
         {blockers > 0 && (
           <span className="rounded-full bg-destructive px-1.5 text-[11px] leading-4 font-medium text-white tabular-nums">
             {blockers}

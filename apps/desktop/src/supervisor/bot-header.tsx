@@ -145,10 +145,13 @@ export function BotTitle({
   onNeedsYou,
   onSettings,
   working = false,
+  animate = !!botId,
 }: {
   workspace: WorkspaceSnapshot | null;
-  /** The bot; null for the original Supervisor, named over its board, whose settings are fixed. */
+  /** The bot; null for the original Supervisor, named over its Kanban, whose settings are fixed. */
   botId: string | null;
+  /** Blinks, and glances while working: a bot's always, the Supervisor's over its Kanban. */
+  animate?: boolean;
   working?: boolean;
   /** What waits on the person for this bot, from the shared count (`useNeedsYou`). */
   count: number;
@@ -162,7 +165,7 @@ export function BotTitle({
   const avatar = (
     <BotIcon
       shape={botShape(workspace, botId)}
-      animate={!!botId}
+      animate={animate}
       working={working}
       className="block size-[20px] shrink-0 text-foreground"
       aria-hidden="true"

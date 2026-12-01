@@ -26,6 +26,7 @@ import {
 import { supervisorPane, supervisorProject } from "./pane";
 import { canReview, reviewKey } from "./overview-model";
 import { SupervisorBoard } from "./board";
+import { useKanbanGlide } from "./kanban-glide";
 import { cn } from "cn";
 import { ChatStartContext } from "@/agents/start-note";
 import { ChatTopInsetContext } from "@/agents/top-inset";
@@ -198,6 +199,8 @@ export function SupervisorPage({
   const boardPage = !botId && !compact;
   const boardOpen = boardPage && boardShown;
   const board = useBoard(boardPage ? workspace : null);
+  // Chat and Kanban switch with the avatar gliding between the centre and the header.
+  const { leaving, avatar: glideAvatar } = useKanbanGlide(boardOpen, boardPage);
   const boardWaiting = board.rows.filter((row) => row.group === "Needs you" && canReview(row));
   const reviewRows = boardOpen ? boardWaiting : waiting;
   // Kept per bot, so switching bots never shows another bot's card.
@@ -258,7 +261,8 @@ export function SupervisorPage({
               ) : project && tab && pane ? (
                 // A chat's keys (Escape stops its turn, the dictation shortcut) act only where focus
                 // is inside its pane, which the workspace marks with this attribute; so does this page.
-                <div className="flex min-h-0 min-w-0 flex-1">
+                <div className="relative flex min-h-0 min-w-0 flex-1">
+                  {glideAvatar}
                   {boardOpen &&
                     titleSlot &&
                     // Whose board this is: the Supervisor's avatar and name at the header's left,
@@ -267,14 +271,16 @@ export function SupervisorPage({
                       <BotTitle
                         workspace={workspace}
                         botId={null}
+                        animate
                         count={0}
                         open={false}
                         onNeedsYou={undefined}
                       />,
                       titleSlot,
                     )}
-                  {boardOpen && (
+                  {(boardOpen || leaving === "kanban") && (
                     <SupervisorBoard
+                      leaving={leaving === "kanban"}
                       workspace={workspace}
                       board={board}
                       onOpenBot={(id) => {
@@ -307,9 +313,15 @@ export function SupervisorPage({
                   {/* Hidden, not removed, behind the board, so what is drafted there stays. */}
                   <div
                     data-pane-id={pane.id}
+                    data-supervisor-chat=""
+                    // While it fades out over the Kanban, it stays on screen, out of reach.
+                    data-glide-leaving={leaving === "chat" ? "" : undefined}
+                    aria-hidden={leaving === "chat" || undefined}
                     className={cn(
                       "relative flex min-h-0 min-w-0 flex-1 flex-col",
-                      boardOpen && "hidden",
+                      leaving === "chat"
+                        ? "pointer-events-none absolute inset-0"
+                        : boardOpen && "hidden",
                     )}
                   >
                     {bot && titleSlot && !compact ? (
