@@ -3,6 +3,7 @@ import {
   SupervisorDeliverySchema,
   SupervisorHandoffSchema,
   SUPERVISOR_REFERENCES_MARKER,
+  emptyReply,
   type AgentInfo,
   type AgentRequest,
   type AgentEvent,
@@ -1313,7 +1314,5 @@ export class SupervisorManager {
   }
 }
 
-/** A reply that says nothing: "No response requested.", in any case, with or without its stop. */
-export function emptyReply(text: string): boolean {
-  return /^no response requested\.?$/i.test(text.trim());
-}
+/** A reply that says nothing (see the protocol's `emptyReply`), kept here for its callers. */
+export { emptyReply };

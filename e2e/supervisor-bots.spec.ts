@@ -1458,7 +1458,7 @@ test("a failed step in a bot's chat says what happened in plain words, its outpu
   await expect(step.locator("[data-step-failure]")).toHaveCount(0);
 });
 
-test("a bot's sidebar row never previews an empty reply", async ({ page }) => {
+test("an empty reply shows neither in the chat nor in a bot's sidebar row", async ({ page }) => {
   await signedIn(page, undefined, undefined, { supervisorLanding: true });
   await page.goto("/");
   const start = page.getByTestId("supervisor-page");
@@ -1468,7 +1468,17 @@ test("a bot's sidebar row never previews an empty reply", async ({ page }) => {
     .getByRole("textbox", { name: "Message Codex", exact: true })
     .fill("primitive-empty-reply");
   await start.getByRole("button", { name: "Send message", exact: true }).click();
-  await expect(start.getByRole("log")).toContainText("No response requested.", { timeout: 20000 });
+  // The empty reply itself is not shown in the chat, nor its copy button.
+  const row0 = page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "Supervisor", exact: true });
+  await expect(row0.locator("[data-bot-detail]")).toHaveText("primitive-empty-reply", {
+    timeout: 20000,
+  });
+  await expect(start.getByRole("button", { name: "Send message", exact: true })).toBeVisible({
+    timeout: 20000,
+  });
+  await expect(start.getByRole("log")).not.toContainText(/no response requested/i);
   // Its row previews the message before the empty reply.
   const row = page
     .getByRole("navigation", { name: "Primary" })

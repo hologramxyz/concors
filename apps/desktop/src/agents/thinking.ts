@@ -1,4 +1,4 @@
-import type { AgentItem } from "@concors/protocol";
+import { emptyReply, type AgentItem } from "@concors/protocol";
 import { toolGroupKey } from "./tool-label";
 
 /**
@@ -104,6 +104,13 @@ export function timelineView(
   const view: TimelineEntry[] = [];
   for (const item of items) {
     if (skip.has(item.id)) continue;
+    // A reply that says nothing ("No response requested.") is not shown, nor its copy button.
+    if (
+      item.kind === "assistant" &&
+      item.presentation?.type !== "thinking" &&
+      emptyReply(item.text)
+    )
+      continue;
     const last = view.at(-1);
     const key = toolGroupKey(item);
     if (key && last && toolGroupKey(last.group?.[0] ?? last) === key) {

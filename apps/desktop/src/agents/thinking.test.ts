@@ -49,6 +49,17 @@ describe("thinking rows", () => {
     ]);
   });
 
+  it("hides a reply that only says no response was requested, in any case and stop", () => {
+    const reply = (id: string, text: string) => item(id, { kind: "assistant", title: "", text });
+    const view = timelineView([
+      item("prompt", { kind: "user", text: "Thanks" }),
+      reply("empty", "No response requested."),
+      reply("shouting", " NO RESPONSE REQUESTED "),
+      reply("more", "No response requested. I wrote the file."),
+    ]);
+    expect(view.map((entry) => entry.id)).toEqual(["prompt", "more"]);
+  });
+
   it("hides a prompt saved again after its turn completed", () => {
     const view = timelineView([
       item("prompt", { kind: "user", turnId: "first" }),

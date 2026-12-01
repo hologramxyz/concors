@@ -42,6 +42,14 @@ export type SupervisorBrief = z.infer<typeof SupervisorBriefSchema>;
  * Where a message to Supervisor ends and the agents and workspaces it @-mentions begin, one JSON
  * line each. What follows is for the model to resolve, so previews of the message stop here.
  */
+/**
+ * A reply that says nothing: "No response requested.", in any case, with or without its stop.
+ * Claude gives one to a message that asked for nothing; the app never shows it.
+ */
+export function emptyReply(text: string): boolean {
+  return /^no response requested\.?$/i.test(text.trim());
+}
+
 export const SUPERVISOR_REFERENCES_MARKER = "\n\nConcors references (resolve by ID):\n";
 /** The native iOS host supplies the recipients it actually disclosed, never the model. */
 export const SupervisorSharingSchema = z.object({
