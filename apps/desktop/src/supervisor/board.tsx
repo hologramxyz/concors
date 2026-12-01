@@ -133,10 +133,14 @@ export function SupervisorBoard({
                         </>
                       }
                       title={card.handoff.title}
+                      // What this request got back once it ended; while it runs, the asked
+                      // bot's latest message.
                       line={
                         card.handoff.status === "failed"
                           ? (card.handoff.error ?? "")
-                          : (latest.get(card.handoff.askedId) ?? "")
+                          : card.handoff.status === "done"
+                            ? briefLine(card.handoff.reply ?? "")
+                            : (latest.get(card.handoff.askedId) ?? "")
                       }
                       onOpen={() => open(card.handoff.askedId)}
                     />

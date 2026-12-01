@@ -539,28 +539,41 @@ export class SupervisorManager {
         })),
     };
   }
-  private finishHandoff(id: string, status: SupervisorHandoff["status"], error?: string): void {
+  private finishHandoff(
+    id: string,
+    status: SupervisorHandoff["status"],
+    error?: string,
+    reply?: string,
+  ): void {
     const handoff = this.handoffRecords().find((h) => h.id === id);
     if (!handoff || handoff.status === status) return;
     this.saveHandoff({
       ...handoff,
       status,
       ...(error ? { error: error.slice(0, 4000) } : {}),
+      ...(reply ? { reply: reply.slice(0, 600) } : {}),
       updatedAt: new Date().toISOString(),
     });
   }
-  /** The asked bot's reply, posted in the asking bot's chat as a worker's result is. */
-  private postHandoffResult(handoff: SupervisorHandoff, delivery: SupervisorDelivery): void {
-    let reply = "";
+  /** What the asked bot replied to a hand-off: the last reply of the turn the request started. */
+  private handoffReply(handoff: SupervisorHandoff, deliveryId: string): string {
     try {
-      const prompt = this.store.supervisorPrompt(handoff.askedSessionId, delivery.id);
+      const prompt = this.store.supervisorPrompt(handoff.askedSessionId, deliveryId);
       const items = prompt?.turnId
         ? this.store.agentTurnItems(handoff.askedSessionId, prompt.turnId)
         : [];
-      reply = latestReply(this.store, this.store.agent(handoff.askedSessionId), items)?.text ?? "";
+      return latestReply(this.store, this.store.agent(handoff.askedSessionId), items)?.text ?? "";
     } catch {
       // A retired conversation leaves no reply to quote.
+      return "";
     }
+  }
+  /** The asked bot's reply, posted in the asking bot's chat as a worker's result is. */
+  private postHandoffResult(
+    handoff: SupervisorHandoff,
+    delivery: SupervisorDelivery,
+    reply: string,
+  ): void {
     const name = this.botName(handoff.askedId);
     const outcome = delivery.status === "done" ? "finished" : delivery.status;
     const quoted = reply
@@ -962,8 +975,9 @@ export class SupervisorManager {
         // A hand-off follows its delivery; once it ends, its asker hears the result.
         const handoff = this.handoffRecords().find((h) => h.id === delivery.id);
         if (handoff) {
-          this.finishHandoff(handoff.id, handoffStatus(status), next.error);
-          if (finished(status)) this.postHandoffResult(handoff, next);
+          const reply = finished(status) ? this.handoffReply(handoff, delivery.id) : "";
+          this.finishHandoff(handoff.id, handoffStatus(status), next.error, reply);
+          if (finished(status)) this.postHandoffResult(handoff, next, reply);
         }
       }
     }

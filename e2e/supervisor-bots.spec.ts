@@ -370,6 +370,8 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await page.locator("#supervisor-overview-toggle").click();
     const handoff = page.locator('[data-board-column="Done"] [data-board-card="handoff"]').first();
     await expect(handoff).toContainText("please look");
+    // Under the request, what the asked bot replied to it.
+    await expect(handoff).toContainText("Hello from Codex");
     await expect(handoff.locator("svg[data-bot-mark]")).toHaveCount(2);
     await expect(handoff).toContainText(new RegExp(`${second}.*${name}`));
     await handoff.getByRole("button", { name: `Open ${name}` }).click();

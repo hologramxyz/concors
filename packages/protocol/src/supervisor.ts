@@ -64,6 +64,8 @@ export const SupervisorHandoffSchema = z.object({
   title: z.string().max(240),
   status: z.enum(["in progress", "needs you", "done", "failed"]),
   error: z.string().max(4000).optional(),
+  /** The start of the asked bot's reply, once it finished. */
+  reply: z.string().max(600).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

@@ -1381,6 +1381,8 @@ describe("bots", () => {
           chain: [builder.project.id, checker.project.id],
           title: "Review farewell.js",
           status: "done",
+          // Its reply is kept with it, so the board shows what this request got back.
+          reply: "Hello from Codex",
         }),
       ]);
       // The original Supervisor's chat got nothing from a hand-off between two other bots.
