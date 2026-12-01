@@ -413,3 +413,41 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await cleanup();
   }
 });
+
+test("a bot's header avatar blinks, glances while it works, and keeps still with Reduce Motion", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  const name = `Blinker ${String(Date.now()).slice(-5)}`;
+  await page.getByRole("button", { name: "New bot", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New bot" });
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeAttached();
+  const eyes = page.locator("[data-bot-header] [data-bot-eyes]");
+  // Idle, it only blinks: once within three to six seconds, a 150ms close and open.
+  await expect(eyes).not.toHaveAttribute("data-glance");
+  await expect(eyes.locator("[data-blink]")).toHaveCount(1, { timeout: 8000 });
+  await expect(eyes.locator("[data-blink] rect").first()).toHaveCSS("animation-name", "bot-blink");
+  await expect(eyes.locator("[data-blink] rect").first()).toHaveCSS("animation-duration", "0.15s");
+  // The avatars in the sidebar never move.
+  await expect(
+    page.getByRole("navigation", { name: "Primary" }).locator("[data-blink]"),
+  ).toHaveCount(0);
+  // While it works, its eyes also glance from side to side.
+  await chooseProvider(page);
+  const bot = page.getByTestId("supervisor-page");
+  await bot.getByRole("textbox", { name: "Message Codex", exact: true }).fill("Please hold");
+  await bot.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(eyes).toHaveAttribute("data-glance", "");
+  await expect(eyes).toHaveCSS("animation-name", "bot-glance");
+  // With Reduce Motion on, nothing moves.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(eyes).not.toHaveAttribute("data-glance");
+  await expect(eyes.locator("[data-blink]")).toHaveCount(0);
+  await page.waitForTimeout(6500);
+  await expect(eyes.locator("[data-blink]")).toHaveCount(0);
+  await bot.getByRole("button", { name: "Interrupt agent", exact: true }).click();
+});
