@@ -11,6 +11,7 @@ import { TestAgentProvider } from "../agents/testing/provider.ts";
 import { SupervisorManager } from "./manager.ts";
 import {
   EXPLANATION_LIMIT,
+  EXPLANATION_VERSION,
   cleanExplanation,
   explainPrompt,
   type ExplainInput,
@@ -209,6 +210,71 @@ describe("a waiting item's explanation", () => {
     expect(calls).toBe(1);
   });
 
+  it("is asked for once more with the limit restated when it runs over, then cut at a whole sentence", async () => {
+    const prompts: string[] = [];
+    const long = `Builder wants to write PLAIN8.md because it was asked to. ${"It keeps going and going for a while longer. ".repeat(4)}`;
+    const daemon = await setup(async ({ prompt }) => {
+      prompts.push(prompt);
+      return prompts.length === 1
+        ? { text: long, model: "fake-small", costUsd: 0.001 }
+        : {
+            text: "Builder wants to write PLAIN8.md because you asked it to. If you agree, the file is written. Then it stops.",
+            model: "fake-small",
+            costUsd: 0.002,
+          };
+    });
+    const key = await daemon.waitForApproval();
+    expect(text(await daemon.explain(key))).toEqual({
+      key,
+      status: "ready",
+      text: "Builder wants to write PLAIN8.md because you asked it to. If you agree, the file is written.",
+    });
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]).toContain(`at most ${EXPLANATION_LIMIT} characters`);
+    expect(daemon.store.supervisorRecord(`explanation:${key}`)).toMatchObject({
+      retried: true,
+      costUsd: 0.003,
+      version: EXPLANATION_VERSION,
+    });
+  });
+
+  it("is not asked for again when the first answer fits", async () => {
+    let calls = 0;
+    const daemon = await setup(async () => {
+      calls++;
+      return { text: "Supervisor wants to write haiku.txt because you asked it to.", model: "m" };
+    });
+    const key = await daemon.waitForApproval();
+    expect(text(await daemon.explain(key))?.status).toBe("ready");
+    expect(calls).toBe(1);
+    expect(daemon.store.supervisorRecord(`explanation:${key}`)).not.toHaveProperty("retried");
+  });
+
+  it("is written again when it was saved under older instructions", async () => {
+    let calls = 0;
+    const daemon = await setup(async () => {
+      calls++;
+      return { text: "Supervisor wants to write haiku.txt.", model: "m" };
+    });
+    const key = await daemon.waitForApproval();
+    await expect.poll(() => calls).toBe(1);
+    expect(text(await daemon.explain(key))?.status).toBe("ready");
+    // As saved before the limits changed: no version.
+    daemon.store.saveSupervisorRecord(`explanation:${key}`, {
+      status: "ready",
+      text: "The Supervisor bot wants to create a new file called haiku.txt containing a haiku, because it was told to and do nothing else.",
+      provider: "codex",
+      at: new Date().toISOString(),
+    });
+    daemon.restart();
+    expect(text(await daemon.explain(key))).toEqual({
+      key,
+      status: "ready",
+      text: "Supervisor wants to write haiku.txt.",
+    });
+    expect(calls).toBe(2);
+  });
+
   it("is none for an item nobody asked for", async () => {
     const daemon = await setup(async () => ({ text: "x", model: "m" }));
     const key = `${daemon.source.id}:${randomUUID()}`;
@@ -217,21 +283,35 @@ describe("a waiting item's explanation", () => {
 });
 
 describe("cleanExplanation", () => {
-  it("is plain text, file names only, two sentences and 280 characters at most", () => {
+  it("is plain text, file names only, two sentences and 180 characters at most", () => {
     expect(
       cleanExplanation(
         '"**Builder** wants to run `pnpm test` in ~/Documents/sandbox/app.\n\n- It was asked to check the build. If you allow it, the tests run. Then more."',
       ),
     ).toBe("Builder wants to run pnpm test in app. It was asked to check the build.");
-    // A stop inside a closing quote still ends its sentence, so the cut falls between them.
-    const quoted = `Checker wants to create HANDOFF7B.md containing just the words "round seven." ${"Painter asked it to make this file directly, and it is stopped until you say yes. ".repeat(3)}`;
+    // A stop inside a closing quote still ends its sentence, so the cut falls between them, and
+    // a second sentence that runs over the limit is left out whole.
+    const quoted = `Checker wants to create HANDOFF7B.md with "round seven." ${"Painter asked it to make this file directly, and it is stopped until you say yes. ".repeat(3)}`;
     expect(cleanExplanation(quoted)).toBe(
-      'Checker wants to create HANDOFF7B.md containing just the words "round seven." Painter asked it to make this file directly, and it is stopped until you say yes.',
+      'Checker wants to create HANDOFF7B.md with "round seven." Painter asked it to make this file directly, and it is stopped until you say yes.',
     );
+    expect(
+      cleanExplanation(
+        `Checker wants to write HANDOFF8.md because Painter asked it to. Then it goes on ${"and on ".repeat(20)}until the end.`,
+      ),
+    ).toBe("Checker wants to write HANDOFF8.md because Painter asked it to.");
     const long = `${"word ".repeat(80)}end.`;
     const cleaned = cleanExplanation(long);
     expect(cleaned.length).toBeLessThanOrEqual(EXPLANATION_LIMIT);
     expect(cleaned.endsWith("…")).toBe(true);
+  });
+
+  it("calls a bot by its name alone", () => {
+    expect(
+      cleanExplanation(
+        "The Checker bot wants to write HANDOFF8.md because the bot Painter asked it to. The Supervisor saw it.",
+      ),
+    ).toBe("Checker wants to write HANDOFF8.md because Painter asked it to. Supervisor saw it.");
   });
 
   it("gives the model only what waits, what led to it and the last message", () => {
@@ -247,5 +327,11 @@ describe("cleanExplanation", () => {
     expect(prompt).not.toContain("last message");
     // An error is said in everyday words, never quoted.
     expect(prompt).toContain("Never quote an error message");
+    // Short and even, by name, nothing the request box already shows.
+    expect(prompt).toContain("at most two sentences and about 25 words");
+    expect(prompt).toContain('"Builder", never "the Builder bot" or "the bot Builder"');
+    expect(prompt).toContain("never restate a file's contents, the command");
+    expect(prompt).toContain('"and do nothing else"');
+    expect(prompt).toContain(`At most ${EXPLANATION_LIMIT} characters`);
   });
 });

@@ -14,7 +14,14 @@ import { resolveProfile } from "../terminal/profiles.ts";
  */
 
 /** Longest an explanation may be, in characters. */
-export const EXPLANATION_LIMIT = 280;
+export const EXPLANATION_LIMIT = 180;
+/** About how many words the model is asked for. */
+export const EXPLANATION_WORDS = 25;
+/**
+ * Which instructions a saved explanation was written under. One saved under older instructions is
+ * written again the next time its item is shown.
+ */
+export const EXPLANATION_VERSION = 2;
 /** How long one may take before the review shows what it shows without one. */
 export const EXPLAIN_TIMEOUT_MS = 20_000;
 
@@ -86,8 +93,8 @@ export function waitingText(agent: AgentInfo): string {
 /** The model's whole prompt: its task, then only what it is given. */
 export function explainPrompt(context: ExplainContext): string {
   return [
-    "A coding bot is waiting on a person. Write one or two plain sentences for that person: what the bot wants or what went wrong, why (the instruction or hand-off that led to it), and what happens next if the person agrees.",
-    `Rules: plain text only, no markdown, no lists, no quotes around the answer. Name a file by its file name alone, never a folder path. Never quote an error message, a command or a file's contents word for word: say what happened in everyday words. At most ${EXPLANATION_LIMIT} characters. Say only what the facts below support.`,
+    `A coding bot is waiting on a person. Write at most two sentences and about ${EXPLANATION_WORDS} words in total for that person. First sentence: what the bot wants or what went wrong, and why (the instruction or hand-off that led to it). Second sentence, only if needed: what happens next if the person agrees.`,
+    `Rules: plain text only, no markdown, no lists, no quotes around the answer. Call a bot by its name alone ("${context.bot}", never "the ${context.bot} bot" or "the bot ${context.bot}"). The person already sees the request itself below your words, so never restate a file's contents, the command, the question's options or anything else the request shows, and never repeat instructions such as "and do nothing else". Name a file by its file name alone, never a folder path. Never quote an error message: say what happened in everyday words. At most ${EXPLANATION_LIMIT} characters. Say only what the facts below support.`,
     "",
     `Bot: ${context.bot}`,
     ...(context.place ? [`Where: ${context.place}`] : []),
@@ -97,36 +104,68 @@ export function explainPrompt(context: ExplainContext): string {
   ].join("\n");
 }
 
+/** Asked once more when the first answer runs over the limit. */
+export function shorterPrompt(prompt: string, answer: string): string {
+  return [
+    prompt,
+    "",
+    `Your answer was ${answer.length} characters: "${answer}"`,
+    `Write it again in at most ${EXPLANATION_LIMIT} characters and two sentences, about ${EXPLANATION_WORDS} words.`,
+  ].join("\n");
+}
+
+/** "the Checker bot" and "the bot Checker" are "Checker"; the original Supervisor is "Supervisor". */
+const byName = (text: string) =>
+  text
+    .replace(/\b[Tt]he ([A-Z][\w-]*) bot\b/g, "$1")
+    .replace(/\b[Tt]he bot ([A-Z][\w-]*)/g, "$1")
+    .replace(/\b[Tt]he Supervisor\b/g, "Supervisor");
+
+/** A stop ends a sentence only before a space ("haiku.txt" is one word), a closing quote or bracket after it included. */
+const sentencesOf = (text: string) => text.split(/(?<=[.!?]|[.!?]["'”’)\]])\s+/).filter(Boolean);
+
+/** The model's answer in one plain paragraph, before any cut: no markdown, paths cut to file names, bots by name. */
+export function plainExplanation(raw: string): string {
+  return byName(
+    raw
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/[*_`#>]+/g, "")
+      .replace(/^\s*[-•]\s+/gm, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/^["'“]|["'”]$/g, "")
+      // A path keeps only its last part, the file's name.
+      .replace(
+        /(?:~|\.{1,2})?(?:\/[^\s/,;:()"'`]+){2,}\/?|(?:[^\s/,;:()"'`]+\/){2,}[^\s/,;:()"'`]+/g,
+        (path) => {
+          const parts = path.split("/").filter(Boolean);
+          return parts.at(-1) ?? path;
+        },
+      ),
+  );
+}
+
+/** Whether an answer fits as it is: two sentences and the character limit at most. */
+export const fitsExplanation = (text: string) =>
+  text.length <= EXPLANATION_LIMIT && sentencesOf(text).length <= 2;
+
 /**
- * The model's answer as the review shows it: one paragraph without markdown, paths cut to their
- * file names, two sentences and 280 characters at most, ending on a whole word.
+ * The answer as the review shows it: two sentences and 180 characters at most, cut at the last
+ * whole sentence that fits ('"round seven." The bot…' is two sentences). Only a first sentence too
+ * long by itself is cut at a word.
  */
 export function cleanExplanation(raw: string): string {
-  let text = raw
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/[*_`#>]+/g, "")
-    .replace(/^\s*[-•]\s+/gm, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/^["'“]|["'”]$/g, "")
-    // A path keeps only its last part, the file's name.
-    .replace(
-      /(?:~|\.{1,2})?(?:\/[^\s/,;:()"'`]+){2,}\/?|(?:[^\s/,;:()"'`]+\/){2,}[^\s/,;:()"'`]+/g,
-      (path) => {
-        const parts = path.split("/").filter(Boolean);
-        return parts.at(-1) ?? path;
-      },
-    );
-  // A stop ends a sentence only before a space ("haiku.txt" is one word), a closing quote or
-  // bracket after it included: '"round seven." The bot…' is two sentences.
-  const sentences = text.split(/(?<=[.!?]|[.!?]["'”’)\]])\s+/);
-  text = sentences.slice(0, 2).join(" ").trim();
-  if (text.length <= EXPLANATION_LIMIT) return text;
-  const first = sentences[0]?.trim() ?? "";
-  if (first && first.length <= EXPLANATION_LIMIT) return first;
-  const words = text.slice(0, EXPLANATION_LIMIT - 1).replace(/\s+\S*$/, "");
-  return `${words.replace(/[\s,;:]+$/, "")}…`;
+  const sentences = sentencesOf(plainExplanation(raw)).slice(0, 2);
+  let text = "";
+  for (const sentence of sentences) {
+    const next = text ? `${text} ${sentence}` : sentence;
+    if (next.length > EXPLANATION_LIMIT) break;
+    text = next;
+  }
+  if (text) return text;
+  const words = (sentences[0] ?? "").slice(0, EXPLANATION_LIMIT - 1).replace(/\s+\S*$/, "");
+  return words ? `${words.replace(/[\s,;:]+$/, "")}…` : "";
 }
 
 /** The provider's own small model, run apart from every conversation. */
@@ -234,6 +273,10 @@ export interface ExplanationRecord {
   ms?: number;
   /** Why there is none: the error, "timeout", or "restarted". */
   reason?: string;
+  /** Which instructions it was written under (see `EXPLANATION_VERSION`); none before the second. */
+  version?: number;
+  /** Whether the first answer ran over the limit and the model was asked once more. */
+  retried?: boolean;
   at: string;
 }
 
@@ -281,9 +324,11 @@ export class Explanations {
     if (old.length) store.deleteSupervisorRecords(old.map((entry) => entry.key));
   }
 
-  /** Whether this item was ever asked for. */
+  /** Whether this item was ever asked for under the current instructions. */
   known(key: string): boolean {
-    return this.running.has(key) || !!this.store.supervisorRecord(PREFIX + key);
+    if (this.running.has(key)) return true;
+    const record = this.record(key);
+    return !!record && record.version === EXPLANATION_VERSION;
   }
 
   record(key: string): ExplanationRecord | undefined {
@@ -295,7 +340,12 @@ export class Explanations {
     if (this.known(key)) return;
     const at = new Date().toISOString();
     const save = (record: Omit<ExplanationRecord, "provider" | "at">) =>
-      this.store.saveSupervisorRecord(PREFIX + key, { provider, at, ...record });
+      this.store.saveSupervisorRecord(PREFIX + key, {
+        provider,
+        at,
+        version: EXPLANATION_VERSION,
+        ...record,
+      });
     if (!this.model) return save({ status: "failed", reason: "no model" });
     save({ status: "pending" });
     const controller = new AbortController();
@@ -311,18 +361,30 @@ export class Explanations {
     const run = (async () => {
       try {
         const prompt = explainPrompt(context());
-        const call = model({ provider, prompt, signal: controller.signal });
-        // Past the timeout, a late failure has nothing left to tell.
-        call.catch(() => undefined);
-        const out = await Promise.race([call, timeout]);
+        const ask = (text: string) => {
+          const call = model({ provider, prompt: text, signal: controller.signal });
+          // Past the timeout, a late failure has nothing left to tell.
+          call.catch(() => undefined);
+          return Promise.race([call, timeout]);
+        };
+        let out = await ask(prompt);
+        let costUsd = out.costUsd;
+        const first = plainExplanation(out.text);
+        // Over the limit: asked once more with the limit restated, then cut at a whole sentence.
+        const retried = !!first && !fitsExplanation(first);
+        if (retried) {
+          out = await ask(shorterPrompt(prompt, first));
+          if (out.costUsd !== undefined) costUsd = (costUsd ?? 0) + out.costUsd;
+        }
         const text = cleanExplanation(out.text);
         if (!text) throw new Error("Empty explanation");
         save({
           status: "ready",
           text,
           model: out.model,
-          ...(out.costUsd === undefined ? {} : { costUsd: out.costUsd }),
+          ...(costUsd === undefined ? {} : { costUsd }),
           ms: Date.now() - started,
+          ...(retried ? { retried } : {}),
         });
       } catch (error) {
         save({
