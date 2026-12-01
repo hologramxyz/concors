@@ -1371,8 +1371,10 @@ describe("bots", () => {
       const notice = f.store
         .agentConversation(builder.chat.id)
         .items.find((i) => i.title === "Bot result");
-      expect(notice?.text).toContain("**Checker** finished your request.");
-      expect(notice?.text).toContain("> Hello from Codex");
+      // In a worker result's shape, with the asked bot in place of the workspace and chat.
+      expect(notice?.text).toBe(
+        `**[Checker](concors://session/${checker.chat.id})** finished.\n\n> Hello from Codex`,
+      );
       expect(f.manager.handoffs()).toEqual([
         expect.objectContaining({
           id: asked.handoff,

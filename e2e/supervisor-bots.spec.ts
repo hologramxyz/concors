@@ -236,7 +236,7 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await expect(bot.getByRole("log")).toContainText("Game QA");
 
     // Its Overview lists its own chats, and its badge is the count on its sidebar row.
-    const row = page.getByRole("button", { name, exact: true });
+    const row = sidebar.getByRole("button", { name, exact: true });
     await expect(row.getByLabel("1 need you")).toBeVisible();
     // Its header says the same, and its Needs you line opens the review, which asks this bot.
     // Right after its name in the page's header.
@@ -361,10 +361,16 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await expect(chip.locator("svg[data-bot-mark]")).toBeVisible();
     // Mentioning a bot hands it the request; its reply comes back here as a result notice.
     await expect(bot.getByRole("log")).toContainText(`I asked ${name}.`);
-    await expect(bot.getByRole("log")).toContainText(`${name} finished your request.`, {
-      timeout: 20000,
-    });
-    await expect(bot.getByRole("log")).toContainText("Hello from Codex");
+    // It is the Finished row a worker's result uses: the asked bot's avatar and name in place of
+    // the workspace and chat, "Finished", and the reply quoted under it with its copy button.
+    const result = bot.getByRole("log").getByRole("article", { name: `${name} finished` });
+    await expect(result).toBeVisible({ timeout: 20000 });
+    await expect(result.locator("[data-handoff-bot] svg[data-bot-mark]")).toBeVisible();
+    await expect(result.getByText("Finished", { exact: true })).toBeVisible();
+    await expect(result).toContainText("Hello from Codex");
+    await expect(result.getByRole("button", { name: "Copy quote" })).toBeVisible();
+    await expect(bot.getByRole("log")).not.toContainText("finished your request");
+    await expect(bot.getByRole("log")).not.toContainText("’s reply:");
     await message.fill(delegationPrompt);
     await bot.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(bot.getByRole("log")).toContainText("Game QA", { timeout: 20000 });
@@ -381,7 +387,7 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await expect(row.getByLabel("1 need you")).toBeVisible();
 
     // In the asked bot's own chat, the request is labelled as coming from the asking bot.
-    await page.getByRole("button", { name, exact: true }).click();
+    await sidebar.getByRole("button", { name, exact: true }).click();
     await expect(bot.getByRole("log").getByText("please look", { exact: true })).toBeVisible();
     await expect(bot.getByRole("log").getByText(`From ${second}`, { exact: true })).toBeVisible();
 

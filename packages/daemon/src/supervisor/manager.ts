@@ -605,26 +605,31 @@ export class SupervisorManager {
       return "";
     }
   }
-  /** The asked bot's reply, posted in the asking bot's chat as a worker's result is. */
+  /**
+   * The asked bot's reply, posted in the asking bot's chat in the shape of a worker's result (see
+   * SupervisorWatches): the asked bot's conversation linked by name and how it ended, then its
+   * reply quoted, or its error, or that no reply was saved. The app draws it as the same Finished
+   * row, with the bot in place of the workspace and chat.
+   */
   private postHandoffResult(
     handoff: SupervisorHandoff,
     delivery: SupervisorDelivery,
     reply: string,
   ): void {
-    const name = this.botName(handoff.askedId);
+    const name = this.botName(handoff.askedId).replace(/[[\]*_`\\]/g, "");
     const outcome = delivery.status === "done" ? "finished" : delivery.status;
-    const quoted = reply
-      .slice(0, 3000)
-      .split("\n")
-      .map((line) => "> " + line)
-      .join("\n");
-    const text = `**${name}** ${outcome} your request.\n\n${
-      reply
-        ? `${name}’s reply:\n\n${quoted}${reply.length > 3000 ? `\n\nRead ${name}’s chat for the full reply.` : ""}`
-        : delivery.error
-          ? `> ${delivery.error.slice(0, 3000)}`
-          : "No reply was saved."
-    }`;
+    const quote = (text: string) =>
+      text
+        .slice(0, 3000)
+        .split("\n")
+        .map((line) => "> " + line)
+        .join("\n");
+    const body = reply
+      ? quote(reply) + (reply.length > 3000 ? "\n\nRead the original chat for the full reply." : "")
+      : delivery.error
+        ? quote(delivery.error)
+        : "No final text reply was saved. Open the chat for its tool output.";
+    const text = `**[${name}](concors://session/${handoff.askedSessionId})** ${outcome}.\n\n${body}`;
     const id = `supervisor-handoff:${delivery.id}:${delivery.status}`;
     const previous = this.store.agentItem(handoff.askerSessionId, id);
     if (previous?.text === text) return;

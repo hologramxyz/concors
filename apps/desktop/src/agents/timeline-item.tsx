@@ -21,12 +21,15 @@ import {
   earlierResults,
   finishedNotice,
   finishedWord,
+  handoffResult,
   imagesLine,
   quoteImages,
   quotePreview,
   trimClampEnd,
   type FinishedNotice,
 } from "@/supervisor/finished-notice";
+import { BotIcon } from "@/supervisor/bot-icon";
+import { BotShapeContext } from "@/supervisor/bot-shape-context";
 import {
   pausedNotice,
   pausedWords,
@@ -730,6 +733,17 @@ function SupervisorNotice({ item }: { item: TimelineEntry }) {
   const notice = answeredNotice(item);
   const chat = notice && answeredChat(references, notice.sessionId);
   if (notice && chat) return <AnsweredRow notice={notice} chat={chat} />;
+  const handoff = handoffResult(item);
+  if (handoff)
+    return (
+      <FinishedRow
+        itemId={item.id}
+        notice={handoff}
+        chat={{ id: handoff.sessionId, kind: "Bot", label: handoff.bot, workspace: "" }}
+        latest
+        icon={<HandoffBot sessionId={handoff.sessionId} />}
+      />
+    );
   const finished = finishedNotice(item);
   const finishedChat = finished && answeredChat(references, finished.sessionId);
   if (finished && finishedChat)
@@ -1143,11 +1157,14 @@ function FinishedRow({
   notice,
   chat,
   latest,
+  icon,
 }: {
   itemId: string;
   notice: FinishedNotice;
   chat: SupervisorReference;
   latest: boolean;
+  /** In place of the workspace's image: a hand-off's result shows the asked bot's avatar. */
+  icon?: React.ReactNode;
 }) {
   const agent = useAgents().find((a) => a.id === notice.sessionId);
   const failed = notice.state === "failed";
@@ -1265,7 +1282,7 @@ function FinishedRow({
             row that centres it (a phone's row is taller than its line); the workspace's icon stays
             centred on the line, and the chevron on the word, right after it (see StepRow). */}
         <span className="flex w-full min-w-0 items-baseline gap-2">
-          <RowWorkspace sessionId={notice.sessionId} />
+          {icon ?? <RowWorkspace sessionId={notice.sessionId} />}
           <NoticeChat chat={chat} sessionId={notice.sessionId} className="shrink" />
           <span className="flex shrink-0 items-center">
             <span
@@ -1287,6 +1304,23 @@ function FinishedRow({
         <div className="ml-[7px] min-w-0 border-l pl-4">{open ? full : folded}</div>
       )}
     </article>
+  );
+}
+
+/**
+ * The asked bot's avatar on its hand-off result, where a worker's result shows its workspace's
+ * image, at the same size and centred on the line the same way.
+ */
+function HandoffBot({ sessionId }: { sessionId: string }) {
+  const projectId = useAgents().find((a) => a.id === sessionId)?.projectId;
+  const shape = useContext(BotShapeContext).get(projectId ?? "");
+  return (
+    <span
+      data-handoff-bot=""
+      className="flex size-3.5 shrink-0 items-center justify-center self-center text-muted-foreground opacity-80"
+    >
+      <BotIcon shape={shape ?? "square"} className="size-[14px] shrink-0" aria-hidden="true" />
+    </span>
   );
 }
 

@@ -14,6 +14,7 @@ import {
   finishedFolds,
   finishedRuns,
   finishedWord,
+  handoffResult,
   quoteImages,
   quotePreview,
   ellipsisTrim,
@@ -564,5 +565,104 @@ describe("finishedFolds", () => {
     expect(before[0]!.earlierResults).toHaveLength(2);
     expect(after[0]!.earlierResults).toHaveLength(3);
     expect(after[1]!.id).toBe(run(4)[3]!.id);
+  });
+});
+
+describe("a hand-off's result", () => {
+  const item = (id: string, text: string) => ({
+    kind: "system" as const,
+    title: "Bot result",
+    id,
+    text,
+    origin: { supervisorId: "asker", deliveryId: "d" },
+  });
+  it("reads as a Finished row with the asked bot in place of the chat", () => {
+    expect(
+      handoffResult(
+        item(
+          "supervisor-handoff:d1:done",
+          "**[Checker](concors://session/s1)** finished.\n\n> Looks good\n> Two nits",
+        ),
+      ),
+    ).toEqual({
+      bot: "Checker",
+      sessionId: "s1",
+      state: "done",
+      quote: "Looks good\nTwo nits",
+      cut: false,
+    });
+    expect(
+      handoffResult(
+        item(
+          "supervisor-handoff:d1:failed",
+          "**[Checker](concors://session/s1)** failed.\n\n> Daemon restarted.",
+        ),
+      ),
+    ).toMatchObject({ state: "failed", quote: "Daemon restarted." });
+    expect(
+      handoffResult(
+        item(
+          "supervisor-handoff:d1:done",
+          "**[Checker](concors://session/s1)** finished.\n\n> Long\n\nRead the original chat for the full reply.",
+        ),
+      ),
+    ).toMatchObject({ quote: "Long", cut: true });
+    expect(
+      handoffResult(
+        item(
+          "supervisor-handoff:d1:done",
+          "**[Checker](concors://session/s1)** finished.\n\nNo final text reply was saved. Open the chat for its tool output.",
+        ),
+      ),
+    ).toMatchObject({ quote: null });
+  });
+  it("draws the bot's avatar and name, the state word and the quote with its copy button", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(
+          AgentsContext,
+          { value: [] },
+          createElement(TimelineItem, {
+            item: {
+              ...item(
+                "supervisor-handoff:d1:done",
+                "**[Checker](concors://session/s1)** finished.\n\n> Looks good",
+              ),
+              sessionId: "asker",
+              turnId: "t",
+              position: 0,
+              revision: 0,
+              detail: "",
+              status: "completed",
+              createdAt: "2026-11-30T10:00:00.000Z",
+            } as TimelineEntry,
+            live: false,
+          }),
+        ),
+      ),
+    );
+    expect(html).toContain("data-handoff-bot");
+    expect(html).toContain('aria-label="Checker finished"');
+    expect(html).toContain("Looks good");
+    expect(html).toContain('aria-label="Copy quote"');
+    expect(html).not.toContain("your request");
+    expect(html).not.toContain("reply:");
+  });
+
+  it("leaves anything else as the daemon wrote it", () => {
+    // The earlier wording, and a sentence that does not match its status.
+    expect(
+      handoffResult(
+        item("supervisor-handoff:d1:done", "**Checker** finished your request.\n\n> Hi"),
+      ),
+    ).toBeNull();
+    expect(
+      handoffResult(
+        item("supervisor-handoff:d1:done", "**[Checker](concors://session/s1)** failed.\n\n> Hi"),
+      ),
+    ).toBeNull();
+    expect(handoffResult({ ...item("x", "y"), title: "Agent result" })).toBeNull();
   });
 });
