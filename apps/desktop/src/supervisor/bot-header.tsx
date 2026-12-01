@@ -84,9 +84,13 @@ export function BotHeader({
           className="flex max-w-full min-w-0 flex-col items-center rounded-lg border bg-popover px-3 py-1 text-popover-foreground shadow-md"
         >
           {onSettings ? (
+            // The avatar is the control people and assistive tech reach; the name is a second
+            // place to click, out of the Tab order, so the page has one "<name>" button: its row.
             <button
               type="button"
               data-bot-name=""
+              tabIndex={-1}
+              aria-hidden="true"
               onClick={onSettings}
               className={`max-w-full truncate text-sm font-medium ${press}`}
             >

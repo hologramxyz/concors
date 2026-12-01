@@ -28,6 +28,9 @@ import { ChatTopInsetContext } from "@/agents/top-inset";
 import { AgentMarkdown } from "@/agents/markdown";
 import { botWelcome } from "./bot-roles";
 import { QuickActions } from "./quick-actions";
+import { BotDialog } from "./bot-dialog";
+import { BotAvatar } from "./bot-avatar";
+import { botShape } from "./bot-shapes";
 import { BotHeader, HeaderReview } from "./bot-header";
 import { toggleReview, useNeedsYouRows, type ReviewState } from "./needs-you-rows";
 
@@ -162,6 +165,9 @@ export function SupervisorPage({
   const header = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLElement>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
+  // A bot's name and role are changed from its avatar; the original Supervisor's are fixed.
+  const [settings, setSettings] = useState(false);
+  const working = agent?.status === "working" || agent?.status === "starting";
   const column = useRef<HTMLDivElement>(null);
   const reviewFrom = (key: string, element: HTMLElement) => {
     trigger.current = element;
@@ -217,7 +223,8 @@ export function SupervisorPage({
                     workspace={workspace}
                     botId={botId}
                     count={waiting.length}
-                    working={agent?.status === "working" || agent?.status === "starting"}
+                    working={working}
+                    onSettings={bot ? () => setSettings(true) : undefined}
                     open={!!review}
                     anchor={header}
                     onHeight={setHeaderHeight}
@@ -235,6 +242,35 @@ export function SupervisorPage({
                           }
                     }
                   />
+                  {settings && bot && (
+                    <BotDialog
+                      key={bot.id}
+                      title={bot.name}
+                      submit="Save"
+                      name={bot.name}
+                      role={bot.role ?? ""}
+                      avatar={
+                        <BotAvatar
+                          shape={botShape(workspace, bot.id)}
+                          animate
+                          working={working}
+                          className="size-[40px] text-foreground"
+                          aria-hidden="true"
+                        />
+                      }
+                      onSubmit={async (name, role) => {
+                        if (!connection)
+                          throw new Error("Connect to this machine to change the bot.");
+                        const result = await connection.requestSupervisor(
+                          { kind: "update-bot", botId: bot.id, name, role },
+                          crypto.randomUUID(),
+                        );
+                        if (result.outcome.status === "error")
+                          throw new Error(result.outcome.message);
+                      }}
+                      onClose={() => setSettings(false)}
+                    />
+                  )}
                   {!compact && (
                     <HeaderReview
                       rows={waiting}

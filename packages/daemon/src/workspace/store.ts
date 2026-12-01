@@ -189,6 +189,25 @@ export class WorkspaceStore {
    * Another Supervisor beside the original, with a container and folder of its own. Bots are
    * kept in their own list so that the original's saved shape never changes.
    */
+  /** A bot's new name and role (none when empty); its chat's tab takes the name too. */
+  updateBot(id: string, name: string, role?: string): SupervisorBot {
+    return this.transaction(() => {
+      const state = this.snapshot();
+      const bot = state.bots?.find((item) => item.id === id);
+      if (!bot) throw new Error("This bot is no longer available.");
+      const { role: _old, ...rest } = bot;
+      const next = SupervisorBotSchema.parse({
+        ...rest,
+        name,
+        ...(role?.trim() ? { role: role.trim() } : {}),
+        tabs: bot.tabs.map((tab, index) => (index === 0 ? { ...tab, name } : tab)),
+      });
+      state.bots = (state.bots ?? []).map((item) => (item.id === id ? next : item));
+      state.revision++;
+      this.#db.prepare("UPDATE workspace SET snapshot = ? WHERE id = 1").run(JSON.stringify(state));
+      return next;
+    });
+  }
   createBot(name: string, role?: string): SupervisorBot {
     this.ensureSupervisor();
     return this.transaction(() => {

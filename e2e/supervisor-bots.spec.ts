@@ -117,6 +117,43 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
   await expect(page.getByRole("log")).toContainText("Bot first message");
   await expect(page.getByRole("alert")).toHaveCount(0);
+
+  // Its avatar (or its name) opens its settings: the animated avatar, its name and role, and Save
+  // once something changed.
+  await page
+    .locator("[data-bot-header]")
+    .getByRole("button", { name: `${name} settings` })
+    .click();
+  const settings = page.getByRole("dialog", { name });
+  await expect(settings.locator("svg[data-bot-mark] [data-bot-eyes]")).toHaveCount(1);
+  const save = settings.getByRole("button", { name: "Save", exact: true });
+  await expect(settings.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(name);
+  await expect(settings.getByRole("textbox", { name: "Role", exact: true })).toHaveValue(
+    "reviews changes and reports problems",
+  );
+  await expect(save).toBeDisabled();
+  const renamed = `${name} B`;
+  await settings.getByRole("textbox", { name: "Name", exact: true }).fill("");
+  await settings.getByRole("group", { name: "Role choices" }).getByText("Writer").click();
+  await expect(save).toBeDisabled();
+  await settings.getByRole("textbox", { name: "Name", exact: true }).fill(renamed);
+  await save.click();
+  await expect(settings).toHaveCount(0);
+  // The new name shows in its sidebar row, its header and its title.
+  await expect(page.getByRole("button", { name: renamed, exact: true })).toBeVisible();
+  await expect(page.locator("[data-bot-header] [data-bot-name]")).toHaveText(renamed);
+  await expect(page.getByRole("heading", { level: 1, name: renamed })).toBeAttached();
+  await page.locator("[data-bot-header] [data-bot-name]").click();
+  await expect(
+    page.getByRole("dialog", { name: renamed }).getByRole("textbox", { name: "Role", exact: true }),
+  ).toHaveValue("Writer");
+  await page.keyboard.press("Escape");
+
+  // The original Supervisor's avatar opens nothing.
+  await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+  await expect(
+    page.locator("[data-bot-header]").getByRole("button", { name: /settings/ }),
+  ).toHaveCount(0);
 });
 
 test("a bot's work marks its chats, fills its Overview and names it as the sender", async ({

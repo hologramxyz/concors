@@ -62,6 +62,13 @@ export const SupervisorRequestSchema = z.object({
       /** Optional; an empty role is the same as none. */
       role: z.string().trim().max(200).optional(),
     }),
+    /** Renames a bot and sets its role; an empty role clears it. Not the original Supervisor. */
+    z.object({
+      kind: z.literal("update-bot"),
+      botId: Id,
+      name: z.string().trim().min(1).max(60),
+      role: z.string().trim().max(200).optional(),
+    }),
     z.object({ kind: z.literal("status") }),
     z.object({ kind: z.literal("briefs"), sessionIds: z.array(Id).max(64) }),
     z.object({ kind: z.literal("revoke-sharing") }),

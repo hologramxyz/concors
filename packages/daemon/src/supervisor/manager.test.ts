@@ -1313,4 +1313,29 @@ describe("bots", () => {
     expect(created.status === "ok" && created.project).toBeTruthy();
     expect(f.store.snapshot().bots?.at(-1)).not.toHaveProperty("role");
   });
+
+  it("renames a bot and changes its role, never the original Supervisor's", async () => {
+    const f = await setup();
+    const { project } = await bot(f, "Reviewer", "reviews changes");
+    const update = (botId: string, name: string, role?: string) =>
+      f.manager.request({
+        type: "supervisor.request",
+        requestId: randomUUID(),
+        operation: { kind: "update-bot", botId, name, ...(role === undefined ? {} : { role }) },
+      }).outcome;
+    expect(update(project.id, "Checker", "Designer")).toMatchObject({
+      status: "ok",
+      project: { id: project.id, name: "Checker", role: "Designer" },
+    });
+    const saved = f.store.snapshot().bots?.find((b) => b.id === project.id);
+    expect(saved).toMatchObject({ name: "Checker", role: "Designer" });
+    // Its chat's tab follows the name.
+    expect(saved?.tabs[0]?.name).toBe("Checker");
+    // An empty role clears it.
+    update(project.id, "Checker", "");
+    expect(f.store.snapshot().bots?.find((b) => b.id === project.id)).not.toHaveProperty("role");
+    // The original Supervisor is not a bot.
+    expect(update(f.store.snapshot().supervisor!.id, "Boss")).toMatchObject({ status: "error" });
+    expect(f.store.snapshot().supervisor?.name).not.toBe("Boss");
+  });
 });

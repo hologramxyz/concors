@@ -144,6 +144,13 @@ export class SupervisorManager {
       } else if (request.operation.kind === "create-bot") {
         project = this.store.createBot(request.operation.name, request.operation.role);
         this.changed();
+      } else if (request.operation.kind === "update-bot") {
+        project = this.store.updateBot(
+          request.operation.botId,
+          request.operation.name,
+          request.operation.role,
+        );
+        this.changed();
       } else if (request.operation.kind === "revoke-sharing") {
         for (const info of this.store.agents().filter((a) => a.supervisor))
           this.store.saveAgent({ ...info, supervisorSharing: null });
