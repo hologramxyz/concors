@@ -1,4 +1,5 @@
 import { useEffect, useState, type SVGProps } from "react";
+import { cn } from "cn";
 import type { BotShape } from "./bot-shapes";
 
 /**
@@ -72,12 +73,16 @@ function useBlink(enabled: boolean) {
  * A bot's avatar: its solid shape in the current text colour with two eyes in the page's
  * background colour. Only the large avatars animate: they blink, and glance from side to side
  * while the bot works. Reduce Motion keeps them still.
+ *
+ * The Supervisor's shape is wide and shallow, so it is never drawn under 16px, and its eyes only
+ * on its large avatars (24px and up, the animated ones); smaller, it is the shape alone.
  */
 export function BotAvatar({
   shape,
   animate = false,
   working = false,
-  eyes = true,
+  eyes = shape !== "supervisor" || animate,
+  className,
   ...props
 }: {
   shape: BotShape;
@@ -91,7 +96,12 @@ export function BotAvatar({
   const blink = useBlink(!still);
   const line = EYE_LINE[shape];
   return (
-    <svg viewBox="0 0 24 24" data-bot-mark={shape} {...props}>
+    <svg
+      viewBox="0 0 24 24"
+      data-bot-mark={shape}
+      className={cn(className, shape === "supervisor" && "min-h-[16px] min-w-[16px]")}
+      {...props}
+    >
       {shape === "supervisor" ? (
         <path d={SUPERVISOR_PATH} fill="currentColor" transform="translate(1 4.2) scale(0.1019)" />
       ) : (

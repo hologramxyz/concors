@@ -210,7 +210,11 @@ export function SidebarTabRow({
             <BotIcon
               shape={owner.shape}
               eyes={false}
-              className="size-3 text-muted-foreground"
+              // The Supervisor's wide shape needs 16px to read; a bot's is 12px.
+              className={cn(
+                owner.shape === "supervisor" ? "size-[16px]" : "size-3",
+                "text-muted-foreground",
+              )}
               aria-label={owner.name}
             />
           </span>
