@@ -231,3 +231,8 @@ export function useBoard(workspace: WorkspaceSnapshot | null) {
     now,
   };
 }
+
+/** Every hand-off between bots, newest first, as the daemon records them. */
+export function useHandoffs(): SupervisorHandoff[] {
+  return useSupervisorStatus().status?.handoffs ?? [];
+}

@@ -79,5 +79,16 @@ server.app.post("/e2e/own", async (request) => {
   for (const sessionId of sessionIds) save.run("owner:" + sessionId, JSON.stringify({ projectId }));
   return { owned: sessionIds.length };
 });
+// A Supervisor record as the daemon keeps it (a hand-off, say), for states a fixture model cannot
+// reach on its own. Test-only.
+server.app.post("/e2e/record", async (request) => {
+  const { key, value } = request.body as { key: string; value: unknown };
+  workspaceDatabase
+    .prepare(
+      "INSERT INTO supervisor_records (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    )
+    .run(key, JSON.stringify(value));
+  return { saved: true };
+});
 await server.listen();
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void server.close());

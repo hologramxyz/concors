@@ -45,7 +45,12 @@ import { ApprovalAction, QuickApproval } from "./quick-approval";
 import { shortPath } from "@/agents/short-path";
 import { useHomePath } from "@/workspace/home-path";
 import { supervisorAgentName } from "./reference-context";
-import { useSupervisorBriefs, useSupervisorChats, useSupervisorDeliveries } from "./use-overview";
+import {
+  useHandoffs,
+  useSupervisorBriefs,
+  useSupervisorChats,
+  useSupervisorDeliveries,
+} from "./use-overview";
 
 /**
  * Opens Overview. It counts what needs you, in the destructive colour the sidebar's dots use; a
@@ -79,7 +84,11 @@ export function SupervisorOverviewButton({
   const { shown, closed } = overviewChats(workspace, all);
   const now = useMinuteClock();
   const rows = overviewRows(agents, deliveries, shown, null, now, closed);
-  const blockers = rows.filter((row) => row.group === "Needs you").length;
+  // The board's Needs you column also holds the hand-offs that wait on the person.
+  const handoffs = useHandoffs();
+  const blockers =
+    rows.filter((row) => row.group === "Needs you").length +
+    (board ? handoffs.filter((handoff) => handoff.status === "needs you").length : 0);
   const unseen = rows.some(unseenDone);
   const name = board ? "Board" : "Overview";
   const label = blockers ? `${name}, ${blockers} need you` : unseen ? `${name}, new` : name;

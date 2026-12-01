@@ -366,8 +366,41 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
 
     // On the Supervisor's board, the hand-off between the two bots shows both, asker first, and
     // opens the bot that was asked.
-    await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+    // A hand-off that waits on the person sits in Needs you, and the Board's badge counts it:
+    // its count is always the column's. Here the asked bot's chat still waits on an approval.
+    const botId = (label: string) =>
+      page.getByRole("button", { name: label, exact: true }).getAttribute("data-bot-id");
+    const [asker, asked] = [await botId(second), await botId(name)];
+    const now = new Date().toISOString();
+    const waiting = crypto.randomUUID();
+    const saved = await fetch("http://127.0.0.1:7429/e2e/record", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        key: "handoff:" + waiting,
+        value: {
+          id: waiting,
+          askerId: asker,
+          askerSessionId: crypto.randomUUID(),
+          askedId: asked,
+          askedSessionId: crypto.randomUUID(),
+          chain: [asker, asked],
+          title: "Check the scores",
+          status: "in progress",
+          createdAt: now,
+          updatedAt: now,
+        },
+      }),
+    });
+    expect(saved.ok).toBe(true);
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1, name: "Supervisor" })).toBeAttached();
     await page.locator("#supervisor-overview-toggle").click();
+    const needs = page.locator('[data-board-column="Needs you"] [data-board-card]');
+    await expect(needs.filter({ hasText: "Check the scores" })).toHaveCount(1);
+    await expect(page.locator("#supervisor-overview-toggle")).toHaveAccessibleName(
+      `Board, ${await needs.count()} need you`,
+    );
     const handoff = page.locator('[data-board-column="Done"] [data-board-card="handoff"]').first();
     await expect(handoff).toContainText("please look");
     // Under the request, what the asked bot replied to it.
