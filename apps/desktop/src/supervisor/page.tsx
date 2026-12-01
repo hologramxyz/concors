@@ -382,6 +382,7 @@ export function SupervisorPage({
                     )}
                     {!compact && (
                       <NeedsYouDialog
+                        workspace={workspace}
                         rows={reviewRows}
                         review={review}
                         setReview={setReview}

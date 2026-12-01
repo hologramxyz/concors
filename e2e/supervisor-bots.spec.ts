@@ -612,6 +612,10 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await asking.getByRole("button", { name: "Review Check the scores" }).click();
     const reviewed = page.getByRole("dialog", { name: "Review Needs you item" });
     await expect(reviewed).toContainText("echo test");
+    // Under its title, both bots, as on the card.
+    const both = reviewed.locator("[data-overview-review-owner]");
+    await expect(both.locator("svg[data-bot-mark]")).toHaveCount(2);
+    await expect(both).toContainText(new RegExp(`${second}.*${name}`));
     await page.keyboard.press("Escape");
     await expect(reviewed).toHaveCount(0);
     await asking.getByRole("button", { name: "Allow once" }).click();
@@ -734,7 +738,25 @@ test("the Supervisor's header says what needs you and opens the review on the ol
     await expect(card.getByRole("status")).toHaveText(`Needs you ${i} of ${total}`);
   }
   await expect(next).toBeDisabled();
-  await expect(card).toContainText("Write");
+  // Its short title, no "Approve:" and no path; under it, whose it is. Its own item, so no chat
+  // line; in the box, the file from its folder down, the full path only in the tooltip.
+  await expect(card.getByRole("heading")).toHaveText("Write haiku.txt");
+  await expect(card.locator("[data-overview-review-owner]")).toHaveText("Supervisor");
+  await expect(card.getByRole("link")).toHaveCount(0);
+  const file = card.locator("[data-overview-review-details] p[title]");
+  await expect(file).toHaveText(/^[^/]+\/haiku\.txt$/);
+  await expect(file).toHaveAttribute("title", /^\/.*\/haiku\.txt$/);
+  expect(await card.evaluate((el) => el.innerText)).not.toMatch(/\/(Users|tmp|var|private)\//);
+  // The order: title, whose it is, the request, then the answers.
+  const tops = await card.evaluate((el) =>
+    [
+      "h3",
+      "[data-overview-review-owner]",
+      "[data-overview-review-details]",
+      "[data-overview-review-actions]",
+    ].map((selector) => el.querySelector(selector)?.getBoundingClientRect().top ?? -1),
+  );
+  expect([...tops].sort((a, b) => a - b)).toEqual(tops);
   await card.getByRole("button", { name: "Allow once" }).click();
   await expect(card).toHaveCount(0);
   await expect.poll(shown).toBe(before);

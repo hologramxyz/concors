@@ -15,7 +15,9 @@ import { supervisorAgentName } from "./reference-context";
 export function OverviewReview({
   row,
   workspace,
-  sentence,
+  title,
+  who,
+  short,
   index,
   count,
   onMove,
@@ -27,7 +29,12 @@ export function OverviewReview({
 }: {
   row: OverviewRow;
   workspace: string;
-  sentence: React.ReactNode;
+  /** The short form of what it asks (see `reviewTitle`). */
+  title: string;
+  /** Whose it is: the owning bot, or both bots of a hand-off (see `BotWho`). */
+  who: React.ReactNode;
+  /** A path in the request box as shown; the full one stays in its tooltip. */
+  short: (path: string) => string;
   index: number;
   count: number;
   onMove: (direction: number) => void;
@@ -53,14 +60,8 @@ export function OverviewReview({
   // A paused queue's instructions in full, as they were queued; one sent with only files is named
   // by them.
   const paused = row.needs?.action === "Queue paused";
-  // A command with no words of its own is said once, in its box with where it runs: the title
-  // only says what is asked.
-  const commandOnce =
-    !!approval &&
-    !row.needs?.description &&
-    !!row.needs?.code &&
-    (review?.kind === "command" || !!fallback);
   const failed = row.needs?.action === "Failed";
+  const error = failed ? (agent.error?.trim() ?? "") : "";
   // Instructions still queued, in full as they were queued; one sent with only files is named by
   // them. A paused queue is about them, and a failed turn leaves them waiting behind it.
   const waiting =
@@ -147,32 +148,43 @@ export function OverviewReview({
           <X />
         </Button>
       </div>
-      <div className="shrink-0 space-y-1">
-        {sentence && (
-          <h3 className="text-base font-medium break-words">
-            {commandOnce ? "Approve a command" : sentence}
-          </h3>
-        )}
-        {/* The chat's name is the way to it, linked as a Supervisor chat notice row links it. */}
-        <p className="text-xs break-words text-muted-foreground">
-          {workspace && `${workspace} / `}
-          <button
-            type="button"
-            role="link"
-            onClick={onOpen}
-            className="text-link rounded-sm text-left break-words underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            {supervisorAgentName(agent)}
-          </button>
+      <div className="shrink-0 space-y-1.5">
+        {title && <h3 className="line-clamp-2 text-base font-medium break-words">{title}</h3>}
+        {/* Whose it is, as a Kanban card's first line says it. */}
+        <p
+          data-overview-review-owner=""
+          className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+        >
+          {who}
         </p>
+        {/* From a chat a bot started or sent work: its workspace, and the chat's name, the way to
+            it, linked as a Supervisor chat notice row links it. A bot's own item has neither. */}
+        {!agent.supervisor && (
+          <p className="text-xs break-words text-muted-foreground">
+            {workspace && `${workspace} / `}
+            <button
+              type="button"
+              role="link"
+              onClick={onOpen}
+              className="text-link rounded-sm text-left break-words underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              {supervisorAgentName(agent)}
+            </button>
+          </p>
+        )}
       </div>
       {message && <AgentMessage key={agent.id} text={message} />}
-      {(review || fallback || waiting) && (
-        <div className="flex min-h-0 flex-col" data-overview-review-details="">
-          <ApprovalDetailsView
-            view={review ?? { kind: "input", text: fallback || waiting }}
-            prose={!!waiting}
-          />
+      {(review || fallback || waiting || error) && (
+        <div className="flex min-h-0 flex-col gap-2" data-overview-review-details="">
+          {/* A failure's whole error, as the chat gave it; the title only names it. */}
+          {error && <ApprovalDetailsView view={{ kind: "input", text: error }} />}
+          {(review || fallback || waiting) && (
+            <ApprovalDetailsView
+              view={review ?? { kind: "input", text: fallback || waiting }}
+              prose={!!waiting}
+              short={short}
+            />
+          )}
         </div>
       )}
       {grants.map((grant) => (

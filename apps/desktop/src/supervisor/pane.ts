@@ -25,3 +25,13 @@ export function supervisorPane(
 export function botOf(workspace: Supervisors | null | undefined, projectId: string) {
   return workspace?.bots?.find((bot) => bot.id === projectId) ?? null;
 }
+
+/** A Supervisor's name by its container's ID: "Supervisor" for the original. */
+export function botName(
+  workspace: Pick<WorkspaceSnapshot, "supervisor" | "bots"> | null,
+  id: string,
+): string {
+  return id === workspace?.supervisor?.id
+    ? "Supervisor"
+    : (workspace?.bots?.find((bot) => bot.id === id)?.name ?? "Supervisor");
+}

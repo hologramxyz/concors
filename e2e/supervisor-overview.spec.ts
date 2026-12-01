@@ -437,11 +437,23 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     if (!box) throw new Error("Row has no box");
     await target.click({ position: { x: 30, y: 12 } });
     await expect(card).toBeVisible();
-    // With no words of its own, the command is said once, in its box with where it runs.
-    await expect(card.getByRole("heading")).toHaveText("Approve a command");
+    // With no words of its own, the title is the request's short form, and its box has the
+    // command with where it runs.
+    await expect(card.getByRole("heading")).toHaveText("Run pnpm test");
     await expect(card.locator("pre")).toHaveText("pnpm test");
     await expect(card.locator("[data-overview-review-details]")).toContainText("Runs in ");
-    expect((await card.textContent())?.split("pnpm test").length).toBe(2);
+    expect((await card.textContent())?.split("pnpm test").length).toBe(3);
+    // Whose it is, under the title: the bot that owns the chat, with its avatar.
+    const owner = card.locator("[data-overview-review-owner]");
+    await expect(owner).toHaveText(bot);
+    await expect(owner.locator("svg[data-bot-mark]")).toHaveCount(1);
+    // No full path without hovering: the folder it runs in, from the workspace down, with the
+    // full path in its tooltip.
+    expect(await card.evaluate((el) => el.innerText)).not.toContain("/tmp/");
+    await expect(card.locator("[data-overview-review-details] p[title]")).toHaveAttribute(
+      "title",
+      /^\//,
+    );
     await page.mouse.click(8, 8);
     await expect(card).toHaveCount(0);
     await target.click({ position: { x: box.width - 12, y: 12 } });
@@ -482,7 +494,9 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     const reached: string[] = [];
     for (let i = 1; i <= 3; i++) {
       await expect(status).toHaveText(`Needs you ${i} of 3`);
-      reached.push((await card.locator("p.text-xs").first().textContent()) ?? "");
+      reached.push(
+        (await card.locator("p.text-xs", { has: page.getByRole("link") }).textContent()) ?? "",
+      );
       if (i < 3) await next.click();
     }
     await expect(next).toBeDisabled();
@@ -636,7 +650,7 @@ test("the review card says what the agent last said, and nothing twice", async (
         };
       }),
     ).toEqual({ rule: "0px", indent: "0px", edge: 0 });
-    await expect(card.getByRole("heading")).toHaveText("Approve a command");
+    await expect(card.getByRole("heading")).toHaveText("Run pnpm test");
     const actions = card.locator("[data-overview-review-actions]").getByRole("button");
     const order = ["Allow once", "Decline", `Ask ${bot}`];
     await expect(actions).toHaveText(order);
@@ -704,19 +718,20 @@ test("the review card says what the agent last said, and nothing twice", async (
     expect(rowSides.allowLeft).toBe(rowSides.lineLeft);
     await open("Game QA");
     await expect(card.getByRole("button", { name: "Open chat" })).toHaveCount(0);
-    expect(await times("pnpm test")).toBe(1);
+    expect(await times("pnpm test")).toBe(2);
     expect(await times("Before I run the tests")).toBe(1);
     // Its words can be selected, to quote.
     await message.getByText("Before I run the tests:").selectText();
     expect(await page.evaluate(() => window.getSelection()?.toString())).toContain("Before I run");
     await page.keyboard.press("Escape");
 
-    // The failure: its error once, as the title; its last message only repeated it.
+    // The failure: its error's first line as the title, and the whole error in the box under it;
+    // its last message only repeated it.
     const error = agent(cleanup.notes)?.error ?? "";
     expect(error).not.toBe("");
     await open("Release editor");
-    await expect(card.getByRole("heading")).toHaveText(`Failed: ${error}`);
-    expect(await times(error)).toBe(1);
+    await expect(card.getByRole("heading")).toHaveText(error.split("\n")[0] ?? "");
+    await expect(card.locator("[data-overview-review-details]")).toContainText(error.trim());
     await expect(message).toHaveCount(0);
     await page.keyboard.press("Escape");
 

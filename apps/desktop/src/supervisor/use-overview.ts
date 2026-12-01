@@ -165,6 +165,24 @@ export function useNeedsYou(workspace: WorkspaceSnapshot | null): Map<string, Ov
   return needsYouByBot(waiting(briefs), chats, sessions);
 }
 
+/**
+ * Whose each waiting item is, for the Needs you review: the owning Supervisor's container ID by
+ * session, and the open hand-off a session waits for (see `handoffWaits`), whose two bots it then
+ * names, as the Kanban's card does.
+ */
+export function useNeedsYouOwners(workspace: WorkspaceSnapshot | null) {
+  const { status } = useSupervisorStatus();
+  const byBot = useNeedsYou(workspace);
+  const owner = new Map<string, string>();
+  for (const [projectId, rows] of byBot) for (const row of rows) owner.set(row.agent.id, projectId);
+  const waits = handoffWaits(
+    [...byBot.values()].flat(),
+    status?.handoffs ?? [],
+    status?.deliveries ?? [],
+  );
+  return { owner, waits };
+}
+
 /** The chats each Supervisor answers for, by its container's ID (see `supervisorChats`). */
 export function useSupervisorChats(workspace: WorkspaceSnapshot | null) {
   const { status } = useSupervisorStatus();

@@ -11,6 +11,23 @@ export function cardPath(path: string, roots: readonly string[]): string {
   return parts.length > 2 ? parts.slice(-2).join("/") : path;
 }
 
+/**
+ * A path inside one of the given folders, written from that folder's own name down
+ * ("agent-sandbox-bots/REPEAT.md"), the deepest folder when one holds another; null for any other
+ * path.
+ */
+export function fromWorkspace(path: string, roots: readonly string[]): string | null {
+  const trimmed = path.replace(/[\\/]+$/, "");
+  // The folder itself, by its name.
+  if (roots.some((root) => root.replace(/[\\/]+$/, "") === trimmed))
+    return trimmed.split(/[\\/]/).pop() || path;
+  const relative = shortPath(path, roots, null);
+  if (relative === path) return null;
+  const root = path.slice(0, path.length - relative.length - 1).replace(/[\\/]+$/, "");
+  const name = root.split(/[\\/]/).pop();
+  return name ? `${name}/${relative}` : relative;
+}
+
 // An absolute or home path that starts a word, up to the next space, quote or bracket.
 const PATH = /(?<=^|[\s'"`([{])~?\/[^\s'"`()[\]{}<>,;]+/g;
 

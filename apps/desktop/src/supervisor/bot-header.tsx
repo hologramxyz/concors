@@ -4,8 +4,10 @@ import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { BotIcon } from "./bot-icon";
 import { botShape } from "./bot-shapes";
-import { needsYouLine, type ReviewState } from "./needs-you-rows";
-import { NeedsText } from "./overview";
+import { needsYouLine, reviewTitle, type ReviewState } from "./needs-you-rows";
+import { BotWho } from "./bot-who";
+import { fromWorkspace } from "./card-path";
+import { useNeedsYouOwners } from "./use-overview";
 import { reviewKey, type OverviewRow } from "./overview-model";
 import { OverviewReview } from "./overview-review";
 
@@ -241,6 +243,7 @@ export function BotTitle({
  * previous and next step through the rest; Escape, its close button and the dimmed area close it.
  */
 export function NeedsYouDialog({
+  workspace,
   rows,
   review,
   setReview,
@@ -250,6 +253,7 @@ export function NeedsYouDialog({
   onAsk,
   onOpenAgent,
 }: {
+  workspace: WorkspaceSnapshot | null;
   rows: OverviewRow[];
   review: ReviewState | null;
   setReview: (next: ReviewState | null) => void;
@@ -262,6 +266,12 @@ export function NeedsYouDialog({
   const keys = rows.map(reviewKey);
   const position = review ? keys.indexOf(review.key) : -1;
   const active = rows[position];
+  const { owner, waits } = useNeedsYouOwners(workspace);
+  // Paths inside a workspace from its folder's name down; the item's own folder counts as one.
+  const roots = [
+    ...(workspace?.projects ?? []).map((project) => project.directory),
+    ...(active ? [active.agent.directory] : []),
+  ];
   // An item answered while it shows gives way to the next one still waiting.
   useLayoutEffect(() => {
     if (!review || position >= 0) return;
@@ -297,23 +307,15 @@ export function NeedsYouDialog({
           <OverviewReview
             row={active}
             workspace={names.get(active.agent.projectId) ?? ""}
-            sentence={
-              active.needs?.action === "Queue paused"
-                ? "Queue paused"
-                : active.needs && (
-                    <NeedsText
-                      // A failure's title is its whole error, which the card then says nowhere else.
-                      needs={
-                        active.needs.action === "Failed" && active.agent.error
-                          ? { ...active.needs, text: active.agent.error.trim() }
-                          : active.needs
-                      }
-                      short={(path) => path}
-                      dot={false}
-                      title
-                    />
-                  )
+            title={reviewTitle(active)}
+            who={
+              <BotWho
+                workspace={workspace}
+                owner={owner.get(active.agent.id) ?? workspace?.supervisor?.id ?? ""}
+                handoff={waits.get(active.agent.id)}
+              />
             }
+            short={(path) => fromWorkspace(path, roots) ?? path}
             index={position}
             count={keys.length}
             onMove={(offset) => {

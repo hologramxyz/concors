@@ -500,23 +500,33 @@ export function ApprovalReview({ view }: { view: ApprovalView }) {
 export function ApprovalDetailsView({
   view,
   prose = false,
+  short = (path) => path,
 }: {
   view: ApprovalView;
   /** Plain text that is sentences, not code: the same box, in the text's own font. */
   prose?: boolean;
+  /** A path as shown; the full one stays in its tooltip when they differ. */
+  short?: (path: string) => string;
 }) {
+  const path = (full: string) => {
+    const shown = short(full);
+    return { children: shown, title: shown === full ? undefined : full };
+  };
   return (
     <OverlayScroll className="chat-scroll max-h-40 min-h-0 overflow-auto rounded-lg border bg-background px-3 py-2 text-xs">
       {view.kind === "write" ? (
         <>
-          <p className="mb-2 font-mono break-words text-muted-foreground">{view.path}</p>
+          <p className="mb-2 font-mono break-words text-muted-foreground" {...path(view.path)} />
           <DiffLines diff={view.diff} />
         </>
       ) : view.kind === "edit" ? (
         <div className="space-y-3">
           {view.files.map((file) => (
             <div key={file.path}>
-              <p className="mb-2 font-mono break-words text-muted-foreground">{file.path}</p>
+              <p
+                className="mb-2 font-mono break-words text-muted-foreground"
+                {...path(file.path)}
+              />
               <DiffLines diff={file.diff} />
             </div>
           ))}
@@ -526,11 +536,12 @@ export function ApprovalDetailsView({
           {view.command && (
             <pre className="font-mono break-words whitespace-pre-wrap">{view.command}</pre>
           )}
-          {[
-            view.folder && `Runs in ${view.folder}`,
-            view.timeout,
-            view.network && `Connects to ${view.network}`,
-          ]
+          {view.folder && (
+            <p className="break-words text-muted-foreground" title={path(view.folder).title}>
+              Runs in {path(view.folder).children}
+            </p>
+          )}
+          {[view.timeout, view.network && `Connects to ${view.network}`]
             .filter(Boolean)
             .map((line) => (
               <p key={line} className="break-words text-muted-foreground">

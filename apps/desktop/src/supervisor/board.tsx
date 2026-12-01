@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
-import { ChevronRight, MessageCircle } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import type { AgentInfo, SupervisorHandoff, WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { SidebarSection } from "@/components/sidebar-section";
-import { BotIcon } from "./bot-icon";
-import { botShape } from "./bot-shapes";
+import { BotWho } from "./bot-who";
+import { botName as nameOf } from "./pane";
 import { briefLine } from "./brief";
 import { NeedsText } from "./overview";
 import { overviewGroups, reviewKey, type OverviewGroup, type OverviewRow } from "./overview-model";
@@ -68,28 +68,10 @@ export function SupervisorBoard({
       project.name,
     ]),
   );
-  const botName = (id: string) =>
-    id === supervisorId
-      ? "Supervisor"
-      : (workspace?.bots?.find((bot) => bot.id === id)?.name ?? "Supervisor");
-  // 16px, where every shape reads with its eyes, as a bot's sidebar row draws it.
-  const avatar = (id: string) => (
-    <BotIcon
-      shape={botShape(workspace, id === supervisorId ? null : id)}
-      data-board-avatar=""
-      className="size-[16px] shrink-0"
-      aria-hidden="true"
-    />
-  );
+  const botName = (id: string) => nameOf(workspace, id);
   // Asker first, then the bot it asked.
   const pair = (handoff: SupervisorHandoff) => (
-    <>
-      {avatar(handoff.askerId)}
-      <span className="min-w-0 truncate">{botName(handoff.askerId)}</span>
-      <ChevronRight className="size-3 shrink-0" aria-hidden="true" />
-      {avatar(handoff.askedId)}
-      <span className="min-w-0 truncate">{botName(handoff.askedId)}</span>
-    </>
+    <BotWho workspace={workspace} owner={handoff.askedId} handoff={handoff} />
   );
   const roots = (workspace?.projects ?? []).map((project) => project.directory);
   const open = (id: string) => onOpenBot(id === supervisorId ? null : id);
@@ -158,14 +140,7 @@ export function SupervisorBoard({
                       key={card.row.agent.id}
                       row={card.row}
                       who={
-                        card.handoff ? (
-                          pair(card.handoff)
-                        ) : (
-                          <>
-                            {avatar(card.owner)}
-                            <span className="min-w-0 truncate">{botName(card.owner)}</span>
-                          </>
-                        )
+                        <BotWho workspace={workspace} owner={card.owner} handoff={card.handoff} />
                       }
                       request={card.handoff?.title}
                       roots={roots}
