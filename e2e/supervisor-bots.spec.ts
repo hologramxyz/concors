@@ -788,9 +788,27 @@ test("the Supervisor's header says what needs you and opens the review on the ol
   ];
   expect(barBox && pageBox && Math.abs(pageBox.y - barBox.y)).toBeLessThan(1);
   expect(pageBox && avatarBox && avatarBox.y - pageBox.y).toBeLessThanOrEqual(10);
-  // Nothing behind it: no fade, and no page colour over the chat beside the card, so messages
-  // show right up to the top. The name card keeps its own surface and shadow.
-  await expect(header.locator("[data-bot-header-fade]")).toHaveCount(0);
+  // A short fade over the chat's column only: the page's colour at the very top, gone 56px down,
+  // ending about the avatar's foot and above the name card's lower half. The name card keeps its
+  // own surface and shadow.
+  const fade = header.locator("[data-bot-header-column]");
+  await expect(fade).toHaveCSS("background-image", /linear-gradient/);
+  const [fadeBox, nameCard, messages] = [
+    await fade.boundingBox(),
+    await header.locator("[data-bot-name]").locator("..").boundingBox(),
+    await start.getByRole("log").locator("> div").first().boundingBox(),
+  ];
+  expect(fadeBox && pageBox && Math.abs(fadeBox.y - pageBox.y)).toBeLessThan(1);
+  expect(fadeBox && Math.abs(fadeBox.height - 56)).toBeLessThan(1);
+  expect(
+    fadeBox && avatarBox && Math.abs(fadeBox.y + fadeBox.height - (avatarBox.y + avatarBox.height)),
+  ).toBeLessThanOrEqual(10);
+  expect(fadeBox && nameCard && fadeBox.y + fadeBox.height < nameCard.y + nameCard.height / 2).toBe(
+    true,
+  );
+  expect(fadeBox && messages && Math.abs(fadeBox.x - messages.x)).toBeLessThan(1);
+  expect(fadeBox && messages && Math.abs(fadeBox.width - messages.width)).toBeLessThan(1);
+  expect(fadeBox && pageBox && fadeBox.width).toBeLessThan(pageBox?.width ?? 0);
   await expect(header).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(header.locator("[data-bot-name]").locator("..")).not.toHaveCSS("box-shadow", "none");
   await expect(header.locator("[data-bot-name]").locator("..")).toHaveClass(/bg-popover/);

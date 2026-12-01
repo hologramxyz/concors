@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef } from "react";
+import { useContext, useLayoutEffect, useRef } from "react";
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
@@ -14,9 +15,10 @@ import { OverviewReview } from "./overview-review";
 /**
  * The original Supervisor's avatar, floating centred at the top of its chat, which has no header
  * bar (a bot's too on a phone, whose page has no header of its own), and under it a small card
- * with its name and what waits on the person. Messages scroll beside and behind it with nothing
- * over them; the card's own surface and shadow keep its words readable. The page gives the
- * timeline room for it at the top (see `onHeight`).
+ * with its name and what waits on the person. Messages scroll beside and behind it, fading out
+ * over the chat's column at the very top of the page, down to about the avatar's foot; the card's
+ * own surface and shadow keep its words readable over them. The page gives the timeline room for
+ * it at the top (see `onHeight`).
  */
 export function BotHeader({
   workspace,
@@ -47,6 +49,7 @@ export function BotHeader({
   onHeight: (height: number) => void;
 }) {
   const name = (botId && workspace?.bots?.find((bot) => bot.id === botId)?.name) || "Supervisor";
+  const compact = useContext(CompactLayoutContext);
   const root = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = root.current;
@@ -75,6 +78,19 @@ export function BotHeader({
       // above it that the window's floating controls keep.
       className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center px-4 pt-2 pb-3"
     >
+      {/* Over the chat's column only: the page's colour at the very top, gone 56px down, about
+          the avatar's foot, so text scrolling up fades out behind the avatar and stays readable
+          from the name card down. */}
+      <div
+        aria-hidden="true"
+        data-bot-header-fade=""
+        className={`absolute inset-x-0 top-0 ${compact ? "px-3" : "px-[24px]"}`}
+      >
+        <div
+          data-bot-header-column=""
+          className="mx-auto h-[56px] max-w-chat bg-linear-to-b from-background to-transparent"
+        />
+      </div>
       <div className="pointer-events-auto relative flex max-w-full min-w-0 flex-col items-center gap-1.5">
         {onSettings ? (
           <button
