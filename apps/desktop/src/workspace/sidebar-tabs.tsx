@@ -209,8 +209,9 @@ export function SidebarTabRow({
           <span className="flex shrink-0" data-chat-owner={owner.name}>
             <BotIcon
               shape={owner.shape}
-              eyes={false}
-              // The Supervisor's wide shape needs 16px to read; a bot's is 12px.
+              // The Supervisor's wide shape needs 16px to read, with its eyes; a bot's is 12px,
+              // too small for eyes.
+              eyes={owner.shape === "supervisor"}
               className={cn(
                 owner.shape === "supervisor" ? "size-[16px]" : "size-3",
                 "text-muted-foreground",

@@ -48,12 +48,13 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   );
   // Every bot is an avatar: the Supervisor's own shape, a bot's solid shape with eyes in the
   // page's background colour. Sidebar avatars stay still. The Supervisor's is never under 16px,
-  // and at this size it is the shape alone: its eyes are for its large avatar.
+  // and at this size its eyes are two dots, large enough to stay visible.
   const supervisorRow = page.getByRole("button", { name: "Supervisor", exact: true });
   const supervisorMark = supervisorRow.locator('svg[data-bot-mark="supervisor"]');
   await expect(supervisorMark).toBeVisible();
   await expect(supervisorMark).toHaveCSS("width", "16px");
-  await expect(supervisorMark.locator("[data-bot-eyes]")).toHaveCount(0);
+  await expect(supervisorMark.locator("[data-bot-eyes] [data-bot-eye-dot]")).toHaveCount(2);
+  await expect(supervisorMark.locator("[data-bot-eye-dot]").first()).toHaveAttribute("r", "1.6");
   for (const mark of await page
     .getByRole("navigation", { name: "Primary" })
     .locator('svg[data-bot-mark="supervisor"]')
@@ -311,10 +312,10 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     const qa = column("Needs you").locator("[data-board-card]").filter({ hasText: "Game QA" });
     await expect(qa).toContainText(name);
     await expect(qa.locator("svg[data-bot-mark]")).toHaveCount(1);
-    // Card avatars are 16px, the shape alone.
+    // Card avatars are 16px, with their eyes, as a bot's sidebar row draws them.
     for (const avatar of await board.locator("[data-board-card] svg[data-bot-mark]").all()) {
       await expect(avatar).toHaveCSS("width", "16px");
-      await expect(avatar.locator("[data-bot-eyes]")).toHaveCount(0);
+      await expect(avatar.locator("[data-bot-eyes]")).toHaveCount(1);
     }
     await expect(qa.getByRole("button", { name: "Allow once" })).toBeVisible();
     await expect(page.locator("[data-bot-header]")).toBeHidden();
@@ -708,20 +709,22 @@ test("the Supervisor's header says what needs you and opens the review on the ol
   await expect(line).toHaveCount(0);
 });
 
-test("the Supervisor's avatar is 16px or more on the chat rows it owns", async ({ page }) => {
+test("the Supervisor's avatar is 16px or more, with its eyes, on the chat rows it owns", async ({
+  page,
+}) => {
   test.setTimeout(60000);
   const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws");
   try {
     await signedIn(page, undefined, undefined, { supervisorLanding: true });
     await page.goto("/");
     const sidebar = page.getByRole("navigation", { name: "Primary" });
-    // Where a bot's mark is 12px, the Supervisor's is 16px, the shape alone.
+    // Where a bot's mark is 12px, the shape alone, the Supervisor's is 16px, with dots for eyes.
     const owned = sidebar
       .locator(`[data-agent-id="${cleanup.notes}"]`)
       .locator('[data-chat-owner="Supervisor"] svg[data-bot-mark="supervisor"]');
     await expect(owned).toBeVisible({ timeout: 20000 });
     await expect(owned).toHaveCSS("width", "16px");
-    await expect(owned.locator("[data-bot-eyes]")).toHaveCount(0);
+    await expect(owned.locator("[data-bot-eye-dot]")).toHaveCount(2);
   } finally {
     await cleanup();
   }

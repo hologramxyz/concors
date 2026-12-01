@@ -69,11 +69,10 @@ export function SupervisorBoard({
     id === supervisorId
       ? "Supervisor"
       : (workspace?.bots?.find((bot) => bot.id === id)?.name ?? "Supervisor");
-  // 16px, where every shape reads; too small for eyes, so the shape alone.
+  // 16px, where every shape reads with its eyes, as a bot's sidebar row draws it.
   const avatar = (id: string) => (
     <BotIcon
       shape={botShape(workspace, id === supervisorId ? null : id)}
-      eyes={false}
       data-board-avatar=""
       className="size-[16px] shrink-0"
       aria-hidden="true"

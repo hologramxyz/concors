@@ -74,14 +74,15 @@ function useBlink(enabled: boolean) {
  * background colour. Only the large avatars animate: they blink, and glance from side to side
  * while the bot works. Reduce Motion keeps them still.
  *
- * The Supervisor's shape is wide and shallow, so it is never drawn under 16px, and its eyes only
- * on its large avatars (24px and up, the animated ones); smaller, it is the shape alone.
+ * The Supervisor's shape is wide and shallow, so it is never drawn under 16px. Its large avatars
+ * (the animated ones) have the same eyes as every bot; its small marks, from 16px, two round dots,
+ * set a little apart and large enough to stay visible where the bars would blur.
  */
 export function BotAvatar({
   shape,
   animate = false,
   working = false,
-  eyes = shape !== "supervisor" || animate,
+  eyes = true,
   className,
   ...props
 }: {
@@ -89,7 +90,7 @@ export function BotAvatar({
   /** Blink, and glance while working. For the large avatars only. */
   animate?: boolean;
   working?: boolean;
-  /** Small marks (12px) drop the eyes, which would blur into the shape. */
+  /** Marks under 16px drop the eyes, which would blur into the shape. */
   eyes?: boolean;
 } & SVGProps<SVGSVGElement>) {
   const still = useReducedMotion() || !animate;
@@ -122,8 +123,17 @@ export function BotAvatar({
         >
           {/* Keyed by the blink count, so each blink restarts its animation. */}
           <g key={blink} data-blink={blink ? "" : undefined}>
-            <rect x="8.6" y={line - 2} width="2.2" height="4" rx="1.1" />
-            <rect x="13.2" y={line - 2} width="2.2" height="4" rx="1.1" />
+            {shape === "supervisor" && still ? (
+              <>
+                <circle data-bot-eye-dot="" cx="9.2" cy={line} r="1.6" />
+                <circle data-bot-eye-dot="" cx="14.8" cy={line} r="1.6" />
+              </>
+            ) : (
+              <>
+                <rect x="8.6" y={line - 2} width="2.2" height="4" rx="1.1" />
+                <rect x="13.2" y={line - 2} width="2.2" height="4" rx="1.1" />
+              </>
+            )}
           </g>
         </g>
       )}
