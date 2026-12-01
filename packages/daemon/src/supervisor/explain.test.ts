@@ -17,6 +17,7 @@ import {
   explainPrompt,
   explainTrigger,
   repeated,
+  withoutClosingQuestion,
   type ExplainInput,
   type ExplainModel,
 } from "./explain.ts";
@@ -474,5 +475,54 @@ describe("an explanation's trigger", () => {
     expect(prompt).toContain("The question is already the dialog's title");
     expect(prompt).toContain(`answer exactly ${NO_EXPLANATION}`);
     expect(prompt).toContain("the person can only answer the question, or ask a bot about it");
+  });
+});
+
+describe("sharper failure and approval explanations", () => {
+  const facts = (kind: "approval" | "failure", trigger: string) => ({
+    bot: "Tidy",
+    place: "its own conversation",
+    waiting:
+      kind === "approval"
+        ? "Approval requested: Allow file changes?\nWrite TIDY9B.md"
+        : "The turn failed with this error: Claude Code process exited with code 143",
+    kind,
+    trigger: explainTrigger({ kind: "person" }, trigger),
+    said: "",
+  });
+  it("tells the model what a failure was doing, and what an approval must not say", () => {
+    const failure = explainPrompt(facts("failure", "Create a file named TIDY9B.md"));
+    expect(failure).toContain("says what Tidy was doing when it stopped");
+    expect(failure).toContain('such as "Tidy stopped while creating REPORT.md."');
+    expect(failure).toContain('Never a generic "its turn failed"');
+    const approval = explainPrompt(facts("approval", "Create a file named TIDY9B.md"));
+    expect(approval).toContain('never end with a question such as "Allow the file changes?"');
+    expect(approval).toContain("Never quote or restate the content shown in the request box");
+    expect(approval).not.toContain("says what Tidy was doing");
+  });
+
+  it("asks again when a failure says nothing of what it was doing", () => {
+    const failure = facts("failure", "Create a file named TIDY9B.md with one line");
+    expect(repeated("Tidy's turn failed and stopped before it finished.", failure)).toEqual([
+      "nothing of what it was doing (say it stopped while working on TIDY9B.md)",
+    ]);
+    expect(repeated("Tidy stopped while creating TIDY9B.md.", failure)).toEqual([]);
+  });
+
+  it("asks again when an approval quotes the request or ends asking what the buttons ask", () => {
+    const approval = facts("approval", "Create a file named TIDY9B.md");
+    expect(
+      repeated('Tidy wants to write a one-line file saying "round nine." Allow it?', approval),
+    ).toEqual(["quoted content from the request", "a closing question the buttons already ask"]);
+    expect(repeated("Tidy wants permission to write a one-line file.", approval)).toEqual([]);
+  });
+
+  it("leaves an approval's closing question out, but never its only sentence", () => {
+    expect(
+      withoutClosingQuestion("Builder wants to write a one-line file. Allow the file changes?"),
+    ).toBe("Builder wants to write a one-line file.");
+    expect(withoutClosingQuestion("May Builder write the file?")).toBe(
+      "May Builder write the file?",
+    );
   });
 });

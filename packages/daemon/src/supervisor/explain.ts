@@ -21,7 +21,7 @@ export const EXPLANATION_WORDS = 25;
  * Which instructions a saved explanation was written under. One saved under older instructions is
  * written again the next time its item is shown.
  */
-export const EXPLANATION_VERSION = 6;
+export const EXPLANATION_VERSION = 7;
 /** How long one may take before the review shows what it shows without one. */
 export const EXPLAIN_TIMEOUT_MS = 20_000;
 
@@ -136,6 +136,16 @@ export function explainPrompt(context: ExplainContext): string {
     `Rules: plain text only, no markdown, no lists, no quotes around the answer. Call a bot by its name alone ("${context.bot}", never "the ${context.bot} bot" or "the bot ${context.bot}"). The person sees the request itself right below your words, so never name or restate what is waiting: not the file or its contents, not the command, not the question or its options. Never repeat instructions such as "and do nothing else" or "directly with its file tool". Name a file by its file name alone, never a folder path. Never quote an error message: say what happened in everyday words. At most ${EXPLANATION_LIMIT} characters.`,
     `Reasons: state why only if the trigger or the agent's last message below says why; otherwise leave the reason out. Never guess, infer or invent a reason, and never say the trigger asked for something it does not say. The same goes for purposes and next steps: never say what the bot will do with an answer, a file or a result unless the facts say so. Describe things in the facts' own terms: never call something a test, a draft or an example unless the facts do. Say only what the facts below support.`,
     `Actions: in the dialog, the person can only ${EXPLAIN_ACTIONS[context.kind]}. Never describe, suggest or promise any other action, such as undoing it or doing it by hand.`,
+    ...(context.kind === "failure"
+      ? [
+          `For a failure, the first sentence says what ${context.bot} was doing when it stopped, in the trigger's own terms and naming the file or task it was on, such as "${context.bot} stopped while creating REPORT.md." Never a generic "its turn failed" or "its last attempt stopped". The request box shows only the error, so naming the task from the trigger is not a repeat.`,
+        ]
+      : []),
+    ...(context.kind === "approval"
+      ? [
+          `For an approval, never end with a question such as "Allow the file changes?": the buttons below already ask it. Never quote or restate the content shown in the request box, such as the text a file will hold or the command itself.`,
+        ]
+      : []),
     ...(context.kind === "question"
       ? [
           `The question is already the dialog's title. Never repeat or paraphrase what it asks. If you have nothing to add beyond the question itself, such as a reason given below or what happens once it is answered, answer exactly ${NO_EXPLANATION}.`,
@@ -151,14 +161,20 @@ export function explainPrompt(context: ExplainContext): string {
 }
 
 /**
- * What an answer repeats from what the person already sees below it: the request's file names,
- * most of the question's own words, or the instruction's "nothing else" and "directly".
+ * What an answer repeats from what the person already sees below it, or gets wrong for its kind:
+ * the request's file names, most of the question's own words, the instruction's "nothing else" and
+ * "directly"; for an approval, quoted content or a closing question the buttons already ask; for a
+ * failure, no word of what the bot was doing (the trigger's file names).
  */
-export function repeated(answer: string, context: Pick<ExplainContext, "waiting">): string[] {
+export function repeated(
+  answer: string,
+  context: Pick<ExplainContext, "waiting"> & Partial<Pick<ExplainContext, "kind" | "trigger">>,
+): string[] {
   const text = answer.toLowerCase();
-  const found = [
-    ...new Set(context.waiting.match(/[\w@+-][\w.@+-]*\.[A-Za-z][A-Za-z\d]{0,9}\b/g) ?? []),
-  ].filter((file) => text.includes(file.toLowerCase()));
+  const files = (from: string) => [
+    ...new Set(from.match(/[\w@+-][\w.@+-]*\.[A-Za-z][A-Za-z\d]{0,9}\b/g) ?? []),
+  ];
+  const found = files(context.waiting).filter((file) => text.includes(file.toLowerCase()));
   const question = /^Question for the person: ([\s\S]*?)(?: \(options:|$)/.exec(
     context.waiting,
   )?.[1];
@@ -169,7 +185,23 @@ export function repeated(answer: string, context: Pick<ExplainContext, "waiting"
   }
   for (const phrase of ["nothing else", "directly"])
     if (text.includes(phrase)) found.push(`"${phrase}"`);
+  if (context.kind === "approval") {
+    if (/["“'‘][^"”'’]{2,}["”'’]/.test(answer)) found.push("quoted content from the request");
+    if (/\?\s*$/.test(answer)) found.push("a closing question the buttons already ask");
+  }
+  if (context.kind === "failure") {
+    const doing = files(context.trigger ?? "");
+    if (doing.length && !doing.some((file) => text.includes(file.toLowerCase())))
+      found.push(`nothing of what it was doing (say it stopped while working on ${doing[0]})`);
+  }
   return found;
+}
+
+/** An approval's closing question, which its buttons already ask, left out. */
+export function withoutClosingQuestion(text: string): string {
+  const sentences = sentencesOf(text);
+  while (sentences.length > 1 && /\?\s*$/.test(sentences.at(-1) ?? "")) sentences.pop();
+  return sentences.join(" ");
 }
 
 /** Asked once more when the first answer runs over the limit or repeats what the request shows. */
@@ -179,7 +211,9 @@ export function shorterPrompt(prompt: string, answer: string, repeats: string[] 
     "",
     `Your answer was ${answer.length} characters: "${answer}"`,
     ...(repeats.length
-      ? [`It named ${repeats.join(", ")}, which the person already sees below it. Leave that out.`]
+      ? [
+          `It has ${repeats.join(", ")}. Leave out what the person already sees below it, and keep to the rules for this kind of item.`,
+        ]
       : []),
     `Write it again in at most ${EXPLANATION_LIMIT} characters and two sentences, about ${EXPLANATION_WORDS} words.`,
   ].join("\n");
@@ -487,7 +521,8 @@ export class Explanations {
           if (out.costUsd !== undefined) costUsd = (costUsd ?? 0) + out.costUsd;
           if (restates(plainExplanation(out.text))) return skip(true);
         }
-        const text = cleanExplanation(out.text);
+        const cleaned = cleanExplanation(out.text);
+        const text = facts.kind === "approval" ? withoutClosingQuestion(cleaned) : cleaned;
         if (!text) throw new Error("Empty explanation");
         save({
           status: "ready",
