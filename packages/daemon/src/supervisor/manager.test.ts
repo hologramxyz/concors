@@ -14,7 +14,7 @@ import { WorkspaceStore } from "../workspace/store.ts";
 import { AgentManager } from "../agents/manager.ts";
 import { ProviderRegistry } from "../agents/providers/registry.ts";
 import { TestAgentProvider } from "../agents/testing/provider.ts";
-import { HANDOFF_DEDUPE_RECORD, SupervisorManager, handoffRepeats } from "./manager.ts";
+import { HANDOFF_DEDUPE_RECORD, SupervisorManager, emptyReply, handoffRepeats } from "./manager.ts";
 import { MANAGER, SupervisorTools, teamInstructions } from "./tools.ts";
 import { WATCH_LIMIT } from "./watch.ts";
 
@@ -1250,8 +1250,34 @@ describe("bots", () => {
     expect(latest().find((l) => l.projectId === project.id)).toBeUndefined();
     await f.request({ kind: "send", sessionId: chat.id, text: "Check the build" });
     await expect.poll(() => f.store.agent(chat.id).status).toBe("done");
-    expect(latest().find((l) => l.projectId === project.id)?.text).toBeTruthy();
+    const said = latest().find((l) => l.projectId === project.id)?.text;
+    expect(said).toBeTruthy();
     expect(latest().find((l) => l.projectId === f.store.snapshot().supervisor!.id)).toBeUndefined();
+    // An empty reply, in any case and with or without its stop, leaves the message before it.
+    const items = f.store.agentConversation(chat.id).items;
+    for (const [index, text] of ["No response requested.", "no response requested"].entries()) {
+      f.store.saveAgentItem({
+        id: `empty:${index}`,
+        sessionId: chat.id,
+        turnId: f.store.agent(chat.id).turnId ?? "turn",
+        position: items.length + index + 10,
+        revision: 0,
+        kind: "assistant",
+        title: "",
+        text,
+        detail: "",
+        status: "completed",
+        createdAt: new Date().toISOString(),
+      });
+      expect(f.store.agentConversation(chat.id).items.at(-1)?.text).toBe(text);
+      expect(latest().find((l) => l.projectId === project.id)?.text).toBe(said);
+    }
+  });
+
+  it("knows an empty reply in any case, with or without its stop", () => {
+    expect(emptyReply("No response requested.")).toBe(true);
+    expect(emptyReply(" NO RESPONSE REQUESTED ")).toBe(true);
+    expect(emptyReply("No response requested. I wrote the file.")).toBe(false);
   });
 
   it("gives each chat to the Supervisor that started it, or else the first that sent it work", async () => {

@@ -1319,3 +1319,24 @@ test("a failed step in a bot's chat says what happened in plain words, its outpu
   await expect(step).toContainText("Error: expected 'Ran a command' to be 'Ran pnpm test'");
   await expect(step.locator("[data-step-failure]")).toHaveCount(0);
 });
+
+test("a bot's sidebar row never previews an empty reply", async ({ page }) => {
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  const start = page.getByTestId("supervisor-page");
+  await expect(start).toBeVisible();
+  await chooseProvider(start);
+  await start
+    .getByRole("textbox", { name: "Message Codex", exact: true })
+    .fill("primitive-empty-reply");
+  await start.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(start.getByRole("log")).toContainText("No response requested.", { timeout: 20000 });
+  // Its row previews the message before the empty reply.
+  const row = page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "Supervisor", exact: true });
+  await expect(row.locator("[data-bot-detail]")).toHaveText("primitive-empty-reply");
+  await expect(page.getByRole("navigation", { name: "Primary" })).not.toContainText(
+    /no response requested/i,
+  );
+});

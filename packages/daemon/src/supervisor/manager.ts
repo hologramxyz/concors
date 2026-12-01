@@ -288,15 +288,19 @@ export class SupervisorManager {
       const pane = project.tabs[0]?.nodes.find((node) => node.kind === "pane");
       if (pane?.kind !== "pane" || !pane.sessionId) return [];
       try {
+        const shown = (i: { text: string }) =>
+          i.text.split(SUPERVISOR_REFERENCES_MARKER)[0]?.trim() ?? "";
+        // An empty reply ("No response requested.") says nothing: the message before it does.
         const item = this.store
           .agentConversation(pane.sessionId)
           .items.findLast(
             (i) =>
               (i.kind === "user" || i.kind === "assistant") &&
               i.presentation?.type !== "thinking" &&
-              !!i.text.trim(),
+              !!shown(i) &&
+              !emptyReply(shown(i)),
           );
-        const text = item?.text.split(SUPERVISOR_REFERENCES_MARKER)[0]?.trim() ?? "";
+        const text = item ? shown(item) : "";
         return text ? [{ projectId: project.id, text: text.slice(0, 300) }] : [];
       } catch {
         return [];
@@ -1186,4 +1190,9 @@ export class SupervisorManager {
     this.closed = true;
     this.watches.close();
   }
+}
+
+/** A reply that says nothing: "No response requested.", in any case, with or without its stop. */
+export function emptyReply(text: string): boolean {
+  return /^no response requested\.?$/i.test(text.trim());
 }
