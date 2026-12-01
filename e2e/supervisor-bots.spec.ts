@@ -987,6 +987,14 @@ test("a question card on the board answers from the Needs you review", async ({ 
   const composer = start.getByRole("textbox", { name: "Message Codex", exact: true });
   await expect(composer).toHaveValue(/^@\S/);
   await expect(start.locator("[data-mention-marks] svg[data-bot-mark]")).toBeVisible();
+  // On an opaque cover, so the "@" under it never shows through the avatar.
+  const cover = start.locator("[data-mention-marks] svg[data-bot-mark]").locator("../..");
+  expect(
+    await cover.evaluate((el) => {
+      const [, , , alpha = "1"] = getComputedStyle(el).backgroundColor.match(/[\d.]+/g) ?? [];
+      return Number(alpha);
+    }),
+  ).toBe(1);
   await composer.fill("");
   await page.getByRole("tab", { name: /^Kanban/ }).click();
   await answer.click();

@@ -1674,12 +1674,16 @@ export function AgentComposer({
                     draft.slice(botMarks[index - 1]?.end ?? 0, mark.start),
                     <span key={mark.start} className="relative">
                       @
-                      <span className="absolute inset-0 flex items-center justify-center rounded-sm bg-muted text-muted-foreground">
-                        <BotIcon
-                          shape={botShapes.get(mark.id) ?? "square"}
-                          className="size-[0.9em] shrink-0"
-                          aria-hidden="true"
-                        />
+                      {/* The muted tint over the box's own surface: opaque, so the "@" under it never
+                          shows through, and the same colour as the rest of the tint. */}
+                      <span className="absolute inset-0 rounded-sm bg-background">
+                        <span className="flex size-full items-center justify-center rounded-sm bg-muted text-muted-foreground">
+                          <BotIcon
+                            shape={botShapes.get(mark.id) ?? "square"}
+                            className="size-[0.9em] shrink-0"
+                            aria-hidden="true"
+                          />
+                        </span>
                       </span>
                     </span>,
                   ])}
