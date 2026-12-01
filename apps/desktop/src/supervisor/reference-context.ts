@@ -17,14 +17,27 @@ export function supervisorAgentName(agent: AgentInfo) {
  * since the session just run is the one most likely meant, then the workspaces themselves.
  */
 export function supervisorReferences(
-  workspace: Pick<WorkspaceSnapshot, "projects" | "closedProjects"> | null,
+  workspace:
+    | (Pick<WorkspaceSnapshot, "projects" | "closedProjects"> & {
+        supervisor?: { id: string } | undefined;
+        bots?: readonly { id: string }[] | undefined;
+      })
+    | null,
   agents: readonly AgentInfo[],
 ): SupervisorReference[] {
   const projects = [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])];
   const workspaces = new Map(projects.map((project) => [project.id, project.name]));
+  // A bot is named as a bot, never as a chat: no conversation in a Supervisor's container is one.
+  const bots = new Set([
+    workspace?.supervisor?.id,
+    ...(workspace?.bots ?? []).map((bot) => bot.id),
+  ]);
   return [
     ...agents
-      .filter((agent) => !agent.supervisor && workspaces.has(agent.projectId))
+      .filter(
+        (agent) =>
+          !agent.supervisor && !bots.has(agent.projectId) && workspaces.has(agent.projectId),
+      )
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       .map((agent) => ({
         id: agent.id,

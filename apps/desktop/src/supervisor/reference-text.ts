@@ -2,6 +2,18 @@ import type { ClipboardEvent } from "react";
 import { z } from "zod";
 import { SUPERVISOR_REFERENCES_MARKER as marker } from "@concors/protocol";
 
+/**
+ * The bot a mention or chat link names, by its container ID, if it names one: a bot, or a bot's
+ * own conversation named as a chat (a reply's link to it), which is still the bot.
+ */
+export function mentionedBot(
+  reference: Pick<SupervisorReference, "id" | "kind">,
+  agent: { supervisor?: boolean | undefined; projectId: string } | undefined,
+): string | null {
+  if (reference.kind === "Bot") return reference.id;
+  return reference.kind === "Agent" && agent?.supervisor ? agent.projectId : null;
+}
+
 /** The label is for people; the ID is what resolves a chat across renames. */
 export const SupervisorReferenceSchema = z.object({
   id: z.string().uuid(),

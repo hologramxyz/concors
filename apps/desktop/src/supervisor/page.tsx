@@ -89,7 +89,15 @@ export function SupervisorPage({
     botList = workspace?.bots;
   const references = useMemo(
     () => [
-      ...supervisorReferences({ projects: projectList ?? [], closedProjects: closedList }, agents),
+      ...supervisorReferences(
+        {
+          projects: projectList ?? [],
+          closedProjects: closedList,
+          supervisor: supervisorProjectId ? { id: supervisorProjectId } : undefined,
+          bots: botList,
+        },
+        agents,
+      ),
       ...botReferences(supervisorProjectId, botList ?? [], botId ?? supervisorProjectId),
     ],
     [projectList, closedList, agents, botList, supervisorProjectId, botId],

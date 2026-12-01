@@ -77,3 +77,28 @@ it("groups closed chats last, folded until opened or a name is typed", () => {
   // No closed chat matches: no fold at all.
   expect(mentionGroups(references, closed, "UI", null)).toMatchObject({ closedMatches: 0 });
 });
+
+it("never offers a bot, or anything in a bot's container, as a chat", () => {
+  const bot = "00000000-0000-4000-8000-0000000000bb";
+  const references = supervisorReferences(
+    {
+      projects: [
+        { id: project, name: "To-do App" },
+        // A bot's container listed among the workspaces, as an older snapshot could.
+        { id: bot, name: "Scribe" },
+      ] as never,
+      closedProjects: [],
+      bots: [{ id: bot }],
+    },
+    [
+      agent(1, "To-do tester", "2026-11-20T10:05:00.000Z"),
+      agent(2, "Scribe", "2026-11-20T10:09:00.000Z", { projectId: bot }),
+    ],
+  );
+  expect(references.filter((ref) => ref.kind === "Agent").map((ref) => ref.label)).toEqual([
+    "To-do tester",
+  ]);
+  expect(
+    mentionGroups(references, new Set(), "Scr", null).open.map((ref) => ref.kind),
+  ).not.toContain("Agent");
+});

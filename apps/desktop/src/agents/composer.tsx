@@ -11,6 +11,8 @@ import {
 } from "@/supervisor/reference-text";
 import { SupervisorReferencePicker } from "@/supervisor/references";
 import { MentionMenu } from "@/supervisor/mention-menu";
+import { BotIcon } from "@/supervisor/bot-icon";
+import { BotShapeContext } from "@/supervisor/bot-shape-context";
 import { useMentionBackdrop } from "./use-mention-backdrop";
 import { SupervisorClosedReferences, SupervisorReferences } from "@/supervisor/reference-context";
 import { AgentDraftScopeContext, useAgentDraft, type InputDraft as Draft } from "./draft";
@@ -191,6 +193,7 @@ export function AgentComposer({
   const form = useRef<HTMLFormElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
   const mentionBackdrop = useRef<HTMLDivElement>(null);
+  const mentionMarks = useRef<HTMLDivElement>(null);
   useClippedControls(toolbar, !compact);
   useComposerWheel(form, !compact);
   const shortcutLabel = useShortcutLabels();
@@ -310,6 +313,15 @@ export function AgentComposer({
   const tinting = !native && references.length > 0;
   useMentionBackdrop(textarea, mentionBackdrop, tinting);
   const tinted = tinting ? mentionRanges(draft, selectedReferences ?? []) : [];
+  // A bot mention's "@", where its avatar is drawn over the box (see `mentionMarks`).
+  const botShapes = useContext(BotShapeContext);
+  const botMarks = tinted.flatMap((range) => {
+    const bot = selectedReferences?.find(
+      (ref) => ref.kind === "Bot" && `@${ref.label}` === draft.slice(range.start, range.end),
+    );
+    return bot ? [{ start: range.start, end: range.start + 1, id: bot.id }] : [];
+  });
+  useMentionBackdrop(textarea, mentionMarks, botMarks.length > 0);
   // The dictated words were added at the end, so restore the caret and show the end.
   useLayoutEffect(() => {
     const el = textarea.current;
@@ -1640,6 +1652,32 @@ export function AgentComposer({
                 }}
                 className={`agent-composer-input relative ${compact ? "max-h-48" : "max-h-[min(40cqh,26rem)]"} min-h-16 w-full resize-none bg-transparent px-3 py-3 outline-none ${preparing ? "" : "read-only:opacity-50 disabled:opacity-50"}`}
               />
+              {botMarks.length > 0 && (
+                // Over the box, a bot mention's "@" shows the bot's avatar, as its chip will once
+                // sent; every other glyph here is transparent, so the box's own words show.
+                <div
+                  ref={mentionMarks}
+                  aria-hidden="true"
+                  data-mention-marks=""
+                  className="pointer-events-none absolute overflow-hidden text-transparent select-none"
+                >
+                  {botMarks.flatMap((mark, index) => [
+                    draft.slice(botMarks[index - 1]?.end ?? 0, mark.start),
+                    <span key={mark.start} className="relative">
+                      @
+                      <span className="absolute inset-0 flex items-center justify-center rounded-sm bg-muted text-muted-foreground">
+                        <BotIcon
+                          shape={botShapes.get(mark.id) ?? "square"}
+                          className="size-[0.9em] shrink-0"
+                          aria-hidden="true"
+                        />
+                      </span>
+                    </span>,
+                  ])}
+                  {draft.slice(botMarks.at(-1)?.end ?? 0)}
+                  {draft.endsWith("\n") && "\u200b"}
+                </div>
+              )}
               <div
                 ref={toolbar}
                 className={`flex items-center gap-1 px-1 ${compact ? "mobile-composer-toolbar" : "agent-composer-toolbar"}`}

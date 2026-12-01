@@ -6,6 +6,7 @@ import {
   mentionQuery,
   mentionRanges,
   mentionSegments,
+  mentionedBot,
   mentionedReferences,
   type SupervisorReference,
 } from "./reference-text";
@@ -132,5 +133,21 @@ describe("bots in the mention list", () => {
       { id: "00000000-0000-4000-8000-0000000000a0", kind: "Bot", label: "Supervisor" },
       { id: "00000000-0000-4000-8000-0000000000a2", kind: "Bot", label: "Scribe" },
     ]);
+  });
+});
+
+describe("mentionedBot", () => {
+  const bot = "00000000-0000-4000-8000-0000000000b1";
+  const chat = "00000000-0000-4000-8000-0000000000c1";
+  it("names a bot by its container, whether mentioned as a bot or linked as its chat", () => {
+    expect(mentionedBot({ id: bot, kind: "Bot" }, undefined)).toBe(bot);
+    expect(mentionedBot({ id: chat, kind: "Agent" }, { supervisor: true, projectId: bot })).toBe(
+      bot,
+    );
+  });
+  it("leaves an ordinary chat or a workspace to its own mark", () => {
+    expect(mentionedBot({ id: chat, kind: "Agent" }, { projectId: bot })).toBeNull();
+    expect(mentionedBot({ id: chat, kind: "Agent" }, undefined)).toBeNull();
+    expect(mentionedBot({ id: bot, kind: "Workspace" }, undefined)).toBeNull();
   });
 });

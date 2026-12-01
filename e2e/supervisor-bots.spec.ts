@@ -425,8 +425,16 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await expect(menu.getByRole("option", { name: /Game QA/ })).toBeVisible();
     await message.fill(`@${name.slice(0, 6)}`);
     await expect(menu.getByText("Chats", { exact: true })).toHaveCount(0);
+    // A bot is never a chat: neither it nor the bot this chat is offers itself under Chats.
+    await message.fill("@");
+    const chats = menu.locator('[data-mention-heading="Chats"]').locator("..");
+    await expect(chats.getByRole("option", { name: name })).toHaveCount(0);
+    await expect(chats.getByRole("option", { name: second })).toHaveCount(0);
+    await message.fill(`@${name.slice(0, 6)}`);
     await menu.getByRole("option", { name: name }).click();
     await expect(message).toHaveValue(`@${name} `);
+    // In the message, its "@" shows the bot's avatar, as its chip will once sent.
+    await expect(bot.locator("[data-mention-marks] svg[data-bot-mark]")).toBeVisible();
     await message.pressSequentially("please look");
     await bot.getByRole("button", { name: "Send message", exact: true }).click();
     // Its chip carries the bot's avatar, so it reads differently from a chat's.

@@ -14,22 +14,25 @@ import { DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { ProjectImage } from "@/workspace/project-image";
 import { WorkspaceImageContext, projectImageProps } from "@/workspace/use-project-icons";
-import type { SupervisorReference } from "./reference-text";
 import { BotIcon } from "./bot-icon";
 import { BotShapeContext } from "./bot-shape-context";
+import { mentionedBot, type SupervisorReference } from "./reference-text";
 
 /**
  * A mention's mark, as its tab or sidebar row shows it: a chat by its provider's mark (only chats
- * can be mentioned; terminals cannot), a workspace by the sidebar's image for it, a bot by its
- * avatar. Muted, at the icon size both lists had.
+ * can be mentioned; terminals cannot), a workspace by the sidebar's image for it, a bot, or a bot's
+ * own conversation, by the bot's avatar, never a provider's mark. Muted, at the icon size both
+ * lists had.
  */
 export function MentionIcon({ reference }: { reference: SupervisorReference }) {
   const agent = useAgents().find((a) => a.id === reference.id);
   const image = useContext(WorkspaceImageContext)(reference.id);
-  const shape = useContext(BotShapeContext).get(reference.id);
+  const shapes = useContext(BotShapeContext);
+  const botId = mentionedBot(reference, agent);
+  const shape = botId ? shapes.get(botId) : undefined;
   return (
     <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-      {reference.kind === "Bot" ? (
+      {botId ? (
         // A bot by its avatar, so it reads differently from a chat.
         <BotIcon shape={shape ?? "square"} className="size-4" aria-hidden="true" />
       ) : reference.kind === "Agent" ? (
