@@ -1782,6 +1782,10 @@ describe("bots", () => {
       expect(text).toContain(`Checker (botId ${team[0]!.id}, Reviewer)`);
       expect(text).toContain(`Supervisor (botId ${team[1]!.id})`);
       expect(text).toContain("ask-bot(botId,text)");
+      // Asked by another bot, it always answers, never with nothing to say.
+      expect(text).toContain(
+        'When another bot asks you for something, always reply with one or two sentences on what you did or why you couldn\'t, never "No response requested."',
+      );
       expect(teamInstructions([])).toBe("");
     });
   });
