@@ -74,7 +74,7 @@ export function SupervisorNav({
             {state === "working" ? (
               <AgentLoadingIcon className="size-3.5" />
             ) : (
-              <SidebarDot dot={state} />
+              <SidebarDot dot={state} failed={agent.status === "failed"} />
             )}
           </span>
         )}

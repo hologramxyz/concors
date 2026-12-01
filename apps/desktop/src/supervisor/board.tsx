@@ -136,9 +136,19 @@ export function SupervisorBoard({
               title={title}
               label
               action={
-                <span className="shrink-0 pr-2 text-xs text-muted-foreground tabular-nums">
-                  {all.length}
-                </span>
+                title === "Needs you" && all.length > 0 ? (
+                  // What waits on the person, as the Kanban's own badge counts it.
+                  <span
+                    data-board-needs-count=""
+                    className="mr-2 shrink-0 rounded-full bg-warning px-1.5 text-[11px] leading-4 font-medium text-warning-foreground tabular-nums"
+                  >
+                    {all.length}
+                  </span>
+                ) : (
+                  <span className="shrink-0 pr-2 text-xs text-muted-foreground tabular-nums">
+                    {all.length}
+                  </span>
+                )
               }
             >
               <ul className="space-y-2 pt-1">

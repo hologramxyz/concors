@@ -62,6 +62,7 @@
   /* Semantic status colours used by the connection indicator. */
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
 
   /* The unsuffixed rounded utility must follow the same preference as every sized radius. */
   --radius: var(--corner-radius);
@@ -113,6 +114,8 @@
   --link: #335dce;
   --success: oklch(0.7 0.17 150);
   --warning: oklch(0.78 0.16 75);
+  /* Text on a warning fill: dark in both themes, as yellow is light in both. */
+  --warning-foreground: var(--foreground);
 
   --sidebar: #e2e1db;
   --sidebar-foreground: oklch(0.4 0 0);
@@ -159,6 +162,7 @@
   --link: #7d98e3;
   --success: oklch(0.72 0.16 150);
   --warning: oklch(0.8 0.15 75);
+  --warning-foreground: var(--background);
 
   --sidebar: #0b0b0b;
   --sidebar-foreground: #b0b0b0;

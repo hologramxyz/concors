@@ -337,7 +337,7 @@ describe("the finished row", () => {
     const html = render(failure(), [failedChat()]);
     expect(text(html)).toBe("Star Catcher / Game QA Failed Provider exited with code 1 Open chat");
     expect(html).toMatch(/text-destructive">Failed</);
-    expect(html).not.toContain("bg-destructive"); // no attention dot
+    expect(html).not.toContain("bg-warning"); // no attention dot
   });
 
   it.each([

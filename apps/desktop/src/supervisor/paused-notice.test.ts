@@ -168,7 +168,7 @@ describe("the paused row", () => {
       "Star Catcher / Game QA Queue paused 2 instructions waiting Review queue",
     );
     expect(html).toContain('aria-label="Game QA queue paused"');
-    expect(html).toContain("bg-destructive"); // the attention dot
+    expect(html).toContain("bg-warning"); // the attention dot
     expect(html).not.toContain("review its queue");
     expect(html).not.toContain("<blockquote");
   });
@@ -194,7 +194,7 @@ describe("the paused row", () => {
   ])("is one quiet row after %s, with no action", (_, extra, agents) => {
     const html = render({ ...at(2), ...extra }, { agents });
     expect(text(html)).toBe("Star Catcher / Game QA 2 instructions paused");
-    expect(html).not.toContain("bg-destructive");
+    expect(html).not.toContain("bg-warning");
   });
 
   it("is drawn as written when its chat is unknown", () => {

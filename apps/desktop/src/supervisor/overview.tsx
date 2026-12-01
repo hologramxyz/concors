@@ -53,7 +53,7 @@ import {
 } from "./use-overview";
 
 /**
- * Opens Overview. It counts what needs you, in the destructive colour the sidebar's dots use; a
+ * Opens Overview. It counts what needs you, in the warning colour the sidebar's dots use; a
  * finish nobody has seen is only a dot, since it can wait. Both come from the rows Overview lists,
  * so a closed chat it leaves out raises neither. A phone names it too, in the weight of the title
  * beside it, so it is not taken for the round button below that lists your messages.
@@ -106,7 +106,7 @@ export function SupervisorOverviewButton({
         <ListChecks className="size-4" />
         Overview
         {blockers > 0 ? (
-          <span className="rounded-full bg-destructive px-1.5 text-[11px] leading-4 font-medium text-white tabular-nums">
+          <span className="rounded-full bg-warning px-1.5 text-[11px] leading-4 font-medium text-warning-foreground tabular-nums">
             {blockers}
           </span>
         ) : (
@@ -172,7 +172,7 @@ export function SupervisorViewSwitch({
         <Columns3 className="size-3.5" aria-hidden="true" />
         Kanban
         {blockers > 0 && (
-          <span className="rounded-full bg-destructive px-1.5 text-[11px] leading-4 font-medium text-white tabular-nums">
+          <span className="rounded-full bg-warning px-1.5 text-[11px] leading-4 font-medium text-warning-foreground tabular-nums">
             {blockers}
           </span>
         )}

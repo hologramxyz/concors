@@ -24,7 +24,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { AgentLoadingIcon } from "@/agents/activity";
-import { AGENT_DOT_COLOR, type AgentDot, type AgentStatus } from "@/agents/agent-status";
+import { dotColor, failedStatus, type AgentDot, type AgentStatus } from "@/agents/agent-status";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import {
@@ -72,7 +72,9 @@ export function RowDot({
       {state === "running" ? (
         <span aria-hidden="true" className="size-[5px] rounded-full bg-muted-foreground" />
       ) : (
-        (state === "attention" || state === "done") && <SidebarDot dot={state} />
+        (state === "attention" || state === "done") && (
+          <SidebarDot dot={state} failed={failedStatus(status)} />
+        )
       )}
     </span>
   );
@@ -91,9 +93,9 @@ export function RowWorking() {
  * A status dot, in whole pixels: the browser paints a box on whole pixels, so a dot sized in rem
  * (4.875px at the app's 13px root) came out 4 wide and 5 tall wherever its row fell between them.
  */
-export function SidebarDot({ dot }: { dot: AgentDot }) {
+export function SidebarDot({ dot, failed = false }: { dot: AgentDot; failed?: boolean }) {
   return (
-    <span aria-hidden="true" className={cn("size-[5px] rounded-full", AGENT_DOT_COLOR[dot])} />
+    <span aria-hidden="true" className={cn("size-[5px] rounded-full", dotColor(dot, failed))} />
   );
 }
 

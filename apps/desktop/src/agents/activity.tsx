@@ -4,7 +4,7 @@ import { MessageSquare } from "lucide-react";
 import { useStartingProvider } from "./default-provider";
 import { ProviderIcon } from "./provider-icon";
 import { useAgents } from "./context";
-import { AGENT_DOT_COLOR, chatAgentStatus, type AgentStatus } from "./agent-status";
+import { chatAgentStatus, dotColor, failedStatus, type AgentStatus } from "./agent-status";
 
 /**
  * Spins as a whole, the faint ring with its arc: the ring is round, so turning it shows nothing,
@@ -97,7 +97,7 @@ export function AgentStatusIcon({
             <AgentLoadingIcon className="size-3" />
           ) : (
             <span
-              className={`size-[6px] rounded-full ${agent.dot && AGENT_DOT_COLOR[agent.dot]}`}
+              className={`size-[6px] rounded-full ${agent.dot && dotColor(agent.dot, failedStatus(agent))}`}
             />
           )}
         </span>

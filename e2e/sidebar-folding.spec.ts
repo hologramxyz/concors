@@ -188,9 +188,7 @@ test("closed chats fold apart, one that needs attention surfaces, and the group 
     assert(oldest);
     await group.hover();
     await send(control, oldest, "question");
-    await expect(
-      group.locator('[data-show-more-dot="attention"] span.bg-destructive'),
-    ).toBeVisible();
+    await expect(group.locator('[data-show-more-dot="attention"] span.bg-warning')).toBeVisible();
     await expect(closed).toHaveCount(0);
     await page.mouse.move(700, 400);
     const surfaced = list.locator(`button[data-agent-id="${oldest}"]`);
@@ -246,8 +244,8 @@ test("a question keeps its red dot after its chat is opened, until it is answere
     await send(control, id, "question");
 
     const row = list.locator(`button[data-agent-id="${id}"]`);
-    const rowDot = row.locator('[data-row-state="attention"] span.bg-destructive');
-    const tabDot = tab(page, 1).locator("[data-agent-status-badge] span.bg-destructive");
+    const rowDot = row.locator('[data-row-state="attention"] span.bg-warning');
+    const tabDot = tab(page, 1).locator("[data-agent-status-badge] span.bg-warning");
     const folder = page.locator(`[data-workspace-id="${project.id}"]`);
     const folderDot = folder.locator('[data-workspace-attention="needs_input"]');
     await expect(rowDot).toBeVisible();
@@ -265,9 +263,7 @@ test("a question keeps its red dot after its chat is opened, until it is answere
 
     await answer(control, id);
     await expect(row.locator('[data-row-state="attention"]')).toHaveCount(0);
-    await expect(tab(page, 1).locator("[data-agent-status-badge] span.bg-destructive")).toHaveCount(
-      0,
-    );
+    await expect(tab(page, 1).locator("[data-agent-status-badge] span.bg-warning")).toHaveCount(0);
   } finally {
     control.disconnect();
     await rm(directory, { recursive: true, force: true });
@@ -337,13 +333,13 @@ test("a terminal agent's finished turn is marked until viewed, and its question 
     await type("test-idle");
     await expect(rowDot("done", "bg-primary")).toBeVisible();
 
-    // A question stays red while it is viewed.
+    // A question stays yellow while it is viewed.
     await type("test-approval");
-    await expect(rowDot("attention", "bg-destructive")).toBeVisible();
+    await expect(rowDot("attention", "bg-warning")).toBeVisible();
     await tab(page, 0).click();
     await expect(shell).toBeVisible();
-    await expect(rowDot("attention", "bg-destructive")).toBeVisible();
-    await expect(tabDot("bg-destructive")).toBeVisible();
+    await expect(rowDot("attention", "bg-warning")).toBeVisible();
+    await expect(tabDot("bg-warning")).toBeVisible();
     await type("test-working");
     await expect(row.locator('[data-row-state="attention"]')).toHaveCount(0);
   } finally {

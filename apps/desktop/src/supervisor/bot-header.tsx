@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
+import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { BotIcon } from "./bot-icon";
 import { botShape } from "./bot-shapes";
 import { needsYouLine, type ReviewState } from "./needs-you-rows";
@@ -117,12 +118,17 @@ export function BotHeader({
                 aria-haspopup="dialog"
                 aria-expanded={open}
                 onClick={onNeedsYou}
-                className={`text-xs text-destructive tabular-nums ${press}`}
+                className={`flex items-center gap-1.5 text-xs text-foreground tabular-nums ${press}`}
               >
+                <SidebarDot dot="attention" />
                 {needsYouLine(count)}
               </button>
             ) : (
-              <span data-bot-needs-you="" className="text-xs text-destructive tabular-nums">
+              <span
+                data-bot-needs-you=""
+                className="flex items-center gap-1.5 text-xs text-foreground tabular-nums"
+              >
+                <SidebarDot dot="attention" />
                 {needsYouLine(count)}
               </span>
             ))}
@@ -134,7 +140,7 @@ export function BotHeader({
 
 /**
  * A bot's avatar and name at the left of its page's header, and right after the name, when
- * something waits, how many in the Needs you colour. The avatar blinks, and glances while the bot
+ * something waits, how many, after the Needs you dot. The avatar blinks, and glances while the bot
  * works; it or the name opens the bot's settings, and the count opens the review.
  */
 export function BotTitle({
@@ -212,12 +218,17 @@ export function BotTitle({
             aria-haspopup="dialog"
             aria-expanded={open}
             onClick={onNeedsYou}
-            className={`shrink-0 text-xs text-destructive tabular-nums ${press}`}
+            className={`flex shrink-0 items-center gap-1.5 text-xs text-foreground tabular-nums ${press}`}
           >
+            <SidebarDot dot="attention" />
             {needsYouLine(count)}
           </button>
         ) : (
-          <span data-bot-needs-you="" className="shrink-0 text-xs text-destructive tabular-nums">
+          <span
+            data-bot-needs-you=""
+            className="flex shrink-0 items-center gap-1.5 text-xs text-foreground tabular-nums"
+          >
+            <SidebarDot dot="attention" />
             {needsYouLine(count)}
           </span>
         ))}

@@ -18,10 +18,20 @@ import { isFailureSeen, isTerminalTurnSeen } from "./seen-updates";
  * the same states in the same colours and clear together.
  */
 export type AgentDot = "attention" | "done";
+/** Needs you is the warning colour; red is kept for failures (see `dotColor`). */
 export const AGENT_DOT_COLOR: Record<AgentDot, string> = {
-  attention: "bg-destructive",
+  attention: "bg-warning",
   done: "bg-primary",
 };
+
+/** A dot's colour: a failure's attention dot in the destructive colour, the rest as above. */
+export function dotColor(dot: AgentDot, failed = false): string {
+  return failed && dot === "attention" ? "bg-destructive" : AGENT_DOT_COLOR[dot];
+}
+
+/** Whether a status is a failed turn's, whose dot is red rather than the Needs you yellow. */
+export const failedStatus = (status: Pick<AgentStatus, "status"> | null | undefined) =>
+  status?.status === AGENT_STATUS.failed;
 
 /** A question's dot lasts until it is answered; a finish's or failure's until the chat is opened. */
 export function chatDot(agent: AgentInfo): AgentDot | undefined {

@@ -249,7 +249,9 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     // Right after its name in the page's header.
     const header = page.locator("[data-bot-title]");
     await expect(header.locator("[data-bot-needs-you]")).toHaveText("1 needs you");
-    await expect(header.locator("[data-bot-needs-you]")).toHaveClass(/text-destructive/);
+    // In the normal text colour after a yellow dot: yellow text is too faint on a light page.
+    await expect(header.locator("[data-bot-needs-you]")).toHaveClass(/text-foreground/);
+    await expect(header.locator("[data-bot-needs-you] > span.bg-warning")).toHaveCount(1);
     await header.locator("[data-bot-needs-you]").click();
     const card = page.getByRole("dialog", { name: "Review Needs you item" });
     await expect(card.getByRole("status")).toHaveText("Needs you 1 of 1");
@@ -898,6 +900,8 @@ test("a request repeated while the first is open runs once, and a bot's own fail
   const card = needs.filter({ hasText: name }).filter({ hasText: "Failed:" });
   await expect(card).toHaveCount(1);
   await expect(card.locator("[data-board-failed] .text-destructive")).toHaveText("Failed:");
+  // Red is for failures: its sidebar dot is red, where a question's or an approval's is yellow.
+  await expect(row.locator('[data-row-state="attention"] > span')).toHaveClass(/bg-destructive/);
   const ask = card.getByRole("button", { name: `Ask ${name}`, exact: true });
   await expect(ask).toBeVisible();
   // Every count agrees: the badge is the column's.
@@ -999,4 +1003,74 @@ test("Chat and Kanban switch with the Supervisor's avatar gliding between centre
   await expect(page.locator("[data-board]")).toBeVisible();
   expect(flight(await glide("Chat"))).toHaveLength(0);
   await expect(page.locator("[data-board]")).toHaveCount(0);
+});
+
+test("needs you is yellow everywhere, with readable counts, and red only for failures", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  const start = page.getByTestId("supervisor-page");
+  await expect(start).toBeVisible();
+  await chooseProvider(start);
+  await start
+    .getByRole("textbox", { name: "Message Codex", exact: true })
+    .fill("Please approve the haiku write");
+  await start.getByRole("button", { name: "Send message", exact: true }).click();
+  const line = page.locator("[data-bot-header] [data-bot-needs-you]");
+  await expect(line).toHaveText("1 needs you", { timeout: 20000 });
+  // The header's line: normal text after a yellow dot.
+  await expect(line).toHaveClass(/text-foreground/);
+  await expect(line.locator("> span")).toHaveClass(/bg-warning/);
+  // The Supervisor's sidebar row: a yellow dot.
+  const row = page.getByRole("button", { name: "Supervisor", exact: true });
+  await expect(row.locator('[data-row-state="attention"] > span')).toHaveClass(/bg-warning/);
+  // The Kanban's badge and its Needs you column's count: yellow, with dark text that reads in
+  // both themes.
+  await page.getByRole("tab", { name: /^Kanban/ }).click();
+  const badges = [
+    page.getByRole("tab", { name: /^Kanban/ }).locator("span.rounded-full"),
+    page.locator("[data-board-needs-count]"),
+  ];
+  const contrast = (badge: (typeof badges)[number]) =>
+    badge.evaluate((element) => {
+      const rgb = (color: string) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 1;
+        const context = canvas.getContext("2d");
+        if (!context) return [0, 0, 0];
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+        return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+      };
+      const luminance = (color: string) => {
+        const [r = 0, g = 0, b = 0] = rgb(color).map((value) => {
+          const c = value / 255;
+          return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const style = getComputedStyle(element);
+      const [a, b] = [luminance(style.color), luminance(style.backgroundColor)].sort(
+        (x, y) => y - x,
+      );
+      return ((a ?? 0) + 0.05) / ((b ?? 0) + 0.05);
+    });
+  const root = page.locator("html");
+  for (const dark of [false, true]) {
+    await root.evaluate((html, dark) => html.classList.toggle("dark", dark), dark);
+    for (const badge of badges) {
+      await expect(badge).toHaveClass(/bg-warning/);
+      await expect(badge).toHaveClass(/text-warning-foreground/);
+      expect(await contrast(badge)).toBeGreaterThan(4.5);
+    }
+  }
+  // Nothing that waits on the person is red on the Kanban; only a failure is.
+  await expect(page.locator("[data-board] .bg-destructive")).toHaveCount(0);
+  const card = page
+    .locator('[data-board-column="Needs you"] [data-board-card]')
+    .filter({ hasText: "Write" });
+  await card.getByRole("button", { name: "Allow once" }).first().click();
+  await expect(line).toHaveCount(0);
 });
