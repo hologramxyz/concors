@@ -812,6 +812,11 @@ test("the Supervisor's header says what needs you and opens the review on the ol
   await expect(header).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(header.locator("[data-bot-name]").locator("..")).not.toHaveCSS("box-shadow", "none");
   await expect(header.locator("[data-bot-name]").locator("..")).toHaveClass(/bg-popover/);
+  // It floats over the chat, so text behind it is blurred, as behind a tooltip.
+  await expect(header.locator("[data-bot-name]").locator("..")).toHaveCSS(
+    "backdrop-filter",
+    /blur\(/,
+  );
   // The Supervisor's own approval, on its own turn, is its count's.
   await start
     .getByRole("textbox", { name: "Message Codex", exact: true })
@@ -1549,6 +1554,11 @@ test("the chat timeline fades out above the composer and ends with its last mess
   ];
   expect(after && logBox && Math.abs(after.height - logBox.height)).toBeLessThan(1);
   expect(latestBox && edge && latestBox.y + latestBox.height > edge.y).toBe(true);
+  // Text behind it is blurred, as behind the Supervisor's name card.
+  await expect(latest.getByRole("button", { name: "Latest" })).toHaveCSS(
+    "backdrop-filter",
+    /blur\(/,
+  );
   expect(latestBox && after && latestBox.y + latestBox.height <= after.y + after.height + 0.5).toBe(
     true,
   );

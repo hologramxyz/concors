@@ -104,7 +104,7 @@ export function BotHeader({
         ) : (
           avatar
         )}
-        <div className="flex max-w-full min-w-0 flex-col items-center rounded-lg border bg-popover px-3 py-1 text-popover-foreground shadow-md">
+        <div className="flex max-w-full min-w-0 flex-col items-center rounded-lg border bg-popover/60 px-3 py-1 text-popover-foreground shadow-md backdrop-blur-md">
           {onSettings ? (
             // The avatar is the control people and assistive tech reach; the name is a second
             // place to click, out of the Tab order, so the page has one "<name>" button: its row.

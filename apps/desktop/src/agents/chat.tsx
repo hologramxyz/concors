@@ -824,7 +824,7 @@ export function Chat({
                 >
                   <Button
                     variant="outline"
-                    className="pointer-events-auto bg-popover text-popover-foreground shadow-md hover:bg-raised-opaque dark:hover:bg-none"
+                    className="pointer-events-auto bg-popover/60 text-popover-foreground shadow-md backdrop-blur-md hover:bg-raised-opaque dark:bg-popover/60 dark:hover:bg-none"
                     onClick={latest}
                   >
                     <ArrowDown className="size-3" />
