@@ -127,11 +127,25 @@ export function SupervisorViewSwitch({
 }) {
   const tab = (selected: boolean) =>
     cn(
-      "mobile-hit-area flex h-7 items-center gap-1.5 rounded-md px-2.5 text-ui",
+      "mobile-hit-area flex h-7 items-center gap-1.5 rounded-md px-2.5 text-ui outline-none focus-visible:ring-2 focus-visible:ring-ring",
       selected
         ? "bg-background text-foreground shadow-xs"
         : "text-muted-foreground hover:text-foreground",
     );
+  // Its ring is the app's, shown only for the keyboard. Pressed any other way (a click, or an
+  // accessibility press, which focuses it with no pointer event), its focus counts as the
+  // pointer's; Enter or Space keeps the ring.
+  const keyed = useRef(false);
+  const press = (next: boolean) => ({
+    onKeyDown: (event: React.KeyboardEvent) => {
+      if (event.key === "Enter" || event.key === " ") keyed.current = true;
+    },
+    onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
+      if (!keyed.current) event.currentTarget.setAttribute("data-pointer-focus", "");
+      keyed.current = false;
+      onChange(next);
+    },
+  });
   return (
     <div
       role="tablist"
@@ -143,7 +157,7 @@ export function SupervisorViewSwitch({
         type="button"
         role="tab"
         aria-selected={!board}
-        onClick={() => onChange(false)}
+        {...press(false)}
         className={tab(!board)}
       >
         <MessageCircle className="size-3.5" aria-hidden="true" />
@@ -153,7 +167,7 @@ export function SupervisorViewSwitch({
         type="button"
         role="tab"
         aria-selected={board}
-        onClick={() => onChange(true)}
+        {...press(true)}
         className={tab(board)}
       >
         <Columns3 className="size-3.5" aria-hidden="true" />

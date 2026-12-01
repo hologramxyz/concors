@@ -1222,3 +1222,44 @@ test("every bot row counts what its header does, and the selected row shows none
   while (await next.isEnabled()) await next.click();
   await card.getByRole("button", { name: "Allow once" }).click();
 });
+
+test("the Chat and Kanban switch shows its focus ring only for the keyboard", async ({ page }) => {
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  await expect(page.getByTestId("supervisor-page")).toBeVisible();
+  const views = page.getByRole("tablist", { name: "Supervisor view" });
+  const [chat, kanban] = [
+    views.getByRole("tab", { name: "Chat" }),
+    views.getByRole("tab", { name: "Kanban" }),
+  ];
+  // Whether it draws the app's ring: keyboard focus only, and never the browser's outline.
+  const ringed = (tab: Locator) =>
+    tab.evaluate(
+      (el) =>
+        el.matches(":focus-visible:not([data-pointer-focus])") &&
+        getComputedStyle(el).boxShadow.includes("0px 0px 0px 2px"),
+    );
+  const outline = (tab: Locator) => tab.evaluate((el) => getComputedStyle(el).outlineStyle);
+  await kanban.click();
+  await expect(kanban).toHaveAttribute("aria-selected", "true");
+  expect(await ringed(kanban)).toBe(false);
+  expect(await outline(kanban)).toBe("none");
+  // Pressed with no pointer event, as an accessibility press does: still no ring.
+  await chat.evaluate((el: HTMLElement) => {
+    el.focus();
+    el.click();
+  });
+  await expect(chat).toHaveAttribute("aria-selected", "true");
+  expect(await ringed(chat)).toBe(false);
+  expect(await outline(chat)).toBe("none");
+  // From the keyboard, the ring.
+  await page.keyboard.press("Tab");
+  await expect(kanban).toBeFocused();
+  expect(await ringed(kanban)).toBe(true);
+  await page.keyboard.press(" ");
+  await expect(kanban).toHaveAttribute("aria-selected", "true");
+  expect(await ringed(kanban)).toBe(true);
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Enter");
+  await expect(chat).toHaveAttribute("aria-selected", "true");
+});
