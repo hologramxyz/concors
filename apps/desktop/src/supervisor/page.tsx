@@ -1,4 +1,5 @@
 import { useContext, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { SUPERVISOR_CAPABILITY, type AgentInfo, type WorkspaceSnapshot } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { CompactLayoutContext } from "@/components/compact-layout";
@@ -35,7 +36,7 @@ import { BotDialog } from "./bot-dialog";
 import { BotShapeContext } from "./bot-shape-context";
 import { BotAvatar } from "./bot-avatar";
 import { botShape } from "./bot-shapes";
-import { BotHeader, NeedsYouDialog } from "./bot-header";
+import { BotHeader, BotTitle, NeedsYouDialog } from "./bot-header";
 import { toggleReview, useNeedsYouRows, type ReviewState } from "./needs-you-rows";
 import { useBoard } from "./use-overview";
 
@@ -51,7 +52,10 @@ export function SupervisorPage({
   onCloseBoard = () => undefined,
   onOpenBot,
   botId = null,
+  titleSlot = null,
 }: {
+  /** The page header's title place, where a bot's avatar and name go; null on a phone. */
+  titleSlot?: HTMLElement | null;
   workspace: WorkspaceSnapshot | null;
   /** The bot to show; null for the original Supervisor. */
   botId?: string | null;
@@ -209,6 +213,11 @@ export function SupervisorPage({
   const working = agent?.status === "working" || agent?.status === "starting";
   const reviewFrom = (key: string) => setReview(toggleReview(review, reviewRows, key));
   const oldest = waiting.at(-1);
+  // The header's Needs you line opens the review on the oldest item.
+  const needsYou =
+    compact || !oldest
+      ? undefined
+      : () => setReview(toggleReview(null, waiting, reviewKey(oldest)));
   const overview = (
     <SupervisorOverview
       workspace={workspace}
@@ -275,20 +284,32 @@ export function SupervisorPage({
                       boardOpen && "hidden",
                     )}
                   >
-                    <BotHeader
-                      workspace={workspace}
-                      botId={botId}
-                      count={waiting.length}
-                      working={working}
-                      onSettings={bot ? () => setSettings(true) : undefined}
-                      open={!!review}
-                      onHeight={setHeaderHeight}
-                      onNeedsYou={
-                        compact || !oldest
-                          ? undefined
-                          : () => setReview(toggleReview(null, waiting, reviewKey(oldest)))
-                      }
-                    />
+                    {bot && titleSlot && !compact ? (
+                      // A bot's avatar and name sit at the left of the page's header.
+                      createPortal(
+                        <BotTitle
+                          workspace={workspace}
+                          botId={bot.id}
+                          count={waiting.length}
+                          working={working}
+                          onSettings={() => setSettings(true)}
+                          open={!!review}
+                          onNeedsYou={needsYou}
+                        />,
+                        titleSlot,
+                      )
+                    ) : (
+                      <BotHeader
+                        workspace={workspace}
+                        botId={botId}
+                        count={waiting.length}
+                        working={working}
+                        onSettings={bot ? () => setSettings(true) : undefined}
+                        open={!!review}
+                        onHeight={setHeaderHeight}
+                        onNeedsYou={needsYou}
+                      />
+                    )}
                     {settings && bot && (
                       <BotDialog
                         key={bot.id}
@@ -341,7 +362,9 @@ export function SupervisorPage({
                           projects={workspace?.projects ?? []}
                           onShowProject={onOpenProject}
                         >
-                          <ChatTopInsetContext value={headerHeight}>
+                          <ChatTopInsetContext
+                            value={bot && titleSlot && !compact ? 0 : headerHeight}
+                          >
                             <ChatStartContext value={welcome}>
                               <ChatPane
                                 key={project.id}

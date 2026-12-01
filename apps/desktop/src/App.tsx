@@ -109,6 +109,8 @@ function AppContent() {
   const [supervisorOverview, setSupervisorOverview] = useState(false);
   // The original Supervisor's board, kept apart from the bots' Overview panel.
   const [supervisorBoard, setSupervisorBoard] = useState(false);
+  // Where the Supervisor page puts its title: a bot's avatar and name at the header's left.
+  const [supervisorTitle, setSupervisorTitle] = useState<HTMLDivElement | null>(null);
   /** The bot the Supervisor view shows; null for the original Supervisor. */
   const [botId, setBotIdState] = useState<string | null>(null);
   const selectedBotRef = useRef<string | null>(null);
@@ -611,8 +613,15 @@ function AppContent() {
                           >
                             {titleBarToggle}
                             {view === "supervisor" ? (
-                              // The page centres its mark and name over the chat instead.
-                              <h1 className="sr-only">{selectedBot?.name ?? "Supervisor"}</h1>
+                              // A bot's page puts its avatar and name here; the original
+                              // Supervisor's centres them over its chat.
+                              <>
+                                <h1 className="sr-only">{selectedBot?.name ?? "Supervisor"}</h1>
+                                <div
+                                  ref={setSupervisorTitle}
+                                  className="flex min-w-0 items-center"
+                                />
+                              </>
                             ) : (
                               <>
                                 {/* Match the tab bar's height on pages that title themselves. */}
@@ -756,6 +765,7 @@ function AppContent() {
                               boardOpen={supervisorBoard}
                               onCloseBoard={() => setSupervisorBoard(false)}
                               onOpenBot={(id) => setBotId(id, "board card")}
+                              titleSlot={supervisorTitle}
                               onOpenProject={selectProject}
                               botId={botOf(workspace, botId ?? "")?.id ?? null}
                             />

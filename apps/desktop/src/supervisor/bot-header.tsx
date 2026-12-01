@@ -9,8 +9,9 @@ import { reviewKey, type OverviewRow } from "./overview-model";
 import { OverviewReview } from "./overview-review";
 
 /**
- * A bot's avatar, floating centred over the top of its chat, and under it a small card with its
- * name and what waits on the person. Messages scroll beneath it; the page gives the timeline room
+ * The original Supervisor's avatar, floating centred over the top of its chat (a bot's too on a
+ * phone, whose page has no header of its own), and under it a small card with its name and what
+ * waits on the person. Messages scroll beneath it; the page gives the timeline room
  * for it at the top (see `onHeight`).
  */
 export function BotHeader({
@@ -119,6 +120,81 @@ export function BotHeader({
             ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * A bot's avatar and name at the left of its page's header, and right after the name, when
+ * something waits, how many in the Needs you colour. The avatar blinks, and glances while the bot
+ * works; it or the name opens the bot's settings, and the count opens the review.
+ */
+export function BotTitle({
+  workspace,
+  botId,
+  count,
+  open,
+  onNeedsYou,
+  onSettings,
+  working = false,
+}: {
+  workspace: WorkspaceSnapshot | null;
+  botId: string;
+  working?: boolean;
+  /** What waits on the person for this bot, from the shared count (`useNeedsYou`). */
+  count: number;
+  /** The review opened from the Needs you line is showing. */
+  open: boolean;
+  onNeedsYou: (() => void) | undefined;
+  onSettings: () => void;
+}) {
+  const name = workspace?.bots?.find((bot) => bot.id === botId)?.name ?? "";
+  const press = "rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  return (
+    <div data-bot-title="" className="flex min-w-0 items-center gap-2 pl-1">
+      <button
+        type="button"
+        aria-label={`${name} settings`}
+        onClick={onSettings}
+        className={`shrink-0 ${press}`}
+      >
+        <BotIcon
+          shape={botShape(workspace, botId)}
+          animate
+          working={working}
+          className="block size-[20px] text-foreground"
+          aria-hidden="true"
+        />
+      </button>
+      {/* A second place to click, out of the Tab order, so the page has one "<name>" button: its
+          sidebar row. */}
+      <button
+        type="button"
+        data-bot-name=""
+        tabIndex={-1}
+        aria-hidden="true"
+        onClick={onSettings}
+        className={`min-w-0 truncate text-ui font-medium text-foreground ${press}`}
+      >
+        {name}
+      </button>
+      {count > 0 &&
+        (onNeedsYou ? (
+          <button
+            type="button"
+            data-bot-needs-you=""
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            onClick={onNeedsYou}
+            className={`shrink-0 text-xs text-destructive tabular-nums ${press}`}
+          >
+            {needsYouLine(count)}
+          </button>
+        ) : (
+          <span data-bot-needs-you="" className="shrink-0 text-xs text-destructive tabular-nums">
+            {needsYouLine(count)}
+          </span>
+        ))}
     </div>
   );
 }

@@ -57,15 +57,20 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await expect(
     page.getByRole("navigation", { name: "Primary" }).locator("[data-blink]"),
   ).toHaveCount(0);
-  // Its avatar floats centred over its chat, with its name on a card under it, not at the left of
-  // the page's header; with nothing waiting there is no Needs you line. Its avatar is the large,
-  // animated one.
-  const header = page.locator("[data-bot-header]");
+  // Its avatar and name sit at the left of the page's header, the avatar at 20px; with nothing
+  // waiting there is no Needs you line. No avatar floats over its chat.
+  const header = page.locator("header [data-bot-title]");
   await expect(header).toContainText(name);
   await expect(header.locator(`[data-bot-mark]`)).toHaveCount(1);
   await expect(header.locator("[data-bot-name]")).toHaveText(name);
-  await expect(header.locator("svg[data-bot-mark]")).toHaveCSS("width", "40px");
+  await expect(header.locator("svg[data-bot-mark]")).toHaveCSS("width", "20px");
   await expect(header.locator("[data-bot-needs-you]")).toHaveCount(0);
+  await expect(page.locator("[data-bot-header]")).toHaveCount(0);
+  const [bar, title] = [
+    await page.locator("header").first().boundingBox(),
+    await header.boundingBox(),
+  ];
+  expect(bar && title && title.x - bar.x).toBeLessThan(24);
   await expect(page.getByRole("heading", { level: 1, name })).toHaveClass(/sr-only/);
   // Its row has two lines: before anything is said, the second is its role.
   await expect(row.locator("[data-bot-detail]")).toHaveText("reviews changes and reports problems");
@@ -90,14 +95,9 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await expect(welcome).toHaveCount(0);
   await expect(bot.getByRole("list", { name: "Quick actions" })).toHaveCount(0);
   await expect(bot.getByRole("log")).not.toContainText("Hi, I'm");
-  // Messages scroll beneath the floating header, which leaves room for the first at the top.
+  // Nothing floats over its chat, so the timeline keeps no room for it at the top.
   const log = bot.getByRole("log");
-  await log.evaluate((element) => element.scrollTo(0, 0));
-  const [floating, first] = await Promise.all([
-    header.boundingBox(),
-    log.getByText("Bot first message").boundingBox(),
-  ]);
-  expect((first?.y ?? 0) >= (floating?.y ?? 0) + (floating?.height ?? 0)).toBe(true);
+  await expect(log).not.toHaveAttribute("style", /padding-top/);
   // Once it has said something, the second line is its last message.
   await expect(row.locator("[data-bot-detail]")).not.toHaveText(
     "reviews changes and reports problems",
@@ -121,7 +121,7 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   // Its avatar (or its name) opens its settings: the animated avatar, its name and role, and Save
   // once something changed.
   await page
-    .locator("[data-bot-header]")
+    .locator("[data-bot-title]")
     .getByRole("button", { name: `${name} settings` })
     .click();
   const settings = page.getByRole("dialog", { name });
@@ -141,16 +141,21 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await expect(settings).toHaveCount(0);
   // The new name shows in its sidebar row, its header and its title.
   await expect(page.getByRole("button", { name: renamed, exact: true })).toBeVisible();
-  await expect(page.locator("[data-bot-header] [data-bot-name]")).toHaveText(renamed);
+  await expect(page.locator("[data-bot-title] [data-bot-name]")).toHaveText(renamed);
   await expect(page.getByRole("heading", { level: 1, name: renamed })).toBeAttached();
-  await page.locator("[data-bot-header] [data-bot-name]").click();
+  await page.locator("[data-bot-title] [data-bot-name]").click();
   await expect(
     page.getByRole("dialog", { name: renamed }).getByRole("textbox", { name: "Role", exact: true }),
   ).toHaveValue("Writer");
   await page.keyboard.press("Escape");
 
-  // The original Supervisor's avatar opens nothing.
+  // The original Supervisor keeps its large avatar centred over its chat, at 40px, with its
+  // eyes; it opens nothing.
   await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+  await expect(page.locator("[data-bot-title]")).toHaveCount(0);
+  const centred = page.locator("[data-bot-header] svg[data-bot-mark]");
+  await expect(centred).toHaveCSS("width", "40px");
+  await expect(centred.locator("[data-bot-eyes]")).toHaveCount(1);
   await expect(
     page.locator("[data-bot-header]").getByRole("button", { name: /settings/ }),
   ).toHaveCount(0);
@@ -227,8 +232,10 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     const row = page.getByRole("button", { name, exact: true });
     await expect(row.getByLabel("1 need you")).toBeVisible();
     // Its header says the same, and its Needs you line opens the review, which asks this bot.
-    const header = page.locator("[data-bot-header]");
+    // Right after its name in the page's header.
+    const header = page.locator("[data-bot-title]");
     await expect(header.locator("[data-bot-needs-you]")).toHaveText("1 needs you");
+    await expect(header.locator("[data-bot-needs-you]")).toHaveClass(/text-destructive/);
     await header.locator("[data-bot-needs-you]").click();
     const card = page.getByRole("dialog", { name: "Review Needs you item" });
     await expect(card.getByRole("status")).toHaveText("Needs you 1 of 1");
@@ -549,7 +556,7 @@ test("a bot's header avatar blinks, glances while it works, and keeps still with
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeAttached();
-  const eyes = page.locator("[data-bot-header] [data-bot-eyes]");
+  const eyes = page.locator("[data-bot-title] [data-bot-eyes]");
   // Idle, it only blinks: once within three to six seconds, a 150ms close and open.
   await expect(eyes).not.toHaveAttribute("data-glance");
   await expect(eyes.locator("[data-blink]")).toHaveCount(1, { timeout: 8000 });
