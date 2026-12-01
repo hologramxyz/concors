@@ -240,5 +240,7 @@ describe("cleanExplanation", () => {
     expect(prompt).toContain("Bot: Builder");
     expect(prompt).toContain("What led to it: Checker handed it this request: create REPEAT.md");
     expect(prompt).not.toContain("last message");
+    // An error is said in everyday words, never quoted.
+    expect(prompt).toContain("Never quote an error message");
   });
 });

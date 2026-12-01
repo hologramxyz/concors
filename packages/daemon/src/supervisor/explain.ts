@@ -87,7 +87,7 @@ export function waitingText(agent: AgentInfo): string {
 export function explainPrompt(context: ExplainContext): string {
   return [
     "A coding bot is waiting on a person. Write one or two plain sentences for that person: what the bot wants or what went wrong, why (the instruction or hand-off that led to it), and what happens next if the person agrees.",
-    `Rules: plain text only, no markdown, no lists, no quotes around the answer. Name a file by its file name alone, never a folder path. At most ${EXPLANATION_LIMIT} characters. Say only what the facts below support.`,
+    `Rules: plain text only, no markdown, no lists, no quotes around the answer. Name a file by its file name alone, never a folder path. Never quote an error message, a command or a file's contents word for word: say what happened in everyday words. At most ${EXPLANATION_LIMIT} characters. Say only what the facts below support.`,
     "",
     `Bot: ${context.bot}`,
     ...(context.place ? [`Where: ${context.place}`] : []),
