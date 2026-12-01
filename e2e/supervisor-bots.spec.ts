@@ -305,6 +305,11 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     const qa = column("Needs you").locator("[data-board-card]").filter({ hasText: "Game QA" });
     await expect(qa).toContainText(name);
     await expect(qa.locator("svg[data-bot-mark]")).toHaveCount(1);
+    // Card avatars are 16px, the shape alone.
+    for (const avatar of await board.locator("[data-board-card] svg[data-bot-mark]").all()) {
+      await expect(avatar).toHaveCSS("width", "16px");
+      await expect(avatar.locator("[data-bot-eyes]")).toHaveCount(0);
+    }
     await expect(qa.getByRole("button", { name: "Allow once" })).toBeVisible();
     await expect(page.locator("[data-bot-header]")).toBeHidden();
     // A Needs you card opens the Needs you review.
