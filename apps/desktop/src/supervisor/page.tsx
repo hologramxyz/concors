@@ -20,6 +20,7 @@ import {
   SupervisorReferences,
   supervisorAgentName,
   supervisorReferences,
+  botReferences,
 } from "./reference-context";
 import { supervisorPane, supervisorProject } from "./pane";
 import { reviewKey } from "./overview-model";
@@ -29,6 +30,7 @@ import { AgentMarkdown } from "@/agents/markdown";
 import { botWelcome } from "./bot-roles";
 import { QuickActions } from "./quick-actions";
 import { BotDialog } from "./bot-dialog";
+import { BotShapeContext } from "./bot-shape-context";
 import { BotAvatar } from "./bot-avatar";
 import { botShape } from "./bot-shapes";
 import { BotHeader, NeedsYouDialog } from "./bot-header";
@@ -62,9 +64,26 @@ export function SupervisorPage({
   const projectList = workspace?.projects,
     closedList = workspace?.closedProjects;
   // Kept stable between renders, so the composer's mention menu does not re-render with them.
+  // Every other bot can be named too, so the person can bring one in.
+  const supervisorProjectId = workspace?.supervisor?.id,
+    botList = workspace?.bots;
   const references = useMemo(
-    () => supervisorReferences({ projects: projectList ?? [], closedProjects: closedList }, agents),
-    [projectList, closedList, agents],
+    () => [
+      ...supervisorReferences({ projects: projectList ?? [], closedProjects: closedList }, agents),
+      ...botReferences(supervisorProjectId, botList ?? [], botId ?? supervisorProjectId),
+    ],
+    [projectList, closedList, agents, botList, supervisorProjectId, botId],
+  );
+  const shapes = useMemo(
+    () =>
+      new Map(
+        [supervisorProjectId, ...(botList ?? []).map((bot) => bot.id)].flatMap((id) =>
+          id
+            ? [[id, botShape({ bots: botList }, id === supervisorProjectId ? null : id)] as const]
+            : [],
+        ),
+      ),
+    [botList, supervisorProjectId],
   );
   const closedReferences = useMemo(
     () => closedChatIds({ projects: projectList ?? [] }, agents),
@@ -189,124 +208,126 @@ export function SupervisorPage({
     <AgentStartedContext value={undefined}>
       <SessionLinkContext value={onOpenAgent}>
         <WorkspaceImageContext value={workspaceImages}>
-          <div
-            className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-            data-testid="supervisor-page"
-          >
-            {error ? (
-              <div role="alert" className="p-6 text-sm text-destructive">
-                {error}
-                <Button variant="outline" className="ml-3" onClick={() => setRetry((n) => n + 1)}>
-                  Retry
-                </Button>
-              </div>
-            ) : !supported && connected ? (
-              <p className="p-6 text-sm text-muted-foreground">
-                Update the daemon on this machine to use Supervisor.
-              </p>
-            ) : project && tab && pane ? (
-              // A chat's keys (Escape stops its turn, the dictation shortcut) act only where focus
-              // is inside its pane, which the workspace marks with this attribute; so does this page.
-              <div className="flex min-h-0 min-w-0 flex-1">
-                <div
-                  data-pane-id={pane.id}
-                  className="relative flex min-h-0 min-w-0 flex-1 flex-col"
-                >
-                  <BotHeader
-                    workspace={workspace}
-                    botId={botId}
-                    count={waiting.length}
-                    working={working}
-                    onSettings={bot ? () => setSettings(true) : undefined}
-                    open={!!review}
-                    onHeight={setHeaderHeight}
-                    onNeedsYou={
-                      compact || !oldest
-                        ? undefined
-                        : () => setReview(toggleReview(null, waiting, reviewKey(oldest)))
-                    }
-                  />
-                  {settings && bot && (
-                    <BotDialog
-                      key={bot.id}
-                      title={bot.name}
-                      submit="Save"
-                      name={bot.name}
-                      role={bot.role ?? ""}
-                      avatar={
-                        <BotAvatar
-                          shape={botShape(workspace, bot.id)}
-                          animate
-                          working={working}
-                          className="size-[40px] text-foreground"
-                          aria-hidden="true"
-                        />
-                      }
-                      onSubmit={async (name, role) => {
-                        if (!connection)
-                          throw new Error("Connect to this machine to change the bot.");
-                        const result = await connection.requestSupervisor(
-                          { kind: "update-bot", botId: bot.id, name, role },
-                          crypto.randomUUID(),
-                        );
-                        if (result.outcome.status === "error")
-                          throw new Error(result.outcome.message);
-                      }}
-                      onClose={() => setSettings(false)}
-                    />
-                  )}
-                  {!compact && (
-                    <NeedsYouDialog
-                      rows={waiting}
-                      review={review}
-                      setReview={setReview}
-                      names={names}
-                      askLabel={askLabel}
-                      canAsk={canAsk}
-                      onAsk={(worker, quote) => {
-                        ask(worker, quote);
-                        requestAnimationFrame(focusComposer);
-                      }}
-                      onOpenAgent={onOpenAgent}
-                    />
-                  )}
-                  <SupervisorReferences value={references}>
-                    <SupervisorClosedReferences value={closedReferences}>
-                      <WorkspaceFileLinks
-                        projects={workspace?.projects ?? []}
-                        onShowProject={onOpenProject}
-                      >
-                        <ChatTopInsetContext value={headerHeight}>
-                          <ChatStartContext value={welcome}>
-                            <ChatPane
-                              key={project.id}
-                              project={project}
-                              tab={tab}
-                              node={pane}
-                              canEdit={connected}
-                              // Keep the normal desktop new-chat layout and the phone's bottom composer.
-                              start={compact ? undefined : <></>}
-                            />
-                          </ChatStartContext>
-                        </ChatTopInsetContext>
-                      </WorkspaceFileLinks>
-                    </SupervisorClosedReferences>
-                  </SupervisorReferences>
+          <BotShapeContext value={shapes}>
+            <div
+              className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+              data-testid="supervisor-page"
+            >
+              {error ? (
+                <div role="alert" className="p-6 text-sm text-destructive">
+                  {error}
+                  <Button variant="outline" className="ml-3" onClick={() => setRetry((n) => n + 1)}>
+                    Retry
+                  </Button>
                 </div>
-                {compact ? (
-                  overviewOpen && overview
-                ) : (
-                  <OverviewDock open={overviewOpen} onClose={onCloseOverview}>
-                    {overview}
-                  </OverviewDock>
-                )}
-              </div>
-            ) : (
-              <p role="status" className="p-6 text-sm text-muted-foreground">
-                {connected ? "Opening Supervisor…" : "Connect to this machine to use Supervisor."}
-              </p>
-            )}
-          </div>
+              ) : !supported && connected ? (
+                <p className="p-6 text-sm text-muted-foreground">
+                  Update the daemon on this machine to use Supervisor.
+                </p>
+              ) : project && tab && pane ? (
+                // A chat's keys (Escape stops its turn, the dictation shortcut) act only where focus
+                // is inside its pane, which the workspace marks with this attribute; so does this page.
+                <div className="flex min-h-0 min-w-0 flex-1">
+                  <div
+                    data-pane-id={pane.id}
+                    className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+                  >
+                    <BotHeader
+                      workspace={workspace}
+                      botId={botId}
+                      count={waiting.length}
+                      working={working}
+                      onSettings={bot ? () => setSettings(true) : undefined}
+                      open={!!review}
+                      onHeight={setHeaderHeight}
+                      onNeedsYou={
+                        compact || !oldest
+                          ? undefined
+                          : () => setReview(toggleReview(null, waiting, reviewKey(oldest)))
+                      }
+                    />
+                    {settings && bot && (
+                      <BotDialog
+                        key={bot.id}
+                        title={bot.name}
+                        submit="Save"
+                        name={bot.name}
+                        role={bot.role ?? ""}
+                        avatar={
+                          <BotAvatar
+                            shape={botShape(workspace, bot.id)}
+                            animate
+                            working={working}
+                            className="size-[40px] text-foreground"
+                            aria-hidden="true"
+                          />
+                        }
+                        onSubmit={async (name, role) => {
+                          if (!connection)
+                            throw new Error("Connect to this machine to change the bot.");
+                          const result = await connection.requestSupervisor(
+                            { kind: "update-bot", botId: bot.id, name, role },
+                            crypto.randomUUID(),
+                          );
+                          if (result.outcome.status === "error")
+                            throw new Error(result.outcome.message);
+                        }}
+                        onClose={() => setSettings(false)}
+                      />
+                    )}
+                    {!compact && (
+                      <NeedsYouDialog
+                        rows={waiting}
+                        review={review}
+                        setReview={setReview}
+                        names={names}
+                        askLabel={askLabel}
+                        canAsk={canAsk}
+                        onAsk={(worker, quote) => {
+                          ask(worker, quote);
+                          requestAnimationFrame(focusComposer);
+                        }}
+                        onOpenAgent={onOpenAgent}
+                      />
+                    )}
+                    <SupervisorReferences value={references}>
+                      <SupervisorClosedReferences value={closedReferences}>
+                        <WorkspaceFileLinks
+                          projects={workspace?.projects ?? []}
+                          onShowProject={onOpenProject}
+                        >
+                          <ChatTopInsetContext value={headerHeight}>
+                            <ChatStartContext value={welcome}>
+                              <ChatPane
+                                key={project.id}
+                                project={project}
+                                tab={tab}
+                                node={pane}
+                                canEdit={connected}
+                                // Keep the normal desktop new-chat layout and the phone's bottom composer.
+                                start={compact ? undefined : <></>}
+                              />
+                            </ChatStartContext>
+                          </ChatTopInsetContext>
+                        </WorkspaceFileLinks>
+                      </SupervisorClosedReferences>
+                    </SupervisorReferences>
+                  </div>
+                  {compact ? (
+                    overviewOpen && overview
+                  ) : (
+                    <OverviewDock open={overviewOpen} onClose={onCloseOverview}>
+                      {overview}
+                    </OverviewDock>
+                  )}
+                </div>
+              ) : (
+                <p role="status" className="p-6 text-sm text-muted-foreground">
+                  {connected ? "Opening Supervisor…" : "Connect to this machine to use Supervisor."}
+                </p>
+              )}
+            </div>
+          </BotShapeContext>
         </WorkspaceImageContext>
       </SessionLinkContext>
     </AgentStartedContext>

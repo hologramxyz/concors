@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   insertMention,
   matchReferences,
+  mentionGroups,
   mentionQuery,
   mentionRanges,
   mentionSegments,
   mentionedReferences,
   type SupervisorReference,
 } from "./reference-text";
+import { botReferences } from "./reference-context";
 
 const qa: SupervisorReference = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -84,6 +86,52 @@ describe("mentionRanges", () => {
     expect(mentionRanges(text, [qa, game])).toEqual([
       { start: 0, end: 8 },
       { start: 14, end: 27 },
+    ]);
+  });
+});
+
+describe("bots in the mention list", () => {
+  const bot = (n: number, label: string, role?: string): SupervisorReference => ({
+    id: `00000000-0000-4000-8000-00000000b00${n}`,
+    kind: "Bot",
+    label,
+    ...(role ? { role } : {}),
+  });
+  const chat: SupervisorReference = {
+    id: "00000000-0000-4000-8000-000000000c01",
+    kind: "Agent",
+    label: "Checklist",
+    workspace: "App",
+  };
+  const all = [chat, bot(1, "Checker", "Reviewer"), bot(2, "Scribe", "Writer")];
+
+  it("lists chats, then bots, and says where the bots start", () => {
+    const groups = mentionGroups(all, new Set(), "", null);
+    expect(groups.rows.map((ref) => ref.label)).toEqual(["Checklist", "Checker", "Scribe"]);
+    expect(groups.botsFrom).toBe(1);
+    expect(groups.bots.map((ref) => ref.label)).toEqual(["Checker", "Scribe"]);
+  });
+
+  it("filters both groups as a name is typed, and empties one that has no match", () => {
+    const groups = mentionGroups(all, new Set(), "che", null);
+    expect(groups.rows.map((ref) => ref.label)).toEqual(["Checklist", "Checker"]);
+    const scribe = mentionGroups(all, new Set(), "scr", null);
+    expect(scribe.botsFrom).toBe(0);
+    expect(scribe.rows.map((ref) => ref.label)).toEqual(["Scribe"]);
+  });
+
+  it("names every bot but the current one, the original Supervisor first", () => {
+    const refs = botReferences(
+      "00000000-0000-4000-8000-0000000000a0",
+      [
+        { id: "00000000-0000-4000-8000-0000000000a1", name: "Checker", role: "Reviewer" },
+        { id: "00000000-0000-4000-8000-0000000000a2", name: "Scribe" },
+      ],
+      "00000000-0000-4000-8000-0000000000a1",
+    );
+    expect(refs).toEqual([
+      { id: "00000000-0000-4000-8000-0000000000a0", kind: "Bot", label: "Supervisor" },
+      { id: "00000000-0000-4000-8000-0000000000a2", kind: "Bot", label: "Scribe" },
     ]);
   });
 });

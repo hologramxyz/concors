@@ -1815,6 +1815,7 @@ export function AgentComposer({
           anchor={form}
           matches={mentionMatches}
           closedFrom={mentionList?.closedMatches ? mentionList.open.length : null}
+          botsFrom={mentionList?.botsFrom ?? mentionMatches.length}
           closedOpen={!!mentionList?.closedOpen}
           onToggleClosed={() => setMentionClosedOpen(!mentionList?.closedOpen)}
           active={mentionIndex}

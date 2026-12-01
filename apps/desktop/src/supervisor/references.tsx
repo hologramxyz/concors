@@ -69,6 +69,10 @@ export function SupervisorReferencePicker({
             />
             <span className="min-w-0 truncate">{ref.workspace}</span>
           </span>
+        ) : ref.kind === "Bot" ? (
+          <span className="min-w-0 flex-1 truncate text-right text-[11px] text-muted-foreground">
+            {ref.role}
+          </span>
         ) : (
           <span className="sr-only">Workspace</span>
         )}

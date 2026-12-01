@@ -281,7 +281,37 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await again.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: second })).toBeVisible();
     await chooseProvider(page);
-    await bot.getByRole("textbox", { name: "Message Codex", exact: true }).fill(delegationPrompt);
+    // Its "@" list has the bots, then the chats, each under its heading; it is not in it itself.
+    const message = bot.getByRole("textbox", { name: "Message Codex", exact: true });
+    await message.fill("@");
+    const menu = page.getByRole("listbox", { name: "Mention" });
+    await expect(menu.getByText("Bots", { exact: true })).toBeVisible();
+    await expect(menu.getByText("Chats", { exact: true })).toBeVisible();
+    const headings = await menu.evaluate((list) =>
+      [...list.querySelectorAll('[role="presentation"]')]
+        .map((el) => ({ text: el.textContent, top: el.getBoundingClientRect().top }))
+        .sort((a, b) => a.top - b.top)
+        .map((h) => h.text),
+    );
+    expect(headings).toEqual(["Bots", "Chats"]);
+    await expect(menu.getByRole("option", { name: name })).toBeVisible();
+    await expect(menu.getByRole("option", { name: "Supervisor" })).toBeVisible();
+    await expect(menu.getByRole("option", { name: second })).toHaveCount(0);
+    // Typing filters both groups; one with no match goes with its heading.
+    await message.fill("@Game");
+    await expect(menu.getByText("Bots", { exact: true })).toHaveCount(0);
+    await expect(menu.getByRole("option", { name: /Game QA/ })).toBeVisible();
+    await message.fill(`@${name.slice(0, 6)}`);
+    await expect(menu.getByText("Chats", { exact: true })).toHaveCount(0);
+    await menu.getByRole("option", { name: name }).click();
+    await expect(message).toHaveValue(`@${name} `);
+    await message.pressSequentially("please look");
+    await bot.getByRole("button", { name: "Send message", exact: true }).click();
+    // Its chip carries the bot's avatar, so it reads differently from a chat's.
+    const chip = bot.getByRole("log").locator(`[data-mention="${name}"]`);
+    await expect(chip.locator("svg[data-bot-mark]")).toBeVisible();
+    await expect(bot.getByRole("log")).toContainText("Hello from Codex");
+    await message.fill(delegationPrompt);
     await bot.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(bot.getByRole("log")).toContainText("Game QA", { timeout: 20000 });
     const secondOverview = page.getByRole("complementary", { name: "Overview" });

@@ -5,9 +5,11 @@ import { SUPERVISOR_REFERENCES_MARKER as marker } from "@concors/protocol";
 /** The label is for people; the ID is what resolves a chat across renames. */
 export const SupervisorReferenceSchema = z.object({
   id: z.string().uuid(),
-  kind: z.enum(["Workspace", "Agent"]),
+  kind: z.enum(["Workspace", "Agent", "Bot"]),
   label: z.string().min(1).max(200),
   workspace: z.string().max(200).optional(),
+  /** A bot's role, which its row in the @ list shows where a chat's shows its workspace. */
+  role: z.string().max(200).optional(),
 });
 export type SupervisorReference = z.infer<typeof SupervisorReferenceSchema>;
 export const MAX_SUPERVISOR_REFERENCES = 8;
@@ -88,21 +90,27 @@ export function mentionGroups(
   unfolded: boolean | null,
   limit = 8,
 ) {
+  const isBot = (ref: SupervisorReference) => ref.kind === "Bot";
   const isClosed = (ref: SupervisorReference) => ref.kind === "Agent" && closed.has(ref.id);
   const open = matchReferences(
-    references.filter((ref) => !isClosed(ref)),
+    references.filter((ref) => !isClosed(ref) && !isBot(ref)),
     query,
     limit,
   );
   const closedMatches = matchReferences(references.filter(isClosed), query, limit);
   const closedOpen = closedMatches.length > 0 && (unfolded ?? !!query.trim());
+  const bots = matchReferences(references.filter(isBot), query, 16);
+  const chats = closedOpen ? [...open, ...closedMatches] : open;
   return {
     open,
     closed: closedOpen ? closedMatches : [],
     closedOpen,
     closedMatches: closedMatches.length,
-    /** Every row in order, for the keys that move through them. */
-    rows: closedOpen ? [...open, ...closedMatches] : open,
+    bots,
+    /** Where the bots start among `rows`: after every chat row. */
+    botsFrom: chats.length,
+    /** Every row in order, for the keys that move through them: chats, then bots. */
+    rows: [...chats, ...bots],
   };
 }
 

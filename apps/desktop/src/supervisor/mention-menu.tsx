@@ -15,18 +15,24 @@ import { ProviderIcon } from "@/agents/provider-icon";
 import { ProjectImage } from "@/workspace/project-image";
 import { WorkspaceImageContext, projectImageProps } from "@/workspace/use-project-icons";
 import type { SupervisorReference } from "./reference-text";
+import { BotIcon } from "./bot-icon";
+import { BotShapeContext } from "./bot-shape-context";
 
 /**
  * A mention's mark, as its tab or sidebar row shows it: a chat by its provider's mark (only chats
- * can be mentioned; terminals cannot), a workspace by the sidebar's image for it. Muted, at the
- * icon size both lists had.
+ * can be mentioned; terminals cannot), a workspace by the sidebar's image for it, a bot by its
+ * avatar. Muted, at the icon size both lists had.
  */
 export function MentionIcon({ reference }: { reference: SupervisorReference }) {
   const agent = useAgents().find((a) => a.id === reference.id);
   const image = useContext(WorkspaceImageContext)(reference.id);
+  const shape = useContext(BotShapeContext).get(reference.id);
   return (
     <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-      {reference.kind === "Agent" ? (
+      {reference.kind === "Bot" ? (
+        // A bot by its avatar, so it reads differently from a chat.
+        <BotIcon shape={shape ?? "square"} className="size-4" aria-hidden="true" />
+      ) : reference.kind === "Agent" ? (
         <ProviderIcon provider={agent?.provider ?? ""} />
       ) : (
         <ProjectImage
@@ -82,6 +88,7 @@ export function MentionMenu({
   anchor,
   matches,
   closedFrom,
+  botsFrom,
   closedOpen,
   onToggleClosed,
   active,
@@ -94,6 +101,8 @@ export function MentionMenu({
   matches: readonly SupervisorReference[];
   /** Where the closed chats start among `matches`, or null when none match. */
   closedFrom: number | null;
+  /** Where the bots start among `matches`: they follow every chat row. */
+  botsFrom: number;
   closedOpen: boolean;
   onToggleClosed: () => void;
   active: number;
@@ -124,6 +133,35 @@ export function MentionMenu({
       </span>
       <span className="flex-1">Closed</span>
     </button>
+  );
+  const bots = matches.slice(botsFrom);
+  const option = (reference: SupervisorReference, index: number, meta: ReactNode) => (
+    <button
+      type="button"
+      role="option"
+      id={`${id}-${index}`}
+      data-index={index}
+      aria-selected={active === index}
+      key={reference.kind + reference.id}
+      onMouseMove={() => onActive(index)}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => onChoose(reference)}
+      className={`flex w-full shrink-0 items-center gap-3 px-4 py-2.5 text-left text-sm ${active === index ? "bg-accent" : "hover:bg-accent/60"}`}
+    >
+      <MentionIcon reference={reference} />
+      <span className="min-w-0 truncate">{reference.label}</span>
+      {meta}
+    </button>
+  );
+  // In the menus' label style, set in from the rows' edge as they are.
+  const heading = (title: string) => (
+    <div
+      key={`heading-${title}`}
+      role="presentation"
+      className="shrink-0 px-4 pt-2 pb-1 text-xs font-medium text-muted-foreground"
+    >
+      {title}
+    </div>
   );
   useEffect(() => {
     list.current
@@ -158,41 +196,28 @@ export function MentionMenu({
             aria-label="Mention"
             className="chat-scroll flex max-h-80 flex-col-reverse overflow-auto rounded-2xl border bg-popover py-1 shadow-lg"
           >
-            {matches.map((reference, index) => {
+            {matches.slice(0, botsFrom).map((reference, index) => {
               const place = workspaceImage(
                 agents.find((agent) => agent.id === reference.id)?.projectId ?? "",
               );
-              const row = (
-                <button
-                  type="button"
-                  role="option"
-                  id={`${id}-${index}`}
-                  data-index={index}
-                  aria-selected={active === index}
-                  key={reference.kind + reference.id}
-                  onMouseMove={() => onActive(index)}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => onChoose(reference)}
-                  className={`flex w-full shrink-0 items-center gap-3 px-4 py-2.5 text-left text-sm ${active === index ? "bg-accent" : "hover:bg-accent/60"}`}
-                >
-                  <MentionIcon reference={reference} />
-                  <span className="min-w-0 truncate">{reference.label}</span>
-                  {/* The workspace's own icon says what it is; only a screen reader hears it.
-                      A chat's workspace is the quietest meta type, led by the sidebar's image for
-                      it, and given only the room the name leaves over; the name shortens first. */}
-                  {reference.kind === "Agent" ? (
-                    <span className="flex min-w-0 flex-1 items-center justify-end gap-1 text-[11px] text-muted-foreground">
-                      <ProjectImage
-                        key={place?.source ?? "fallback"}
-                        {...projectImageProps(place, reference.workspace)}
-                        size={12}
-                      />
-                      <span className="min-w-0 truncate">{reference.workspace}</span>
-                    </span>
-                  ) : (
-                    <span className="sr-only">Workspace</span>
-                  )}
-                </button>
+              const row = option(
+                reference,
+                index,
+                // The workspace's own icon says what it is; only a screen reader hears it.
+                // A chat's workspace is the quietest meta type, led by the sidebar's image for
+                // it, and given only the room the name leaves over; the name shortens first.
+                reference.kind === "Agent" ? (
+                  <span className="flex min-w-0 flex-1 items-center justify-end gap-1 text-[11px] text-muted-foreground">
+                    <ProjectImage
+                      key={place?.source ?? "fallback"}
+                      {...projectImageProps(place, reference.workspace)}
+                      size={12}
+                    />
+                    <span className="min-w-0 truncate">{reference.workspace}</span>
+                  </span>
+                ) : (
+                  <span className="sr-only">Workspace</span>
+                ),
               );
               // The menus' separator sets the closed rows apart from the open ones beneath them.
               return index === closedFrom && index > 0
@@ -203,6 +228,19 @@ export function MentionMenu({
                 : row;
             })}
             {closedFrom !== null && closedHeader}
+            {/* Bots first, then chats, each under its heading; the list stacks upward. */}
+            {(botsFrom > 0 || closedFrom !== null) && heading("Chats")}
+            {bots.map((reference, offset) =>
+              option(
+                reference,
+                botsFrom + offset,
+                // A bot's role, where a chat's row shows its workspace.
+                <span className="min-w-0 flex-1 truncate text-right text-[11px] text-muted-foreground">
+                  {reference.role}
+                </span>,
+              ),
+            )}
+            {bots.length > 0 && heading("Bots")}
           </div>
         </Popover.Content>
       </Popover.Portal>

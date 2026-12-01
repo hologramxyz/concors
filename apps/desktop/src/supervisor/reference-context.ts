@@ -39,3 +39,23 @@ export function supervisorReferences(
     })),
   ];
 }
+
+/**
+ * The bots an `@` can name from a bot's chat: every Supervisor but the one whose chat it is, the
+ * original first, each with its role.
+ */
+export function botReferences(
+  supervisorId: string | undefined,
+  bots: readonly { id: string; name: string; role?: string | undefined }[],
+  currentId: string | null | undefined,
+): SupervisorReference[] {
+  const all = [...(supervisorId ? [{ id: supervisorId, name: "Supervisor" }] : []), ...bots];
+  return all
+    .filter((bot) => bot.id !== currentId)
+    .map((bot) => ({
+      id: bot.id,
+      kind: "Bot" as const,
+      label: referenceLabel(bot.name),
+      ...("role" in bot && bot.role ? { role: bot.role } : {}),
+    }));
+}
