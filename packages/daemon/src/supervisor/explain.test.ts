@@ -399,6 +399,10 @@ describe("cleanExplanation", () => {
       "state why only if the trigger or the agent's last message below says why; otherwise leave the reason out",
     );
     expect(prompt).toContain("Never guess, infer or invent a reason");
+    expect(prompt).toContain("never say what the bot will do with an answer, a file or a result");
+    expect(prompt).toContain(
+      "never call something a test, a draft or an example unless the facts do",
+    );
     expect(prompt).toContain(
       "the person can only allow or decline the request, or ask a bot about it",
     );

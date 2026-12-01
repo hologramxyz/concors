@@ -21,7 +21,7 @@ export const EXPLANATION_WORDS = 25;
  * Which instructions a saved explanation was written under. One saved under older instructions is
  * written again the next time its item is shown.
  */
-export const EXPLANATION_VERSION = 5;
+export const EXPLANATION_VERSION = 6;
 /** How long one may take before the review shows what it shows without one. */
 export const EXPLAIN_TIMEOUT_MS = 20_000;
 
@@ -132,9 +132,9 @@ export function waitingText(agent: AgentInfo): string {
 /** The model's whole prompt: its task, then only what it is given. */
 export function explainPrompt(context: ExplainContext): string {
   return [
-    `A coding bot is waiting on a person. Write at most two sentences and about ${EXPLANATION_WORDS} words in total for that person. First sentence: what the bot wants or what went wrong. Second sentence, only if needed: what happens next.`,
+    `A coding bot is waiting on a person. Write at most two sentences and about ${EXPLANATION_WORDS} words in total for that person. First sentence: what the bot wants or what went wrong. Second sentence, only if the facts below say it: what happens next.`,
     `Rules: plain text only, no markdown, no lists, no quotes around the answer. Call a bot by its name alone ("${context.bot}", never "the ${context.bot} bot" or "the bot ${context.bot}"). The person sees the request itself right below your words, so never name or restate what is waiting: not the file or its contents, not the command, not the question or its options. Never repeat instructions such as "and do nothing else" or "directly with its file tool". Name a file by its file name alone, never a folder path. Never quote an error message: say what happened in everyday words. At most ${EXPLANATION_LIMIT} characters.`,
-    `Reasons: state why only if the trigger or the agent's last message below says why; otherwise leave the reason out. Never guess, infer or invent a reason, and never say the trigger asked for something it does not say. Say only what the facts below support.`,
+    `Reasons: state why only if the trigger or the agent's last message below says why; otherwise leave the reason out. Never guess, infer or invent a reason, and never say the trigger asked for something it does not say. The same goes for purposes and next steps: never say what the bot will do with an answer, a file or a result unless the facts say so. Describe things in the facts' own terms: never call something a test, a draft or an example unless the facts do. Say only what the facts below support.`,
     `Actions: in the dialog, the person can only ${EXPLAIN_ACTIONS[context.kind]}. Never describe, suggest or promise any other action, such as undoing it or doing it by hand.`,
     ...(context.kind === "question"
       ? [
