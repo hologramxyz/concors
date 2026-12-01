@@ -14,8 +14,24 @@ export function cardPath(path: string, roots: readonly string[]): string {
 // An absolute or home path that starts a word, up to the next space, quote or bracket.
 const PATH = /(?<=^|[\s'"`([{])~?\/[^\s'"`()[\]{}<>,;]+/g;
 
-/** Every path in a line of text, shortened as `cardPath` does; a stop after one stays a stop. */
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Every path in a line of text, shortened as `cardPath` does; a stop after one stays a stop. A
+ * workspace's own folder may have spaces in it, so it is found by name first: a path inside it is
+ * written from the workspace down, and the folder itself by its name.
+ */
 export function shortenPaths(text: string, roots: readonly string[]): string {
+  const folders = roots
+    .map((root) => root.replace(/[\\/]+$/, ""))
+    .filter((root) => root.length > 1)
+    .sort((a, b) => b.length - a.length);
+  for (const root of folders) {
+    const name = root.split(/[\\/]/).pop() ?? root;
+    text = text
+      .replace(new RegExp(`${escape(root)}[\\\\/]`, "g"), "")
+      .replace(new RegExp(`${escape(root)}(?![^\\s.,:;!?'"\`)\\]])`, "g"), name);
+  }
   return text.replace(PATH, (match) => {
     const end = /[.:!?]+$/.exec(match)?.[0] ?? "";
     const path = match.slice(0, match.length - end.length);

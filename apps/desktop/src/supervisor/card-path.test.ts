@@ -23,6 +23,15 @@ describe("shortenPaths", () => {
       ),
     ).toBe("Create STYLE-CHECKS.md from painter/notes.md.");
   });
+  it("finds a workspace whose folder has spaces in it", () => {
+    const spaced = ["/Users/me/Holo Work/sandbox"];
+    expect(
+      shortenPaths("Create STYLE.md in /Users/me/Holo Work/sandbox/docs/STYLE.md now", spaced),
+    ).toBe("Create STYLE.md in docs/STYLE.md now");
+    expect(shortenPaths("Create CHECKS.md at /Users/me/Holo Work/sandbox.", spaced)).toBe(
+      "Create CHECKS.md at sandbox.",
+    );
+  });
   it("leaves words with slashes alone", () => {
     expect(shortenPaths("Check and/or fix it", roots)).toBe("Check and/or fix it");
     expect(shortenPaths("Read (`/Users/me/x/y/z.ts`)", roots)).toBe("Read (`y/z.ts`)");
