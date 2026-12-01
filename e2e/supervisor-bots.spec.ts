@@ -762,32 +762,11 @@ test("the Supervisor's header says what needs you and opens the review on the ol
   ];
   expect(barBox && pageBox && Math.abs(pageBox.y - barBox.y)).toBeLessThan(1);
   expect(pageBox && avatarBox && avatarBox.y - pageBox.y).toBeLessThanOrEqual(10);
-  // Behind it, only over the chat's column, the page's colour from the top of the page down to
-  // the card's foot, then a short fade; the name card keeps its own surface.
-  const fade = header.locator("[data-bot-header-fade]");
-  await expect(fade.locator("[data-bot-header-gradient]")).toHaveCSS(
-    "background-image",
-    /linear-gradient/,
-  );
-  const [nameCard, solid, gradient, column, messages] = [
-    await header.locator("[data-bot-name]").locator("..").boundingBox(),
-    await fade.locator("[data-bot-header-solid]").boundingBox(),
-    await fade.locator("[data-bot-header-gradient]").boundingBox(),
-    await fade.locator("[data-bot-header-column]").boundingBox(),
-    await start.getByRole("log").locator("> div").first().boundingBox(),
-  ];
-  // Solid down to the card's foot, so nothing shows beside it, and fading out just below it.
-  expect(nameCard && solid && solid.y + solid.height >= nameCard.y + nameCard.height - 1).toBe(
-    true,
-  );
-  expect(
-    nameCard && gradient && gradient.y + gradient.height - (nameCard.y + nameCard.height),
-  ).toBeLessThanOrEqual(16);
-  expect(solid && pageBox && Math.abs(solid.y - pageBox.y)).toBeLessThan(1);
-  // As wide as the chat's column, no wider.
-  expect(column && messages && Math.abs(column.x - messages.x)).toBeLessThan(1);
-  expect(column && messages && Math.abs(column.width - messages.width)).toBeLessThan(1);
-  expect(column && pageBox && column.width).toBeLessThan(pageBox?.width ?? 0);
+  // Nothing behind it: no fade, and no page colour over the chat beside the card, so messages
+  // show right up to the top. The name card keeps its own surface and shadow.
+  await expect(header.locator("[data-bot-header-fade]")).toHaveCount(0);
+  await expect(header).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(header.locator("[data-bot-name]").locator("..")).not.toHaveCSS("box-shadow", "none");
   await expect(header.locator("[data-bot-name]").locator("..")).toHaveClass(/bg-popover/);
   // The Supervisor's own approval, on its own turn, is its count's.
   await start
