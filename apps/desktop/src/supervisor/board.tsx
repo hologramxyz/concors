@@ -8,6 +8,8 @@ import { botShape } from "./bot-shapes";
 import { briefLine } from "./brief";
 import { overviewGroups, reviewKey, type OverviewGroup, type OverviewRow } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
+import { shortPath } from "@/agents/short-path";
+import { useHomePath } from "@/workspace/home-path";
 import { supervisorAgentName } from "./reference-context";
 import type { useBoard } from "./use-overview";
 
@@ -83,6 +85,7 @@ export function SupervisorBoard({
       <span className="min-w-0 truncate">{botName(handoff.askedId)}</span>
     </>
   );
+  const roots = (workspace?.projects ?? []).map((project) => project.directory);
   const open = (id: string) => onOpenBot(id === supervisorId ? null : id);
   // A hand-off whose waiting item shows as its card is not shown a second time.
   const shownAsWaiting = new Set([...waits.values()].map((handoff) => handoff.id));
@@ -144,6 +147,7 @@ export function SupervisorBoard({
                         )
                       }
                       request={card.handoff?.title}
+                      roots={roots}
                       workspace={names.get(card.row.agent.projectId) ?? ""}
                       onOpen={() =>
                         card.row.group === "Needs you"
@@ -188,6 +192,7 @@ function ChatCard({
   who,
   request,
   workspace,
+  roots,
   onOpen,
   onAsk,
   canAsk,
@@ -197,15 +202,25 @@ function ChatCard({
   /** The hand-off's original request, when this item waits for one: the card's title then. */
   request?: string | undefined;
   workspace: string;
+  /** The machine's workspace folders, which a file a bot names is shortened against. */
+  roots: readonly string[];
   onOpen: () => void;
   onAsk: () => void;
   canAsk: boolean;
 }) {
   const { agent, needs } = row;
   const approval = agent.pending[0]?.kind === "approval" ? agent.pending[0] : undefined;
+  const home = useHomePath();
+  // A file the request names, written from the session's folder or the workspace it is in (a
+  // bot works from its own folder), else with "~" for home, as its Overview row shortens it.
+  const short = (path: string) => {
+    const relative = shortPath(path, [agent.directory, ...roots], null);
+    return relative === path ? home(path) : relative;
+  };
   // What it needs, as its Overview row says it; otherwise its latest update or what it was asked.
   const line = needs
-    ? needs.description || [needs.verb, needs.text].filter(Boolean).join(" ")
+    ? needs.description ||
+      [needs.verb, needs.path ? short(needs.text) : needs.text].filter(Boolean).join(" ")
     : briefLine(row.update || row.task);
   // A bot's own item is that bot's conversation, which the card's first line already names: what
   // it needs is the title.
