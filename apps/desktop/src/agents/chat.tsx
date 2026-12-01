@@ -717,7 +717,7 @@ export function Chat({
               aria-live="off"
               // Positioned, so it clips what is placed absolutely inside it (the live line's
               // screen-reader copy); out past the column's foot, that gave the column a scrollbar.
-              className={`chat-scroll selectable relative min-h-0 min-w-0 flex-1 overflow-y-auto ${compact ? "px-3" : "px-[24px]"} py-4 [overflow-anchor:none] ${HIDE_NATIVE_SCROLLBAR}`}
+              className={`chat-scroll selectable relative min-h-0 min-w-0 flex-1 overflow-y-auto ${compact ? "px-3" : "px-[24px]"} pt-4 pb-6 [overflow-anchor:none] ${HIDE_NATIVE_SCROLLBAR}`}
               onScroll={onScroll}
             >
               <div className="mx-auto max-w-chat space-y-5">
@@ -809,30 +809,29 @@ export function Chat({
               }
               hasNewer={conversation.hasNewer}
             />
-          </div>
-          {/*
-           * In the gap above the prompts and composer, not over the messages or an approval card.
-           * It shows only once the reader has left the bottom, so the room it takes from the
-           * timeline's foot never moves what they are reading.
-           */}
-          {!atBottom && (
-            <div
-              data-chat-latest
-              className={`flex shrink-0 justify-center pt-2 ${compact ? "px-3" : "px-[24px]"}`}
-            >
-              <Button
-                variant="outline"
-                className="bg-popover text-popover-foreground shadow-md hover:bg-raised-opaque dark:hover:bg-none"
-                onClick={latest}
+            {/*
+             * Floats over the timeline's faded foot, just above the prompts and composer, so
+             * showing it never takes room from the timeline or moves what the reader is on.
+             */}
+            {!atBottom && (
+              <div
+                data-chat-latest
+                className={`pointer-events-none absolute inset-x-0 bottom-2 z-10 flex justify-center ${compact ? "px-3" : "px-[24px]"}`}
               >
-                <ArrowDown className="size-3" />
-                Latest
-              </Button>
-            </div>
-          )}
+                <Button
+                  variant="outline"
+                  className="pointer-events-auto bg-popover text-popover-foreground shadow-md hover:bg-raised-opaque dark:hover:bg-none"
+                  onClick={latest}
+                >
+                  <ArrowDown className="size-3" />
+                  Latest
+                </Button>
+              </div>
+            )}
+          </div>
           {start && fresh && <StartHeading provider={agent.provider} />}
           {compact ? (
-            <div data-chat-footer className="shrink-0 px-3 pt-2 pb-3">
+            <div data-chat-footer className="shrink-0 px-3 pb-3">
               <div className="mx-auto flex min-h-0 w-full max-w-chat flex-col gap-3">
                 <div className="min-h-0 space-y-3 overflow-y-auto empty:hidden">{prompts}</div>
                 {composer}
@@ -846,12 +845,12 @@ export function Chat({
                * not even room for those, the conversation itself scrolls behind the composer. An
                * approval may take the timeline's room down to its least, so it shows whole.
                */}
-              <div className="chat-prompts flex max-h-[max(calc(55cqh-8.5rem),3rem)] min-h-12 shrink overflow-y-auto px-[24px] pt-2 has-[[data-pending-input]]:max-h-[max(calc(100cqh-11.5rem),3rem)] has-[>div:empty]:hidden">
+              <div className="chat-prompts flex max-h-[max(calc(55cqh-8.5rem),3rem)] min-h-12 shrink overflow-y-auto px-[24px] pb-2 has-[[data-pending-input]]:max-h-[max(calc(100cqh-11.5rem),3rem)] has-[>div:empty]:hidden">
                 <div className="mx-auto h-fit w-full max-w-chat space-y-3">{prompts}</div>
               </div>
               <div
                 data-chat-footer
-                className="agent-composer-dock sticky bottom-0 z-10 shrink-0 bg-background px-[24px] pt-2 pb-3"
+                className="agent-composer-dock sticky bottom-0 z-10 shrink-0 bg-background px-[24px] pb-3"
               >
                 <div className="mx-auto w-full max-w-chat">{composer}</div>
               </div>
