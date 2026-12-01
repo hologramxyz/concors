@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Popover } from "radix-ui";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
-import { Badge } from "@/components/ui/badge";
 import { BotIcon } from "./bot-icon";
 import { botShape } from "./bot-shapes";
 import { needsYouLine, type ReviewState } from "./needs-you-rows";
@@ -10,15 +9,18 @@ import { reviewKey, type OverviewRow } from "./overview-model";
 import { OverviewReview } from "./overview-review";
 
 /**
- * A Supervisor's mark and name, centred over its chat, with what waits on the person under them.
- * Pressing it opens the review card under it.
+ * A bot's avatar, floating centred over the top of its chat, and under it a small card with its
+ * name and what waits on the person. Messages scroll beneath it; the page gives the timeline room
+ * for it at the top (see `onHeight`).
  */
 export function BotHeader({
   workspace,
   botId,
   count,
   open,
-  onPress,
+  onNeedsYou,
+  onSettings,
+  onHeight,
   anchor,
   working = false,
 }: {
@@ -27,54 +29,93 @@ export function BotHeader({
   /** Its conversation is working, so its eyes glance from side to side. */
   working?: boolean;
   count: number;
+  /** The review opened from the Needs you line is showing. */
   open: boolean;
-  /** Absent when there is no card to open: nothing waits, or on a phone. */
-  onPress: (() => void) | undefined;
+  /** Opens the review of what waits; absent on a phone. */
+  onNeedsYou: (() => void) | undefined;
+  /** Opens the bot's settings from its avatar or name; absent for the original Supervisor. */
+  onSettings?: (() => void) | undefined;
+  /** Its height, for the room the timeline leaves at its top. */
+  onHeight: (height: number) => void;
   anchor: RefObject<HTMLElement | null>;
 }) {
   const name = (botId && workspace?.bots?.find((bot) => bot.id === botId)?.name) || "Supervisor";
-  const content = (
-    <>
-      <span className="flex max-w-full min-w-0 items-center gap-2">
-        <BotIcon
-          shape={botShape(workspace, botId)}
-          animate
-          working={working}
-          className="size-4 shrink-0 text-muted-foreground"
-          aria-hidden="true"
-        />
-        <Badge variant="outline" className="min-w-0 bg-background">
-          <span className="truncate">{name}</span>
-        </Badge>
-      </span>
-      {count > 0 && (
-        <span data-bot-needs-you="" className="text-xs text-destructive tabular-nums">
-          {needsYouLine(count)}
-        </span>
-      )}
-    </>
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = root.current;
+    if (!element) return;
+    const measure = () => onHeight(element.getBoundingClientRect().height);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [onHeight]);
+  const avatar = (
+    <BotIcon
+      shape={botShape(workspace, botId)}
+      animate
+      working={working}
+      className="size-[40px] shrink-0 text-foreground"
+      aria-hidden="true"
+    />
   );
-  const layout = "flex max-w-full min-w-0 flex-col items-center gap-1 rounded-md px-2 py-1";
+  const press = "rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring";
   return (
-    <div className="flex shrink-0 justify-center px-4 pt-3 pb-1">
-      {onPress ? (
-        <button
-          ref={anchor as RefObject<HTMLButtonElement>}
-          type="button"
-          data-bot-header=""
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          aria-label={count ? `${name}, ${needsYouLine(count)}` : name}
-          onClick={onPress}
-          className={`${layout} outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+    <div
+      ref={root}
+      data-bot-header=""
+      className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center px-4 pt-3"
+    >
+      <div className="pointer-events-auto flex max-w-full min-w-0 flex-col items-center gap-1.5">
+        {onSettings ? (
+          <button
+            type="button"
+            aria-label={`${name} settings`}
+            onClick={onSettings}
+            className={press}
+          >
+            {avatar}
+          </button>
+        ) : (
+          avatar
+        )}
+        <div
+          ref={anchor as RefObject<HTMLDivElement>}
+          className="flex max-w-full min-w-0 flex-col items-center rounded-lg border bg-popover px-3 py-1 text-popover-foreground shadow-md"
         >
-          {content}
-        </button>
-      ) : (
-        <div ref={anchor as RefObject<HTMLDivElement>} data-bot-header="" className={layout}>
-          {content}
+          {onSettings ? (
+            <button
+              type="button"
+              data-bot-name=""
+              onClick={onSettings}
+              className={`max-w-full truncate text-sm font-medium ${press}`}
+            >
+              {name}
+            </button>
+          ) : (
+            <span data-bot-name="" className="max-w-full truncate text-sm font-medium">
+              {name}
+            </span>
+          )}
+          {count > 0 &&
+            (onNeedsYou ? (
+              <button
+                type="button"
+                data-bot-needs-you=""
+                aria-haspopup="dialog"
+                aria-expanded={open}
+                onClick={onNeedsYou}
+                className={`text-xs text-destructive tabular-nums ${press}`}
+              >
+                {needsYouLine(count)}
+              </button>
+            ) : (
+              <span data-bot-needs-you="" className="text-xs text-destructive tabular-nums">
+                {needsYouLine(count)}
+              </span>
+            ))}
         </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -160,7 +201,7 @@ export function HeaderReview({
             // The header and the Overview's rows choose what the card shows themselves.
             if (
               event.target instanceof Element &&
-              event.target.closest("[data-overview-needs-row], [data-bot-header]")
+              event.target.closest("[data-overview-needs-row], [data-bot-needs-you]")
             )
               event.preventDefault();
             else returnFocus.current = false;

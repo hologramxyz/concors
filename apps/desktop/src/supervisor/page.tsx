@@ -24,6 +24,7 @@ import {
 import { supervisorPane, supervisorProject } from "./pane";
 import { reviewKey } from "./overview-model";
 import { ChatStartContext } from "@/agents/start-note";
+import { ChatTopInsetContext } from "@/agents/top-inset";
 import { AgentMarkdown } from "@/agents/markdown";
 import { botWelcome } from "./bot-roles";
 import { QuickActions } from "./quick-actions";
@@ -160,6 +161,7 @@ export function SupervisorPage({
   const setReview = (next: ReviewState | null) => setReviewed({ botId, review: next });
   const header = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLElement>(null);
+  const [headerHeight, setHeaderHeight] = useState(0);
   const column = useRef<HTMLDivElement>(null);
   const reviewFrom = (key: string, element: HTMLElement) => {
     trigger.current = element;
@@ -209,7 +211,7 @@ export function SupervisorPage({
                 <div
                   ref={column}
                   data-pane-id={pane.id}
-                  className="flex min-h-0 min-w-0 flex-1 flex-col"
+                  className="relative flex min-h-0 min-w-0 flex-1 flex-col"
                 >
                   <BotHeader
                     workspace={workspace}
@@ -218,11 +220,15 @@ export function SupervisorPage({
                     working={agent?.status === "working" || agent?.status === "starting"}
                     open={!!review}
                     anchor={header}
-                    onPress={
+                    onHeight={setHeaderHeight}
+                    onNeedsYou={
                       compact || !oldest
                         ? undefined
                         : () => {
-                            trigger.current = header.current;
+                            trigger.current =
+                              document.activeElement instanceof HTMLElement
+                                ? document.activeElement
+                                : null;
                             setReview(
                               review ? null : toggleReview(null, waiting, reviewKey(oldest)),
                             );
@@ -253,17 +259,19 @@ export function SupervisorPage({
                         projects={workspace?.projects ?? []}
                         onShowProject={onOpenProject}
                       >
-                        <ChatStartContext value={welcome}>
-                          <ChatPane
-                            key={project.id}
-                            project={project}
-                            tab={tab}
-                            node={pane}
-                            canEdit={connected}
-                            // Keep the normal desktop new-chat layout and the phone's bottom composer.
-                            start={compact ? undefined : <></>}
-                          />
-                        </ChatStartContext>
+                        <ChatTopInsetContext value={headerHeight}>
+                          <ChatStartContext value={welcome}>
+                            <ChatPane
+                              key={project.id}
+                              project={project}
+                              tab={tab}
+                              node={pane}
+                              canEdit={connected}
+                              // Keep the normal desktop new-chat layout and the phone's bottom composer.
+                              start={compact ? undefined : <></>}
+                            />
+                          </ChatStartContext>
+                        </ChatTopInsetContext>
                       </WorkspaceFileLinks>
                     </SupervisorClosedReferences>
                   </SupervisorReferences>

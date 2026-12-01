@@ -17,6 +17,7 @@ import { SupervisorReferences, type SupervisorReference } from "@/supervisor/ref
 import { useViewedAgent } from "@/notifications/context";
 import { CompactLayoutContext, PaneVisibilityContext } from "@/components/compact-layout";
 import { ChatStartContext } from "./start-note";
+import { ChatTopInsetContext } from "./top-inset";
 import {
   type ReactNode,
   useCallback,
@@ -542,6 +543,7 @@ export function Chat({
   const active = agent && ["working", "needs_input"].includes(agent.status);
   // Nothing was said yet: the pane is still the start screen.
   const fresh = !!agent && !hasConversation(agent) && !conversation.items.length;
+  const topInset = useContext(ChatTopInsetContext);
   // A new chat has nothing to load.
   const slowLoad = useSlowLoad(conversation.loading === "latest" && !fresh);
   const connected = canEdit && connection?.state.status === "ready";
@@ -726,6 +728,7 @@ export function Chat({
               // Positioned, so it clips what is placed absolutely inside it (the live line's
               // screen-reader copy); out past the column's foot, that gave the column a scrollbar.
               className={`chat-scroll selectable relative min-h-0 min-w-0 flex-1 overflow-y-auto ${compact ? "px-3" : "px-[24px]"} py-4 [overflow-anchor:none] ${HIDE_NATIVE_SCROLLBAR}`}
+              style={topInset ? { paddingTop: topInset } : undefined}
               onScroll={onScroll}
             >
               <div className="mx-auto max-w-chat space-y-5">

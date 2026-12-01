@@ -57,11 +57,14 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await expect(
     page.getByRole("navigation", { name: "Primary" }).locator("[data-blink]"),
   ).toHaveCount(0);
-  // Its mark and name are centred over its chat, not at the left of the page's header, and with
-  // nothing waiting there is no Needs you line.
+  // Its avatar floats centred over its chat, with its name on a card under it, not at the left of
+  // the page's header; with nothing waiting there is no Needs you line. Its avatar is the large,
+  // animated one.
   const header = page.locator("[data-bot-header]");
   await expect(header).toContainText(name);
   await expect(header.locator(`[data-bot-mark]`)).toHaveCount(1);
+  await expect(header.locator("[data-bot-name]")).toHaveText(name);
+  await expect(header.locator("svg[data-bot-mark]")).toHaveCSS("width", "40px");
   await expect(header.locator("[data-bot-needs-you]")).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1, name })).toHaveClass(/sr-only/);
   // Its row has two lines: before anything is said, the second is its role.
@@ -87,6 +90,14 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await expect(welcome).toHaveCount(0);
   await expect(bot.getByRole("list", { name: "Quick actions" })).toHaveCount(0);
   await expect(bot.getByRole("log")).not.toContainText("Hi, I'm");
+  // Messages scroll beneath the floating header, which leaves room for the first at the top.
+  const log = bot.getByRole("log");
+  await log.evaluate((element) => element.scrollTo(0, 0));
+  const [floating, first] = await Promise.all([
+    header.boundingBox(),
+    log.getByText("Bot first message").boundingBox(),
+  ]);
+  expect((first?.y ?? 0) >= (floating?.y ?? 0) + (floating?.height ?? 0)).toBe(true);
   // Once it has said something, the second line is its last message.
   await expect(row.locator("[data-bot-detail]")).not.toHaveText(
     "reviews changes and reports problems",
@@ -181,7 +192,7 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     // Its centred header says the same, and opens the review card under it, which asks this bot.
     const header = page.locator("[data-bot-header]");
     await expect(header.locator("[data-bot-needs-you]")).toHaveText("1 needs you");
-    await header.click();
+    await header.locator("[data-bot-needs-you]").click();
     const card = page.getByRole("dialog", { name: "Review Needs you item" });
     await expect(card.getByRole("status")).toHaveText("Needs you 1 of 1");
     await expect(card).toContainText("Game QA");
