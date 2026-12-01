@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef } from "react";
+import { useContext, useLayoutEffect, useRef } from "react";
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
@@ -12,10 +13,11 @@ import { reviewKey, type OverviewRow } from "./overview-model";
 import { OverviewReview } from "./overview-review";
 
 /**
- * The original Supervisor's avatar, floating centred over the top of its chat (a bot's too on a
- * phone, whose page has no header of its own), and under it a small card with its name and what
- * waits on the person. Messages scroll beneath it, fading out toward the top; the page gives the
- * timeline room for it at the top (see `onHeight`).
+ * The original Supervisor's avatar, floating centred at the top of its chat, which has no header
+ * bar (a bot's too on a phone, whose page has no header of its own), and under it a small card
+ * with its name and what waits on the person. Messages scroll beneath it, fading out over the
+ * chat's column just below the card; the page gives the timeline room for it at the top (see
+ * `onHeight`).
  */
 export function BotHeader({
   workspace,
@@ -46,6 +48,7 @@ export function BotHeader({
   onHeight: (height: number) => void;
 }) {
   const name = (botId && workspace?.bots?.find((bot) => bot.id === botId)?.name) || "Supervisor";
+  const compact = useContext(CompactLayoutContext);
   const root = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = root.current;
@@ -70,14 +73,28 @@ export function BotHeader({
     <div
       ref={root}
       data-bot-header=""
-      className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center px-4 pt-3 pb-4"
+      // At the top of the page, the page header's controls floating beside it, with the small gap
+      // above it that the window's floating controls keep.
+      className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center px-4 pt-2 pb-3"
     >
-      {/* Behind it, the chat is covered in the page's colour down past the card, then fades out
-          over a short strip below it, so text scrolling under the header never shows around the
-          card. All within the header's own height. */}
-      <div aria-hidden="true" data-bot-header-fade="" className="absolute inset-0">
-        <div className="absolute inset-x-0 top-0 bottom-4 bg-background" />
-        <div className="absolute inset-x-0 bottom-0 h-4 bg-linear-to-b from-background to-transparent" />
+      {/* Behind it, only over the chat's column: the page's colour from the top of the page down
+          to the card's foot, then a short fade, so text scrolling under it never shows around the
+          card and stays readable right up to that edge. */}
+      <div
+        aria-hidden="true"
+        data-bot-header-fade=""
+        className={`absolute inset-0 ${compact ? "px-3" : "px-[24px]"}`}
+      >
+        <div data-bot-header-column="" className="relative mx-auto h-full max-w-chat">
+          <div
+            data-bot-header-solid=""
+            className="absolute inset-x-0 top-0 bottom-3 bg-background"
+          />
+          <div
+            data-bot-header-gradient=""
+            className="absolute inset-x-0 bottom-0 h-3 bg-linear-to-b from-background to-transparent"
+          />
+        </div>
       </div>
       <div className="pointer-events-auto relative flex max-w-full min-w-0 flex-col items-center gap-1.5">
         {onSettings ? (

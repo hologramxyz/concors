@@ -229,6 +229,8 @@ function AppContent() {
   // A bot's page opens with its Overview showing, unless the person closed it for that bot.
   const closedOverviews = useClosedOverviews();
   const supervisorOverview = !!selectedBot && !closedOverviews.has(selectedBot.id);
+  // The original Supervisor's chat view, which has no header bar of its own.
+  const supervisorChat = view === "supervisor" && !selectedBot && !supervisorBoard;
   const background = useBackgroundTerminals(connection, {
     onReopen: () => setView("projects"),
     onError: setError,
@@ -602,15 +604,20 @@ function AppContent() {
                           {collapsedToggle}
                         </div>
                       )}
-                      <div className="workspace-surface my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background shadow-xs">
+                      <div className="workspace-surface relative my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background shadow-xs">
                         {!(view === "projects" && activeProject) && (
                           <header
                             data-tauri-drag-region={
                               windowChrome.enabled || windowChrome.inset ? "deep" : undefined
                             }
+                            // The original Supervisor's chat has no bar: its chat runs to the top
+                            // of the page, and the bar's controls float over it where they stand
+                            // on its Kanban, still dragging the window from the top strip.
+                            data-floating-title-bar={supervisorChat ? "" : undefined}
                             className={cn(
                               "title-bar-row flex shrink-0 items-center gap-2 border-b select-none",
                               view === "supervisor" ? "px-2" : "border-transparent pr-2 pl-4",
+                              supervisorChat && "absolute inset-x-0 top-0 z-20 border-transparent",
                               windowChrome.inset ? "h-11" : "min-h-9 py-1",
                             )}
                           >

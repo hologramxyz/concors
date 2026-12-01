@@ -740,19 +740,44 @@ test("the Supervisor's header says what needs you and opens the review on the ol
   const shown = async () =>
     (await line.count()) ? Number((await line.textContent())?.split(" ")[0]) : 0;
   const before = await shown();
-  // Behind it the chat fades out toward the top in the page's colour, over the header's height
-  // and no more; the name card keeps its own surface.
-  const fade = header.locator("[data-bot-header-fade]");
-  await expect(fade.locator("> div").last()).toHaveCSS("background-image", /linear-gradient/);
-  // Solid down past the bottom of the name card, so nothing shows beside it.
-  const [nameCard, solid] = [
-    await header.locator("[data-bot-name]").locator("..").boundingBox(),
-    await fade.locator("> div").first().boundingBox(),
+  // No header bar and no line: the chat runs to the top of the page, the avatar at its top with
+  // a small gap, and the bar's controls float over it.
+  const bar = page.locator("header[data-floating-title-bar]");
+  await expect(bar).toHaveCount(1);
+  await expect(bar).toHaveCSS("border-bottom-color", "rgba(0, 0, 0, 0)");
+  const [barBox, pageBox, avatarBox] = [
+    await bar.boundingBox(),
+    await start.boundingBox(),
+    await header.locator("svg[data-bot-mark]").boundingBox(),
   ];
-  expect(nameCard && solid && solid.y + solid.height >= nameCard.y + nameCard.height).toBe(true);
-  const [headerBox, fadeBox] = [await header.boundingBox(), await fade.boundingBox()];
-  expect(headerBox && fadeBox && Math.abs(headerBox.height - fadeBox.height)).toBeLessThan(1);
-  expect(headerBox && fadeBox && Math.abs(headerBox.y - fadeBox.y)).toBeLessThan(1);
+  expect(barBox && pageBox && Math.abs(pageBox.y - barBox.y)).toBeLessThan(1);
+  expect(pageBox && avatarBox && avatarBox.y - pageBox.y).toBeLessThanOrEqual(10);
+  // Behind it, only over the chat's column, the page's colour from the top of the page down to
+  // the card's foot, then a short fade; the name card keeps its own surface.
+  const fade = header.locator("[data-bot-header-fade]");
+  await expect(fade.locator("[data-bot-header-gradient]")).toHaveCSS(
+    "background-image",
+    /linear-gradient/,
+  );
+  const [nameCard, solid, gradient, column, messages] = [
+    await header.locator("[data-bot-name]").locator("..").boundingBox(),
+    await fade.locator("[data-bot-header-solid]").boundingBox(),
+    await fade.locator("[data-bot-header-gradient]").boundingBox(),
+    await fade.locator("[data-bot-header-column]").boundingBox(),
+    await start.getByRole("log").locator("> div").first().boundingBox(),
+  ];
+  // Solid down to the card's foot, so nothing shows beside it, and fading out just below it.
+  expect(nameCard && solid && solid.y + solid.height >= nameCard.y + nameCard.height - 1).toBe(
+    true,
+  );
+  expect(
+    nameCard && gradient && gradient.y + gradient.height - (nameCard.y + nameCard.height),
+  ).toBeLessThanOrEqual(16);
+  expect(solid && pageBox && Math.abs(solid.y - pageBox.y)).toBeLessThan(1);
+  // As wide as the chat's column, no wider.
+  expect(column && messages && Math.abs(column.x - messages.x)).toBeLessThan(1);
+  expect(column && messages && Math.abs(column.width - messages.width)).toBeLessThan(1);
+  expect(column && pageBox && column.width).toBeLessThan(pageBox?.width ?? 0);
   await expect(header.locator("[data-bot-name]").locator("..")).toHaveClass(/bg-popover/);
   // The Supervisor's own approval, on its own turn, is its count's.
   await start
@@ -764,7 +789,11 @@ test("the Supervisor's header says what needs you and opens the review on the ol
   // The same number the Kanban's Needs you column holds, the one number on that page: the
   // switch carries none, and the header there is the Supervisor's avatar and name only.
   await expect(page.locator("[data-supervisor-switch] .rounded-full")).toHaveCount(0);
+  const switchAt = await page.locator("[data-supervisor-switch]").boundingBox();
   await page.getByRole("tab", { name: "Kanban" }).click();
+  // The Kanban keeps its header bar and its line; the switch stands where it stood.
+  await expect(page.locator("header[data-floating-title-bar]")).toHaveCount(0);
+  expect(await page.locator("[data-supervisor-switch]").boundingBox()).toEqual(switchAt);
   await expect(page.locator('[data-board-column="Needs you"] [data-board-card]')).toHaveCount(
     total,
   );
@@ -1079,13 +1108,15 @@ test("Chat and Kanban switch with the Supervisor's avatar gliding between centre
     if (!first || !last) throw new Error("The avatar did not glide");
     return { first, last };
   };
-  // To Kanban: from the large centred avatar (40px) up into the header beside its name (20px).
+  // To Kanban: from the large centred avatar (40px) at the top of the chat into the header beside
+  // its name (20px), where it comes to rest.
   const up = flight(await glide("Kanban"));
   expect(up.length).toBeGreaterThan(3);
   const climb = ends(up);
   expect(climb.first.width).toBeGreaterThan(30);
   expect(climb.last.width).toBeLessThan(26);
-  expect(climb.last.top).toBeLessThan(climb.first.top);
+  const resting = await page.locator("[data-bot-title] svg[data-bot-mark]").boundingBox();
+  expect(resting && Math.abs(climb.last.top - resting.y)).toBeLessThan(2);
   // Smoothly: it only ever shrinks on the way.
   expect(up.every((frame, i) => i === 0 || frame.width <= (up[i - 1]?.width ?? 0) + 0.5)).toBe(
     true,
