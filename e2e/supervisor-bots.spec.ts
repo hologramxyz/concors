@@ -824,3 +824,45 @@ test("a question card on the board answers from the Needs you review", async ({ 
   await page.getByRole("tab", { name: /^Chat/ }).click();
   await expect(start.getByRole("log")).toContainText("Blue");
 });
+
+test("a request repeated to a bot while the first is open is held, and runs once", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  const stamp = String(Date.now()).slice(-5);
+  const create = async (name: string) => {
+    await page.getByRole("button", { name: "New bot", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "New bot" });
+    await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+    await dialog.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name })).toBeAttached();
+    await chooseProvider(page);
+  };
+  const [asked, asker] = [`Holder ${stamp}`, `Repeater ${stamp}`];
+  await create(asked);
+  await create(asker);
+  const bot = page.getByTestId("supervisor-page");
+  const message = bot.getByRole("textbox", { name: "Message Codex", exact: true });
+  const mention = async () => {
+    await message.fill(`@${asked.slice(0, 6)}`);
+    await page
+      .getByRole("listbox", { name: "Mention" })
+      .getByRole("option", { name: asked })
+      .click();
+    await message.pressSequentially("Please hold");
+    await bot.getByRole("button", { name: "Send message", exact: true }).click();
+  };
+  await mention();
+  await expect(bot.getByRole("log")).toContainText(`I asked ${asked}.`, { timeout: 20000 });
+  // The same request again while the first is open: told so, and not sent a second time.
+  await mention();
+  await expect(bot.getByRole("log")).toContainText(`${asked} is already working on this request.`, {
+    timeout: 20000,
+  });
+  await page.getByRole("button", { name: asked, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: asked })).toBeAttached();
+  await expect(bot.getByRole("log").getByText("Please hold", { exact: true })).toHaveCount(1);
+  await bot.getByRole("button", { name: "Interrupt agent", exact: true }).click();
+});

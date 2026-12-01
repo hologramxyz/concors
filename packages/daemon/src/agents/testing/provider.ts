@@ -346,7 +346,13 @@ export class TestAgentProvider implements AgentProvider {
       const turnId = this.turnId;
       void this.supervisorControl({ kind: "ask-bot", botId: mentioned.id, text: mentioned.request })
         .then(
-          () => this.reply(turnId, `I asked ${mentioned.label}. Its reply will come back here.`),
+          (result) =>
+            this.reply(
+              turnId,
+              (result as { held?: boolean } | undefined)?.held
+                ? `${mentioned.label} is already working on this request.`
+                : `I asked ${mentioned.label}. Its reply will come back here.`,
+            ),
           (error: unknown) =>
             this.reply(turnId, error instanceof Error ? error.message : "Hand-off failed"),
         )

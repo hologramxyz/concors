@@ -28,7 +28,7 @@ export function teamInstructions(team: readonly Teammate[]): string {
         `${bot.name} (botId ${bot.id}${bot.role ? `, ${bot.role.replace(/[.\s]+$/, "")}` : ""})`,
     )
     .join("; ");
-  return `\nOther bots on this machine you can ask: ${list}. When the person mentions a bot (a Concors reference of kind Bot) or you need another bot's help, hand it the request with ask-bot(botId,text), written so it stands on its own. Its reply is posted here as a notice when it finishes, so do not wait or poll for it. A user message whose Concors references include one with "handoff":true is a request handed to you by that bot: do the work and end with a reply that answers it, which is sent back to that bot. Approvals and questions from chats you start stay with you and the person; never ask the requesting bot to answer them. If a hand-off is refused, say why and carry on without it.`;
+  return `\nOther bots on this machine you can ask: ${list}. When the person mentions a bot (a Concors reference of kind Bot) or you need another bot's help, hand it the request with ask-bot(botId,text), written so it stands on its own. Its reply is posted here as a notice when it finishes, so do not wait or poll for it. A user message whose Concors references include one with "handoff":true is a request handed to you by that bot: do the work and end with a reply that answers it, which is sent back to that bot. Approvals and questions from chats you start stay with you and the person; never ask the requesting bot to answer them. If a hand-off is refused, say why and carry on without it. If ask-bot says the request is already in progress, do not ask again: its reply will be posted here.`;
 }
 
 /** The original Supervisor manages the bots. */

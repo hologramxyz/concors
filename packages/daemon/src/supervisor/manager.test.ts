@@ -1579,6 +1579,44 @@ describe("bots", () => {
       expect(f.manager.handoffs()).toHaveLength(2);
     });
 
+    it("holds the same request repeated while the first is open, so it runs once", async () => {
+      const f = await setup();
+      const builder = await bot(f, "Builder", "Engineer");
+      const checker = await bot(f, "Checker", "Reviewer");
+      const ask = (text: string) =>
+        f.manager.control(builder.chat.id, {
+          operation: { kind: "ask-bot", botId: checker.project.id, text },
+        }) as Promise<Record<string, unknown>>;
+      const first = await ask("Please hold");
+      await expect.poll(() => f.manager.handoffs()[0]?.status).toBe("in progress");
+      const sent = f.manager.deliveries().length;
+      // Word for word, or with other case and spacing: not sent again, and the asker is told.
+      const again = await ask("please   hold");
+      expect(again).toMatchObject({
+        handoff: first.handoff,
+        held: true,
+        status: "already in progress",
+        bot: "Checker",
+      });
+      expect(String(again.note)).toContain("already working on this request");
+      expect(f.manager.deliveries()).toHaveLength(sent);
+      expect(f.store.agent(checker.chat.id).queue ?? []).toHaveLength(0);
+      expect(
+        f.store
+          .agentConversation(checker.chat.id)
+          .items.filter((i) => i.kind === "user" && JSON.stringify(i).includes("Please hold")),
+      ).toHaveLength(1);
+      expect(f.manager.handoffs()).toHaveLength(1);
+      // Something more for the same open request is still sent, and belongs to it.
+      const more = await ask("Also check the notes");
+      expect(more).toMatchObject({ handoff: first.handoff, repeated: true });
+      expect(more.held).toBeUndefined();
+      expect(f.manager.deliveries()).toHaveLength(sent + 1);
+      // Repeating that later message is held too.
+      expect(await ask("Also check the notes")).toMatchObject({ held: true });
+      expect(f.manager.deliveries()).toHaveLength(sent + 1);
+    });
+
     it("tells only the original Supervisor that it manages the bots", async () => {
       const f = await setup(),
         tools = new SupervisorTools();

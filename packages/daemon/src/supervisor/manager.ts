@@ -444,6 +444,27 @@ export class SupervisorManager {
             h.status === "needs you" ||
             (h.status === "failed" && sameRequest(h.title, op.text))),
       );
+    // The same request again while the first is still open is held, not sent: the asked bot does
+    // the work once, and the asker is told it is already in progress. It is the same when its
+    // first line matches the open request's, or the latest one sent within it.
+    const open =
+      repeated && (repeated.status === "in progress" || repeated.status === "needs you")
+        ? repeated
+        : undefined;
+    const latest = open && this.deliveries().find((d) => d.id === (open.deliveryId ?? open.id));
+    if (
+      !receipt.agentRequest &&
+      open &&
+      (sameRequest(open.title, op.text) || (latest && sameRequest(latest.text, op.text)))
+    )
+      return {
+        handoff: open.id,
+        held: true,
+        status: "already in progress",
+        bot: askedName,
+        chain: route(open.chain),
+        note: `${askedName} is already working on this request from you, so it was not sent again. Its reply will be posted here when it finishes.`,
+      };
     if (!receipt.agentRequest) {
       // The asker is named in the message's references, marked as the bot that handed it over;
       // people see it as the message's sender, not in its text.
