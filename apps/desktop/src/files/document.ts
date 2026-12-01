@@ -86,11 +86,23 @@ export class FileDocument {
         return;
       if (result.status === "read") {
         const changed = result.file.revision !== this.snapshot.base?.revision;
-        this.update({
-          changed,
-          disk: changed ? result.file : null,
-          ...(this.errorOrigin === "check" ? { error: null } : {}),
-        });
+        const clearCheckError = this.errorOrigin === "check" ? { error: null } : {};
+        // Nothing typed here: show what is on the machine now, as an agent edits the file, rather
+        // than the old text with a notice. A draft is kept, and the notice offers to compare.
+        if (changed && !this.dirty)
+          this.update({
+            base: result.file,
+            content: result.file.content,
+            changed: false,
+            disk: null,
+            ...clearCheckError,
+          });
+        else
+          this.update({
+            changed,
+            disk: changed ? result.file : null,
+            ...clearCheckError,
+          });
       } else if ("message" in result && this.errorOrigin !== "operation") {
         // Polling must not conceal a failed save or an explicit reload error.
         this.update({ error: result.message }, "check");
