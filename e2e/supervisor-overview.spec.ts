@@ -601,6 +601,7 @@ test("the review card says what the agent last said, and nothing twice", async (
     await expect(card.locator("[aria-expanded]")).toHaveCount(0);
     await expect(card.getByRole("button", { name: /message|more/i })).toHaveCount(0);
     // The agent's words start where the title does, with no rule or indent of their own.
+    await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     expect(
       await message.evaluate((el) => {
         const style = getComputedStyle(el);
@@ -619,6 +620,8 @@ test("the review card says what the agent last said, and nothing twice", async (
     // From the card's left edge, nothing pushed right; tabbing goes the same way.
     const lefts = async (buttons: typeof actions) =>
       buttons.evaluateAll((all) => all.map((button) => button.getBoundingClientRect().left));
+    // The dialog zooms in as it opens; measure once it has settled.
+    await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     const boxes = await lefts(actions);
     expect([...boxes].sort((a, b) => a - b)).toEqual(boxes);
     // The answers start at the card's left edge; asking ends at its right edge.
