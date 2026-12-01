@@ -1799,6 +1799,78 @@ describe("bots", () => {
       });
     });
 
+    it("reads another bot's conversation and what it waits on, and never acts as that bot", async () => {
+      const f = await setup();
+      const builder = await bot(f, "Builder", "Engineer");
+      const scribe = await bot(f, "Scribe", "Writer");
+      // Scribe's own turn stops on a question for the person.
+      await f.manager.control(builder.chat.id, {
+        operation: { kind: "ask-bot", botId: scribe.project.id, text: "Ask the question" },
+      });
+      await expect.poll(() => f.store.agent(scribe.chat.id).pending.length).toBe(1);
+      interface Read {
+        bot: string;
+        readOnly: boolean;
+        sessionId: string;
+        pending: { kind: string; title: string; detail: string }[];
+        items: { kind: string; text: string }[];
+        note: string;
+      }
+      const read = (await f.manager.control(builder.chat.id, {
+        operation: { kind: "read-bot", botId: scribe.project.id },
+      })) as Read;
+      expect(read).toMatchObject({ bot: "Scribe", readOnly: true, sessionId: scribe.chat.id });
+      expect(read.pending).toEqual([expect.objectContaining({ kind: "questions" })]);
+      expect(JSON.stringify(read.pending)).toContain("Which color?");
+      expect(read.items.some((i) => i.kind === "user" && i.text.includes("Ask the question"))).toBe(
+        true,
+      );
+      expect(read.note).toContain("read-only");
+      // The same by its conversation's ID, as "Ask Scribe" from a Needs you item names it; the
+      // original Supervisor reads a bot's too.
+      const supervisor = f.store
+        .agents()
+        .find((a) => a.projectId === f.store.snapshot().supervisor?.id);
+      for (const reader of [builder.chat.id, ...(supervisor ? [supervisor.id] : [])])
+        expect(
+          await f.manager.control(reader, {
+            operation: { kind: "read", sessionId: scribe.chat.id },
+          }),
+        ).toMatchObject({ bot: "Scribe", readOnly: true });
+      // Nothing can be sent into it, nor its turn stopped, by another bot.
+      await expect(
+        f.manager.control(builder.chat.id, {
+          operation: { kind: "send", sessionId: scribe.chat.id, text: "Blue", whenBusy: "queue" },
+        }),
+      ).rejects.toThrow("another Supervisor conversation");
+      await expect(
+        f.manager.control(builder.chat.id, {
+          operation: {
+            kind: "interrupt",
+            sessionId: scribe.chat.id,
+            turnId: f.store.agent(scribe.chat.id).turnId ?? "turn",
+            confirmed: true,
+          },
+        }),
+      ).rejects.toThrow("another Supervisor conversation");
+      expect(f.store.agent(scribe.chat.id).pending).toHaveLength(1);
+      // A bot that is not one is named as such.
+      await expect(
+        f.manager.control(builder.chat.id, {
+          operation: { kind: "read-bot", botId: randomUUID() },
+        }),
+      ).rejects.toThrow("No bot with that botId");
+    });
+
+    it("tells every bot to read a mentioned bot's waiting item and recommend, not hand it over", () => {
+      const text = teamInstructions([{ id: randomUUID(), name: "Scribe" }]);
+      expect(text).toContain("read-bot(botId)");
+      expect(text).toContain("you can never answer, approve or send as another bot");
+      expect(text).toContain(
+        "quote its waiting question or approval exactly and recommend a reply",
+      );
+    });
+
     it("lists the other bots, and how to hand them work, in every bot's instructions", () => {
       const team = [
         { id: randomUUID(), name: "Checker", role: "Reviewer" },

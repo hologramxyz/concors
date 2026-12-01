@@ -179,6 +179,24 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   const block = page.locator("[data-pending-input]");
   await expect(block.locator("h3")).toHaveText(`${renamed} needs your input`, { timeout: 20000 });
   await expect(block).toHaveAccessibleName(`${renamed} needs your input`);
+  // Asked about it by name, the Supervisor reads its waiting question, read-only, and recommends
+  // a reply rather than handing the question to it.
+  await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+  const supervisor = page.getByTestId("supervisor-page");
+  const ask = supervisor.getByRole("textbox", { name: "Message Codex", exact: true });
+  await ask.fill(`@${renamed.slice(0, 6)}`);
+  await page
+    .getByRole("listbox", { name: "Mention" })
+    .getByRole("option", { name: renamed })
+    .click();
+  await ask.pressSequentially("how should I reply?");
+  await supervisor.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(supervisor.getByRole("log")).toContainText(
+    `${renamed} asks: "Which color?" I recommend answering it.`,
+    { timeout: 20000 },
+  );
+  await page.getByRole("button", { name: renamed, exact: true }).click();
+  await expect(block.locator("h3")).toHaveText(`${renamed} needs your input`);
   // Dismissed with its own button, which says so and how it was pressed, for the daemon's log.
   await block.getByRole("button", { name: "Dismiss", exact: true }).click();
   await expect(block).toHaveCount(0);

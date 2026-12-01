@@ -191,6 +191,15 @@ export const SupervisorControlSchema = z.object({
       sessionId: Id,
       before: z.number().int().min(0).optional(),
     }),
+    /**
+     * Another bot's own conversation (by its container ID) and what it waits on the person for,
+     * read-only: nothing can be answered, approved or sent as that bot.
+     */
+    z.object({
+      kind: z.literal("read-bot"),
+      botId: Id,
+      before: z.number().int().min(0).optional(),
+    }),
     z.object({
       kind: z.literal("send"),
       sessionId: Id,

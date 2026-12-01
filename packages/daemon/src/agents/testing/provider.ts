@@ -342,6 +342,22 @@ export class TestAgentProvider implements AgentProvider {
     }
     // A bot mentioned in a bot's message: the request is handed to it, as a model would.
     const mentioned = this.tools?.env?.CONCORS_CONTROL_URL ? mentionedBot(text) : null;
+    if (mentioned && /how should I reply/i.test(mentioned.request)) {
+      // Asked about a bot's waiting item: read it, read-only, and recommend, as a model would.
+      const turnId = this.turnId;
+      void this.supervisorControl({ kind: "read-bot", botId: mentioned.id })
+        .then((result) => {
+          const pending = (result as { pending?: { summary: string }[] }).pending?.[0];
+          this.reply(
+            turnId,
+            pending
+              ? `${mentioned.label} asks: "${pending.summary}" I recommend answering it.`
+              : `${mentioned.label} is not waiting on you.`,
+          );
+        })
+        .catch(() => this.finish("failed", turnId));
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
     if (mentioned) {
       const turnId = this.turnId;
       void this.supervisorControl({ kind: "ask-bot", botId: mentioned.id, text: mentioned.request })
