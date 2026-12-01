@@ -68,16 +68,15 @@ export function BotHeader({
     <div
       ref={root}
       data-bot-header=""
-      className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center px-4 pt-3"
+      className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center px-4 pt-3 pb-4"
     >
-      {/* The chat fades out toward the top behind it, in the page's colour, so text scrolling
-          under the header never shows around the card. Solid down to the card's middle, then
-          fading out by the header's bottom edge, and no further. */}
-      <div
-        aria-hidden="true"
-        data-bot-header-fade=""
-        className="absolute inset-0 bg-linear-to-b from-background from-65% to-transparent"
-      />
+      {/* Behind it, the chat is covered in the page's colour down past the card, then fades out
+          over a short strip below it, so text scrolling under the header never shows around the
+          card. All within the header's own height. */}
+      <div aria-hidden="true" data-bot-header-fade="" className="absolute inset-0">
+        <div className="absolute inset-x-0 top-0 bottom-4 bg-background" />
+        <div className="absolute inset-x-0 bottom-0 h-4 bg-linear-to-b from-background to-transparent" />
+      </div>
       <div className="pointer-events-auto relative flex max-w-full min-w-0 flex-col items-center gap-1.5">
         {onSettings ? (
           <button

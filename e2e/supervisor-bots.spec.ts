@@ -678,7 +678,13 @@ test("the Supervisor's header says what needs you and opens the review on the ol
   // Behind it the chat fades out toward the top in the page's colour, over the header's height
   // and no more; the name card keeps its own surface.
   const fade = header.locator("[data-bot-header-fade]");
-  await expect(fade).toHaveCSS("background-image", /linear-gradient/);
+  await expect(fade.locator("> div").last()).toHaveCSS("background-image", /linear-gradient/);
+  // Solid down past the bottom of the name card, so nothing shows beside it.
+  const [nameCard, solid] = [
+    await header.locator("[data-bot-name]").locator("..").boundingBox(),
+    await fade.locator("> div").first().boundingBox(),
+  ];
+  expect(nameCard && solid && solid.y + solid.height >= nameCard.y + nameCard.height).toBe(true);
   const [headerBox, fadeBox] = [await header.boundingBox(), await fade.boundingBox()];
   expect(headerBox && fadeBox && Math.abs(headerBox.height - fadeBox.height)).toBeLessThan(1);
   expect(headerBox && fadeBox && Math.abs(headerBox.y - fadeBox.y)).toBeLessThan(1);
