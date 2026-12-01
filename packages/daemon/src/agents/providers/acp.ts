@@ -645,7 +645,10 @@ export class AcpProvider extends EventProvider {
       } catch (error) {
         if (error instanceof Error && "code" in error && error.code === -32000)
           throw new Error(
-            `${this.config.label} requires authentication. Sign in with its CLI on this machine.`,
+            this.config.id === "acp-antigravity"
+              ? // agy reuses cached Google credentials; its docs name this one-time terminal sign-in.
+                `${this.config.label} requires authentication. Run \`agy acp --login\` once on this machine.`
+              : `${this.config.label} requires authentication. Sign in with its CLI on this machine.`,
             { cause: error },
           );
         throw error;

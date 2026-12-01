@@ -13,9 +13,9 @@ afterEach(async () => {
   directories.length = 0;
   vi.unstubAllEnvs();
 });
-it("includes the audited six native providers and 38 opt-in ACP presets", () => {
-  expect(providerPresets).toHaveLength(44);
-  expect(new Set(providerPresets.map((p) => p.id)).size).toBe(44);
+it("includes the audited six native providers and 39 opt-in ACP presets", () => {
+  expect(providerPresets).toHaveLength(45);
+  expect(new Set(providerPresets.map((p) => p.id)).size).toBe(45);
   expect(providerPresets.filter((p) => p.id.startsWith("acp-")).every((p) => !p.enabled)).toBe(
     true,
   );

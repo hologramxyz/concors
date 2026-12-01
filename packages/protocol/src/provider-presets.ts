@@ -101,6 +101,15 @@ export const providerPresets: ProviderPreset[] = [
     installLink: "https://github.com/tao12345666333/amp-acp",
   },
   {
+    // Google ships `agy` through its own install script, not npm, and it updates itself.
+    id: "acp-antigravity",
+    label: "Antigravity CLI",
+    engine: "acp",
+    command: ["agy", "acp"],
+    enabled: false,
+    installLink: "https://antigravity.google/docs/cli/acp/",
+  },
+  {
     id: "acp-auggie",
     label: "Auggie CLI",
     engine: "acp",

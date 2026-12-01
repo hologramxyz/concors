@@ -11,7 +11,7 @@ Concors has six built-in integrations:
 Codex, Claude Code, OpenCode, Pi, GitHub Copilot, and Oh My Pi (OMP). OMP remains
 disabled by default.
 
-There are also 38 opt-in ACP presets and configurable profiles with their own
+There are also 39 opt-in ACP presets and configurable profiles with their own
 label, executable arguments, environment, and model filter. The
 [preset metadata](../packages/protocol/src/provider-presets.ts) and
 [third-party notices](../third-party/source-notices.md) record provenance. These are agent
@@ -194,7 +194,7 @@ The changes were checked at distinct layers:
 GitHub Actions jobs were rejected before startup because of account billing or
 spending limits. This is an external CI blocker. Local checks do not substitute
 for native Windows/macOS compilation, signing, or physical iPhone/Android tests.
-No claim is made that all 38 optional ACP presets were authenticated and tested
+No claim is made that all 39 optional ACP presets were authenticated and tested
 live. Native command, model, and session availability remains provider-dependent.
 
 ## Remaining scope boundaries
