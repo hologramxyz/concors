@@ -94,7 +94,7 @@ export function waitingText(agent: AgentInfo): string {
 export function explainPrompt(context: ExplainContext): string {
   return [
     `A coding bot is waiting on a person. Write at most two sentences and about ${EXPLANATION_WORDS} words in total for that person. First sentence: what the bot wants or what went wrong, and why (the instruction or hand-off that led to it). Second sentence, only if needed: what happens next if the person agrees.`,
-    `Rules: plain text only, no markdown, no lists, no quotes around the answer. Call a bot by its name alone ("${context.bot}", never "the ${context.bot} bot" or "the bot ${context.bot}"). The person sees the request itself right below your words, so never name or restate what is waiting: not the file or its contents, not the command, not the question or its options. Say who wants it, why and what happens next, and never repeat instructions such as "and do nothing else" or "directly with its file tool". Name a file by its file name alone, never a folder path. Never quote an error message: say what happened in everyday words. At most ${EXPLANATION_LIMIT} characters. Say only what the facts below support.`,
+    `Rules: plain text only, no markdown, no lists, no quotes around the answer. Call a bot by its name alone ("${context.bot}", never "the ${context.bot} bot" or "the bot ${context.bot}"). The person sees the request itself right below your words, so never name or restate what is waiting: not the file or its contents, not the command, not the question or its options. For a question, never repeat or paraphrase what it asks: say only who is asking, why and what happens once you answer. Say who wants it, why and what happens next, and never repeat instructions such as "and do nothing else" or "directly with its file tool". Name a file by its file name alone, never a folder path. Never quote an error message: say what happened in everyday words. At most ${EXPLANATION_LIMIT} characters. Say only what the facts below support.`,
     "",
     `Bot: ${context.bot}`,
     ...(context.place ? [`Where: ${context.place}`] : []),
@@ -104,12 +104,37 @@ export function explainPrompt(context: ExplainContext): string {
   ].join("\n");
 }
 
-/** Asked once more when the first answer runs over the limit. */
-export function shorterPrompt(prompt: string, answer: string): string {
+/**
+ * What an answer repeats from what the person already sees below it: the request's file names,
+ * most of the question's own words, or the instruction's "nothing else" and "directly".
+ */
+export function repeated(answer: string, context: Pick<ExplainContext, "waiting">): string[] {
+  const text = answer.toLowerCase();
+  const found = [
+    ...new Set(context.waiting.match(/[\w@+-][\w.@+-]*\.[A-Za-z][A-Za-z\d]{0,9}\b/g) ?? []),
+  ].filter((file) => text.includes(file.toLowerCase()));
+  const question = /^Question for the person: ([\s\S]*?)(?: \(options:|$)/.exec(
+    context.waiting,
+  )?.[1];
+  if (question) {
+    const words = [...new Set(question.toLowerCase().match(/[a-z']{5,}/g) ?? [])];
+    if (words.length >= 3 && words.filter((w) => text.includes(w)).length * 2 >= words.length)
+      found.push("the question");
+  }
+  for (const phrase of ["nothing else", "directly"])
+    if (text.includes(phrase)) found.push(`"${phrase}"`);
+  return found;
+}
+
+/** Asked once more when the first answer runs over the limit or repeats what the request shows. */
+export function shorterPrompt(prompt: string, answer: string, repeats: string[] = []): string {
   return [
     prompt,
     "",
     `Your answer was ${answer.length} characters: "${answer}"`,
+    ...(repeats.length
+      ? [`It named ${repeats.join(", ")}, which the person already sees below it. Leave that out.`]
+      : []),
     `Write it again in at most ${EXPLANATION_LIMIT} characters and two sentences, about ${EXPLANATION_WORDS} words.`,
   ].join("\n");
 }
@@ -168,6 +193,15 @@ export function cleanExplanation(raw: string): string {
     if (next.length > EXPLANATION_LIMIT) break;
     text = next;
   }
+  // Still well past about 25 words after its one retry: the first sentence says what and why.
+  const count = (part: string) => part.split(/\s+/).filter(Boolean).length;
+  const first = sentences[0] ?? "";
+  if (
+    text !== first &&
+    count(text) > EXPLANATION_MAX_WORDS &&
+    count(first) <= EXPLANATION_MAX_WORDS
+  )
+    return first;
   if (text) return text;
   const words = (sentences[0] ?? "").slice(0, EXPLANATION_LIMIT - 1).replace(/\s+\S*$/, "");
   return words ? `${words.replace(/[\s,;:]+$/, "")}…` : "";
@@ -372,7 +406,8 @@ export class Explanations {
     const model = this.model;
     const run = (async () => {
       try {
-        const prompt = explainPrompt(context());
+        const facts = context();
+        const prompt = explainPrompt(facts);
         const ask = (text: string) => {
           const call = model({ provider, prompt: text, signal: controller.signal });
           // Past the timeout, a late failure has nothing left to tell.
@@ -382,10 +417,12 @@ export class Explanations {
         let out = await ask(prompt);
         let costUsd = out.costUsd;
         const first = plainExplanation(out.text);
-        // Over the limit: asked once more with the limit restated, then cut at a whole sentence.
-        const retried = !!first && !fitsExplanation(first);
+        // Over the limit, or naming what the request shows: asked once more with the limit
+        // restated and what to leave out, then cut at a whole sentence.
+        const repeats = first ? repeated(first, facts) : [];
+        const retried = !!first && (!fitsExplanation(first) || repeats.length > 0);
         if (retried) {
-          out = await ask(shorterPrompt(prompt, first));
+          out = await ask(shorterPrompt(prompt, first, repeats));
           if (out.costUsd !== undefined) costUsd = (costUsd ?? 0) + out.costUsd;
         }
         const text = cleanExplanation(out.text);

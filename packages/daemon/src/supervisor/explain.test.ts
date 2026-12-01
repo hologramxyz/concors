@@ -14,6 +14,7 @@ import {
   EXPLANATION_VERSION,
   cleanExplanation,
   explainPrompt,
+  repeated,
   type ExplainInput,
   type ExplainModel,
 } from "./explain.ts";
@@ -123,7 +124,7 @@ describe("a waiting item's explanation", () => {
     const daemon = await setup(async (input) => {
       calls.push(input);
       return {
-        text: "Supervisor wants to write **haiku.txt** in /Users/me/bots/supervisor/haiku.txt.",
+        text: "Supervisor wants to write **a poem** in /Users/me/bots/supervisor/poems.",
         model: "fake-small",
         costUsd: 0.001,
       };
@@ -139,7 +140,7 @@ describe("a waiting item's explanation", () => {
     expect(first).toEqual({
       key,
       status: "ready",
-      text: "Supervisor wants to write haiku.txt in haiku.txt.",
+      text: "Supervisor wants to write a poem in poems.",
     });
     // Read again, and after a restart, it is the saved one: never asked twice.
     expect(text(await daemon.explain(key))).toEqual(first);
@@ -261,7 +262,7 @@ describe("a waiting item's explanation", () => {
     let calls = 0;
     const daemon = await setup(async () => {
       calls++;
-      return { text: "Supervisor wants to write haiku.txt because you asked it to.", model: "m" };
+      return { text: "Supervisor wants to write a poem because you asked it to.", model: "m" };
     });
     const key = await daemon.waitForApproval();
     expect(text(await daemon.explain(key))?.status).toBe("ready");
@@ -273,7 +274,7 @@ describe("a waiting item's explanation", () => {
     let calls = 0;
     const daemon = await setup(async () => {
       calls++;
-      return { text: "Supervisor wants to write haiku.txt.", model: "m" };
+      return { text: "Supervisor wants to write a poem.", model: "m" };
     });
     const key = await daemon.waitForApproval();
     await expect.poll(() => calls).toBe(1);
@@ -289,7 +290,7 @@ describe("a waiting item's explanation", () => {
     expect(text(await daemon.explain(key))).toEqual({
       key,
       status: "ready",
-      text: "Supervisor wants to write haiku.txt.",
+      text: "Supervisor wants to write a poem.",
     });
     expect(calls).toBe(2);
   });
@@ -319,6 +320,14 @@ describe("cleanExplanation", () => {
         `Checker wants to write HANDOFF8.md because Painter asked it to. Then it goes on ${"and on ".repeat(20)}until the end.`,
       ),
     ).toBe("Checker wants to write HANDOFF8.md because Painter asked it to.");
+    // Past about 25 words in two sentences, the first is kept when it fits by itself.
+    expect(
+      cleanExplanation(
+        "Builder wants to write a short test file in its own working folder, since that was the step it was given. If you approve, it writes the file and moves on to the next step.",
+      ),
+    ).toBe(
+      "Builder wants to write a short test file in its own working folder, since that was the step it was given.",
+    );
     const long = `${"word ".repeat(80)}end.`;
     const cleaned = cleanExplanation(long);
     expect(cleaned.length).toBeLessThanOrEqual(EXPLANATION_LIMIT);
@@ -352,5 +361,27 @@ describe("cleanExplanation", () => {
     expect(prompt).toContain("never name or restate what is waiting");
     expect(prompt).toContain('"and do nothing else"');
     expect(prompt).toContain(`At most ${EXPLANATION_LIMIT} characters`);
+  });
+});
+
+describe("repeated", () => {
+  it("finds what the request box already shows", () => {
+    const approval = { waiting: "Approval requested: Write\n/Users/me/bots/x/PLAIN8.md" };
+    expect(repeated("Builder wants to write PLAIN8.md directly.", approval)).toEqual([
+      "PLAIN8.md",
+      '"directly"',
+    ]);
+    expect(repeated("Builder wants to save a test file because you asked.", approval)).toEqual([]);
+    const question = {
+      waiting:
+        "Question for the person: Should this week's release notes list fixes or features first? (options: Fixes first, Features first)",
+    };
+    expect(
+      repeated(
+        "Supervisor asks whether release notes should list fixes or features first.",
+        question,
+      ),
+    ).toEqual(["the question"]);
+    expect(repeated("Supervisor needs your choice before it goes on.", question)).toEqual([]);
   });
 });
