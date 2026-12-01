@@ -730,7 +730,9 @@ export function Chat({
                 aria-live="off"
                 // Positioned, so it clips what is placed absolutely inside it (the live line's
                 // screen-reader copy); out past the column's foot, that gave the column a scrollbar.
-                className={`chat-scroll selectable relative min-h-0 min-w-0 flex-1 overflow-y-auto ${compact ? "px-3" : "px-[24px]"} py-4 [overflow-anchor:none] ${HIDE_NATIVE_SCROLLBAR}`}
+                // Its foot leaves room for the fade over it (see `data-chat-bottom-fade`) and the
+                // usual gap, so at the end the last message sits whole above it.
+                className={`chat-scroll selectable relative min-h-0 min-w-0 flex-1 overflow-y-auto ${compact ? "px-3" : "px-[24px]"} pt-4 pb-[calc(24px+var(--spacing)*4)] [overflow-anchor:none] ${HIDE_NATIVE_SCROLLBAR}`}
                 style={topInset ? { paddingTop: topInset } : undefined}
                 onScroll={onScroll}
               >
@@ -806,6 +808,30 @@ export function Chat({
                   {compact && feedback}
                 </div>
               </div>
+              {/* The timeline runs down to the prompts or the composer and fades out into the page
+                  over its last 24px, so no line is cut by a hard edge. */}
+              <div
+                aria-hidden="true"
+                data-chat-bottom-fade=""
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-[24px] bg-linear-to-t from-background to-transparent"
+              />
+              {/* Over that fade, once the reader has left the bottom: it takes no room, so it never
+                  moves what they are reading. */}
+              {!atBottom && (
+                <div
+                  data-chat-latest
+                  className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center ${compact ? "px-3" : "px-[24px]"}`}
+                >
+                  <Button
+                    variant="outline"
+                    className="pointer-events-auto bg-popover text-popover-foreground shadow-md hover:bg-raised-opaque dark:hover:bg-none"
+                    onClick={latest}
+                  >
+                    <ArrowDown className="size-3" />
+                    Latest
+                  </Button>
+                </div>
+              )}
               {/* Its thumb floats over the edge, so the chat never moves when it starts to scroll. */}
               <OverlayScrollbar target={scroll} />
               <MessageNavigation
@@ -824,26 +850,6 @@ export function Chat({
                 hasNewer={conversation.hasNewer}
               />
             </div>
-            {/*
-             * In the gap above the prompts and composer, not over the messages or an approval card.
-             * It shows only once the reader has left the bottom, so the room it takes from the
-             * timeline's foot never moves what they are reading.
-             */}
-            {!atBottom && (
-              <div
-                data-chat-latest
-                className={`flex shrink-0 justify-center pt-2 ${compact ? "px-3" : "px-[24px]"}`}
-              >
-                <Button
-                  variant="outline"
-                  className="bg-popover text-popover-foreground shadow-md hover:bg-raised-opaque dark:hover:bg-none"
-                  onClick={latest}
-                >
-                  <ArrowDown className="size-3" />
-                  Latest
-                </Button>
-              </div>
-            )}
             {start && fresh && <StartHeading provider={agent.provider} />}
             {compact ? (
               <div data-chat-footer className="shrink-0 px-3 pt-2 pb-3">

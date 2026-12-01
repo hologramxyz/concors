@@ -1478,3 +1478,68 @@ test("a bot's sidebar row never previews an empty reply", async ({ page }) => {
     /no response requested/i,
   );
 });
+
+test("the chat timeline fades out above the composer and ends with its last message whole", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  const start = page.getByTestId("supervisor-page");
+  await expect(start).toBeVisible();
+  await chooseProvider(start);
+  const box = start.getByRole("textbox", { name: "Message Codex", exact: true });
+  for (const text of [
+    "First",
+    "Second",
+    "Third",
+    "Fourth",
+    "Fifth",
+    "Sixth",
+    "Seventh",
+    "Eighth",
+  ].map((word) => `${word} note`)) {
+    await box.fill(text);
+    await start.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(start.getByRole("log").getByText(text, { exact: true })).toBeVisible({
+      timeout: 20000,
+    });
+    await expect(start.getByRole("button", { name: "Send message", exact: true })).toBeVisible({
+      timeout: 20000,
+    });
+  }
+  const log = start.getByRole("log", { name: "Chat timeline" });
+  const fade = start.locator("[data-chat-bottom-fade]");
+  // The page's colour over the timeline's last 24px, down to where the timeline ends.
+  await expect(fade).toHaveCSS("background-image", /linear-gradient/);
+  const [fadeBox, logBox] = [await fade.boundingBox(), await log.boundingBox()];
+  expect(fadeBox && Math.abs(fadeBox.height - 24)).toBeLessThan(1);
+  expect(
+    fadeBox && logBox && Math.abs(fadeBox.y + fadeBox.height - (logBox.y + logBox.height)),
+  ).toBeLessThan(1);
+  // At the end, the last message sits whole above the fade.
+  await expect(start.locator("[data-chat-latest]")).toHaveCount(0);
+  const last = log.locator("[data-message-id]").last();
+  await expect
+    .poll(async () => {
+      const [lastBox, edge] = [await last.boundingBox(), await fade.boundingBox()];
+      return lastBox && edge ? lastBox.y + lastBox.height - edge.y : 999;
+    })
+    .toBeLessThanOrEqual(0.5);
+  // Scrolled up, Latest floats over the fade and takes no room from the timeline.
+  await log.hover();
+  await page.mouse.wheel(0, -600);
+  const latest = start.locator("[data-chat-latest]");
+  await expect(latest.getByRole("button", { name: "Latest" })).toBeVisible();
+  const [latestBox, after, edge] = [
+    await latest.getByRole("button").boundingBox(),
+    await log.boundingBox(),
+    await fade.boundingBox(),
+  ];
+  expect(after && logBox && Math.abs(after.height - logBox.height)).toBeLessThan(1);
+  expect(latestBox && edge && latestBox.y + latestBox.height > edge.y).toBe(true);
+  expect(latestBox && after && latestBox.y + latestBox.height <= after.y + after.height + 0.5).toBe(
+    true,
+  );
+});
