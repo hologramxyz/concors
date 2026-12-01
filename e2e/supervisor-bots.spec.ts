@@ -226,16 +226,20 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     // Its Overview lists its own chats, and its badge is the count on its sidebar row.
     const row = page.getByRole("button", { name, exact: true });
     await expect(row.getByLabel("1 need you")).toBeVisible();
-    // Its centred header says the same, and opens the review card under it, which asks this bot.
+    // Its header says the same, and its Needs you line opens the review, which asks this bot.
     const header = page.locator("[data-bot-header]");
     await expect(header.locator("[data-bot-needs-you]")).toHaveText("1 needs you");
     await header.locator("[data-bot-needs-you]").click();
     const card = page.getByRole("dialog", { name: "Review Needs you item" });
     await expect(card.getByRole("status")).toHaveText("Needs you 1 of 1");
     await expect(card).toContainText("Game QA");
-    const [headerBox, cardBox] = await Promise.all([header.boundingBox(), card.boundingBox()]);
-    if (!headerBox || !cardBox) throw new Error("Missing header or card");
-    expect(cardBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height);
+    // A dialog in the middle of the window, over the dimmed page.
+    await expect(page.locator('[data-slot="dialog-overlay"]')).toBeVisible();
+    const middle = async () => {
+      const [box, window] = [await card.boundingBox(), page.viewportSize()];
+      return !!box && !!window && Math.abs(box.x + box.width / 2 - window.width / 2) < 1;
+    };
+    await expect.poll(middle).toBe(true);
     await expect(card.getByRole("button", { name: "Ask Supervisor" })).toHaveCount(0);
     await card.getByRole("button", { name: `Ask ${name}`, exact: true }).click();
     await expect(card).toHaveCount(0);
@@ -248,13 +252,13 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     for (const chat of ["Game QA", "HUD polish", "Release editor"])
       await expect(overview).toContainText(chat);
     await expect(overview.getByRole("region", { name: "Needs you" })).toContainText("Game QA");
-    // A Needs you row opens the same card in the same place.
+    // A Needs you row opens the same dialog.
     await overview
       .getByRole("button", { name: "Review Game QA" })
       .click({ position: { x: 30, y: 12 } });
     await expect(card.getByRole("status")).toHaveText("Needs you 1 of 1");
-    const fromRow = await card.boundingBox();
-    expect(Math.abs((fromRow?.y ?? -100) - cardBox.y)).toBeLessThan(1);
+    // The same dialog, in the same place.
+    await expect.poll(middle).toBe(true);
     await page.keyboard.press("Escape");
     await expect(card).toHaveCount(0);
 

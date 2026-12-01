@@ -156,7 +156,7 @@ export function SupervisorOverview({
   botId?: string | null;
   /** The Needs you item the review card shows, which opens under the page's header. */
   reviewing: string | null;
-  onReview: (key: string, trigger: HTMLElement) => void;
+  onReview: (key: string) => void;
   /** "Ask <bot name>" on a bot's page. */
   askLabel?: string;
   compact: boolean;
@@ -240,7 +240,7 @@ export function SupervisorOverview({
             selected={visible && !compact && reviewing === reviewKey(row)}
             onReview={
               !compact && row.group === "Needs you" && canReview(row)
-                ? (trigger: HTMLElement) => onReview(reviewKey(row), trigger)
+                ? () => onReview(reviewKey(row))
                 : undefined
             }
             onAsk={row.agent.pending[0]?.kind === "approval" ? () => ask(row.agent) : undefined}
@@ -389,7 +389,7 @@ function OverviewItem({
   now: number;
   onOpen: () => void;
   selected: boolean;
-  onReview?: ((trigger: HTMLElement) => void) | undefined;
+  onReview?: (() => void) | undefined;
   onAsk: (() => void) | undefined;
   askLabel: string;
   canAsk: boolean;
@@ -464,7 +464,7 @@ function OverviewItem({
       {onReview ? (
         <button
           type="button"
-          onClick={(event) => onReview(event.currentTarget)}
+          onClick={onReview}
           aria-label={`Review ${name}`}
           aria-haspopup="dialog"
           aria-expanded={selected}

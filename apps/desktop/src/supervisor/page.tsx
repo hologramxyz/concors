@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { SUPERVISOR_CAPABILITY, type AgentInfo, type WorkspaceSnapshot } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { CompactLayoutContext } from "@/components/compact-layout";
@@ -31,7 +31,7 @@ import { QuickActions } from "./quick-actions";
 import { BotDialog } from "./bot-dialog";
 import { BotAvatar } from "./bot-avatar";
 import { botShape } from "./bot-shapes";
-import { BotHeader, HeaderReview } from "./bot-header";
+import { BotHeader, NeedsYouDialog } from "./bot-header";
 import { toggleReview, useNeedsYouRows, type ReviewState } from "./needs-you-rows";
 
 /** The ordinary unified chat, including its provider picker and native mobile composer. */
@@ -151,7 +151,7 @@ export function SupervisorPage({
       />
     </>
   );
-  // The review card opens under the centred header, from it or from an Overview row.
+  // The Needs you review opens as a dialog, from the header's Needs you line or an Overview row.
   const botName = bot?.name;
   const askLabel = `Ask ${botName ?? "Supervisor"}`;
   const waiting = useNeedsYouRows(workspace, botId, supervisorId);
@@ -162,17 +162,11 @@ export function SupervisorPage({
   });
   const review = reviewed.botId === botId ? reviewed.review : null;
   const setReview = (next: ReviewState | null) => setReviewed({ botId, review: next });
-  const header = useRef<HTMLElement>(null);
-  const trigger = useRef<HTMLElement>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
   // A bot's name and role are changed from its avatar; the original Supervisor's are fixed.
   const [settings, setSettings] = useState(false);
   const working = agent?.status === "working" || agent?.status === "starting";
-  const column = useRef<HTMLDivElement>(null);
-  const reviewFrom = (key: string, element: HTMLElement) => {
-    trigger.current = element;
-    setReview(toggleReview(review, waiting, key));
-  };
+  const reviewFrom = (key: string) => setReview(toggleReview(review, waiting, key));
   const oldest = waiting.at(-1);
   const overview = (
     <SupervisorOverview
@@ -215,7 +209,6 @@ export function SupervisorPage({
               // is inside its pane, which the workspace marks with this attribute; so does this page.
               <div className="flex min-h-0 min-w-0 flex-1">
                 <div
-                  ref={column}
                   data-pane-id={pane.id}
                   className="relative flex min-h-0 min-w-0 flex-1 flex-col"
                 >
@@ -226,20 +219,11 @@ export function SupervisorPage({
                     working={working}
                     onSettings={bot ? () => setSettings(true) : undefined}
                     open={!!review}
-                    anchor={header}
                     onHeight={setHeaderHeight}
                     onNeedsYou={
                       compact || !oldest
                         ? undefined
-                        : () => {
-                            trigger.current =
-                              document.activeElement instanceof HTMLElement
-                                ? document.activeElement
-                                : null;
-                            setReview(
-                              review ? null : toggleReview(null, waiting, reviewKey(oldest)),
-                            );
-                          }
+                        : () => setReview(toggleReview(null, waiting, reviewKey(oldest)))
                     }
                   />
                   {settings && bot && (
@@ -272,13 +256,10 @@ export function SupervisorPage({
                     />
                   )}
                   {!compact && (
-                    <HeaderReview
+                    <NeedsYouDialog
                       rows={waiting}
                       review={review}
                       setReview={setReview}
-                      anchor={header}
-                      trigger={trigger}
-                      column={column}
                       names={names}
                       askLabel={askLabel}
                       canAsk={canAsk}
