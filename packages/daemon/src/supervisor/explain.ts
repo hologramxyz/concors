@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { query } from "@anthropic-ai/claude-agent-sdk";
@@ -168,6 +168,13 @@ export function cleanExplanation(raw: string): string {
   return words ? `${words.replace(/[\s,;:]+$/, "")}…` : "";
 }
 
+/**
+ * An empty folder of the explanation's own, made and removed synchronously: Node's file thread
+ * pool can be full of reads waiting on a macOS privacy prompt (a workspace under Documents before
+ * the person answers it), and an explanation must not wait behind them.
+ */
+const tempFolder = () => mkdtempSync(join(tmpdir(), "concors-explain-"));
+
 /** The provider's own small model, run apart from every conversation. */
 export const providerExplainer: ExplainModel = async ({ provider, prompt, signal }) => {
   // To check the review without explanations, as when the model is unreachable.
@@ -183,7 +190,7 @@ export const providerExplainer: ExplainModel = async ({ provider, prompt, signal
  * and no saved session, in an empty folder of its own (never a workspace, so no folder prompts).
  */
 async function claudeExplain(model: string, prompt: string, signal: AbortSignal) {
-  const folder = await mkdtemp(join(tmpdir(), "concors-explain-"));
+  const folder = tempFolder();
   const abortController = new AbortController();
   const abort = () => abortController.abort();
   signal.addEventListener("abort", abort, { once: true });
@@ -217,13 +224,13 @@ async function claudeExplain(model: string, prompt: string, signal: AbortSignal)
     return { text, model: used, costUsd };
   } finally {
     signal.removeEventListener("abort", abort);
-    await rm(folder, { recursive: true, force: true });
+    rmSync(folder, { recursive: true, force: true });
   }
 }
 
 /** Codex's small model, one turn, read-only, in an empty folder of its own. */
 async function codexExplain(model: string, prompt: string, signal: AbortSignal) {
-  const folder = await mkdtemp(join(tmpdir(), "concors-explain-"));
+  const folder = tempFolder();
   const out = join(folder, "answer.txt");
   try {
     const child = launch(
@@ -254,11 +261,11 @@ async function codexExplain(model: string, prompt: string, signal: AbortSignal) 
     });
     signal.removeEventListener("abort", stop);
     if (code !== 0) throw new Error(`Codex exited with code ${code}`);
-    const text = await readFile(out, "utf8");
+    const text = readFileSync(out, "utf8");
     if (!text.trim()) throw new Error("Empty explanation");
     return { text, model };
   } finally {
-    await rm(folder, { recursive: true, force: true });
+    rmSync(folder, { recursive: true, force: true });
   }
 }
 
