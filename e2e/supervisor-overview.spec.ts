@@ -194,7 +194,7 @@ test("Overview shows each session's status, what it needs, and the gist of its o
     const dismissAnnouncement = page.getByRole("button", { name: "Dismiss iOS app announcement" });
     if (await dismissAnnouncement.isVisible()) await dismissAnnouncement.click();
 
-    await openOverview(page.getByRole("button", { name: "Overview, 1 need you" }));
+    await openOverview(page.locator("#supervisor-overview-toggle"));
     const overview = page.getByRole("complementary", { name: "Overview" });
     const needsYou = overview.getByRole("region", { name: "Needs you" });
     await expect(needsYou).toContainText("Game QA");
@@ -295,7 +295,7 @@ test("Needs you reviews and answers approvals and questions in a dialog", async 
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
     await openBot(page, bot);
-    await openOverview(page.getByRole("button", { name: "Overview, 2 need you" }));
+    await openOverview(page.locator("#supervisor-overview-toggle"));
     const needsYou = page
       .getByRole("complementary", { name: "Overview" })
       .getByRole("region", { name: "Needs you" });
@@ -466,7 +466,7 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
 
     // The card counts what the group does, and its arrows reach every row, oldest first: the
     // list's last row is its first.
-    await expect(page.getByRole("button", { name: "Overview, 3 need you" })).toBeVisible();
+    await expect(page.locator("#supervisor-overview-toggle")).toBeVisible();
     await expect(needsYou.getByText("3", { exact: true })).toBeVisible();
     await expect(needsYou.locator("[data-overview-needs-row]")).toHaveCount(3);
     const listed = await needsYou
@@ -790,7 +790,7 @@ test("the review fits in the window without scrolling its answer controls", asyn
     await openBot(page, bot);
     const dismiss = page.getByRole("button", { name: "Dismiss account connection" });
     if (await dismiss.isVisible()) await dismiss.click();
-    await openOverview(page.getByRole("button", { name: "Overview, 3 need you" }));
+    await openOverview(page.locator("#supervisor-overview-toggle"));
     const needs = page.getByRole("region", { name: "Needs you" });
     const card = page.getByRole("dialog", { name: "Review Needs you item" });
     const short = needs.getByRole("button", { name: "Review Game QA" });

@@ -53,10 +53,10 @@ import {
 } from "./use-overview";
 
 /**
- * Opens Overview. It counts what needs you, in the warning colour the sidebar's dots use; a
- * finish nobody has seen is only a dot, since it can wait. Both come from the rows Overview lists,
- * so a closed chat it leaves out raises neither. A phone names it too, in the weight of the title
- * beside it, so it is not taken for the round button below that lists your messages.
+ * Opens Overview. A finish nobody has seen is a dot on it, from the rows Overview lists, so a
+ * closed chat it leaves out raises none. What needs you is counted once on the page, by the
+ * header's line, so it carries no count. A phone names it too, in the weight of the title beside
+ * it, so it is not taken for the round button below that lists your messages.
  */
 export function SupervisorOverviewButton({
   workspace,
@@ -73,8 +73,8 @@ export function SupervisorOverviewButton({
   botId?: string | null;
 }) {
   const all = useAgents();
-  // Only this Supervisor's chats, so the badge matches its sidebar row. (The original's page on
-  // a desktop switches to its board instead; see `SupervisorViewSwitch`.)
+  // Only this Supervisor's chats. (The original's page on a desktop switches to its board
+  // instead; see `SupervisorViewSwitch`.)
   const project = supervisorProject(workspace, botId)?.id ?? "";
   const mine = useSupervisorChats(workspace).get(project);
   const agents = workspaceAgents(all, workspace).filter((agent) => !!mine?.has(agent.id));
@@ -84,10 +84,8 @@ export function SupervisorOverviewButton({
   const { shown, closed } = overviewChats(workspace, all);
   const now = useMinuteClock();
   const rows = overviewRows(agents, deliveries, shown, null, now, closed);
-  // The count is the shared one: this Supervisor's own items and its chats'.
-  const blockers = useNeedsYou(workspace).get(project)?.length ?? 0;
   const unseen = rows.some(unseenDone);
-  const label = blockers ? `Overview, ${blockers} need you` : unseen ? "Overview, new" : "Overview";
+  const label = unseen ? "Overview, new" : "Overview";
   return (
     <SidebarTooltip place="title-bar" content={compact ? null : "Your sessions at a glance"}>
       <Button
@@ -105,16 +103,10 @@ export function SupervisorOverviewButton({
       >
         <ListChecks className="size-4" />
         Overview
-        {blockers > 0 ? (
-          <span className="rounded-full bg-warning px-1.5 text-[11px] leading-4 font-medium text-warning-foreground tabular-nums">
-            {blockers}
+        {unseen && (
+          <span>
+            <SidebarDot dot="done" />
           </span>
-        ) : (
-          unseen && (
-            <span>
-              <SidebarDot dot="done" />
-            </span>
-          )
         )}
       </Button>
     </SidebarTooltip>
@@ -123,20 +115,16 @@ export function SupervisorOverviewButton({
 
 /**
  * The original Supervisor's page shows its chat or the board of every bot's work: a two-part
- * switch, as the Pull requests page switches states, with the current view selected. Board keeps
- * the count of what needs you, the board's Needs you column.
+ * switch, as the Pull requests page switches states, with the current view selected. What needs
+ * you is counted by the chat's header and the Kanban's Needs you column, not here.
  */
 export function SupervisorViewSwitch({
-  workspace,
   board,
   onChange,
 }: {
-  workspace: WorkspaceSnapshot | null;
   board: boolean;
   onChange: (board: boolean) => void;
 }) {
-  const waiting = useNeedsYou(workspace);
-  const blockers = [...waiting.values()].reduce((sum, list) => sum + list.length, 0);
   const tab = (selected: boolean) =>
     cn(
       "mobile-hit-area flex h-7 items-center gap-1.5 rounded-md px-2.5 text-ui",
@@ -165,17 +153,11 @@ export function SupervisorViewSwitch({
         type="button"
         role="tab"
         aria-selected={board}
-        aria-label={blockers ? `Kanban, ${blockers} need you` : "Kanban"}
         onClick={() => onChange(true)}
         className={tab(board)}
       >
         <Columns3 className="size-3.5" aria-hidden="true" />
         Kanban
-        {blockers > 0 && (
-          <span className="rounded-full bg-warning px-1.5 text-[11px] leading-4 font-medium text-warning-foreground tabular-nums">
-            {blockers}
-          </span>
-        )}
       </button>
     </div>
   );

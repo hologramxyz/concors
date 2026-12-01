@@ -655,7 +655,6 @@ function AppContent() {
                                   />
                                 ) : (
                                   <SupervisorViewSwitch
-                                    workspace={workspace}
                                     board={supervisorBoard}
                                     onChange={setSupervisorBoard}
                                   />

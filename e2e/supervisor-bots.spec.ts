@@ -270,7 +270,7 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await expect(composer).toBeFocused();
     await expect(bot.getByRole("button", { name: /Game QA/ }).first()).toBeVisible();
     await composer.fill("");
-    await openOverview(page.getByRole("button", { name: "Overview, 1 need you" }));
+    await openOverview(page.locator("#supervisor-overview-toggle"));
     const overview = page.getByRole("complementary", { name: "Overview" });
     for (const chat of ["Game QA", "HUD polish", "Release editor"])
       await expect(overview).toContainText(chat);
@@ -513,9 +513,7 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
       }),
     ).toHaveCount(1);
     await expect(needs.filter({ hasText: "Game QA" })).toHaveCount(1);
-    await expect(page.getByRole("tab", { name: /^Kanban/ })).toHaveAccessibleName(
-      `Kanban, ${await needs.count()} need you`,
-    );
+    await expect(page.locator("[data-board-needs-count]")).toHaveText(String(await needs.count()));
     // A failed hand-off is in Done, marked Failed as Overview marks a failed row, with its reason
     // on one line.
     const endedCard = page.locator('[data-board-column="Done"] [data-board-card="handoff"]', {
@@ -542,7 +540,7 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await expect(page.getByRole("heading", { level: 1, name })).toBeAttached();
 
     // A bot's own approval, on its own turn in its own chat, counts with its chats' everywhere:
-    // its row, its header, its Overview, and the Supervisor's Board badge and Needs you column.
+    // its row, its header, its Overview, and the Supervisor's Kanban Needs you column.
     await page.getByRole("button", { name: second, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: second })).toBeAttached();
     await message.fill("Please approve the haiku write");
@@ -550,9 +548,9 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     const secondRow = page.getByRole("button", { name: second, exact: true });
     await expect(secondRow.getByLabel("1 need you")).toBeVisible({ timeout: 20000 });
     await expect(page.locator("[data-bot-needs-you]")).toHaveText("1 needs you");
-    await expect(page.locator("#supervisor-overview-toggle")).toHaveAccessibleName(
-      "Overview, 1 need you",
-    );
+    // One number on the page: the header's. Overview's button carries none.
+    await expect(page.locator("#supervisor-overview-toggle")).toHaveAccessibleName(/^Overview/);
+    await expect(page.locator("#supervisor-overview-toggle .rounded-full")).toHaveCount(0);
     await openOverview(page.locator("#supervisor-overview-toggle"));
     await expect(
       page
@@ -572,9 +570,7 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
       return sum;
     };
     await expect.poll(total).toBe(await needs.count());
-    await expect(page.getByRole("tab", { name: /^Kanban/ })).toHaveAccessibleName(
-      `Kanban, ${await needs.count()} need you`,
-    );
+    await expect(page.locator("[data-board-needs-count]")).toHaveText(String(await needs.count()));
     // Allowing it from the board clears it everywhere.
     await own.getByRole("button", { name: "Allow once" }).click();
     await expect(needs.filter({ hasText: second })).toHaveCount(0);
@@ -604,9 +600,7 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
       page.locator("[data-board-card]", { hasText: "Please approve the deploy" }),
     ).toHaveCount(0);
     await expect(page.locator("[data-board-card]", { hasText: "Check the scores" })).toHaveCount(1);
-    await expect(page.getByRole("tab", { name: /^Kanban/ })).toHaveAccessibleName(
-      `Kanban, ${await needs.count()} need you`,
-    );
+    await expect(page.locator("[data-board-needs-count]")).toHaveText(String(await needs.count()));
     // Clicking it opens the review on that item.
     await asking.getByRole("button", { name: "Review Check the scores" }).click();
     const reviewed = page.getByRole("dialog", { name: "Review Needs you item" });
@@ -700,11 +694,17 @@ test("the Supervisor's header says what needs you and opens the review on the ol
   await start.getByRole("button", { name: "Send message", exact: true }).click();
   await expect.poll(shown, { timeout: 20000 }).toBe(before + 1);
   const total = before + 1;
-  // The same number the Kanban's Needs you column holds.
+  // The same number the Kanban's Needs you column holds, the one number on that page: the
+  // switch carries none, and the header there is the Supervisor's avatar and name only.
+  await expect(page.locator("[data-supervisor-switch] .rounded-full")).toHaveCount(0);
   await page.getByRole("tab", { name: "Kanban" }).click();
   await expect(page.locator('[data-board-column="Needs you"] [data-board-card]')).toHaveCount(
     total,
   );
+  await expect(page.locator("[data-board-needs-count]")).toHaveText(String(total));
+  await expect(page.getByRole("tab", { name: "Kanban" })).toHaveAccessibleName("Kanban");
+  await expect(page.locator("[data-bot-title] [data-bot-name]")).toHaveText("Supervisor");
+  await expect(page.locator("[data-bot-title] [data-bot-needs-you]")).toHaveCount(0);
   await page.getByRole("tab", { name: "Chat" }).click();
   // Under its name, centred under the large avatar.
   const [avatar, text] = [
@@ -927,9 +927,7 @@ test("a request repeated while the first is open runs once, and a bot's own fail
   const ask = card.getByRole("button", { name: `Ask ${name}`, exact: true });
   await expect(ask).toBeVisible();
   // Every count agrees: the badge is the column's.
-  await expect(page.getByRole("tab", { name: /^Kanban/ })).toHaveAccessibleName(
-    `Kanban, ${await needs.count()} need you`,
-  );
+  await expect(page.locator("[data-board-needs-count]")).toHaveText(String(await needs.count()));
   // Asking it opens its page, ready to type. Its failure is then seen, as any chat's is when
   // opened, so it no longer waits.
   await ask.click();
@@ -1048,13 +1046,9 @@ test("needs you is yellow everywhere, with readable counts, and red only for fai
   // The Supervisor's sidebar row: a yellow dot.
   const row = page.getByRole("button", { name: "Supervisor", exact: true });
   await expect(row.locator('[data-row-state="attention"] > span')).toHaveClass(/bg-warning/);
-  // The Kanban's badge and its Needs you column's count: yellow, with dark text that reads in
-  // both themes.
+  // The Kanban's Needs you column's count: yellow, with dark text that reads in both themes.
   await page.getByRole("tab", { name: /^Kanban/ }).click();
-  const badges = [
-    page.getByRole("tab", { name: /^Kanban/ }).locator("span.rounded-full"),
-    page.locator("[data-board-needs-count]"),
-  ];
+  const badges = [page.locator("[data-board-needs-count]")];
   const contrast = (badge: (typeof badges)[number]) =>
     badge.evaluate((element) => {
       const rgb = (color: string) => {
