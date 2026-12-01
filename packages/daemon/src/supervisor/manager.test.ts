@@ -14,7 +14,7 @@ import { WorkspaceStore } from "../workspace/store.ts";
 import { AgentManager } from "../agents/manager.ts";
 import { ProviderRegistry } from "../agents/providers/registry.ts";
 import { TestAgentProvider } from "../agents/testing/provider.ts";
-import { SupervisorManager } from "./manager.ts";
+import { HANDOFF_DEDUPE_RECORD, SupervisorManager, handoffRepeats } from "./manager.ts";
 import { MANAGER, SupervisorTools, teamInstructions } from "./tools.ts";
 import { WATCH_LIMIT } from "./watch.ts";
 
@@ -1632,6 +1632,115 @@ describe("bots", () => {
       await f.request({ kind: "send", sessionId: builder.chat.id, text: "Please fail" });
       await expect.poll(() => f.store.agent(builder.chat.id).status).toBe("failed");
       expect(await team()).toMatchObject({ waitingOnPerson: true, needs: "failed" });
+    });
+
+    it("clears hand-offs made before de-duplication that repeat a later one, once", async () => {
+      const f = await setup();
+      const [builder, scribe, checker] = [randomUUID(), randomUUID(), randomUUID()];
+      const record = (
+        askerId: string,
+        askedId: string,
+        title: string,
+        createdAt: string,
+        updatedAt: string,
+        extra: Record<string, unknown> = {},
+      ) => ({
+        id: randomUUID(),
+        askerId,
+        askerSessionId: randomUUID(),
+        askedId,
+        askedSessionId: randomUUID(),
+        chain: [askerId, askedId],
+        title,
+        status: "done" as const,
+        createdAt,
+        updatedAt,
+        ...extra,
+      });
+      // As round four left them: Builder → Scribe, one piece of work in four records.
+      const section = record(
+        builder,
+        scribe,
+        "Add a section",
+        "2026-12-01T01:26:00.000Z",
+        "2026-12-01T02:04:43.000Z",
+      );
+      const sentWhileOpen = record(
+        builder,
+        scribe,
+        "Write CONTRIBUTING.md",
+        "2026-12-01T02:00:00.000Z",
+        "2026-12-01T02:04:43.000Z",
+      );
+      const repeated = record(
+        builder,
+        scribe,
+        "write  CONTRIBUTING.md",
+        "2026-12-01T02:05:00.000Z",
+        "2026-12-01T02:05:24.000Z",
+      );
+      const answer = record(
+        builder,
+        scribe,
+        "The person has answered your question: keep it short",
+        "2026-12-01T02:13:00.000Z",
+        "2026-12-01T04:21:00.000Z",
+      );
+      // Something else between other bots, and Builder → Checker before and after the change.
+      const review = record(
+        builder,
+        checker,
+        "Review farewell.js",
+        "2026-12-01T01:21:00.000Z",
+        "2026-12-01T01:22:00.000Z",
+      );
+      const later = record(
+        builder,
+        checker,
+        "Review farewell.js",
+        "2026-12-01T04:25:00.000Z",
+        "2026-12-01T04:26:00.000Z",
+      );
+      const reused = record(
+        builder,
+        checker,
+        "Create LINT.md",
+        "2026-12-01T04:27:00.000Z",
+        "2026-12-01T04:30:00.000Z",
+        { deliveryId: randomUUID() },
+      );
+      const all = [section, sentWhileOpen, repeated, answer, review, later, reused];
+      expect(handoffRepeats(all).map((h) => h.title)).toEqual([
+        "Add a section",
+        "Write CONTRIBUTING.md",
+        "write  CONTRIBUTING.md",
+      ]);
+      // On start, once: the repeats go, and what went is kept in the migration's own record.
+      for (const h of all) f.store.saveSupervisorRecord("handoff:" + h.id, h);
+      f.store.deleteSupervisorRecords([HANDOFF_DEDUPE_RECORD]);
+      f.restart();
+      expect(
+        f.manager
+          .handoffs()
+          .map((h) => h.id)
+          .sort(),
+      ).toEqual([answer, review, later, reused].map((h) => h.id).sort());
+      expect(f.store.supervisorRecord(HANDOFF_DEDUPE_RECORD)).toMatchObject({
+        removed: [section, sentWhileOpen, repeated].map((h) =>
+          expect.objectContaining({ id: h.id }),
+        ),
+      });
+      // Not again: a repeat saved later stays.
+      const another = record(
+        builder,
+        scribe,
+        "The person has answered your question: again",
+        "2026-12-01T02:20:00.000Z",
+        "2026-12-01T02:21:00.000Z",
+      );
+      f.store.saveSupervisorRecord("handoff:" + another.id, another);
+      f.restart();
+      expect(f.manager.handoffs().some((h) => h.id === answer.id)).toBe(true);
     });
 
     it("tells only the original Supervisor that it manages the bots", async () => {

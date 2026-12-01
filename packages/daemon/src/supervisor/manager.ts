@@ -55,6 +55,35 @@ const sameRequest = (a: string, b: string) => {
     (text.split("\n")[0] ?? "").trim().replace(/\s+/g, " ").toLowerCase().slice(0, 240);
   return first(a) === first(b);
 };
+/** When one hand-off per request between two bots began (round five); records before it may repeat. */
+export const HANDOFF_DEDUPE_FROM = "2026-12-01T03:31:46.000Z";
+/** Marks the one-time clearing of older repeats, and keeps what it removed. */
+export const HANDOFF_DEDUPE_RECORD = "migration:handoff-dedupe";
+/**
+ * Hand-off records made before de-duplication that repeat a later one, by the rules hand-offs
+ * follow now: between the same asking and asked bot, a later request is the same hand-off when it
+ * was sent while the earlier was still open, repeats its first line, or passes on the person's
+ * answer to it. Of each such run, only the newest is kept; the rest are returned.
+ */
+export function handoffRepeats(records: readonly SupervisorHandoff[]): SupervisorHandoff[] {
+  const old = records
+    .filter((h) => !h.deliveryId && h.createdAt < HANDOFF_DEDUPE_FROM)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const repeats: SupervisorHandoff[] = [];
+  for (const [index, earlier] of old.entries()) {
+    const later = old
+      .slice(index + 1)
+      .find((h) => h.askerId === earlier.askerId && h.askedId === earlier.askedId);
+    if (
+      later &&
+      (later.createdAt <= earlier.updatedAt ||
+        sameRequest(later.title, earlier.title) ||
+        /^the person has answered your question/i.test(later.title))
+    )
+      repeats.push(earlier);
+  }
+  return repeats;
+}
 const handoffStatus = (status: SupervisorDelivery["status"]): SupervisorHandoff["status"] =>
   status === "done"
     ? "done"
@@ -117,6 +146,21 @@ export class SupervisorManager {
     for (const delivery of this.deliveries()) {
       if (finished(delivery.status)) continue;
       this.saveDelivery({ ...delivery, status: "interrupted", error: restarted });
+    }
+    // Once: clear the repeats made before one hand-off per request, keeping what was removed.
+    if (!store.supervisorRecord(HANDOFF_DEDUPE_RECORD)) {
+      const repeats = handoffRepeats(this.handoffRecords());
+      store.deleteSupervisorRecords(repeats.map((h) => "handoff:" + h.id));
+      store.saveSupervisorRecord(HANDOFF_DEDUPE_RECORD, {
+        at: new Date().toISOString(),
+        removed: repeats.map(({ id, askerId, askedId, title, createdAt }) => ({
+          id,
+          askerId,
+          askedId,
+          title,
+          createdAt,
+        })),
+      });
     }
     // A hand-off still open ended with its delivery; the board and team report it as failed.
     for (const handoff of this.handoffRecords())
