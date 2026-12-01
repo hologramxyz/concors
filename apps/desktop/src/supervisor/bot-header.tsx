@@ -11,8 +11,8 @@ import { OverviewReview } from "./overview-review";
 /**
  * The original Supervisor's avatar, floating centred over the top of its chat (a bot's too on a
  * phone, whose page has no header of its own), and under it a small card with its name and what
- * waits on the person. Messages scroll beneath it; the page gives the timeline room
- * for it at the top (see `onHeight`).
+ * waits on the person. Messages scroll beneath it, fading out toward the top; the page gives the
+ * timeline room for it at the top (see `onHeight`).
  */
 export function BotHeader({
   workspace,
@@ -69,7 +69,15 @@ export function BotHeader({
       data-bot-header=""
       className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center px-4 pt-3"
     >
-      <div className="pointer-events-auto flex max-w-full min-w-0 flex-col items-center gap-1.5">
+      {/* The chat fades out toward the top behind it, in the page's colour, so text scrolling
+          under the header never shows around the card. Solid down to the card's middle, then
+          fading out by the header's bottom edge, and no further. */}
+      <div
+        aria-hidden="true"
+        data-bot-header-fade=""
+        className="absolute inset-0 bg-linear-to-b from-background from-65% to-transparent"
+      />
+      <div className="pointer-events-auto relative flex max-w-full min-w-0 flex-col items-center gap-1.5">
         {onSettings ? (
           <button
             type="button"

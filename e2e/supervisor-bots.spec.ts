@@ -666,6 +666,14 @@ test("the Supervisor's header says what needs you and opens the review on the ol
   const header = page.locator("[data-bot-header]");
   await expect(header.locator("[data-bot-name]")).toHaveText("Supervisor");
   await expect(header.locator("[data-bot-needs-you]")).toHaveCount(0);
+  // Behind it the chat fades out toward the top in the page's colour, over the header's height
+  // and no more; the name card keeps its own surface.
+  const fade = header.locator("[data-bot-header-fade]");
+  await expect(fade).toHaveCSS("background-image", /linear-gradient/);
+  const [headerBox, fadeBox] = [await header.boundingBox(), await fade.boundingBox()];
+  expect(headerBox && fadeBox && Math.abs(headerBox.height - fadeBox.height)).toBeLessThan(1);
+  expect(headerBox && fadeBox && Math.abs(headerBox.y - fadeBox.y)).toBeLessThan(1);
+  await expect(header.locator("[data-bot-name]").locator("..")).toHaveClass(/bg-popover/);
   // The Supervisor's own approval, on its own turn, is its count's.
   await start
     .getByRole("textbox", { name: "Message Codex", exact: true })
