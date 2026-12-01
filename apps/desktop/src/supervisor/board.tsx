@@ -17,8 +17,10 @@ type Card =
   | { kind: "chat"; row: OverviewRow; owner: string; updatedAt: string }
   | { kind: "handoff"; handoff: SupervisorHandoff; updatedAt: string };
 
+// What a waiting hand-off needs is a card of its own under Needs you, from the shared list, so the
+// hand-off itself stays under In progress until it ends.
 const handoffGroup = (status: SupervisorHandoff["status"]): OverviewGroup =>
-  status === "needs you" ? "Needs you" : status === "in progress" ? "In progress" : "Done";
+  status === "needs you" || status === "in progress" ? "In progress" : "Done";
 
 /**
  * Every bot's work on the Supervisor's page, in place of its chat: what needs the person, what is
@@ -46,9 +48,9 @@ export function SupervisorBoard({
   const { rows, owner, handoffs, latest } = board;
   const supervisorId = workspace?.supervisor?.id ?? "";
   const names = new Map(
-    [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])].map((p) => [
-      p.id,
-      p.name,
+    [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])].map((project) => [
+      project.id,
+      project.name,
     ]),
   );
   const botName = (id: string) =>

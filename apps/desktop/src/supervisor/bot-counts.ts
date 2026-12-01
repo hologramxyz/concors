@@ -1,5 +1,6 @@
-import type { AgentInfo } from "@concors/protocol";
-import { needsYou } from "./overview-model";
+import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
+import { supervisorProjects } from "@concors/protocol";
+import type { OverviewRow } from "./overview-model";
 
 /**
  * The chats each Supervisor answers for, by its container's ID. Each chat is in exactly one: its
@@ -32,19 +33,41 @@ export function supervisorChats(
   return chats;
 }
 
-/** Each Supervisor's Needs you count: how many of its chats (see `supervisorChats`) need you. */
-export function supervisorNeedsYou(
-  agents: readonly AgentInfo[],
-  chats: ReadonlyMap<string, ReadonlySet<string>>,
-): Map<string, number> {
-  const byId = new Map(agents.map((agent) => [agent.id, agent]));
+/** Each Supervisor's own conversation, by its container's ID: the one its page shows. */
+export function supervisorSessions(
+  workspace: WorkspaceSnapshot | null | undefined,
+): Map<string, string> {
   return new Map(
-    [...chats].map(([projectId, set]) => [
-      projectId,
-      [...set].filter((id) => {
-        const agent = byId.get(id);
-        return !!agent && needsYou(agent);
-      }).length,
-    ]),
+    (workspace ? supervisorProjects(workspace) : []).flatMap((project) => {
+      const pane = project.tabs[0]?.nodes.find((node) => node.kind === "pane");
+      return pane?.kind === "pane" && pane.sessionId ? [[project.id, pane.sessionId] as const] : [];
+    }),
   );
+}
+
+/**
+ * What needs the person, per Supervisor, by its container's ID: the one source every count and
+ * list reads, so the sidebar row, the bot's header, its Overview, the board's badge and its Needs
+ * you column always agree. A Supervisor's items are its own conversation's waiting approvals and
+ * questions, and whatever waits in the chats it answers for (see `supervisorChats`); a hand-off it
+ * was asked waits on the person through one of those, so it is never counted twice. `rows` are
+ * Overview rows for those sessions; only Needs you rows are kept, newest first, as given.
+ */
+export function needsYouByBot(
+  rows: readonly OverviewRow[],
+  chats: ReadonlyMap<string, ReadonlySet<string>>,
+  sessions: ReadonlyMap<string, string>,
+): Map<string, OverviewRow[]> {
+  const ownerOf = new Map<string, string>();
+  for (const [projectId, set] of chats) for (const id of set) ownerOf.set(id, projectId);
+  for (const [projectId, sessionId] of sessions) ownerOf.set(sessionId, projectId);
+  const byBot = new Map<string, OverviewRow[]>(
+    [...new Set([...chats.keys(), ...sessions.keys()])].map((id) => [id, []]),
+  );
+  for (const row of rows) {
+    if (row.group !== "Needs you") continue;
+    const owner = ownerOf.get(row.agent.id);
+    if (owner) byBot.get(owner)?.push(row);
+  }
+  return byBot;
 }

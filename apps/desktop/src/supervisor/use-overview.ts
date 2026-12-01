@@ -10,11 +10,11 @@ import {
 } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { useAgents } from "@/agents/context";
-import { supervisorChats, supervisorNeedsYou } from "./bot-counts";
+import { needsYouByBot, supervisorChats, supervisorSessions } from "./bot-counts";
 import { botShape } from "./bot-shapes";
 import { briefLine } from "./brief";
 import { botOf } from "./pane";
-import { overviewChats, overviewRows, workspaceAgents } from "./overview-model";
+import { overviewChats, overviewRows, workspaceAgents, type OverviewRow } from "./overview-model";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
 
 interface SupervisorStatus {
@@ -127,20 +127,42 @@ export function useChatOwners(workspace: WorkspaceSnapshot | null) {
 
 /**
  * What the sidebar's Bots rows show, by each Supervisor's container ID: its Needs you count (see
- * `supervisorNeedsYou`) and its last message.
+ * `useNeedsYou`) and its last message.
  */
 export function useSupervisorSidebar(workspace: WorkspaceSnapshot | null) {
   const { status } = useSupervisorStatus();
-  const all = useAgents();
-  const chats = useSupervisorChats(workspace);
+  const waiting = useNeedsYou(workspace);
   return useMemo(
     () => ({
-      counts: supervisorNeedsYou(all, chats),
+      counts: new Map([...waiting].map(([id, rows]) => [id, rows.length])),
       // One plain line, as Overview shows a reply: no links, code marks or headings.
       latest: new Map((status?.latest ?? []).map((item) => [item.projectId, briefLine(item.text)])),
     }),
-    [all, chats, status],
+    [waiting, status],
   );
+}
+
+/**
+ * What needs the person, per Supervisor, by its container's ID (see `needsYouByBot`): Needs you
+ * rows, newest first. Every count and Needs you list reads this one source.
+ */
+export function useNeedsYou(workspace: WorkspaceSnapshot | null): Map<string, OverviewRow[]> {
+  const { status } = useSupervisorStatus();
+  const all = useAgents();
+  const chats = useSupervisorChats(workspace);
+  const sessions = supervisorSessions(workspace);
+  const owned = new Set([...chats.values()].flatMap((set) => [...set]));
+  const own = new Set(sessions.values());
+  const agents = all.filter((agent) => owned.has(agent.id) || own.has(agent.id));
+  const { shown, closed } = overviewChats(workspace, all);
+  const now = useMinuteClock();
+  const deliveries = status?.deliveries ?? [];
+  const waiting = (briefs: Parameters<typeof overviewRows>[3]) =>
+    overviewRows(agents, deliveries, shown, briefs, now, closed, own).filter(
+      (row) => row.group === "Needs you",
+    );
+  const briefs = useSupervisorBriefs(waiting(null).map((row) => row.agent));
+  return needsYouByBot(waiting(briefs), chats, sessions);
 }
 
 /** The chats each Supervisor answers for, by its container's ID (see `supervisorChats`). */
@@ -218,10 +240,19 @@ export function useBoard(workspace: WorkspaceSnapshot | null) {
   const deliveries = status?.deliveries ?? [];
   const listed = overviewRows(known, deliveries, shown, null, now, closed);
   const briefs = useSupervisorBriefs(listed.map((row) => row.agent));
-  const rows = overviewRows(known, deliveries, shown, briefs, now, closed);
+  const waiting = useNeedsYou(workspace);
+  // Needs you comes from the shared source, a bot's own items included; the rest as Overview's.
+  const rows = [
+    ...[...waiting.values()].flat(),
+    ...overviewRows(known, deliveries, shown, briefs, now, closed).filter(
+      (row) => row.group !== "Needs you",
+    ),
+  ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const chats = useSupervisorChats(workspace);
   const owner = new Map<string, string>();
   for (const [projectId, set] of chats) for (const id of set) owner.set(id, projectId);
+  for (const [projectId, sessionId] of supervisorSessions(workspace))
+    owner.set(sessionId, projectId);
   return {
     rows,
     /** The owning Supervisor's container ID, by chat. */

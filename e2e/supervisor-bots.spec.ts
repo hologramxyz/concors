@@ -397,7 +397,13 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await expect(page.getByRole("heading", { level: 1, name: "Supervisor" })).toBeAttached();
     await page.locator("#supervisor-overview-toggle").click();
     const needs = page.locator('[data-board-column="Needs you"] [data-board-card]');
-    await expect(needs.filter({ hasText: "Check the scores" })).toHaveCount(1);
+    // What it waits on is a Needs you card of its own; the hand-off stays in progress.
+    await expect(
+      page.locator('[data-board-column="In progress"] [data-board-card="handoff"]', {
+        hasText: "Check the scores",
+      }),
+    ).toHaveCount(1);
+    await expect(needs.filter({ hasText: "Game QA" })).toHaveCount(1);
     await expect(page.locator("#supervisor-overview-toggle")).toHaveAccessibleName(
       `Board, ${await needs.count()} need you`,
     );
@@ -409,6 +415,45 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await expect(handoff).toContainText(new RegExp(`${second}.*${name}`));
     await handoff.getByRole("button", { name: `Open ${name}` }).click();
     await expect(page.getByRole("heading", { level: 1, name })).toBeAttached();
+
+    // A bot's own approval, on its own turn in its own chat, counts with its chats' everywhere:
+    // its row, its header, its Overview, and the Supervisor's Board badge and Needs you column.
+    await page.getByRole("button", { name: second, exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: second })).toBeAttached();
+    await message.fill("Please approve the haiku write");
+    await bot.getByRole("button", { name: "Send message", exact: true }).click();
+    const secondRow = page.getByRole("button", { name: second, exact: true });
+    await expect(secondRow.getByLabel("1 need you")).toBeVisible({ timeout: 20000 });
+    await expect(page.locator("[data-bot-needs-you]")).toHaveText("1 needs you");
+    await expect(page.locator("#supervisor-overview-toggle")).toHaveAccessibleName(
+      "Overview, 1 need you",
+    );
+    await page.locator("#supervisor-overview-toggle").click();
+    await expect(
+      page
+        .getByRole("complementary", { name: "Overview" })
+        .getByRole("region", { name: "Needs you" }),
+    ).toContainText(`${second}nowWrite`);
+    await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+    await page.locator("#supervisor-overview-toggle").click();
+    const own = needs.filter({ hasText: second });
+    await expect(own).toHaveCount(1);
+    await expect(own.getByRole("button", { name: "Allow once" })).toBeVisible();
+    // The badge is the column, and the column is every bot's count added up.
+    const total = async () => {
+      let sum = 0;
+      for (const label of await sidebar.locator("span[aria-label$=' need you']").all())
+        sum += Number((await label.getAttribute("aria-label"))?.split(" ")[0] ?? 0);
+      return sum;
+    };
+    await expect.poll(total).toBe(await needs.count());
+    await expect(page.locator("#supervisor-overview-toggle")).toHaveAccessibleName(
+      `Board, ${await needs.count()} need you`,
+    );
+    // Allowing it from the board clears it everywhere.
+    await own.getByRole("button", { name: "Allow once" }).click();
+    await expect(needs.filter({ hasText: second })).toHaveCount(0);
+    await expect(secondRow.getByLabel(/need you/)).toHaveCount(0);
   } finally {
     await cleanup();
   }

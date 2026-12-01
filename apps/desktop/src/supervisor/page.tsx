@@ -67,8 +67,12 @@ export function SupervisorPage({
   /** Brings up a workspace, where a file the Supervisor links to opens. */
   onOpenProject: (projectId: string) => void;
 }) {
-  const projects = [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])];
-  const names = new Map(projects.map((project) => [project.id, project.name]));
+  const names = new Map(
+    [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])].map((project) => [
+      project.id,
+      project.name,
+    ]),
+  );
   const agents = useAgents();
   // Supervisor's rows name a chat's workspace by the sidebar's image for it.
   const workspaceImages = useWorkspaceImages(workspace);
@@ -184,7 +188,7 @@ export function SupervisorPage({
   // The Needs you review opens as a dialog, from the header's Needs you line or an Overview row.
   const botName = bot?.name;
   const askLabel = `Ask ${botName ?? "Supervisor"}`;
-  const waiting = useNeedsYouRows(workspace, botId, supervisorId);
+  const waiting = useNeedsYouRows(workspace, botId);
   // The original Supervisor's page shows every bot's work on a board in place of its chat, from
   // the button that opens Overview on a bot's page. Only read there.
   const boardPage = !botId && !compact;

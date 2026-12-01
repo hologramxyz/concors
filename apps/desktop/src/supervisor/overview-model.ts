@@ -109,6 +109,12 @@ const firstLine = (text: string) => text.trim().split("\n")[0]?.trim() ?? "";
 /** A queue held paused with instructions in it, which waits on someone to resume it. */
 export const queuePaused = (agent: AgentInfo) => !!agent.queuePaused && !!agent.queue?.length;
 
+/**
+ * A bot's own conversation waits on the person: an approval or a question on its own turn, in its
+ * own chat. Only the conversation its page shows counts, which the caller passes as `own`.
+ */
+export const ownNeedsYou = (agent: AgentInfo) => !!agent.supervisor && agent.pending.length > 0;
+
 /** Whether a session belongs under Needs you, which the Overview button also counts. */
 export const needsYou = (agent: AgentInfo) =>
   !agent.supervisor &&
@@ -166,6 +172,8 @@ export function overviewRows(
   now = Date.now(),
   /** Sessions no open pane shows, which only Needs you and Supervisor's own work keep listed. */
   closed: ReadonlySet<string> = new Set(),
+  /** Bots' own conversations, listed only while they wait on the person. */
+  own: ReadonlySet<string> = new Set(),
 ): OverviewRow[] {
   // Deliveries arrive newest first. The one in progress says what the agent is doing; without
   // one, the latest says what it was last asked.
@@ -176,19 +184,21 @@ export function overviewRows(
     if (!known || (!current(known) && current(delivery))) asked.set(delivery.sessionId, delivery);
   }
   const rows = agents.flatMap<OverviewRow>((agent) => {
-    if (agent.supervisor) return [];
+    const mine = own.has(agent.id) && ownNeedsYou(agent);
+    if (agent.supervisor && !mine) return [];
     const state = chatState(agent);
     const delivery = asked.get(agent.id);
     const queued = agent.queue?.length ?? 0;
-    const group: OverviewGroup | null = needsYou(agent)
-      ? "Needs you"
-      : closed.has(agent.id) && !delivery
-        ? null
-        : state === "working" || queued
-          ? "In progress"
-          : delivery || state === "done" || (shown.has(agent.id) && agent.turnId)
-            ? "Done"
-            : null;
+    const group: OverviewGroup | null =
+      needsYou(agent) || mine
+        ? "Needs you"
+        : closed.has(agent.id) && !delivery
+          ? null
+          : state === "working" || queued
+            ? "In progress"
+            : delivery || state === "done" || (shown.has(agent.id) && agent.turnId)
+              ? "Done"
+              : null;
     if (!group) return [];
     // A brief describes one turn; an earlier turn's says nothing about the current one.
     const brief = briefs?.get(agent.id);

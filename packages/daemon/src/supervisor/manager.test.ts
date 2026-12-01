@@ -1514,6 +1514,22 @@ describe("bots", () => {
       expect(f.manager.handoffs()[0]?.status).toBe("needs you");
     });
 
+    it("says a hand-off needs the person when the asked bot's own turn waits on them", async () => {
+      const f = await setup();
+      const builder = await bot(f, "Builder", "Engineer");
+      const checker = await bot(f, "Checker", "Reviewer");
+      // The request makes the asked bot's own turn ask the person for an approval.
+      await f.manager.control(builder.chat.id, {
+        operation: {
+          kind: "ask-bot",
+          botId: checker.project.id,
+          text: "Please approve the test command",
+        },
+      });
+      await expect.poll(() => f.store.agent(checker.chat.id).pending.length).toBe(1);
+      expect(f.manager.handoffs()[0]?.status).toBe("needs you");
+    });
+
     it("tells only the original Supervisor that it manages the bots", async () => {
       const f = await setup(),
         tools = new SupervisorTools();

@@ -46,7 +46,7 @@ import { shortPath } from "@/agents/short-path";
 import { useHomePath } from "@/workspace/home-path";
 import { supervisorAgentName } from "./reference-context";
 import {
-  useHandoffs,
+  useNeedsYou,
   useSupervisorBriefs,
   useSupervisorChats,
   useSupervisorDeliveries,
@@ -74,9 +74,10 @@ export function SupervisorOverviewButton({
 }) {
   const all = useAgents();
   // On the original Supervisor's page it opens the board of every bot's work, and counts all of
-  // it; on a bot's page, only that bot's chats, so the badge matches its sidebar row.
+  // it; on a bot's page, only that bot's, so the badge matches its sidebar row.
   const board = !botId && !compact;
-  const mine = useSupervisorChats(workspace).get(supervisorProject(workspace, botId)?.id ?? "");
+  const project = supervisorProject(workspace, botId)?.id ?? "";
+  const mine = useSupervisorChats(workspace).get(project);
   const agents = workspaceAgents(all, workspace).filter((agent) => board || !!mine?.has(agent.id));
   const { deliveries } = useSupervisorDeliveries(
     supervisorPane(workspace, botId)?.sessionId ?? null,
@@ -84,11 +85,11 @@ export function SupervisorOverviewButton({
   const { shown, closed } = overviewChats(workspace, all);
   const now = useMinuteClock();
   const rows = overviewRows(agents, deliveries, shown, null, now, closed);
-  // The board's Needs you column also holds the hand-offs that wait on the person.
-  const handoffs = useHandoffs();
-  const blockers =
-    rows.filter((row) => row.group === "Needs you").length +
-    (board ? handoffs.filter((handoff) => handoff.status === "needs you").length : 0);
+  // The count is the shared one: the board's Needs you column, or this bot's own and its chats'.
+  const waiting = useNeedsYou(workspace);
+  const blockers = board
+    ? [...waiting.values()].reduce((sum, list) => sum + list.length, 0)
+    : (waiting.get(project)?.length ?? 0);
   const unseen = rows.some(unseenDone);
   const name = board ? "Board" : "Overview";
   const label = blockers ? `${name}, ${blockers} need you` : unseen ? `${name}, new` : name;
@@ -199,8 +200,12 @@ export function SupervisorOverview({
   const mine = useSupervisorChats(workspace).get(supervisorProject(workspace, botId)?.id ?? "");
   const known = workspaceAgents(all, workspace).filter((agent) => !!mine?.has(agent.id));
   const { deliveries, warning, loading } = useSupervisorDeliveries(supervisorId);
-  const projects = [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])];
-  const names = new Map(projects.map((project) => [project.id, project.name]));
+  const names = new Map(
+    [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])].map((project) => [
+      project.id,
+      project.name,
+    ]),
+  );
   const { shown, closed } = overviewChats(workspace, all);
   const now = useMinuteClock();
   const [earlierOpen, setEarlierOpen] = useState(false);
@@ -217,7 +222,14 @@ export function SupervisorOverview({
   const briefs = useSupervisorBriefs(
     listed.filter((row) => !unopened.has(row)).map((row) => row.agent),
   );
-  const rows = overviewRows(known, deliveries, shown, briefs, now, closed);
+  // Needs you is the shared list, the bot's own items included, so it agrees with every count.
+  const waiting = useNeedsYou(workspace).get(supervisorProject(workspace, botId)?.id ?? "") ?? [];
+  const rows = [
+    ...waiting,
+    ...overviewRows(known, deliveries, shown, briefs, now, closed).filter(
+      (row) => row.group !== "Needs you",
+    ),
+  ];
   // While the panel is open, what it lists needs no card on top of it.
   useListedAgents(visible ? rows.map((row) => row.agent.id).sort() : []);
   const open = (agent: AgentInfo) => {

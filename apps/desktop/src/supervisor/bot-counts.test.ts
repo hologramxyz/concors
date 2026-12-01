@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AgentInfo, AgentPending, WorkspaceSnapshot } from "@concors/protocol";
-import { supervisorChats, supervisorNeedsYou } from "./bot-counts";
+import { needsYouByBot, supervisorChats } from "./bot-counts";
+import { overviewRows } from "./overview-model";
 import { botOf, supervisorPane, supervisorProject } from "./pane";
 import { noticePlace } from "@/notifications/place";
 import { botShape } from "./bot-shapes";
@@ -26,7 +27,12 @@ const agent = (patch: Partial<AgentInfo> = {}) =>
     updatedAt: "2026-11-30T10:00:00.000Z",
     ...patch,
   }) as AgentInfo;
-const approval = { kind: "approval", id: "a", title: "Run tests" } as unknown as AgentPending;
+const approval = {
+  kind: "approval",
+  id: "a",
+  title: "Run tests",
+  summary: "Run tests",
+} as unknown as AgentPending;
 const blocked = () => agent({ status: "needs_input", pending: [approval] });
 const supervisorChat = (projectId: string) => agent({ projectId, supervisor: true });
 const container = (projectId: string, name: string) => ({
@@ -89,10 +95,59 @@ describe("each bot's Needs you count", () => {
     expect([...(chats.get(ORIGINAL) ?? [])].sort()).toEqual([nobodys.id, gone.id].sort());
     // Supervisor chats are in no Overview.
     expect([...chats.values()].flatMap((set) => [...set])).toHaveLength(6);
-    const counts = supervisorNeedsYou(all, chats);
+    const count = (own: AgentInfo[]) => {
+      const sessions = new Map(own.map((chat) => [chat.projectId, chat.id]));
+      const rows = overviewRows(
+        all,
+        [],
+        new Set(),
+        null,
+        Date.now(),
+        new Set(),
+        new Set(sessions.values()),
+      );
+      return new Map([...needsYouByBot(rows, chats, sessions)].map(([k, v]) => [k, v.length]));
+    };
+    const counts = count([]);
     expect(counts.get(REVIEWER)).toBe(1);
     expect(counts.get(ENGINEER)).toBe(2);
     expect(counts.get(ORIGINAL)).toBe(2);
+  });
+
+  it("counts a bot's own waiting approval with its chats', once", () => {
+    const own = agent({ projectId: REVIEWER, supervisor: true, pending: [approval] });
+    const idleOwn = agent({ projectId: ENGINEER, supervisor: true });
+    const sent = blocked();
+    const all = [own, idleOwn, sent];
+    const chats = supervisorChats(
+      all,
+      [{ sessionId: sent.id, projectId: REVIEWER }],
+      [ORIGINAL, REVIEWER, ENGINEER],
+      ORIGINAL,
+    );
+    const sessions = new Map([
+      [REVIEWER, own.id],
+      [ENGINEER, idleOwn.id],
+    ]);
+    const rows = overviewRows(
+      all,
+      [],
+      new Set(),
+      null,
+      Date.now(),
+      new Set(),
+      new Set(sessions.values()),
+    );
+    const byBot = needsYouByBot(rows, chats, sessions);
+    expect(
+      byBot
+        .get(REVIEWER)
+        ?.map((row) => row.agent.id)
+        .sort(),
+    ).toEqual([own.id, sent.id].sort());
+    expect(byBot.get(ENGINEER)).toEqual([]);
+    // A Supervisor conversation nobody passes as its own stays out, as before.
+    expect(overviewRows(all, [], new Set(), null, Date.now(), new Set())).toHaveLength(1);
   });
 
   it("gives every chat to the original when nothing is owned", () => {
