@@ -21,7 +21,7 @@ export const EXPLANATION_WORDS = 25;
  * Which instructions a saved explanation was written under. One saved under older instructions is
  * written again the next time its item is shown.
  */
-export const EXPLANATION_VERSION = 2;
+export const EXPLANATION_VERSION = 3;
 /** How long one may take before the review shows what it shows without one. */
 export const EXPLAIN_TIMEOUT_MS = 20_000;
 
@@ -94,7 +94,7 @@ export function waitingText(agent: AgentInfo): string {
 export function explainPrompt(context: ExplainContext): string {
   return [
     `A coding bot is waiting on a person. Write at most two sentences and about ${EXPLANATION_WORDS} words in total for that person. First sentence: what the bot wants or what went wrong, and why (the instruction or hand-off that led to it). Second sentence, only if needed: what happens next if the person agrees.`,
-    `Rules: plain text only, no markdown, no lists, no quotes around the answer. Call a bot by its name alone ("${context.bot}", never "the ${context.bot} bot" or "the bot ${context.bot}"). The person already sees the request itself below your words, so never restate a file's contents, the command, the question's options or anything else the request shows, and never repeat instructions such as "and do nothing else". Name a file by its file name alone, never a folder path. Never quote an error message: say what happened in everyday words. At most ${EXPLANATION_LIMIT} characters. Say only what the facts below support.`,
+    `Rules: plain text only, no markdown, no lists, no quotes around the answer. Call a bot by its name alone ("${context.bot}", never "the ${context.bot} bot" or "the bot ${context.bot}"). The person sees the request itself right below your words, so never name or restate what is waiting: not the file or its contents, not the command, not the question or its options. Say who wants it, why and what happens next, and never repeat instructions such as "and do nothing else" or "directly with its file tool". Name a file by its file name alone, never a folder path. Never quote an error message: say what happened in everyday words. At most ${EXPLANATION_LIMIT} characters. Say only what the facts below support.`,
     "",
     `Bot: ${context.bot}`,
     ...(context.place ? [`Where: ${context.place}`] : []),
@@ -146,9 +146,14 @@ export function plainExplanation(raw: string): string {
   );
 }
 
-/** Whether an answer fits as it is: two sentences and the character limit at most. */
+/** Past this many words an answer is no longer "about" the asked-for count, and is asked for again. */
+export const EXPLANATION_MAX_WORDS = EXPLANATION_WORDS + 5;
+
+/** Whether an answer fits as it is: two sentences, the character limit and about 25 words at most. */
 export const fitsExplanation = (text: string) =>
-  text.length <= EXPLANATION_LIMIT && sentencesOf(text).length <= 2;
+  text.length <= EXPLANATION_LIMIT &&
+  sentencesOf(text).length <= 2 &&
+  text.split(/\s+/).filter(Boolean).length <= EXPLANATION_MAX_WORDS;
 
 /**
  * The answer as the review shows it: two sentences and 180 characters at most, cut at the last

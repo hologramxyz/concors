@@ -238,6 +238,25 @@ describe("a waiting item's explanation", () => {
     });
   });
 
+  it("is asked for once more when it runs past about 25 words, even under 180 characters", async () => {
+    const prompts: string[] = [];
+    const daemon = await setup(async ({ prompt }) => {
+      prompts.push(prompt);
+      return {
+        text:
+          prompts.length === 1
+            ? "Supervisor is a bot and it is so very keen to go and do the one small thing it was asked to do for you now so it is a bit long."
+            : "Supervisor wants to save a file because you asked it to.",
+        model: "m",
+      };
+    });
+    const key = await daemon.waitForApproval();
+    expect(text(await daemon.explain(key))?.text).toBe(
+      "Supervisor wants to save a file because you asked it to.",
+    );
+    expect(prompts).toHaveLength(2);
+  });
+
   it("is not asked for again when the first answer fits", async () => {
     let calls = 0;
     const daemon = await setup(async () => {
@@ -330,7 +349,7 @@ describe("cleanExplanation", () => {
     // Short and even, by name, nothing the request box already shows.
     expect(prompt).toContain("at most two sentences and about 25 words");
     expect(prompt).toContain('"Builder", never "the Builder bot" or "the bot Builder"');
-    expect(prompt).toContain("never restate a file's contents, the command");
+    expect(prompt).toContain("never name or restate what is waiting");
     expect(prompt).toContain('"and do nothing else"');
     expect(prompt).toContain(`At most ${EXPLANATION_LIMIT} characters`);
   });
