@@ -483,7 +483,7 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
           askedId: asked,
           askedSessionId: crypto.randomUUID(),
           chain: [asker, asked],
-          title: "Tidy the notes",
+          title: "Tidy the notes in /Users/someone/.concors-bots/painter/notes.md",
           status: "failed",
           error:
             "Daemon restarted. Check the target chat before sending another instruction.\nMore detail",
@@ -516,6 +516,10 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await expect(endedCard.locator("[data-board-failed]")).toHaveText("Failed");
     await expect(endedCard.locator("[data-board-failed]")).toHaveClass(/text-destructive/);
     await expect(endedCard).toContainText("Daemon restarted.");
+    // A path in a card's title is as short as on its second line: outside a workspace, the last
+    // two parts only.
+    await expect(endedCard).toContainText("Tidy the notes in painter/notes.md");
+    await expect(endedCard).not.toContainText("/Users/");
     await expect(endedCard).not.toContainText("More detail");
     const handoff = page
       .locator('[data-board-column="Done"] [data-board-card="handoff"]', { hasText: "please look" })

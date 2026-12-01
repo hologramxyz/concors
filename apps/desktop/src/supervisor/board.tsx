@@ -8,8 +8,7 @@ import { botShape } from "./bot-shapes";
 import { briefLine } from "./brief";
 import { overviewGroups, reviewKey, type OverviewGroup, type OverviewRow } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
-import { shortPath } from "@/agents/short-path";
-import { useHomePath } from "@/workspace/home-path";
+import { cardPath, shortenPaths } from "./card-path";
 import { supervisorAgentName } from "./reference-context";
 import type { useBoard } from "./use-overview";
 
@@ -163,15 +162,15 @@ export function SupervisorBoard({
                       kind="handoff"
                       label={`Open ${botName(card.handoff.askedId)}`}
                       who={pair(card.handoff)}
-                      title={card.handoff.title}
+                      title={shortenPaths(card.handoff.title, roots)}
                       // What this request got back once it ended. While it runs, nothing: the
                       // asked bot's latest message may be about something else.
                       failed={card.handoff.status === "failed"}
                       line={
                         card.handoff.status === "failed"
-                          ? (card.handoff.error?.trim().split("\n")[0] ?? "")
+                          ? shortenPaths(card.handoff.error?.trim().split("\n")[0] ?? "", roots)
                           : card.handoff.status === "done"
-                            ? briefLine(card.handoff.reply ?? "")
+                            ? shortenPaths(briefLine(card.handoff.reply ?? ""), roots)
                             : ""
                       }
                       onOpen={() => open(card.handoff.askedId)}
@@ -210,22 +209,23 @@ function ChatCard({
 }) {
   const { agent, needs } = row;
   const approval = agent.pending[0]?.kind === "approval" ? agent.pending[0] : undefined;
-  const home = useHomePath();
-  // A file the request names, written from the session's folder or the workspace it is in (a
-  // bot works from its own folder), else with "~" for home, as its Overview row shortens it.
-  const short = (path: string) => {
-    const relative = shortPath(path, [agent.directory, ...roots], null);
-    return relative === path ? home(path) : relative;
-  };
+  // Paths from the session's folder or the workspace it is in (a bot works from its own folder);
+  // any other path by its last two parts. Titles and lines alike, so no card shows a full path.
+  const places = [agent.directory, ...roots];
   // What it needs, as its Overview row says it; otherwise its latest update or what it was asked.
-  const line = needs
-    ? needs.description ||
-      [needs.verb, needs.path ? short(needs.text) : needs.text].filter(Boolean).join(" ")
-    : briefLine(row.update || row.task);
+  const line = shortenPaths(
+    needs
+      ? needs.description ||
+          [needs.verb, needs.path ? cardPath(needs.text, places) : needs.text]
+            .filter(Boolean)
+            .join(" ")
+      : briefLine(row.update || row.task),
+    places,
+  );
   // A bot's own item is that bot's conversation, which the card's first line already names: what
   // it needs is the title.
   const own = !!agent.supervisor && !request;
-  const title = request ?? (own ? line : supervisorAgentName(agent));
+  const title = shortenPaths(request ?? (own ? line : supervisorAgentName(agent)), places);
   return (
     <BoardCard
       kind={request ? "handoff" : "chat"}
