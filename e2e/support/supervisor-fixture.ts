@@ -170,6 +170,7 @@ export async function seedSupervisorWorkspaces(
         await send(notes, "Check the release notes", "done");
       }
       return Object.assign(cleanup(url, directory, ids), ids, {
+        directory,
         botId: made?.botId ?? "",
         botName: made?.botName ?? "Supervisor",
       });
@@ -194,6 +195,7 @@ export async function seedSupervisorWorkspaces(
     transport.disconnect();
   }
   return Object.assign(cleanup(url, directory, ids), ids, {
+    directory,
     botId: made?.botId ?? "",
     botName: made?.botName ?? "Supervisor",
   });

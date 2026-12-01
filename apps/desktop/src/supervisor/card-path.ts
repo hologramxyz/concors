@@ -1,12 +1,14 @@
 import { shortPath } from "@/agents/short-path";
 
 /**
- * A path on a card: inside a workspace, from the workspace down (as Overview writes it); anywhere
- * else, only its last two parts, which name the file and the folder it is in.
+ * A path on a card: inside a workspace, from the workspace's own folder down
+ * ("agent-sandbox-bots/REPEAT.md"), so a title never shortens a file to its bare name and repeats
+ * itself ("create REPEAT.md at REPEAT.md"); anywhere else, only its last two parts, which name the
+ * file and the folder it is in.
  */
 export function cardPath(path: string, roots: readonly string[]): string {
-  const relative = shortPath(path, roots, null);
-  if (relative !== path) return relative;
+  const inside = fromWorkspace(path, roots);
+  if (inside) return inside;
   const parts = path.split(/[\\/]+/).filter(Boolean);
   return parts.length > 2 ? parts.slice(-2).join("/") : path;
 }
@@ -36,7 +38,7 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /**
  * Every path in a line of text, shortened as `cardPath` does; a stop after one stays a stop. A
  * workspace's own folder may have spaces in it, so it is found by name first: a path inside it is
- * written from the workspace down, and the folder itself by its name.
+ * written from the workspace's folder down, and the folder itself by its name.
  */
 export function shortenPaths(text: string, roots: readonly string[]): string {
   const folders = roots
@@ -46,7 +48,7 @@ export function shortenPaths(text: string, roots: readonly string[]): string {
   for (const root of folders) {
     const name = root.split(/[\\/]/).pop() ?? root;
     text = text
-      .replace(new RegExp(`${escape(root)}[\\\\/]`, "g"), "")
+      .replace(new RegExp(`${escape(root)}[\\\\/]`, "g"), `${name}/`)
       .replace(new RegExp(`${escape(root)}(?![^\\s.,:;!?'"\`)\\]])`, "g"), name);
   }
   return text.replace(PATH, (match) => {

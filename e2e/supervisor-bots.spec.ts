@@ -505,6 +505,28 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
       }),
     });
     expect(failed.ok).toBe(true);
+    // One that named a file inside a workspace, done.
+    const repeat = crypto.randomUUID();
+    const named = await fetch("http://127.0.0.1:7429/e2e/record", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        key: "handoff:" + repeat,
+        value: {
+          id: repeat,
+          askerId: asker,
+          askerSessionId: crypto.randomUUID(),
+          askedId: asked,
+          askedSessionId: crypto.randomUUID(),
+          chain: [asker, asked],
+          title: `Create REPEAT.md at ${cleanup.directory}/star-catcher/REPEAT.md`,
+          status: "done",
+          createdAt: now,
+          updatedAt: now,
+        },
+      }),
+    });
+    expect(named.ok).toBe(true);
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: "Supervisor" })).toBeAttached();
     await page.getByRole("tab", { name: /^Kanban/ }).click();
@@ -529,6 +551,10 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     // A path in a card's title is as short as on its second line: outside a workspace, the last
     // two parts only.
     await expect(endedCard).toContainText("Tidy the notes in painter/notes.md");
+    // Inside a workspace, from its folder down: never the bare name, which would repeat itself.
+    await expect(
+      page.locator('[data-board-card="handoff"]', { hasText: "Create REPEAT.md at" }),
+    ).toContainText("Create REPEAT.md at star-catcher/REPEAT.md");
     await expect(endedCard).not.toContainText("/Users/");
     await expect(endedCard).not.toContainText("More detail");
     const handoff = page

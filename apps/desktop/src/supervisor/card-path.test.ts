@@ -7,7 +7,7 @@ const roots = ["/Users/me/sandbox"];
 
 describe("cardPath", () => {
   it("writes a path inside a workspace from the workspace down", () => {
-    expect(cardPath("/Users/me/sandbox/docs/CHECKS.md", roots)).toBe("docs/CHECKS.md");
+    expect(cardPath("/Users/me/sandbox/docs/CHECKS.md", roots)).toBe("sandbox/docs/CHECKS.md");
   });
   it("keeps only the last two parts of any other path", () => {
     expect(cardPath("/Users/me/.concors-bots/checker/STYLE.md", roots)).toBe("checker/STYLE.md");
@@ -23,16 +23,22 @@ describe("shortenPaths", () => {
         "Create /Users/me/sandbox/STYLE-CHECKS.md from /Users/me/.concors-bots/painter/notes.md.",
         roots,
       ),
-    ).toBe("Create STYLE-CHECKS.md from painter/notes.md.");
+    ).toBe("Create sandbox/STYLE-CHECKS.md from painter/notes.md.");
   });
   it("finds a workspace whose folder has spaces in it", () => {
     const spaced = ["/Users/me/Holo Work/sandbox"];
     expect(
       shortenPaths("Create STYLE.md in /Users/me/Holo Work/sandbox/docs/STYLE.md now", spaced),
-    ).toBe("Create STYLE.md in docs/STYLE.md now");
+    ).toBe("Create STYLE.md in sandbox/docs/STYLE.md now");
     expect(shortenPaths("Create CHECKS.md at /Users/me/Holo Work/sandbox.", spaced)).toBe(
       "Create CHECKS.md at sandbox.",
     );
+  });
+  it("never shortens a file to a bare name that repeats the sentence", () => {
+    const sandbox = ["/Users/me/Holo Work/agent-sandbox-bots"];
+    expect(
+      shortenPaths("create REPEAT.md at /Users/me/Holo Work/agent-sandbox-bots/REPEAT.md", sandbox),
+    ).toBe("create REPEAT.md at agent-sandbox-bots/REPEAT.md");
   });
   it("leaves words with slashes alone", () => {
     expect(shortenPaths("Check and/or fix it", roots)).toBe("Check and/or fix it");
