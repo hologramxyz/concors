@@ -105,18 +105,17 @@ describe("bots in the mention list", () => {
   };
   const all = [chat, bot(1, "Checker", "Reviewer"), bot(2, "Scribe", "Writer")];
 
-  it("lists chats, then bots, and says where the bots start", () => {
+  it("lists the bots first, then the chats", () => {
     const groups = mentionGroups(all, new Set(), "", null);
-    expect(groups.rows.map((ref) => ref.label)).toEqual(["Checklist", "Checker", "Scribe"]);
-    expect(groups.botsFrom).toBe(1);
+    expect(groups.rows.map((ref) => ref.label)).toEqual(["Checker", "Scribe", "Checklist"]);
     expect(groups.bots.map((ref) => ref.label)).toEqual(["Checker", "Scribe"]);
   });
 
   it("filters both groups as a name is typed, and empties one that has no match", () => {
     const groups = mentionGroups(all, new Set(), "che", null);
-    expect(groups.rows.map((ref) => ref.label)).toEqual(["Checklist", "Checker"]);
+    expect(groups.rows.map((ref) => ref.label)).toEqual(["Checker", "Checklist"]);
     const scribe = mentionGroups(all, new Set(), "scr", null);
-    expect(scribe.botsFrom).toBe(0);
+    expect(scribe.open).toHaveLength(0);
     expect(scribe.rows.map((ref) => ref.label)).toEqual(["Scribe"]);
   });
 

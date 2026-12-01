@@ -309,7 +309,8 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
         .sort((a, b) => a.top - b.top)
         .map((h) => h.text),
     );
-    expect(headings).toEqual(["Bots", "Chats"]);
+    // The list stacks upward from the message, so the bots, first, sit nearest it.
+    expect(headings).toEqual(["Chats", "Bots"]);
     await expect(menu.getByRole("option", { name: name })).toBeVisible();
     await expect(menu.getByRole("option", { name: "Supervisor" })).toBeVisible();
     await expect(menu.getByRole("option", { name: second })).toHaveCount(0);

@@ -107,10 +107,11 @@ export function mentionGroups(
     closedOpen,
     closedMatches: closedMatches.length,
     bots,
-    /** Where the bots start among `rows`: after every chat row. */
-    botsFrom: chats.length,
-    /** Every row in order, for the keys that move through them: chats, then bots. */
-    rows: [...chats, ...bots],
+    /**
+     * Every row in order, for the keys that move through them: the bots first, nearest the
+     * message, then the chats.
+     */
+    rows: [...bots, ...chats],
   };
 }
 

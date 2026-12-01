@@ -1814,8 +1814,10 @@ export function AgentComposer({
         <MentionMenu
           anchor={form}
           matches={mentionMatches}
-          closedFrom={mentionList?.closedMatches ? mentionList.open.length : null}
-          botsFrom={mentionList?.botsFrom ?? mentionMatches.length}
+          closedFrom={
+            mentionList?.closedMatches ? mentionList.bots.length + mentionList.open.length : null
+          }
+          bots={mentionList?.bots.length ?? 0}
           closedOpen={!!mentionList?.closedOpen}
           onToggleClosed={() => setMentionClosedOpen(!mentionList?.closedOpen)}
           active={mentionIndex}

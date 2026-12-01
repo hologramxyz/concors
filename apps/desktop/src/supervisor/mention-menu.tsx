@@ -88,7 +88,7 @@ export function MentionMenu({
   anchor,
   matches,
   closedFrom,
-  botsFrom,
+  bots: botCount,
   closedOpen,
   onToggleClosed,
   active,
@@ -101,8 +101,8 @@ export function MentionMenu({
   matches: readonly SupervisorReference[];
   /** Where the closed chats start among `matches`, or null when none match. */
   closedFrom: number | null;
-  /** Where the bots start among `matches`: they follow every chat row. */
-  botsFrom: number;
+  /** How many of `matches` are bots: they come first, nearest the message. */
+  bots: number;
   closedOpen: boolean;
   onToggleClosed: () => void;
   active: number;
@@ -134,7 +134,7 @@ export function MentionMenu({
       <span className="flex-1">Closed</span>
     </button>
   );
-  const bots = matches.slice(botsFrom);
+  const bots = matches.slice(0, botCount);
   const option = (reference: SupervisorReference, index: number, meta: ReactNode) => (
     <button
       type="button"
@@ -196,7 +196,21 @@ export function MentionMenu({
             aria-label="Mention"
             className="chat-scroll flex max-h-80 flex-col-reverse overflow-auto rounded-2xl border bg-popover py-1 shadow-lg"
           >
-            {matches.slice(0, botsFrom).map((reference, index) => {
+            {/* The list stacks upward from the message: the bots first, under their heading,
+                then the chats under theirs, the closed ones last, folded. */}
+            {bots.map((reference, index) =>
+              option(
+                reference,
+                index,
+                // A bot's role, where a chat's row shows its workspace.
+                <span className="min-w-0 flex-1 truncate text-right text-[11px] text-muted-foreground">
+                  {reference.role}
+                </span>,
+              ),
+            )}
+            {bots.length > 0 && heading("Bots")}
+            {matches.slice(botCount).map((reference, offset) => {
+              const index = botCount + offset;
               const place = workspaceImage(
                 agents.find((agent) => agent.id === reference.id)?.projectId ?? "",
               );
@@ -220,7 +234,7 @@ export function MentionMenu({
                 ),
               );
               // The menus' separator sets the closed rows apart from the open ones beneath them.
-              return index === closedFrom && index > 0
+              return index === closedFrom && offset > 0
                 ? [
                     <DropdownMenuSeparator key="separator" aria-hidden className="mx-0 shrink-0" />,
                     row,
@@ -228,19 +242,7 @@ export function MentionMenu({
                 : row;
             })}
             {closedFrom !== null && closedHeader}
-            {/* Bots first, then chats, each under its heading; the list stacks upward. */}
-            {(botsFrom > 0 || closedFrom !== null) && heading("Chats")}
-            {bots.map((reference, offset) =>
-              option(
-                reference,
-                botsFrom + offset,
-                // A bot's role, where a chat's row shows its workspace.
-                <span className="min-w-0 flex-1 truncate text-right text-[11px] text-muted-foreground">
-                  {reference.role}
-                </span>,
-              ),
-            )}
-            {bots.length > 0 && heading("Bots")}
+            {(matches.length > botCount || closedFrom !== null) && heading("Chats")}
           </div>
         </Popover.Content>
       </Popover.Portal>
