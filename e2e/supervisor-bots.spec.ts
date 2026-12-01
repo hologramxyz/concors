@@ -982,6 +982,13 @@ test("a question card on the board answers from the Needs you review", async ({ 
   expect(cardBox && askBox && cardBox.x + cardBox.width - (askBox.x + askBox.width)).toBeLessThan(
     16,
   );
+  // Asking about it names the bot's own conversation in the message, by the bot's avatar.
+  await ask.click();
+  const composer = start.getByRole("textbox", { name: "Message Codex", exact: true });
+  await expect(composer).toHaveValue(/^@\S/);
+  await expect(start.locator("[data-mention-marks] svg[data-bot-mark]")).toBeVisible();
+  await composer.fill("");
+  await page.getByRole("tab", { name: /^Kanban/ }).click();
   await answer.click();
   const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
   await expect(dialog.getByRole("heading")).toHaveText("Which color?");

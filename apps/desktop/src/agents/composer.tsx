@@ -11,6 +11,7 @@ import {
 } from "@/supervisor/reference-text";
 import { SupervisorReferencePicker } from "@/supervisor/references";
 import { MentionMenu } from "@/supervisor/mention-menu";
+import { mentionedBot } from "@/supervisor/reference-text";
 import { BotIcon } from "@/supervisor/bot-icon";
 import { BotShapeContext } from "@/supervisor/bot-shape-context";
 import { useMentionBackdrop } from "./use-mention-backdrop";
@@ -74,7 +75,7 @@ import { useComposerWheel } from "./composer-wheel";
 import { useTextareaAutosize } from "./use-textarea-autosize";
 import { FastModeToggle } from "./fast-mode-toggle";
 import { codexPermissionModes, effortName, hasComposerOptions } from "./composer-options";
-import { isNewChatStarting } from "./context";
+import { isNewChatStarting, useAgents } from "./context";
 import { findAgentModel } from "@concors/protocol";
 import { useAgentModelSelection } from "./use-model-selection";
 import { useDictation } from "./dictation";
@@ -310,16 +311,24 @@ export function AgentComposer({
   useTextareaAutosize(textarea, draft, visible && !native && !dictation.active, expanded);
   // Live mentions are tinted on a copy of the message drawn behind the box, which stays the
   // real input: the words, caret, selection and copying are all the box's own.
-  const tinting = !native && references.length > 0;
+  const tinting = !native && (references.length > 0 || !!selectedReferences?.length);
   useMentionBackdrop(textarea, mentionBackdrop, tinting);
   const tinted = tinting ? mentionRanges(draft, selectedReferences ?? []) : [];
   // A bot mention's "@", where its avatar is drawn over the box (see `mentionMarks`).
   const botShapes = useContext(BotShapeContext);
+  const allAgents = useAgents();
+  // A bot, or a bot's own conversation ("Ask <bot>" names it so), by the bot's avatar.
   const botMarks = tinted.flatMap((range) => {
-    const bot = selectedReferences?.find(
-      (ref) => ref.kind === "Bot" && `@${ref.label}` === draft.slice(range.start, range.end),
+    const ref = selectedReferences?.find(
+      (item) => `@${item.label}` === draft.slice(range.start, range.end),
     );
-    return bot ? [{ start: range.start, end: range.start + 1, id: bot.id }] : [];
+    const id =
+      ref &&
+      mentionedBot(
+        ref,
+        allAgents.find((item) => item.id === ref.id),
+      );
+    return id ? [{ start: range.start, end: range.start + 1, id }] : [];
   });
   useMentionBackdrop(textarea, mentionMarks, botMarks.length > 0);
   // The dictated words were added at the end, so restore the caret and show the end.
