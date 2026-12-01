@@ -27,6 +27,10 @@ export function BotHeader({
   botId: string | null;
   /** Its conversation is working, so its eyes glance from side to side. */
   working?: boolean;
+  /**
+   * What waits on the person for this Supervisor, from the shared count (`useNeedsYou`): its own
+   * items and its chats'. The original Supervisor's line reads it too.
+   */
   count: number;
   /** The review opened from the Needs you line is showing. */
   open: boolean;

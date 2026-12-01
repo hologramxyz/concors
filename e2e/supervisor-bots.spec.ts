@@ -574,3 +574,43 @@ test("a bot's header avatar blinks, glances while it works, and keeps still with
   await expect(eyes.locator("[data-blink]")).toHaveCount(0);
   await bot.getByRole("button", { name: "Interrupt agent", exact: true }).click();
 });
+
+test("the Supervisor's header says what needs you and opens the review on the oldest", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  const start = page.getByTestId("supervisor-page");
+  await expect(start).toBeVisible();
+  await chooseProvider(start);
+  const header = page.locator("[data-bot-header]");
+  await expect(header.locator("[data-bot-name]")).toHaveText("Supervisor");
+  await expect(header.locator("[data-bot-needs-you]")).toHaveCount(0);
+  // The Supervisor's own approval, on its own turn, is its count's.
+  await start
+    .getByRole("textbox", { name: "Message Codex", exact: true })
+    .fill("Please approve the haiku write");
+  await start.getByRole("button", { name: "Send message", exact: true }).click();
+  const line = header.locator("[data-bot-needs-you]");
+  await expect(line).toHaveText("1 needs you", { timeout: 20000 });
+  await expect(
+    page.getByRole("button", { name: "Supervisor", exact: true }).getByLabel("1 need you"),
+  ).toBeVisible();
+  // Under its name, centred under the large avatar.
+  const [avatar, text] = [
+    await header.locator("svg[data-bot-mark]").boundingBox(),
+    await line.boundingBox(),
+  ];
+  expect(
+    avatar && text && Math.abs(avatar.x + avatar.width / 2 - (text.x + text.width / 2)),
+  ).toBeLessThan(1);
+  expect(avatar && text && text.y > avatar.y + avatar.height).toBe(true);
+  await line.click();
+  const card = page.getByRole("dialog", { name: "Review Needs you item" });
+  await expect(card.getByRole("status")).toHaveText("Needs you 1 of 1");
+  await expect(card).toContainText("Write");
+  await card.getByRole("button", { name: "Allow once" }).click();
+  await expect(card).toHaveCount(0);
+  await expect(line).toHaveCount(0);
+});
