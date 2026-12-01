@@ -2,6 +2,7 @@ import { SupervisorOverviewButton, SupervisorViewSwitch } from "@/supervisor/ove
 import { SupervisorPage } from "@/supervisor/page";
 import { SupervisorActions } from "@/supervisor/actions";
 import { botOf } from "@/supervisor/pane";
+import { setOverviewClosed, useClosedOverviews } from "@/supervisor/overview-closed";
 import { logBotSelection } from "@/supervisor/selection-log";
 import { X } from "lucide-react";
 import { SchedulesPage } from "@/schedules/page";
@@ -106,7 +107,6 @@ export function App() {
 }
 function AppContent() {
   const windowChrome = useWindowChrome();
-  const [supervisorOverview, setSupervisorOverview] = useState(false);
   // The original Supervisor's board, kept apart from the bots' Overview panel.
   const [supervisorBoard, setSupervisorBoard] = useState(false);
   // Where the Supervisor page puts its title: a bot's avatar and name at the header's left.
@@ -226,6 +226,9 @@ function AppContent() {
   );
   const workspace = connection.workspace;
   const selectedBot = botOf(workspace, botId ?? "");
+  // A bot's page opens with its Overview showing, unless the person closed it for that bot.
+  const closedOverviews = useClosedOverviews();
+  const supervisorOverview = !!selectedBot && !closedOverviews.has(selectedBot.id);
   const background = useBackgroundTerminals(connection, {
     onReopen: () => setView("projects"),
     onError: setError,
@@ -645,7 +648,9 @@ function AppContent() {
                                   <SupervisorOverviewButton
                                     workspace={workspace}
                                     open={supervisorOverview}
-                                    onClick={() => setSupervisorOverview(!supervisorOverview)}
+                                    onClick={() =>
+                                      setOverviewClosed(selectedBot.id, supervisorOverview)
+                                    }
                                     botId={selectedBot.id}
                                   />
                                 ) : (
@@ -765,7 +770,7 @@ function AppContent() {
                               }
                               onOpenAgent={openAgent}
                               overviewOpen={supervisorOverview}
-                              onCloseOverview={() => setSupervisorOverview(false)}
+                              onCloseOverview={() => botId && setOverviewClosed(botId, true)}
                               boardOpen={supervisorBoard}
                               onCloseBoard={() => setSupervisorBoard(false)}
                               onOpenBot={(id) => setBotId(id, "board card")}

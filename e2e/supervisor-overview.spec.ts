@@ -3,6 +3,11 @@ import type { Locator, Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { makeBot, seedSupervisorWorkspaces } from "./support/supervisor-fixture.ts";
 
+/** Opens a bot's Overview panel unless it already shows (it opens with the page by default). */
+async function openOverview(toggle: Locator) {
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+}
+
 /**
  * The original Supervisor shows a board instead of Overview, so these specs use a bot's page,
  * whose Overview lists the chats it owns.
@@ -31,7 +36,7 @@ test("Overview loads activity before showing its empty state", async ({ page }) 
   await signedIn(page, undefined, undefined, { supervisorLanding: true });
   await page.goto("/");
   await openBot(page, bot);
-  await page.getByRole("button", { name: /^Overview/ }).click();
+  await openOverview(page.getByRole("button", { name: /^Overview/ }));
   const overview = page.getByRole("complementary", { name: "Overview" });
   const loading = overview.getByRole("status").filter({ hasText: "Loading Overview…" });
   await expect(loading.locator("svg")).toBeVisible();
@@ -47,7 +52,8 @@ test("the Overview dock can be resized, reset and restored", async ({ page }) =>
   await page.goto("/");
   await openBot(page, bot);
   const toggle = page.getByRole("button", { name: /^Overview/ });
-  await toggle.click();
+  // A bot's page opens with its Overview showing.
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
   const overview = page.getByRole("complementary", { name: "Overview" });
   const handle = overview.getByRole("separator", { name: "Resize Overview" });
   await expect(overview).toHaveCSS("transition-property", "width");
@@ -72,10 +78,24 @@ test("the Overview dock can be resized, reset and restored", async ({ page }) =>
   await overview.getByRole("button", { name: "Close overview" }).click();
   await expect(toggle).toBeFocused();
   await expect(overview).toBeHidden();
+  // Closed, it stays closed for this bot, after a reload too, and only for this bot.
   await page.reload();
   await openBot(page, bot);
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(overview).toHaveCount(0);
+  const other = botName();
+  await makeBot("ws://127.0.0.1:7429/ws", other);
+  await openBot(page, other);
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(overview).toBeVisible();
+  await openBot(page, bot);
+  await expect(overview).toHaveCount(0);
   await toggle.click();
   await expect(overview).toHaveCSS("width", "356px");
+  // Opened again, it opens with the page again.
+  await page.reload();
+  await openBot(page, bot);
+  await expect(overview).toBeVisible();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(overview).not.toHaveCSS("transition-property", "width");
 });
@@ -174,7 +194,7 @@ test("Overview shows each session's status, what it needs, and the gist of its o
     const dismissAnnouncement = page.getByRole("button", { name: "Dismiss iOS app announcement" });
     if (await dismissAnnouncement.isVisible()) await dismissAnnouncement.click();
 
-    await page.getByRole("button", { name: "Overview, 1 need you" }).click();
+    await openOverview(page.getByRole("button", { name: "Overview, 1 need you" }));
     const overview = page.getByRole("complementary", { name: "Overview" });
     const needsYou = overview.getByRole("region", { name: "Needs you" });
     await expect(needsYou).toContainText("Game QA");
@@ -275,7 +295,7 @@ test("Needs you reviews and answers approvals and questions in a dialog", async 
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
     await openBot(page, bot);
-    await page.getByRole("button", { name: "Overview, 2 need you" }).click();
+    await openOverview(page.getByRole("button", { name: "Overview, 2 need you" }));
     const needsYou = page
       .getByRole("complementary", { name: "Overview" })
       .getByRole("region", { name: "Needs you" });
@@ -767,7 +787,7 @@ test("the review fits in the window without scrolling its answer controls", asyn
     await openBot(page, bot);
     const dismiss = page.getByRole("button", { name: "Dismiss account connection" });
     if (await dismiss.isVisible()) await dismiss.click();
-    await page.getByRole("button", { name: "Overview, 3 need you" }).click();
+    await openOverview(page.getByRole("button", { name: "Overview, 3 need you" }));
     const needs = page.getByRole("region", { name: "Needs you" });
     const card = page.getByRole("dialog", { name: "Review Needs you item" });
     const short = needs.getByRole("button", { name: "Review Game QA" });

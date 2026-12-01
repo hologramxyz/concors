@@ -1,6 +1,12 @@
+import type { Locator } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { chooseProvider } from "./support/agents.ts";
 import { delegationPrompt, seedSupervisorWorkspaces } from "./support/supervisor-fixture.ts";
+
+/** Opens a bot's Overview panel unless it already shows (it opens with the page by default). */
+async function openOverview(toggle: Locator) {
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+}
 
 test("a bot is created from the sidebar and keeps a chat of its own beside the Supervisor", async ({
   page,
@@ -261,7 +267,7 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await expect(composer).toBeFocused();
     await expect(bot.getByRole("button", { name: /Game QA/ }).first()).toBeVisible();
     await composer.fill("");
-    await page.getByRole("button", { name: "Overview, 1 need you" }).click();
+    await openOverview(page.getByRole("button", { name: "Overview, 1 need you" }));
     const overview = page.getByRole("complementary", { name: "Overview" });
     for (const chat of ["Game QA", "HUD polish", "Release editor"])
       await expect(overview).toContainText(chat);
@@ -414,7 +420,7 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await expect(bot.getByRole("log")).toContainText("Game QA", { timeout: 20000 });
     const secondOverview = page.getByRole("complementary", { name: "Overview" });
     if (!(await secondOverview.isVisible()))
-      await page.getByRole("button", { name: /^Overview/ }).click();
+      await openOverview(page.getByRole("button", { name: /^Overview/ }));
     await expect(secondOverview).toBeVisible();
     for (const chat of ["Game QA", "HUD polish", "Release editor"])
       await expect(secondOverview).not.toContainText(chat);
@@ -544,7 +550,7 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await expect(page.locator("#supervisor-overview-toggle")).toHaveAccessibleName(
       "Overview, 1 need you",
     );
-    await page.locator("#supervisor-overview-toggle").click();
+    await openOverview(page.locator("#supervisor-overview-toggle"));
     await expect(
       page
         .getByRole("complementary", { name: "Overview" })
@@ -820,12 +826,15 @@ test("a question card on the board answers from the Needs you review", async ({ 
   await dialog.getByRole("radio").first().click();
   await dialog.getByRole("button", { name: "Submit answer" }).click();
   await expect(card).toHaveCount(0);
+  // The dialog moves on to anything else that waits (other specs share the daemon).
+  if (await dialog.count()) await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
   // The answer reaches the chat.
   await page.getByRole("tab", { name: /^Chat/ }).click();
   await expect(start.getByRole("log")).toContainText("Blue");
 });
 
-test("a request repeated to a bot while the first is open is held, and runs once", async ({
+test("a request repeated while the first is open runs once, and a bot's own failure counts", async ({
   page,
 }) => {
   test.setTimeout(60000);
@@ -865,31 +874,14 @@ test("a request repeated to a bot while the first is open is held, and runs once
   await expect(page.getByRole("heading", { level: 1, name: asked })).toBeAttached();
   await expect(bot.getByRole("log").getByText("Please hold", { exact: true })).toHaveCount(1);
   await bot.getByRole("button", { name: "Interrupt agent", exact: true }).click();
-});
 
-test("a bot's own failed turn counts as its item and shows failed on the board", async ({
-  page,
-}) => {
-  test.setTimeout(60000);
-  await signedIn(page, undefined, undefined, { supervisorLanding: true });
-  await page.goto("/");
-  const stamp = String(Date.now()).slice(-5);
-  const create = async (name: string) => {
-    await page.getByRole("button", { name: "New bot", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "New bot" });
-    await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-    await dialog.getByRole("button", { name: "Create", exact: true }).click();
-    await expect(page.getByRole("heading", { level: 1, name })).toBeAttached();
-    await chooseProvider(page);
-  };
-  const [name, asker] = [`Breaker ${stamp}`, `Sender ${stamp}`];
-  await create(name);
-  await create(asker);
-  // Its turn fails while the person is elsewhere: a failure seen as it happens needs nothing.
-  const bot = page.getByTestId("supervisor-page");
-  const message = bot.getByRole("textbox", { name: "Message Codex", exact: true });
-  await message.fill(`@${name.slice(0, 6)}`);
-  await page.getByRole("listbox", { name: "Mention" }).getByRole("option", { name }).click();
+  // Its own failed turn, which happens while the person is elsewhere (a failure seen as it
+  // happens needs nothing), counts as its own item and shows failed on the board.
+  const name = asked;
+  await page.getByRole("button", { name: asker, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: asker })).toBeAttached();
+  await message.fill(`@${asked.slice(0, 6)}`);
+  await page.getByRole("listbox", { name: "Mention" }).getByRole("option", { name: asked }).click();
   await message.pressSequentially("Please fail now");
   await bot.getByRole("button", { name: "Send message", exact: true }).click();
   // Its own failure is its count's.
