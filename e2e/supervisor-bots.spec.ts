@@ -779,3 +779,48 @@ test("chats the person started stay off the board until a bot sends them work", 
     await cleanup();
   }
 });
+
+test("a question card on the board answers from the Needs you review", async ({ page }) => {
+  test.setTimeout(60000);
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  const start = page.getByTestId("supervisor-page");
+  await expect(start).toBeVisible();
+  await chooseProvider(start);
+  // The Supervisor's own question, on its own turn.
+  await start
+    .getByRole("textbox", { name: "Message Codex", exact: true })
+    .fill("Please ask me a question");
+  await start.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.locator("[data-bot-header] [data-bot-needs-you]")).toBeVisible({
+    timeout: 20000,
+  });
+  await page.getByRole("tab", { name: /^Board/ }).click();
+  const card = page
+    .locator('[data-board-column="Needs you"] [data-board-card]')
+    .filter({ hasText: "Which color?" });
+  await expect(card).toHaveCount(1);
+  // Answer, the size of an approval's Allow once, then asking the Supervisor at the right edge.
+  const answer = card.getByRole("button", { name: "Answer", exact: true });
+  await expect(answer).toHaveAttribute("data-size", "xs");
+  await expect(answer).toHaveAttribute("data-variant", "default");
+  const ask = card.getByRole("button", { name: "Ask Supervisor", exact: true });
+  const [cardBox, answerBox, askBox] = [
+    await card.boundingBox(),
+    await answer.boundingBox(),
+    await ask.boundingBox(),
+  ];
+  expect(answerBox && askBox && askBox.x > answerBox.x + answerBox.width).toBe(true);
+  expect(cardBox && askBox && cardBox.x + cardBox.width - (askBox.x + askBox.width)).toBeLessThan(
+    16,
+  );
+  await answer.click();
+  const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
+  await expect(dialog.getByRole("heading")).toHaveText("Which color?");
+  await dialog.getByRole("radio").first().click();
+  await dialog.getByRole("button", { name: "Submit answer" }).click();
+  await expect(card).toHaveCount(0);
+  // The answer reaches the chat.
+  await page.getByRole("tab", { name: /^Chat/ }).click();
+  await expect(start.getByRole("log")).toContainText("Blue");
+});

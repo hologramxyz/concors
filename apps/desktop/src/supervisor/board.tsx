@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ChevronRight, MessageCircle } from "lucide-react";
 import type { AgentInfo, SupervisorHandoff, WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
+import { Button } from "@/components/ui/button";
 import { SidebarSection } from "@/components/sidebar-section";
 import { BotIcon } from "./bot-icon";
 import { botShape } from "./bot-shapes";
@@ -209,6 +210,8 @@ function ChatCard({
 }) {
   const { agent, needs } = row;
   const approval = agent.pending[0]?.kind === "approval" ? agent.pending[0] : undefined;
+  // A question is answered in the Needs you review, which has room for its choices.
+  const question = agent.pending[0]?.kind === "questions";
   // Paths from the session's folder or the workspace it is in (a bot works from its own folder);
   // any other path by its last two parts. Titles and lines alike, so no card shows a full path.
   const places = [agent.directory, ...roots];
@@ -237,10 +240,16 @@ function ChatCard({
       onOpen={onOpen}
       actions={
         row.group === "Needs you" &&
-        approval && (
+        (approval || question) && (
           // As on its Overview row: the answers from the left, asking at the right edge.
           <>
-            <QuickApproval agent={agent} pending={approval} className="pointer-events-auto" />
+            {approval ? (
+              <QuickApproval agent={agent} pending={approval} className="pointer-events-auto" />
+            ) : (
+              <Button size="xs" className="pointer-events-auto" onClick={onOpen}>
+                Answer
+              </Button>
+            )}
             <button
               type="button"
               disabled={!canAsk}
