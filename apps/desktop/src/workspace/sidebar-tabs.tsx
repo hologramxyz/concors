@@ -209,6 +209,7 @@ export function SidebarTabRow({
           <span className="flex shrink-0" data-chat-owner={owner.name}>
             <BotIcon
               shape={owner.shape}
+              eyes={false}
               className="size-3 text-muted-foreground"
               aria-label={owner.name}
             />

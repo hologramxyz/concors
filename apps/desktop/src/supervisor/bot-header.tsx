@@ -20,9 +20,12 @@ export function BotHeader({
   open,
   onPress,
   anchor,
+  working = false,
 }: {
   workspace: WorkspaceSnapshot | null;
   botId: string | null;
+  /** Its conversation is working, so its eyes glance from side to side. */
+  working?: boolean;
   count: number;
   open: boolean;
   /** Absent when there is no card to open: nothing waits, or on a phone. */
@@ -35,6 +38,8 @@ export function BotHeader({
       <span className="flex max-w-full min-w-0 items-center gap-2">
         <BotIcon
           shape={botShape(workspace, botId)}
+          animate
+          working={working}
           className="size-4 shrink-0 text-muted-foreground"
           aria-hidden="true"
         />

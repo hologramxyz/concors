@@ -1237,3 +1237,50 @@ html[data-pane-resizing="row"] * {
     transition: none;
   }
 }
+
+/*
+ * Bot avatars (supervisor/bot-avatar.tsx). Only the large ones animate: the eyes blink, about
+ * 150ms, and glance slowly from side to side while the bot works. Reduce Motion stops both.
+ */
+.bot-eyes,
+.bot-eyes rect {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.bot-eyes > g[data-blink] rect {
+  animation: bot-blink 150ms ease-in-out;
+}
+.bot-eyes[data-glance] {
+  animation: bot-glance 4s ease-in-out infinite;
+}
+@keyframes bot-blink {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes bot-glance {
+  0%,
+  15%,
+  85%,
+  100% {
+    transform: translateX(0);
+  }
+  30%,
+  45% {
+    transform: translateX(-1.3px);
+  }
+  55%,
+  70% {
+    transform: translateX(1.3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bot-eyes,
+  .bot-eyes * {
+    animation: none !important;
+  }
+}

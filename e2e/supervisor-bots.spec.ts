@@ -40,15 +40,23 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await expect(page.getByRole("button", { name: "Supervisor", exact: true })).not.toHaveAttribute(
     "aria-current",
   );
-  // The original Supervisor's mark is the logo; a bot's is a solid shape.
+  // Every bot is an avatar: the Supervisor's own shape, a bot's solid shape, both with eyes in
+  // the page's background colour. Sidebar avatars stay still.
   const supervisorRow = page.getByRole("button", { name: "Supervisor", exact: true });
-  await expect(supervisorRow.locator('[data-bot-mark="supervisor"] svg')).toBeVisible();
+  await expect(supervisorRow.locator('svg[data-bot-mark="supervisor"]')).toBeVisible();
   const mark = row.locator("svg[data-bot-mark]");
-  await expect(mark).toHaveAttribute("fill", "currentColor");
+  await expect(mark.locator("path")).toHaveAttribute("fill", "currentColor");
   await expect(mark).toHaveAttribute(
     "data-bot-mark",
     /^(square|triangle|diamond|hexagon|pentagon)$/,
   );
+  for (const avatar of [mark, supervisorRow.locator("svg[data-bot-mark]")]) {
+    await expect(avatar.locator("[data-bot-eyes] rect")).toHaveCount(2);
+    await expect(avatar.locator("[data-bot-eyes]")).toHaveAttribute("fill", "var(--background)");
+  }
+  await expect(
+    page.getByRole("navigation", { name: "Primary" }).locator("[data-blink]"),
+  ).toHaveCount(0);
   // Its mark and name are centred over its chat, not at the left of the page's header, and with
   // nothing waiting there is no Needs you line.
   const header = page.locator("[data-bot-header]");
@@ -156,9 +164,12 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
       .getByRole("button", { name, exact: true })
       .locator("svg[data-bot-mark]")
       .getAttribute("data-bot-mark");
-    await expect(
-      workerRow(cleanup.notes).locator(`[data-chat-owner="${name}"] svg[data-bot-mark="${shape}"]`),
-    ).toHaveAttribute("fill", "currentColor");
+    // On a chat row the avatar is 12px, too small for eyes: the shape alone.
+    const small = workerRow(cleanup.notes).locator(
+      `[data-chat-owner="${name}"] svg[data-bot-mark="${shape}"]`,
+    );
+    await expect(small.locator("path")).toHaveAttribute("fill", "currentColor");
+    await expect(small.locator("[data-bot-eyes]")).toHaveCount(0);
 
     // The approval Game QA waits on is posted in the bot's own chat.
     await expect(bot.getByRole("log").getByText("Needs your approval").first()).toBeVisible();

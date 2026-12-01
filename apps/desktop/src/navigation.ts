@@ -1,6 +1,5 @@
 import {
   Activity,
-  Network,
   Clock,
   Webhook,
   FolderKanban,
@@ -8,6 +7,8 @@ import {
   Settings,
   type LucideIcon,
 } from "lucide-react";
+import type { ComponentType } from "react";
+import { SupervisorIcon } from "@/supervisor/bot-icon";
 
 export type View =
   "supervisor" | "projects" | "resources" | "schedules" | "webhooks" | "pull-requests" | "settings";
@@ -15,13 +16,13 @@ export type View =
 export interface NavItem {
   readonly view: View;
   readonly label: string;
-  readonly icon: LucideIcon;
+  readonly icon: LucideIcon | ComponentType<{ className?: string }>;
   /** Sections that exist in the navigation but have no UI yet. */
   readonly comingSoon?: boolean;
 }
 
 export const PRIMARY_NAV: readonly NavItem[] = [
-  { view: "supervisor", label: "Supervisor", icon: Network },
+  { view: "supervisor", label: "Supervisor", icon: SupervisorIcon },
   { view: "schedules", label: "Schedules", icon: Clock },
   { view: "webhooks", label: "Webhooks", icon: Webhook },
   { view: "pull-requests", label: "Pull requests", icon: GitPullRequest },

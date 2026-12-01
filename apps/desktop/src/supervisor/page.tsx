@@ -215,6 +215,7 @@ export function SupervisorPage({
                     workspace={workspace}
                     botId={botId}
                     count={waiting.length}
+                    working={agent?.status === "working" || agent?.status === "starting"}
                     open={!!review}
                     anchor={header}
                     onPress={
