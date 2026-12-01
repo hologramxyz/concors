@@ -4,7 +4,7 @@ import type { AgentPending } from "@concors/protocol";
 import { approvalDetails } from "@/agents/approval-details";
 import { approvalParts, approvalSummary } from "@/agents/approval-summary";
 import { AgentMarkdown } from "@/agents/markdown";
-import { ApprovalDetailsView, PendingInput } from "@/agents/pending-input";
+import { ApprovalDetailsView, ApprovalReview, PendingInput } from "@/agents/pending-input";
 import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { trimClampEnd } from "./finished-notice";
@@ -196,8 +196,9 @@ export function OverviewReview({
       )}
       {(review || fallback || waiting || error) && (
         <div className="flex min-h-0 flex-col gap-2" data-overview-review-details="">
-          {/* A failure's whole error, as the chat gave it; the title only names it. */}
-          {error && <ApprovalDetailsView view={{ kind: "input", text: error }} />}
+          {/* A failure's whole error, as the chat gave it, behind "Details", closed at first; the
+              title only names it. */}
+          {error && <ApprovalReview view={{ kind: "input", text: error }} label="Details" />}
           {(review || fallback || waiting) && (
             <ApprovalDetailsView
               view={review ?? { kind: "input", text: fallback || waiting }}

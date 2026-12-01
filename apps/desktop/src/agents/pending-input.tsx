@@ -463,10 +463,17 @@ function LeadText({ text, command }: { text: string; command: string | undefined
 
 /**
  * "Review request details", closed at first, and the details it opens (see
- * `ApprovalDetailsView`). The approval card and the Supervisor chat's pending block both use it.
+ * `ApprovalDetailsView`). The approval card and the Supervisor chat's pending block both use it,
+ * and the Needs you dialog, as "Details", for a failure's raw error.
  * In a short pane the details give up their height first; only they scroll.
  */
-export function ApprovalReview({ view }: { view: ApprovalView }) {
+export function ApprovalReview({
+  view,
+  label = "Review request details",
+}: {
+  view: ApprovalView;
+  label?: string;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -480,7 +487,7 @@ export function ApprovalReview({ view }: { view: ApprovalView }) {
           aria-hidden
           className={`size-3 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
         />
-        Review request details
+        {label}
       </button>
       <Collapse open={open} className="min-h-0 shrink">
         <div className="flex min-h-0 flex-col">
