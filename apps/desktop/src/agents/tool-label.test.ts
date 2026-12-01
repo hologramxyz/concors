@@ -233,3 +233,23 @@ describe("quietSubAgentStep", () => {
     expect(quietSubAgentStep({ title: "Read file", status: "running" })).toBeUndefined();
   });
 });
+
+describe("a question call's row", () => {
+  const asked = (questions: { question: string; header: string; multiSelect: boolean }[]) =>
+    item("q", {
+      title: " · AskUserQuestion",
+      text: "AskUserQuestion",
+      presentation: { type: "mcp", input: JSON.stringify({ questions }) },
+    });
+  it("reads as what it asks, never its options' flags", () => {
+    const one = asked([
+      { question: "Fixes or features first?", header: "Order", multiSelect: false },
+    ]);
+    expect(toolSummary(one)).toBe("Fixes or features first?");
+    const two = asked([
+      { question: "Fixes or features first?", header: "Order", multiSelect: false },
+      { question: "Past or present tense?", header: "Tense", multiSelect: false },
+    ]);
+    expect(toolSummary(two)).toBe("Fixes or features first? and 1 more");
+  });
+});

@@ -217,11 +217,35 @@ export function controlSummary(item: AgentItem, nameOf?: NameOf, live = false): 
 }
 
 /** The line beside a tool's name: what it ran on, never its own name again. */
+/** The questions an AskUserQuestion call asks, from its input as the agent wrote it. */
+function askedQuestions(input: string | undefined): string[] {
+  try {
+    const parsed: unknown = JSON.parse(input ?? "");
+    const questions =
+      parsed && typeof parsed === "object" && "questions" in parsed ? parsed.questions : null;
+    return Array.isArray(questions)
+      ? questions.flatMap((q: unknown) =>
+          q && typeof q === "object" && "question" in q && typeof q.question === "string"
+            ? [q.question.trim()]
+            : [],
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 export function toolSummary(item: AgentItem, nameOf?: NameOf): string {
   const { tool, server } = parseToolTitle(item.title);
   if (isConcorsControl(item) && item.presentation?.input?.trim())
     // Its arguments are IDs: a summary in words, or none.
     return controlSummary(item, nameOf) ?? "";
+  // A question reads as what it asks, never its options' flags ("Order, false").
+  if (tool === "AskUserQuestion") {
+    const asked = askedQuestions(item.presentation?.input);
+    if (asked.length)
+      return asked.length > 1 ? `${asked[0]} and ${asked.length - 1} more` : (asked[0] ?? "");
+  }
   if (item.presentation?.type === "mcp") {
     const args = argumentsSummary(item.presentation.input);
     if (args) return args;
