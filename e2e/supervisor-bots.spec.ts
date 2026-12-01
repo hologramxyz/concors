@@ -1078,6 +1078,14 @@ test("a request repeated while the first is open runs once, and a bot's own fail
   await expect(page.getByRole("heading", { level: 1, name })).toBeAttached();
   await expect(message).toBeFocused();
   await expect(row.getByLabel(/need you/)).toHaveCount(0);
+  // Its chat's red error line says it in the same plain words, the error itself behind the
+  // chevron as a step row keeps its output.
+  const problem = bot.locator("[data-chat-error]");
+  await expect(problem.getByRole("button")).toHaveText("Something went wrong");
+  await expect(problem).not.toContainText("Fixture failure");
+  await problem.getByRole("button").click();
+  await expect(problem.getByRole("button")).toHaveAttribute("aria-expanded", "true");
+  await expect(problem).toContainText("Fixture failure");
 
   // A failed hand-off tried again, from its card and from the Needs you review: the request goes
   // to the asked bot again, the item leaves Needs you as it starts, and the counts follow.

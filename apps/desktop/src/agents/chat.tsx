@@ -1,4 +1,5 @@
 import { sessionProjects } from "@concors/protocol";
+import { ChatError } from "./chat-error";
 import { PendingInput } from "./pending-input";
 import { approvalItemId } from "./approval-details";
 import { AgentAccountPrompt } from "./account-prompt";
@@ -639,11 +640,7 @@ export function Chat({
   const feedback = (
     <>
       {pendingInputs}
-      {problem && (
-        <p role="alert" className="text-xs text-destructive">
-          {problem}
-        </p>
-      )}
+      {problem && <ChatError key={problem} error={problem} />}
     </>
   );
   const prompts = (
