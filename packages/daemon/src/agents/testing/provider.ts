@@ -83,6 +83,11 @@ export class TestAgentProvider implements AgentProvider {
   turnId = "";
   closed = false;
   private childReads = 0;
+  /**
+   * The "fail once" messages already failed, by folder: a chat's provider can be started again
+   * after a failure.
+   */
+  static failedOnce = new Set<string>();
   private mcpSignedIn = false;
   readonly provider: AgentProviderId;
   private readonly tools?: Parameters<AgentProviderFactory>[3] | undefined;
@@ -561,6 +566,14 @@ export class TestAgentProvider implements AgentProvider {
       )
         .then(() => this.finish())
         .catch(() => undefined);
+    } else if (text.includes("fail once")) {
+      // Fails the first time a chat is sent it, then works: what trying again is for.
+      const key = `${this.cwd}\n${text}`;
+      if (TestAgentProvider.failedOnce.has(key)) this.reply(this.turnId, "Worked this time.");
+      else {
+        TestAgentProvider.failedOnce.add(key);
+        this.finish("failed");
+      }
     } else if (text.includes("fail")) this.finish("failed");
     else if (text.includes("long-summary")) {
       // One long opening sentence, which Overview keeps whole and clamps at two lines.

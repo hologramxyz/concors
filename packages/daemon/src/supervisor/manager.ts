@@ -1178,6 +1178,75 @@ export class SupervisorManager {
     };
   }
 
+  /**
+   * Runs a failed turn again, as "Try again" in Needs you asks. The app has no retry of its own
+   * for a failed turn, so the message the turn was working on is sent again: a hand-off's request
+   * by its asker to the asked bot, under the same hand-off record; a Supervisor's instruction by
+   * that Supervisor, as a new delivery it follows; the person's own message as it was. The item
+   * leaves Needs you as the new turn starts, and comes back if it fails again.
+   */
+  async retry(request: SupervisorRequest): Promise<SupervisorResult> {
+    const op = request.operation;
+    if (op.kind !== "retry") return this.request(request);
+    const result = (outcome: SupervisorResult["outcome"]): SupervisorResult => ({
+      type: "supervisor.result",
+      requestId: request.requestId,
+      outcome,
+    });
+    try {
+      const agent = this.store.agent(op.sessionId);
+      if (agent.status !== "failed") throw new Error("Only a failed turn can be tried again.");
+      const items = agent.turnId ? this.store.agentTurnItems(agent.id, agent.turnId) : [];
+      const first = items.find((item) => item.kind === "user");
+      if (!first) throw new Error("There is no message to try again.");
+      const origin = first.origin;
+      const delivery = origin && this.allDeliveries().find((d) => d.id === origin.deliveryId);
+      const text =
+        delivery?.text ?? first.text.split(SUPERVISOR_REFERENCES_MARKER)[0]?.trim() ?? "";
+      const handoff =
+        origin && this.handoffRecords().find((h) => (h.deliveryId ?? h.id) === origin.deliveryId);
+      if (handoff && text) {
+        const asker = this.store.agent(handoff.askerSessionId);
+        const operation = { kind: "ask-bot" as const, botId: handoff.askedId, text };
+        await this.askBot(asker, operation, {
+          sessionId: asker.id,
+          request: { operation },
+          id: randomUUID(),
+          createdAt: new Date().toISOString(),
+        });
+      } else if (origin && text && !agent.supervisor) {
+        const source = this.store.agent(origin.supervisorId);
+        await this.execute(
+          source,
+          { operation: { kind: "send", sessionId: agent.id, text, whenBusy: "queue" } },
+          {
+            sessionId: source.id,
+            request: {
+              operation: { kind: "send", sessionId: agent.id, text, whenBusy: "queue" },
+            },
+            id: randomUUID(),
+          },
+        );
+      } else {
+        // The person's message as they sent it, its mentions with it. Saved attachments keep no
+        // data, so only its words go again.
+        if (!first.text.trim()) throw new Error("There is no message to try again.");
+        const sent = await this.agents.request({
+          type: "agent.request",
+          requestId: randomUUID(),
+          operation: { kind: "send", sessionId: agent.id, text: first.text },
+        });
+        if (sent.outcome.status === "error") throw new Error(sent.outcome.message);
+      }
+      return result({ status: "ok", deliveries: [] });
+    } catch (error) {
+      return result({
+        status: "error",
+        message: error instanceof Error ? error.message : "Could not try again",
+      });
+    }
+  }
+
   /** A waiting item's explanation, once written, failed or out of time. */
   async explain(request: SupervisorRequest): Promise<SupervisorResult> {
     const op = request.operation;

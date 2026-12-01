@@ -122,6 +122,11 @@ export const SupervisorRequestSchema = z.object({
      * `key` names the item: the session's ID, then its request's ID, or "failed:" and its turn's.
      */
     z.object({ kind: z.literal("explain"), sessionId: Id, key: z.string().min(1).max(300) }),
+    /**
+     * Runs a failed turn again, from Needs you: a failed hand-off is sent to the asked bot again
+     * under its own record; anything else resends the message the failed turn was working on.
+     */
+    z.object({ kind: z.literal("retry"), sessionId: Id }),
     z.object({ kind: z.literal("revoke-sharing") }),
   ]),
 });

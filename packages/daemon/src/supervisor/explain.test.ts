@@ -402,7 +402,7 @@ describe("cleanExplanation", () => {
     expect(prompt).toContain(
       "the person can only allow or decline the request, or ask a bot about it",
     );
-    expect(prompt).toContain("such as rerunning a step");
+    expect(prompt).toContain("Never describe, suggest or promise any other action");
     expect(prompt).not.toContain(NO_EXPLANATION);
     // An error is said in everyday words, never quoted.
     expect(prompt).toContain("Never quote an error message");

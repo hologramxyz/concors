@@ -768,9 +768,10 @@ test("the review card says what the agent last said, and nothing twice", async (
     await expect(composer).toHaveValue(
       "Please look at two things.\n\n@Game QA\n\n> Before I run the tests:\n\n",
     );
-    // A failed card has nothing to answer: it only asks.
+    // A failed card has nothing to answer: it tries again, at the left, or asks.
     await open("Release editor");
     await expect(card.locator("[data-overview-review-actions]").getByRole("button")).toHaveText([
+      "Try again",
       `Ask ${bot}`,
     ]);
     await page.keyboard.press("Escape");

@@ -11,6 +11,7 @@ import { failureWords } from "@/agents/failure-words";
 import { NeedsText } from "./overview";
 import { overviewGroups, reviewKey, type OverviewGroup, type OverviewRow } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
+import { TryAgain } from "./try-again";
 import { cardPath, insideOwn, shortenPaths } from "./card-path";
 import { supervisorAgentName } from "./reference-context";
 import type { useBoard } from "./use-overview";
@@ -217,6 +218,7 @@ function ChatCard({
   const approval = agent.pending[0]?.kind === "approval" ? agent.pending[0] : undefined;
   // A question is answered in the Needs you review, which has room for its choices.
   const question = agent.pending[0]?.kind === "questions";
+  const failed = needs?.action === "Failed";
   // Paths from the session's folder or the workspace it is in (a bot works from its own folder);
   // any other path by its last two parts. Titles and lines alike, so no card shows a full path.
   // A bot's own conversation works in its own folder, whose name is only its ID: a path there
@@ -275,6 +277,13 @@ function ChatCard({
         onOpen={onOpen}
         actions={
           <>
+            {stopped.action === "Failed" && (
+              <TryAgain
+                key={agent.turnId ?? agent.id}
+                agent={agent}
+                className="pointer-events-auto"
+              />
+            )}
             {stopped.action === "Queue paused" && (
               // As on its Overview row, outlined as the chat's own "Review queue".
               <Button
@@ -302,11 +311,18 @@ function ChatCard({
       onOpen={onOpen}
       actions={
         row.group === "Needs you" &&
-        (approval || question) && (
-          // As on its Overview row: the answers from the left, asking at the right edge.
+        (approval || question || failed) && (
+          // As on its Overview row: the answers, or trying a failure again, from the left, asking
+          // at the right edge.
           <>
             {approval ? (
               <QuickApproval agent={agent} pending={approval} className="pointer-events-auto" />
+            ) : failed ? (
+              <TryAgain
+                key={agent.turnId ?? agent.id}
+                agent={agent}
+                className="pointer-events-auto"
+              />
             ) : (
               <Button size="xs" className="pointer-events-auto" onClick={onOpen}>
                 Answer

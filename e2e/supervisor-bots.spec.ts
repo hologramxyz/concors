@@ -1065,6 +1065,11 @@ test("a request repeated while the first is open runs once, and a bot's own fail
   await expect(row.locator('[data-row-state="attention"] > span')).toHaveClass(/bg-destructive/);
   const ask = card.getByRole("button", { name: `Ask ${name}`, exact: true });
   await expect(ask).toBeVisible();
+  // Trying again is the card's own action, at the left, with asking at the right.
+  const again = card.getByRole("button", { name: "Try again", exact: true });
+  await expect(again).toBeVisible();
+  const [againBox, askBox] = [await again.boundingBox(), await ask.boundingBox()];
+  expect(againBox && askBox && againBox.x < askBox.x).toBe(true);
   // Every count agrees: the badge is the column's.
   await expect(page.locator("[data-board-needs-count]")).toHaveText(String(await needs.count()));
   // Asking it opens its page, ready to type. Its failure is then seen, as any chat's is when
@@ -1073,6 +1078,52 @@ test("a request repeated while the first is open runs once, and a bot's own fail
   await expect(page.getByRole("heading", { level: 1, name })).toBeAttached();
   await expect(message).toBeFocused();
   await expect(row.getByLabel(/need you/)).toHaveCount(0);
+
+  // A failed hand-off tried again, from its card and from the Needs you review: the request goes
+  // to the asked bot again, the item leaves Needs you as it starts, and the counts follow.
+  const fail = async (request: string) => {
+    await page.getByRole("button", { name: asker, exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: asker })).toBeAttached();
+    await message.fill(`@${asked.slice(0, 6)}`);
+    await page
+      .getByRole("listbox", { name: "Mention" })
+      .getByRole("option", { name: asked })
+      .click();
+    await message.pressSequentially(request);
+    await bot.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(row.getByLabel("1 need you")).toBeVisible({ timeout: 20000 });
+    await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+    await page.getByRole("tab", { name: /^Kanban/ }).click();
+    await expect(card).toHaveCount(1);
+  };
+  const tried = async (request: string) => {
+    await expect(card).toHaveCount(0);
+    await expect(row.getByLabel(/need you/)).toHaveCount(0);
+    // The badge is the column's count, and has none to show at none.
+    const badge = page.locator("[data-board-needs-count]");
+    await expect
+      .poll(async () => ((await badge.count()) ? Number(await badge.textContent()) : 0))
+      .toBe(await needs.count());
+    await page.getByRole("button", { name, exact: true }).click();
+    const log = bot.getByRole("log");
+    await expect(log.getByText(request, { exact: true })).toHaveCount(2);
+    await expect(log).toContainText("Worked this time.", { timeout: 20000 });
+  };
+  await fail("Please fail once, card");
+  await card.getByRole("button", { name: "Try again", exact: true }).click();
+  await tried("Please fail once, card");
+  await fail("Please fail once, review");
+  await card.getByRole("button", { name: /^Review / }).click();
+  const review = page.getByRole("dialog", { name: "Review Needs you item" });
+  const actions = review.locator("[data-overview-review-actions]");
+  const [retryBox, askAt] = [
+    await actions.getByRole("button", { name: "Try again", exact: true }).boundingBox(),
+    await actions.getByRole("button", { name: /^Ask / }).boundingBox(),
+  ];
+  expect(retryBox && askAt && retryBox.x < askAt.x).toBe(true);
+  await actions.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(review).toHaveCount(0);
+  await tried("Please fail once, review");
 });
 
 test("Chat and Kanban switch with the Supervisor's avatar gliding between centre and header", async ({

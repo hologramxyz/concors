@@ -491,6 +491,8 @@ export function registerProtocolEndpoint(
           if (supervisor && supervisorClients.has(socket)) {
             if (message.operation.kind === "explain")
               void supervisor.explain(message).then((result) => send(socket, result));
+            else if (message.operation.kind === "retry")
+              void supervisor.retry(message).then((result) => send(socket, result));
             else send(socket, supervisor.request(message));
           } else
             send(socket, {

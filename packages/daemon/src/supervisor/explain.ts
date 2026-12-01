@@ -21,7 +21,7 @@ export const EXPLANATION_WORDS = 25;
  * Which instructions a saved explanation was written under. One saved under older instructions is
  * written again the next time its item is shown.
  */
-export const EXPLANATION_VERSION = 4;
+export const EXPLANATION_VERSION = 5;
 /** How long one may take before the review shows what it shows without one. */
 export const EXPLAIN_TIMEOUT_MS = 20_000;
 
@@ -87,7 +87,7 @@ export function explainTrigger(source: TriggerSource, text: string): string {
 export const EXPLAIN_ACTIONS: Record<ExplainKind, string> = {
   approval: "allow or decline the request, or ask a bot about it",
   question: "answer the question, or ask a bot about it",
-  failure: "open its chat, or ask a bot about it",
+  failure: "try again, open its chat, or ask a bot about it",
 };
 
 /** What a question's explanation is when it would only restate the question. */
@@ -135,7 +135,7 @@ export function explainPrompt(context: ExplainContext): string {
     `A coding bot is waiting on a person. Write at most two sentences and about ${EXPLANATION_WORDS} words in total for that person. First sentence: what the bot wants or what went wrong. Second sentence, only if needed: what happens next.`,
     `Rules: plain text only, no markdown, no lists, no quotes around the answer. Call a bot by its name alone ("${context.bot}", never "the ${context.bot} bot" or "the bot ${context.bot}"). The person sees the request itself right below your words, so never name or restate what is waiting: not the file or its contents, not the command, not the question or its options. Never repeat instructions such as "and do nothing else" or "directly with its file tool". Name a file by its file name alone, never a folder path. Never quote an error message: say what happened in everyday words. At most ${EXPLANATION_LIMIT} characters.`,
     `Reasons: state why only if the trigger or the agent's last message below says why; otherwise leave the reason out. Never guess, infer or invent a reason, and never say the trigger asked for something it does not say. Say only what the facts below support.`,
-    `Actions: in the dialog, the person can only ${EXPLAIN_ACTIONS[context.kind]}. Never describe, suggest or promise any other action, such as rerunning a step, retrying or undoing.`,
+    `Actions: in the dialog, the person can only ${EXPLAIN_ACTIONS[context.kind]}. Never describe, suggest or promise any other action, such as undoing it or doing it by hand.`,
     ...(context.kind === "question"
       ? [
           `The question is already the dialog's title. Never repeat or paraphrase what it asks. If you have nothing to add beyond the question itself, such as a reason given below or what happens once it is answered, answer exactly ${NO_EXPLANATION}.`,

@@ -10,6 +10,7 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { trimClampEnd } from "./finished-notice";
 import type { OverviewRow } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
+import { TryAgain } from "./try-again";
 import { useExplanation } from "./explanation";
 import { supervisorAgentName } from "./reference-context";
 
@@ -231,6 +232,7 @@ export function OverviewReview({
         className="-mx-5 flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 border-t px-5 pt-4"
       >
         {approval && <QuickApproval key={approval.id} agent={agent} pending={approval} />}
+        {failed && <TryAgain key={agent.turnId ?? agent.id} agent={agent} />}
         {pending?.kind === "questions" && (
           <div ref={setAnswers} className="flex flex-wrap items-center gap-1.5" />
         )}

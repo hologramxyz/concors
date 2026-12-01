@@ -1901,6 +1901,82 @@ describe("bots", () => {
         );
     });
 
+    it("tries a failed hand-off again under the same record, and a failed turn's message again", async () => {
+      const f = await setup();
+      const builder = await bot(f, "Builder", "Engineer");
+      const checker = await bot(f, "Checker", "Reviewer");
+      const retry = (sessionId: string) =>
+        f.manager.retry({
+          type: "supervisor.request",
+          requestId: randomUUID(),
+          operation: { kind: "retry", sessionId },
+        });
+      // Nothing failed yet: nothing to try again.
+      expect((await retry(checker.chat.id)).outcome).toMatchObject({ status: "error" });
+      // A hand-off whose turn fails.
+      await f.manager.control(builder.chat.id, {
+        operation: { kind: "ask-bot", botId: checker.project.id, text: "Please fail once" },
+      });
+      await expect.poll(() => f.store.agent(checker.chat.id).status).toBe("failed");
+      await expect.poll(() => f.manager.handoffs()[0]?.status).toBe("failed");
+      const record = f.manager.handoffs()[0]!;
+      expect((await retry(checker.chat.id)).outcome).toMatchObject({ status: "ok" });
+      // It leaves Needs you as the new turn starts, and the same record follows it to done.
+      expect(f.store.agent(checker.chat.id).status).not.toBe("failed");
+      await expect.poll(() => f.manager.handoffs()[0]?.status).toBe("done");
+      expect(f.manager.handoffs()).toHaveLength(1);
+      expect(f.manager.handoffs()[0]).toMatchObject({ id: record.id, title: "Please fail once" });
+      expect(f.manager.handoffs()[0]?.deliveryId).not.toBe(record.deliveryId ?? record.id);
+      const sent = f.store
+        .agentConversation(checker.chat.id)
+        .items.filter((i) => i.kind === "user" && i.text.startsWith("Please fail once"));
+      expect(sent).toHaveLength(2);
+      expect(sent[1]?.origin?.supervisorId).toBe(builder.chat.id);
+
+      // The person's own message in a bot's chat, sent again as it was.
+      const sentByPerson = await f.request({
+        kind: "send",
+        sessionId: builder.chat.id,
+        text: "Draft it, fail once",
+      });
+      expect(sentByPerson.outcome).toMatchObject({ status: "ok" });
+      await expect.poll(() => f.store.agent(builder.chat.id).status).toBe("failed");
+      expect((await retry(builder.chat.id)).outcome).toMatchObject({ status: "ok" });
+      expect(f.store.agent(builder.chat.id).status).not.toBe("failed");
+      await expect.poll(() => f.store.agent(builder.chat.id).status).toMatch(/^(idle|done)$/);
+      const mine = f.store
+        .agentConversation(builder.chat.id)
+        .items.filter((i) => i.kind === "user" && i.text === "Draft it, fail once");
+      expect(mine).toHaveLength(2);
+      expect(mine[1]?.origin).toBeUndefined();
+    });
+
+    it("tries a Supervisor's failed instruction again as a new delivery it follows", async () => {
+      const f = await setup();
+      const target = await f.target();
+      await f.control({ kind: "send", sessionId: target.id, text: "fail once", whenBusy: "queue" });
+      await expect.poll(() => f.store.agent(target.id).status).toBe("failed");
+      await expect.poll(() => f.manager.deliveries()[0]?.status).toBe("failed");
+      const result = await f.manager.retry({
+        type: "supervisor.request",
+        requestId: randomUUID(),
+        operation: { kind: "retry", sessionId: target.id },
+      });
+      expect(result.outcome).toMatchObject({ status: "ok" });
+      await expect
+        .poll(() =>
+          f.manager
+            .deliveries()
+            .filter((d) => d.sessionId === target.id)
+            .map((d) => d.status),
+        )
+        .toEqual(expect.arrayContaining(["failed", "done"]));
+      const again = f.store
+        .agentConversation(target.id)
+        .items.filter((i) => i.kind === "user" && i.text.startsWith("fail once"));
+      expect(again.at(-1)?.origin?.supervisorId).toBe(f.source.id);
+    });
+
     it("tells every bot to read a mentioned bot's waiting item and recommend, not hand it over", () => {
       const text = teamInstructions([{ id: randomUUID(), name: "Scribe" }]);
       expect(text).toContain("read-bot(botId)");
