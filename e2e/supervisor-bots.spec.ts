@@ -242,9 +242,12 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await expect(bot.getByRole("log").getByText("Needs your approval").first()).toBeVisible();
     await expect(bot.getByRole("log")).toContainText("Game QA");
 
-    // Its Overview lists its own chats, and its badge is the count on its sidebar row.
+    // Its page is selected, so its sidebar row shows no count and no dot: the header has it.
     const row = sidebar.getByRole("button", { name, exact: true });
-    await expect(row.getByLabel("1 need you")).toBeVisible();
+    await expect(row.getByLabel(/need you/)).toHaveCount(0);
+    await expect(row.locator('[data-row-state="attention"], [data-row-state="done"]')).toHaveCount(
+      0,
+    );
     // Its header says the same, and its Needs you line opens the review, which asks this bot.
     // Right after its name in the page's header.
     const header = page.locator("[data-bot-title]");
@@ -546,8 +549,10 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await message.fill("Please approve the haiku write");
     await bot.getByRole("button", { name: "Send message", exact: true }).click();
     const secondRow = page.getByRole("button", { name: second, exact: true });
-    await expect(secondRow.getByLabel("1 need you")).toBeVisible({ timeout: 20000 });
-    await expect(page.locator("[data-bot-needs-you]")).toHaveText("1 needs you");
+    await expect(page.locator("[data-bot-needs-you]")).toHaveText("1 needs you", {
+      timeout: 20000,
+    });
+    await expect(secondRow.getByLabel(/need you/)).toHaveCount(0);
     // One number on the page: the header's. Overview's button carries none.
     await expect(page.locator("#supervisor-overview-toggle")).toHaveAccessibleName(/^Overview/);
     await expect(page.locator("#supervisor-overview-toggle .rounded-full")).toHaveCount(0);
@@ -558,6 +563,8 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
         .getByRole("region", { name: "Needs you" }),
     ).toContainText(`${second}nowWrite`);
     await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+    // Another page selected, its row shows its header's number.
+    await expect(secondRow.getByLabel("1 need you")).toBeVisible();
     await page.getByRole("tab", { name: /^Kanban/ }).click();
     const own = needs.filter({ hasText: second });
     await expect(own).toHaveCount(1);
@@ -777,7 +784,9 @@ test("chats the person started stay off the board until a bot sends them work", 
     await expect(qa.locator("[data-chat-owner]")).toHaveCount(0);
     await expect(qa.getByRole("img", { name: /^Agent status/ })).toBeVisible();
     const supervisorRow = sidebar.getByRole("button", { name: "Supervisor", exact: true });
-    await expect(supervisorRow.getByLabel(/need you/)).toHaveCount(0);
+    // Its page is selected, so its header, not its row, counts.
+    const line = page.locator("[data-bot-header] [data-bot-needs-you]");
+    const before = (await line.count()) ? Number((await line.textContent())?.split(" ")[0]) : 0;
     const views = page.getByRole("tablist", { name: "Supervisor view" });
     await views.getByRole("tab", { name: /^Kanban/ }).click();
     const board = page.locator("[data-board]");
@@ -791,7 +800,8 @@ test("chats the person started stay off the board until a bot sends them work", 
     await composer.fill(delegationPrompt);
     await start.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(qa.locator('[data-chat-owner="Supervisor"]')).toBeVisible({ timeout: 20000 });
-    await expect(supervisorRow.getByLabel(/need you/)).toBeVisible();
+    await expect(line).toHaveText(new RegExp(`^${before + 1} needs? you$`));
+    await expect(supervisorRow.getByLabel(/need you/)).toHaveCount(0);
     await views.getByRole("tab", { name: /^Kanban/ }).click();
     const card = board.locator("[data-board-card]", { hasText: "Game QA" });
     await expect(card).toHaveCount(1);
@@ -917,6 +927,7 @@ test("a request repeated while the first is open runs once, and a bot's own fail
   // On the Supervisor's board, a Needs you card worded as Overview words a failed row, with
   // asking the bot itself at the right.
   await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+  await expect(row.getByLabel("1 need you")).toBeVisible();
   await page.getByRole("tab", { name: /^Kanban/ }).click();
   const needs = page.locator('[data-board-column="Needs you"] [data-board-card]');
   const card = needs.filter({ hasText: name }).filter({ hasText: "Failed:" });
@@ -1043,9 +1054,9 @@ test("needs you is yellow everywhere, with readable counts, and red only for fai
   // The header's line: normal text after a yellow dot.
   await expect(line).toHaveClass(/text-foreground/);
   await expect(line.locator("> span")).toHaveClass(/bg-warning/);
-  // The Supervisor's sidebar row: a yellow dot.
+  // The Supervisor's sidebar row is selected, so it shows no dot; the header has it.
   const row = page.getByRole("button", { name: "Supervisor", exact: true });
-  await expect(row.locator('[data-row-state="attention"] > span')).toHaveClass(/bg-warning/);
+  await expect(row.locator("[data-row-state]")).toHaveCount(0);
   // The Kanban's Needs you column's count: yellow, with dark text that reads in both themes.
   await page.getByRole("tab", { name: /^Kanban/ }).click();
   const badges = [page.locator("[data-board-needs-count]")];
@@ -1089,4 +1100,73 @@ test("needs you is yellow everywhere, with readable counts, and red only for fai
     .filter({ hasText: "Write" });
   await card.getByRole("button", { name: "Allow once" }).first().click();
   await expect(line).toHaveCount(0);
+});
+
+test("every bot row counts what its header does, and the selected row shows none", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  const start = page.getByTestId("supervisor-page");
+  await expect(start).toBeVisible();
+  await chooseProvider(start);
+  await start
+    .getByRole("textbox", { name: "Message Codex", exact: true })
+    .fill("Please approve the haiku write");
+  await start.getByRole("button", { name: "Send message", exact: true }).click();
+  const bots = page.getByRole("navigation", { name: "Primary" }).getByRole("region", {
+    name: "Bots",
+  });
+  const supervisor = bots.getByRole("button", { name: "Supervisor", exact: true });
+  await expect(page.locator("[data-bot-header] [data-bot-needs-you]")).toBeVisible({
+    timeout: 20000,
+  });
+  // Selected: no count and no dot on its row.
+  await expect(supervisor.getByLabel(/need you/)).toHaveCount(0);
+  await expect(supervisor.locator("[data-row-state]")).toHaveCount(0);
+  const number = async (locator: Locator) =>
+    (await locator.count()) ? Number((await locator.first().textContent())?.split(" ")[0]) : 0;
+  const names = (await bots
+    .getByRole("button")
+    .evaluateAll((rows) =>
+      rows.map((row) => row.getAttribute("aria-label")).filter(Boolean),
+    )) as string[];
+  const headers = new Map<string, number>();
+  for (const name of names.filter((name) => name !== "New bot")) {
+    await bots.getByRole("button", { name, exact: true }).click();
+    const line = page.locator(
+      name === "Supervisor"
+        ? "[data-bot-header] [data-bot-needs-you]"
+        : "[data-bot-title] [data-bot-needs-you]",
+    );
+    await expect(page.getByRole("heading", { level: 1, name })).toBeAttached();
+    await page.waitForTimeout(300);
+    headers.set(name, await number(line));
+    const row = bots.getByRole("button", { name, exact: true });
+    await expect(row.getByLabel(/need you/)).toHaveCount(0);
+    await expect(row.locator('[data-row-state="attention"], [data-row-state="done"]')).toHaveCount(
+      0,
+    );
+  }
+  // From another page, each row shows its header's number, the Supervisor's the whole team's.
+  const other = names.find((name) => name !== "Supervisor" && name !== "New bot");
+  if (other) await bots.getByRole("button", { name: other, exact: true }).click();
+  for (const [name, count] of headers) {
+    if (name === other) continue;
+    const label = bots.getByRole("button", { name, exact: true }).getByLabel(/need you/);
+    expect(await number(label)).toBe(count);
+  }
+  const total = [...headers].reduce(
+    (sum, [name, count]) => sum + (name === "Supervisor" ? 0 : count),
+    0,
+  );
+  expect(headers.get("Supervisor")).toBeGreaterThanOrEqual(total);
+  // Answer the Supervisor's own approval again, so later tests start clean.
+  await supervisor.click();
+  await page.locator("[data-bot-header] [data-bot-needs-you]").click();
+  const card = page.getByRole("dialog", { name: "Review Needs you item" });
+  const next = card.getByRole("button", { name: "Next item" });
+  while (await next.isEnabled()) await next.click();
+  await card.getByRole("button", { name: "Allow once" }).click();
 });

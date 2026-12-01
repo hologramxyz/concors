@@ -30,7 +30,10 @@ export function SupervisorNav({
   onClick: () => void;
   /** A bot's row; null is the original Supervisor's. */
   botId?: string | null;
-  /** Its Needs you count, at the right as the Pull requests row shows its count. */
+  /**
+   * Its Needs you count, at the right as the Pull requests row shows its count: its header's
+   * number, the whole team's for the original Supervisor.
+   */
   count?: number | undefined;
   /** A second line: its last message, or a new bot's role. One line when absent. */
   detail?: string | undefined;
@@ -41,8 +44,10 @@ export function SupervisorNav({
   const name = bot?.name ?? "Supervisor";
 
   // Its chat is in no workspace, so this row is where it shows what a chat's row would: a
-  // question or failure, a finish not yet read, or a reply still coming.
+  // question or failure, a finish not yet read, or a reply still coming. The selected row's page
+  // already says what waits, in its header, so it shows no dot and no count; only the spinner.
   const state = agent && chatState(agent);
+  const dot = !selected && (state === "attention" || state === "done");
   return (
     <button
       type="button"
@@ -64,7 +69,7 @@ export function SupervisorNav({
           aria-hidden="true"
         />
         <span className="min-w-0 flex-1 truncate text-left">{name}</span>
-        {agent && (state === "attention" || state === "done" || state === "working") && (
+        {agent && (dot || state === "working") && (
           <span
             role="img"
             aria-label={`Agent status: ${chatAgentStatus(agent).status}`}
@@ -78,7 +83,7 @@ export function SupervisorNav({
             )}
           </span>
         )}
-        {!!count && (
+        {!!count && !selected && (
           <span className="text-xs tabular-nums" aria-label={`${count} need you`}>
             {count}
           </span>
@@ -114,6 +119,8 @@ export function SupervisorBotsNav({
 }) {
   const connection = useContext(TerminalConnectionContext);
   const { counts, latest } = useSupervisorSidebar(workspace);
+  // The original Supervisor's header counts the whole team, so its row does too.
+  const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
   const [creating, setCreating] = useState(false);
   const supported =
     connection?.state.status === "ready" &&
@@ -141,7 +148,7 @@ export function SupervisorBotsNav({
           workspace={workspace}
           selected={selected === null}
           onClick={() => onOpen(null)}
-          count={workspace?.supervisor ? counts.get(workspace.supervisor.id) : undefined}
+          count={total}
           detail={workspace?.supervisor ? latest.get(workspace.supervisor.id) : undefined}
         />
         {(workspace?.bots ?? []).map((bot) => (

@@ -225,8 +225,9 @@ test("the sidebar marks the Supervisor while it works, waits for an answer, or h
     );
     await page.screenshot({ path: test.info().outputPath("supervisor-needs-input-mark.png") });
     await nav.click();
-    // A question keeps its mark while it is open, until it is answered.
-    await expect(mark).toHaveAttribute("data-row-state", "attention");
+    // Selected, its row shows no mark while the question is open: its page's header says so.
+    await expect(page.locator("[data-bot-header] [data-bot-needs-you]")).toBeVisible();
+    await expect(mark).toHaveCount(0);
     await supervisor.getByRole("radio", { name: "Blue Use blue", exact: true }).click();
     await supervisor.getByRole("button", { name: "Submit answer", exact: true }).click();
     await expect(mark).toHaveCount(0);
