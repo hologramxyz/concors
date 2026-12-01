@@ -107,14 +107,15 @@ export class SupervisorManager {
     store.keepAgents(() => this.selected());
     this.prune();
     // Recovery never repeats a prompt whose delivery was uncertain at shutdown.
+    const restarted = "Daemon restarted. Check the target chat before sending another instruction.";
     for (const delivery of this.deliveries()) {
       if (finished(delivery.status)) continue;
-      this.saveDelivery({
-        ...delivery,
-        status: "interrupted",
-        error: "Daemon restarted. Check the target chat before sending another instruction.",
-      });
+      this.saveDelivery({ ...delivery, status: "interrupted", error: restarted });
     }
+    // A hand-off still open ended with its delivery; the board and team report it as failed.
+    for (const handoff of this.handoffRecords())
+      if (handoff.status === "in progress" || handoff.status === "needs you")
+        this.finishHandoff(handoff.id, "failed", restarted);
   }
 
   request(request: SupervisorRequest): SupervisorResult {

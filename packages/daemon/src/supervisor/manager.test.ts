@@ -1528,6 +1528,22 @@ describe("bots", () => {
       expect(asBot).toContain(teamInstructions(team));
     });
 
+    it("closes a hand-off left open when the daemon restarts", async () => {
+      const f = await setup();
+      const builder = await bot(f, "Builder", "Engineer");
+      const checker = await bot(f, "Checker", "Reviewer");
+      // A request the asked bot is still working on.
+      await f.manager.control(builder.chat.id, {
+        operation: { kind: "ask-bot", botId: checker.project.id, text: "Please hold" },
+      });
+      await expect.poll(() => f.manager.handoffs()[0]?.status).toBe("in progress");
+      f.restart();
+      expect(f.manager.handoffs()[0]).toMatchObject({
+        status: "failed",
+        error: expect.stringContaining("Daemon restarted"),
+      });
+    });
+
     it("lists the other bots, and how to hand them work, in every bot's instructions", () => {
       const team = [
         { id: randomUUID(), name: "Checker", role: "Reviewer" },
