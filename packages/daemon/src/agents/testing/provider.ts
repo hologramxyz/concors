@@ -399,6 +399,9 @@ export class TestAgentProvider implements AgentProvider {
         },
       });
       this.finish();
+    } else if (text === "primitive-empty-reply") {
+      // A reply that says nothing, as Claude gives one to a message that asked for none.
+      this.reply(this.turnId, "No response requested.");
     } else if (text === "primitive-failed-command") {
       // A command that exits non-zero with an error line, as a failed test run reports one.
       this.emit("item/completed", {

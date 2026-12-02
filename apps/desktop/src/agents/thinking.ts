@@ -1,4 +1,4 @@
-import type { AgentItem } from "@concors/protocol";
+import { emptyReply, type AgentItem } from "@concors/protocol";
 import { toolGroupKey } from "./tool-label";
 
 /**
@@ -92,11 +92,13 @@ function groupStatus(group: readonly AgentItem[]): AgentItem["status"] {
  * steps folded into one row, since Codex reports a separate item per short heading, and each run
  * of the same tool called back to back (Supervisor polling its chats, a dozen file reads) folded
  * into one row that opens to the calls. The row keeps its first call's id, so it does not remount
- * as the run grows.
+ * as the run grows. In Supervisor's chat, a reply that says nothing (see `emptyReply`) is left
+ * out, and its copy button with it.
  */
 export function timelineView(
   items: readonly AgentItem[],
   hidden: ReadonlySet<string> = new Set(),
+  supervisor = false,
 ): TimelineEntry[] {
   const skip = new Set(hidden);
   redundantThinking(items, skip);
@@ -104,6 +106,13 @@ export function timelineView(
   const view: TimelineEntry[] = [];
   for (const item of items) {
     if (skip.has(item.id)) continue;
+    if (
+      supervisor &&
+      item.kind === "assistant" &&
+      item.presentation?.type !== "thinking" &&
+      emptyReply(item.text)
+    )
+      continue;
     const last = view.at(-1);
     const key = toolGroupKey(item);
     if (key && last && toolGroupKey(last.group?.[0] ?? last) === key) {

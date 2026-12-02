@@ -917,13 +917,14 @@ function useTimelineRows(
   const status = agent?.status;
   const turnId = agent?.turnId ?? null;
   const pending = agent?.pending;
+  const supervisor = !!agent?.supervisor;
   // The chats whose paused queue waits on the person, as text: agents change far more often.
   const agents = useAgents();
   const review = references.length
     ? agents.flatMap((a) => (queueNeedsReview(a) ? [a.id] : [])).join(" ")
     : "";
   return useMemo(() => {
-    const view = timelineView(items, hidden);
+    const view = timelineView(items, hidden, supervisor);
     const live = status === "working" || status === "needs_input" ? turnId : null;
     const waiting = new Set(pending?.flatMap((p) => (p.sourceItemId ? [p.sourceItemId] : [])));
     const chats = new Set(references.flatMap((ref) => (ref.kind === "Agent" ? [ref.id] : [])));
@@ -939,5 +940,5 @@ function useTimelineRows(
       ),
       step: liveStep(view, live, waiting),
     };
-  }, [items, hidden, status, turnId, pending, references, review]);
+  }, [items, hidden, status, turnId, pending, supervisor, references, review]);
 }

@@ -695,6 +695,47 @@ test("an answered request joins the fold of results around it, once answered", a
   }
 });
 
+test("an empty reply is not shown in the Supervisor's chat, nor its copy button", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", { delegate: false });
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint("ws://127.0.0.1:7429/ws"),
+    client: { kind: "test", name: "empty reply", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const log = page.getByTestId("supervisor-page").getByRole("log");
+    const send = async (text: string) => {
+      const sent = await control.requestAgent(
+        { kind: "send", sessionId: cleanup.supervisor, text },
+        crypto.randomUUID(),
+      );
+      expect(sent.outcome.status).toBe("ok");
+      await expect
+        .poll(() => control.agents.find((a) => a.id === cleanup.supervisor)?.status)
+        .toBe("done");
+    };
+    await send("primitive-empty-reply");
+    // The reply after it shows, so the empty one had its chance to.
+    await send("long-reply after");
+    await expect(log.locator("[data-message-id]").last()).toContainText("All ten steps pass.");
+    const rows = log.locator("[data-message-id]");
+    await expect(rows.nth(-3)).toContainText("primitive-empty-reply");
+    await expect(rows.nth(-2)).toContainText("long-reply after");
+    await expect(log).not.toContainText(/no response requested/i);
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
+});
+
 test("the Supervisor's chat column never overflows, whatever the live line says", async ({
   page,
 }) => {

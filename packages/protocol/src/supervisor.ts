@@ -52,6 +52,14 @@ export const SupervisorBriefSchema = z.object({
 });
 export type SupervisorBrief = z.infer<typeof SupervisorBriefSchema>;
 /**
+ * A reply that says nothing: "No response requested.", in any case, with or without its stop.
+ * Claude gives one to a message that asked for nothing; the Supervisor chat never shows it.
+ */
+export function emptyReply(text: string): boolean {
+  return /^no response requested\.?$/i.test(text.trim());
+}
+
+/**
  * Where a message to Supervisor ends and the agents and workspaces it @-mentions begin, one JSON
  * line each. What follows is for the model to resolve, so previews of the message stop here.
  */
