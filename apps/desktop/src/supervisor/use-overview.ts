@@ -125,6 +125,20 @@ export function useChatOwners(workspace: WorkspaceSnapshot | null) {
   );
 }
 
+/** The bot that owns each chat a bot owns, by session ID: the original's chats are left out. */
+export function useBotOwners(workspace: WorkspaceSnapshot | null) {
+  const { status } = useSupervisorStatus();
+  return useMemo(
+    () =>
+      new Map(
+        (status?.owners ?? []).flatMap(({ sessionId, projectId }) =>
+          botOf(workspace, projectId) ? [[sessionId, projectId] as const] : [],
+        ),
+      ),
+    [status, workspace],
+  );
+}
+
 /**
  * What the sidebar's Bots rows show, by each Supervisor's container ID: its Needs you count (see
  * `useNeedsYou`) and its last message.

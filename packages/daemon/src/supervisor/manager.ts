@@ -152,6 +152,7 @@ export class SupervisorManager {
             d.supervisorId === supervisorId && d.sessionId === sessionId && !finished(d.status),
         ),
       () => this.selected(),
+      (sessionId) => this.mirrorOf(sessionId),
     );
     // /clear leaves the previous conversation behind; like any closed chat, it may be retired to
     // make room. The shown conversation and its other harnesses stay, so switching back works.
@@ -308,6 +309,7 @@ export class SupervisorManager {
     for (const watch of this.watches.followed())
       if (sessions.has(watch.supervisorId)) this.watches.stop(watch.supervisorId, watch.sessionId);
     this.agents.sessionsDeleted(this.store.deleteBot(botId));
+    this.ownerCache = undefined;
   }
 
   /**
@@ -318,6 +320,33 @@ export class SupervisorManager {
     const key = "owner:" + sessionId;
     if (this.store.supervisorRecord(key)) return;
     this.store.saveSupervisorRecord(key, { projectId: source.projectId });
+    this.ownerCache = undefined;
+  }
+  /** Each owned chat's Supervisor container, read once until an owner or delivery changes. */
+  private ownerCache: Map<string, string> | undefined;
+  /**
+   * Where a bot's work is shown besides its own chat: the original Supervisor's shown
+   * conversation, for a bot's own conversation or a chat a bot owns.
+   */
+  private mirrorOf(sessionId: string): { supervisorId: string; bot: string } | null {
+    const snapshot = this.store.snapshot();
+    const bots = new Set(snapshot.bots?.map((bot) => bot.id) ?? []);
+    if (!bots.size) return null;
+    const pane = snapshot.supervisor?.tabs[0]?.nodes.find((node) => node.kind === "pane");
+    const heir = pane?.kind === "pane" ? pane.sessionId : null;
+    if (!heir) return null;
+    let projectId: string | undefined;
+    try {
+      const agent = this.store.agent(sessionId);
+      projectId = agent.supervisor
+        ? agent.projectId
+        : (this.ownerCache ??= new Map(
+            this.owners().map((o) => [o.sessionId, o.projectId] as const),
+          )).get(sessionId);
+    } catch {
+      return null;
+    }
+    return projectId && bots.has(projectId) ? { supervisorId: heir, bot: projectId } : null;
   }
   /** Every owned chat. Work sent before owners were recorded falls back to its first delivery. */
   private owners(): { sessionId: string; projectId: string }[] {
@@ -409,6 +438,7 @@ export class SupervisorManager {
     );
   }
   private saveDelivery(delivery: SupervisorDelivery): void {
+    this.ownerCache = undefined;
     const saved = { ...delivery, updatedAt: new Date().toISOString() };
     this.store.saveSupervisorRecord("delivery:" + delivery.id, saved);
     const all = this.allDeliveries();

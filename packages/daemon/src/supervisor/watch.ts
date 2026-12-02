@@ -1,6 +1,7 @@
 import type { AgentEvent, AgentInfo, AgentPending } from "@concors/protocol";
 import type { AgentManager } from "../agents/manager.ts";
 import type { WorkspaceStore } from "../workspace/store.ts";
+import { randomUUID } from "node:crypto";
 
 interface Watch {
   id: string;
@@ -132,6 +133,7 @@ export class SupervisorWatches {
   private readonly target: (id: string) => AgentInfo;
   private readonly delivering: (supervisorId: string, sessionId: string) => boolean;
   private readonly selected: () => Set<string>;
+  private readonly mirror: (sessionId: string) => { supervisorId: string; bot: string } | null;
   constructor(
     store: WorkspaceStore,
     agents: AgentManager,
@@ -141,6 +143,11 @@ export class SupervisorWatches {
     delivering: (supervisorId: string, sessionId: string) => boolean,
     /** The Supervisor sessions the user can still return to: the shown one and its other harnesses. */
     selected: () => Set<string>,
+    /**
+     * Where a bot's work is shown to the person besides its own chat: the original Supervisor's
+     * shown conversation, for a bot's own conversation or a chat a bot owns; null for any other.
+     */
+    mirror: (sessionId: string) => { supervisorId: string; bot: string } | null = () => null,
   ) {
     this.store = store;
     this.agents = agents;
@@ -148,6 +155,7 @@ export class SupervisorWatches {
     this.target = target;
     this.delivering = delivering;
     this.selected = selected;
+    this.mirror = mirror;
     // Only work still in flight for a Supervisor the user can return to keeps a chat from being
     // retired. Finished or orphaned watches must not pin chats past the machine's chat limit.
     store.keepAgents(() => {
@@ -341,7 +349,7 @@ export class SupervisorWatches {
       if (event.item.kind !== "assistant") return;
       let status = this.statuses.get(id);
       if (status && !ended(status)) return;
-      if (!this.enabled().some((w) => w.sessionId === id)) return;
+      if (!this.enabled().some((w) => w.sessionId === id) && !this.mirror(id)) return;
       try {
         status ??= this.store.agent(id).status;
       } catch {
@@ -360,8 +368,32 @@ export class SupervisorWatches {
             ? event.agent
             : undefined,
         );
+    // A bot's work, shown to the person in the original Supervisor's chat too.
+    const mirror = this.mirror(id);
+    if (mirror && mirror.supervisorId !== id)
+      this.report(mirror.supervisorId, id, event.type === "agent.state" ? event.agent : undefined);
     if (event.type === "agent.state")
       for (const waiter of this.waiters) if (waiter.ids.has(id)) waiter.wake();
+  }
+  /**
+   * Posts a bot's progress into the original Supervisor's chat, worded and named as a watch's
+   * notices are, so the chat draws the same rows. Only the person sees these: they are saved in
+   * that chat, never sent to its model, and start no turn. Unlike a watch, it needs no delegation
+   * rights over the chat, since nothing acts on it.
+   */
+  report(supervisorId: string, sessionId: string, observed?: AgentInfo): void {
+    let target: AgentInfo;
+    try {
+      this.store.agent(supervisorId);
+      target = observed ?? this.store.agent(sessionId);
+    } catch {
+      return;
+    }
+    const key = `mirror:${supervisorId}:${sessionId}`;
+    const saved = this.store.supervisorRecord(key) as Watch | undefined;
+    const watch: Watch = saved ?? { id: randomUUID(), supervisorId, sessionId, enabled: true };
+    if (!saved) this.store.saveSupervisorRecord(key, watch);
+    this.post(watch, target, key);
   }
   private notify(watch: Watch, observed?: AgentInfo): void {
     let target: AgentInfo;
@@ -372,10 +404,18 @@ export class SupervisorWatches {
     } catch {
       return;
     }
+    this.post(watch, target, this.key(watch.supervisorId, watch.sessionId));
+  }
+  /** A watch's notices for the chat's state now; its open requests are kept under `key`. */
+  private post(watch: Watch, target: AgentInfo, key: string): void {
     const report = sessionReport(this.store, target);
-    const name = report.name.replaceAll("[", "").replaceAll("]", "").replaceAll("\\", "");
+    // A bot's own conversation is named by the bot alone; any other chat by its workspace too.
+    const bot = target.supervisor
+      ? this.store.snapshot().bots?.find((b) => b.id === target.projectId)?.name
+      : undefined;
+    const name = (bot ?? report.name).replaceAll("[", "").replaceAll("]", "").replaceAll("\\", "");
     const link = `[${name}](concors://session/${target.id})`;
-    const prefix = `**${report.workspace} / ${link}**`;
+    const prefix = bot ? `**${link}**` : `**${report.workspace} / ${link}**`;
     const pendingIds = new Set(target.pending.map((p) => p.id));
     for (const previous of watch.pending ?? []) {
       if (pendingIds.has(previous.id)) continue;
@@ -395,10 +435,7 @@ export class SupervisorWatches {
       action: pendingAction(p),
     }));
     if (JSON.stringify(pending) !== JSON.stringify(watch.pending ?? []))
-      this.store.saveSupervisorRecord(this.key(watch.supervisorId, watch.sessionId), {
-        ...watch,
-        pending,
-      });
+      this.store.saveSupervisorRecord(key, { ...watch, pending });
     for (const pending of target.pending) {
       const state = pending.kind === "approval" ? "needs your approval" : "needs your input";
       // The app offers Allow once and Decline under a tool's approval; the rest need its chat.

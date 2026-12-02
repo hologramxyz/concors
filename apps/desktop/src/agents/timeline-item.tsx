@@ -31,6 +31,10 @@ import {
 } from "@/supervisor/finished-notice";
 import { BotIcon } from "@/supervisor/bot-icon";
 import { BotShapeContext } from "@/supervisor/bot-shape-context";
+import type { BotShape } from "@/supervisor/bot-shapes";
+import { BotRowsContext, type RowBot } from "@/supervisor/bot-rows";
+import { AskButton } from "@/supervisor/ask-button";
+import { TryAgain } from "@/supervisor/try-again";
 import {
   pausedNotice,
   pausedWords,
@@ -738,9 +742,24 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
  */
 function SupervisorNotice({ item }: { item: TimelineEntry }) {
   const references = useContext(SupervisorReferences);
+  const rows = useContext(BotRowsContext);
+  // In the original Supervisor's chat, a bot's work names the bot in place of the workspace: its
+  // own conversation by the bot alone, a chat it owns as "Bot / Chat".
+  const chatOf = (sessionId: string) => {
+    const ref = answeredChat(references, sessionId);
+    const bot = rows?.botOf(sessionId) ?? null;
+    if (!bot) return ref ? { chat: ref, bot: null } : null;
+    if (bot.own)
+      return {
+        chat: { id: sessionId, kind: "Bot" as const, label: bot.name, workspace: "" },
+        bot,
+      };
+    return ref ? { chat: { ...ref, workspace: bot.name }, bot } : null;
+  };
   const notice = answeredNotice(item);
-  const chat = notice && answeredChat(references, notice.sessionId);
-  if (notice && chat) return <AnsweredRow notice={notice} chat={chat} />;
+  const answered = notice && chatOf(notice.sessionId);
+  if (notice && answered)
+    return <AnsweredRow notice={notice} chat={answered.chat} bot={answered.bot} />;
   const handoff = handoffResult(item);
   if (handoff)
     return (
@@ -753,24 +772,39 @@ function SupervisorNotice({ item }: { item: TimelineEntry }) {
       />
     );
   const finished = finishedNotice(item);
-  const finishedChat = finished && answeredChat(references, finished.sessionId);
+  const finishedChat = finished && chatOf(finished.sessionId);
   if (finished && finishedChat)
     return (
       <FinishedRow
         itemId={item.id}
         notice={finished}
-        chat={finishedChat}
+        chat={finishedChat.chat}
         latest={!item.finishedLater}
+        bot={finishedChat.bot}
       />
     );
   const pending = pendingNotice(item);
-  const pendingChat = pending && answeredChat(references, pending.sessionId);
+  const pendingChat = pending && chatOf(pending.sessionId);
   if (pending && pendingChat)
-    return <PendingBlock itemId={item.id} notice={pending} chat={pendingChat} />;
+    return (
+      <PendingBlock
+        itemId={item.id}
+        notice={pending}
+        chat={pendingChat.chat}
+        bot={pendingChat.bot}
+      />
+    );
   const paused = pausedNotice(item);
-  const pausedChat = paused && answeredChat(references, paused.sessionId);
+  const pausedChat = paused && chatOf(paused.sessionId);
   if (paused && pausedChat)
-    return <PausedRow notice={paused} chat={pausedChat} latest={!item.pausedLater} />;
+    return (
+      <PausedRow
+        notice={paused}
+        chat={pausedChat.chat}
+        latest={!item.pausedLater}
+        bot={pausedChat.bot}
+      />
+    );
   return (
     <article className="text-sm text-muted-foreground">
       <AgentMarkdown>{item.text}</AgentMarkdown>
@@ -779,6 +813,38 @@ function SupervisorNotice({ item }: { item: TimelineEntry }) {
         <WatchedApproval itemId={item.id} />
       )}
     </article>
+  );
+}
+
+/** A bot's avatar where a notice's row shows its workspace's image, at the same size and place. */
+function BotMark({ shape }: { shape: BotShape }) {
+  return (
+    <span
+      data-row-bot={shape}
+      className="flex size-3.5 shrink-0 items-center justify-center self-center text-muted-foreground opacity-80"
+    >
+      <BotIcon shape={shape} className="size-[14px] shrink-0" aria-hidden="true" />
+    </span>
+  );
+}
+
+/**
+ * Under a bot's row that needs the person, as on its Kanban card: the answers or trying again from
+ * the left, asking the bot at the right edge.
+ */
+function BotRowActions({ bot, children }: { bot: RowBot; children: React.ReactNode }) {
+  const rows = useContext(BotRowsContext);
+  return (
+    <div className="mt-2 flex min-w-0 items-center gap-1.5">
+      {children}
+      {rows && (
+        <AskButton
+          label={`Ask ${bot.name}`}
+          disabled={!rows.canAsk}
+          onClick={() => rows.ask(bot.botId)}
+        />
+      )}
+    </div>
   );
 }
 
@@ -794,7 +860,15 @@ function answeredChat(references: readonly SupervisorReference[], sessionId: str
  * font. Opening the row shows the action in full when the line cuts it short. The chat's line takes
  * at most half the row; on a phone its workspace is cut first within that (see `NoticeChat`).
  */
-function AnsweredRow({ notice, chat }: { notice: AnsweredNotice; chat: SupervisorReference }) {
+function AnsweredRow({
+  notice,
+  chat,
+  bot = null,
+}: {
+  notice: AnsweredNotice;
+  chat: SupervisorReference;
+  bot?: RowBot | null;
+}) {
   const [open, setOpen] = useState(false);
   const { action, command } = notice;
   const line = command ? commandLine(commandSummary(action)) : action;
@@ -816,7 +890,7 @@ function AnsweredRow({ notice, chat }: { notice: AnsweredNotice; chat: Superviso
         />
         {/* The state word sits on the chat's baseline, its chevron centred on it (see FinishedRow). */}
         <span className="flex w-full min-w-0 items-baseline gap-2">
-          <RowWorkspace sessionId={notice.sessionId} />
+          {bot ? <BotMark shape={bot.shape} /> : <RowWorkspace sessionId={notice.sessionId} />}
           <NoticeChat chat={chat} sessionId={notice.sessionId} className="max-w-1/2 shrink-0" />
           <span
             ref={target}
@@ -1071,6 +1145,8 @@ function NeedsBlock({
   state,
   failed = false,
   toggle,
+  icon,
+  onOpen,
   children,
 }: {
   label: string;
@@ -1079,13 +1155,25 @@ function NeedsBlock({
   state: string;
   failed?: boolean;
   toggle: { open: boolean; onToggle: () => void } | null;
+  /** In place of the workspace's image: a bot's row shows the bot's avatar. */
+  icon?: React.ReactNode;
+  /** A bot's row: its line opens the Needs you dialog on the item, under the chat's own link. */
+  onOpen?: (() => void) | undefined;
   children: React.ReactNode;
 }) {
   const id = useId();
   return (
     <article aria-label={label} className="text-sm">
       <div className="mobile-tap-target relative flex w-full min-w-0 items-center gap-2 py-0.5">
-        <RowWorkspace sessionId={sessionId} />
+        {onOpen && (
+          <button
+            type="button"
+            onClick={onOpen}
+            aria-label={`Review ${label}`}
+            className="absolute inset-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          />
+        )}
+        {icon ?? <RowWorkspace sessionId={sessionId} />}
         <NoticeChat chat={chat} sessionId={sessionId} className="shrink" />
       </div>
       <div className="ml-[7px] min-w-0 border-l pl-4">
@@ -1165,7 +1253,8 @@ function FinishedRow({
   notice,
   chat,
   latest,
-  icon,
+  icon: given,
+  bot = null,
 }: {
   itemId: string;
   notice: FinishedNotice;
@@ -1173,7 +1262,11 @@ function FinishedRow({
   latest: boolean;
   /** In place of the workspace's image: a hand-off's result shows the asked bot's avatar. */
   icon?: React.ReactNode;
+  /** A bot's work in the original Supervisor's chat: its avatar, and its card's actions. */
+  bot?: RowBot | null;
 }) {
+  const rows = useContext(BotRowsContext);
+  const icon = given ?? (bot ? <BotMark shape={bot.shape} /> : undefined);
   const agent = useAgents().find((a) => a.id === notice.sessionId);
   const failed = notice.state === "failed";
   const needed = failed && latest && agent?.status === "failed" && chatDot(agent) === "attention";
@@ -1258,10 +1351,18 @@ function FinishedRow({
         state={word}
         failed
         toggle={notice.quote !== null ? { open, onToggle: () => setOpen((v) => !v) } : null}
+        icon={icon}
+        onOpen={bot && rows?.review ? () => rows.review?.(notice.sessionId) : undefined}
       >
         {plainLine}
         {open && full}
-        <OpenChatAction sessionId={notice.sessionId} label="Open chat" />
+        {bot && agent ? (
+          <BotRowActions bot={bot}>
+            <TryAgain key={agent.turnId ?? agent.id} agent={agent} />
+          </BotRowActions>
+        ) : (
+          <OpenChatAction sessionId={notice.sessionId} label="Open chat" />
+        )}
       </NeedsBlock>
     );
   // Every other row folds its reply to two lines of its text, which open it in place, as the
@@ -1364,11 +1465,14 @@ function PausedRow({
   notice,
   chat,
   latest,
+  bot = null,
 }: {
   notice: PausedNotice;
   chat: SupervisorReference;
   latest: boolean;
+  bot?: RowBot | null;
 }) {
+  const icon = bot ? <BotMark shape={bot.shape} /> : undefined;
   const agent = useAgents().find((a) => a.id === notice.sessionId);
   const [open, setOpen] = useState(false);
   if (latest && agent?.queuePaused && agent.queue?.length) {
@@ -1380,6 +1484,7 @@ function PausedRow({
         state="Queue paused"
         // The chat's error in plain words; as it was given, behind the chevron.
         toggle={notice.error ? { open, onToggle: () => setOpen((v) => !v) } : null}
+        icon={icon}
       >
         {notice.count !== null && (
           <p className="py-0.5 leading-5 text-foreground">{waitingWords(notice.count)}</p>
@@ -1404,7 +1509,7 @@ function PausedRow({
       <div className="mobile-tap-target relative flex w-full min-w-0 items-center gap-2 py-0.5">
         {/* On the chat's baseline, as FinishedRow's state word. */}
         <span className="flex w-full min-w-0 items-baseline gap-2">
-          <RowWorkspace sessionId={notice.sessionId} />
+          {icon ?? <RowWorkspace sessionId={notice.sessionId} />}
           <NoticeChat chat={chat} sessionId={notice.sessionId} className="shrink" />
           <span className="shrink-0 text-xs text-muted-foreground">{word}</span>
         </span>
@@ -1449,11 +1554,16 @@ function PendingBlock({
   itemId,
   notice,
   chat,
+  bot = null,
 }: {
   itemId: string;
   notice: PendingNotice;
   chat: SupervisorReference;
+  /** A bot's request in the original Supervisor's chat: its avatar, and its card's actions. */
+  bot?: RowBot | null;
 }) {
+  const rows = useContext(BotRowsContext);
+  const openReview = bot && rows?.review ? () => rows.review?.(notice.sessionId) : undefined;
   const agents = useAgents();
   const home = useHomePath();
   const [open, setOpen] = useState(false);
@@ -1498,6 +1608,8 @@ function PendingBlock({
       sessionId={notice.sessionId}
       state={word}
       toggle={expandable ? { open, onToggle: () => setOpen((v) => !v) } : null}
+      icon={bot ? <BotMark shape={bot.shape} /> : undefined}
+      onOpen={openReview}
     >
       {/* What Claude Code says the command is for, in words above it as the card has it. */}
       {description && <p className="text-xs break-words text-muted-foreground">{description}</p>}
@@ -1517,7 +1629,20 @@ function PendingBlock({
           <ApprovalReview view={review} />
         </div>
       )}
-      {notice.answerable ? (
+      {bot ? (
+        <BotRowActions bot={bot}>
+          {notice.answerable ? (
+            <WatchedApproval itemId={itemId} className="" />
+          ) : openReview ? (
+            // A question is answered in the Needs you review, which has room for its choices.
+            <Button size="xs" onClick={openReview}>
+              Answer
+            </Button>
+          ) : (
+            <OpenChatAction sessionId={notice.sessionId} label="Open chat" />
+          )}
+        </BotRowActions>
+      ) : notice.answerable ? (
         <WatchedApproval itemId={itemId} />
       ) : (
         <OpenChatAction sessionId={notice.sessionId} label="Open chat" />

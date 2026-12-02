@@ -23,7 +23,8 @@ import {
   supervisorReferences,
   botReferences,
 } from "./reference-context";
-import { supervisorPane, supervisorProject } from "./pane";
+import { botOf, supervisorPane, supervisorProject } from "./pane";
+import { BotRowsContext, type RowBot } from "./bot-rows";
 import { reviewKey } from "./overview-model";
 import { SupervisorBoard } from "./board";
 import { useKanbanGlide } from "./kanban-glide";
@@ -38,7 +39,7 @@ import { BotShapeContext } from "./bot-shape-context";
 import { botShape } from "./bot-shapes";
 import { BotHeader, BotTitle, NeedsYouDialog } from "./bot-header";
 import { toggleReview, useNeedsYouRows, type ReviewState } from "./needs-you-rows";
-import { useBoard } from "./use-overview";
+import { useBoard, useBotOwners } from "./use-overview";
 
 /** The ordinary unified chat, including its provider picker and native mobile composer. */
 export function SupervisorPage({
@@ -229,6 +230,45 @@ export function SupervisorPage({
     compact || !oldest
       ? undefined
       : () => setReview(toggleReview(null, reviewRows, reviewKey(oldest)));
+  // Asking a bot about its item: its page, once it shows, with its composer ready for the question.
+  const askBot = (id: string | null) => {
+    if (id) onOpenBot?.(id);
+    let tries = 20;
+    const focus = () => {
+      const field = document.querySelector<HTMLTextAreaElement>(
+        '[data-testid="supervisor-page"] [data-pane-id]:not(.hidden) textarea[data-agent-composer]',
+      );
+      if (field && field.offsetParent) field.focus();
+      else if (--tries > 0) setTimeout(focus, 50);
+    };
+    requestAnimationFrame(focus);
+  };
+  // In the original Supervisor's chat, a bot's work shows with the bot in place of the workspace,
+  // its Needs you actions opening this page's review or asking that bot.
+  const botOwners = useBotOwners(botId ? null : workspace);
+  const botRows = botId
+    ? null
+    : {
+        botOf: (sessionId: string): RowBot | null => {
+          const worker = agents.find((value) => value.id === sessionId);
+          const own = !!worker?.supervisor;
+          const owner = botOf(
+            workspace,
+            own ? (worker?.projectId ?? "") : (botOwners.get(sessionId) ?? ""),
+          );
+          return owner
+            ? { botId: owner.id, name: owner.name, shape: botShape(workspace, owner.id), own }
+            : null;
+        },
+        review: compact
+          ? undefined
+          : (sessionId: string) => {
+              const row = reviewRows.find((value) => value.agent.id === sessionId);
+              if (row) setReview(toggleReview(null, reviewRows, reviewKey(row)));
+            },
+        ask: (id: string) => askBot(id),
+        canAsk: connected,
+      };
   const overview = (
     <SupervisorOverview
       workspace={workspace}
@@ -251,179 +291,177 @@ export function SupervisorPage({
       <SessionLinkContext value={onOpenAgent}>
         <WorkspaceImageContext value={workspaceImages}>
           <BotShapeContext value={shapes}>
-            <div
-              className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-              data-testid="supervisor-page"
-            >
-              {error ? (
-                <div role="alert" className="p-6 text-sm text-destructive">
-                  {error}
-                  <Button variant="outline" className="ml-3" onClick={() => setRetry((n) => n + 1)}>
-                    Retry
-                  </Button>
-                </div>
-              ) : !supported && connected ? (
-                <p className="p-6 text-sm text-muted-foreground">
-                  Update the daemon on this machine to use Supervisor.
-                </p>
-              ) : project && tab && pane ? (
-                // A chat's keys (Escape stops its turn, the dictation shortcut) act only where focus
-                // is inside its pane, which the workspace marks with this attribute; so does this page.
-                <div className="relative flex min-h-0 min-w-0 flex-1">
-                  {glideAvatar}
-                  {boardOpen &&
-                    titleSlot &&
-                    // Whose board this is: the Supervisor's avatar and name at the header's left,
-                    // as a bot's page has its own there.
-                    createPortal(
-                      <BotTitle
-                        workspace={workspace}
-                        botId={null}
-                        animate
-                        count={0}
-                        open={false}
-                        onNeedsYou={undefined}
-                      />,
-                      titleSlot,
-                    )}
-                  {(boardOpen || leaving === "kanban") && (
-                    <SupervisorBoard
-                      leaving={leaving === "kanban"}
-                      workspace={workspace}
-                      board={board}
-                      onOpenBot={(id) => {
-                        onCloseBoard();
-                        onOpenBot?.(id);
-                      }}
-                      onReview={reviewFrom}
-                      canAsk={canAsk}
-                      onAsk={(worker) => {
-                        ask(worker);
-                        onCloseBoard();
-                        requestAnimationFrame(focusComposer);
-                      }}
-                      onAskBot={(id) => {
-                        onCloseBoard();
-                        if (id) onOpenBot?.(id);
-                        // That bot's page, once it shows: its composer, ready for the question.
-                        let tries = 20;
-                        const focus = () => {
-                          const field = document.querySelector<HTMLTextAreaElement>(
-                            '[data-testid="supervisor-page"] [data-pane-id]:not(.hidden) textarea[data-agent-composer]',
-                          );
-                          if (field && field.offsetParent) field.focus();
-                          else if (--tries > 0) setTimeout(focus, 50);
-                        };
-                        requestAnimationFrame(focus);
-                      }}
-                    />
-                  )}
-                  {/* Hidden, not removed, behind the board, so what is drafted there stays. */}
-                  <div
-                    data-pane-id={pane.id}
-                    data-supervisor-chat=""
-                    // While it fades out over the Kanban, it stays on screen, out of reach.
-                    data-glide-leaving={leaving === "chat" ? "" : undefined}
-                    aria-hidden={leaving === "chat" || undefined}
-                    className={cn(
-                      "relative flex min-h-0 min-w-0 flex-1 flex-col",
-                      leaving === "chat"
-                        ? "pointer-events-none absolute inset-0"
-                        : boardOpen && "hidden",
-                    )}
-                  >
-                    {bot && titleSlot && !compact ? (
-                      // A bot's avatar and name sit at the left of the page's header.
+            <BotRowsContext value={botRows}>
+              <div
+                className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+                data-testid="supervisor-page"
+              >
+                {error ? (
+                  <div role="alert" className="p-6 text-sm text-destructive">
+                    {error}
+                    <Button
+                      variant="outline"
+                      className="ml-3"
+                      onClick={() => setRetry((n) => n + 1)}
+                    >
+                      Retry
+                    </Button>
+                  </div>
+                ) : !supported && connected ? (
+                  <p className="p-6 text-sm text-muted-foreground">
+                    Update the daemon on this machine to use Supervisor.
+                  </p>
+                ) : project && tab && pane ? (
+                  // A chat's keys (Escape stops its turn, the dictation shortcut) act only where focus
+                  // is inside its pane, which the workspace marks with this attribute; so does this page.
+                  <div className="relative flex min-h-0 min-w-0 flex-1">
+                    {glideAvatar}
+                    {boardOpen &&
+                      titleSlot &&
+                      // Whose board this is: the Supervisor's avatar and name at the header's left,
+                      // as a bot's page has its own there.
                       createPortal(
                         <BotTitle
                           workspace={workspace}
-                          botId={bot.id}
-                          count={waiting.length}
-                          working={working}
-                          onSettings={() => setSettings(true)}
-                          open={!!review}
-                          onNeedsYou={needsYou}
+                          botId={null}
+                          animate
+                          count={0}
+                          open={false}
+                          onNeedsYou={undefined}
                         />,
                         titleSlot,
-                      )
-                    ) : (
-                      <BotHeader
+                      )}
+                    {(boardOpen || leaving === "kanban") && (
+                      <SupervisorBoard
+                        leaving={leaving === "kanban"}
                         workspace={workspace}
-                        botId={botId}
-                        count={waiting.length}
-                        working={working}
-                        onSettings={bot ? () => setSettings(true) : undefined}
-                        open={!!review}
-                        onHeight={setHeaderHeight}
-                        onNeedsYou={needsYou}
-                      />
-                    )}
-                    {settings && bot && (
-                      <BotSettingsDialog
-                        workspace={workspace}
-                        bot={bot}
-                        working={working}
-                        onClose={() => setSettings(false)}
-                      />
-                    )}
-                    {!compact && (
-                      <NeedsYouDialog
-                        workspace={workspace}
-                        rows={reviewRows}
-                        review={review}
-                        setReview={setReview}
-                        names={names}
-                        askLabel={askLabel}
+                        board={board}
+                        onOpenBot={(id) => {
+                          onCloseBoard();
+                          onOpenBot?.(id);
+                        }}
+                        onReview={reviewFrom}
                         canAsk={canAsk}
-                        onAsk={(worker, quote) => {
-                          ask(worker, quote);
-                          // Asking is done in the chat, so the board gives way to it.
-                          if (boardOpen) onCloseBoard();
+                        onAsk={(worker) => {
+                          ask(worker);
+                          onCloseBoard();
                           requestAnimationFrame(focusComposer);
                         }}
-                        onOpenAgent={onOpenAgent}
+                        onAskBot={(id) => {
+                          onCloseBoard();
+                          askBot(id);
+                        }}
                       />
                     )}
-                    <SupervisorReferences value={references}>
-                      <SupervisorClosedReferences value={closedReferences}>
-                        <WorkspaceFileLinks
-                          projects={workspace?.projects ?? []}
-                          onShowProject={onOpenProject}
-                        >
-                          <ChatTopInsetContext
-                            value={bot && titleSlot && !compact ? 0 : headerHeight}
-                          >
-                            <ChatStartContext value={welcome}>
-                              <ChatPane
-                                key={project.id}
-                                project={project}
-                                tab={tab}
-                                node={pane}
-                                canEdit={connected}
-                                // Keep the normal desktop new-chat layout and the phone's bottom composer.
-                                start={compact ? undefined : <></>}
-                              />
-                            </ChatStartContext>
-                          </ChatTopInsetContext>
-                        </WorkspaceFileLinks>
-                      </SupervisorClosedReferences>
-                    </SupervisorReferences>
-                  </div>
-                  {compact
-                    ? overviewOpen && overview
-                    : // The original Supervisor has the board instead.
-                      !boardPage && (
-                        <OverviewDock open={overviewOpen} onClose={onCloseOverview}>
-                          {overview}
-                        </OverviewDock>
+                    {/* Hidden, not removed, behind the board, so what is drafted there stays. */}
+                    <div
+                      data-pane-id={pane.id}
+                      data-supervisor-chat=""
+                      // While it fades out over the Kanban, it stays on screen, out of reach.
+                      data-glide-leaving={leaving === "chat" ? "" : undefined}
+                      aria-hidden={leaving === "chat" || undefined}
+                      className={cn(
+                        "relative flex min-h-0 min-w-0 flex-1 flex-col",
+                        leaving === "chat"
+                          ? "pointer-events-none absolute inset-0"
+                          : boardOpen && "hidden",
                       )}
-                </div>
-              ) : (
-                <p role="status" className="p-6 text-sm text-muted-foreground">
-                  {connected ? "Opening Supervisor…" : "Connect to this machine to use Supervisor."}
-                </p>
-              )}
-            </div>
+                    >
+                      {bot && titleSlot && !compact ? (
+                        // A bot's avatar and name sit at the left of the page's header.
+                        createPortal(
+                          <BotTitle
+                            workspace={workspace}
+                            botId={bot.id}
+                            count={waiting.length}
+                            working={working}
+                            onSettings={() => setSettings(true)}
+                            open={!!review}
+                            onNeedsYou={needsYou}
+                          />,
+                          titleSlot,
+                        )
+                      ) : (
+                        <BotHeader
+                          workspace={workspace}
+                          botId={botId}
+                          count={waiting.length}
+                          working={working}
+                          onSettings={bot ? () => setSettings(true) : undefined}
+                          open={!!review}
+                          onHeight={setHeaderHeight}
+                          onNeedsYou={needsYou}
+                        />
+                      )}
+                      {settings && bot && (
+                        <BotSettingsDialog
+                          workspace={workspace}
+                          bot={bot}
+                          working={working}
+                          onClose={() => setSettings(false)}
+                        />
+                      )}
+                      {!compact && (
+                        <NeedsYouDialog
+                          workspace={workspace}
+                          rows={reviewRows}
+                          review={review}
+                          setReview={setReview}
+                          names={names}
+                          askLabel={askLabel}
+                          canAsk={canAsk}
+                          onAsk={(worker, quote) => {
+                            ask(worker, quote);
+                            // Asking is done in the chat, so the board gives way to it.
+                            if (boardOpen) onCloseBoard();
+                            requestAnimationFrame(focusComposer);
+                          }}
+                          onOpenAgent={onOpenAgent}
+                        />
+                      )}
+                      <SupervisorReferences value={references}>
+                        <SupervisorClosedReferences value={closedReferences}>
+                          <WorkspaceFileLinks
+                            projects={workspace?.projects ?? []}
+                            onShowProject={onOpenProject}
+                          >
+                            <ChatTopInsetContext
+                              value={bot && titleSlot && !compact ? 0 : headerHeight}
+                            >
+                              <ChatStartContext value={welcome}>
+                                <ChatPane
+                                  key={project.id}
+                                  project={project}
+                                  tab={tab}
+                                  node={pane}
+                                  canEdit={connected}
+                                  // Keep the normal desktop new-chat layout and the phone's bottom composer.
+                                  start={compact ? undefined : <></>}
+                                />
+                              </ChatStartContext>
+                            </ChatTopInsetContext>
+                          </WorkspaceFileLinks>
+                        </SupervisorClosedReferences>
+                      </SupervisorReferences>
+                    </div>
+                    {compact
+                      ? overviewOpen && overview
+                      : // The original Supervisor has the board instead.
+                        !boardPage && (
+                          <OverviewDock open={overviewOpen} onClose={onCloseOverview}>
+                            {overview}
+                          </OverviewDock>
+                        )}
+                  </div>
+                ) : (
+                  <p role="status" className="p-6 text-sm text-muted-foreground">
+                    {connected
+                      ? "Opening Supervisor…"
+                      : "Connect to this machine to use Supervisor."}
+                  </p>
+                )}
+              </div>
+            </BotRowsContext>
           </BotShapeContext>
         </WorkspaceImageContext>
       </SessionLinkContext>

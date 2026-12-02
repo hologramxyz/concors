@@ -72,13 +72,19 @@ export function QuickApproval({
  * Supervisor's message that a session needs approval, answerable where it is read while the
  * request is still open. Its ID names the session and the request it reports.
  */
-export function WatchedApproval({ itemId }: { itemId: string }) {
+export function WatchedApproval({
+  itemId,
+  className = "mt-2",
+}: {
+  itemId: string;
+  className?: string;
+}) {
   const agents = useAgents();
   const match = /^supervisor-watch:[^:]+:([^:]+):input:.+:([^:]+)$/.exec(itemId);
   const agent = match ? agents.find((a) => a.id === match[1]) : undefined;
   const pending = agent?.pending.find((p) => p.id === match?.[2]);
   return agent && pending ? (
-    <QuickApproval agent={agent} pending={pending} className="mt-2" />
+    <QuickApproval agent={agent} pending={pending} className={className} />
   ) : null;
 }
 

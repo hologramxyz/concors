@@ -14,7 +14,10 @@ async function openOverview(toggle: Locator) {
  */
 const botName = () => `Ov ${crypto.randomUUID().slice(0, 6)}`;
 async function openBot(page: Page, name: string) {
-  await page.getByRole("button", { name, exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name, exact: true })
+    .click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeAttached();
 }
 

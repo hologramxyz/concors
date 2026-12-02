@@ -17,7 +17,7 @@ import { TestAgentProvider } from "../agents/testing/provider.ts";
 import { HANDOFF_DEDUPE_RECORD, SupervisorManager, emptyReply, handoffRepeats } from "./manager.ts";
 import { MANAGER, SupervisorTools, teamInstructions } from "./tools.ts";
 import type { ExplainModel } from "./explain.ts";
-import { WATCH_LIMIT } from "./watch.ts";
+import { WATCH_LIMIT, busy } from "./watch.ts";
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -1377,6 +1377,119 @@ describe("bots", () => {
     expect(f.store.snapshot().supervisor?.name).not.toBe("Boss");
   });
 
+  describe("a bot's progress in the original Supervisor's chat", () => {
+    /** The original Supervisor's notices about a session, by the watch notice ID they share. */
+    const rows = (f: Awaited<ReturnType<typeof setup>>, sessionId: string) =>
+      f.store
+        .agentConversation(f.source.id)
+        .items.filter(
+          (i) =>
+            i.kind === "system" && i.id.startsWith(`supervisor-watch:${f.source.id}:${sessionId}:`),
+        );
+
+    it("posts a bot's own approvals, questions, results and failures, for the person only", async () => {
+      const f = await setup();
+      const builder = await bot(f, "Builder", "Engineer");
+      const prompts = () =>
+        f.store.agentConversation(f.source.id).items.filter((i) => i.kind === "user").length;
+      const before = prompts();
+      const lead = `**[Builder](concors://session/${builder.chat.id})**`;
+      // An approval: worded as a watched chat's, with the bot in place of workspace and chat.
+      await f.request({
+        kind: "send",
+        sessionId: builder.chat.id,
+        text: "Please approve the test command",
+      });
+      await expect.poll(() => f.store.agent(builder.chat.id).pending.length).toBe(1);
+      const pending = f.store.agent(builder.chat.id).pending[0]!;
+      await expect
+        .poll(() => rows(f, builder.chat.id).map((i) => i.title))
+        .toContain("Agent needs your input");
+      const asking = rows(f, builder.chat.id).find((i) => i.title === "Agent needs your input")!;
+      expect(asking.id).toBe(
+        `supervisor-watch:${f.source.id}:${builder.chat.id}:input:${pending.turnId}:${pending.id}`,
+      );
+      expect(asking.text.startsWith(`${lead} needs your approval.\n\n> `)).toBe(true);
+      // Answered, the same row says so.
+      await f.request({
+        kind: "respond",
+        sessionId: builder.chat.id,
+        pendingId: pending.id,
+        decision: "accept",
+      });
+      await expect
+        .poll(() => f.store.agentItem(f.source.id, asking.id)?.title)
+        .toBe("Input no longer pending");
+      await expect.poll(() => busy(f.store.agent(builder.chat.id))).toBe(false);
+      // A question.
+      await f.request({ kind: "send", sessionId: builder.chat.id, text: "Ask me a question" });
+      await expect
+        .poll(() =>
+          rows(f, builder.chat.id).some((i) => i.text.startsWith(`${lead} needs your input.`)),
+        )
+        .toBe(true);
+      const question = f.store.agent(builder.chat.id).pending[0]!;
+      await f.request({
+        kind: "respond",
+        sessionId: builder.chat.id,
+        pendingId: question.id,
+        answers: { color: ["Blue"] },
+      });
+      await expect.poll(() => busy(f.store.agent(builder.chat.id))).toBe(false);
+      // A finished turn, with its reply quoted, then a failed one.
+      await expect
+        .poll(() =>
+          rows(f, builder.chat.id).some(
+            (i) => i.title === "Agent result" && i.text.startsWith(`${lead} finished.`),
+          ),
+        )
+        .toBe(true);
+      await f.request({ kind: "send", sessionId: builder.chat.id, text: "Please fail" });
+      await expect
+        .poll(() =>
+          rows(f, builder.chat.id).some(
+            (i) => i.title === "Agent result" && i.id.endsWith(":failed"),
+          ),
+        )
+        .toBe(true);
+      // Never sent to the Supervisor's model: no prompt, no turn.
+      expect(prompts()).toBe(before);
+      expect(f.store.agent(f.source.id).status).toBe("idle");
+      for (const row of rows(f, builder.chat.id))
+        expect(row.turnId.startsWith("supervisor:")).toBe(true);
+    });
+
+    it("posts a chat a bot owns, and nothing for the original's own chats twice", async () => {
+      const f = await setup();
+      const builder = await bot(f, "Builder", "Engineer");
+      const worker = await f.target();
+      await f.manager.control(builder.chat.id, {
+        operation: { kind: "send", sessionId: worker.id, text: "Please approve the test command" },
+      });
+      await expect.poll(() => f.store.agent(worker.id).pending.length).toBe(1);
+      await expect
+        .poll(() => rows(f, worker.id).map((i) => i.title))
+        .toEqual(["Agent needs your input"]);
+      expect(rows(f, worker.id)[0]?.text).toMatch(
+        new RegExp(
+          `^\\*\\*[^*]+ / \\[[^\\]]+\\]\\(concors://session/${worker.id}\\)\\*\\* needs your approval\\.`,
+        ),
+      );
+      // A chat the original Supervisor sent work to is its own watch's, posted once.
+      const mine = await f.target();
+      await f.control({
+        kind: "send",
+        sessionId: mine.id,
+        text: "Please approve the test command",
+      });
+      await expect.poll(() => f.store.agent(mine.id).pending.length).toBe(1);
+      await expect.poll(() => rows(f, mine.id).length).toBe(1);
+      expect(f.store.supervisorRecordEntries("mirror:").some((e) => e.key.endsWith(mine.id))).toBe(
+        false,
+      );
+    });
+  });
+
   describe("deleting a bot", () => {
     const remove = (f: Awaited<ReturnType<typeof setup>>, botId: string) =>
       f.manager.request({
@@ -1629,10 +1742,15 @@ describe("bots", () => {
         operation: { kind: "status" },
       }).outcome;
       expect(status.status === "ok" && status.handoffs?.map((h) => h.id)).toEqual([asked.handoff]);
-      // The Supervisor's own chat got nothing from it.
-      expect(
-        f.store.agentConversation(f.source.id).items.filter((i) => i.kind === "system"),
-      ).toHaveLength(0);
+      // The Supervisor's own chat shows the asked bot's progress to the person, and no result
+      // meant for the asker.
+      const shown = f.store.agentConversation(f.source.id).items.filter((i) => i.kind === "system");
+      expect(shown.map((i) => i.title)).toEqual(["Agent result"]);
+      expect(shown[0]?.text).toMatch(
+        new RegExp(
+          `^\\*\\*\\[Checker\\]\\(concors://session/${checker.chat.id}\\)\\*\\* finished\\.`,
+        ),
+      );
     });
 
     it("says a hand-off needs the person when a chat the asked bot owns waits on them", async () => {

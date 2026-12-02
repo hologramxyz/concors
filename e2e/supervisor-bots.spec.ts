@@ -49,7 +49,9 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
 
   // The new bot opens: its name titles the page, and its empty chat states its role once.
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-  const row = page.getByRole("button", { name, exact: true });
+  const row = page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name, exact: true });
   await expect(row).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("button", { name: "Supervisor", exact: true })).not.toHaveAttribute(
     "aria-current",
@@ -135,7 +137,10 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await row.click();
   await expect(page.getByRole("log")).toContainText("Bot first message");
   await page.reload();
-  await page.getByRole("button", { name, exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name, exact: true })
+    .click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
   await expect(page.getByRole("log")).toContainText("Bot first message");
   await expect(page.getByRole("alert")).toHaveCount(0);
@@ -162,7 +167,11 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await save.click();
   await expect(settings).toHaveCount(0);
   // The new name shows in its sidebar row, its header and its title.
-  await expect(page.getByRole("button", { name: renamed, exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: renamed, exact: true }),
+  ).toBeVisible();
   await expect(page.locator("[data-bot-title] [data-bot-name]")).toHaveText(renamed);
   await expect(page.getByRole("heading", { level: 1, name: renamed })).toBeAttached();
   await page.locator("[data-bot-title] [data-bot-name]").click();
@@ -195,7 +204,10 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
     `${renamed} asks: "Which color?" I recommend answering it.`,
     { timeout: 20000 },
   );
-  await page.getByRole("button", { name: renamed, exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: renamed, exact: true })
+    .click();
   await expect(block.locator("h3")).toHaveText(`${renamed} needs your input`);
   // Dismissed with its own button, which says so and how it was pressed, for the daemon's log.
   await block.getByRole("button", { name: "Dismiss", exact: true }).click();
@@ -480,7 +492,10 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     for (const chat of ["Game QA", "HUD polish", "Release editor"])
       await expect(secondOverview).not.toContainText(chat);
     await expect(
-      page.getByRole("button", { name: second, exact: true }).getByLabel(/need you/),
+      page
+        .getByRole("navigation", { name: "Primary" })
+        .getByRole("button", { name: second, exact: true })
+        .getByLabel(/need you/),
     ).toHaveCount(0);
     await expect(sidebar.locator(`[data-chat-owner="${second}"]`)).toHaveCount(0);
     await expect(row.getByLabel("1 need you")).toBeVisible();
@@ -506,7 +521,10 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     // A hand-off that waits on the person sits in Needs you, and the Board's badge counts it:
     // its count is always the column's. Here the asked bot's chat still waits on an approval.
     const botId = (label: string) =>
-      page.getByRole("button", { name: label, exact: true }).getAttribute("data-bot-id");
+      page
+        .getByRole("navigation", { name: "Primary" })
+        .getByRole("button", { name: label, exact: true })
+        .getAttribute("data-bot-id");
     const [asker, asked] = [await botId(second), await botId(name)];
     const now = new Date().toISOString();
     const waiting = crypto.randomUUID();
@@ -621,11 +639,16 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
 
     // A bot's own approval, on its own turn in its own chat, counts with its chats' everywhere:
     // its row, its header, its Overview, and the Supervisor's Kanban Needs you column.
-    await page.getByRole("button", { name: second, exact: true }).click();
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: second, exact: true })
+      .click();
     await expect(page.getByRole("heading", { level: 1, name: second })).toBeAttached();
     await message.fill("Please approve the haiku write");
     await bot.getByRole("button", { name: "Send message", exact: true }).click();
-    const secondRow = page.getByRole("button", { name: second, exact: true });
+    const secondRow = page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: second, exact: true });
     await expect(page.locator("[data-bot-needs-you]")).toHaveText("1 needs you", {
       timeout: 20000,
     });
@@ -1070,7 +1093,10 @@ test("a request repeated while the first is open runs once, and a bot's own fail
   await expect(bot.getByRole("log")).toContainText(`${asked} is already working on this request.`, {
     timeout: 20000,
   });
-  await page.getByRole("button", { name: asked, exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: asked, exact: true })
+    .click();
   await expect(page.getByRole("heading", { level: 1, name: asked })).toBeAttached();
   await expect(bot.getByRole("log").getByText("Please hold", { exact: true })).toHaveCount(1);
   await bot.getByRole("button", { name: "Interrupt agent", exact: true }).click();
@@ -1078,14 +1104,19 @@ test("a request repeated while the first is open runs once, and a bot's own fail
   // Its own failed turn, which happens while the person is elsewhere (a failure seen as it
   // happens needs nothing), counts as its own item and shows failed on the board.
   const name = asked;
-  await page.getByRole("button", { name: asker, exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: asker, exact: true })
+    .click();
   await expect(page.getByRole("heading", { level: 1, name: asker })).toBeAttached();
   await message.fill(`@${asked.slice(0, 6)}`);
   await page.getByRole("listbox", { name: "Mention" }).getByRole("option", { name: asked }).click();
   await message.pressSequentially("Please fail now");
   await bot.getByRole("button", { name: "Send message", exact: true }).click();
   // Its own failure is its count's.
-  const row = page.getByRole("button", { name, exact: true });
+  const row = page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name, exact: true });
   await expect(row.getByLabel("1 need you")).toBeVisible({ timeout: 20000 });
   // On the Supervisor's board, a Needs you card worded as Overview words a failed row, with
   // asking the bot itself at the right.
@@ -1128,7 +1159,10 @@ test("a request repeated while the first is open runs once, and a bot's own fail
   // A failed hand-off tried again, from its card and from the Needs you review: the request goes
   // to the asked bot again, the item leaves Needs you as it starts, and the counts follow.
   const fail = async (request: string) => {
-    await page.getByRole("button", { name: asker, exact: true }).click();
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: asker, exact: true })
+      .click();
     await expect(page.getByRole("heading", { level: 1, name: asker })).toBeAttached();
     await message.fill(`@${asked.slice(0, 6)}`);
     await page
@@ -1150,7 +1184,10 @@ test("a request repeated while the first is open runs once, and a bot's own fail
     await expect
       .poll(async () => ((await badge.count()) ? Number(await badge.textContent()) : 0))
       .toBe(await needs.count());
-    await page.getByRole("button", { name, exact: true }).click();
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name, exact: true })
+      .click();
     const log = bot.getByRole("log");
     await expect(log.getByText(request, { exact: true })).toHaveCount(2);
     await expect(log).toContainText("Worked this time.", { timeout: 20000 });
@@ -1737,4 +1774,119 @@ test("Delete asks first, then takes the bot, what waits in it and its page away"
   await expect
     .poll(async () => number(page.locator("[data-bot-header] [data-bot-needs-you]")))
     .toBe(before - 1);
+});
+
+/** Sends a message in the open chat and waits for its turn to end or stop on a request. */
+async function sendIn(page: Page, text: string) {
+  const start = page.getByTestId("supervisor-page");
+  await start.getByRole("textbox", { name: "Message Codex", exact: true }).fill(text);
+  await start.getByRole("button", { name: "Send message", exact: true }).click();
+}
+
+/** Deletes a bot from its row's menu, so the shared daemon stays under its 16 bots. */
+async function deleteBot(page: Page, name: string) {
+  const bots = page.getByRole("navigation", { name: "Primary" }).getByRole("region", {
+    name: "Bots",
+  });
+  const id = await bots.getByRole("button", { name, exact: true }).getAttribute("data-bot-id");
+  await page.locator(`[data-bot-row="${id}"]`).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page
+    .getByRole("dialog", { name: `Delete “${name}”?` })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(page.locator(`[data-bot-row="${id}"]`)).toHaveCount(0);
+}
+
+test("a bot's requests, results and failures show in the Supervisor's chat with its actions", async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  const start = page.getByTestId("supervisor-page");
+  await expect(start).toBeVisible();
+  await chooseProvider(start);
+  const name = `Rows ${String(Date.now()).slice(-5)}`;
+  await newBot(page, name);
+  await chooseProvider(start);
+  const send = start.getByRole("button", { name: "Send message", exact: true });
+  await sendIn(page, "Hello there");
+  await expect(send).toBeVisible({ timeout: 20000 });
+  await sendIn(page, "Please approve the haiku write");
+  await expect(page.locator("[data-bot-title] [data-bot-needs-you]")).toHaveText("1 needs you", {
+    timeout: 20000,
+  });
+  const bots = page.getByRole("navigation", { name: "Primary" }).getByRole("region", {
+    name: "Bots",
+  });
+  await bots.getByRole("button", { name: "Supervisor", exact: true }).click();
+  const log = start.getByRole("log", { name: "Chat timeline" });
+
+  // Its finished turn: the bot's avatar and name in place of the workspace, its reply quoted.
+  const finished = log.getByRole("article", { name: `${name} finished`, exact: true });
+  await expect(finished).toBeVisible({ timeout: 20000 });
+  await expect(finished.locator("[data-row-bot]")).toHaveCount(1);
+  await expect(finished.locator("[data-finished-quote]")).toContainText("Hello from Codex");
+  await expect(finished.getByRole("button", { name: "Copy quote" })).toBeAttached();
+
+  // Its approval: Allow once and Decline from the left, Ask <bot> at the right edge.
+  const approval = log.getByRole("article", { name: `${name} needs your approval`, exact: true });
+  await expect(approval).toBeVisible();
+  await expect(approval.locator("[data-row-bot]")).toHaveCount(1);
+  const allow = approval.getByRole("button", { name: "Allow once", exact: true });
+  await expect(allow).toBeVisible();
+  await expect(approval.getByRole("button", { name: "Decline", exact: true })).toBeVisible();
+  const ask = approval.getByRole("button", { name: `Ask ${name}`, exact: true });
+  const [allowBox, askBox] = [await allow.boundingBox(), await ask.boundingBox()];
+  expect(allowBox && askBox && askBox.x > allowBox.x + allowBox.width).toBe(true);
+  // The rows add nothing to what needs you: the header counts the request once.
+  const header = page.locator("[data-bot-header] [data-bot-needs-you]");
+  const shown = async () =>
+    (await header.count()) ? Number((await header.textContent())?.split(" ")[0]) : 0;
+  const count = await shown();
+  // The row opens the Needs you dialog on its item.
+  await approval.getByRole("button", { name: `Review ${name} needs your approval` }).click();
+  const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(`of ${count}`);
+  await expect(dialog).toContainText("haiku.txt");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await allow.click();
+  await expect(approval).toHaveCount(0);
+  await expect.poll(shown).toBe(count - 1);
+
+  // Its question: Answer opens the review, which answers it.
+  await bots.getByRole("button", { name, exact: true }).click();
+  await sendIn(page, "Please ask me a question");
+  await expect(page.locator("[data-bot-title] [data-bot-needs-you]")).toHaveText("1 needs you", {
+    timeout: 20000,
+  });
+  await bots.getByRole("button", { name: "Supervisor", exact: true }).click();
+  const question = log.getByRole("article", { name: `${name} needs your answer`, exact: true });
+  await expect(question).toBeVisible({ timeout: 20000 });
+  await expect(question.getByRole("button", { name: `Ask ${name}`, exact: true })).toBeVisible();
+  await question.getByRole("button", { name: "Answer", exact: true }).click();
+  await expect(dialog.getByRole("heading")).toHaveText("Which color?");
+  await dialog.getByRole("radio").first().click();
+  await dialog.getByRole("button", { name: "Submit answer" }).click();
+  if (await dialog.count()) await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
+
+  // Its failure, while the person is elsewhere (a failure seen as it happens needs nothing):
+  // Try again from the left, Ask <bot> at the right; asking opens the bot's page.
+  const message = start.getByRole("textbox", { name: "Message Codex", exact: true });
+  await message.fill(`@${name.slice(0, 6)}`);
+  await page.getByRole("listbox", { name: "Mention" }).getByRole("option", { name }).click();
+  await message.pressSequentially("Please fail now");
+  await send.click();
+  const failed = log
+    .getByRole("article", { name: `${name} failed`, exact: true })
+    .filter({ has: page.locator("[data-row-bot]") });
+  await expect(failed).toBeVisible({ timeout: 20000 });
+  await expect(failed.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
+  await failed.getByRole("button", { name: `Ask ${name}`, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeAttached();
+  await deleteBot(page, name);
 });
