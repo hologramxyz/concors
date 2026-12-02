@@ -113,3 +113,18 @@ export {
 } from "./github.ts";
 
 export { MachineIconSchema } from "./machine-icon.ts";
+export {
+  InvitationSchema,
+  MyInvitationSchema,
+  OrganizationMemberSchema,
+  SharedMachineSchema,
+  ShareSchema,
+  type Invitation,
+  type MyInvitation,
+  type OrganizationMember,
+  type Share,
+  type SharedMachine,
+  type ShareGrantee,
+  type ShareResource,
+  type ShareRole,
+} from "./team.ts";
