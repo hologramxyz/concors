@@ -97,8 +97,11 @@ the machine's shared history like any account's, so the chat continues whoever s
 - Someone who has not connected an account here is asked to ("Connect your ChatGPT account on this
   machine…") and never falls back to another login. The chat's account prompt and Settings sign-in
   address their own home.
-- Only Claude Code and Codex can run on a person's own login. The signed-in check reads the CLI's
-  credentials file, which is where Linux machines keep it.
+- Only Claude Code and Codex can run on a person's own login. The signed-in check looks only in
+  that person's home (`agents/providers/signed-in.ts`): Codex's `auth.json`; Claude's
+  `.credentials.json`, or on macOS its login keychain item, which Claude Code names
+  `Claude Code-credentials-<first 8 hex of sha256(CLAUDE_CONFIG_DIR)>`, so each home has its own.
+  It looks the item up without reading the secret, so macOS shows no prompt.
 
 ## In the app
 
