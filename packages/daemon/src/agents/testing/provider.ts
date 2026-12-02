@@ -401,6 +401,49 @@ export class TestAgentProvider implements AgentProvider {
         },
       });
       this.finish();
+    } else if (text === "primitive-activity-recovery") {
+      const turnId = this.turnId;
+      const shell = (id: string, command: string) => ({
+        id: `${id}-${turnId}`,
+        type: "commandExecution",
+        cwd: this.cwd,
+        command,
+      });
+      this.emit("item/completed", {
+        item: { ...shell("before", "git status --short"), status: "completed", exitCode: 0 },
+      });
+      this.emit("item/completed", {
+        item: {
+          ...shell("failed", "pnpm test"),
+          aggregatedOutput: "Error: fixture could not load\nTests: 1 failed",
+          status: "failed",
+          exitCode: 103,
+        },
+      });
+      this.emit("item/completed", {
+        item: {
+          id: `progress-${turnId}`,
+          type: "agentMessage",
+          text: "I found the issue and will retry the command.",
+        },
+      });
+      this.emit("item/completed", {
+        item: { ...shell("after", "git diff --stat"), status: "completed", exitCode: 0 },
+      });
+      const retry = shell("retry", "pnpm test --run");
+      this.emit("item/started", { item: { ...retry, status: "inProgress" } });
+      void this.onRequest(
+        "item/commandExecution/requestApproval",
+        { threadId: this.threadId, turnId, itemId: retry.id, command: retry.command },
+        "activity-retry-approval",
+      )
+        .then(() => {
+          this.emit("item/completed", {
+            item: { ...retry, status: "completed", exitCode: 0, aggregatedOutput: "Tests passed" },
+          });
+          this.reply(turnId, "The retry passed.");
+        })
+        .catch(() => undefined);
     } else if (text === "primitive-failed-command") {
       // A command that exits non-zero with an error line, as a failed test run reports one.
       this.emit("item/completed", {
