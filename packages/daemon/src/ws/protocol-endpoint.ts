@@ -19,11 +19,14 @@ import { Uploads } from "../agents/uploads.ts";
 import { forLegacyClients } from "../agents/legacy-attachments.ts";
 import { DictationService } from "../dictation/service.ts";
 import { ThemeRegistry } from "../themes/registry.ts";
-import { dirname, join, basename } from "node:path";
+import { dirname, join, basename, isAbsolute, relative, sep } from "node:path";
 import { ProviderRegistry } from "../agents/providers/registry.ts";
 import { providerFactory } from "../agents/providers/index.ts";
 import type { AccountBackendFactory } from "../agents/accounts/manager.ts";
 import { ProjectFiles } from "../files/service.ts";
+import { PageEditing } from "../files/editing.ts";
+import { ArtifactOrigins } from "../files/origins.ts";
+import { realpath } from "node:fs/promises";
 import { AgentManager, type AgentProviderFactory } from "../agents/manager.ts";
 import { AgentPlugins } from "../agents/plugins.ts";
 import { SessionChangesService } from "../changes/service.ts";
@@ -40,7 +43,10 @@ import {
   type ClientMessage,
   type TerminalEvent,
   type DaemonMessage,
+  type FileRequest,
+  type PageEditor,
   type ProtocolError,
+  isPagePath,
 } from "@concors/protocol";
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import type { WebSocket } from "ws";
@@ -246,6 +252,33 @@ export function registerProtocolEndpoint(
   });
   const attachments = options.workspace.attachmentsDirectory;
   const uploads = new Uploads(attachments);
+  // Pages being edited, and the chat that last wrote each file (docs/pages.md, docs/artifacts.md),
+  // sent to everyone together as `file.activity`, each narrowed to what they may see.
+  let activityTimer: ReturnType<typeof setTimeout> | undefined;
+  const fileActivity = (): DaemonMessage => ({
+    type: "file.activity",
+    editing: pageEditing.list(),
+    origins: origins.list(),
+  });
+  const broadcastFileActivity = () => {
+    if (activityTimer) return;
+    activityTimer = setTimeout(() => {
+      activityTimer = undefined;
+      const message = fileActivity();
+      for (const target of subscribers) send(target, message);
+    }, 50);
+    activityTimer.unref();
+  };
+  const pageEditing = new PageEditing(broadcastFileActivity);
+  const origins = new ArtifactOrigins(
+    basename(attachments) === "attachments"
+      ? join(dirname(attachments), "artifact-origins.json")
+      : null,
+  );
+  const editorName = (editor: PageEditor) =>
+    editor.person.name ||
+    (editor.person.owner ? people.machineOwner()?.name : undefined) ||
+    "Someone";
   const providers = new ProviderRegistry(
     basename(attachments) === "attachments"
       ? join(dirname(attachments), "providers")
@@ -343,6 +376,34 @@ export function registerProtocolEndpoint(
       : {},
   );
   agents.bots = bots;
+  agents.filesEdited = (sessionId, paths) =>
+    void recordOrigins(sessionId, paths).catch(() => undefined);
+  /** Paths as the tool named them, made relative to the chat's workspace folder. */
+  const recordOrigins = async (sessionId: string, paths: readonly string[]) => {
+    const agent = world.agent(sessionId);
+    const project = agent
+      ? options.workspace.snapshot().projects.find((item) => item.id === agent.projectId)
+      : undefined;
+    if (!agent || !project) return;
+    const root = await realpath(project.directory).catch(() => project.directory);
+    const inside = (
+      await Promise.all(
+        paths.map(async (path) => {
+          const absolute = isAbsolute(path) ? path : join(agent.directory, path);
+          const real = await realpath(absolute).catch(() => absolute);
+          for (const base of [root, project.directory]) {
+            const from = relative(base, real);
+            if (from && !from.startsWith("..") && !isAbsolute(from))
+              return from.split(sep).join("/");
+          }
+          return null;
+        }),
+      )
+    ).filter((path): path is string => !!path);
+    if (!inside.length) return;
+    origins.record(sessionId, project.id, inside);
+    broadcastFileActivity();
+  };
   const schedules = new ScheduleManager(
     new ScheduleStore(
       basename(attachments) === "attachments"
@@ -424,6 +485,40 @@ export function registerProtocolEndpoint(
     terminals.close();
   });
 
+  /** Claims a page for this person, or lets it go. Only pages of an open workspace. */
+  const editPage = (
+    requestId: string,
+    operation: Extract<FileRequest["operation"], { kind: "editing" }>,
+    identity: Identity,
+    connection: string,
+  ): DaemonMessage => {
+    const result = (outcome: Extract<DaemonMessage, { type: "file.result" }>["outcome"]) =>
+      ({ type: "file.result", requestId, outcome }) as const;
+    const snapshot = options.workspace.snapshot();
+    if (snapshot.epoch !== operation.epoch)
+      return result({ status: "error", message: "Machine state changed. Reconnect first." });
+    if (!snapshot.projects.some((project) => project.id === operation.projectId))
+      return result({ status: "error", message: "Project is no longer available." });
+    if (!isPagePath(operation.path) || operation.path.split(/[\\/]/).includes(".."))
+      return result({ status: "error", message: "Only pages (Markdown and CSV) are edited here." });
+    const page = {
+      projectId: operation.projectId,
+      path: operation.path,
+      directory: operation.directory,
+    };
+    if (!operation.editing) {
+      pageEditing.release(page, identity.person);
+      return result({ status: "editing", editing: false });
+    }
+    const claimed = pageEditing.claim(page, identity.person, connection);
+    return claimed.ok
+      ? result({ status: "editing", editing: true })
+      : result({
+          status: "conflict",
+          message: `${editorName(claimed.holder)} is editing this page.`,
+        });
+  };
+
   app.get(WS_PATH, { websocket: true }, (socket, request) => {
     const origin = request.headers.origin;
     // Native/CLI clients do not send Origin. Browser clients must use a known local UI.
@@ -471,6 +566,7 @@ export function registerProtocolEndpoint(
     const actor = { person: identity.person, owner: identity.owner };
     socket.on("close", () => {
       if (people.leave(socket)) broadcastAccess();
+      pageEditing.releaseConnection(viewer.id);
       clearInterval(heartbeat);
       clearTimeout(backlogs.get(socket));
       backlogs.delete(socket);
@@ -706,9 +802,34 @@ export function registerProtocolEndpoint(
             if (message.operation.kind === "mcp-save" && result.outcome.status === "ok")
               agents.mcpServersChanged();
           }
-        } else if (message.type === "file.request")
-          void files.request(message).then((result) => send(socket, result));
-        else if (message.type === "agent.request")
+        } else if (message.type === "file.request") {
+          const operation = message.operation;
+          const page = {
+            projectId: operation.projectId,
+            path: operation.path,
+            directory: operation.directory,
+          };
+          // Someone else is editing this page: their draft wins until they finish.
+          const holder =
+            operation.kind === "write" || operation.kind === "editing"
+              ? pageEditing.heldByOther(page, identity.person)
+              : undefined;
+          if (holder)
+            send(socket, {
+              type: "file.result",
+              requestId: message.requestId,
+              outcome: {
+                status: "conflict",
+                message:
+                  operation.kind === "write"
+                    ? `${editorName(holder)} is editing this page. Your draft is kept; save it when they finish.`
+                    : `${editorName(holder)} is editing this page.`,
+              },
+            });
+          else if (operation.kind === "editing")
+            send(socket, editPage(message.requestId, operation, identity, viewer.id));
+          else void files.request(message).then((result) => send(socket, result));
+        } else if (message.type === "agent.request")
           void agents.request(message, viewer.id, actor).then((result) => send(socket, result));
         else if (message.type === "project.request") {
           if (message.operation.kind === "browse")
@@ -742,6 +863,7 @@ export function registerProtocolEndpoint(
           send(socket, { type: "agent.state", agent });
         send(socket, { type: "project.setups", setups: options.workspace.projectSetups() });
         send(socket, { type: "workspace.snapshot", snapshot: options.workspace.snapshot() });
+        send(socket, fileActivity());
       } else if (message.type === "workspace.command") {
         if (!subscribers.has(socket)) {
           send(socket, {
@@ -788,6 +910,8 @@ export function registerProtocolEndpoint(
   });
 
   return async () => {
+    pageEditing.close();
+    origins.flush();
     providers.close();
     hostUsage.close();
     dictation?.close();

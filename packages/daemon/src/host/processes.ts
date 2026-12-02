@@ -12,7 +12,7 @@ import type {
   WorkspaceProject,
 } from "@concors/protocol";
 
-import { environmentPreviewName, PreviewNames } from "./preview-names.ts";
+import { environmentPreviewName, environmentSessionId, PreviewNames } from "./preview-names.ts";
 
 const execute = promisify(execFile);
 
@@ -326,8 +326,9 @@ export class ProcessInventory {
         entry.protocol ? [[port, entry.protocol] as const] : [],
       ),
     );
-    // Only the one variable is read, and only for servers with a preview.
-    const agentNames = new Map(
+    // Only two variables are read, and only for servers with a preview: the name an agent gave
+    // it, and the chat that started it.
+    const environments = new Map(
       await concurrentMap(
         found.filter((p) => (ports.get(p.pid) ?? []).some((port) => previewProtocols.has(port))),
         16,
@@ -335,8 +336,11 @@ export class ProcessInventory {
           [
             p.pid,
             await readFile(`/proc/${p.pid}/environ`, "utf8")
-              .then(environmentPreviewName)
-              .catch(() => undefined),
+              .then((environ) => ({
+                name: environmentPreviewName(environ),
+                sessionId: environmentSessionId(environ),
+              }))
+              .catch(() => ({ name: undefined, sessionId: undefined })),
           ] as const,
       ),
     );
@@ -392,8 +396,12 @@ export class ProcessInventory {
         previews: (ports.get(p.pid) ?? []).flatMap((port) => {
           const protocol = previewProtocols.get(port);
           if (!protocol) return [];
-          const name = this.#names.get(p.directory, port) ?? agentNames.get(p.pid);
-          return [name ? { port, protocol, name } : { port, protocol }];
+          const environment = environments.get(p.pid);
+          const name = this.#names.get(p.directory, port) ?? environment?.name;
+          const sessionId = environment?.sessionId;
+          return [
+            { port, protocol, ...(name ? { name } : {}), ...(sessionId ? { sessionId } : {}) },
+          ];
         }),
         stopBlocked: blocked,
       };

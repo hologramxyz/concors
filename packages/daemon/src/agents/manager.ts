@@ -212,6 +212,8 @@ export class AgentManager {
   readonly accounts: AgentAccounts;
   /** Which files each session changed and has not committed (changes/tracker.ts). */
   readonly changes: SessionChangeTracker;
+  /** A chat's own edit tools wrote these files (as the tool named them); see files/origins.ts. */
+  filesEdited?: (sessionId: string, paths: readonly string[]) => void;
   private nativeSessions: NativeSessions;
   private catalogGeneration = 0;
   private catalogs = new Map<
@@ -579,6 +581,7 @@ export class AgentManager {
     ) {
       const paths = item.presentation.files.map((file) => file.path);
       void this.changes.edited(id, this.#store.agent(id).directory, paths).catch(() => undefined);
+      this.filesEdited?.(id, paths);
     }
     if (!replay) this.#emit({ type: "agent.item", item });
     else if (
@@ -687,7 +690,9 @@ export class AgentManager {
       info.provider,
       {
         ...tools,
-        env: { ...tools?.env, ...conversationEnv },
+        // Inherited by every process the chat starts, so a server it runs can be traced back to
+        // it (host/processes.ts: a preview's chat).
+        env: { ...tools?.env, ...conversationEnv, CONCORS_SESSION_ID: id },
         ...(info.runAs ? { person: info.runAs.id } : {}),
       },
     );

@@ -392,6 +392,21 @@ export class TestAgentProvider implements AgentProvider {
           operation: { kind },
         });
       this.finish();
+    } else if (text.startsWith("write-page ")) {
+      // "write-page notes.md :: # Title\n- item" writes the page as an agent's edit tool does.
+      const [head = "", ...rest] = text.slice("write-page ".length).split(" :: ");
+      const path = head.trim();
+      const file = join(this.cwd, path);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, `${rest.join(" :: ").replace(/\\n/g, "\n")}\n`);
+      this.emit("item/completed", {
+        item: {
+          id: `page-${this.turnId}`,
+          type: "fileChange",
+          changes: [{ path: file, diff: `+${rest.join(" :: ")}` }],
+        },
+      });
+      this.reply(this.turnId, `Wrote ${path}.`);
     } else if (/^(edit|shell)-files? /.test(text)) {
       // "edit-file a.ts b.ts" writes each file in the chat's folder, as an agent's edit tool does,
       // and reports it; "shell-file a.ts" writes it from a command, which reports no file names.

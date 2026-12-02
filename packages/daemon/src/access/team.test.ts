@@ -309,3 +309,70 @@ it("refuses a connection whose identity cannot be read", async () => {
   });
   expect(closed).toBe(1008);
 });
+
+it("lets one person edit a page at a time, and Watch none at all", async () => {
+  const { url, owner, dashk, simone, projectId, shared } = await setup();
+  await writeFile(join(directory, "plan.md"), "# Plan\n");
+  const epoch = owner.workspace!.epoch;
+  const file = (connection: DaemonConnection, operation: object) =>
+    connection.requestFile(
+      { projectId, epoch, path: "plan.md", ...operation } as never,
+      randomUUID(),
+    );
+  const read = async (connection: DaemonConnection) => {
+    const result = await file(connection, { kind: "read" });
+    if (result.outcome.status !== "read") throw new Error("Could not read");
+    return result.outcome.file;
+  };
+  const write = async (connection: DaemonConnection, content: string) =>
+    (
+      await file(connection, {
+        kind: "write",
+        content,
+        expectedRevision: (await read(connection)).revision,
+      })
+    ).outcome;
+
+  // Watch can read the page but neither claim nor save it, whatever the app shows.
+  expect((await file(dashk, { kind: "editing", editing: true })).outcome.status).toBe("error");
+  expect((await write(dashk, "# Dashk was here\n")).status).toBe("error");
+
+  // Simone (Steer) starts editing; everyone hears who.
+  expect((await file(simone, { kind: "editing", editing: true })).outcome).toEqual({
+    status: "editing",
+    editing: true,
+  });
+  for (const connection of [owner, dashk])
+    await expect
+      .poll(() => connection.fileActivity?.editing.map((editor) => editor.person.name))
+      .toEqual(["Simone"]);
+  // Nobody else may save it or claim it meanwhile, the machine's owner included.
+  expect(await write(owner, "# Tong's plan\n")).toMatchObject({
+    status: "conflict",
+    message: expect.stringContaining("Simone is editing this page"),
+  });
+  expect((await file(owner, { kind: "editing", editing: true })).outcome.status).toBe("conflict");
+  expect((await write(simone, "# Simone's plan\n")).status).toBe("written");
+
+  // Her connection closing frees it.
+  simone.disconnect();
+  await expect.poll(() => owner.fileActivity?.editing).toEqual([]);
+  expect((await write(owner, "# Tong's plan\n")).status).toBe("written");
+
+  // An agent's edit tool records its chat as where the page came from, for those who may see it.
+  await act(owner, {
+    kind: "send",
+    sessionId: shared.id,
+    text: "write-page plan.md :: # From the agent",
+  });
+  await expect
+    .poll(() => owner.fileActivity?.origins.find((origin) => origin.path === "plan.md")?.sessionId)
+    .toBe(shared.id);
+  await expect
+    .poll(() => dashk.fileActivity?.origins.find((origin) => origin.path === "plan.md")?.sessionId)
+    .toBe(shared.id);
+  // Someone who can only open another workspace learns nothing of it.
+  const elsewhere = await connect(url, person("u-pier", "Pier", [{ p: randomUUID(), r: "admin" }]));
+  await expect.poll(() => elsewhere.fileActivity).not.toBeNull();
+  expect(elsewhere.fileActivity?.origins).toEqual([]);
+});

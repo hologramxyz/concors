@@ -76,6 +76,11 @@ export const FileRequestSchema = z.object({
       content: z.string().max(MAX_FILE_BYTES),
       expectedRevision: z.string().regex(/^[a-f0-9]{64}$/),
     }),
+    /**
+     * Claims a page for editing (`editing: true`, sent again to renew the claim) or lets it go.
+     * Daemons with `file-pages-v1` (pages.ts) only.
+     */
+    z.object({ kind: z.literal("editing"), ...Target, path: Path.min(1), editing: z.boolean() }),
   ]),
 });
 export type FileRequest = z.infer<typeof FileRequestSchema>;
@@ -145,6 +150,8 @@ export const FileResultSchema = z.object({
     }),
     z.object({ status: z.literal("written"), file: ProjectFileSchema }),
     z.object({ status: z.literal("created"), entry: FileEntrySchema }),
+    /** The claim was taken, renewed or let go. Someone else's claim answers `conflict`. */
+    z.object({ status: z.literal("editing"), editing: z.boolean() }),
     z.object({ status: z.literal("conflict"), message: z.string() }),
     z.object({ status: z.literal("error"), message: z.string() }),
   ]),

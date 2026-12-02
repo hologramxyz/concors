@@ -14,6 +14,7 @@ import { ResourceRequestSchema, ResourceResultSchema } from "./resources.ts";
 import { PullRequestRequestSchema, PullRequestResultSchema } from "./pull-requests.ts";
 import { ProviderRequestSchema, ProviderResultSchema } from "./providers.ts";
 import { FileRequestSchema, FileResultSchema } from "./files.ts";
+import { FileActivityMessageSchema } from "./pages.ts";
 import { AgentRequestSchema, AgentResultSchema, AgentEventSchema } from "./agents.ts";
 import {
   UploadChunkSchema,
@@ -122,6 +123,7 @@ export const DaemonMessageSchema = z.discriminatedUnion("type", [
   ProjectResultSchema,
   ProjectSetupsSchema,
   FileResultSchema,
+  FileActivityMessageSchema,
   ProviderResultSchema,
   ThemeResultSchema,
   ScheduleResultSchema,
