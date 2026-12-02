@@ -305,6 +305,13 @@ export function registerProtocolEndpoint(
       if (info.supervisor) return supervisorTools.context(info);
       const bot = info.botId ? bots?.botById(info.botId) : undefined;
       if (!bot) return scheduleTools.context(info);
+      // Answering a direct message: the control tool alone, within what the person who tagged
+      // may see, and nothing of the harness's own (docs/direct-messages.md).
+      if (info.dmThread)
+        return {
+          ...supervisorTools.context(info, bots?.instructions(bot, info.id)),
+          lockdown: true,
+        };
       // A bot has Supervisor's control tool within its scope, and the schedule tool, whose calls
       // the person still approves.
       const control = supervisorTools.context(info, bots?.instructions(bot));
@@ -331,6 +338,9 @@ export function registerProtocolEndpoint(
       for (const target of subscribers)
         if (botClients.has(target)) send(target, { type: "bot.list", bots: list });
     },
+    basename(attachments) === "attachments"
+      ? { dmDirectory: join(dirname(attachments), "direct-messages") }
+      : {},
   );
   agents.bots = bots;
   const schedules = new ScheduleManager(
@@ -651,7 +661,7 @@ export function registerProtocolEndpoint(
             });
         } else if (message.type === "bot.request") {
           if (botClients.has(socket))
-            void bots.request(message).then((result) => send(socket, result));
+            void bots.request(message, identity).then((result) => send(socket, result));
           else
             send(socket, {
               type: "bot.result",
@@ -718,7 +728,7 @@ export function registerProtocolEndpoint(
           });
       } else if (message.type === "workspace.subscribe") {
         subscribers.add(socket);
-        if (people.join(socket, identity)) broadcastAccess();
+        if (identity.channel !== "dm" && people.join(socket, identity)) broadcastAccess();
         else if (teamClients.has(socket)) send(socket, accessState(identity));
         if (scheduleClients.has(socket))
           send(socket, { type: "schedule.list", schedules: schedules.list() });

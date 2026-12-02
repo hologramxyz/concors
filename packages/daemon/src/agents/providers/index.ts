@@ -20,6 +20,16 @@ export interface AgentToolContext {
   extraMcp?: McpServer[];
   /** Run on this person's own AI login on the machine (ProviderRegistry.personHome). */
   person?: string;
+  /**
+   * Only Concors's own servers, and no built-in tools: a bot answering a direct message
+   * (bots/manager.ts). Only harnesses that can honour it (`supportsLockdown`) are started so.
+   */
+  lockdown?: boolean;
+}
+
+/** Harnesses that can run with no built-in tools and only the MCP servers given. */
+export function supportsLockdown(config: Pick<ProviderConfig, "engine">): boolean {
+  return config.engine === "claude";
 }
 export type AgentProviderFactory = (
   cwd: string,
@@ -48,23 +58,28 @@ export function providerFactory(registry: ProviderRegistry): AgentProviderFactor
       params: {
         ...original.params,
         // The machine's servers, those set for this provider (which win on a name), then Concors's.
-        mcpServers: [
-          ...registry
-            .mcpServers()
-            .filter(
-              (server) =>
-                usesMcpServer(original, server) &&
-                !concors.some((c) => c.name === server.name) &&
-                !own.some((s) => s.name === server.name),
-            ),
-          ...own,
-          ...concors.filter((server) => usesMcpServer(original, server)),
-        ],
+        // Locked down, Concors's alone: the person's own servers reach their accounts and files.
+        mcpServers: tools.lockdown
+          ? concors.filter((server) => usesMcpServer(original, server))
+          : [
+              ...registry
+                .mcpServers()
+                .filter(
+                  (server) =>
+                    usesMcpServer(original, server) &&
+                    !concors.some((c) => c.name === server.name) &&
+                    !own.some((s) => s.name === server.name),
+                ),
+              ...own,
+              ...concors.filter((server) => usesMcpServer(original, server)),
+            ],
       },
     };
     const baseLaunch = registry.launcher(config, true, tools.person);
     const launch: typeof baseLaunch = (command, args, directory, env) =>
       baseLaunch(command, args, directory, { ...env, ...tools.env });
+    if (tools.lockdown && !supportsLockdown(config))
+      throw new Error(`${config.label} cannot run without its own tools.`);
     switch (config.engine) {
       case "claude":
         return new ClaudeProvider(
@@ -76,6 +91,7 @@ export function providerFactory(registry: ProviderRegistry): AgentProviderFactor
             ? registry.personHome(config.engine, tools.person)
             : registry.credentialDir(config),
           config.params?.mcpServers,
+          tools.lockdown,
         );
       case "opencode":
         return new OpenCodeProvider(cwd, onInput, launch, config.params?.mcpServers);

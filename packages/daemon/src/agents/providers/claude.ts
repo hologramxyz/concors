@@ -138,6 +138,7 @@ export class ClaudeProvider extends EventProvider {
   /** The end of what the running Claude Code printed to stderr, which says why it exited. */
   private stderr = "";
   private readonly createQuery: typeof query;
+  private readonly lockdown: boolean;
   constructor(
     cwd: string,
     onInput: InputHandler,
@@ -145,10 +146,17 @@ export class ClaudeProvider extends EventProvider {
     launcher: typeof launch = launch,
     configDirectory?: string,
     mcp: McpServer[] = [],
+    /**
+     * No built-in tools (no shell, no files, no web) and none of the person's own settings, hooks
+     * or plugins: only the MCP servers given. A bot answering a direct message runs like this, so
+     * what it reads is only what `concors_control` lets it read for the person who tagged it.
+     */
+    lockdown = false,
   ) {
     super(onInput);
     this.cwd = cwd;
     this.mcp = mcp;
+    this.lockdown = lockdown;
     if (configDirectory) this.transcriptStore = claudeStore(configDirectory);
     this.launcher = launcher;
     this.createQuery = createQuery;
@@ -209,7 +217,8 @@ export class ClaudeProvider extends EventProvider {
       includePartialMessages: true,
       enableFileCheckpointing: true,
       ...(this.mcp.length ? { mcpServers: claudeMcp(this.mcp) } : {}),
-      settingSources: ["user", "project", "local"],
+      ...(this.lockdown ? { tools: [] } : {}),
+      settingSources: this.lockdown ? [] : ["user", "project", "local"],
       // Left unset, the SDK uses its minimal agent prompt, without Claude Code's own instructions.
       systemPrompt: { type: "preset", preset: "claude_code", append: AGENT_INSTRUCTIONS },
       permissionMode: "default",

@@ -23,6 +23,12 @@ export interface Identity {
   readonly owner: boolean;
   /** What a non-owner may reach (empty for the owner, who has everything). */
   readonly grants: readonly AccessGrant[];
+  /**
+   * `dm`: the gateway answering a direct message tag for this person (managed/direct-messages.ts).
+   * Such a connection may only ask a bot to answer, within what this person may see; no device
+   * ever gets it, since only the gateway writes this header.
+   */
+  readonly channel?: "dm";
 }
 
 export const LOCAL_OWNER: Identity = Object.freeze({
@@ -50,6 +56,7 @@ const WireIdentitySchema = z.object({
   name: z.string().max(120),
   owner: z.boolean(),
   grants: z.array(AccessGrantSchema).max(200),
+  channel: z.literal("dm").optional(),
 });
 
 export function encodeIdentity(identity: Identity): string {
@@ -59,6 +66,7 @@ export function encodeIdentity(identity: Identity): string {
       name: identity.person.name,
       owner: identity.owner,
       grants: identity.grants,
+      ...(identity.channel ? { channel: identity.channel } : {}),
     }),
   ).toString("base64url");
 }
@@ -68,9 +76,10 @@ export function decodeIdentity(header: string): Identity {
   const wire = WireIdentitySchema.parse(
     JSON.parse(Buffer.from(header, "base64url").toString("utf8")),
   );
+  const channel = wire.channel ? { channel: wire.channel } : {};
   return wire.owner
-    ? { person: { id: wire.id, name: wire.name, owner: true }, owner: true, grants: [] }
-    : { person: { id: wire.id, name: wire.name }, owner: false, grants: wire.grants };
+    ? { person: { id: wire.id, name: wire.name, owner: true }, owner: true, grants: [], ...channel }
+    : { person: { id: wire.id, name: wire.name }, owner: false, grants: wire.grants, ...channel };
 }
 
 /** Whether two identities would be allowed exactly the same things. */
@@ -78,6 +87,7 @@ export function sameAccess(a: Identity, b: Identity): boolean {
   return (
     a.person.id === b.person.id &&
     a.owner === b.owner &&
+    a.channel === b.channel &&
     JSON.stringify(a.grants) === JSON.stringify(b.grants)
   );
 }

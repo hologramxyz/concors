@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { access, mkdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import {
@@ -16,15 +18,32 @@ import {
   type BotRequest,
   type BotResult,
   type BotRun,
+  type BotTagAnswer,
+  type BotTagOperation,
 } from "@concors/protocol";
+import type { Identity } from "../access/identity.ts";
+import { supportsLockdown } from "../agents/providers/index.ts";
+import { latestReply } from "../supervisor/watch.ts";
 import type { WorkspaceStore } from "../workspace/store.ts";
 import type { AgentBotHooks, AgentManager } from "../agents/manager.ts";
 import type { ProviderRegistry } from "../agents/providers/registry.ts";
 import type { ControlBots } from "../supervisor/manager.ts";
-import { botInstructions, jobFile, memoryFile } from "./instructions.ts";
+import { botInstructions, dmInstructions, jobFile, memoryFile } from "./instructions.ts";
+import { projectVisible } from "../access/policy.ts";
 
 /** The newest runs a bot keeps; the loop limit counts within them, so it must be the larger. */
 const RUNS_KEPT = 20;
+/** How long a bot may take to answer a direct message tag. */
+const TAG_ANSWER_MS = 10 * 60 * 1000;
+/** Bots' chats for direct messages, by bot and conversation (`dm-thread:<botId>:<conversationId>`). */
+const THREAD_KEY = "dm-thread:";
+
+export interface BotManagerOptions {
+  /** Where bots answering direct messages work: an empty folder per conversation inside it. */
+  dmDirectory?: string;
+  /** Whether a harness can answer direct messages (it must run with no tools of its own). */
+  answersTags?: (providerId: string) => boolean;
+}
 const busy = (agent: AgentInfo) =>
   ["starting", "working", "needs_input"].includes(agent.status) ||
   !!agent.pending.length ||
@@ -65,16 +84,28 @@ export class BotManager implements ControlBots, AgentBotHooks {
   private readonly changed: (bots: Bot[]) => void;
   /** A schedule run's schedule name, for "Schedule: Weekly check". */
   scheduleName: (runId: string) => string | undefined = () => undefined;
+  private readonly options: BotManagerOptions;
+  /**
+   * Whom each direct message chat is answering for right now. Its `concors_control` reaches only
+   * what this person may see; a direct message chat with nobody here reaches nothing.
+   */
+  private readonly answering = new Map<string, Identity>();
+  /** One tag at a time per direct message chat, so whom it answers for never changes mid-turn. */
+  private readonly threadQueue = new Map<string, Promise<unknown>>();
+  /** Turns being waited on: the chat, and what to call when it ends. */
+  private readonly turnWaiters = new Map<string, () => void>();
   constructor(
     store: WorkspaceStore,
     agents: AgentManager,
     providers: ProviderRegistry,
     changed: (bots: Bot[]) => void,
+    options: BotManagerOptions = {},
   ) {
     this.store = store;
     this.agents = agents;
     this.providers = providers;
     this.changed = changed;
+    this.options = options;
     // A bot's chat is never retired to make room: it is where the bot lives.
     store.keepAgents(() =>
       this.store.bots().flatMap((bot) => {
@@ -125,7 +156,7 @@ export class BotManager implements ControlBots, AgentBotHooks {
   }
   /** The chat a bot talks in: the one a pane shows, else its most recently used. */
   private current(bot: Bot): string | null {
-    const own = this.store.agents().filter((agent) => agent.botId === bot.id);
+    const own = this.store.agents().filter((agent) => agent.botId === bot.id && !agent.dmThread);
     if (!own.length) return null;
     const shown = new Set(
       this.store
@@ -142,6 +173,8 @@ export class BotManager implements ControlBots, AgentBotHooks {
   botFor(sessionId: string): Bot | undefined {
     const agent = this.store.agents().find((a) => a.id === sessionId);
     const bot = agent?.botId ? this.botById(agent.botId) : undefined;
+    // A direct message chat is the bot too, answering there for whoever tagged it.
+    if (bot && agent?.dmThread) return { ...bot, sessionId };
     return bot && this.current(bot) === sessionId
       ? { ...bot, sessionId: this.current(bot) }
       : undefined;
@@ -157,15 +190,40 @@ export class BotManager implements ControlBots, AgentBotHooks {
   private broadcast(): void {
     this.changed(this.list());
   }
-  /** The bot's instructions for its next turn (see `instructions.ts`). */
-  instructions(bot: Bot): string {
+  /**
+   * The bot's instructions for its next turn in `sessionId` (see `instructions.ts`). In a direct
+   * message chat they name only what the person it answers for may open, and carry its job and
+   * memory only when that person may open its home workspace, where those files are.
+   */
+  instructions(bot: Bot, sessionId?: string): string {
     const snapshot = this.store.snapshot();
     const projects = [...snapshot.projects, ...(snapshot.closedProjects ?? [])];
     const home = projects.find((p) => p.id === bot.projectId);
-    const reach =
+    const person = sessionId === undefined ? undefined : this.actingFor(sessionId);
+    const visible = (projectId: string) =>
+      person === undefined || (!!person && projectVisible(person, projectId));
+    const reach = (
       bot.scope === "all"
-        ? projects.map((p) => p.name)
-        : bot.scope.flatMap((id) => projects.find((p) => p.id === id)?.name ?? []);
+        ? projects
+        : bot.scope.flatMap((id) => projects.find((p) => p.id === id) ?? [])
+    )
+      .filter((p) => visible(p.id))
+      .map((p) => p.name);
+    if (person !== undefined) {
+      const files =
+        home && visible(home.id)
+          ? [bot.instructionsPath, bot.memoryPath].flatMap((path) => {
+              try {
+                return [
+                  `${path}:\n${readFileSync(join(home.directory, path), "utf8").slice(0, 8000)}`,
+                ];
+              } catch {
+                return [];
+              }
+            })
+          : [];
+      return dmInstructions(bot, reach, files);
+    }
     let harness = bot.provider;
     try {
       harness = this.providers.config(bot.provider).label;
@@ -175,9 +233,23 @@ export class BotManager implements ControlBots, AgentBotHooks {
     return botInstructions(bot, home, reach, harness);
   }
 
-  async request(request: BotRequest): Promise<BotResult> {
+  /**
+   * `identity` is who sent it; it matters only for `answer-tag`, which the gateway sends for the
+   * person who tagged (the access policy lets nobody else send it).
+   */
+  async request(request: BotRequest, identity?: Identity): Promise<BotResult> {
     try {
       const op = request.operation;
+      if (op.kind === "answer-tag") {
+        if (identity?.channel !== "dm")
+          throw new Error("Bots answer direct messages through Concors.");
+        const answer = await this.answerTag(op, identity);
+        return {
+          type: "bot.result",
+          requestId: request.requestId,
+          outcome: { status: "ok", bots: this.list(), answer },
+        };
+      }
       let bot: Bot | undefined;
       if (op.kind === "create") bot = await this.create(op);
       else if (op.kind !== "list") {
@@ -201,6 +273,7 @@ export class BotManager implements ControlBots, AgentBotHooks {
             ...(op.name ? { name: op.name } : {}),
             ...(op.noise ? { noise: op.noise } : {}),
             ...(op.scope ? { scope: [...new Set(op.scope)].filter((id) => projects.has(id)) } : {}),
+            ...(op.onlyOwnerTags !== undefined ? { onlyOwnerTags: op.onlyOwnerTags } : {}),
           });
         }
       }
@@ -481,10 +554,189 @@ export class BotManager implements ControlBots, AgentBotHooks {
     return { kind: startedBy.kind, label: startedBy.label };
   }
 
+  // ─── Direct messages ─────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Whom a chat answers for: the person behind the tag a direct message chat is answering, `null`
+   * for a direct message chat between tags (it reaches nothing), `undefined` for any other chat.
+   */
+  actingFor(sessionId: string): Identity | null | undefined {
+    const agent = this.store.agents().find((a) => a.id === sessionId);
+    if (!agent?.dmThread) return undefined;
+    return this.answering.get(sessionId) ?? null;
+  }
+
+  /**
+   * Answers a tag in a direct message, as the bot, for the person who tagged it. It runs in the
+   * bot's chat for that conversation (never its own chat, which holds what its owner discussed),
+   * in an empty folder, with no tools of the harness's own: only `concors_control`, which reaches
+   * what the bot's scope and that person's access both allow. Refuses when the owner said only
+   * they may tag it, or when bots woke it too often lately.
+   */
+  async answerTag(op: BotTagOperation, identity: Identity): Promise<BotTagAnswer> {
+    const bot = this.botById(op.botId);
+    if (!bot || !bot.projectId)
+      return { status: "failed", text: "I am no longer on this machine." };
+    const done = this.store.supervisorRecord(`dm-tag:${op.tagId}`) as BotTagAnswer | undefined;
+    if (done) return done;
+    const remember = (answer: BotTagAnswer) => {
+      this.store.saveSupervisorRecord(`dm-tag:${op.tagId}`, answer);
+      return answer;
+    };
+    if (bot.onlyOwnerTags && !identity.owner)
+      return remember({ status: "refused", text: "Only the person who added me can tag me." });
+    const answers =
+      this.options.answersTags ?? ((id: string) => supportsLockdown(this.providers.config(id)));
+    let harness = bot.provider;
+    try {
+      harness = this.providers.config(bot.provider).label;
+    } catch {
+      // Named by its ID below.
+    }
+    if (!answers(bot.provider))
+      return remember({
+        status: "failed",
+        text: `I run on ${harness}, which cannot answer direct messages yet. Only Claude Code bots can.`,
+      });
+    const label = `${op.by.kind === "bot" ? op.by.name : `Tagged by ${op.by.name}`} in ${op.conversationName}`;
+    if (op.by.kind === "bot") {
+      const since = Date.now() - BOT_WAKE_WINDOW_MS;
+      const recent = bot.runs.filter(
+        (run) => run.source === "bot" && !run.blocked && Date.parse(run.at) > since,
+      ).length;
+      if (recent >= BOT_WAKE_LIMIT) {
+        this.record(bot, {
+          id: `blocked:${op.tagId}`,
+          at: new Date().toISOString(),
+          source: "bot",
+          label,
+          blocked: true,
+        });
+        return remember({
+          status: "refused",
+          text: `Bots already woke me ${BOT_WAKE_LIMIT} times in the last hour. Ask me yourself to keep going.`,
+        });
+      }
+    }
+    const thread = await this.thread({ ...bot, projectId: bot.projectId }, op);
+    const previous = this.threadQueue.get(thread) ?? Promise.resolve();
+    const turn = previous
+      .catch(() => undefined)
+      .then(() => this.runTag(bot, thread, op, identity, label));
+    this.threadQueue.set(thread, turn);
+    try {
+      return remember(await turn);
+    } finally {
+      if (this.threadQueue.get(thread) === turn) this.threadQueue.delete(thread);
+    }
+  }
+
+  /** The bot's chat for this conversation, made the first time it is tagged there. */
+  private async thread(bot: Bot & { projectId: string }, op: BotTagOperation): Promise<string> {
+    const key = `${THREAD_KEY}${bot.id}:${op.conversationId}`;
+    const saved = this.store.supervisorRecord(key) as string | undefined;
+    if (saved && this.store.agents().some((a) => a.id === saved && a.botId === bot.id))
+      return saved;
+    const sessionId = randomUUID();
+    const directory = join(
+      this.options.dmDirectory ?? join(tmpdir(), "concors-dm"),
+      bot.id,
+      op.conversationId,
+    );
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    await this.agents.startScheduled(
+      sessionId,
+      bot.projectId,
+      bot.provider,
+      bot.model,
+      `${bot.name} in ${op.conversationName}`.slice(0, 120),
+      {
+        botId: bot.id,
+        dmThread: { conversationId: op.conversationId, conversationName: op.conversationName },
+        // Its owner's to look at; nobody the workspace is shared with sees another conversation.
+        onlyMe: true,
+        createdBy: { id: "local", name: "", owner: true },
+      },
+      directory,
+    );
+    this.store.saveSupervisorRecord(key, sessionId);
+    return sessionId;
+  }
+
+  private async runTag(
+    bot: Bot,
+    sessionId: string,
+    op: BotTagOperation,
+    identity: Identity,
+    label: string,
+  ): Promise<BotTagAnswer> {
+    const before = this.store.agent(sessionId);
+    const requestId = stableId(op.tagId, bot.id);
+    this.store.saveSupervisorRecord(`bot-prompt:${requestId}`, {
+      kind: op.by.kind === "bot" ? "bot" : "mention",
+      label,
+    });
+    this.answering.set(sessionId, identity);
+    try {
+      const ended = this.turnEnded(sessionId, before.turnId);
+      const result = await this.agents.request(
+        {
+          type: "agent.request",
+          requestId,
+          operation: { kind: "send", sessionId, text: tagPrompt(bot, op, identity) },
+        },
+        "mention",
+      );
+      if (result.outcome.status === "error") {
+        this.store.deleteSupervisorRecords([`bot-prompt:${requestId}`]);
+        return { status: "failed", text: `I could not start: ${result.outcome.message}` };
+      }
+      await ended;
+      const agent = this.store.agent(sessionId);
+      const reply = latestReply(this.store, agent)?.text.trim();
+      if (agent.status === "failed" || !reply)
+        return {
+          status: "failed",
+          text: agent.error ? `I stopped: ${agent.error.slice(0, 300)}` : "I had nothing to say.",
+        };
+      return { status: "answered", text: reply };
+    } finally {
+      this.answering.delete(sessionId);
+    }
+  }
+
+  /** Resolves once the chat's turn after `previousTurn` is over (or after the time limit). */
+  private turnEnded(sessionId: string, previousTurn: string | null): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const timer = setTimeout(finish, TAG_ANSWER_MS);
+      timer.unref();
+      const check = () => {
+        const agent = this.store.agents().find((a) => a.id === sessionId);
+        if (!agent) return finish();
+        if (
+          agent.turnId &&
+          agent.turnId !== previousTurn &&
+          !agent.turnId.startsWith("pending:") &&
+          ["idle", "done", "failed", "interrupted"].includes(agent.status) &&
+          !agent.pending.length
+        )
+          finish();
+      };
+      function finish() {
+        clearTimeout(timer);
+        waiters.delete(sessionId);
+        resolve();
+      }
+      const waiters = this.turnWaiters;
+      waiters.set(sessionId, check);
+    });
+  }
+
   // ─── Wake on @mention ────────────────────────────────────────────────────────────────────────
 
   /** A person's message that @-mentions a bot hands the bot that message. */
   observe(event: AgentEvent): void {
+    if (event.type === "agent.state") this.turnWaiters.get(event.agent.id)?.();
     if (event.type !== "agent.item") return;
     const item = event.item;
     if (item.kind !== "user" || item.origin || item.trigger || item.startedBy) return;
@@ -546,4 +798,23 @@ export class BotManager implements ControlBots, AgentBotHooks {
     if (result.outcome.status === "error")
       this.store.deleteSupervisorRecords([`bot-prompt:${requestId}`]);
   }
+}
+
+/**
+ * What a bot answering a tag is told. Its instructions (rebuilt every turn) carry its job; this
+ * says where it is, for whom, and what it may not do.
+ */
+function tagPrompt(bot: Bot, op: BotTagOperation, identity: Identity): string {
+  const who = identity.person.name || "the person who tagged you";
+  const members = op.members.map((m) => (m.kind === "bot" ? `${m.name} (bot)` : m.name)).join(", ");
+  const context = op.context.length
+    ? `Earlier messages, oldest first:\n${op.context.map((m) => quote(`${m.author}: ${m.body}`)).join("\n")}\n\n`
+    : "";
+  return [
+    `${op.by.name} tagged you in the direct message "${op.conversationName}" (members: ${members}).`,
+    "",
+    `${context}Their message:\n${quote(op.text)}`,
+    "",
+    `Answer in a few short sentences of plain text; your reply is posted there as ${bot.name}, for everyone in the conversation to read. You are answering for ${who}: concors_control reaches only the workspaces and chats they may open on this machine, and nothing else. Here you have no shell, file or web tools. Never answer other chats' approvals or what they ask the person, and do not start loops of bots tagging each other.`,
+  ].join("\n");
 }

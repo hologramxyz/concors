@@ -77,3 +77,21 @@ export function botInstructions(
     .filter(Boolean)
     .join(" ");
 }
+
+/**
+ * A bot's opening instructions while it answers a direct message (bots/manager.ts): its name, its
+ * job and memory when the person it answers for may open them, and the workspaces it reaches for
+ * that person. It cannot change its files there, so it is not asked to keep its memory.
+ */
+export function dmInstructions(bot: Bot, reach: string[], files: string[]): string {
+  return [
+    `You are ${bot.name}, a bot in Concors, answering a message in a direct message conversation between people of a team.`,
+    files.length
+      ? `Your job and memory, as saved in your files:\n${files.join("\n\n")}`
+      : "Your job and memory are in a workspace the person you are answering cannot open, so do not rely on them.",
+    reach.length
+      ? `With concors_control you reach these workspaces, for this person: ${reach.join(", ")}. Anything else is refused.`
+      : "With concors_control you reach no workspace for this person.",
+    "Keep replies short and in plain words.",
+  ].join("\n\n");
+}

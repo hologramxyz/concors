@@ -1114,13 +1114,20 @@ export class AgentManager {
     model: string | null,
     name?: string,
     /** Set before its provider starts, so a bot's chat gets the bot's tools from the first turn. */
-    extra: Pick<AgentInfo, "botId"> = {},
+    extra: Partial<Pick<AgentInfo, "botId" | "dmThread" | "onlyMe" | "createdBy">> = {},
+    /**
+     * Runs in this folder instead of the workspace's: a bot answering a direct message works in
+     * an empty folder of its own, away from the workspace's files.
+     */
+    directory?: string,
   ): Promise<AgentInfo> {
     let info = this.#store.agents().find((agent) => agent.id === id);
     if (!info) {
       const project = this.#store.snapshot().projects.find((project) => project.id === projectId);
       if (!project?.directory || !(await stat(project.directory)).isDirectory())
         throw new Error("Project folder is unavailable");
+      if (directory && !(await stat(directory)).isDirectory())
+        throw new Error("Folder is unavailable");
       this.#store.makeRoomForAgent();
       if (this.#closed) throw new Error("Daemon is shutting down");
       const config = this.registry.config(providerId),
@@ -1133,7 +1140,7 @@ export class AgentManager {
         ...extra,
         engine: config.engine,
         providerLabel: config.label,
-        directory: project.directory,
+        directory: directory ?? project.directory,
         provider: providerId,
         model,
         settings: { ...defaultSettings, model },

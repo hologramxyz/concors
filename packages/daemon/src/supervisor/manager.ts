@@ -14,6 +14,9 @@ import {
   type WorkspaceCommand,
 } from "@concors/protocol";
 import type { WorkspaceStore } from "../workspace/store.ts";
+import type { Identity } from "../access/identity.ts";
+import { canSeeSession, projectVisible, roleOn } from "../access/policy.ts";
+import { roleAtLeast, sessionRole } from "@concors/protocol";
 import type { AgentManager } from "../agents/manager.ts";
 import { SupervisorWatches, busy, latestReply, permissionMode, sessionReport } from "./watch.ts";
 import type { ProviderRegistry } from "../agents/providers/registry.ts";
@@ -51,9 +54,18 @@ export interface ControlBots {
   admitWake(target: AgentInfo, source: AgentInfo, deliveryId: string): void;
   requestAccess(bot: Bot, projectIds: string[], reason: string): unknown;
   describe(bot: Bot): unknown;
+  /**
+   * For a bot answering a direct message: the person it answers for, whose access limits it too
+   * (`null` between tags: it reaches nothing). `undefined` for every other chat.
+   */
+  actingFor?(sessionId: string): Identity | null | undefined;
 }
 const OUT_OF_SCOPE =
   "That workspace is outside what this bot can reach. Ask the person for it with request-access.";
+const NOT_FOR_THEM =
+  "The person you are answering cannot open that here, so you cannot either. Answer without it.";
+const NOT_IN_DM =
+  "Not available while answering a direct message. Ask the bot's owner to do it in Concors.";
 interface Receipt {
   sessionId: string;
   request: SupervisorControl;
@@ -301,12 +313,37 @@ export class SupervisorManager {
   }
   private reaches(source: AgentInfo, projectId: string): boolean {
     const bot = this.bot(source);
-    return !bot || botReaches(bot, projectId);
+    if (bot && !botReaches(bot, projectId)) return false;
+    const person = this.actingFor(source);
+    return person === undefined || (!!person && projectVisible(person, projectId));
+  }
+  /** Who a bot answering a direct message answers for (see ControlBots.actingFor). */
+  private actingFor(source: AgentInfo): Identity | null | undefined {
+    if (!source.dmThread) return undefined;
+    // A direct message chat with no bots to ask, or between tags, reaches nothing.
+    return this.bots?.actingFor?.(source.id) ?? null;
+  }
+  /** Whether the person a bot answers for may see this chat; always, for other callers. */
+  private visibleFor(source: AgentInfo, target: AgentInfo): boolean {
+    const person = this.actingFor(source);
+    return person === undefined || (!!person && canSeeSession(person, target));
+  }
+  /** Whether that person may also make this chat act: Steer on it, as a device would need. */
+  private steerableFor(source: AgentInfo, target: AgentInfo): boolean {
+    const person = this.actingFor(source);
+    if (person === undefined) return true;
+    if (!person || !canSeeSession(person, target)) return false;
+    return (
+      person.owner || roleAtLeast(sessionRole(person.grants, target.projectId, target.id), "steer")
+    );
   }
   private target(id: string, source?: AgentInfo): AgentInfo {
     const target = this.store.agent(id);
     if (target.supervisor)
       throw new Error("Supervisor cannot delegate to itself or another Supervisor conversation.");
+    // Bots' direct message chats hold other conversations; nothing reaches into them.
+    if (target.dmThread) throw new Error("That chat belongs to a direct message.");
+    if (source && !this.visibleFor(source, target)) throw new Error(NOT_FOR_THEM);
     if (source && (target.id === source.id || (target.botId && target.botId === source.botId)))
       throw new Error("A bot cannot send work to its own chat.");
     if (source && !this.reaches(source, target.projectId)) throw new Error(OUT_OF_SCOPE);
@@ -382,6 +419,15 @@ export class SupervisorManager {
     const snapshot = this.store.snapshot();
     const inScope = (projectId: string) => this.reaches(source, projectId);
     const bot = this.bot(source);
+    // Answering a direct message: names of what the person cannot open stay out of the answer.
+    const answering = this.actingFor(source) !== undefined;
+    if (
+      answering &&
+      ["scope", "request-access", "workspace", "layout", "open-session", "queue-remove"].includes(
+        op.kind,
+      )
+    )
+      throw new Error(NOT_IN_DM);
     if (op.kind === "scope")
       return bot
         ? this.bots?.describe(bot)
@@ -402,7 +448,7 @@ export class SupervisorManager {
           .filter((p) => inScope(p.id))
           .map(({ tabs, ...p }) => ({ ...p, tabs: tabs.length })),
         closed: (snapshot.closedProjects ?? []).filter((p) => inScope(p.id)),
-        ...(bot
+        ...(bot && !answering
           ? {
               // Names only, so the bot can say which ones it needs.
               outside: snapshot.projects
@@ -424,7 +470,8 @@ export class SupervisorManager {
       const rows = this.store
         .agents()
         .filter((a) => !a.supervisor && (!op.projectId || a.projectId === op.projectId))
-        .filter((a) => a.id !== source.id && inScope(a.projectId))
+        .filter((a) => a.id !== source.id && !a.dmThread && inScope(a.projectId))
+        .filter((a) => this.visibleFor(source, a))
         .filter(
           (a) =>
             !query ||
@@ -542,6 +589,9 @@ export class SupervisorManager {
       return this.workspace(op.command);
     }
     if (op.kind === "start") {
+      const person = this.actingFor(source);
+      if (person !== undefined && !(person && roleAtLeast(roleOn(person, op.projectId), "steer")))
+        throw new Error(NOT_FOR_THEM);
       this.recipient(source, op.provider);
       const agent = await this.agents.startScheduled(
         receipt.id,
@@ -565,6 +615,8 @@ export class SupervisorManager {
       return { sessionId: agent.id, projectId: agent.projectId, status: agent.status };
     }
     const target = this.target(op.sessionId, source);
+    if (["send", "interrupt"].includes(op.kind) && !this.steerableFor(source, target))
+      throw new Error(NOT_FOR_THEM);
     if (op.kind === "send") {
       this.recipient(source, target.provider);
       // The loop limit: bots waking each other. A retry of a send already let through is not

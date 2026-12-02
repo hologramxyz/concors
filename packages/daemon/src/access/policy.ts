@@ -84,11 +84,11 @@ function botChatVisible(identity: Identity, agent: AgentInfo): boolean {
   return roleAtLeast(sessionRole(identity.grants, agent.projectId, agent.id), "watch");
 }
 
-function projectVisible(identity: Identity, projectId: string): boolean {
+export function projectVisible(identity: Identity, projectId: string): boolean {
   return identity.owner || identity.grants.some((grant) => grant.p === projectId);
 }
 
-const roleOn = (identity: Identity, projectId: string): ShareRole | null =>
+export const roleOn = (identity: Identity, projectId: string): ShareRole | null =>
   identity.owner ? "admin" : workspaceRole(identity.grants, projectId);
 
 function paneVisible(
@@ -416,6 +416,15 @@ export function authorize(
   message: ClientMessage,
   world: AccessWorld,
 ): Decision {
+  // The gateway answering a direct message tag may ask a bot to answer, and nothing else.
+  if (identity.channel === "dm")
+    return message.type === "client.hello" ||
+      message.type === "workspace.subscribe" ||
+      (message.type === "bot.request" && message.operation.kind === "answer-tag")
+      ? ALLOW
+      : deny("A direct message can only ask a bot to answer.");
+  if (message.type === "bot.request" && message.operation.kind === "answer-tag")
+    return deny("Bots answer direct messages through Concors.");
   switch (message.type) {
     case "client.hello":
     case "host.subscribe":
@@ -581,6 +590,7 @@ export function filterOutgoing(
     case "pull-request.result":
     case "changes.result":
     case "agent.result":
+    case "bot.result":
     case "dictation.result":
     case "dictation.model":
     case "dictation.transcript":
@@ -588,7 +598,8 @@ export function filterOutgoing(
     case "upload.result":
     case "upload.progress":
     case "upload.error":
-      // Answers go only to whoever asked, and only after their request was allowed.
+      // Answers go only to whoever asked, and only after their request was allowed. Of people
+      // the machine is shared with, only a direct message connection may ask a bot anything.
       return message;
     default:
       return null;
