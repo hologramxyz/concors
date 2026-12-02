@@ -309,6 +309,17 @@ async function openChat(page: Page, name: string) {
   await expect(page.getByRole("log", { name: "Chat timeline" }).first()).toBeVisible();
 }
 
+/** The screen as it is, light and then dark (the default); the fade between them is waited out. */
+async function shots(page: Page, name: string) {
+  await page.screenshot({ path: join(SHOTS, `${name}.png`) });
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: join(SHOTS, `${name}-${scheme}.png`) });
+  }
+  await page.emulateMedia({ colorScheme: null });
+}
+
 test("a Watcher and a Steerer see only what is shared, and act only as their role allows", async ({
   browser,
   page: _cleanup,
@@ -364,7 +375,8 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
     await expect(search.getByText(`Go to ${name}`)).toHaveCount(0);
   await dashk.page.keyboard.press("Escape");
   await expect(search).toHaveCount(0);
-  await dashk.page.screenshot({ path: join(SHOTS, "0-watcher-sidebar.png") });
+  await expect(dashk.page.getByText("Pick a workspace or chat from the sidebar")).toBeVisible();
+  await shots(dashk.page, "0-watcher-sidebar");
 
   // Dashk watches: the shared chat, no composer, no Share, and never Tong's Only me chat.
   await openChat(dashk.page, "Pricing page fix");
@@ -421,7 +433,7 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
   );
   await expect(dialog).toContainText("Dashk");
   await expect(dialog).toContainText("Simone");
-  await owners.page.screenshot({ path: join(SHOTS, "4-share-dialog.png") });
+  await shots(owners.page, "4-share-dialog");
   await dialog.getByRole("button", { name: "Role" }).first().click();
   await owners.page.screenshot({ path: join(SHOTS, "5-share-roles.png") });
 

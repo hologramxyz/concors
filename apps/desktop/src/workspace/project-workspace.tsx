@@ -314,7 +314,11 @@ export function ProjectWorkspace({
           </>
         ) : (
           // Only the machine's owner adds workspaces to it.
-          <h2 className="text-lg font-medium">Nothing on this machine is shared with you yet</h2>
+          <h2 className="text-lg font-medium">
+            {workspace.projects.length
+              ? "Pick a workspace or chat from the sidebar"
+              : "Nothing on this machine is shared with you yet"}
+          </h2>
         )}
       </div>
     );
