@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DIRECT_MESSAGES_FLAG } from "../src/demo/direct-messages";
+import { SHARED_WITH_ME_FLAG } from "../src/demo/server";
 
 /**
  * Direct messages on a phone: the sidebar section with unread counts, a group with a live session
@@ -68,6 +69,27 @@ for (const mode of ["dark", "light"] as const)
     await dialog.getByRole("button", { name: "Dashk" }).click();
     await page.screenshot({
       path: `${SHOTS}/phone-5-new-message-${mode}.png`,
+      animations: "disabled",
+    });
+  });
+
+for (const mode of ["dark", "light"] as const)
+  test(`direct messages beside Shared with you on a phone, ${mode}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: mode, reducedMotion: "reduce" });
+    const ui = await open(page, `&${DIRECT_MESSAGES_FLAG}&${SHARED_WITH_ME_FLAG}`);
+    await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+    const messages = ui.getByRole("region", { name: "Direct messages" });
+    const shared = ui.getByRole("region", { name: "Shared with you" });
+    const workspaces = ui.getByRole("region", { name: "Workspaces" });
+    await expect(messages.getByRole("button", { name: "Simone, 1 unread" })).toBeVisible();
+    await expect(shared).toBeVisible();
+    // As the mocks have it: Direct messages, then Workspaces, then Shared with you.
+    const top = async (region: typeof shared) => (await region.boundingBox())?.y ?? 0;
+    expect(await top(messages)).toBeLessThan(await top(workspaces));
+    expect(await top(workspaces)).toBeLessThan(await top(shared));
+    await shared.scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: `${SHOTS}/combined/phone-sidebar-${mode}.png`,
       animations: "disabled",
     });
   });
