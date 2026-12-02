@@ -589,7 +589,13 @@ test("Direct messages and Shared with you sit together in the sidebar", async ({
 /** A conversation Tong already shared two chats in, as cards. */
 function crewWithCards(
   dms: FakeDirectMessages,
-  cards: { machineId: string; projectId: string; sessionId: string; name: string }[],
+  cards: {
+    machineId: string;
+    projectId: string;
+    sessionId: string;
+    name: string;
+    filesChanged?: number;
+  }[],
 ) {
   const crew = {
     id: crypto.randomUUID(),
@@ -617,7 +623,7 @@ function crewWithCards(
         ...card,
         id: crypto.randomUUID(),
         status: "done" as const,
-        filesChanged: 0,
+        filesChanged: card.filesChanged ?? 0,
         updatedAt: new Date().toISOString(),
       })),
     },
@@ -631,6 +637,7 @@ function crewWithCards(
 }
 
 const PANEL_SHOTS = process.env["CONCORS_DM_PANEL_SHOTS"] ?? join(SHOTS, "dm-panel");
+const CONSISTENCY_SHOTS = process.env["CONCORS_CONSISTENCY_SHOTS"] ?? join(SHOTS, "consistency");
 
 test("a card opens its chat beside the conversation: swap, close, Escape, Open in workspace, Watch", async ({
   browser,
@@ -655,7 +662,14 @@ test("a card opens its chat beside the conversation: swap, close, Escape, Open i
   );
   crewWithCards(dms, [
     { machineId: MACHINE.id, projectId: site, sessionId: pricing, name: "Pricing page fix" },
-    { machineId: MACHINE.id, projectId: studio, sessionId: signup, name: "Signup bug" },
+    // Finished with changes not yet committed: Overview's "Ready for review", on the card too.
+    {
+      machineId: MACHINE.id,
+      projectId: studio,
+      sessionId: signup,
+      name: "Signup bug",
+      filesChanged: 2,
+    },
   ]);
 
   for (const dark of [true, false]) {
@@ -667,7 +681,10 @@ test("a card opens its chat beside the conversation: swap, close, Escape, Open i
       .click();
     const log = page.getByRole("log", { name: "Conversation" });
     const pricingCard = log.getByRole("button", { name: /^Pricing page fix, Done/ });
-    const signupCard = log.getByRole("button", { name: /^Signup bug, Done/ });
+    const signupCard = log.getByRole("button", { name: /^Signup bug, Ready for review/ });
+    await expect(signupCard).toBeVisible();
+    await mkdir(CONSISTENCY_SHOTS, { recursive: true });
+    await page.screenshot({ path: join(CONSISTENCY_SHOTS, `1-stage-words-card-${theme}.png`) });
 
     // The chat opens on the right; the conversation stays on the left, and still takes messages.
     await pricingCard.click();
@@ -675,6 +692,8 @@ test("a card opens its chat beside the conversation: swap, close, Escape, Open i
     await expect(panel).toBeVisible();
     await expect(panel).toHaveAttribute("data-dm-chat-panel", "beside");
     await expect(panel.getByRole("heading", { name: "Pricing page fix" })).toBeVisible();
+    await expect(signupCard).toContainText("Ready for review");
+    await expect(signupCard).toContainText("2 files changed");
     await expect(panel.getByText("Concors site", { exact: true })).toBeVisible();
     await expect(panel.getByRole("log", { name: "Chat timeline" })).toContainText(
       "Pricing page fix",
