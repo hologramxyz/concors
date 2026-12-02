@@ -41,7 +41,9 @@ is closed. Supervisor stays at the top of the sidebar.
 - **A tag in a direct message**: anyone in a conversation the bot is in can @ it. It answers
   there as itself, in a chat of its own for that conversation, reaching only what the person who
   tagged may open. **Only I can tag this bot** (Job tab, off by default; shown to people in a
-  team) makes its machine refuse anyone else. See [Direct messages](direct-messages.md).
+  team) makes its machine refuse anyone else. Claude Code, Codex and OpenCode bots answer, with
+  none of their harness's own tools; a Pi bot says it cannot yet. See
+  [Direct messages](direct-messages.md).
 - **A webhook**: Webhooks lists bots as targets. A bot keeps one conversation, so its webhooks use
   same-chat delivery.
 - **Another bot** (or Supervisor) sending it work with `concors_control`.

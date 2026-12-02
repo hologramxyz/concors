@@ -1,4 +1,5 @@
 import { openCodeMcp } from "./mcp.ts";
+import { openCodeLockdownPermission, openCodeLockdownRules } from "./lockdown.ts";
 import type { McpServer } from "@concors/protocol";
 import { openCodeHistory } from "./history.ts";
 import { Agent } from "undici";
@@ -60,16 +61,20 @@ export class OpenCodeProvider extends EventProvider {
   private currentModel = "";
   private summaries = new Set<string>();
   private manualCompact = false;
+  /** Answering a direct message: every tool refused but Concors's own (lockdown.ts). */
+  private readonly lockdown: boolean;
   constructor(
     cwd: string,
     onInput: InputHandler,
     launcher: typeof launch = launch,
     mcp: McpServer[] = [],
+    lockdown = false,
   ) {
     super(onInput);
     this.cwd = cwd;
     this.mcp = mcp;
     this.launcher = launcher;
+    this.lockdown = lockdown;
     this.controls = AgentControlsSchema.parse({
       history: true,
       childHistory: true,
@@ -97,7 +102,7 @@ export class OpenCodeProvider extends EventProvider {
         OPENCODE_SERVER_USERNAME: "concors",
         OPENCODE_SERVER_PASSWORD: this.password,
         OPENCODE_CONFIG_CONTENT: JSON.stringify({
-          permission: "ask",
+          permission: this.lockdown ? openCodeLockdownPermission(this.mcp) : "ask",
           ...(this.mcp.length ? { mcp: openCodeMcp(this.mcp) } : {}),
         }),
       },
@@ -297,8 +302,13 @@ export class OpenCodeProvider extends EventProvider {
             ? "/session"
             : "/session/" + encodeURIComponent(string(p["threadId"])),
           method === "thread/start"
-            ? // Untitled, so OpenCode names the session after its first message.
-              { permission: [{ permission: "*", pattern: "*", action: "ask" }] }
+            ? // Untitled, so OpenCode names the session after its first message. A session's rules
+              // come after its agent's, so a locked-down one repeats the refusals here.
+              {
+                permission: this.lockdown
+                  ? openCodeLockdownRules(this.mcp)
+                  : [{ permission: "*", pattern: "*", action: "ask" }],
+              }
             : undefined,
         ),
       );

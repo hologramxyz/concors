@@ -480,7 +480,16 @@ export class ProviderRegistry {
       return false;
     }
   }
-  launcher(config: ProviderConfig, activeCredentials = true, person?: string): typeof launch {
+  /**
+   * `overrides` are set last, over the configuration's own environment and the active
+   * subscription: a bot answering a direct message runs from a locked-down home (lockdown.ts).
+   */
+  launcher(
+    config: ProviderConfig,
+    activeCredentials = true,
+    person?: string,
+    overrides: Record<string, string> = {},
+  ): typeof launch {
     if (!config.enabled) throw new Error("This provider is disabled on this machine.");
     if (!this.installed(config))
       throw new Error(`${config.label} is not installed on this machine.`);
@@ -519,6 +528,7 @@ export class ProviderRegistry {
           if (PERSONAL_CREDENTIAL_KEYS.has(key)) Reflect.deleteProperty(merged, key);
         merged[personKey] = personHome;
       } else if (activeCredentials) Object.assign(merged, this.credentialOverlay(config));
+      Object.assign(merged, overrides);
       const resolved = resolveTerminalCommand(command ?? "", [], process.platform, merged, cwd);
       return spawn(
         process.platform === "win32" ? (command ?? "") : resolved.command,

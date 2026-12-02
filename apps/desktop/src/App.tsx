@@ -754,7 +754,7 @@ function AppContent() {
                           machineId={
                             selectedHost.machineId !== "local" ? selectedHost.machineId : null
                           }
-                          selectedId={conversationId}
+                          selectedId={view === "messages" ? conversationId : null}
                           onSelect={openConversation}
                           onOpenCard={openCard}
                         >
