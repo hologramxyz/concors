@@ -7,7 +7,7 @@ import {
   type WorkspaceSnapshot,
 } from "@concors/protocol";
 import { useBots } from "@/bots/use-bots";
-import { BotTile } from "@/bots/bot-tile";
+import { BotAvatar } from "@/bots/bot-character";
 import { useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
@@ -136,7 +136,7 @@ export function TriggerForm({
             textValue: item.name,
             label: (
               <>
-                <BotTile bot={item} size={16} badge={false} />
+                <BotAvatar bot={item} size={18} badge={false} />
                 {item.name}
               </>
             ),

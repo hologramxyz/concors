@@ -5,6 +5,10 @@ import { useStartingProvider } from "./default-provider";
 import { ProviderIcon } from "./provider-icon";
 import { useAgents } from "./context";
 import { AGENT_DOT_COLOR, chatAgentStatus, type AgentStatus } from "./agent-status";
+import type { BotLook } from "@concors/protocol";
+import { BotCharacter } from "@/bots/bot-character";
+import { botLook } from "@/bots/character";
+import { useBotOf } from "@/bots/use-bots";
 
 /**
  * Spins as a whole, the faint ring with its arc: the ring is round, so turning it shows nothing,
@@ -42,6 +46,7 @@ export function StartingChatIcon() {
 
 export function AgentPaneIcon({ sessionId }: { sessionId: string | null }) {
   const agent = useAgents().find((a) => a.id === sessionId);
+  const bot = useBotOf(agent?.botId);
   if (!agent)
     return (
       <span className="mx-1 flex size-5 shrink-0 items-center justify-center">
@@ -58,17 +63,19 @@ export function AgentPaneIcon({ sessionId }: { sessionId: string | null }) {
         agent={status}
         surface="bg-card ring-card"
         runningTestId="pane-agent-loading"
+        look={bot ? botLook(bot) : undefined}
       />
     </span>
   );
 }
 
-/** Provider logo with a status corner badge, as in the Agents sidebar. */
+/** Provider logo (a bot's character instead) with a status corner badge, as in the sidebar. */
 export function AgentStatusIcon({
   agent,
   label = `Agent status: ${agent.status}`,
   surface = "bg-sidebar ring-sidebar",
   runningTestId,
+  look,
 }: {
   agent: Pick<AgentStatus, "provider" | "status" | "running" | "dot">;
   label?: string;
@@ -76,6 +83,8 @@ export function AgentStatusIcon({
   surface?: string;
   /** Marks the badge while the agent works, for tests that follow a particular icon. */
   runningTestId?: string;
+  /** A bot's chat shows the bot. */
+  look?: BotLook | undefined;
 }) {
   return (
     <span
@@ -83,9 +92,13 @@ export function AgentStatusIcon({
       aria-label={label}
       className="relative flex size-5 shrink-0 items-center justify-center"
     >
-      <span aria-hidden="true" data-provider={agent.provider}>
-        <ProviderIcon provider={agent.provider} />
-      </span>
+      {look ? (
+        <BotCharacter look={look} width={20} />
+      ) : (
+        <span aria-hidden="true" data-provider={agent.provider}>
+          <ProviderIcon provider={agent.provider} />
+        </span>
+      )}
       {/* No badge while it sits idle, so a mark always means something. */}
       {(agent.running || agent.dot) && (
         <span

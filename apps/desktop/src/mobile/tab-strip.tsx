@@ -7,6 +7,7 @@ import { TabStrip } from "@/workspace/tab-strip";
 import { TabButton } from "@/workspace/tab-button";
 import { projectPanes, type PaneNode } from "./selection";
 import { WorkspaceActions } from "./workspace-actions";
+import { ChatAccessBadge } from "@/team/chat-access-badge";
 
 /** As long as a system long-press, so a slow tap still selects. */
 const LONG_PRESS_MS = 500;
@@ -139,6 +140,7 @@ export function MobileTabStrip({
           {entries.map(({ tab: item, pane: node, label }) => {
             const key = paneKey(item.id, node.id);
             const selected = key === active;
+            const chat = selected ? agents.find((agent) => agent.id === node.sessionId) : undefined;
             return (
               <div
                 key={key}
@@ -153,6 +155,12 @@ export function MobileTabStrip({
                   pane={node}
                   label={label}
                   selected={selected}
+                  trailing={
+                    // The chat in view says who can see it, as its pane header does on desktop.
+                    chat && (
+                      <ChatAccessBadge agent={chat} workspace={project.name} className="px-0" />
+                    )
+                  }
                   data-pane-choice
                   data-value={key}
                   className="mobile-tab-strip-item"

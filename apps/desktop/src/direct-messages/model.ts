@@ -1,5 +1,4 @@
 import type { DmConversation, DmMember, DmMessage } from "@concors/api-client";
-import { BOT_COLORS, type BotColor } from "@concors/protocol";
 
 /*
  * The pure parts of direct messages in the app: merging what polling brings, naming members,
@@ -92,9 +91,4 @@ export function tagStatusLabel(name: string, status: string): string | null {
   if (status === "pending") return `Waiting for ${name}`;
   if (status === "delivered") return `${name} is answering`;
   return null;
-}
-
-/** A bot's colour from the terminal palette, as the machine gave it; green when unknown. */
-export function botColor(color: string | null | undefined): BotColor {
-  return (BOT_COLORS as readonly string[]).includes(color ?? "") ? (color as BotColor) : "green";
 }

@@ -332,6 +332,7 @@ export class BotManager implements ControlBots, AgentBotHooks {
       id: randomUUID(),
       name: op.name,
       color: BOT_COLORS[existing.length % BOT_COLORS.length] ?? "green",
+      ...(op.look ? { look: op.look } : {}),
       projectId: project.id,
       provider: op.provider,
       model: op.model,

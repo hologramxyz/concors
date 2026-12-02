@@ -102,8 +102,8 @@ test("a watch link shows one chat live and read only to the team, and dies when 
   // Tong turns the link on from the chat's Share dialog.
   const owner = await machine.person(browser, TONG, { projectId, routes });
   await openChat(owner.page, "Launch day");
-  await owner.page.getByRole("button", { name: "Share", exact: true }).click();
-  await owner.page.getByRole("menuitem", { name: "This chat" }).click();
+  // The chat's own Share, in its pane header.
+  await owner.page.getByRole("button", { name: /Share Launch day$/ }).click();
   const dialog = owner.page.getByRole("dialog");
   const toggle = dialog.getByRole("switch", { name: "Watch link" });
   await expect(toggle).not.toBeChecked();

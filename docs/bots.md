@@ -26,9 +26,18 @@ A bot's chat has four views: **Chat**, **Job** (its job file, with how often it 
 can see and steer, and Delete bot), **Memory** (the notes it keeps) and **Runs** (its schedules,
 and who started each recent run: you, a schedule, a webhook, a mention, or another bot).
 
-Bots are listed under their home workspace with a square tile: their first letter on a colour from
-the terminal palette, and the harness in the corner. A bot's row stays in sight even when its tab
-is closed. Supervisor stays at the top of the sidebar.
+Each bot wears one of Dekid's characters: a body in one of nine colours and three textures, with
+one of five faces. **Look** in New bot picks it (it starts in a colour no other bot wears yet;
+**Shuffle** draws another), and the bot keeps it (`look` on the bot). A bot made without one, by an
+older app or by another bot, wears the character its id chooses (`bots/character.ts`), so it looks
+the same on every device. Supervisor is yellow. The character stands for the bot in its sidebar row
+(the harness in the corner), its tab and pane header, direct messages, mentions and member lists,
+and on the phone, with **Bot** after its name where it could be taken for a person's or a chat's.
+Small ones are still; a bot's message in a direct message and New bot's picture blink now and then
+and look toward the pointer, except with reduced motion. The art is 27 small WebP bodies (about
+61 KB in all) bundled with the app, with the faces drawn over them as SVG.
+
+A bot's row stays in sight even when its tab is closed. Supervisor stays at the top of the sidebar.
 
 ## What wakes a bot
 

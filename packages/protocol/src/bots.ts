@@ -16,6 +16,30 @@ export const BOTS_CAPABILITY = "bots-v1";
 export const BOT_COLORS = ["green", "cyan", "blue", "magenta", "yellow", "red"] as const;
 export const BotColorSchema = z.enum(BOT_COLORS);
 export type BotColor = z.infer<typeof BotColorSchema>;
+/**
+ * A bot's character (Dekid's drawings): a body in one of nine colours and three textures, with one
+ * of five faces. Picked in New bot; a bot without one gets a character chosen from its id, so it
+ * looks the same on every device (the app's `bots/character.ts`).
+ */
+export const BOT_LOOK_COLORS = [
+  "yellow",
+  "gray",
+  "olive",
+  "clay",
+  "blue",
+  "sky",
+  "pink",
+  "lime",
+  "orange",
+] as const;
+export const BOT_LOOK_TEXTURES = ["soft", "smooth", "fuzzy"] as const;
+export const BOT_LOOK_FACES = ["pupils", "bars", "plate", "lids", "dots"] as const;
+export const BotLookSchema = z.object({
+  color: z.enum(BOT_LOOK_COLORS),
+  texture: z.enum(BOT_LOOK_TEXTURES),
+  face: z.enum(BOT_LOOK_FACES),
+});
+export type BotLook = z.infer<typeof BotLookSchema>;
 /** How often a bot speaks up when nobody asked: only when @'d, or a little, some, or often. */
 export const BotNoiseSchema = z.enum(["mentions", "low", "medium", "high"]);
 export type BotNoise = z.infer<typeof BotNoiseSchema>;
@@ -63,6 +87,8 @@ export const BotSchema = z.object({
   id: Id,
   name: z.string().trim().min(1).max(60),
   color: BotColorSchema,
+  /** Its character, when one was picked; otherwise the app picks one from its id. */
+  look: BotLookSchema.optional(),
   /** The home workspace; null only for Supervisor, which lives outside the workspaces. */
   projectId: Id.nullable(),
   provider: AgentProviderIdSchema,
@@ -135,6 +161,7 @@ export const BotOperationSchema = z.discriminatedUnion("kind", [
     projectId: Id,
     provider: AgentProviderIdSchema,
     model: AgentModelIdSchema.nullable(),
+    look: BotLookSchema.optional(),
   }),
   z.object({
     kind: z.literal("update"),

@@ -2,14 +2,20 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type FormEvent,
   type ReactNode,
 } from "react";
-import { Bug, GitPullRequest, Network, Search } from "lucide-react";
-import { BOT_COLORS, type BotTemplate, type ProviderStatus } from "@concors/protocol";
+import { Bug, GitPullRequest, Network, Search, Shuffle } from "lucide-react";
+import {
+  BOT_LOOK_COLORS,
+  BOT_LOOK_FACES,
+  BOT_LOOK_TEXTURES,
+  type BotLook,
+  type BotTemplate,
+  type ProviderStatus,
+} from "@concors/protocol";
 import { cn } from "cn";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { CompactLayoutContext } from "@/components/compact-layout";
@@ -25,7 +31,9 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ScheduleSelect } from "@/schedules/schedule-select";
 import { ProviderIcon } from "@/agents/provider-icon";
-import { BotTile } from "./bot-tile";
+import { BotCharacter } from "./bot-character";
+import { bodyUrl } from "./character-bodies";
+import { botLook, shuffleLook } from "./character";
 import { useBots } from "./use-bots";
 import { NewBotContext } from "./new-bot-context";
 
@@ -117,6 +125,9 @@ export function NewBotDialog({
   const [template, setTemplate] = useState<BotTemplate | null>(null);
   const [name, setName] = useState("");
   const [home, setHome] = useState(projectId);
+  // A character in a colour no other bot wears yet; Shuffle and the pickers change it.
+  const taken = bots.map((bot) => botLook(bot).color);
+  const [look, setLook] = useState<BotLook>(() => shuffleLook(taken));
   const [providers, setProviders] = useState<ProviderStatus[]>([]);
   const [provider, setProvider] = useState("");
   const [pending, setPending] = useState(false);
@@ -143,12 +154,6 @@ export function NewBotDialog({
       current = false;
     };
   }, [connection]);
-  // The picture it will get: its first letter on the next colour, as the machine assigns them.
-  const color = BOT_COLORS[bots.filter((bot) => !bot.supervisor).length % BOT_COLORS.length];
-  const preview = useMemo(
-    () => ({ name: name.trim() || "?", color: color ?? "green", provider: provider || "codex" }),
-    [name, color, provider],
-  );
   const pick = (id: BotTemplate) => {
     const chosen = BOT_TEMPLATE_CHOICES.find((item) => item.id === id);
     const previous = BOT_TEMPLATE_CHOICES.find((item) => item.id === template);
@@ -182,6 +187,7 @@ export function NewBotDialog({
           projectId: home,
           provider,
           model: null,
+          look,
         },
         crypto.randomUUID(),
       );
@@ -248,22 +254,22 @@ export function NewBotDialog({
                 ))}
               </div>
             </div>
+            <LookPicker
+              look={look}
+              name={name.trim()}
+              onChange={setLook}
+              onShuffle={() => setLook(shuffleLook([...taken, look.color]))}
+            />
             <div className="grid gap-3 sm:grid-cols-[1fr_10rem_11rem]">
               <label className="block min-w-0 space-y-1.5">
                 <span>Name</span>
-                <span className="relative flex items-center">
-                  <span className="pointer-events-none absolute left-2.5 flex">
-                    <BotTile bot={preview} size={18} />
-                  </span>
-                  <Input
-                    required
-                    maxLength={60}
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    placeholder="Give it a name"
-                    className="pl-9"
-                  />
-                </span>
+                <Input
+                  required
+                  maxLength={60}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder="Give it a name"
+                />
               </label>
               <ScheduleSelect
                 label="Lives in"
@@ -309,5 +315,147 @@ export function NewBotDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+const COLOR_NAMES: Record<BotLook["color"], string> = {
+  yellow: "Yellow",
+  gray: "Gray",
+  olive: "Olive",
+  clay: "Clay",
+  blue: "Blue",
+  sky: "Sky",
+  pink: "Pink",
+  lime: "Lime",
+  orange: "Orange",
+};
+const FACE_NAMES: Record<BotLook["face"], string> = {
+  pupils: "Round eyes",
+  bars: "Bars",
+  plate: "Visor",
+  lids: "Sleepy",
+  dots: "Dots",
+};
+const TEXTURE_NAMES: Record<BotLook["texture"], string> = {
+  soft: "Soft",
+  smooth: "Smooth",
+  fuzzy: "Fuzzy",
+};
+
+/** The bot's character: colour, face and texture, each a row of choices, and Shuffle. */
+function LookPicker({
+  look,
+  name,
+  onChange,
+  onShuffle,
+}: {
+  look: BotLook;
+  name: string;
+  onChange: (look: BotLook) => void;
+  onShuffle: () => void;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <span id="new-bot-look">Look</span>
+      <div
+        role="group"
+        aria-labelledby="new-bot-look"
+        className="flex flex-wrap items-center gap-4 rounded-lg border p-3"
+      >
+        <span className="flex w-[84px] shrink-0 justify-center">
+          <BotCharacter
+            look={look}
+            width={84}
+            live
+            label={name ? `${name}'s picture` : "Bot picture"}
+          />
+        </span>
+        <div className="min-w-0 flex-1 basis-72 space-y-2">
+          <Choices
+            label="Colour"
+            options={BOT_LOOK_COLORS}
+            value={look.color}
+            name={(color) => COLOR_NAMES[color]}
+            onChange={(color) => onChange({ ...look, color })}
+            render={(color) => (
+              <img
+                alt=""
+                draggable={false}
+                src={bodyUrl({ ...look, color })}
+                className="h-[17px] w-[22px] object-contain"
+              />
+            )}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Choices
+              label="Face"
+              options={BOT_LOOK_FACES}
+              value={look.face}
+              name={(face) => FACE_NAMES[face]}
+              onChange={(face) => onChange({ ...look, face })}
+              render={(face) => <BotCharacter look={{ ...look, face }} width={28} />}
+            />
+            <Choices
+              label="Texture"
+              options={BOT_LOOK_TEXTURES}
+              value={look.texture}
+              name={(texture) => TEXTURE_NAMES[texture]}
+              onChange={(texture) => onChange({ ...look, texture })}
+            />
+            <Button type="button" variant="ghost" size="sm" onClick={onShuffle}>
+              <Shuffle aria-hidden="true" />
+              Shuffle
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** One row of choices, drawn as the bot pane's Chat, Job, Memory and Runs switch. */
+function Choices<T extends string>({
+  label,
+  options,
+  value,
+  name,
+  onChange,
+  render,
+}: {
+  label: string;
+  options: readonly T[];
+  value: T;
+  name: (option: T) => string;
+  onChange: (option: T) => void;
+  /** A picture in place of the name, which then labels it for screen readers. */
+  render?: (option: T) => ReactNode;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="inline-flex flex-wrap rounded-[calc(var(--radius-md)+(0.125rem+1px)*var(--concentric))] border bg-muted/50 p-0.5"
+    >
+      {options.map((option) => (
+        <button
+          key={option}
+          type="button"
+          role="radio"
+          aria-checked={value === option}
+          aria-label={render ? name(option) : undefined}
+          title={render ? name(option) : undefined}
+          onClick={() => onChange(option)}
+          className={cn(
+            "mobile-hit-area flex h-7 items-center justify-center rounded-md text-ui",
+            render ? "px-1.5" : "px-2.5",
+            value === option
+              ? "bg-background text-foreground shadow-xs"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {render ? render(option) : name(option)}
+        </button>
+      ))}
+    </div>
   );
 }

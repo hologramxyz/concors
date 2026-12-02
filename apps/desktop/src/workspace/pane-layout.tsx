@@ -50,9 +50,15 @@ import {
   Pencil,
   Plug,
   Terminal,
+  UserPlus,
   X,
 } from "lucide-react";
 import { McpStatusDialog } from "@/agents/mcp-status-dialog";
+import { BotLabel } from "@/bots/bot-label";
+import { canAdminWorkspace, useTeamAccess } from "@/team/access";
+import { ChatAccessBadge } from "@/team/chat-access-badge";
+import { useShareContext } from "@/team/share-context";
+import { ShareDialog } from "@/team/share-dialog";
 import { ReviewChangesButton } from "@/agents/session-changes";
 import {
   PANE_RENAME_CAPABILITY,
@@ -637,6 +643,17 @@ function Pane({
   const terminalAgent =
     node.profile !== "chat" && terminal && isLiveTerminalAgent(terminal) ? terminal : null;
   const [mcpOpen, setMcpOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const teamAccess = useTeamAccess();
+  const shareContext = useShareContext();
+  // Bots, Supervisor and a teammate's chat on another machine are never shared from here.
+  const canShareChat =
+    !!agent &&
+    !node.remote &&
+    !agent.botId &&
+    !agent.supervisor &&
+    !!shareContext &&
+    canAdminWorkspace(teamAccess, project.id);
   const forkChat = useForkChat();
   // Offered whenever the chat can be forked at all; greyed out while it is busy.
   const forkOffered = !!agent?.controls?.fork && !agent.supervisor;
@@ -730,12 +747,23 @@ function Pane({
             <RemotePaneTitle node={remote} />
           </span>
         ) : (
-          <span
-            className="min-w-0 flex-1 truncate text-ui"
-            title={canRename ? `${title}. Double-click to rename.` : title}
-            onDoubleClick={startRename}
-          >
-            {title}
+          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+            <span
+              className="min-w-0 truncate text-ui"
+              title={canRename ? `${title}. Double-click to rename.` : title}
+              onDoubleClick={startRename}
+            >
+              {title}
+            </span>
+            {agent?.botId && <BotLabel />}
+            {node.profile === "chat" && agent && (
+              // This chat's own sharing; the workspace's is in the workspace header.
+              <ChatAccessBadge
+                agent={agent}
+                workspace={project.name}
+                onShare={() => setSharing(true)}
+              />
+            )}
           </span>
         )}
         {node.profile === "chat" && <ReviewChangesButton agent={agent} />}
@@ -759,6 +787,12 @@ function Pane({
               renameInput.current?.focus();
             }}
           >
+            {canShareChat && (
+              <DropdownMenuItem onSelect={() => setSharing(true)}>
+                <UserPlus /> <span className="whitespace-nowrap">Share chat</span>
+              </DropdownMenuItem>
+            )}
+            {canShareChat && <DropdownMenuSeparator />}
             <DropdownMenuItem disabled={!canRename} onSelect={startRename}>
               <Pencil /> <span className="whitespace-nowrap">Rename pane</span>
             </DropdownMenuItem>
@@ -917,6 +951,17 @@ function Pane({
         </DropdownMenu>
         {agent && mcpOpen && (
           <McpStatusDialog agent={agent} open={mcpOpen} onOpenChange={setMcpOpen} />
+        )}
+        {agent && sharing && (
+          <ShareDialog
+            subject={{
+              kind: "session",
+              projectId: project.id,
+              workspace: project.name,
+              agent,
+            }}
+            onClose={() => setSharing(false)}
+          />
         )}
         <SidebarTooltip place="title-bar" content="Close pane" shortcut="close-pane">
           <button
