@@ -551,7 +551,11 @@ test("sidebar pushes the workspace and settings opens as a drawer over the same 
   // Chats are listed under their workspace, as on desktop, not in a section of their own.
   await expect(sidebar.getByText("Agents", { exact: true })).toHaveCount(0);
   await expect(tabRow(ui, "Mobile launch")).toBeVisible();
-  await expect(sidebar.getByText("Previews", { exact: true })).toBeVisible();
+  await expect(sidebar.getByText("Artifacts", { exact: true })).toBeVisible();
+  // Overview sits right under Supervisor, as on desktop.
+  await expect(sidebar.getByRole("button", { name: /^Overview/ })).toBeVisible();
+  if (process.env["CONCORS_UI_SHOTS"])
+    await page.screenshot({ path: `${process.env["CONCORS_UI_SHOTS"]}/phone-sidebar.png` });
   await expect
     .poll(() => ui.getByTestId("mobile-workspace").evaluate((el) => el.getBoundingClientRect().x))
     .toBeGreaterThan(250);

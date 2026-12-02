@@ -8,7 +8,7 @@ test("mobile keeps previews in the sidebar and process inspection in computer Re
   const ui = page.frameLocator('iframe[title="Concors workspace"]');
   await ui.locator("#mobile-sidebar-toggle").click();
   const sidebar = ui.getByRole("navigation", { name: "Primary" });
-  await expect(sidebar.getByRole("button", { name: "Previews", exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: "Artifacts", exact: true })).toBeVisible();
   await expect(sidebar).not.toContainText("Test runner");
   const preview = sidebar.getByRole("button", { name: "Open preview: Dev server", exact: true });
   await expect(preview).toBeVisible();
