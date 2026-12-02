@@ -44,6 +44,7 @@ export * from "./schedules.ts";
 export * from "./triggers.ts";
 
 export * from "./pull-requests.ts";
+export * from "./session-changes.ts";
 
 export * from "./dictation.ts";
 

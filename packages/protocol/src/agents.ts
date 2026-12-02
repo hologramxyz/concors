@@ -1,4 +1,9 @@
 import { SupervisorSharingSchema } from "./supervisor.ts";
+import {
+  FileOverlapSchema,
+  MAX_FILE_OVERLAPS,
+  SessionChangesSummarySchema,
+} from "./session-changes.ts";
 import { AgentAccountActionSchema, AgentAccountSchema } from "./agent-accounts.ts";
 import { z } from "zod";
 import { AgentPlanUsageSchema } from "./agent-usage.ts";
@@ -303,6 +308,13 @@ export const AgentInfoSchema = z.object({
     })
     .nullable()
     .default(null),
+  /**
+   * The files this session changed and has not committed (session-changes.ts); absent when none.
+   * Older clients drop it.
+   */
+  changes: SessionChangesSummarySchema.optional(),
+  /** Files another session in the same checkout is also changing; absent when none. */
+  fileOverlaps: z.array(FileOverlapSchema).max(MAX_FILE_OVERLAPS).optional(),
 });
 export type AgentInfo = z.infer<typeof AgentInfoSchema>;
 export const AgentOriginSchema = z.object({ supervisorId: Id, deliveryId: Id });
