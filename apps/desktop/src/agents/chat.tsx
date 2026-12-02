@@ -12,7 +12,7 @@ import { HIDE_NATIVE_SCROLLBAR, OverlayScrollbar } from "./overlay-scrollbar";
 import { liveLineRow, liveStep, stepGroups } from "./step-groups";
 import { answeredRuns } from "@/supervisor/answered-notice";
 import { finishedFolds, finishedRuns } from "@/supervisor/finished-notice";
-import { pausedRuns } from "@/supervisor/paused-notice";
+import { pausedRuns, queueNeedsReview } from "@/supervisor/paused-notice";
 import { SupervisorReferences, type SupervisorReference } from "@/supervisor/reference-context";
 import { useViewedAgent } from "@/notifications/context";
 import { CompactLayoutContext, PaneVisibilityContext } from "@/components/compact-layout";
@@ -905,7 +905,7 @@ function HistoryError({ message, onRetry }: { message: string; onRetry: () => vo
  * What the timeline shows: `timelineView`, with each run of quiet steps folded into a summary
  * line, and the step the turn in progress is on, which its live line shows. A call an open request
  * names keeps its own card. In Supervisor, runs of answered-request notices fold the same way,
- * and so do runs of one chat's "Finished" rows, down to the latest.
+ * and so do runs of its chats' result rows, down to the latest.
  */
 function useTimelineRows(
   items: AgentItem[],
@@ -917,19 +917,26 @@ function useTimelineRows(
   const status = agent?.status;
   const turnId = agent?.turnId ?? null;
   const pending = agent?.pending;
+  // The chats whose paused queue waits on the person, as text: agents change far more often.
+  const agents = useAgents();
+  const review = references.length
+    ? agents.flatMap((a) => (queueNeedsReview(a) ? [a.id] : [])).join(" ")
+    : "";
   return useMemo(() => {
     const view = timelineView(items, hidden);
     const live = status === "working" || status === "needs_input" ? turnId : null;
     const waiting = new Set(pending?.flatMap((p) => (p.sourceItemId ? [p.sourceItemId] : [])));
     const chats = new Set(references.flatMap((ref) => (ref.kind === "Agent" ? [ref.id] : [])));
+    const reviews = new Set(review.split(" "));
     return {
       view: finishedFolds(
         finishedRuns(
           pausedRuns(answeredRuns(stepGroups(view, live, waiting), (id) => chats.has(id))),
         ),
         (id) => chats.has(id),
+        (id) => reviews.has(id),
       ),
       step: liveStep(view, live, waiting),
     };
-  }, [items, hidden, status, turnId, pending, references]);
+  }, [items, hidden, status, turnId, pending, references, review]);
 }

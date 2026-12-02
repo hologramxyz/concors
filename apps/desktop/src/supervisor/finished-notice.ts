@@ -1,4 +1,5 @@
 import type { AgentItem } from "@concors/protocol";
+import { pausedNotice } from "./paused-notice";
 
 /**
  * Supervisor's note that a chat it watches has ended its turn: one sentence naming the chat and
@@ -90,26 +91,48 @@ export function finishedRuns<T extends AgentItem & { finishedLater?: true }>(
   return out.reverse();
 }
 
-/** A run of this many "Finished" rows from one chat shows only its latest; two stay as they are. */
+/** A run of this many result rows shows only its latest; two stay as they are. */
 export const FOLD_FROM = 3;
 
 /** "8 earlier results": a fold holds two or more. */
 export const earlierResults = (count: number) => `${count} earlier results`;
 
+/** The chat a result row is about: an ended turn's or a paused queue's. */
+const resultChat = (entry: AgentItem) =>
+  finishedNotice(entry)?.sessionId ?? pausedNotice(entry)?.sessionId;
+
+/** "design 2, Note 3": the chats a fold's rows are about, each name once, in order of appearance. */
+export function earlierChats(
+  rows: readonly AgentItem[],
+  nameOf: (sessionId: string) => string | undefined,
+): string {
+  const names = rows.map((row) => nameOf(resultChat(row) ?? "")).filter(Boolean);
+  return [...new Set(names)].join(", ");
+}
+
 /**
- * Folds each run of `FOLD_FROM` or more "Finished" rows from one chat, with nothing between them,
- * to its latest row and, just above it, one entry holding the rows before it, keyed by the run's
- * first so the fold stays open as more arrive. Only a finished turn folds: any other row, a failed
- * or stopped turn, another chat's row, or a notice whose chat cannot be named ends a run. Nothing
- * is dropped: the rows are only drawn folded, and seen state never reads them.
+ * Folds each run of `FOLD_FROM` or more result rows, from any chats, with nothing between them, to
+ * its latest row and, just above it, one entry holding the rows before it, keyed by the run's
+ * first. A finished or stopped turn folds, and so does a paused queue's quiet row; `needsReview`
+ * says whether a chat's queue is still paused with something in it, which its most recent paused
+ * notice asks the person to review, so that one never folds. Any other row, a failed turn, or a
+ * notice whose chat cannot be named ends a run. Nothing is dropped: the rows are only drawn folded,
+ * and seen state never reads them.
  */
-export function finishedFolds<T extends AgentItem & { earlierResults?: T[] }>(
+export function finishedFolds<T extends AgentItem & { earlierResults?: T[]; pausedLater?: true }>(
   view: readonly T[],
   known: (sessionId: string) => boolean,
+  needsReview: (sessionId: string) => boolean,
 ): T[] {
+  const folds = (entry: T) => {
+    const chat = resultChat(entry);
+    if (!chat || !known(chat)) return false;
+    const finished = finishedNotice(entry);
+    if (finished) return finished.state !== "failed";
+    return !!entry.pausedLater || !needsReview(chat);
+  };
   const out: T[] = [];
   let run: T[] = [];
-  let chat: string | null = null;
   const flush = () => {
     const latest = run.at(-1);
     const earlier = run.slice(0, -1);
@@ -118,20 +141,13 @@ export function finishedFolds<T extends AgentItem & { earlierResults?: T[] }>(
       out.push({ ...first, earlierResults: earlier } as T, latest);
     else out.push(...run);
     run = [];
-    chat = null;
   };
   for (const entry of view) {
-    const notice = finishedNotice(entry);
-    const id = notice?.state === "done" && known(notice.sessionId) ? notice.sessionId : null;
-    if (id && id === chat) {
-      run.push(entry);
-      continue;
+    if (folds(entry)) run.push(entry);
+    else {
+      flush();
+      out.push(entry);
     }
-    flush();
-    if (id) {
-      run = [entry];
-      chat = id;
-    } else out.push(entry);
   }
   flush();
   return out;
