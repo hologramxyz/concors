@@ -1,5 +1,6 @@
 import { useContext, useState } from "react";
-import { Ellipsis, FolderX, Pencil, Plus, Trash2 } from "lucide-react";
+import { Bot, Ellipsis, FolderX, Pencil, Plus, Trash2 } from "lucide-react";
+import { useNewBot } from "@/bots/new-bot-context";
 import { cn } from "cn";
 import {
   PROJECT_CLOSE_CAPABILITY,
@@ -48,6 +49,7 @@ export function ProjectActions({
   onCloseAutoFocus: (event: Event) => void;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const newBot = useNewBot()(project.id);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Closing keeps the workspace's chats and tabs for when its folder is opened again. Older daemons
@@ -87,6 +89,11 @@ export function ProjectActions({
               New tab
             </RowMenuItem>
           )}
+          {newBot && (
+            <RowMenuItem icon={<Bot />} disabled={!canEdit} onSelect={newBot}>
+              New bot…
+            </RowMenuItem>
+          )}
           <RowMenuItem icon={<Pencil />} disabled={!onRename} onSelect={() => onRename?.()}>
             Rename workspace
           </RowMenuItem>
@@ -110,6 +117,11 @@ export function ProjectActions({
             </DropdownMenuTrigger>
           </SidebarTooltip>
           <DropdownMenuContent align="start" className="w-56" onCloseAutoFocus={onCloseAutoFocus}>
+            {newBot && (
+              <DropdownMenuItem disabled={!canEdit} onSelect={newBot}>
+                <Bot /> New bot…
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem disabled={!onRename} onSelect={() => onRename?.()}>
               <Pencil /> Rename workspace
             </DropdownMenuItem>

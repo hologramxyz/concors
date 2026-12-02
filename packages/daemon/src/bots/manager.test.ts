@@ -174,7 +174,13 @@ it("limits concors_control to the bot's scope until the person allows more", asy
   const made = await f.create();
   const worker = await f.worker(f.site.projectId);
   const id = made.sessionId!;
-  expect(await f.control(id, { kind: "workspaces" })).toMatchObject({ workspaces: [] });
+  expect(await f.control(id, { kind: "workspaces" })).toMatchObject({
+    workspaces: [],
+    outside: [
+      { projectId: f.home.projectId, name: "Marketing" },
+      { projectId: f.site.projectId, name: "Concors site" },
+    ],
+  });
   expect(await f.control(id, { kind: "sessions" })).toMatchObject({ sessions: [] });
   await expect(f.control(id, { kind: "read", sessionId: worker.id })).rejects.toThrow(
     "outside what this bot can reach",

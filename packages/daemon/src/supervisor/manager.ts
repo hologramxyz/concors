@@ -404,7 +404,11 @@ export class SupervisorManager {
         closed: (snapshot.closedProjects ?? []).filter((p) => inScope(p.id)),
         ...(bot
           ? {
-              note: "Only the workspaces this bot can reach are listed. Use request-access to ask for more.",
+              // Names only, so the bot can say which ones it needs.
+              outside: snapshot.projects
+                .filter((p) => !inScope(p.id))
+                .map((p) => ({ projectId: p.id, name: p.name })),
+              note: "Workspaces outside this bot's reach are named under outside, with nothing else. Use request-access to ask for them.",
             }
           : {}),
       };

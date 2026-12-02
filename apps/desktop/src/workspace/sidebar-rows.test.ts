@@ -592,3 +592,28 @@ it("marks a chat listed on its own as the tab showing only that chat is marked",
     );
   }
 });
+
+it("lists a bot once, under its workspace, and never folds it away with closed chats", () => {
+  const bot = "b0000000-0000-4000-8000-000000000000";
+  const older = agent("bot-old", {
+    botId: bot,
+    status: "idle",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const latest = agent("bot-new", {
+    botId: bot,
+    status: "idle",
+    updatedAt: "2026-01-02T00:00:00.000Z",
+  });
+  const closed = agent("closed-chat", { status: "idle" });
+  const rows = sidebarRows(workspace, [agent("open"), older, latest, closed], []).rows.get("p")!;
+  const keys = rows.map((row) => row.key);
+  expect(keys).toContain("closed:bot-new");
+  expect(keys).not.toContain("closed:bot-old");
+  const { listed, folded } = foldRows(rows, new Set());
+  expect(listed.map((row) => row.key)).toContain("closed:bot-new");
+  expect(folded.map((row) => row.key)).toContain("closed:closed-chat");
+  // With its chat open in a tab, its older conversations stay out of the list.
+  const open = sidebarRows(workspace, [agent("open", { botId: bot }), latest], []).rows.get("p")!;
+  expect(open.map((row) => row.key)).not.toContain("closed:bot-new");
+});

@@ -39,6 +39,7 @@ import { ChevronRight } from "lucide-react";
 import { SidebarDot, SidebarTabRow, UnavailableChats } from "./sidebar-tabs";
 import {
   foldRows,
+  rowBot,
   rowDot,
   sidebarRows,
   surfacesRow,
@@ -389,8 +390,11 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
             const shown = expanded ? [...listed, ...(closedOpen ? folded : [])] : [];
             const current = currentProjectId === project.id;
             const renderRow = (row: SidebarRow) => {
-              const move = moveRow(project, row);
-              const join = joinRow(project, row);
+              // A bot's chat stays in its home workspace, with its files, and is deleted with
+              // the bot, from its Job tab.
+              const bot = !!rowBot(row);
+              const move = bot ? undefined : moveRow(project, row);
+              const join = bot ? undefined : joinRow(project, row);
               return (
                 <SidebarTabRow
                   key={row.key}
@@ -428,7 +432,7 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
                   }}
                   onRename={row.kind === "tab" ? rename(project, row) : undefined}
                   onFork={
-                    row.kind === "terminal"
+                    row.kind === "terminal" || bot
                       ? undefined
                       : row.kind === "closed"
                         ? fork(row.chat.agent)
@@ -438,7 +442,7 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
                           : undefined
                   }
                   onPin={pin(rowChat(row))}
-                  onDelete={remove(rowChat(row))}
+                  onDelete={bot ? undefined : remove(rowChat(row))}
                 />
               );
             };

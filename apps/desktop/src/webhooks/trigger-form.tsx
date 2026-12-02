@@ -6,6 +6,8 @@ import {
   type TriggerDefinition,
   type WorkspaceSnapshot,
 } from "@concors/protocol";
+import { useBots } from "@/bots/use-bots";
+import { BotTile } from "@/bots/bot-tile";
 import { useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
@@ -35,16 +37,20 @@ export function TriggerForm({
   const { connection } = useTriggers();
   const compact = useContext(CompactLayoutContext);
   const agents = useAgents();
+  // Bots other than Supervisor, by the chat they talk in: a webhook wakes a bot there.
+  const bots = useBots().filter((bot) => !bot.supervisor && bot.sessionId && bot.projectId);
+  const botFor = (value: string) => bots.find((bot) => `bot:${bot.id}` === value);
   const [name, setName] = useState(trigger?.name ?? "");
   const [prompt, setPrompt] = useState(trigger?.prompt ?? "");
   const [projectId, setProjectId] = useState(trigger?.projectId ?? workspace.projects[0]?.id ?? "");
-  const [target, setTarget] = useState(
-    trigger?.target.kind === "supervisor"
-      ? "supervisor"
-      : trigger?.target.kind === "session"
-        ? trigger.target.sessionId
-        : "agent",
-  );
+  const [target, setTarget] = useState(() => {
+    if (trigger?.target.kind === "supervisor") return "supervisor";
+    if (trigger?.target.kind !== "session") return "agent";
+    const sessionId = trigger.target.sessionId;
+    const bot = bots.find((item) => item.sessionId === sessionId);
+    return bot ? `bot:${bot.id}` : sessionId;
+  });
+  const bot = botFor(target);
   const [provider, setProvider] = useState(
     trigger?.target.kind === "agent" ? trigger.target.provider : "",
   );
@@ -81,14 +87,15 @@ export function TriggerForm({
     const parsed = TriggerDefinitionSchema.safeParse({
       name,
       prompt,
-      projectId: target === "supervisor" ? null : projectId,
+      projectId: target === "supervisor" ? null : (bot?.projectId ?? projectId),
       target:
         target === "agent"
           ? { kind: "agent", provider, model: model.trim() || null }
           : target === "supervisor"
             ? { kind: "supervisor" }
-            : { kind: "session", sessionId: target },
-      mode: target === "supervisor" ? "same" : mode,
+            : { kind: "session", sessionId: bot?.sessionId ?? target },
+      // A bot keeps one conversation, as Supervisor does.
+      mode: target === "supervisor" || bot ? "same" : mode,
       enabled,
     });
     if (!parsed.success) {
@@ -124,24 +131,36 @@ export function TriggerForm({
         options={[
           { value: "agent", label: "Start an agent chat" },
           { value: "supervisor", label: "Supervisor" },
+          ...bots.map((item) => ({
+            value: `bot:${item.id}`,
+            textValue: item.name,
+            label: (
+              <>
+                <BotTile bot={item} size={16} badge={false} />
+                {item.name}
+              </>
+            ),
+          })),
           ...agents
-            .filter((a) => !a.supervisor && a.projectId === projectId)
+            .filter((a) => !a.supervisor && !a.botId && a.projectId === projectId)
             .map((a) => ({ value: a.id, label: a.name })),
         ]}
         onChange={setTarget}
       />
-      {target === "supervisor" && (
+      {(target === "supervisor" || bot) && (
         // It can direct other chats, so outside text that steers it reaches further than one chat.
         <p
           role="note"
           className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs"
         >
-          The Supervisor can start and direct other chats. Only point a webhook at it from sources
-          you trust: event bodies are marked as untrusted, but a cleverly written one can still try
-          to steer it.
+          {bot
+            ? `${bot.name} can start and direct other chats in its workspaces.`
+            : "The Supervisor can start and direct other chats."}{" "}
+          Only point a webhook at it from sources you trust: event bodies are marked as untrusted,
+          but a cleverly written one can still try to steer it.
         </p>
       )}
-      {target !== "supervisor" && (
+      {target !== "supervisor" && !bot && (
         <ScheduleSelect
           label="Workspace"
           value={projectId}
@@ -176,8 +195,8 @@ export function TriggerForm({
       )}
       <ScheduleSelect
         label="Delivery mode"
-        value={target === "supervisor" ? "same" : mode}
-        disabled={target === "supervisor"}
+        value={target === "supervisor" || bot ? "same" : mode}
+        disabled={target === "supervisor" || !!bot}
         placeholder="Choose a mode"
         options={[
           { value: "same", label: "Same chat (keep context)" },
