@@ -123,7 +123,12 @@ async function person(
   who: FakePerson,
   identity: Identity,
   dms: FakeDirectMessages | null,
-  options: { width?: number; dark?: boolean } = {},
+  options: {
+    width?: number;
+    dark?: boolean;
+    /** A workspace on Simone's machine, shared with this person ("Shared with you"). */
+    fromSimone?: { url: string; grants: Identity["grants"] };
+  } = {},
 ) {
   const context = await browser.newContext({
     viewport: { width: options.width ?? 1360, height: 850 },
@@ -165,10 +170,28 @@ async function person(
       return reply({ token: "machine-token", expiresAt: new Date(Date.now() + 600_000) }, 201);
     if (path === "/api/v1/machines") return reply({ machines: owner ? [MACHINE] : [] });
     if (path === `/api/v1/machines/${MACHINE.id}`) return reply({ machine: MACHINE });
+    if (path === "/api/v1/machines/simone-machine/token" && options.fromSimone)
+      return reply({ token: "machine-token", expiresAt: new Date(Date.now() + 600_000) }, 201);
     if (path === "/api/v1/shares")
       return reply({
         machines: owner
-          ? []
+          ? options.fromSimone
+            ? [
+                {
+                  machine: {
+                    id: "simone-machine",
+                    name: "Simone box",
+                    icon: null,
+                    hostname: "simone.example",
+                    connection: "direct",
+                    status: "running",
+                    organizationId: "team",
+                  },
+                  owner: { userId: SIMONE.id, name: SIMONE.name },
+                  grants: options.fromSimone.grants,
+                },
+              ]
+            : []
           : [
               {
                 machine: {
@@ -219,6 +242,31 @@ async function person(
     server.on("close", () => client.close());
     client.onClose(() => server.close());
   });
+  const fromSimone = options.fromSimone;
+  if (fromSimone)
+    await page.routeWebSocket("wss://simone.example/ws", (client) => {
+      const server = new NodeSocket(fromSimone.url, {
+        headers: {
+          authorization: `Bearer ${SECRET}`,
+          [IDENTITY_HEADER]: encodeIdentity({
+            person: { id: who.id, name: who.name },
+            owner: false,
+            grants: fromSimone.grants,
+          }),
+        },
+      });
+      const pending: string[] = [];
+      client.onMessage((message) => {
+        if (server.readyState === NodeSocket.OPEN) server.send(String(message));
+        else pending.push(String(message));
+      });
+      server.on("open", () => {
+        for (const message of pending.splice(0)) server.send(message);
+      });
+      server.on("message", (data) => client.send(String(data)));
+      server.on("close", () => client.close());
+      client.onClose(() => server.close());
+    });
   await page.goto("/");
   const switcher = page.getByRole("button", { name: "Switch machine", exact: true });
   await switcher.click();
@@ -435,4 +483,104 @@ test("a group with people and a bot: live session cards, a tagged bot answers, p
     for (const each of [tongPage, dashk]) await each.context.close();
   }
   tong.disconnect();
+});
+
+test("Direct messages and Shared with you sit together in the sidebar", async ({
+  browser,
+  page: _cleanup,
+}) => {
+  test.setTimeout(120_000);
+  // Simone's own machine, with a workspace she shares with Tong.
+  const simoneDirectory = await mkdtemp(join(tmpdir(), "concors-dm-simone-"));
+  const simoneBox = createDaemonServer(loadDaemonConfig({ port: 0, logLevel: "warn" }, {}), {
+    workspacePath: join(simoneDirectory, "workspace.sqlite"),
+    internalToken: SECRET,
+    accountBackendFactory: (info) => new TestAccountBackend(info),
+    agentProviderFactory: (cwd, handler, provider, tools) => {
+      const agent = new TestAgentProvider(handler, provider, tools);
+      agent.cwd = cwd;
+      return agent;
+    },
+  });
+  simoneBox.app.addHook("onRequest", async (request) => {
+    if (request.headers.origin) request.headers.origin = "http://localhost:1420";
+  });
+  const simoneUrl = (await simoneBox.listen()).replace("http", "ws") + "/ws";
+  const simoneOwner = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(simoneUrl),
+    client: { kind: "test", name: "dm setup", version: "0.0.0" },
+    webSocketFactory: (url, protocols) =>
+      new NodeSocket(url, protocols, {
+        headers: {
+          authorization: `Bearer ${SECRET}`,
+          [IDENTITY_HEADER]: encodeIdentity({
+            person: { id: SIMONE.id, name: SIMONE.name, owner: true },
+            owner: true,
+            grants: [],
+          }),
+        },
+      }) as never,
+  });
+  simoneOwner.subscribeWorkspace(() => undefined);
+  await simoneOwner.connect();
+  await expect.poll(() => simoneOwner.workspace).not.toBeNull();
+  const shared = crypto.randomUUID();
+  const folder = join(simoneDirectory, "ava");
+  await mkdir(folder, { recursive: true });
+  await simoneOwner.executeWorkspace({
+    type: "workspace.command",
+    commandId: crypto.randomUUID(),
+    epoch: simoneOwner.workspace?.epoch ?? "",
+    operation: { kind: "project.add", projectId: shared, name: "Ava Studio", directory: folder },
+  });
+  await chatIn(simoneOwner, shared, "Signup bug");
+
+  const dms = new FakeDirectMessages([TONG, DASHK, SIMONE], () => true);
+  const crew = {
+    id: crypto.randomUUID(),
+    title: "Launch crew",
+    createdByUserId: TONG.id,
+    members: [TONG, DASHK, SIMONE].map((who) => ({
+      id: crypto.randomUUID(),
+      kind: "person" as const,
+      userId: who.id,
+      name: who.name,
+      image: null,
+    })),
+    messages: [],
+    version: 0,
+    reads: new Map<string, number>(),
+    createdAt: new Date().toISOString(),
+  };
+  dms.conversations.push(crew);
+  dms.post(
+    crew,
+    { kind: "person", userId: DASHK.id, name: DASHK.name, image: null },
+    "Ready when you are.",
+  );
+  const combined = join(SHOTS, "combined");
+  await mkdir(combined, { recursive: true });
+  for (const dark of [true, false]) {
+    const tongPage = await person(browser, TONG, tongIdentity, dms, {
+      dark,
+      fromSimone: { url: simoneUrl, grants: [{ p: shared, r: "steer" }] },
+    });
+    const nav = sidebar(tongPage.page);
+    const messages = nav.getByRole("region", { name: "Direct messages" });
+    const sharedWithYou = nav.getByRole("region", { name: "Shared with you" });
+    await expect(messages.getByRole("button", { name: /^Launch crew, 1 unread$/ })).toBeVisible();
+    await expect(sharedWithYou).toContainText("Ava Studio");
+    // As the mocks have it: Direct messages, then Workspaces, then Shared with you.
+    const top = async (region: typeof messages) => (await region.boundingBox())?.y ?? 0;
+    const workspaces = nav.getByRole("region", { name: "Workspaces" });
+    expect(await top(messages)).toBeLessThan(await top(workspaces));
+    expect(await top(workspaces)).toBeLessThan(await top(sharedWithYou));
+    await tongPage.page.screenshot({
+      path: join(combined, `desktop-sidebar-${dark ? "dark" : "light"}.png`),
+    });
+    await tongPage.context.close();
+  }
+  simoneOwner.disconnect();
+  await simoneBox.close();
+  await rm(simoneDirectory, { recursive: true, force: true });
 });
