@@ -138,7 +138,7 @@ function ChatLists({
   if (empty)
     return (
       <p className="px-2 pb-2 text-xs text-muted-foreground">
-        None of their chats here are shared with you.
+        No chats of theirs that you can see here.
       </p>
     );
   const group = (label: string, list: AgentInfo[]) =>

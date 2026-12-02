@@ -1,5 +1,5 @@
 import { useMemo, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { AgentMarkdown } from "@/agents/markdown";
 import { editCsv, parseCsv, sortedRows, type SortDirection } from "./csv";
 
@@ -160,8 +160,10 @@ export function CsvTablePage({
                     >
                       {active === "descending" ? (
                         <ArrowDown className="size-3.5" aria-hidden />
-                      ) : (
+                      ) : active === "ascending" ? (
                         <ArrowUp className="size-3.5" aria-hidden />
+                      ) : (
+                        <ArrowUpDown className="size-3.5" aria-hidden />
                       )}
                     </button>
                   </span>

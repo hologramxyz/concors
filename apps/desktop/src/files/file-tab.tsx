@@ -106,7 +106,8 @@ function TextFileTab({ file }: { file: OpenFile }) {
   const access = useTeamAccess();
   const agents = useAgents();
   const target = file.document.target;
-  const origin = activity && page ? artifactOrigin(activity.origins, file.projectId, file.path) : undefined;
+  const origin =
+    activity && page ? artifactOrigin(activity.origins, file.projectId, file.path) : undefined;
   const originAt = target.directory ? undefined : origin?.at;
   // A page follows the disk: soon after an agent's edit tool writes it, and every moment or so
   // for anything else that writes it (a command, another editor).
@@ -181,14 +182,13 @@ function TextFileTab({ file }: { file: OpenFile }) {
           <Button
             size="sm"
             variant="ghost"
-            disabled={preview && markdown && !editablePage}
             onClick={() => {
               // Done saves the page's draft and shows the page again.
               if (!preview && markdown && dirty && available) void file.document.save(request);
               setMode({ preview: !preview, navigation: file.navigation });
             }}
           >
-            {preview ? "Edit source" : markdown ? "Done" : "Table"}
+            {preview ? (pageLocked ? "View source" : "Edit source") : markdown ? "Done" : "Table"}
           </Button>
         )}
         {compact ? (
@@ -288,9 +288,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
         <Button
           size="sm"
           variant="outline"
-          disabled={
-            !available || state.busy || !dirty || state.changed || pageLocked
-          }
+          disabled={!available || state.busy || !dirty || state.changed || pageLocked}
           onClick={save}
         >
           <Save />

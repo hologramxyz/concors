@@ -10,7 +10,9 @@ describe("CSV tables", () => {
       ["Bo", "two\r\nlines"],
     ]);
     expect(table.newline).toBe("\r\n");
-    expect(serializeCsv(table)).toBe('name,notes\r\nAva,"says ""hi"", twice"\r\nBo,"two\r\nlines"\r\n');
+    expect(serializeCsv(table)).toBe(
+      'name,notes\r\nAva,"says ""hi"", twice"\r\nBo,"two\r\nlines"\r\n',
+    );
   });
 
   it("keeps a file without a final newline that way", () => {
@@ -29,7 +31,13 @@ describe("CSV tables", () => {
   });
 
   it("sorts rows by a column, numbers as numbers and blanks last, without moving the header", () => {
-    const rows = [["plan", "price"], ["Pro", "29"], ["Free", ""], ["Team", "159"], ["Solo", "9"]];
+    const rows = [
+      ["plan", "price"],
+      ["Pro", "29"],
+      ["Free", ""],
+      ["Team", "159"],
+      ["Solo", "9"],
+    ];
     expect(sortedRows(rows, { column: 1, direction: "ascending" })).toEqual([4, 1, 3, 2]);
     expect(sortedRows(rows, { column: 1, direction: "descending" })).toEqual([3, 1, 4, 2]);
     expect(sortedRows(rows, { column: 0, direction: "ascending" })).toEqual([2, 1, 4, 3]);
