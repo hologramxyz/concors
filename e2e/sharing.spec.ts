@@ -1,0 +1,401 @@
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Browser, Page } from "@playwright/test";
+import { createRequire } from "node:module";
+import type { WebSocket as WsSocket } from "ws";
+import { DaemonConnection, describeDaemonEndpoint } from "../packages/daemon-client/src/index.ts";
+import type {
+  AccessGrant,
+  AgentOperation,
+  WorkspaceOperation,
+} from "../packages/protocol/src/index.ts";
+import { createDaemonServer, type DaemonServer } from "../packages/daemon/src/server.ts";
+import { loadDaemonConfig } from "../packages/daemon/src/config.ts";
+import { TestAgentProvider } from "../packages/daemon/src/agents/testing/provider.ts";
+import { TestAccountBackend } from "../packages/daemon/src/agents/testing/account.ts";
+import {
+  encodeIdentity,
+  IDENTITY_HEADER,
+  type Identity,
+} from "../packages/daemon/src/access/identity.ts";
+import { test, expect, signedIn } from "./signed-in.ts";
+
+// The daemon's own WebSocket client, which can send the headers the managed gateway would.
+const NodeSocket = createRequire(new URL("../packages/daemon/package.json", import.meta.url))(
+  "ws",
+) as typeof WsSocket;
+
+/*
+ * Three people on one cloud machine: Tong owns it, Dashk may watch the shared workspace, Simone
+ * may steer it. Each browser's socket to the machine is routed to a real daemon with that
+ * person's identity, as the managed gateway hands it over after checking their machine token.
+ */
+
+const SECRET = "e2e-host-secret";
+const HOST = "team.example";
+const SHOTS = process.env["CONCORS_E2E_SHOTS"] ?? "/dev/shm/pw-team-shots";
+let daemon: DaemonServer;
+let daemonUrl = "";
+let directory = "";
+
+test.beforeAll(async () => {
+  directory = await mkdtemp(join(tmpdir(), "concors-sharing-"));
+  daemon = createDaemonServer(loadDaemonConfig({ port: 0, logLevel: "warn" }, {}), {
+    workspacePath: join(directory, "workspace.sqlite"),
+    internalToken: SECRET,
+    accountBackendFactory: (info) => new TestAccountBackend(info),
+    agentProviderFactory: (cwd, handler, provider, tools) => {
+      const agent = new TestAgentProvider(handler, provider, tools);
+      agent.cwd = cwd;
+      return agent;
+    },
+  });
+  // The app's own origin is the only browser origin a daemon lets in.
+  daemon.app.addHook("onRequest", async (request) => {
+    if (request.headers.origin) request.headers.origin = "http://localhost:1420";
+  });
+  daemonUrl = (await daemon.listen()).replace("http", "ws") + "/ws";
+  await mkdir(SHOTS, { recursive: true });
+});
+
+test.afterAll(async () => {
+  await daemon?.close();
+  if (directory) await rm(directory, { recursive: true, force: true });
+});
+
+const TONG: Identity = {
+  person: { id: "u-tong", name: "Tong", owner: true },
+  owner: true,
+  grants: [],
+};
+const guest = (id: string, name: string, grants: AccessGrant[]): Identity => ({
+  person: { id, name },
+  owner: false,
+  grants,
+});
+
+const MACHINE = {
+  id: "team-machine",
+  organizationId: "e2e-org",
+  createdByUserId: "e2e-user",
+  name: "Team machine",
+  region: "US-EAST-VA",
+  size: "small",
+  serviceName: null,
+  orderId: null,
+  status: "running",
+  ovhState: null,
+  lastError: null,
+  ipv4: null,
+  ipv6: null,
+  sshUser: "ubuntu",
+  accessReadyAt: null,
+  reinstallTaskId: null,
+  monthlyPrice: null,
+  paidUntil: null,
+  cancelledAt: null,
+  createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+  deletedAt: null,
+  hostname: HOST,
+  agentSeenAt: new Date().toISOString(),
+  agentVersion: "0.2.0",
+};
+
+/** One person's browser: signed in, the control plane mocked, the machine reached as them. */
+async function person(browser: Browser, identity: Identity, projectId: string) {
+  const context = await browser.newContext({ viewport: { width: 1360, height: 850 } });
+  const page = await context.newPage();
+  await signedIn(page, identity.person.name);
+  const owner = identity.owner;
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request();
+    const headers = {
+      "access-control-allow-origin": request.headers()["origin"] ?? "*",
+      "access-control-allow-credentials": "true",
+      "access-control-allow-headers": "authorization, content-type",
+      "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
+    };
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    const path = new URL(request.url()).pathname;
+    const reply = (json: unknown, status = 200) => route.fulfill({ status, headers, json });
+    if (path === "/api/v1/machines/team-machine/token")
+      return reply({ token: "machine-token", expiresAt: new Date(Date.now() + 600_000) }, 201);
+    if (path === "/api/v1/machines") return reply({ machines: owner ? [MACHINE] : [] });
+    if (path === "/api/v1/machines/team-machine") return reply({ machine: MACHINE });
+    if (path === "/api/v1/shares")
+      return reply({
+        machines: owner
+          ? []
+          : [
+              {
+                machine: {
+                  id: MACHINE.id,
+                  name: MACHINE.name,
+                  icon: null,
+                  hostname: HOST,
+                  connection: "direct",
+                  status: "running",
+                  organizationId: "team",
+                },
+                owner: { userId: "u-tong", name: "Tong" },
+                grants: identity.grants,
+              },
+            ],
+      });
+    if (path === "/api/v1/organizations")
+      return reply({
+        organizations: [
+          {
+            id: "e2e-org",
+            name: "e2e",
+            slug: "e2e",
+            logo: null,
+            isPersonal: true,
+            role: "owner",
+            createdAt: "2026-09-07T00:00:00.000Z",
+          },
+          {
+            id: "team",
+            name: "Hologram",
+            slug: "hologram",
+            logo: null,
+            isPersonal: false,
+            role: owner ? "owner" : "member",
+            createdAt: "2026-12-01T00:00:00.000Z",
+          },
+        ],
+      });
+    if (path === "/api/v1/organizations/team/members")
+      return reply({
+        members: [
+          ["u-tong", "Tong", "owner"],
+          ["u-dashk", "Dashk", "member"],
+          ["u-simone", "Simone", "member"],
+        ].map(([userId, name, role]) => ({
+          id: `m-${userId}`,
+          userId,
+          role,
+          name,
+          email: `${String(name).toLowerCase()}@hologram.test`,
+          image: null,
+          createdAt: "2026-12-01T00:00:00.000Z",
+        })),
+      });
+    if (path === "/api/v1/machines/team-machine/shares")
+      return reply({
+        shares: [
+          ["u-dashk", "Dashk", "watch"],
+          ["u-simone", "Simone", "steer"],
+        ].map(([userId, name, role]) => ({
+          id: `share-${userId}`,
+          organizationId: "team",
+          machineId: MACHINE.id,
+          resource: { kind: "workspace", projectId, sessionId: null, path: null },
+          grantee: {
+            kind: "user",
+            userId,
+            name,
+            email: `${String(name).toLowerCase()}@hologram.test`,
+            image: null,
+          },
+          role,
+          createdBy: { userId: "u-tong", name: "Tong" },
+          createdAt: "2026-12-02T00:00:00.000Z",
+          updatedAt: "2026-12-02T00:00:00.000Z",
+        })),
+      });
+    if (path === "/api/v1/invitations") return reply({ invitations: [] });
+    return route.fallback();
+  });
+  await page.routeWebSocket(`wss://${HOST}/ws`, (client) => {
+    const server = new NodeSocket(daemonUrl, {
+      headers: { authorization: `Bearer ${SECRET}`, [IDENTITY_HEADER]: encodeIdentity(identity) },
+    });
+    const pending: string[] = [];
+    client.onMessage((message) => {
+      if (server.readyState === NodeSocket.OPEN) server.send(String(message));
+      else pending.push(String(message));
+    });
+    server.on("open", () => {
+      for (const message of pending.splice(0)) server.send(message);
+    });
+    server.on("message", (data) => client.send(String(data)));
+    server.on("close", () => client.close());
+    client.onClose(() => server.close());
+  });
+  await page.goto("/");
+  const switcher = page.getByRole("button", { name: "Switch machine", exact: true });
+  await switcher.click();
+  await page.getByRole("menuitem", { name: /^Team machine/ }).click();
+  await expect(switcher).toContainText("Team machine");
+  return { page, context };
+}
+
+async function owner() {
+  const connection = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(daemonUrl),
+    client: { kind: "test", name: "sharing setup", version: "0.0.0" },
+    webSocketFactory: (url, protocols) =>
+      new NodeSocket(url, protocols, {
+        headers: { authorization: `Bearer ${SECRET}`, [IDENTITY_HEADER]: encodeIdentity(TONG) },
+      }) as never,
+  });
+  connection.subscribeWorkspace(() => undefined);
+  await connection.connect();
+  await expect.poll(() => connection.workspace).not.toBeNull();
+  return connection;
+}
+
+async function chatIn(connection: DaemonConnection, projectId: string, name: string) {
+  const tabId = crypto.randomUUID(),
+    paneId = crypto.randomUUID();
+  const workspace = () => {
+    if (!connection.workspace) throw new Error("Workspace disconnected");
+    return connection.workspace;
+  };
+  const version = workspace().projects.find((p) => p.id === projectId)?.version ?? 0;
+  const command = (operation: WorkspaceOperation) =>
+    connection.executeWorkspace({
+      type: "workspace.command",
+      commandId: crypto.randomUUID(),
+      epoch: workspace().epoch,
+      operation,
+    });
+  await command({
+    kind: "tab.create",
+    projectId,
+    tabId,
+    paneId,
+    expectedVersion: version,
+    name,
+    profile: "chat",
+  });
+  const act = (operation: AgentOperation) =>
+    connection.requestAgent(operation, crypto.randomUUID());
+  const started = await act({
+    kind: "start",
+    epoch: workspace().epoch,
+    projectId,
+    tabId,
+    paneId,
+    expectedVersion: version + 1,
+  });
+  if (started.outcome.status !== "ok") throw new Error("Could not start a chat");
+  const id = started.outcome.conversation.agent.id;
+  await expect.poll(() => connection.agents.find((a) => a.id === id)?.status).toBe("idle");
+  await act({ kind: "send", sessionId: id, text: name });
+  await expect.poll(() => connection.agents.find((a) => a.id === id)?.status).toBe("done");
+  return id;
+}
+
+/** Simone connects her own ChatGPT account on the machine (what `personSignedIn` looks for). */
+async function connectAccount(personId: string) {
+  const home = join(
+    directory,
+    "accounts",
+    "codex",
+    `person-${createHash("sha256").update(personId).digest("hex").slice(0, 32)}`,
+  );
+  await mkdir(home, { recursive: true });
+  await writeFile(join(home, "auth.json"), "{}");
+}
+
+async function openChat(page: Page, name: string) {
+  const sidebar = page.getByRole("navigation", { name: "Primary" });
+  await sidebar.getByText(name, { exact: true }).first().click();
+  await expect(page.getByRole("log", { name: "Chat timeline" }).first()).toBeVisible();
+}
+
+test("a Watcher and a Steerer see only what is shared, and act only as their role allows", async ({
+  browser,
+  page: _cleanup,
+}) => {
+  test.setTimeout(120_000);
+  const tong = await owner();
+  const projectId = crypto.randomUUID();
+  await tong.executeWorkspace({
+    type: "workspace.command",
+    commandId: crypto.randomUUID(),
+    epoch: tong.workspace?.epoch ?? "",
+    operation: { kind: "project.add", projectId, name: "Concors site", directory },
+  });
+  await chatIn(tong, projectId, "Pricing page fix");
+  const secret = await chatIn(tong, projectId, "Salary notes");
+  const hidden = await tong.requestAgent(
+    { kind: "privacy", sessionId: secret, onlyMe: true },
+    crypto.randomUUID(),
+  );
+  expect(hidden.outcome.status).toBe("ok");
+  await connectAccount("u-simone");
+
+  const dashk = await person(
+    browser,
+    guest("u-dashk", "Dashk", [{ p: projectId, r: "watch" }]),
+    projectId,
+  );
+  const simone = await person(
+    browser,
+    guest("u-simone", "Simone", [{ p: projectId, r: "steer" }]),
+    projectId,
+  );
+  const owners = await person(browser, TONG, projectId);
+
+  // Dashk watches: the shared chat, no composer, no Share, and never Tong's Only me chat.
+  await openChat(dashk.page, "Pricing page fix");
+  await expect(dashk.page.getByText("You can watch this chat.", { exact: false })).toBeVisible();
+  await expect(dashk.page.getByRole("textbox", { name: /message/i })).toHaveCount(0);
+  await expect(dashk.page.getByText("Salary notes")).toHaveCount(0);
+  await expect(dashk.page.getByRole("button", { name: "Share", exact: true })).toHaveCount(0);
+  await dashk.page.screenshot({ path: join(SHOTS, "1-watcher.png") });
+
+  // Simone steers: she sends on her own login, and the approval names who can answer it.
+  await openChat(simone.page, "Pricing page fix");
+  await expect(simone.page.getByText("Salary notes")).toHaveCount(0);
+  const composer = simone.page.getByRole("textbox").last();
+  await composer.fill("approve command");
+  await composer.press("Enter");
+  const approval = simone.page.locator("[data-pending-input]");
+  await expect(approval).toBeVisible();
+  await expect(approval).toContainText("Needs approval from Tong or you");
+  await simone.page.screenshot({ path: join(SHOTS, "2-steerer-approval.png") });
+
+  // Dashk sees the same approval but cannot answer it.
+  const dashkApproval = dashk.page.locator("[data-pending-input]");
+  await expect(dashkApproval).toContainText("Needs approval from Tong or Simone");
+  await expect(dashkApproval.getByRole("button", { name: "Allow once" })).toBeDisabled();
+
+  await approval.getByRole("button", { name: "Allow once", exact: true }).click();
+  await expect(simone.page.getByText("Allowed once by you")).toBeVisible();
+
+  // Tong sees who wrote it and who allowed it, and his own Only me chat.
+  await openChat(owners.page, "Pricing page fix");
+  await expect(owners.page.getByText("Allowed once by Simone")).toBeVisible();
+  await expect(
+    owners.page.locator(".mobile-user-bubble").filter({ hasText: "approve command" }),
+  ).toContainText("Simone");
+  await expect(
+    owners.page.getByRole("navigation", { name: "Primary" }).getByText("Salary notes"),
+  ).toBeVisible();
+  await owners.page.screenshot({ path: join(SHOTS, "3-owner-authors.png") });
+
+  // Before sharing, Tong sees exactly what someone will and will not see.
+  await owners.page.getByRole("button", { name: "Share", exact: true }).click();
+  await owners.page.getByRole("menuitem", { name: "This chat" }).click();
+  const dialog = owners.page.getByRole("dialog");
+  await expect(dialog).toContainText("Share Pricing page fix");
+  await dialog.getByRole("textbox", { name: "Email" }).fill("ava@hologram.test");
+  await expect(dialog.getByRole("region", { name: "Ava will see" })).toContainText(
+    "Not shared: The terminal",
+  );
+  await expect(dialog).toContainText("Dashk");
+  await expect(dialog).toContainText("Simone");
+  await owners.page.screenshot({ path: join(SHOTS, "4-share-dialog.png") });
+  await dialog.getByRole("button", { name: "Role" }).first().click();
+  await owners.page.screenshot({ path: join(SHOTS, "5-share-roles.png") });
+
+  tong.disconnect();
+  for (const each of [dashk, simone, owners]) await each.context.close();
+});
