@@ -25,7 +25,7 @@ export const EXPLANATION_MAX_WORDS = EXPLANATION_WORDS + 5;
  * Which instructions a saved explanation was written under. One saved under other instructions is
  * written again the next time its item is asked for.
  */
-export const EXPLANATION_VERSION = 1;
+export const EXPLANATION_VERSION = 2;
 /** How long one may take before the card shows what it shows without one. */
 export const EXPLAIN_TIMEOUT_MS = 20_000;
 
@@ -55,8 +55,16 @@ export type ExplainKind = "approval" | "question" | "failure" | "paused";
 
 /** What led to an item, gathered from the daemon's own records. */
 export interface ExplainContext {
-  /** The chat's name, as its tab or pane shows it. */
+  /**
+   * The chat's name, as its tab or pane shows it; empty when it only has an automatic one (its
+   * first message), which the explanation calls "This chat".
+   */
   chat: string;
+  /**
+   * The names of the chat's provider ("Claude Code", "Codex"), which an unnamed chat is never
+   * called by.
+   */
+  providers?: readonly string[] | undefined;
   /** Its workspace's name; empty when unknown. */
   workspace: string;
   /** What waits: the request, the questions, the error, or the queue. */
@@ -151,15 +159,23 @@ export function waitingText(agent: AgentInfo, kind: ExplainKind): string {
 
 /** The model's whole prompt: its task, then only what it is given. */
 export function explainPrompt(context: ExplainContext): string {
-  const name = context.chat;
+  const unnamed = !context.chat.trim();
+  // How a sentence starts with the chat, and how it is named inside one.
+  const name = unnamed ? "This chat" : context.chat;
+  const within = unnamed ? "this chat" : context.chat;
+  const providers = context.providers?.length ? ` such as ${context.providers.join(" or ")}` : "";
   return [
-    `A coding chat named "${name}" is waiting on a person. Write at most two sentences and about ${EXPLANATION_WORDS} words in total for that person. First sentence: what ${name} wants or what went wrong. Second sentence, only if the facts below say it: why.`,
-    `Rules: plain text only, no markdown, no lists, no quotes around the answer. Call the chat by its name alone ("${name}", never "the ${name} chat" or "the chat ${name}"), and Supervisor, the person's coordinating assistant, by "Supervisor" alone, never "the Supervisor". The person sees the request itself right below your words, so never name or restate what is waiting: not the file or its contents, not the command, not the question or its options, not the queued messages. Never repeat instructions such as "and do nothing else" or "directly with its file tool". Name a file by its file name alone, never a folder path. Never quote an error message: say what happened in everyday words. At most ${EXPLANATION_LIMIT} characters.`,
-    `Reasons: state why only if the trigger below says why; otherwise leave the reason out. Never guess, infer or invent a reason, and never say the trigger asked for something it does not say. Never say what happens next, or what ${name} will do with an answer, a file or a result. Describe things in the facts' own terms: never call something a test, a draft or an example unless the facts do. Say only what the facts below support.`,
+    `${unnamed ? "A coding chat with no name of its own" : `A coding chat named "${name}"`} is waiting on a person. Write at most two sentences and about ${EXPLANATION_WORDS} words in total for that person. First sentence: what ${within} wants or what went wrong. Second sentence, only if the facts below say it: why.`,
+    `Rules: plain text only, no markdown, no lists, no quotes around the answer. ${
+      unnamed
+        ? `Call the chat "This chat" ("this chat" inside a sentence): never by its first message, and never by its provider's name${providers}.`
+        : `Call the chat by its name alone ("${name}", never "the ${name} chat" or "the chat ${name}").`
+    } Call Supervisor, the person's coordinating assistant, "Supervisor" alone, never "the Supervisor". The person sees the request itself right below your words, so never name or restate what is waiting: not the file or its contents, not the command, not the question or its options, not the queued messages. Never repeat instructions such as "and do nothing else" or "directly with its file tool". Name a file by its file name alone, never a folder path. Never quote an error message: say what happened in everyday words. At most ${EXPLANATION_LIMIT} characters.`,
+    `Reasons: state why only if the trigger below says why; otherwise leave the reason out. Never guess, infer or invent a reason, and never say the trigger asked for something it does not say. Never say what happens next, or what ${within} will do with an answer, a file or a result. Describe things in the facts' own terms: never call something a test, a draft or an example unless the facts do. Say only what the facts below support.`,
     `Actions: on the card, the person can only ${EXPLAIN_ACTIONS[context.kind]}. Never describe, suggest or promise any other action, such as undoing it or doing it by hand. Never end with a question: the card's buttons already ask it.`,
     ...(context.kind === "failure"
       ? [
-          `For a failure, the first sentence says what ${name} was doing when it stopped, in the trigger's own terms and naming the file or task it was on, such as "${name} stopped while creating REPORT.md." Never a generic "its turn failed" or "its last attempt stopped". The card shows only the error, so naming the task from the trigger is not a repeat.`,
+          `For a failure, the first sentence says what ${within} was doing when it stopped, in the trigger's own terms and naming the file or task it was on, such as "${name} stopped while creating REPORT.md." Never a generic "its turn failed" or "its last attempt stopped". The card shows only the error, so naming the task from the trigger is not a repeat.`,
         ]
       : []),
     ...(context.kind === "approval"
@@ -174,11 +190,11 @@ export function explainPrompt(context: ExplainContext): string {
       : []),
     ...(context.kind === "paused"
       ? [
-          `For a paused queue, say that ${name}'s queued messages are on hold and were not sent, and how its last turn ended only if the facts say it. Never quote or restate the queued messages: the card lists them.`,
+          `For a paused queue, say that ${within}'s queued messages are on hold and were not sent, and how its last turn ended only if the facts say it. Never quote or restate the queued messages: the card lists them.`,
         ]
       : []),
     "",
-    `Chat: ${name}`,
+    unnamed ? `Chat: no name of its own; call it "This chat"` : `Chat: ${name}`,
     ...(context.workspace ? [`Workspace: ${context.workspace}`] : []),
     `Waiting: ${context.waiting}`,
     `Trigger: ${context.trigger || "none given"}`,
@@ -197,7 +213,8 @@ const sentencesOf = (text: string) => text.split(/(?<=[.!?]|[.!?]["'”’)\]])\
  */
 export function repeated(
   answer: string,
-  context: Pick<ExplainContext, "waiting"> & Partial<Pick<ExplainContext, "kind" | "trigger">>,
+  context: Pick<ExplainContext, "waiting"> &
+    Partial<Pick<ExplainContext, "kind" | "trigger" | "chat" | "providers">>,
 ): string[] {
   const text = answer.toLowerCase();
   const files = (from: string) => [
@@ -220,6 +237,8 @@ export function repeated(
   )
     found.push("quoted content from the request");
   if (/\?\s*$/.test(answer)) found.push("a closing question the buttons already ask");
+  if (context.chat === "" && providerNamed(answer, context.providers))
+    found.push('the provider\'s name where it should say "This chat"');
   if (context.kind === "failure") {
     const doing = files(context.trigger ?? "");
     if (doing.length && !doing.some((file) => text.includes(file.toLowerCase())))
@@ -252,9 +271,26 @@ export function shorterPrompt(prompt: string, answer: string, repeats: string[] 
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** "the Notes chat", "the chat Notes" and '"Notes"' are "Notes"; "the Supervisor" is "Supervisor". */
-const byName = (text: string, chat: string) => {
+/** Whether an answer calls the chat by one of its provider's names. */
+const providerNamed = (text: string, providers: readonly string[] | undefined) =>
+  (providers ?? []).some((provider) => new RegExp(`\\b${escape(provider)}\\b`).test(text));
+
+/**
+ * "the Notes chat", "the chat Notes" and '"Notes"' are "Notes"; "the Supervisor" is "Supervisor".
+ * A chat with no name of its own (`chat` empty, its provider's names given) is "This chat" where
+ * the answer still calls it by its provider: at a sentence's start, "This chat", else "this chat".
+ */
+const byName = (text: string, chat: string, providers?: readonly string[]) => {
   const name = chat.trim();
+  if (!name && providers?.length) {
+    const any = [...providers]
+      .sort((a, b) => b.length - a.length)
+      .map(escape)
+      .join("|");
+    text = text
+      .replace(new RegExp(`(^|[.!?]\\s+)(?:[Tt]he )?(?:${any})\\b`, "g"), "$1This chat")
+      .replace(new RegExp(`\\b(?:the )?(?:${any})\\b`, "g"), "this chat");
+  }
   const named = name
     ? text
         .replace(new RegExp(`\\b[Tt]he ["“]?${escape(name)}["”]? chat\\b`, "g"), name)
@@ -265,7 +301,7 @@ const byName = (text: string, chat: string) => {
 };
 
 /** The model's answer in one plain paragraph, before any cut: no markdown, paths cut to file names. */
-export function plainExplanation(raw: string, chat = ""): string {
+export function plainExplanation(raw: string, chat = "", providers?: readonly string[]): string {
   return byName(
     raw
       .replace(/```[\s\S]*?```/g, " ")
@@ -281,6 +317,7 @@ export function plainExplanation(raw: string, chat = ""): string {
         (path) => path.split("/").filter(Boolean).at(-1) ?? path,
       ),
     chat,
+    providers,
   );
 }
 
@@ -296,8 +333,8 @@ export const fitsExplanation = (text: string) =>
  * The answer as the card shows it: two sentences and 180 characters at most, cut at the last
  * whole sentence that fits. Only a first sentence too long by itself is cut at a word.
  */
-export function cleanExplanation(raw: string, chat = ""): string {
-  const sentences = sentencesOf(plainExplanation(raw, chat)).slice(0, 2);
+export function cleanExplanation(raw: string, chat = "", providers?: readonly string[]): string {
+  const sentences = sentencesOf(plainExplanation(raw, chat, providers)).slice(0, 2);
   let text = "";
   for (const sentence of sentences) {
     const next = text ? `${text} ${sentence}` : sentence;
@@ -536,6 +573,8 @@ export class Explanations {
         };
         let out = await ask(prompt);
         let costUsd = out.costUsd;
+        // Checked as the model wrote it: the provider's name is a rule broken, which the final
+        // clean-up below only papers over.
         const plain = (text: string) => plainExplanation(text, facts.chat);
         const first = plain(out.text);
         // A question's that would only restate it is none: the question is the card's title.
@@ -559,7 +598,9 @@ export class Explanations {
           if (out.costUsd !== undefined) costUsd = (costUsd ?? 0) + out.costUsd;
           if (restates(plain(out.text))) return save({ status: "skipped", ...meta(true) });
         }
-        const text = withoutClosingQuestion(cleanExplanation(out.text, facts.chat));
+        const text = withoutClosingQuestion(
+          cleanExplanation(out.text, facts.chat, facts.providers),
+        );
         if (!text) throw new Error("Empty explanation");
         save({ status: "ready", text, ...meta(retried) });
       } catch (error) {

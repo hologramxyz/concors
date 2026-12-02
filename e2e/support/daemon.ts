@@ -63,7 +63,9 @@ const server = createDaemonServer(loadDaemonConfig({ port, logLevel: "warn" }, {
           : "its paused queue resumed";
     const who = trigger.startsWith("The instruction Supervisor") ? "Supervisor" : "you";
     // Markdown, which the daemon takes out: the card shows plain text.
-    return { text: `**${line("Chat:")}** needs ${what}, as ${who} asked.`, model: "test-small" };
+    // A chat with no name of its own is "This chat".
+    const chat = line("Chat:").startsWith("no name") ? "This chat" : line("Chat:");
+    return { text: `**${chat}** needs ${what}, as ${who} asked.`, model: "test-small" };
   },
   agentProviderFactory: (cwd, handler, provider, tools) => {
     const agent = new TestAgentProvider(handler, provider, tools);

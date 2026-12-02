@@ -40,7 +40,7 @@ afterEach(async () => {
  * A daemon with Supervisor's own conversation and one chat in a workspace, named "Notes", and the
  * explainer the test gives it.
  */
-async function setup(model: ExplainModel, timeoutMs?: number) {
+async function setup(model: ExplainModel, timeoutMs?: number, name: string | null = "Notes") {
   const directory = await mkdtemp(join(tmpdir(), "concors-explain-test-"));
   const store = new WorkspaceStore(join(directory, "workspace.sqlite"));
   const registry = new ProviderRegistry(join(directory, "providers"));
@@ -100,7 +100,13 @@ async function setup(model: ExplainModel, timeoutMs?: number) {
   expect(started.outcome).toMatchObject({ status: "ok" });
   const source = store.agents().find((a) => a.supervisor)!;
   await expect.poll(() => store.agent(source.id).status).toBe("idle");
-  const chat = await agents.startScheduled(randomUUID(), projectId, "claude", null, "Notes");
+  const chat = await agents.startScheduled(
+    randomUUID(),
+    projectId,
+    "claude",
+    null,
+    name ?? undefined,
+  );
   cleanups.push(async () => {
     manager?.close();
     await agents.close();
@@ -290,6 +296,55 @@ describe("a waiting item's explanation", () => {
     expect(after.turnId).toBe(agent.turnId);
     expect(after.pending).toEqual(agent.pending);
     expect(after.revision).toBe(agent.revision);
+  });
+
+  it('calls a chat with only its automatic name "This chat", never its provider', async () => {
+    const prompts: string[] = [];
+    const daemon = await setup(
+      async ({ prompt }) => {
+        prompts.push(prompt);
+        // The first breaks the rule and is asked again; the second still slips, and is fixed.
+        return {
+          text:
+            prompts.length === 1
+              ? "Claude Code wants to write a short poem."
+              : "Claude wants to write a short poem. You asked for the haiku write.",
+          model: "m",
+        };
+      },
+      undefined,
+      null,
+    );
+    const key = await daemon.waitForApproval();
+    expect(text(await daemon.explain(key))?.text).toBe(
+      "This chat wants to write a short poem. You asked for the haiku write.",
+    );
+    expect(prompts[0]).toContain("A coding chat with no name of its own");
+    expect(prompts[0]).toContain('Chat: no name of its own; call it "This chat"');
+    expect(prompts[0]).toContain("never by its first message, and never by its provider's name");
+    expect(prompts[0]).not.toContain("Chat: New chat");
+    expect(prompts[1]).toContain('the provider\'s name where it should say "This chat"');
+  });
+
+  it("writes a saved explanation again once its instructions change", async () => {
+    let calls = 0;
+    const daemon = await setup(async () => {
+      calls++;
+      return { text: "Notes wants to write a poem.", model: "m" };
+    });
+    const key = await daemon.waitForApproval();
+    await expect.poll(() => calls).toBe(1);
+    expect(text(await daemon.explain(key))?.status).toBe("ready");
+    daemon.store.saveSupervisorRecord(`explanation:${key}`, {
+      status: "ready",
+      text: "Claude wants to write a poem.",
+      provider: "claude",
+      version: EXPLANATION_VERSION - 1,
+      at: new Date().toISOString(),
+    });
+    daemon.restart();
+    expect(text(await daemon.explain(key))?.text).toBe("Notes wants to write a poem.");
+    expect(calls).toBe(2);
   });
 
   it("fails without retrying when the model fails", async () => {
@@ -530,6 +585,25 @@ describe("cleanExplanation", () => {
   });
 });
 
+describe("an unnamed chat", () => {
+  const providers = ["Claude Code", "Claude", "Codex"];
+  it('is "This chat" where an answer still names its provider', () => {
+    expect(
+      cleanExplanation("Claude Code wants to edit a file. You asked Claude to.", "", providers),
+    ).toBe("This chat wants to edit a file. You asked this chat to.");
+    // A named chat keeps its name, and nothing else is touched.
+    expect(cleanExplanation("Claude wants to edit a file.", "Notes", providers)).toBe(
+      "Claude wants to edit a file.",
+    );
+    expect(
+      repeated("Codex wants to run a command.", { waiting: "x", chat: "", providers }),
+    ).toEqual(['the provider\'s name where it should say "This chat"']);
+    expect(
+      repeated("This chat wants to run a command.", { waiting: "x", chat: "", providers }),
+    ).toEqual([]);
+  });
+});
+
 describe("explainPrompt", () => {
   const facts = (kind: ExplainContext["kind"], trigger = "", waiting = "x"): ExplainContext => ({
     chat: "Notes",
@@ -549,7 +623,7 @@ describe("explainPrompt", () => {
     expect(prompt).toContain("at most two sentences and about 25 words");
     expect(prompt).toContain(`At most ${EXPLANATION_LIMIT} characters`);
     expect(prompt).toContain('"Notes", never "the Notes chat" or "the chat Notes"');
-    expect(prompt).toContain('by "Supervisor" alone');
+    expect(prompt).toContain('"Supervisor" alone');
     expect(prompt).toContain("state why only if the trigger below says why");
     expect(prompt).toContain("Never say what happens next");
     expect(prompt).toContain("never name or restate what is waiting");

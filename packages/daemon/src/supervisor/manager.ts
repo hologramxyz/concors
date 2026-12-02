@@ -3,6 +3,8 @@ import {
   SupervisorControlSchema,
   SupervisorDeliverySchema,
   supervisorExplainKey,
+  agentProviderName,
+  hasChosenChatName,
   type AgentInfo,
   type AgentRequest,
   type AgentEvent,
@@ -628,7 +630,20 @@ export class SupervisorManager {
     const prompt = first?.text.split(SUPERVISOR_REFERENCES_MARKER)[0]?.trim() ?? "";
     const kind = explainKind(agent, key);
     return {
-      chat: agent.paneName || agent.tabName || agent.name,
+      // A chat known only by its first message has no name to call it by: "This chat".
+      chat: hasChosenChatName(agent) ? agent.paneName || agent.tabName || agent.name : "",
+      providers: [
+        ...new Set(
+          [
+            agent.providerLabel,
+            agentProviderName(agent.provider),
+            agent.engine && agentProviderName(agent.engine),
+            "Claude Code",
+            "Claude",
+            "Codex",
+          ].filter((name): name is string => !!name),
+        ),
+      ],
       workspace:
         [...this.store.snapshot().projects, ...(this.store.snapshot().closedProjects ?? [])].find(
           (project) => project.id === agent.projectId,

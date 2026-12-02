@@ -838,6 +838,119 @@ test("the review card explains each waiting item in plain words, or shows the me
   }
 });
 
+test("a chat with only its automatic name is one cut line on the card, and This chat", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const url = "ws://127.0.0.1:7429/ws";
+  const cleanup = await seedSupervisorWorkspaces(url, { delegate: false });
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "Unnamed chat", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    // A chat in a tab with a default name: it goes by its first message.
+    const workspace = () => {
+      if (!control.workspace) throw new Error("Workspace disconnected");
+      return control.workspace;
+    };
+    const project = workspace().projects.find((p) => p.name === "Star Catcher");
+    if (!project) throw new Error("No fixture project");
+    const tabId = crypto.randomUUID(),
+      paneId = crypto.randomUUID();
+    const created = await control.executeWorkspace({
+      type: "workspace.command",
+      commandId: crypto.randomUUID(),
+      epoch: workspace().epoch,
+      operation: {
+        kind: "tab.create",
+        projectId: project.id,
+        expectedVersion: project.version,
+        tabId,
+        paneId,
+        name: "Tab 9",
+        profile: "chat",
+      },
+    });
+    expect(created.outcome.status).toBe("accepted");
+    await expect
+      .poll(() => workspace().projects.find((p) => p.id === project.id)?.tabs.length)
+      .toBe(project.tabs.length + 1);
+    const current = workspace().projects.find((p) => p.id === project.id);
+    if (!current) throw new Error("Fixture project missing");
+    const started = await control.requestAgent(
+      {
+        kind: "start",
+        provider: "codex",
+        epoch: workspace().epoch,
+        projectId: project.id,
+        tabId,
+        paneId,
+        expectedVersion: current.version,
+      },
+      crypto.randomUUID(),
+    );
+    if (started.outcome.status !== "ok") throw new Error(started.outcome.message);
+    const id = started.outcome.conversation.agent?.id ?? "";
+    expect(id).not.toBe("");
+    await expect.poll(() => control.agents.find((a) => a.id === id)?.threadId).toBeTruthy();
+    const words =
+      "Please approve the test command EXPLAIN-OK, then check every level of the game for broken jumps";
+    const sent = await control.requestAgent(
+      { kind: "send", sessionId: id, text: words },
+      crypto.randomUUID(),
+    );
+    expect(sent.outcome.status).toBe("ok");
+    await expect
+      .poll(() => control.agents.find((a) => a.id === id)?.pending[0]?.kind)
+      .toBe("approval");
+    await expect
+      .poll(() => control.agents.find((a) => a.id === id)?.name)
+      .toMatch(/^Please approve the test command/);
+
+    await signedIn(page, "Simone", undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const toggle = page.locator("#supervisor-overview-toggle");
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    const card = page.getByRole("dialog", { name: "Review Needs you item" });
+    // On its model line: the long name fills its first line, and opens the chat.
+    const review = page
+      .getByRole("complementary", { name: "Overview" })
+      .getByRole("region", { name: "Needs you" })
+      .getByRole("button", { name: /^Review Please approve the test command/ });
+    const box = await review.boundingBox();
+    if (!box) throw new Error("Row has no box");
+    await review.click({ position: { x: 30, y: box.height - 8 } });
+    await expect(card).toBeVisible();
+    // One line, cut with an ellipsis as the sidebar cuts it; still the link to the chat.
+    const chat = card.locator("[data-overview-review-chat]");
+    const link = chat.getByRole("link", { name: /^Please approve the test command/ });
+    await expect(link).toBeVisible();
+    expect(
+      await link.evaluate((el) => ({
+        overflow: getComputedStyle(el).textOverflow,
+        wrap: getComputedStyle(el).whiteSpace,
+        cut: el.scrollWidth > el.clientWidth,
+      })),
+    ).toEqual({ overflow: "ellipsis", wrap: "nowrap", cut: true });
+    expect(await chat.evaluate((el) => el.getBoundingClientRect().height)).toBeLessThan(20);
+    await expect(chat).toContainText("Star Catcher /");
+    // Its explanation calls it "This chat", never by its first message or its provider.
+    await expect(card.locator("[data-overview-review-explanation]")).toHaveText(
+      "This chat needs your approval, as you asked.",
+    );
+    await page.keyboard.press("Escape");
+    await control.requestAgent({ kind: "delete", sessionId: id }, crypto.randomUUID());
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
+});
+
 test("the review fits in the window without scrolling its answer controls", async ({ page }) => {
   const url = "ws://127.0.0.1:7429/ws";
   const cleanup = await seedSupervisorWorkspaces(url, { delegate: false });

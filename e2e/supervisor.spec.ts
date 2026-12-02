@@ -684,6 +684,14 @@ test("the Needs you card titles a request by its short form and writes paths fro
     await open("Game QA");
     const heading = card.getByRole("heading", { level: 3 });
     await expect(heading).toHaveText("Write haiku.txt");
+    // A chat with a name of its own keeps it whole, wrapping if it must: only an automatic name,
+    // the chat's first message, is cut to one line.
+    expect(
+      await card
+        .locator("[data-overview-review-chat]")
+        .getByRole("link", { name: "Game QA" })
+        .evaluate((el) => getComputedStyle(el).whiteSpace),
+    ).not.toBe("nowrap");
     // The box writes the path from the workspace's folder down; the full path is its tooltip.
     const path = card.locator("[data-overview-review-details] p").first();
     await expect(path).toHaveText("star-catcher/haiku.txt");

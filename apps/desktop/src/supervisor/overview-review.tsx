@@ -1,6 +1,7 @@
 import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, MessageCircle, X } from "lucide-react";
-import type { AgentPending } from "@concors/protocol";
+import { hasChosenChatName, type AgentPending } from "@concors/protocol";
+import { cn } from "cn";
 import { approvalDetails } from "@/agents/approval-details";
 import { approvalParts, approvalSummary } from "@/agents/approval-summary";
 import { ApprovalDetailsView, PendingInput } from "@/agents/pending-input";
@@ -41,6 +42,7 @@ export function OverviewReview({
   canAsk: boolean;
 }) {
   const { agent } = row;
+  const named = hasChosenChatName(agent);
   const pending = agent.pending[0];
   const approval = pending?.kind === "approval" ? pending : undefined;
   const details = approval ? approvalDetails(approval)?.view : null;
@@ -150,14 +152,25 @@ export function OverviewReview({
       </div>
       <div className="shrink-0 space-y-1">
         {sentence && <h3 className="text-base font-medium break-words">{sentence}</h3>}
-        {/* The chat's name is the way to it, linked as a Supervisor chat notice row links it. */}
-        <p className="text-xs break-words text-muted-foreground">
+        {/* The chat's name is the way to it, linked as a Supervisor chat notice row links it. One
+            that only has its automatic name, its first message, keeps to one line cut with an
+            ellipsis, as the sidebar shows it. */}
+        <p
+          data-overview-review-chat=""
+          className={cn(
+            "text-xs text-muted-foreground",
+            named ? "break-words" : "flex min-w-0 whitespace-pre",
+          )}
+        >
           {workspace && `${workspace} / `}
           <button
             type="button"
             role="link"
             onClick={onOpen}
-            className="text-link rounded-sm text-left break-words underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            className={cn(
+              "text-link rounded-sm text-left underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+              named ? "break-words" : "min-w-0 truncate",
+            )}
           >
             {supervisorAgentName(agent)}
           </button>
