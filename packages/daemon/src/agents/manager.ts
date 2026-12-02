@@ -14,7 +14,7 @@ import { defaultSettings, parseModels, turnControls } from "./controls.ts";
 import { initialSettings, rememberable, supportedSettings } from "./remembered-settings.ts";
 import { claimUploads, messageInputs, readUpload } from "./attachments.ts";
 import { generatedImage, readMessageImages, type MessageImage } from "./images.ts";
-import type { AgentAttachment, AgentUpload } from "@concors/protocol";
+import type { AgentAttachment, AgentUpload, Person } from "@concors/protocol";
 import { AGENT_USAGE_TTL_MS, unsupportedPlanUsage, type AgentPlanUsage } from "@concors/protocol";
 import { normalizeCommandExecutionCommand } from "./codex/command-display.ts";
 import { randomUUID } from "node:crypto";
@@ -153,6 +153,19 @@ interface Runtime {
   carryOver?: string;
 }
 
+/**
+ * The person behind a request, as the connection's verified identity says (access/identity.ts).
+ * Supervisor, bots, schedules and webhooks send without one. A non-owner's prompts run on their own
+ * AI login on this machine, never the owner's or anyone else's.
+ */
+export interface AgentActor {
+  person: Person;
+  owner: boolean;
+}
+
+/** What an answered approval says to whoever answers it again. */
+const ANSWER_VERBS = { accept: "allowed", decline: "declined", cancel: "canceled" } as const;
+
 /** Whether a resume failed only because the provider never saved the thread. */
 function missingThread(engine: string, threadId: string, error: unknown): boolean {
   if (!(error instanceof Error)) return false;
@@ -188,6 +201,13 @@ export class AgentManager {
   private answering = new Set<string>();
   private draining = new Set<string>();
   private deliveries = new Map<string, string>();
+  /** Who sent each request in flight, for the author on the items it writes. */
+  private actors = new Map<string, AgentActor>();
+  /**
+   * Approvals and questions answered lately, so a second answer hears who answered first. The
+   * first answer wins: resolving runs without a pause between checking and settling.
+   */
+  private answered = new Map<string, { by: Person | undefined; verb: string }>();
   private registry: ProviderRegistry;
   readonly accounts: AgentAccounts;
   /** Which files each session changed and has not committed (changes/tracker.ts). */
@@ -336,7 +356,12 @@ export class AgentManager {
         this.#emit({ type: "agent.state", agent: next });
         return;
       }
-      const result = await this.request(request, trigger ? "webhook" : "local");
+      // A queued message runs as whoever queued it, on their own AI login.
+      const result = await this.request(
+        request,
+        trigger ? "webhook" : "local",
+        head.by ? { person: head.by, owner: head.by.owner === true } : undefined,
+      );
       if (result.outcome.status === "error")
         this.update(id, { queuePaused: true, error: result.outcome.message });
     } finally {
@@ -396,6 +421,7 @@ export class AgentManager {
           : "You · steering",
       ...(trigger ? { trigger } : {}),
       ...(files.origin ? { origin: files.origin } : {}),
+      ...this.author(requestId),
       ...(attachments.length
         ? { attachments: attachments.map(({ name, mime }) => ({ name, mime })) }
         : {}),
@@ -403,6 +429,50 @@ export class AgentManager {
       detail: "",
       status: "completed",
     });
+  }
+  /** The author of what a request writes into a chat, when a person sent it. */
+  private author(requestId: string): { by?: Person } {
+    const actor = this.actors.get(requestId);
+    return actor ? { by: actor.person } : {};
+  }
+  /**
+   * A chat's CLI runs on the AI login of whoever sends to it: the machine's own for the owner, the
+   * person's own credential home on this machine for anyone else (see ProviderRegistry.personHome).
+   * Switching closes the idle CLI so the next turn starts on the new login; a busy chat waits.
+   * Someone who has not connected their account here is asked to, never handed another login.
+   */
+  private async loginFor(info: AgentInfo, actor: AgentActor | undefined): Promise<AgentInfo> {
+    if (!actor) return info;
+    const person = actor.owner ? undefined : actor.person;
+    if (person) this.requirePersonLogin(info, person);
+    if ((info.runAs?.id ?? null) === (person?.id ?? null)) return info;
+    if (["starting", "working", "needs_input"].includes(info.status))
+      throw new Error(
+        `This chat is working on ${info.runAs ? `${info.runAs.name || "a teammate"}'s` : "the machine owner's"} AI login. Send when it finishes.`,
+      );
+    const runtime = this.#runtimes.get(info.id);
+    if (runtime?.background.size)
+      throw new Error("This chat still has background agents working. Send when they finish.");
+    if (runtime) {
+      runtime.closed = true;
+      this.#runtimes.delete(info.id);
+      await runtime.provider.close().catch(() => undefined);
+    }
+    const { runAs: _previous, ...rest } = this.#store.agent(info.id);
+    const next: AgentInfo = person ? { ...rest, runAs: person } : rest;
+    this.#store.saveAgent(next);
+    return this.#store.agent(info.id);
+  }
+  private requirePersonLogin(info: AgentInfo, person: Person) {
+    const config = this.registry.config(info.provider);
+    if (!ProviderRegistry.credentialEnvKey(config.engine))
+      throw new Error(
+        "Only Claude Code and Codex chats can run on your own AI login here. Switch this chat to one of them.",
+      );
+    if (!this.registry.personSignedIn(config.engine, person.id))
+      throw new Error(
+        `Connect your ${config.engine === "claude" ? "Claude" : "ChatGPT"} account on this machine to send messages here. Concors never runs your messages on someone else's login.`,
+      );
   }
   /**
    * A change that is not activity of the chat's own, such as its CLI starting because someone
@@ -618,6 +688,7 @@ export class AgentManager {
       {
         ...tools,
         env: { ...tools?.env, ...conversationEnv },
+        ...(info.runAs ? { person: info.runAs.id } : {}),
       },
     );
     const runtime: Runtime = {
@@ -878,7 +949,11 @@ export class AgentManager {
    * before any session exists. Runs the same account backends as session-scoped sign-in; the
    * flow stays socket-scoped and credentials stay with the CLI on this machine.
    */
-  async providerAccount(owner: string, request: ProviderRequest): Promise<ProviderResult> {
+  async providerAccount(
+    owner: string,
+    request: ProviderRequest,
+    actor?: AgentActor,
+  ): Promise<ProviderResult> {
     try {
       const op = request.operation;
       if (op.kind !== "account") throw new Error("Expected an account operation");
@@ -891,6 +966,8 @@ export class AgentManager {
           provider: op.id,
           directory: homedir(),
           ownCredentials: true,
+          // A teammate's Settings sign-in connects their own login on this machine.
+          ...(actor && !actor.owner ? { person: actor.person.id } : {}),
         },
         op.action,
       );
@@ -1091,8 +1168,9 @@ export class AgentManager {
   /** The bots (see `bots/manager.ts`): whose chats may send work, and who started each prompt. */
   bots?: AgentBotHooks;
 
-  async request(request: AgentRequest, owner = "local"): Promise<AgentResult> {
+  async request(request: AgentRequest, owner = "local", actor?: AgentActor): Promise<AgentResult> {
     let mutation: string | undefined;
+    if (actor) this.actors.set(request.requestId, actor);
     try {
       if (this.#closed) throw new Error("Daemon is shutting down");
       const original = request.operation;
@@ -1187,7 +1265,12 @@ export class AgentManager {
       }
       if (op.kind === "account") {
         const info = this.#store.agent(op.sessionId);
-        const account = await this.accounts.request(owner, info, op.action);
+        // A teammate checks and connects their own account, never the one the chat last ran on.
+        const account = await this.accounts.request(
+          owner,
+          actor && !actor.owner ? { ...info, person: actor.person.id } : info,
+          op.action,
+        );
         return {
           type: "agent.result",
           requestId: request.requestId,
@@ -1252,6 +1335,23 @@ export class AgentManager {
         // Pinning is not activity: the chat keeps its place among the recent ones.
         if (!!info.pinned !== op.pinned)
           this.update(info.id, { pinned: op.pinned || undefined, updatedAt: info.updatedAt });
+        return this.result(request, op.sessionId);
+      }
+      if (op.kind === "privacy") {
+        const info = this.#store.agent(op.sessionId);
+        if (info.supervisor || info.botId)
+          throw new Error("Supervisor and bot chats cannot be made private.");
+        const { onlyMe: _onlyMe, ...rest } = info;
+        const creator = info.createdBy ?? actor?.person;
+        let next: AgentInfo = rest;
+        if (op.onlyMe) {
+          if (!creator) throw new Error("This chat has no owner to keep it for.");
+          next = { ...rest, onlyMe: true, createdBy: creator };
+        }
+        this.#store.saveAgent({ ...next, revision: info.revision + 1 });
+        // Whoever can no longer see it must drop it: the full list replaces each person's own.
+        this.#emit({ type: "agent.list", agents: this.#store.agents() });
+        this.#workspaceChanged();
         return this.result(request, op.sessionId);
       }
       if (op.kind === "move") {
@@ -1514,6 +1614,10 @@ export class AgentManager {
               : "Imported session",
           threadId: op.kind === "import-session" ? op.nativeSessionId : null,
           nativeImport: op.kind === "import-session" || previous.nativeImport,
+          // A copy is its maker's, starts visible, and runs on its maker's login.
+          createdBy: actor?.person ?? previous.createdBy,
+          onlyMe: undefined,
+          runAs: actor ? (actor.owner ? undefined : actor.person) : previous.runAs,
           turnId: null,
           status: "starting",
           queue: [],
@@ -1591,6 +1695,13 @@ export class AgentManager {
             ? { botId: previous.botId, tabName: previous.tabName ?? previous.name }
             : {}),
           name: previous?.botId ? previous.name : UNTITLED_CHAT_NAME,
+          ...(actor
+            ? { createdBy: actor.person }
+            : previous?.createdBy
+              ? { createdBy: previous.createdBy }
+              : {}),
+          ...(previous?.onlyMe ? { onlyMe: true as const } : {}),
+          ...(actor && !actor.owner ? { runAs: actor.person } : {}),
           engine: this.registry.config(providerId).engine,
           providerLabel: this.registry.config(providerId).label,
           directory,
@@ -1676,6 +1787,10 @@ export class AgentManager {
         if (messageFiles(op).length && !info.controls.steerAttachments)
           throw new Error(
             "This agent cannot take attachments mid-turn. Queue the message instead.",
+          );
+        if (actor && (info.runAs?.id ?? null) !== (actor.owner ? null : actor.person.id))
+          throw new Error(
+            "This turn runs on someone else's AI login. Queue your message; it runs on yours.",
           );
         this.#store.reserveAgentAction(request, info);
         const runtime = this.#runtimes.get(info.id);
@@ -1784,6 +1899,7 @@ export class AgentManager {
         let delivery: AgentRequest | undefined;
         if (op.kind === "queue-add") {
           if (queue.length >= 20) throw new Error("Queue up to 20 follow-ups per agent.");
+          if (actor && !actor.owner) this.requirePersonLogin(info, actor.person);
           queue = [
             ...queue,
             {
@@ -1791,6 +1907,7 @@ export class AgentManager {
               text: op.text.slice(0, 16000),
               attachments: messageFiles(op).map((a) => ({ name: a.name, mime: a.mime })),
               queuedAt: new Date().toISOString(),
+              ...(actor ? { by: actor.person } : {}),
             },
           ];
           delivery = {
@@ -1894,6 +2011,7 @@ export class AgentManager {
       if (op.kind === "send") {
         if (["starting", "working", "needs_input"].includes(info.status))
           throw new Error("This agent already has an active turn");
+        info = await this.loginFor(info, actor);
         if (!info.threadId) {
           try {
             await this.provider(info.id);
@@ -1958,6 +2076,7 @@ export class AgentManager {
           kind: "user",
           title: trigger ? `Webhook · ${trigger.source}` : op.origin ? "From Supervisor" : "You",
           ...(startedBy ? { startedBy } : {}),
+          ...this.author(request.requestId),
           ...(trigger ? { trigger } : {}),
           ...(op.origin ? { origin: op.origin } : {}),
           ...(files.length ? { attachments: files.map(({ name, mime }) => ({ name, mime })) } : {}),
@@ -1985,8 +2104,14 @@ export class AgentManager {
           return await this.respondAsyncQuestion(request, info, pending, op);
         const runtime = this.#runtimes.get(info.id);
         const resolver = runtime?.pending.get(op.pendingId);
-        if (!pending || !resolver || !runtime || pending.turnId !== info.turnId)
-          throw new Error("This request was already answered or is no longer active");
+        if (!pending || !resolver || !runtime || pending.turnId !== info.turnId) {
+          const answered = this.answered.get(op.pendingId);
+          throw new Error(
+            answered
+              ? `Already ${answered.verb}${answered.by?.name ? ` by ${answered.by.name}` : ""}.`
+              : "This request was already answered or is no longer active",
+          );
+        }
         const selectedAction = op.actionId
           ? pending.actions?.find((action) => action.id === op.actionId)
           : undefined;
@@ -2041,9 +2166,15 @@ export class AgentManager {
         if (cancel) runtime.cancelledTurn = pending.turnId;
         runtime.pending.delete(pending.id);
         resolver.resolve(value);
+        this.rememberAnswer(
+          pending.id,
+          pending.kind === "approval" && decision ? ANSWER_VERBS[decision] : "answered",
+          request.requestId,
+        );
         this.item(info.id, pending.turnId, {
           id: `response:${pending.id}`,
           kind: "system",
+          ...this.author(request.requestId),
           title:
             pending.approvalKind === "plan"
               ? "Plan review"
@@ -2090,6 +2221,7 @@ export class AgentManager {
         },
       };
     } finally {
+      this.actors.delete(request.requestId);
       if (mutation) {
         this.mutations.delete(mutation);
         void this.drain(mutation).catch((error) => this.fail(mutation as string, error));
@@ -2119,6 +2251,7 @@ export class AgentManager {
     if (
       prompt &&
       runtime &&
+      this.sameLogin(info, request.requestId) &&
       info.controls?.steer &&
       info.status === "working" &&
       info.turnId &&
@@ -2158,6 +2291,7 @@ export class AgentManager {
                 text: prompt,
                 attachments: [],
                 queuedAt: new Date().toISOString(),
+                ...this.author(request.requestId),
               },
             ],
           }
@@ -2179,6 +2313,7 @@ export class AgentManager {
       revision: 0,
       createdAt: new Date().toISOString(),
       kind: "system",
+      ...this.author(request.requestId),
       title: steered ? "Answered" : prompt ? "Answers queued" : "Question dismissed",
       text: "",
       detail: "",
@@ -2194,14 +2329,29 @@ export class AgentManager {
       this.item(info.id, info.turnId, {
         id: `steer:${request.requestId}`,
         kind: "user",
+        ...this.author(request.requestId),
         title: "You · answer",
         text: prompt,
         detail: "",
         status: "completed",
       });
+    this.rememberAnswer(pending.id, op.decision ? "dismissed" : "answered", request.requestId);
     this.#emit({ type: "agent.state", agent: next });
     void this.drain(info.id).catch((error) => this.fail(info.id, error));
     return this.result(request, info.id);
+  }
+  /** Whether the chat runs on the AI login of whoever sent this request (or nobody in particular). */
+  private sameLogin(info: AgentInfo, requestId: string): boolean {
+    const actor = this.actors.get(requestId);
+    if (!actor) return true;
+    return (info.runAs?.id ?? null) === (actor.owner ? null : actor.person.id);
+  }
+  private rememberAnswer(pendingId: string, verb: string, requestId: string) {
+    if (this.answered.size >= 512) {
+      const oldest = this.answered.keys().next().value;
+      if (oldest !== undefined) this.answered.delete(oldest);
+    }
+    this.answered.set(pendingId, { by: this.actors.get(requestId)?.person, verb });
   }
   /**
    * The pane moves to a new conversation with the same agent, model and settings. The old one

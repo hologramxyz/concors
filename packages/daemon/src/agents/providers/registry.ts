@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { join, dirname, delimiter } from "node:path";
 import { homedir } from "node:os";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import spawn from "cross-spawn";
 import { z } from "zod";
@@ -53,6 +53,20 @@ const Saved = z.object({
   mcpServers: z.array(McpServerSchema).max(32).default([]),
 });
 /** Machine-local configuration. Credential values never leave this service. */
+/** Environment credentials that would sign a CLI in as the machine's owner. */
+const PERSONAL_CREDENTIAL_KEYS: ReadonlySet<string> = new Set([
+  "ANTHROPIC_API_KEY",
+  "ANTHROPIC_AUTH_TOKEN",
+  "CLAUDE_CODE_OAUTH_TOKEN",
+  "CLAUDE_CONFIG_DIR",
+  "OPENAI_API_KEY",
+  "CODEX_API_KEY",
+  "CODEX_HOME",
+  "AWS_BEARER_TOKEN_BEDROCK",
+  "CLAUDE_CODE_USE_BEDROCK",
+  "CLAUDE_CODE_USE_VERTEX",
+]);
+
 export class ProviderRegistry {
   private saved: z.infer<typeof Saved>;
   private jobs = new Map<
@@ -254,6 +268,23 @@ export class ProviderRegistry {
     if (!(SUBSCRIPTION_ENGINES as readonly string[]).includes(engine)) return undefined;
     return engine === "claude" ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME";
   }
+  /**
+   * Where a person other than the machine's owner keeps their own sign-in for an engine on this
+   * machine, so their prompts run on their own plan. Named by a hash of their user id; created on
+   * first use (mode 0700) and, for Claude, linked to the machine's shared history like an account's
+   * (claude-home.ts), so a chat continues whoever sends to it.
+   */
+  personHome(engine: string, personId: string): string {
+    if (!ProviderRegistry.credentialEnvKey(engine))
+      throw new Error("Only Claude Code and Codex can run on a person's own login");
+    const name = `person-${createHash("sha256").update(personId).digest("hex").slice(0, 32)}`;
+    return join(dirname(this.directory), "accounts", engine, name);
+  }
+  /** Whether the person has connected this engine's account on this machine. */
+  personSignedIn(engine: string, personId: string): boolean {
+    const home = this.personHome(engine, personId);
+    return existsSync(join(home, engine === "claude" ? ".credentials.json" : "auth.json"));
+  }
   /** Where this subscription's CLI keeps its sign-in, isolated from every other subscription. */
   credentialHome(config: ProviderConfig): string {
     return join(dirname(this.directory), "accounts", config.engine, config.id);
@@ -449,13 +480,19 @@ export class ProviderRegistry {
       return false;
     }
   }
-  launcher(config: ProviderConfig, activeCredentials = true): typeof launch {
+  launcher(config: ProviderConfig, activeCredentials = true, person?: string): typeof launch {
     if (!config.enabled) throw new Error("This provider is disabled on this machine.");
     if (!this.installed(config))
       throw new Error(`${config.label} is not installed on this machine.`);
+    const personKey = person ? ProviderRegistry.credentialEnvKey(config.engine) : undefined;
+    if (person && !personKey)
+      throw new Error("Only Claude Code and Codex can run on your own login on this machine.");
+    const personHome = person ? this.personHome(config.engine, person) : undefined;
+    if (personHome) mkdirSync(personHome, { recursive: true, mode: 0o700 });
     if (config.engine === "claude")
       this.shareClaudeHome(
-        activeCredentials ? this.credentialDir(config) : config.env?.["CLAUDE_CONFIG_DIR"],
+        personHome ??
+          (activeCredentials ? this.credentialDir(config) : config.env?.["CLAUDE_CONFIG_DIR"]),
       );
     return (_provider, args, cwd, env) => {
       const [command, ...prefix] = this.argv(config);
@@ -475,7 +512,13 @@ export class ProviderRegistry {
           merged[key] = value;
       // The machine-wide subscription choice is authoritative for conversations; account
       // sign-in flows address a specific credential home and skip it.
-      if (activeCredentials) Object.assign(merged, this.credentialOverlay(config));
+      if (personKey && personHome) {
+        // Someone else's prompt: their own sign-in only. Keys the machine or its owner set in
+        // the environment would bill the owner, so none reach this CLI.
+        for (const key of Object.keys(merged))
+          if (PERSONAL_CREDENTIAL_KEYS.has(key)) Reflect.deleteProperty(merged, key);
+        merged[personKey] = personHome;
+      } else if (activeCredentials) Object.assign(merged, this.credentialOverlay(config));
       const resolved = resolveTerminalCommand(command ?? "", [], process.platform, merged, cwd);
       return spawn(
         process.platform === "win32" ? (command ?? "") : resolved.command,
