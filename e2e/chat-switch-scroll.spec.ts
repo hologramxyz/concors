@@ -82,8 +82,8 @@ test("switching workspaces opens each chat at its own reading position", async (
         openChat(notes),
       ]);
       for (const offset of offsets) {
-        expect(offset).not.toBeNull();
-        expect(Math.abs(offset! - reading.offset)).toBeLessThanOrEqual(2);
+        if (offset === null) throw new Error("The saved message was missing in a visible frame");
+        expect(Math.abs(offset - reading.offset)).toBeLessThanOrEqual(2);
       }
       await expect(latest).toBeVisible();
     };
