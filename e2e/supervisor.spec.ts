@@ -638,6 +638,63 @@ test("result rows of several chats fold together, up to one that waits on the pe
   }
 });
 
+test("an answered request joins the fold of results around it, once answered", async ({ page }) => {
+  test.setTimeout(90_000);
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws");
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint("ws://127.0.0.1:7429/ws"),
+    client: { kind: "test", name: "answered results", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const log = page.getByTestId("supervisor-page").getByRole("log");
+    const run = async (operation: Parameters<typeof control.requestAgent>[0]) => {
+      const sent = await control.requestAgent(operation, crypto.randomUUID());
+      expect(sent.outcome.status).toBe("ok");
+    };
+    const send = (sessionId: string, text: string) => run({ kind: "send", sessionId, text });
+    const tests = () => control.agents.find((a) => a.id === cleanup.tests);
+    const stop = () =>
+      run({ kind: "interrupt", sessionId: cleanup.tests, turnId: tests()?.turnId ?? "" });
+    const stopped = log.getByRole("article", { name: "Game QA stopped" });
+    const finished = log
+      .getByRole("article", { name: "Release editor finished" })
+      .filter({ hasText: "Release notes reviewed" });
+    const fold = log.getByRole("article", { name: "Earlier results", exact: true }).last();
+    const summary = fold.getByRole("button").first();
+    // The fixture's own request goes first; a failed turn starts a fresh run.
+    await expect.poll(() => tests()?.status).toBe("needs_input");
+    await stop();
+    await expect(stopped).toHaveCount(1);
+    await send(cleanup.notes, "fail now");
+    await expect(log.getByRole("article", { name: "Release editor failed" })).toHaveCount(1);
+    await send(cleanup.notes, "long-reply 1");
+    await expect(finished).toHaveCount(1);
+    // An open request ends the run: the results around it stay as they are.
+    await send(cleanup.tests, "Please approve the test command");
+    const waiting = log.getByRole("article", { name: "Game QA needs your approval" });
+    await expect(waiting.getByRole("button", { name: "Allow once" })).toBeVisible();
+    for (const turn of [2, 3]) {
+      await send(cleanup.notes, `long-reply ${turn}`);
+      await expect(finished).toHaveCount(turn);
+    }
+    // No longer waiting, it folds in its place with them.
+    await stop();
+    await expect(waiting).toHaveCount(0);
+    await expect(summary).toHaveText("4 earlier results Release editor, Game QA");
+    await summary.click();
+    await expect(fold.getByText("Answered", { exact: true })).toBeVisible();
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
+});
+
 test("the Supervisor's chat column never overflows, whatever the live line says", async ({
   page,
 }) => {

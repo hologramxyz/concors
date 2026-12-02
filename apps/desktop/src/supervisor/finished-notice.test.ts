@@ -19,6 +19,7 @@ import {
   quotePreview,
   ellipsisTrim,
 } from "./finished-notice";
+import { answeredRuns, ANSWERED_TITLE } from "./answered-notice";
 import { PAUSED_TITLE } from "./paused-notice";
 import { markFailureSeen } from "@/agents/seen-updates";
 import type { TimelineEntry } from "@/agents/thinking";
@@ -529,6 +530,14 @@ describe("finishedFolds", () => {
     ),
     ...more,
   });
+  const answered = (turn: number): TimelineEntry =>
+    notice(
+      `**Star Catcher / [Chat](concors://session/${CHAT})** is no longer waiting for that approval.\n\n> pnpm test`,
+      {
+        id: `supervisor-watch:${SUPERVISOR}:${CHAT}:input:turn-${turn}:approval`,
+        title: ANSWERED_TITLE,
+      },
+    );
   const run = (count: number) => Array.from({ length: count }, (_, i) => ended(i + 1));
   /** Each row as its id's turn, with a fold as "fold:" and the turns it holds. */
   const shape = (view: TimelineEntry[]) =>
@@ -564,6 +573,28 @@ describe("finishedFolds", () => {
   it("folds a run from several chats", () => {
     const view = [ended(1), ended(2, "done", OTHER), paused(3, OTHER), ended(4)];
     expect(shape(view)).toEqual(["fold:turn-1,turn-2,turn-3", "turn-4"]);
+  });
+
+  it("folds answered requests with the results around them", () => {
+    const view = [answered(1), ended(2, "done", OTHER), answered(3), answered(4)];
+    expect(shape(view)).toEqual(["fold:turn-1,turn-2,turn-3", "turn-4"]);
+    // The fold under an answered row's ID and the latest row are not folded again.
+    const rows = finishedFolds(view, known, review);
+    expect(answeredRuns(rows, known)).toEqual(rows);
+  });
+
+  it("leaves answered requests alone to their own fold", () => {
+    const view = [answered(1), answered(2), answered(3)];
+    expect(finishedFolds(view, known, review)).toEqual(view);
+    expect(answeredRuns(view, known)[0]?.answered).toHaveLength(3);
+  });
+
+  it("ends a run with answered requests at a waiting or failed row", () => {
+    const waiting = { ...answered(3), title: "Agent needs your input" };
+    for (const stop of [waiting, ended(3, "failed")]) {
+      const view = [ended(1), answered(2), stop, answered(4), ended(5)];
+      expect(finishedFolds(view, known, review)).toEqual(view);
+    }
   });
 
   it("ends a run at a failed result, which stays in view", () => {

@@ -1,4 +1,5 @@
 import type { AgentItem } from "@concors/protocol";
+import { answeredNotice } from "./answered-notice";
 import { pausedNotice } from "./paused-notice";
 
 /**
@@ -97,9 +98,11 @@ export const FOLD_FROM = 3;
 /** "8 earlier results": a fold holds two or more. */
 export const earlierResults = (count: number) => `${count} earlier results`;
 
-/** The chat a result row is about: an ended turn's or a paused queue's. */
+/** The chat a result row is about: an ended turn's, a paused queue's or an answered request's. */
 const resultChat = (entry: AgentItem) =>
-  finishedNotice(entry)?.sessionId ?? pausedNotice(entry)?.sessionId;
+  finishedNotice(entry)?.sessionId ??
+  pausedNotice(entry)?.sessionId ??
+  answeredNotice(entry)?.sessionId;
 
 /** "design 2, Note 3": the chats a fold's rows are about, each name once, in order of appearance. */
 export function earlierChats(
@@ -115,9 +118,10 @@ export function earlierChats(
  * its latest row and, just above it, one entry holding the rows before it, keyed by the run's
  * first. A finished or stopped turn folds, and so does a paused queue's quiet row; `needsReview`
  * says whether a chat's queue is still paused with something in it, which its most recent paused
- * notice asks the person to review, so that one never folds. Any other row, a failed turn, or a
- * notice whose chat cannot be named ends a run. Nothing is dropped: the rows are only drawn folded,
- * and seen state never reads them.
+ * notice asks the person to review, so that one never folds. An answered request folds too, but a
+ * run of nothing else is left to `answeredRuns`, which comes after this and counts them by kind.
+ * Any other row, a failed turn, or a notice whose chat cannot be named ends a run. Nothing is
+ * dropped: the rows are only drawn folded, and seen state never reads them.
  */
 export function finishedFolds<T extends AgentItem & { earlierResults?: T[]; pausedLater?: true }>(
   view: readonly T[],
@@ -129,6 +133,7 @@ export function finishedFolds<T extends AgentItem & { earlierResults?: T[]; paus
     if (!chat || !known(chat)) return false;
     const finished = finishedNotice(entry);
     if (finished) return finished.state !== "failed";
+    if (answeredNotice(entry)) return true;
     return !!entry.pausedLater || !needsReview(chat);
   };
   const out: T[] = [];
@@ -137,7 +142,7 @@ export function finishedFolds<T extends AgentItem & { earlierResults?: T[]; paus
     const latest = run.at(-1);
     const earlier = run.slice(0, -1);
     const [first] = earlier;
-    if (latest && first && run.length >= FOLD_FROM)
+    if (latest && first && run.length >= FOLD_FROM && !run.every(answeredNotice))
       out.push({ ...first, earlierResults: earlier } as T, latest);
     else out.push(...run);
     run = [];

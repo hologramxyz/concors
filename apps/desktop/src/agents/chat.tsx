@@ -929,12 +929,13 @@ function useTimelineRows(
     const chats = new Set(references.flatMap((ref) => (ref.kind === "Agent" ? [ref.id] : [])));
     const reviews = new Set(review.split(" "));
     return {
-      view: finishedFolds(
-        finishedRuns(
-          pausedRuns(answeredRuns(stepGroups(view, live, waiting), (id) => chats.has(id))),
+      view: answeredRuns(
+        finishedFolds(
+          finishedRuns(pausedRuns(stepGroups(view, live, waiting))),
+          (id) => chats.has(id),
+          (id) => reviews.has(id),
         ),
         (id) => chats.has(id),
-        (id) => reviews.has(id),
       ),
       step: liveStep(view, live, waiting),
     };
