@@ -444,3 +444,36 @@ test("a teammate's chats open as panes beside your own, as your role allows", as
   tong.disconnect();
   dashk.disconnect();
 });
+
+test("the selected shared machine survives reload until access is revoked", async ({ page }) => {
+  const dashk = await connect(dashkBox, owner("u-dashk", "Dashk"));
+  try {
+    const project = await workspaceWith(dashk, "Shared desk", dashkBox.directory);
+    const world: World = {
+      grants: [{ p: project, r: "watch" }],
+      offline: false,
+      revoked: false,
+    };
+    await tongBrowser(page, world);
+    await page.goto("/");
+    const switcher = page.getByRole("button", { name: "Switch machine", exact: true });
+    await switcher.click();
+    await page.getByRole("menuitem", { name: "Dashk box, shared by Dashk" }).click();
+    await expect(switcher).toContainText("Dashk box");
+
+    await page.reload();
+    await expect(switcher).toContainText("Dashk box");
+    await switcher.click();
+    await expect(
+      page.getByRole("menuitem", { name: "Dashk box, shared by Dashk Selected" }),
+    ).toBeVisible();
+
+    world.revoked = true;
+    await page.reload();
+    await expect(switcher).toContainText("This computer");
+    await switcher.click();
+    await expect(page.getByRole("menuitem", { name: /Dashk box/ })).toHaveCount(0);
+  } finally {
+    dashk.disconnect();
+  }
+});

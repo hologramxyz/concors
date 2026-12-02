@@ -95,7 +95,11 @@ import {
 } from "@/workspace/machines";
 import { ProjectWorkspace } from "@/workspace/project-workspace";
 import { FirstRunSetup } from "@/setup/setup";
-import { machineListResource, SETTLING_POLL_MS } from "@/machines/use-machines";
+import {
+  machineListResource,
+  SETTLING_POLL_MS,
+  sharedMachineListResource,
+} from "@/machines/use-machines";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 
 export function App() {
@@ -329,13 +333,21 @@ function AppContent() {
           // Through the shared cache, so the machine switcher starts with this list.
           const list = machineListResource(organizationId);
           await list.load(SETTLING_POLL_MS);
+          if (cancelled) return;
           const { data, fetchedAt } = list.getSnapshot();
           const machine = data?.find((m) => m.id === machineId);
-          if (machine && machineAvailability(machine, fetchedAt ?? Date.now()) === "connectable")
-            host = machineHost(
-              machine,
-              loadHosts(hostScope).find((h) => h.machineId === machineId),
-            );
+          const saved = loadHosts(hostScope).find((h) => h.machineId === machineId);
+          if (machine && machineAvailability(machine, fetchedAt ?? Date.now()) === "connectable") {
+            host = machineHost(machine, saved);
+          } else if (!machine) {
+            const shared = sharedMachineListResource();
+            await shared.load(SETTLING_POLL_MS);
+            const entry = shared
+              .getSnapshot()
+              .data?.find(({ machine }) => machine.id === machineId);
+            if (entry?.machine.hostname && entry.machine.status === "running")
+              host = machineHost(entry.machine, saved);
+          }
         } catch {
           /* Fall back to this computer when the saved machine cannot be restored. */
         }
