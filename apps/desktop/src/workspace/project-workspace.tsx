@@ -34,6 +34,7 @@ import { TeamHeader } from "@/team/team-header";
 import { useAgents } from "@/agents/context";
 import { tabDragEdgeScroll } from "./tab-strip-scroll";
 import { WorkspacePage } from "./workspace-page";
+import { isMachineOwner, useTeamAccess } from "@/team/access";
 
 /** How long a tab takes to shrink away; matches `tab-close` in styles.css. */
 const TAB_CLOSE_MS = 180;
@@ -145,6 +146,7 @@ export function ProjectWorkspace({
   const creating = useRef(false);
   const lastFocusedPane = useRef<string | null>(null);
   const [launching, setLaunching] = useState(false);
+  const owner = isMachineOwner(useTeamAccess());
   const [launchError, setLaunchError] = useState<string | null>(null);
   // A dragged tab leaves a grey slot that slides to where it will land while the others make room.
   // Tabs only move by transform until the daemon's reordered workspace arrives.
@@ -295,18 +297,25 @@ export function ProjectWorkspace({
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
         <FolderOpen className="size-10 text-muted-foreground/50" />
-        <h2 className="text-lg font-medium">Start working on this machine</h2>
-        <Button onClick={onAddProject} disabled={!canEdit}>
-          <Plus />
-          New workspace
-        </Button>
-        <Button
-          variant="ghost"
-          onClick={(event) => onOpenFolder("open", event.currentTarget)}
-          disabled={!canEdit}
-        >
-          Open folder…
-        </Button>
+        {owner ? (
+          <>
+            <h2 className="text-lg font-medium">Start working on this machine</h2>
+            <Button onClick={onAddProject} disabled={!canEdit}>
+              <Plus />
+              New workspace
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={(event) => onOpenFolder("open", event.currentTarget)}
+              disabled={!canEdit}
+            >
+              Open folder…
+            </Button>
+          </>
+        ) : (
+          // Only the machine's owner adds workspaces to it.
+          <h2 className="text-lg font-medium">Nothing on this machine is shared with you yet</h2>
+        )}
       </div>
     );
   const createTab = (profile: PaneProfile, terminalProfileId?: string) => {

@@ -482,7 +482,11 @@ function AppContent() {
     [signedIn, hostScope],
   );
   useCommand("search", usable && !starting, () => setSearchOpen((open) => !open));
-  useCommand("new-project", usable && canEdit && !newWorkspace.busy, startWorkspace);
+  useCommand(
+    "new-project",
+    usable && canEdit && isMachineOwner(access) && !newWorkspace.busy,
+    startWorkspace,
+  );
   useCommand("settings", usable && !starting, () => openSettings("account"));
   useCommand("shortcuts", usable && !starting, () => openSettings("shortcuts"));
 
@@ -1034,6 +1038,7 @@ function AppContent() {
                                       }
                                       connectionFailed={connection.failed}
                                       canOpenFolder={canEdit && !newWorkspace.busy}
+                                      addsWorkspaces={isMachineOwner(access)}
                                       onOpenFolder={openProjectDialog}
                                       view={pullRequestsView}
                                       onNavigate={setPullRequestsView}

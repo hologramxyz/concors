@@ -606,7 +606,7 @@ function MobileWorkspaceContent({
   useCommand("search", commandsAvailable, () => setSearchOpen((open) => !open));
   useCommand("settings", commandsAvailable, () => openSettings());
   useCommand("shortcuts", commandsAvailable, () => openSettings("shortcuts"));
-  useCommand("new-project", commandsAvailable && canEdit, newWorkspace.start);
+  useCommand("new-project", commandsAvailable && canEdit && owner, newWorkspace.start);
   useCommand("resume-chat", commandsAvailable && canEdit && !!project, () => setResumeOpen(true));
   useCommand("previous-tab", commandsAvailable && !!tab, () => cycleTab(-1));
   useCommand("next-tab", commandsAvailable && !!tab, () => cycleTab(1));
@@ -816,17 +816,20 @@ function MobileWorkspaceContent({
                           <SidebarSection
                             title="Workspaces"
                             action={
-                              <NewWorkspaceMenu
-                                disabled={!canEdit || newWorkspace.busy}
-                                onNew={newWorkspace.start}
-                                onOpen={setAddingProject}
-                                closed={recentlyClosed(workspace)}
-                                onReopen={(projectId) =>
-                                  command({ kind: "project.reopen", projectId })
-                                }
-                                open={workspaceMenuOpen}
-                                onOpenChange={setWorkspaceMenuOpen}
-                              />
+                              // Only the machine's owner adds workspaces; it refuses anyone else.
+                              owner ? (
+                                <NewWorkspaceMenu
+                                  disabled={!canEdit || newWorkspace.busy}
+                                  onNew={newWorkspace.start}
+                                  onOpen={setAddingProject}
+                                  closed={recentlyClosed(workspace)}
+                                  onReopen={(projectId) =>
+                                    command({ kind: "project.reopen", projectId })
+                                  }
+                                  open={workspaceMenuOpen}
+                                  onOpenChange={setWorkspaceMenuOpen}
+                                />
+                              ) : undefined
                             }
                           >
                             <BackgroundTerminalsContext value={backgroundActions}>
@@ -1119,6 +1122,7 @@ function MobileWorkspaceContent({
                                       connected={!!ready}
                                       connectionFailed={connectionFailed}
                                       canOpenFolder={canEdit}
+                                      addsWorkspaces={owner}
                                       onOpenFolder={setAddingProject}
                                       view={page.view}
                                       onNavigate={(view) =>
@@ -1210,7 +1214,7 @@ function MobileWorkspaceContent({
                                       />
                                     ) : (
                                       <div className="mobile-empty-actions">
-                                        {ready && (
+                                        {ready && owner && (
                                           <Button onClick={() => setAddingProject("open")}>
                                             Open folder…
                                           </Button>

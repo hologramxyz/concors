@@ -195,6 +195,8 @@ const TONG_MACHINE = machineRecord("tong-machine", "Tong box", "tong.example");
 /** What the control plane and Dashk's machine say, changed by the test as it goes. */
 interface World {
   grants: AccessGrant[];
+  /** The names the control plane keeps with the shares. */
+  names: { workspaces: unknown[]; chats: unknown[] };
   /** Dashk's machine cannot be reached: no token, no socket. */
   offline: boolean;
   /** Dashk stopped sharing: no shares, and the control plane refuses a token. */
@@ -242,6 +244,7 @@ async function tongBrowser(page: Page, world: World) {
                 },
                 owner: { userId: "u-dashk", name: "Dashk" },
                 grants: world.grants,
+                names: world.names,
               },
             ],
       });
@@ -318,6 +321,8 @@ async function tongBrowser(page: Page, world: World) {
 async function shots(page: Page, name: string) {
   for (const scheme of ["dark", "light"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
+    // Buttons fade their colors; a shot taken mid-fade shows the other scheme's text.
+    await page.waitForTimeout(400);
     await page.screenshot({ path: join(SHOTS, `${name}-${scheme}.png`) });
   }
   await page.emulateMedia({ colorScheme: "dark" });
@@ -339,6 +344,13 @@ test("a teammate's chats open as panes beside your own, as your role allows", as
       { p: ava, s: signup, r: "steer" },
       { p: ava, s: notes, r: "watch" },
     ],
+    names: {
+      workspaces: [{ projectId: ava, name: "Ava Studio" }],
+      chats: [
+        { projectId: ava, sessionId: signup, name: "Signup bug" },
+        { projectId: ava, sessionId: notes, name: "Release notes" },
+      ],
+    },
     offline: false,
     revoked: false,
   };
@@ -394,6 +406,18 @@ test("a teammate's chats open as panes beside your own, as your role allows", as
   await expect(watching.getByRole("textbox")).toHaveCount(0);
   await shots(page, "2-watch-pane");
 
+  // A narrow pane keeps the owner's initial and the role; the machine's name is in the tooltip.
+  const narrowHeader = watching.locator("header");
+  await expect(narrowHeader.getByLabel("Your role: Watch")).toBeVisible();
+  const machineName = narrowHeader.locator("[data-remote-machine] span").last();
+  await expect
+    .poll(() => machineName.evaluate((el) => getComputedStyle(el).position))
+    .toBe("absolute");
+  await narrowHeader.locator("[data-remote-machine]").hover();
+  await expect(page.getByText("This chat runs on Dashk's machine")).toBeVisible();
+  await shots(page, "2b-narrow-header");
+  await page.mouse.move(0, 0);
+
   // Dashk's machine refuses a message from a Watcher, whatever the app shows.
   const asWatcher = await connect(dashkBox, {
     person: { id: "u-tong", name: "Tong" },
@@ -423,6 +447,12 @@ test("a teammate's chats open as panes beside your own, as your role allows", as
   await expect(
     page.locator("[data-pane-id]").filter({ hasText: "Pricing page fix" }),
   ).toBeVisible();
+  // The sidebar keeps what was shared, by the names kept with the shares.
+  await expect(
+    shared.getByRole("button", { name: "Ava Studio, shared by Dashk, offline" }),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(shared.getByRole("button", { name: "Signup bug" })).toBeVisible();
+  await expect(shared.getByRole("button", { name: "Release notes" })).toBeVisible();
   await shots(page, "3-offline");
   world.offline = false;
   await page.getByRole("button", { name: "Try again" }).first().click();

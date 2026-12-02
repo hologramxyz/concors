@@ -349,6 +349,13 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
   for (const name of ["Supervisor", "Schedules", "Webhooks"])
     await expect(dashkSidebar.getByRole("button", { name, exact: true })).toHaveCount(0);
   await expect(dashkSidebar.getByRole("button", { name: /Overview/ })).toBeVisible();
+  // Only Tong adds workspaces to his machine: Dashk has no "+" (the machine refuses him anyway).
+  await expect(dashkSidebar.getByRole("button", { name: "Open workspace menu" })).toHaveCount(0);
+  await expect(
+    owners.page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: "Open workspace menu" }),
+  ).toBeVisible();
   await dashkSidebar.getByRole("button", { name: "Search", exact: true }).click();
   const search = dashk.page.getByRole("dialog", { name: "Search", exact: true });
   await search.getByRole("combobox").fill("Go to");
