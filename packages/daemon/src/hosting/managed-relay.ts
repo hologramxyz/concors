@@ -9,6 +9,7 @@ import {
 } from "@concors/protocol";
 import { bearerProtocol, type Principal, type TokenVerifier } from "../managed/auth.ts";
 import type { PromptSenders } from "../managed/attention.ts";
+import type { WatchLinkRevocations } from "../managed/watch-links.ts";
 import {
   encodeIdentity,
   identityFromPrincipal,
@@ -40,6 +41,8 @@ export interface ManagedRelayOptions {
   verifier: TokenVerifier;
   /** Notes who sends each chat's prompts, for its push notifications. */
   senders?: PromptSenders;
+  /** Watch links turned off: a socket opened on one is cut (managed/watch-links.ts). */
+  revocations?: WatchLinkRevocations;
   /** Lets the gateway cut the private socket on shutdown. */
   track: (socket: Socket) => void;
   onConnected: () => void;
@@ -81,7 +84,7 @@ export function relayManagedSocket(options: ManagedRelayOptions): void {
     server.handleUpgrade(req, downstream as Socket, options.head, (socket) => {
       client = socket;
       options.onConnected();
-      bridge(socket, upstream, principal, options.verifier, options.senders);
+      bridge(socket, upstream, principal, options.verifier, options.senders, options.revocations);
     });
     // The gateway paused the socket while it authenticated and found the host.
     downstream.resume();
@@ -94,8 +97,22 @@ function bridge(
   principal: Principal,
   verifier: TokenVerifier,
   senders?: PromptSenders,
+  revocations?: WatchLinkRevocations,
 ) {
   let expiresAt = principal.expiresAt;
+  const link = principal.access.kind === "guest" ? principal.access.link : undefined;
+  // Its watch link was turned off: the client reconnects, and the control plane refuses it.
+  const cut = () => {
+    client.close(EXPIRED, "Watch link turned off");
+    upstream.close(1000, "Watch link turned off");
+    setTimeout(() => client.terminate(), CLOSE_GRACE_MS).unref();
+  };
+  const unsubscribe = link
+    ? revocations?.subscribe((revoked) => {
+        if (revoked === link) cut();
+      })
+    : undefined;
+  if (revocations?.revoked(link)) queueMicrotask(cut);
   let expiry: ReturnType<typeof setTimeout> | undefined;
   let advertised = false;
   let refreshing = false;
@@ -158,7 +175,8 @@ function bridge(
         next.userId === principal.userId &&
         next.sessionId === principal.sessionId &&
         next.organizationId === principal.organizationId &&
-        next.expiresAt > Date.now()
+        next.expiresAt > Date.now() &&
+        !(next.access.kind === "guest" && revocations?.revoked(next.access.link))
       ) {
         if (!sameAccess(identityFromPrincipal(next), identityFromPrincipal(principal))) {
           // What was shared changed (granted, revoked, or a different role). The host learned
@@ -181,7 +199,10 @@ function bridge(
     if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify(reply));
   }
 
-  const done = () => clearTimeout(expiry);
+  const done = () => {
+    clearTimeout(expiry);
+    unsubscribe?.();
+  };
   upstream.on("close", (code, reason) => {
     done();
     forwardClose(client, code, reason);

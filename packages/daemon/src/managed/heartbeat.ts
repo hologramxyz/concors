@@ -1,5 +1,6 @@
 import type { MachineResources } from "./resources.ts";
 import type { Logger } from "./log.ts";
+import { revokedWatchLinks } from "./watch-links.ts";
 
 /*
  * Tells the control plane the agent is alive: version, uptime and how many
@@ -18,6 +19,8 @@ export interface HeartbeatOptions {
   countSessions: () => Promise<number>;
   collectResources?: () => Promise<MachineResources>;
   logger: Logger;
+  /** The answer's watch links turned off lately (managed/watch-links.ts). */
+  onRevokedWatchLinks?: (links: string[]) => void;
   fetchImpl?: typeof fetch;
   intervalMs?: number;
 }
@@ -68,8 +71,10 @@ export function createHeartbeat(options: HeartbeatOptions): {
       });
       status = response.status;
       // Consume the small response so repeated heartbeats can reuse their connection.
-      await response.arrayBuffer();
+      const answer = await response.text();
       if (!response.ok) throw new Error("Control plane rejected heartbeat");
+      const revoked = revokedWatchLinks(answer);
+      if (revoked.length) options.onRevokedWatchLinks?.(revoked);
       if (failures > 0) options.logger.info({ failures }, "heartbeat back");
       failures = 0;
     } catch {

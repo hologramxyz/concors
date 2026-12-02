@@ -20,6 +20,7 @@ import { relayManagedSocket } from "./managed-relay.ts";
 import { DAEMON_VERSION } from "../version.ts";
 import type { Socket } from "node:net";
 import type { DaemonConfig } from "../config.ts";
+import { WatchLinkRevocations } from "../managed/watch-links.ts";
 import {
   ensureSessionHost,
   hostBuild,
@@ -43,6 +44,8 @@ export interface ManagedGatewayOptions {
   /** Omitted only by tests. The CLI always loads the TLS pair before constructing a gateway. */
   tls?: TlsMaterial;
   heartbeatFetch?: typeof fetch;
+  /** Tests only: beat sooner than every 30 seconds. */
+  heartbeatIntervalMs?: number;
   /** Tests: how often a dropped connection to the host is retried by the attention reporter. */
   attentionRetryMs?: number;
   /** Bots' direct message tags and session cards (on unless a test turns them off). */
@@ -76,9 +79,13 @@ export function createPersistentGateway(
       .finally(() => {
         pending = null;
       }));
+  // Watch links turned off lately, from the heartbeat's answer (managed/watch-links.ts).
+  const watchLinks = new WatchLinkRevocations();
   const heartbeat = managed
     ? createHeartbeat({
         ...managed.config,
+        onRevokedWatchLinks: (links) => watchLinks.revoke(links),
+        ...(managed.heartbeatIntervalMs ? { intervalMs: managed.heartbeatIntervalMs } : {}),
         version: DAEMON_VERSION,
         collectResources: collectMachineResources,
         countSessions: async () => countHostSessions(await host()),
@@ -118,6 +125,9 @@ export function createPersistentGateway(
     if (!token || !managed) throw new Error("Unauthorized");
     const principal = await managed.verifier.verify(token);
     if (!Number.isFinite(principal.expiresAt) || principal.expiresAt <= Date.now())
+      throw new Error("Unauthorized");
+    // A watch link turned off lately: its tokens stop working here at once, not at expiry.
+    if (principal.access.kind === "guest" && watchLinks.revoked(principal.access.link))
       throw new Error("Unauthorized");
     return principal;
   }
@@ -336,6 +346,7 @@ export function createPersistentGateway(
             principal: authenticated,
             verifier: managed.verifier,
             senders,
+            revocations: watchLinks,
             track: (socket) => {
               sockets.add(socket);
               socket.once("close", () => sockets.delete(socket));

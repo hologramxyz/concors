@@ -24,7 +24,7 @@ afterEach(async () => {
 const local = { host: "127.0.0.1", port: 0, logLevel: "silent" } as const;
 const launch = { executable: "unused", args: [] };
 
-async function fixture(ttl = "15m") {
+async function fixture(ttl = "15m", options: { heartbeatIntervalMs?: number } = {}) {
   const runtime = createDaemonServer(local, { internalToken: "host-secret" });
   const forwarded: { url: string; headers: IncomingHttpHeaders }[] = [];
   runtime.app.addHook("onRequest", async (request) => {
@@ -77,6 +77,7 @@ async function fixture(ttl = "15m") {
     verifier,
     logger: createLogger((line) => logs.push(line)),
     heartbeatFetch,
+    ...options,
     // Their own tests: managed/direct-messages*.test.ts.
     directMessages: false,
   });
@@ -84,7 +85,7 @@ async function fixture(ttl = "15m") {
   cleanups.push(() => gateway.close());
   const url = `http://127.0.0.1:${advertised.port}`;
   const headers = { host: config.hostname, authorization: `Bearer ${token}` };
-  await expect.poll(() => heartbeatFetch.mock.calls.length).toBe(1);
+  await expect.poll(() => heartbeatFetch.mock.calls.length).toBeGreaterThanOrEqual(1);
   forwarded.length = 0;
   vi.mocked(ensureSessionHost).mockClear();
   return { gateway, url, headers, token, sign, logs, forwarded, stop, heartbeatFetch };
@@ -635,4 +636,47 @@ it("reconnects a teammate whose access changed instead of renewing it in place",
   ws.send(JSON.stringify({ type: "auth.refresh", token: revoked }));
   const [code] = await closed;
   expect(code).toBe(4401);
+}, 10_000);
+
+it("lets a watch link read its chat, and cuts it as soon as the link is turned off", async () => {
+  const f = await fixture("15m", { heartbeatIntervalMs: 200 });
+  const link = "wl8fQ2xYbN4kLm7Pq3Rs";
+  const grants = [
+    {
+      p: "11111111-1111-4111-8111-111111111111",
+      s: "22222222-2222-4222-8222-222222222222",
+      r: "watch",
+    },
+  ];
+  const token = await f.sign("5m", "user_3", { name: "Simone", grants, link });
+  const ws = new WebSocket(f.url.replace("http:", "ws:") + "/ws", [`concors.bearer.${token}`], {
+    headers: { host: f.headers.host },
+  });
+  cleanups.push(async () => {
+    ws.terminate();
+  });
+  await once(ws, "open");
+  const header = f.forwarded.find((entry) => entry.url === "/ws")?.headers[IDENTITY_HEADER];
+  expect(decodeIdentity(header as string)).toEqual({
+    person: { id: "user_3", name: "Simone" },
+    owner: false,
+    grants,
+    channel: "link",
+  });
+  // A watch link never opens the machine's plain HTTP routes.
+  const http = await httpFetch(f.url + "/activity", {
+    headers: { host: f.headers.host, authorization: `Bearer ${token}` },
+  });
+  expect(http.status).toBe(403);
+
+  const closed = once(ws, "close");
+  f.heartbeatFetch.mockImplementation(
+    async () => new Response(JSON.stringify({ revokedWatchLinks: [link] })),
+  );
+  const [code] = await closed;
+  expect(code).toBe(4401);
+  // Its token stops working here at once, not when it expires.
+  expect(await refused(f.url + "/ws", { host: f.headers.host }, [`concors.bearer.${token}`])).toBe(
+    401,
+  );
 }, 10_000);

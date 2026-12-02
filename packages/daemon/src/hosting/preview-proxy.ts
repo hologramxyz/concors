@@ -67,6 +67,7 @@ export class PreviewSessions {
     const principal = await this.#verifier.verify(session.token);
     if (!Number.isFinite(principal.expiresAt) || principal.expiresAt <= Date.now())
       throw new Error("Unauthorized");
+    if (watchLink(principal)) throw new Error("Unauthorized");
     return principal;
   }
 
@@ -81,6 +82,7 @@ export class PreviewSessions {
     }
     try {
       const principal = await this.#verifier.verify(token);
+      if (watchLink(principal)) throw new Error("A watch link shows the chat only");
       const maxAge = Math.max(0, Math.floor((principal.expiresAt - Date.now()) / 1000));
       if (!maxAge) throw new Error("Expired");
       const id = randomBytes(32).toString("base64url");
@@ -252,4 +254,9 @@ function stripPreviewCookie(value: string | undefined): string | undefined {
     .map((part) => part.trim())
     .filter((part) => !part.startsWith(`${COOKIE}=`))
     .join("; ");
+}
+
+/** A watch link shows one chat's conversation, never the machine's previews (docs/watch-links.md). */
+function watchLink(principal: Principal): boolean {
+  return principal.access.kind === "guest" && !!principal.access.link;
 }
