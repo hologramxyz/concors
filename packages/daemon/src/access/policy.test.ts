@@ -795,6 +795,15 @@ const CASES: [label: string, message: object, needs: Level][] = [
     "admin",
   ],
   [
+    "changes clear-merged",
+    {
+      type: "changes.request",
+      requestId: id,
+      operation: { kind: "clear-merged", sessionId: S1 },
+    },
+    "admin",
+  ],
+  [
     "pull-request detail",
     {
       type: "pull-request.request",

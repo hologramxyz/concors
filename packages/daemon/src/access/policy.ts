@@ -441,7 +441,9 @@ export function authorize(
           return needs(role, "steer");
         case "commit":
         case "open-pr":
-          // Commits and pull requests go out under the owner's Git identity and GitHub account.
+        case "clear-merged":
+          // Commits and pull requests go out under the owner's Git identity and GitHub account;
+          // clearing merged edits fetches with the owner's Git credentials.
           return needs(role, "admin");
       }
       return deny("That is not available here.");
