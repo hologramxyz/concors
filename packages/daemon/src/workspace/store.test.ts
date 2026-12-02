@@ -247,6 +247,39 @@ describe("workspace persistence", () => {
   });
 });
 
+describe("pinned artifacts", () => {
+  it("keeps a workspace's pins across restart and through closing and reopening it", () => {
+    const directory = mkdtempSync(join(tmpdir(), "concors-workspace-"));
+    const path = join(directory, "workspace.sqlite");
+    const folder = join(directory, "site");
+    let store = new WorkspaceStore(path);
+    try {
+      const run = (operation: WorkspaceCommand["operation"]) =>
+        store.execute({
+          type: "workspace.command",
+          commandId: randomUUID(),
+          epoch: store.snapshot().epoch,
+          operation,
+        });
+      const projectId = randomUUID();
+      run({ kind: "project.add", projectId, name: "Site", directory: folder });
+      const pin = { id: randomUUID(), kind: "file" as const, path: "docs/plan.md" };
+      expect(
+        run({ kind: "artifact.pin", projectId, expectedVersion: 0, pin }).result.outcome.status,
+      ).toBe("accepted");
+      store.close();
+      store = new WorkspaceStore(path);
+      expect(store.snapshot().projects[0]?.pins).toEqual([pin]);
+      run({ kind: "project.close", projectId, expectedVersion: 1 });
+      run({ kind: "project.reopen", projectId });
+      expect(store.snapshot().projects.find((p) => p.id === projectId)?.pins).toEqual([pin]);
+    } finally {
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("moving chats between workspaces", () => {
   function setup() {
     const directory = mkdtempSync(join(tmpdir(), "concors-chat-move-"));

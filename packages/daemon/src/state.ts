@@ -35,6 +35,7 @@ import {
   SCHEDULE_FILES_CAPABILITY,
   SUPERVISOR_CAPABILITY,
   SUPERVISOR_BRIEFS_CAPABILITY,
+  ARTIFACT_PINS_CAPABILITY,
 } from "@concors/protocol";
 
 import { DAEMON_VERSION } from "./version.ts";
@@ -118,6 +119,7 @@ export class DaemonState {
         PANE_RENAME_CAPABILITY,
         PROJECT_RENAME_CAPABILITY,
         PROJECT_CLOSE_CAPABILITY,
+        ARTIFACT_PINS_CAPABILITY,
         AGENT_PIN_DELETE_CAPABILITY,
         "terminal-recovery",
         TERMINAL_IMAGE_PASTE_CAPABILITY,

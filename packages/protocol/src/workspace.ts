@@ -25,6 +25,8 @@ export const PROJECT_RENAME_CAPABILITY = "project-rename";
  * chats, and opening its folder again brings them back. Older daemons only remove workspaces.
  */
 export const PROJECT_CLOSE_CAPABILITY = "project-close";
+/** The daemon keeps each workspace's pinned artifacts and accepts `artifact.pin`/`artifact.unpin`. */
+export const ARTIFACT_PINS_CAPABILITY = "artifact-pins";
 /** A machine-owned Supervisor conversation, outside the user's workspace list. */
 export const SUPERVISOR_CAPABILITY = "supervisor-v1";
 
@@ -56,6 +58,36 @@ export const LayoutNodeSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 export type LayoutNode = z.infer<typeof LayoutNodeSchema>;
+/** How many artifacts one workspace keeps pinned. */
+export const ARTIFACT_PIN_LIMIT = 32;
+/**
+ * Something a person pinned to a workspace's Artifacts, so it stays at hand on every device: a file
+ * in the workspace's folder (by its path from that folder), or a preview its server runs (by port,
+ * with the name it had when pinned, shown while it is not running).
+ */
+export const ArtifactPinSchema = z.discriminatedUnion("kind", [
+  z.object({
+    id: Id,
+    kind: z.literal("file"),
+    path: z
+      .string()
+      .trim()
+      .min(1)
+      .max(4096)
+      .refine(
+        (path) =>
+          !/^([\\/]|[A-Za-z]:)/.test(path) && !path.split(/[\\/]/).some((part) => part === ".."),
+        "A pinned file must be inside its workspace",
+      ),
+  }),
+  z.object({
+    id: Id,
+    kind: z.literal("preview"),
+    port: z.number().int().min(1).max(65535),
+    name: Name,
+  }),
+]);
+export type ArtifactPin = z.infer<typeof ArtifactPinSchema>;
 export const WorkspaceTabSchema = z.object({
   id: Id,
   name: Name,
@@ -73,6 +105,8 @@ export const WorkspaceProjectSchema = z.object({
   renamed: z.literal(true).optional(),
   version: Version,
   tabs: z.array(WorkspaceTabSchema).max(32),
+  /** Newest first. Absent until something is pinned, and on daemons without "artifact-pins". */
+  pins: z.array(ArtifactPinSchema).max(ARTIFACT_PIN_LIMIT).optional(),
 });
 export type WorkspaceProject = z.infer<typeof WorkspaceProjectSchema>;
 /** A closed workspace, kept by the daemon until its folder is opened again. */
@@ -134,6 +168,9 @@ export const WorkspaceOperationSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("project.reopen"), projectId: Id }),
   // `null` returns to the folder's name. Daemons without the "project-rename" capability reject this.
   z.object({ kind: z.literal("project.rename"), ...ProjectTarget, name: Name.nullable() }),
+  // Both need the "artifact-pins" capability. Pinning what is already pinned changes nothing.
+  z.object({ kind: z.literal("artifact.pin"), ...ProjectTarget, pin: ArtifactPinSchema }),
+  z.object({ kind: z.literal("artifact.unpin"), ...ProjectTarget, pinId: Id }),
   z.object({
     kind: z.literal("tab.create"),
     terminalProfileId: TerminalProfileIdSchema.optional(),

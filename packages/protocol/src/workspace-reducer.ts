@@ -1,4 +1,5 @@
 import {
+  ARTIFACT_PIN_LIMIT,
   folderName,
   WorkspaceSnapshotSchema,
   type WorkspaceOperation,
@@ -161,6 +162,32 @@ export function applyWorkspaceOperation(
           project.name = op.name;
           project.renamed = true;
         }
+      } else if (op.kind === "artifact.pin") {
+        const pins = project.pins ?? [];
+        const { pin } = op;
+        const same = pins.some((item) =>
+          pin.kind === "file"
+            ? item.kind === "file" && item.path === pin.path
+            : item.kind === "preview" && item.port === pin.port,
+        );
+        if (!same) {
+          if (pins.length >= ARTIFACT_PIN_LIMIT)
+            throw new WorkspaceOperationError(
+              "LIMIT_EXCEEDED",
+              `Maximum of ${ARTIFACT_PIN_LIMIT} pinned artifacts reached. Unpin one first.`,
+            );
+          if (pins.some((item) => item.id === pin.id))
+            throw new WorkspaceOperationError("INVALID_OPERATION", "ID already exists");
+          project.pins = [pin, ...pins];
+        }
+      } else if (op.kind === "artifact.unpin") {
+        requireValue(
+          project.pins?.find((item) => item.id === op.pinId),
+          "Pinned artifact",
+        );
+        const pins = (project.pins ?? []).filter((item) => item.id !== op.pinId);
+        if (pins.length) project.pins = pins;
+        else delete project.pins;
       } else if (op.kind === "tab.create") {
         claim(op.tabId);
         claim(op.paneId);

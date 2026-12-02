@@ -904,3 +904,88 @@ describe("tab.transfer", () => {
     expect(() => applyWorkspaceOperation(chat.next, { ...base, targetProjectId: id() })).toThrow();
   });
 });
+
+describe("pinned artifacts", () => {
+  it("pins newest first, keeps one pin per file or port, and unpins", () => {
+    const { state, projectId } = fixture();
+    const plan = { id: id(), kind: "file" as const, path: "docs/launch-plan.md" };
+    const site = { id: id(), kind: "preview" as const, port: 4321, name: "concors.dev preview" };
+    let next = applyWorkspaceOperation(state, {
+      kind: "artifact.pin",
+      projectId,
+      expectedVersion: 1,
+      pin: plan,
+    });
+    next = applyWorkspaceOperation(next, {
+      kind: "artifact.pin",
+      projectId,
+      expectedVersion: 2,
+      pin: site,
+    });
+    expect(next.projects[0]?.pins).toEqual([site, plan]);
+    // The same file again, from another device, changes nothing but the version.
+    next = applyWorkspaceOperation(next, {
+      kind: "artifact.pin",
+      projectId,
+      expectedVersion: 3,
+      pin: { ...plan, id: id() },
+    });
+    expect(next.projects[0]?.pins).toEqual([site, plan]);
+    expect(next.projects[0]?.version).toBe(4);
+    next = applyWorkspaceOperation(next, {
+      kind: "artifact.unpin",
+      projectId,
+      expectedVersion: 4,
+      pinId: site.id,
+    });
+    next = applyWorkspaceOperation(next, {
+      kind: "artifact.unpin",
+      projectId,
+      expectedVersion: 5,
+      pinId: plan.id,
+    });
+    // Nothing pinned leaves the field out, as a workspace from before pins has it.
+    expect(next.projects[0]).not.toHaveProperty("pins");
+  });
+
+  it("checks versions, limits, and that a file is inside the workspace", () => {
+    const { state, projectId } = fixture();
+    const pin = (path: string, expectedVersion = 1): WorkspaceOperation => ({
+      kind: "artifact.pin",
+      projectId,
+      expectedVersion,
+      pin: { id: id(), kind: "file", path },
+    });
+    expect(() => applyWorkspaceOperation(state, pin("a.md", 0))).toThrow(/changed/);
+    expect(() => applyWorkspaceOperation(state, pin("../secrets.txt"))).toThrow();
+    expect(() => applyWorkspaceOperation(state, pin("/etc/passwd"))).toThrow();
+    expect(() =>
+      applyWorkspaceOperation(state, {
+        kind: "artifact.unpin",
+        projectId,
+        expectedVersion: 1,
+        pinId: id(),
+      }),
+    ).toThrow(/no longer exists/);
+    let full = state;
+    for (let index = 0; index < 32; index++)
+      full = applyWorkspaceOperation(full, pin(`notes/${index}.md`, index + 1));
+    expect(full.projects[0]?.pins).toHaveLength(32);
+    expect(() => applyWorkspaceOperation(full, pin("one-more.md", 33))).toThrow(/Maximum of 32/);
+  });
+
+  it("is a command older clients can still send and parse", () => {
+    const parsed = WorkspaceCommandSchema.parse({
+      type: "workspace.command",
+      commandId: id(),
+      epoch: id(),
+      operation: {
+        kind: "artifact.pin",
+        projectId: id(),
+        expectedVersion: 0,
+        pin: { id: id(), kind: "preview", port: 5173, name: "Web" },
+      },
+    });
+    expect(parsed.operation.kind).toBe("artifact.pin");
+  });
+});
