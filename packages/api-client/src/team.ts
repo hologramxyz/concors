@@ -74,6 +74,9 @@ export const ShareSchema = z.object({
     projectId: z.string(),
     sessionId: z.string().nullish(),
     path: z.string().nullish(),
+    /** The names kept with the share (absent from older control planes and older shares). */
+    workspaceName: z.string().nullish(),
+    sessionName: z.string().nullish(),
   }),
   grantee: z.discriminatedUnion("kind", [
     z.object({
@@ -105,6 +108,16 @@ export const SharedMachineSchema = z.object({
   }),
   owner: z.object({ userId: z.string().nullable(), name: z.string() }),
   grants: z.array(AccessGrantSchema),
+  /**
+   * Names of the shared workspaces and chats, kept with the shares, so they show while the machine
+   * is off. Empty from older control planes, and for shares made before names were kept.
+   */
+  names: z
+    .object({
+      workspaces: z.array(z.object({ projectId: z.string(), name: z.string() })),
+      chats: z.array(z.object({ projectId: z.string(), sessionId: z.string(), name: z.string() })),
+    })
+    .default({ workspaces: [], chats: [] }),
 });
 export type SharedMachine = z.infer<typeof SharedMachineSchema>;
 

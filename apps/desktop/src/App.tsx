@@ -610,7 +610,11 @@ function AppContent() {
    * machine that is not theirs (their teammate's desk is not theirs to change), or with no
    * workspace open, it opens on the teammate's machine instead.
    */
-  const openSharedChat = (entry: SharedMachine, projectId: string, agent: AgentInfo) => {
+  const openSharedChat = (
+    entry: SharedMachine,
+    projectId: string,
+    agent: Pick<AgentInfo, "id" | "name">,
+  ) => {
     const ready = connection.state.status === "ready" ? connection.state : null;
     const placement = remotePanePlacement(workspace, focusedPane());
     if (

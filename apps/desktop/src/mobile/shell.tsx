@@ -858,8 +858,8 @@ function MobileWorkspaceContent({
                           <SharedMachinesList
                             enabled={!host.direct && !!host.me}
                             currentMachineId={host.machineId}
-                            onOpen={(machineId) => {
-                              setLocal({ machineId, target: {} });
+                            onOpen={(machineId, sessionId) => {
+                              setLocal({ machineId, target: sessionId ? { sessionId } : {} });
                               setSidebarOpen(false);
                               runHost({ kind: "select-machine", machineId });
                             }}

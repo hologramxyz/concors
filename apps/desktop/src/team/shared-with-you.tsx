@@ -13,13 +13,14 @@ import { chatAgentStatus } from "@/agents/agent-status";
 import { shortAge } from "@/lib/format-date";
 import { initial } from "./access";
 import { useConnectionAgents, useSharedConnection, useSharedWithMe } from "./remote-connection";
-import { machineOf, sharedHost, sharedWorkspaces } from "./shared";
+import { keptShares, machineOf, sharedHost, sharedWorkspaces } from "./shared";
 
 /*
  * "Shared with you" in the sidebar: the workspaces and chats teammates shared from their own
  * machines, each with its owner's initial, under the machine they run on. Nothing shows until
  * something is shared, so someone working alone sees no change. A chat opens beside what is in
- * view (`onOpenChat`); a workspace opens that machine on it (`onOpenWorkspace`).
+ * view (`onOpenChat`); a workspace opens that machine on it (`onOpenWorkspace`). While a machine
+ * is off or still connecting, the names kept with the shares stand in for what it would say.
  */
 
 export interface SharedWithYouProps {
@@ -28,7 +29,11 @@ export interface SharedWithYouProps {
   scope: string;
   /** The machine in view; what it shares is already in the sidebar's own workspaces. */
   currentMachineId: string;
-  onOpenChat: (entry: SharedMachine, projectId: string, agent: AgentInfo) => void;
+  onOpenChat: (
+    entry: SharedMachine,
+    projectId: string,
+    agent: Pick<AgentInfo, "id" | "name">,
+  ) => void;
   onOpenWorkspace: (entry: SharedMachine, projectId: string) => void;
 }
 
@@ -61,6 +66,69 @@ function SharedMachineRows({
   const owner = entry.owner.name || "Teammate";
   const offline = entry.machine.status !== "running" || !sharedHost(entry) || connection.failed;
   const workspaces = sharedWorkspaces(connection.workspace, agents, entry.grants);
+  const kept = keptShares(entry);
+  // Off, or not answered yet: what was shared, by the names kept when it was. A chat still opens
+  // as a pane, which says the machine is off and comes back by itself when it is on again.
+  if ((offline || !connection.workspace) && kept.length)
+    return (
+      <>
+        {kept.map((item) => (
+          <li key={item.projectId} data-shared-workspace={item.projectId} data-kept-names="">
+            <div
+              className={cn(
+                "group flex items-center rounded-md",
+                !offline && "hover:bg-sidebar-accent/70",
+                phone && "mobile-project",
+              )}
+            >
+              <button
+                type="button"
+                disabled={offline}
+                aria-label={`${item.name}, shared by ${owner}${offline ? ", offline" : ""}`}
+                onClick={() => onOpenWorkspace(entry, item.projectId)}
+                className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-ui outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <ProjectImage source={null} isGit={false} name={item.name} />
+                <span className="min-w-0 flex-1 truncate py-1 text-left text-muted-foreground [text-box:trim-both_cap_alphabetic]">
+                  {item.name}
+                </span>
+                {offline && <span className="shrink-0 text-xs text-muted-foreground">Offline</span>}
+                <SidebarTooltip content={`Shared by ${owner}, from ${machineOf(owner)}`}>
+                  <span className="flex shrink-0">
+                    <OwnerInitial name={owner} />
+                  </span>
+                </SidebarTooltip>
+              </button>
+            </div>
+            {item.chats.length > 0 && (
+              <ul aria-label={`${item.name} chats shared by ${owner}`} className="space-y-0.5">
+                {item.chats.map((chat) => (
+                  <li
+                    key={chat.id}
+                    data-shared-chat={chat.id}
+                    className={cn(
+                      "group/row flex items-center rounded-md hover:bg-sidebar-accent/70",
+                      phone && "mobile-sidebar-tab",
+                    )}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onOpenChat(entry, item.projectId, chat)}
+                      className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md pr-2 pl-2 text-left text-ui outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <RowDot state={undefined} status={null} />
+                      <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                        {chat.name}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </>
+    );
   if (offline || !workspaces.length)
     return (
       <li
@@ -173,7 +241,8 @@ function OwnerInitial({ name }: { name: string }) {
 
 /**
  * The phone's "Shared with you": the phone reaches one machine at a time, so it lists each
- * teammate's machine, and opening one shows what was shared there, in the usual sidebar.
+ * teammate's machine with the chats shared there, and opening one shows what was shared there,
+ * in the usual sidebar, or opens that chat.
  */
 export function SharedMachinesList({
   enabled,
@@ -182,7 +251,8 @@ export function SharedMachinesList({
 }: {
   enabled: boolean;
   currentMachineId: string | null;
-  onOpen: (machineId: string) => void;
+  /** Opens that machine; on a chat shared there when one is named. */
+  onOpen: (machineId: string, sessionId?: string) => void;
 }) {
   const shared = useSharedWithMe(enabled).data?.filter(
     (entry) => entry.machine.id !== currentMachineId,
@@ -194,23 +264,51 @@ export function SharedMachinesList({
         {shared.map((entry) => {
           const owner = entry.owner.name || "Teammate";
           const offline = entry.machine.status !== "running" || !sharedHost(entry);
+          const chats = keptShares(entry).flatMap((item) => item.chats);
           return (
             <li
               key={entry.machine.id}
               data-shared-machine={entry.machine.id}
-              className="mobile-project flex items-center rounded-md"
+              className="rounded-md"
             >
-              <button
-                type="button"
-                disabled={offline}
-                onClick={() => onOpen(entry.machine.id)}
-                aria-label={`${machineOf(owner)}${offline ? ", offline" : ""}`}
-                className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-ui disabled:opacity-60"
-              >
-                <OwnerInitial name={owner} />
-                <span className="min-w-0 flex-1 truncate">{machineOf(owner)}</span>
-                {offline && <span className="shrink-0 text-xs text-muted-foreground">Offline</span>}
-              </button>
+              <div className="mobile-project flex items-center rounded-md">
+                <button
+                  type="button"
+                  disabled={offline}
+                  onClick={() => onOpen(entry.machine.id)}
+                  aria-label={`${machineOf(owner)}${offline ? ", offline" : ""}`}
+                  className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-ui disabled:opacity-60"
+                >
+                  <OwnerInitial name={owner} />
+                  <span className="min-w-0 flex-1 truncate">{machineOf(owner)}</span>
+                  {offline && (
+                    <span className="shrink-0 text-xs text-muted-foreground">Offline</span>
+                  )}
+                </button>
+              </div>
+              {chats.length > 0 && (
+                // The chats shared there, by the names kept with their shares: the phone lists
+                // them without reaching the machine, and opens the machine on the one tapped.
+                <ul aria-label={`Chats shared by ${owner}`} className="space-y-0.5">
+                  {chats.map((chat) => (
+                    <li
+                      key={chat.id}
+                      data-shared-chat={chat.id}
+                      className="mobile-sidebar-tab flex items-center rounded-md"
+                    >
+                      <button
+                        type="button"
+                        disabled={offline}
+                        onClick={() => onOpen(entry.machine.id, chat.id)}
+                        className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-ui disabled:opacity-60"
+                      >
+                        <RowDot state={undefined} status={null} />
+                        <span className="min-w-0 flex-1 truncate">{chat.name}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           );
         })}
