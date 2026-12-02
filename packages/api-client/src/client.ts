@@ -26,6 +26,18 @@ import {
   type ShareResource,
   type ShareRole,
 } from "./team.ts";
+import {
+  DmConversationListSchema,
+  DmConversationResponseSchema,
+  DmMessageListSchema,
+  DmMessageResponseSchema,
+  type DmBotRef,
+  type DmCardInput,
+  type DmConversation,
+  type DmConversationList,
+  type DmMessage,
+  type DmMessageList,
+} from "./direct-messages.ts";
 
 import { ApiError, ApiNetworkError } from "./errors.ts";
 import {
@@ -442,6 +454,102 @@ export class ApiClient {
       schema: SharedMachineListSchema,
     });
     return data.machines;
+  }
+
+  // --- direct messages --------------------------------------------------------
+
+  /**
+   * Your conversations in a team, newest first. With `after` (the `cursor` of a previous answer),
+   * only those that changed since, and the ones you left in `removed`: cheap enough to poll.
+   */
+  async listConversations(organizationId: string, after?: number): Promise<DmConversationList> {
+    const query = new URLSearchParams({ organizationId });
+    if (after !== undefined) query.set("after", String(after));
+    const { data } = await this.#request("GET", `/api/v1/dms?${query.toString()}`, {
+      schema: DmConversationListSchema,
+    });
+    return data;
+  }
+
+  /** Starts a conversation; one person and no title reuses the one you two already have. */
+  async startConversation(input: {
+    organizationId: string;
+    people: string[];
+    bots?: DmBotRef[];
+    title?: string | null;
+  }): Promise<DmConversation> {
+    const { data } = await this.#request("POST", "/api/v1/dms", {
+      body: input,
+      schema: DmConversationResponseSchema,
+    });
+    return data.conversation;
+  }
+
+  async getConversation(id: string): Promise<DmConversation> {
+    const { data } = await this.#request("GET", `/api/v1/dms/${encodeURIComponent(id)}`, {
+      schema: DmConversationResponseSchema,
+    });
+    return data.conversation;
+  }
+
+  /** The latest page, or the messages before or after a `seq`, oldest first. */
+  async listMessages(
+    id: string,
+    page: { before?: number; after?: number; limit?: number } = {},
+  ): Promise<DmMessageList> {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(page))
+      if (value !== undefined) query.set(key, String(value));
+    const suffix = query.size ? `?${query.toString()}` : "";
+    const { data } = await this.#request(
+      "GET",
+      `/api/v1/dms/${encodeURIComponent(id)}/messages${suffix}`,
+      { schema: DmMessageListSchema },
+    );
+    return data;
+  }
+
+  /** `mentions` are member ids; mentioned bots are asked to answer. */
+  async postMessage(
+    id: string,
+    input: { body: string; mentions?: string[]; cards?: DmCardInput[] },
+  ): Promise<DmMessage> {
+    const { data } = await this.#request("POST", `/api/v1/dms/${encodeURIComponent(id)}/messages`, {
+      body: input,
+      schema: DmMessageResponseSchema,
+    });
+    return data.message;
+  }
+
+  async markConversationRead(id: string, seq: number): Promise<void> {
+    await this.#request("POST", `/api/v1/dms/${encodeURIComponent(id)}/read`, {
+      body: { seq },
+      schema: null,
+    });
+  }
+
+  /** Your bots leave with you. */
+  async leaveConversation(id: string): Promise<void> {
+    await this.#request("POST", `/api/v1/dms/${encodeURIComponent(id)}/leave`, { schema: null });
+  }
+
+  async addConversationMembers(
+    id: string,
+    input: { people?: string[]; bots?: DmBotRef[] },
+  ): Promise<DmConversation> {
+    const { data } = await this.#request("POST", `/api/v1/dms/${encodeURIComponent(id)}/members`, {
+      body: input,
+      schema: DmConversationResponseSchema,
+    });
+    return data.conversation;
+  }
+
+  async removeConversationMember(id: string, memberId: string): Promise<void> {
+    await this.#request(
+      "DELETE",
+      `/api/v1/dms/${encodeURIComponent(id)}/members/${encodeURIComponent(memberId)}`,
+      { schema: null },
+    );
   }
 
   // --- machines -------------------------------------------------------------

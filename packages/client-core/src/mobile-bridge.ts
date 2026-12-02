@@ -19,6 +19,20 @@ const scope = z.object({ organizationId: id.optional() });
 const scoped = z.tuple([scope.optional()]);
 const empty = z.tuple([]);
 const page = z.number().int().positive().max(10000);
+const dmBot = z.object({
+  machineId: id,
+  botId: id,
+  name: z.string().min(1).max(80),
+  color: z.string().max(32).nullish(),
+});
+const dmCard = z.object({
+  machineId: id,
+  projectId: id,
+  sessionId: id,
+  name: z.string().max(200),
+  status: z.enum(["working", "needs_you", "done"]),
+  filesChanged: z.number().int().min(0).max(100000),
+});
 /** Deliberately no generic fetch, token access, sign-in, or connection-ticket RPC. */
 export const MobileApiCallSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("getMachineCatalog"), args: empty }),
@@ -69,6 +83,61 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("createBillingSetupUrl"), args: scoped }),
   z.object({ method: z.literal("createBillingPortalUrl"), args: scoped }),
   z.object({ method: z.literal("listInvoices"), args: scoped }),
+  // Direct messages (docs/direct-messages.md): the server lets only members read a conversation.
+  z.object({ method: z.literal("listMembers"), args: z.tuple([id]) }),
+  z.object({
+    method: z.literal("listConversations"),
+    args: z.tuple([id, z.number().int().min(0).optional()]),
+  }),
+  z.object({
+    method: z.literal("startConversation"),
+    args: z.tuple([
+      z.object({
+        organizationId: id,
+        people: z.array(id).max(32),
+        bots: z.array(dmBot).max(32).optional(),
+        title: z.string().max(80).nullish(),
+      }),
+    ]),
+  }),
+  z.object({ method: z.literal("getConversation"), args: z.tuple([id]) }),
+  z.object({
+    method: z.literal("listMessages"),
+    args: z.tuple([
+      id,
+      z
+        .object({
+          before: z.number().int().min(0).optional(),
+          after: z.number().int().min(0).optional(),
+          limit: z.number().int().min(1).max(100).optional(),
+        })
+        .optional(),
+    ]),
+  }),
+  z.object({
+    method: z.literal("postMessage"),
+    args: z.tuple([
+      id,
+      z.object({
+        body: z.string().max(8000),
+        mentions: z.array(id).max(32).optional(),
+        cards: z.array(dmCard).max(5).optional(),
+      }),
+    ]),
+  }),
+  z.object({
+    method: z.literal("markConversationRead"),
+    args: z.tuple([id, z.number().int().min(0)]),
+  }),
+  z.object({ method: z.literal("leaveConversation"), args: z.tuple([id]) }),
+  z.object({
+    method: z.literal("addConversationMembers"),
+    args: z.tuple([
+      id,
+      z.object({ people: z.array(id).max(32).optional(), bots: z.array(dmBot).max(32).optional() }),
+    ]),
+  }),
+  z.object({ method: z.literal("removeConversationMember"), args: z.tuple([id, id]) }),
 ]);
 export type MobileApiCall = z.infer<typeof MobileApiCallSchema>;
 export const MobileTargetSchema = z.object({

@@ -51,6 +51,26 @@ export function dispatchMobileApi(api: ApiClient, call: MobileApiCall) {
       return api.createBillingPortalUrl(...call.args);
     case "listInvoices":
       return api.listInvoices(...call.args);
+    case "listMembers":
+      return api.listMembers(...call.args);
+    case "listConversations":
+      return api.listConversations(...call.args);
+    case "startConversation":
+      return api.startConversation(...call.args);
+    case "getConversation":
+      return api.getConversation(...call.args);
+    case "listMessages":
+      return api.listMessages(...call.args);
+    case "postMessage":
+      return api.postMessage(...call.args);
+    case "markConversationRead":
+      return api.markConversationRead(...call.args);
+    case "leaveConversation":
+      return api.leaveConversation(...call.args);
+    case "addConversationMembers":
+      return api.addConversationMembers(...call.args);
+    case "removeConversationMember":
+      return api.removeConversationMember(...call.args);
   }
 }
 
@@ -72,6 +92,16 @@ export function assertCompanionApiAllowed(call: MobileApiCall) {
       "listSshKeys",
       "addSshKey",
       "removeSshKey",
+      "listMembers",
+      "listConversations",
+      "startConversation",
+      "getConversation",
+      "listMessages",
+      "postMessage",
+      "markConversationRead",
+      "leaveConversation",
+      "addConversationMembers",
+      "removeConversationMember",
     ].includes(call.method)
   )
     throw new Error(

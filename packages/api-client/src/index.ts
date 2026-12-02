@@ -128,3 +128,17 @@ export {
   type ShareResource,
   type ShareRole,
 } from "./team.ts";
+export {
+  DmCardSchema,
+  DmConversationSchema,
+  DmMemberSchema,
+  DmMessageSchema,
+  type DmBotRef,
+  type DmCard,
+  type DmCardInput,
+  type DmConversation,
+  type DmConversationList,
+  type DmMember,
+  type DmMessage,
+  type DmMessageList,
+} from "./direct-messages.ts";
