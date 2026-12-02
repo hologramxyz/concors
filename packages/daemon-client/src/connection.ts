@@ -66,6 +66,10 @@ import {
   PULL_REQUEST_ACTIONS_CAPABILITY,
   PULL_REQUEST_STATES_CAPABILITY,
   PullRequestRequestSchema,
+  SessionChangesRequestSchema,
+  SESSION_CHANGES_CAPABILITY,
+  type SessionChangesOperation,
+  type SessionChangesResult,
   type PullRequestOperation,
   type PullRequestResult,
 } from "@concors/protocol";
@@ -292,6 +296,56 @@ export class DaemonConnection {
       } catch (error) {
         clearTimeout(timer);
         this.#pullRequestRequests.delete(requestId);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    });
+  }
+  readonly #changesRequests = new Map<
+    string,
+    {
+      resolve: (result: SessionChangesResult) => void;
+      reject: (error: Error) => void;
+      timer: ReturnType<typeof setTimeout>;
+    }
+  >();
+
+  /** A session's changed files, and committing them or opening a pull request (session-changes.ts). */
+  requestChanges(
+    operation: SessionChangesOperation,
+    requestId: string,
+  ): Promise<SessionChangesResult> {
+    if (this.#state.status !== "ready" || !this.#workspace)
+      return Promise.reject(new Error("Workspace is disconnected"));
+    if (!this.#state.daemon.capabilities?.includes(SESSION_CHANGES_CAPABILITY))
+      return Promise.reject(new Error("Update the machine daemon to review a chat's changes."));
+    if (this.#changesRequests.has(requestId))
+      return Promise.reject(new Error("Request is already pending"));
+    const request = SessionChangesRequestSchema.parse({
+      type: "changes.request",
+      requestId,
+      operation,
+    });
+    return new Promise((resolve, reject) => {
+      // Commit hooks and a push can take a while; a listing is quick.
+      const timer = setTimeout(
+        () => {
+          this.#changesRequests.delete(requestId);
+          reject(
+            new Error(
+              operation.kind === "list"
+                ? "The machine took too long to list the changes. Try again."
+                : "The machine took too long to answer. Check the chat's changes before trying again.",
+            ),
+          );
+        },
+        operation.kind === "list" ? 45_000 : 240_000,
+      );
+      this.#changesRequests.set(requestId, { resolve, reject, timer });
+      try {
+        this.#socket?.send(JSON.stringify(request));
+      } catch (error) {
+        clearTimeout(timer);
+        this.#changesRequests.delete(requestId);
         reject(error instanceof Error ? error : new Error(String(error)));
       }
     });
@@ -1526,6 +1580,15 @@ export class DaemonConnection {
             }
             break;
           }
+          case "changes.result": {
+            const pending = this.#changesRequests.get(message.requestId);
+            if (pending) {
+              clearTimeout(pending.timer);
+              this.#changesRequests.delete(message.requestId);
+              pending.resolve(message);
+            }
+            break;
+          }
           case "pull-request.result": {
             const pending = this.#pullRequestRequests.get(message.requestId);
             if (pending) {
@@ -1826,6 +1889,15 @@ export class DaemonConnection {
         );
       }
       this.#pullRequestRequests.clear();
+      for (const pending of this.#changesRequests.values()) {
+        clearTimeout(pending.timer);
+        pending.reject(
+          new Error(
+            "Connection lost. Check the chat's changes after reconnecting; a commit may have completed.",
+          ),
+        );
+      }
+      this.#changesRequests.clear();
       for (const pending of this.#dictationRequests.values()) {
         clearTimeout(pending.timer);
         pending.reject(new Error("Machine disconnected. Dictation stopped."));

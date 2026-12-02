@@ -93,6 +93,11 @@ function setup(beforeSend?: Parameters<typeof createProtocolRelay>[2]) {
       requestId,
       outcome: { status: "signed-out", message: "fixture" },
     })),
+    requestChanges: vi.fn<RelayConnection["requestChanges"]>(async (_, requestId) => ({
+      type: "changes.result",
+      requestId,
+      outcome: { status: "updated" },
+    })),
     onUpload: vi.fn(() => off),
     requestUpload: vi.fn<RelayConnection["requestUpload"]>(async (_, requestId) => ({
       type: "upload.result",
@@ -215,6 +220,14 @@ describe("offline UI protocol relay", () => {
     await relay.receive({ type: "pull-request.request", requestId: id, operation });
     expect(connection.requestPullRequests).toHaveBeenCalledWith(operation, id);
     expect(messages.at(-1)).toMatchObject({ type: "pull-request.result", requestId: id });
+  });
+  it("relays a chat's change requests with the original request ID", async () => {
+    const { connection, relay, messages } = setup();
+    await relay.receive(hello);
+    const operation = { kind: "list", sessionId: id } as const;
+    await relay.receive({ type: "changes.request", requestId: id, operation });
+    expect(connection.requestChanges).toHaveBeenCalledWith(operation, id);
+    expect(messages.at(-1)).toMatchObject({ type: "changes.result", requestId: id });
   });
   it("relays opt-in resource usage and detaches on disposal", async () => {
     const { connection, relay, messages, off } = setup();
