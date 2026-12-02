@@ -158,6 +158,21 @@ describe("SessionChangeTracker", () => {
     expect(fake.byId.get(second.id)?.fileOverlaps).toBeUndefined();
   });
 
+  it("lets the queue go on when the person stops waiting", async () => {
+    const { root, sessions, fake, tracker } = setup(2);
+    const [first, second] = sessions as [AgentInfo, AgentInfo];
+    writeFileSync(join(root, "app.ts"), "x\n");
+    await tracker.edited(second.id, root, ["app.ts"]);
+    fake.byId.set(second.id, { ...fake.byId.get(second.id)!, status: "working", turnId: "t" });
+    await tracker.edited(first.id, root, ["app.ts"]);
+    const warning = fake.byId.get(first.id)?.fileOverlaps?.[0];
+    tracker.answer(first.id, warning!.id, "wait");
+    expect(fake.byId.get(first.id)?.queuePaused).toBe(true);
+    tracker.answer(first.id, warning!.id, "dismiss");
+    expect(fake.byId.get(first.id)?.queuePaused).toBe(false);
+    expect(fake.byId.get(first.id)?.fileOverlaps).toBeUndefined();
+  });
+
   it("does not wait for a session that is not working", async () => {
     const { root, sessions, fake, tracker } = setup(2);
     const [first, second] = sessions as [AgentInfo, AgentInfo];

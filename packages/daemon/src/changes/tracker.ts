@@ -230,11 +230,12 @@ export class SessionChangeTracker {
       });
       return;
     }
-    // Keep going, or nothing left to wait for.
-    this.#setOverlaps(
-      sessionId,
-      (agent.fileOverlaps ?? []).filter((item) => item.id !== overlapId),
-    );
+    // Keep going, or nothing left to wait for. Stopping a wait lets the queue go on.
+    const left = (agent.fileOverlaps ?? []).filter((item) => item.id !== overlapId);
+    this.#host.patch(sessionId, {
+      fileOverlaps: left.length ? left : undefined,
+      ...(overlap.waiting && !left.some((item) => item.waiting) ? { queuePaused: false } : {}),
+    });
   }
 
   /** Checks one checkout's lists against Git now. */
