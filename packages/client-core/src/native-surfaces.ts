@@ -18,6 +18,7 @@ export const NativeIconSchema = z.enum([
   "model",
   "claude",
   "opencode",
+  "antigravity",
   "pi",
   "brain",
   "shield",
