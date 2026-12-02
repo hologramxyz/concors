@@ -177,12 +177,12 @@ export class ConversationHistory {
    */
   resume = async (): Promise<void> => {
     const current = this.snapshot;
-    if (!this.bidirectional || !current.ready || !current.items.length) return this.load("latest");
+    if (!current.ready || !current.items.length) return this.load("latest");
     // A reader paged away from the tail keeps paging forward from where they are.
     if (current.hasNewer) return;
-    return this.fetch("newer");
+    return this.fetch(this.bidirectional ? "newer" : "latest", true);
   };
-  private fetch = async (direction: HistoryDirection): Promise<void> => {
+  private fetch = async (direction: HistoryDirection, resuming = false): Promise<void> => {
     const current = this.snapshot;
     const generation = ++this.generation;
     const first = current.items[0],
@@ -212,22 +212,25 @@ export class ConversationHistory {
       if (reset) this.newest = -1;
       this.newest = Math.max(this.newest, page.items.at(-1)?.position ?? -1);
       const live = this.snapshot;
+      const preserveReading = resuming && !this.following && !reset;
+      // A backward-only daemon returns a whole tail. Keep the old pages only if the tail overlaps.
+      const overlaps = (page.items[0]?.position ?? Infinity) <= (live.items.at(-1)?.position ?? -1);
+      const replace = direction === "latest" && !(preserveReading && overlaps);
       let items = mergeItems(
-        direction === "latest"
+        replace
           ? reset
             ? []
             : live.items.filter((item) => item.position >= (page.items[0]?.position ?? Infinity))
           : live.items,
         page.items,
       );
-      let hasEarlier =
-        direction === "earlier" || direction === "latest" ? page.hasMore : live.hasEarlier;
+      let hasEarlier = direction === "earlier" || replace ? page.hasMore : live.hasEarlier;
       let hasNewer =
         direction === "earlier"
           ? live.hasNewer
           : !!page.hasNewer || (items.at(-1)?.position ?? -1) < this.newest;
       if (this.bidirectional && items.length > HISTORY_WINDOW) {
-        if (direction === "earlier") {
+        if (direction === "earlier" || preserveReading) {
           items = items.slice(0, HISTORY_WINDOW);
           hasNewer = true;
         } else {
@@ -249,7 +252,7 @@ export class ConversationHistory {
         ready: true,
         loading: null,
         error: null,
-        reset: live.reset + (direction === "latest" ? 1 : 0),
+        reset: live.reset + (replace ? 1 : 0),
       });
     } catch (cause) {
       if (generation === this.generation)
