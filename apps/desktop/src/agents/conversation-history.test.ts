@@ -311,6 +311,28 @@ it("preserves a reader's older pages when a backward-only daemon reloads an over
   expect(history.getSnapshot().items).toEqual([...items, item(300)]);
 });
 
+it("retries latest on a backward-only daemon when newer items arrived during the read", async () => {
+  const { page, all } = fixture(300);
+  const initial = deferred<AgentConversation>();
+  const { hasNewer: _, ...legacy } = page();
+  const read = vi.fn(async (cursor: HistoryCursor) => {
+    const { hasNewer: _, ...tail } = page(cursor);
+    return tail;
+  });
+  read.mockReturnValueOnce(initial.promise);
+  const resumed = new ConversationHistory(read);
+  const loading = resumed.load("latest");
+  const newer = item(300);
+  resumed.receive(newer);
+  initial.resolve(legacy);
+  await loading;
+  expect(resumed.getSnapshot().hasNewer).toBe(true);
+  all.push(newer);
+  await resumed.resume();
+  expect(resumed.getSnapshot().items.at(-1)).toEqual(newer);
+  expect(resumed.getSnapshot().hasNewer).toBe(false);
+});
+
 it("does not fetch on resume while the reader is paged away from the tail", async () => {
   const { history, read } = fixture();
   await history.load("latest");

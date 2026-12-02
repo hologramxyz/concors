@@ -179,7 +179,7 @@ export class ConversationHistory {
     const current = this.snapshot;
     if (!current.ready || !current.items.length) return this.load("latest");
     // A reader paged away from the tail keeps paging forward from where they are.
-    if (current.hasNewer) return;
+    if (this.bidirectional && current.hasNewer) return;
     return this.fetch(this.bidirectional ? "newer" : "latest", true);
   };
   private fetch = async (direction: HistoryDirection, resuming = false): Promise<void> => {
