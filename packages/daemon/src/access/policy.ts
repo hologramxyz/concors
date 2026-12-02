@@ -571,7 +571,26 @@ export function filterOutgoing(
   world: AccessWorld,
   selection: WorkspaceSnapshot["selection"] = null,
 ): DaemonMessage | null {
-  if (identity.channel === "cards")
+  if (identity.channel === "cards") {
+    // Workspace names only, for the names kept with shares: no tabs, panes, pins or folders.
+    if (message.type === "workspace.snapshot")
+      return {
+        ...message,
+        snapshot: {
+          schemaVersion: message.snapshot.schemaVersion,
+          machineId: message.snapshot.machineId,
+          epoch: message.snapshot.epoch,
+          revision: message.snapshot.revision,
+          projects: message.snapshot.projects.map((project) => ({
+            id: project.id,
+            name: project.name,
+            directory: "/",
+            version: project.version,
+            tabs: [],
+          })),
+          selection: null,
+        },
+      };
     // Chats' states, every one (a card of an Only me chat must say whose it is), and the handshake.
     return message.type === "agent.list" ||
       message.type === "agent.state" ||
@@ -580,6 +599,7 @@ export function filterOutgoing(
       message.type === "error"
       ? message
       : null;
+  }
   switch (message.type) {
     case "agent.list": {
       const agents = message.agents.filter((agent) => canSeeSession(identity, agent));

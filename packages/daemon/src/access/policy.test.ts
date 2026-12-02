@@ -1326,9 +1326,18 @@ describe("the session cards channel", () => {
     expect(filterOutgoing(cards, { type: "agent.state", agent: hidden }, world)).not.toBeNull();
     const list = filterOutgoing(cards, { type: "agent.list", agents: [...AGENTS.values()] }, world);
     expect(list?.type === "agent.list" && list.agents.map((a) => a.id)).toContain(S2);
-    expect(
-      filterOutgoing(cards, { type: "workspace.snapshot", snapshot: SNAPSHOT }, world),
-    ).toBeNull();
+    // Workspace names, for the names kept with shares, and nothing else of the layout.
+    const names = filterOutgoing(cards, { type: "workspace.snapshot", snapshot: SNAPSHOT }, world);
+    expect(names?.type === "workspace.snapshot" && names.snapshot.projects).toEqual(
+      SNAPSHOT.projects.map((project) => ({
+        id: project.id,
+        name: project.name,
+        directory: "/",
+        version: project.version,
+        tabs: [],
+      })),
+    );
+    expect(names?.type === "workspace.snapshot" && names.snapshot.supervisor).toBeUndefined();
     expect(
       filterOutgoing(
         cards,
