@@ -20,6 +20,7 @@ import {
 import { AgentControlsSchema } from "@concors/protocol";
 import { claudeMcp } from "./mcp.ts";
 import type { McpServer } from "@concors/protocol";
+import type { ToolRefusal } from "./index.ts";
 import { claudeStore, TranscriptTooLargeError } from "./claude-store.ts";
 import { claudeHistory, claudeThinkingItems } from "./history.ts";
 import { launch } from "./launch.ts";
@@ -138,6 +139,8 @@ export class ClaudeProvider extends EventProvider {
   /** The end of what the running Claude Code printed to stderr, which says why it exited. */
   private stderr = "";
   private readonly createQuery: typeof query;
+  /** Says why a tool call may not run in this chat, whatever its permission mode. */
+  private readonly refuse: ToolRefusal | undefined;
   constructor(
     cwd: string,
     onInput: InputHandler,
@@ -145,9 +148,11 @@ export class ClaudeProvider extends EventProvider {
     launcher: typeof launch = launch,
     configDirectory?: string,
     mcp: McpServer[] = [],
+    refuse?: ToolRefusal,
   ) {
     super(onInput);
     this.cwd = cwd;
+    this.refuse = refuse;
     this.mcp = mcp;
     if (configDirectory) this.transcriptStore = claudeStore(configDirectory);
     this.launcher = launcher;
@@ -216,6 +221,33 @@ export class ClaudeProvider extends EventProvider {
       // Only makes the mode available to pick; each session still starts in "default".
       ...(bypassable ? { allowDangerouslySkipPermissions: true } : {}),
       hooks: {
+        // Runs before every tool call, so a refusal holds in every permission mode, even bypass.
+        ...(this.refuse
+          ? {
+              PreToolUse: [
+                {
+                  hooks: [
+                    async (input) => {
+                      const call = object(input);
+                      const reason = this.refuse?.(
+                        string(call["tool_name"]),
+                        object(call["tool_input"]),
+                      );
+                      return reason
+                        ? {
+                            hookSpecificOutput: {
+                              hookEventName: "PreToolUse" as const,
+                              permissionDecision: "deny" as const,
+                              permissionDecisionReason: reason,
+                            },
+                          }
+                        : {};
+                    },
+                  ],
+                },
+              ],
+            }
+          : {}),
         PostCompact: [
           {
             hooks: [

@@ -217,10 +217,14 @@ export function registerProtocolEndpoint(
       ...(snapshot.supervisor ? [{ id: snapshot.supervisor.id, name: "Supervisor" }] : []),
       ...(snapshot.bots ?? []).map(({ id, name, role }) => ({ id, name, role })),
     ].filter((bot) => bot.id !== info.projectId);
+    const own = [snapshot.supervisor, ...(snapshot.bots ?? [])].find(
+      (project) => project?.id === info.projectId,
+    );
     return supervisorTools.context(
       info,
       snapshot.bots?.find((bot) => bot.id === info.projectId),
       team,
+      own ? { cwd: own.directory, snapshot: () => options.workspace.snapshot() } : undefined,
     );
   };
   const agents = new AgentManager(

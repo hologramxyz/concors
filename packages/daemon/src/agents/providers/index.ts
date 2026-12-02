@@ -12,7 +12,11 @@ export interface AgentToolContext {
   instructions?: string;
   /** Calls to `mcp` need no approval: see preapprovedTool. */
   preapproved?: boolean;
+  /** Tool calls this chat may never make, in any permission mode: see ToolRefusal. */
+  refuse?: ToolRefusal;
 }
+/** Why a tool call (its harness's tool name and input) may not run, or nothing when it may. */
+export type ToolRefusal = (tool: string, input: Record<string, unknown>) => string | undefined;
 export type AgentProviderFactory = (
   cwd: string,
   onInput: InputHandler,
@@ -65,6 +69,7 @@ export function providerFactory(registry: ProviderRegistry): AgentProviderFactor
           launch,
           registry.credentialDir(config),
           config.params?.mcpServers,
+          tools.refuse,
         );
       case "opencode":
         return new OpenCodeProvider(cwd, onInput, launch, config.params?.mcpServers);

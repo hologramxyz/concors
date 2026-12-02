@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   SupervisorControlSchema,
@@ -697,6 +697,38 @@ it("tells every bot to do workspace work in a named chat it starts there and wat
     expect(instructions).toContain("wait for that chat to finish");
     expect(instructions).not.toContain("You can do ordinary agent work");
   }
+});
+
+it("refuses a write into a workspace from a bot's own conversation, and allows a read", async () => {
+  const f = await setup(),
+    tools = new SupervisorTools();
+  await tools.start(f.manager);
+  cleanups.push(() => tools.close());
+  const workspace = f.store.snapshot().projects[0]!;
+  const own = join(tmpdir(), "concors-bot-own");
+  const refuse = tools.context(f.source, { name: "Builder" }, [], {
+    cwd: own,
+    snapshot: () => f.store.snapshot(),
+  }).refuse!;
+  const message = `Start a chat in ${workspace.name} for this work.`;
+  for (const [tool, input] of [
+    ["Write", { file_path: join(workspace.directory, "haiku.txt"), content: "x" }],
+    ["Edit", { file_path: join(workspace.directory, "src", "app.ts") }],
+    ["MultiEdit", { file_path: join(workspace.directory, "a.md") }],
+    ["NotebookEdit", { notebook_path: join(workspace.directory, "n.ipynb") }],
+    // A relative path from its own folder that climbs into the workspace.
+    ["Write", { file_path: relative(own, join(workspace.directory, "b.md")) }],
+  ] as const)
+    expect(refuse(tool, input)).toBe(message);
+  // Reading a workspace's files stays allowed, as does writing in its own folder or elsewhere.
+  expect(refuse("Read", { file_path: join(workspace.directory, "haiku.txt") })).toBeUndefined();
+  expect(refuse("Grep", { pattern: "x", path: workspace.directory })).toBeUndefined();
+  expect(refuse("Write", { file_path: join(own, "plan.md") })).toBeUndefined();
+  expect(refuse("Write", { file_path: "notes.md" })).toBeUndefined();
+  // A folder that only starts like the workspace's is not inside it.
+  expect(refuse("Write", { file_path: `${workspace.directory}-copy/x.md` })).toBeUndefined();
+  // Without a workspace to guard, nothing is refused.
+  expect(tools.context(f.source).refuse).toBeUndefined();
 });
 
 it("negotiates the native MCP contract and executes the same authenticated operations", async () => {

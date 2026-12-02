@@ -362,6 +362,56 @@ it("leaves an unsaved Claude conversation to the caller and starts afresh after 
   expect(thread["id"]).toBe(opened[2]!.sessionId);
   expect(thread["id"]).not.toBe("unsaved");
 });
+it("denies a refused tool call before Claude Code runs it, in every permission mode", async () => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "concors-claude-refuse-")));
+  cleanup.push(() => rm(directory, { recursive: true, force: true }));
+  const opened: Options[] = [];
+  const createQuery = vi.fn(({ options }: Parameters<typeof query>[0]) => {
+    opened.push(options!);
+    const messages = new PassThrough({ objectMode: true });
+    return Object.assign(messages, {
+      initializationResult: async () => ({
+        models: [{ value: "default", displayName: "Default" }],
+      }),
+      getContextUsage: async () => ({ model: "claude-sonnet-5" }),
+      close: () => {
+        messages.end();
+      },
+    }) as unknown as Query;
+  });
+  const refuse = vi.fn((tool: string) =>
+    tool === "Write" ? "Start a chat in Shop for this work." : undefined,
+  );
+  const provider = new ClaudeProvider(
+    directory,
+    vi.fn(),
+    createQuery,
+    launch,
+    undefined,
+    [],
+    refuse,
+  );
+  await provider.initialize();
+  const hook = opened[0]!.hooks?.PreToolUse?.[0]?.hooks[0];
+  expect(hook).toBeDefined();
+  const call = (tool_name: string, tool_input: Record<string, unknown>) =>
+    hook!({ hook_event_name: "PreToolUse", tool_name, tool_input } as never, undefined, {
+      signal: new AbortController().signal,
+    });
+  // A hook runs before the permission mode decides, so bypass and Accept edits refuse it too.
+  expect(await call("Write", { file_path: "/shop/a.md" })).toEqual({
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "deny",
+      permissionDecisionReason: "Start a chat in Shop for this work.",
+    },
+  });
+  expect(await call("Read", { file_path: "/shop/a.md" })).toEqual({});
+  expect(refuse).toHaveBeenCalledWith("Read", { file_path: "/shop/a.md" });
+  // A chat with nothing to refuse has no such hook.
+  await new ClaudeProvider(directory, vi.fn(), createQuery).initialize();
+  expect(opened[1]!.hooks?.PreToolUse).toBeUndefined();
+});
 it("resumes a Claude chat whose transcript is too large to read back, without its replay", async () => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "concors-claude-large-")));
   const account = await realpath(await mkdtemp(join(tmpdir(), "concors-claude-account-")));
