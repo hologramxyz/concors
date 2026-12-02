@@ -28,6 +28,16 @@ describe("Review changes", () => {
     });
   });
 
+  it("offers the branch of a pull request the chat already sent files in", () => {
+    const pullRequest = { number: 7, url: "https://github.com/a/b/pull/7", branch: "fix-prices" };
+    expect(
+      pullRequestBranch(
+        { branch: "main", defaultBranch: "main", files: [{}, { pullRequest }] },
+        "Something else",
+      ),
+    ).toEqual({ branch: "fix-prices", isNew: false });
+  });
+
   it("counts lines as the chat's edit rows do", () => {
     expect(lineStat(4, 0)).toEqual({ added: "+4" });
     expect(lineStat(0, 2)).toEqual({ removed: "−2" });

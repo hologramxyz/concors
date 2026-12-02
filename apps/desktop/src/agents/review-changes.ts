@@ -1,4 +1,4 @@
-import type { SessionChanges } from "@concors/protocol";
+import type { SessionChangeFile, SessionChanges } from "@concors/protocol";
 
 /**
  * Plain decisions behind the Review changes pane, kept apart from React so they are tested alone.
@@ -18,22 +18,33 @@ export function branchFromTitle(title: string): string {
 }
 
 /**
- * The branch Open PR offers: the one the folder is on, unless that is the default branch (or
- * none), which a pull request cannot come from; then a new one named after the title.
+ * The branch Open PR offers: the pull request's branch when some of these files were sent in one
+ * already (sending more adds to it), else the folder's own branch unless that is the default one
+ * (or none), which a pull request cannot come from; then a new one named after the title.
  */
 export function pullRequestBranch(
-  changes: Pick<SessionChanges, "branch" | "defaultBranch">,
+  changes: Pick<SessionChanges, "branch" | "defaultBranch"> & {
+    files?: readonly Pick<SessionChangeFile, "pullRequest">[];
+  },
   title: string,
 ): { branch: string; isNew: boolean } {
+  const sent = changes.files?.find((file) => file.pullRequest)?.pullRequest;
+  if (sent) return { branch: sent.branch, isNew: false };
   const current = changes.branch;
-  const onDefault =
+  return onDefaultBranch(changes)
+    ? { branch: branchFromTitle(title), isNew: true }
+    : { branch: current ?? "", isNew: false };
+}
+
+/** Whether the folder is on the default branch, or on none; then Open PR leaves it alone. */
+export function onDefaultBranch(changes: Pick<SessionChanges, "branch" | "defaultBranch">) {
+  const current = changes.branch;
+  return (
     !current ||
     current === changes.defaultBranch ||
     // Unknown default: the usual names are not branches to open a pull request from.
-    (!changes.defaultBranch && ["main", "master", "trunk", "develop"].includes(current));
-  return onDefault
-    ? { branch: branchFromTitle(title), isNew: true }
-    : { branch: current, isNew: false };
+    (!changes.defaultBranch && ["main", "master", "trunk", "develop"].includes(current))
+  );
 }
 
 /** "+12 −3", leaving out a side with nothing to count, as the chat's edit rows do. */

@@ -1,3 +1,5 @@
+import { rm, stat } from "node:fs/promises";
+import { join } from "node:path";
 import {
   isUntitledChat,
   MAX_LISTED_CHANGE_FILES,
@@ -18,7 +20,7 @@ import {
   type GitHubRepository,
 } from "../github/remotes.ts";
 import type { WorkspaceStore } from "../workspace/store.ts";
-import { checkoutStatus, fileDiff, literal, runGit, type GitRun } from "./git.ts";
+import { checkoutStatus, commitBehind, fileDiff, literal, runGit, type GitRun } from "./git.ts";
 import type { SessionChangeTracker, TrackedFile } from "./tracker.ts";
 
 /**
@@ -26,11 +28,13 @@ import type { SessionChangeTracker, TrackedFile } from "./tracker.ts";
  * those files into a commit or a pull request.
  *
  * A commit names its paths (`git commit --only`), so whatever else is staged or changed in the
- * shared folder stays as it was. Committing on a new branch switches the folder to it with
- * `git switch -c`, which keeps every other session's uncommitted edits in place: the folder's
- * files do not change, so servers and tools running there carry on. A pull request pushes the
- * branch to the checkout's GitHub remote and opens one into the default branch, with the
- * machine's own GitHub sign-in, as the Pull requests page reads them.
+ * shared folder stays as it was. A pull request from the folder's own feature branch commits there
+ * the same way and pushes it. From anywhere else (the default branch, a detached HEAD) the folder
+ * is never switched: the commit is built in a temporary index on a new branch, pushed, and the
+ * edits stay in the folder marked as sent, so other chats, servers and tools see nothing change.
+ * Once that pull request is merged, `clear-merged` puts back the files the default branch already
+ * has, so updating the folder is not refused over them. Pull requests use the machine's own
+ * GitHub sign-in, as the Pull requests page does.
  */
 const SIGNED_OUT =
   "Sign in to GitHub on this machine to open pull requests: run `gh auth login`, or set GH_TOKEN.";
@@ -109,15 +113,12 @@ export class SessionChangesService {
       };
     }
     if (!root) throw new Error("This chat's folder is not in a Git repository");
+    if (operation.kind === "clear-merged")
+      return this.#locked(root, () => this.#clearMerged(agent.id, root));
     return this.#locked(root, async () => {
       const paths = this.#owned(agent.id, root, operation.paths);
       if (operation.kind === "commit") {
-        const { sha, branch } = await this.#commit(
-          root,
-          paths,
-          operation.message,
-          operation.branch,
-        );
+        const { sha, branch } = await this.#commit(root, paths, operation.message);
         this.#tracker.forget(agent.id, paths);
         await this.#tracker.reconcile(root);
         return { status: "committed", sha, branch, files: paths.length };
@@ -132,34 +133,124 @@ export class SessionChangesService {
       const base =
         (await this.#localDefault(root, repository)) ??
         (await this.#gitHub.defaultBranch(token, repository));
-      if (operation.branch === base)
+      const branch = operation.branch;
+      if (branch === base)
         throw new Error(`Pick a new branch name: a pull request cannot come from ${base} itself`);
-      const { sha } = await this.#commit(root, paths, operation.message, operation.branch);
-      this.#tracker.forget(agent.id, paths);
-      await this.#tracker.reconcile(root);
-      await this.#run(
-        root,
-        ["push", "--set-upstream", remote, `${operation.branch}:${operation.branch}`],
-        {
-          timeout: 120_000,
-        },
-      );
+      const current = await this.#branch(root);
+      // On its own feature branch the folder takes the commit, as Commit does. Anywhere else the
+      // commit is built behind the scenes and the folder stays exactly as it is.
+      const inPlace = current === branch;
+      let sha: string;
+      if (inPlace) {
+        sha = (await this.#commit(root, paths, operation.message)).sha;
+        this.#tracker.forget(agent.id, paths);
+        await this.#tracker.reconcile(root);
+      } else sha = await this.#commitBehind(root, paths, operation.message, branch);
+      await this.#run(root, ["push", remote, `refs/heads/${branch}:refs/heads/${branch}`], {
+        timeout: 120_000,
+      });
       const pull = await this.#gitHub.create(token, repository, {
         title: operation.title,
         body: operation.body,
-        head: operation.branch,
+        head: branch,
         base,
       });
+      if (!inPlace)
+        this.#tracker.sentInPullRequest(agent.id, paths, {
+          number: pull.number,
+          url: pull.url,
+          branch,
+        });
       return {
         status: "pull-request",
         sha,
-        branch: operation.branch,
+        branch,
         number: pull.number,
         url: pull.url,
         created: pull.created,
         repository: { owner: repository.owner, name: repository.name },
+        folderUnchanged: !inPlace,
       };
     });
+  }
+
+  /**
+   * Commits `paths` onto `branch` without touching the folder: on top of the branch's tip when it
+   * exists (sending more to the same pull request), else on top of the folder's HEAD.
+   */
+  async #commitBehind(
+    root: string,
+    paths: readonly string[],
+    message: string,
+    branch: string,
+  ): Promise<string> {
+    await this.#run(root, ["check-ref-format", "--branch", branch]);
+    const ref = `refs/heads/${branch}`;
+    const tip = await this.#run(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).then(
+      (out) => out.trim() || null,
+      () => null,
+    );
+    const head = tip
+      ? null
+      : await this.#run(root, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]).then(
+          (out) => out.trim() || null,
+          () => null,
+        );
+    const parent = tip ?? head;
+    if (!parent) throw new Error("Commit something first: this repository has no commits yet");
+    const status = await checkoutStatus(root, this.#run);
+    const present = paths.filter((path) => status.has(path));
+    if (!present.length) throw new Error("These files have no changes left to send");
+    const sha = await commitBehind(root, present, message, parent, this.#run);
+    // Only if the branch is still where it was read: another client may have moved it meanwhile.
+    await this.#run(root, ["update-ref", "-m", "Concors: open pull request", ref, sha, tip ?? ""]);
+    return sha;
+  }
+
+  /** `clear-merged`: see the operation's description in the protocol. */
+  async #clearMerged(sessionId: string, root: string): Promise<SessionChangesResult["outcome"]> {
+    const repository = await gitHubRepository(root);
+    if (!repository) throw new Error("This repository has no GitHub remote to compare with");
+    const remote = await this.#remote(root, repository);
+    const base = await this.#defaultBranch(root, repository);
+    if (!base) throw new Error("Could not tell which branch is the default one");
+    await this.#run(root, ["fetch", "--quiet", remote, base], { timeout: 120_000 });
+    const incoming = `refs/remotes/${remote}/${base}`;
+    const tracked = this.#tracker.files(sessionId);
+    const files = tracked?.root === root ? tracked.files : [];
+    const blob = (spec: string) =>
+      this.#run(root, ["rev-parse", "--verify", "--quiet", spec]).then(
+        (out) => out.trim() || null,
+        () => null,
+      );
+    const same: string[] = [];
+    for (const file of files) {
+      const theirs = await blob(`${incoming}:${file.path}`);
+      const ours = (await exists(join(root, file.path)))
+        ? (await this.#run(root, ["hash-object", "--", file.path])).trim()
+        : null;
+      if (theirs === ours) same.push(file.path);
+    }
+    const inHead: string[] = [];
+    for (const path of same) {
+      if (await blob(`HEAD:${path}`)) inHead.push(path);
+      else {
+        // New in this change: the update brings it back, identical.
+        await this.#run(root, [
+          "rm",
+          "--cached",
+          "--quiet",
+          "--ignore-unmatch",
+          "--",
+          literal(path),
+        ]);
+        await rm(join(root, path), { force: true });
+      }
+    }
+    if (inHead.length) await this.#run(root, ["checkout", "HEAD", "--", ...inHead.map(literal)]);
+    this.#tracker.forget(sessionId, same);
+    await this.#tracker.reconcile(root);
+    return { status: "cleared", files: same.length, kept: files.length - same.length, base };
   }
 
   /** Every path must be one of the session's tracked files in this checkout. */
@@ -179,17 +270,10 @@ export class SessionChangesService {
     root: string,
     paths: readonly string[],
     message: string,
-    branch: string | undefined,
   ): Promise<{ sha: string; branch: string | null }> {
     const status = await checkoutStatus(root, this.#run);
     const present = paths.filter((path) => status.has(path));
     if (!present.length) throw new Error("These files have no changes left to commit");
-    const current = await this.#branch(root);
-    if (branch && branch !== current) {
-      await this.#run(root, ["check-ref-format", "--branch", branch]);
-      // Keeps the working folder exactly as it is; only the branch it is on changes.
-      await this.#run(root, ["switch", "--create", branch]);
-    }
     const added = present.filter((path) => status.get(path) === "added");
     if (added.length) await this.#run(root, ["add", "--", ...added.map(literal)]);
     await this.#run(
@@ -212,6 +296,7 @@ export class SessionChangesService {
       removed: file.removed,
       changedAt: file.changedAt,
       ...diff,
+      ...(file.pullRequest ? { pullRequest: file.pullRequest } : {}),
     };
   }
 
@@ -288,3 +373,9 @@ async function mapLimited<T, R>(
   );
   return results;
 }
+
+const exists = (file: string) =>
+  stat(file).then(
+    () => true,
+    () => false,
+  );

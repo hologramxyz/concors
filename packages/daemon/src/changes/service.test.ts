@@ -130,28 +130,17 @@ describe("SessionChangesService", () => {
     expect(outcome).toMatchObject({ status: "error" });
   });
 
-  it("commits on a new branch, keeping other sessions' edits in the folder", async () => {
-    const { root, git, first, second, tracker, request } = setup();
-    writeFileSync(join(root, "app.ts"), "changed\n");
-    writeFileSync(join(root, "style.css"), "p {}\n");
-    await tracker.edited(first.id, root, ["app.ts"]);
-    await tracker.edited(second.id, root, ["style.css"]);
-    const outcome = await request({
-      kind: "commit",
-      sessionId: first.id,
-      paths: ["app.ts"],
-      message: "Fix the header",
-      branch: "fix-header",
+  it("opens a pull request from main without touching the folder, its index or HEAD", async () => {
+    const { root, git, first, second, fake, tracker, request, creator, bare } = setup({
+      remote: true,
     });
-    expect(outcome).toMatchObject({ status: "committed", branch: "fix-header" });
-    expect(git("rev-parse", "--abbrev-ref", "HEAD")).toBe("fix-header");
-    expect(git("status", "--porcelain")).toBe("M style.css");
-  });
-
-  it("opens a pull request from a new branch made from the current one", async () => {
-    const { root, git, first, tracker, request, creator, bare } = setup({ remote: true });
     writeFileSync(join(root, "app.ts"), "changed\n");
-    await tracker.edited(first.id, root, ["app.ts"]);
+    writeFileSync(join(root, "new.ts"), "hello\n");
+    writeFileSync(join(root, "style.css"), "p {}\n");
+    git("add", "style.css");
+    await tracker.edited(first.id, root, ["app.ts", "new.ts"]);
+    await tracker.edited(second.id, root, ["style.css"]);
+    await tracker.reconcile(root);
     const listed = await request({ kind: "list", sessionId: first.id });
     expect(listed).toMatchObject({
       changes: { gitHub: true, branch: "main", defaultBranch: "main" },
@@ -169,10 +158,13 @@ describe("SessionChangesService", () => {
       }),
     ).toMatchObject({ status: "error" });
 
+    const head = git("rev-parse", "HEAD");
+    const index = git("ls-files", "--stage");
+    const status = git("status", "--porcelain");
     const outcome = await request({
       kind: "open-pr",
       sessionId: first.id,
-      paths: ["app.ts"],
+      paths: ["app.ts", "new.ts"],
       message: "Fix the header",
       title: "Fix the header",
       body: "From Concors",
@@ -183,6 +175,7 @@ describe("SessionChangesService", () => {
       number: 7,
       branch: "fix-header",
       created: true,
+      folderUnchanged: true,
       repository: { owner: "acme", name: "site" },
     });
     expect(creator.create).toHaveBeenCalledWith(
@@ -190,10 +183,106 @@ describe("SessionChangesService", () => {
       { owner: "acme", name: "site" },
       { title: "Fix the header", body: "From Concors", head: "fix-header", base: "main" },
     );
-    const pushed = execFileSync("git", ["-C", bare!, "rev-parse", "fix-header"], {
-      encoding: "utf8",
-    }).trim();
-    expect(pushed).toBe(git("rev-parse", "HEAD"));
+    // The folder is exactly as it was: same branch, commit, index and changes.
+    expect(git("rev-parse", "--abbrev-ref", "HEAD")).toBe("main");
+    expect(git("rev-parse", "HEAD")).toBe(head);
+    expect(git("ls-files", "--stage")).toBe(index);
+    expect(git("status", "--porcelain")).toBe(status);
+    // The branch has exactly this chat's files on top of HEAD, and was pushed.
+    expect(git("rev-parse", "fix-header^")).toBe(head);
+    expect(git("diff", "--name-only", "main", "fix-header").split("\n")).toEqual([
+      "app.ts",
+      "new.ts",
+    ]);
+    expect(git("show", "fix-header:app.ts")).toBe("changed");
+    expect(
+      execFileSync("git", ["-C", bare!, "rev-parse", "fix-header"], { encoding: "utf8" }).trim(),
+    ).toBe(git("rev-parse", "fix-header"));
+    // The edits stay listed, marked as in the pull request; Overview no longer asks for review.
+    expect(fake.byId.get(first.id)?.changes).toMatchObject({ files: 2, inPullRequest: 2 });
+    const after = await request({ kind: "list", sessionId: first.id });
+    expect(
+      after.status === "listed" && after.changes.files.map((f) => f.pullRequest?.number),
+    ).toEqual([7, 7]);
+
+    // A later edit leaves the pull request, and sending it again adds to the same branch.
+    writeFileSync(join(root, "app.ts"), "changed again\n");
+    await tracker.edited(first.id, root, ["app.ts"]);
+    await tracker.reconcile(root);
+    expect(fake.byId.get(first.id)?.changes).toMatchObject({ inPullRequest: 1 });
+    const tip = git("rev-parse", "fix-header");
+    expect(
+      await request({
+        kind: "open-pr",
+        sessionId: first.id,
+        paths: ["app.ts"],
+        message: "Fix it again",
+        title: "Fix the header",
+        body: "",
+        branch: "fix-header",
+      }),
+    ).toMatchObject({ status: "pull-request", folderUnchanged: true });
+    expect(git("rev-parse", "fix-header^")).toBe(tip);
+    expect(git("show", "fix-header:app.ts")).toBe("changed again");
+    expect(git("rev-parse", "HEAD")).toBe(head);
+  });
+
+  it("on its own feature branch, commits there and pushes it", async () => {
+    const { root, git, first, tracker, request, bare } = setup({ remote: true });
+    git("switch", "-q", "-c", "fix-header");
+    writeFileSync(join(root, "app.ts"), "changed\n");
+    await tracker.edited(first.id, root, ["app.ts"]);
+    const outcome = await request({
+      kind: "open-pr",
+      sessionId: first.id,
+      paths: ["app.ts"],
+      message: "Fix the header",
+      title: "Fix the header",
+      body: "",
+      branch: "fix-header",
+    });
+    expect(outcome).toMatchObject({ status: "pull-request", folderUnchanged: false });
+    expect(git("log", "-1", "--format=%s")).toBe("Fix the header");
+    expect(git("status", "--porcelain")).toBe("");
+    expect(tracker.files(first.id)).toBeNull();
+    expect(
+      execFileSync("git", ["-C", bare!, "rev-parse", "fix-header"], { encoding: "utf8" }).trim(),
+    ).toBe(git("rev-parse", "HEAD"));
+  });
+
+  it("once merged, puts back the files main already has, so pulling is not refused", async () => {
+    const { root, git, first, tracker, request, bare } = setup({ remote: true });
+    writeFileSync(join(root, "app.ts"), "changed\n");
+    writeFileSync(join(root, "new.ts"), "hello\n");
+    writeFileSync(join(root, "style.css"), "p {}\n");
+    await tracker.edited(first.id, root, ["app.ts", "new.ts", "style.css"]);
+    await request({
+      kind: "open-pr",
+      sessionId: first.id,
+      paths: ["app.ts", "new.ts"],
+      message: "Fix the header",
+      title: "Fix the header",
+      body: "",
+      branch: "fix-header",
+    });
+    // Merged on GitHub: main moves to the pull request's commit.
+    const merged = git("rev-parse", "fix-header");
+    execFileSync("git", ["-C", bare!, "update-ref", "refs/heads/main", merged]);
+    // As it is, a pull would be refused over the local edits.
+    expect(() => git("pull", "-q", "--ff-only", "origin", "main")).toThrow();
+
+    expect(await request({ kind: "clear-merged", sessionId: first.id })).toEqual({
+      status: "cleared",
+      files: 2,
+      kept: 1,
+      base: "main",
+    });
+    // Only the file main does not have is still changed, and still the chat's.
+    expect(git("status", "--porcelain")).toBe("M style.css");
+    expect(tracker.files(first.id)?.files.map((file) => file.path)).toEqual(["style.css"]);
+    git("pull", "-q", "--ff-only", "origin", "main");
+    expect(git("rev-parse", "HEAD")).toBe(merged);
+    expect(git("show", "HEAD:new.ts")).toBe("hello");
   });
 
   it("answers same-file warnings and clears a session's list", async () => {

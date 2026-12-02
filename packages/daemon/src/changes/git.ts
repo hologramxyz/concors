@@ -1,5 +1,7 @@
 import { execFile } from "node:child_process";
-import { open, stat } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { open, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_CHANGE_DIFF, type SessionChangeFile } from "@concors/protocol";
 import { gitEnvironment } from "../projects/repositories.ts";
@@ -232,5 +234,33 @@ export async function fingerprint(
     return { print: `${info.size}:${info.mtimeMs}`, modified: info.mtimeMs };
   } catch {
     return { print: "missing", modified: 0 };
+  }
+}
+
+/**
+ * A commit of `paths` as they are in the folder, on top of `parent`, built in a temporary index:
+ * the folder, its real index and HEAD are never touched, so other chats sharing the folder see
+ * nothing happen. Returns the new commit; no branch points at it yet. Commit hooks do not run, as
+ * they would only for a commit made in the folder.
+ */
+export async function commitBehind(
+  root: string,
+  paths: readonly string[],
+  message: string,
+  parent: string,
+  run: GitRun = runGit,
+): Promise<string> {
+  const env = { GIT_INDEX_FILE: join(tmpdir(), `concors-index-${randomUUID()}`) };
+  try {
+    await run(root, ["read-tree", parent], { env });
+    // Plain paths, not pathspecs: update-index takes each as the file it names.
+    await run(root, ["update-index", "--add", "--remove", "--", ...paths], { env });
+    const tree = (await run(root, ["write-tree"], { env })).trim();
+    const before = (await run(root, ["rev-parse", `${parent}^{tree}`])).trim();
+    if (tree === before) throw new Error("These files have no changes to send");
+    return (await run(root, ["commit-tree", tree, "-p", parent, "-m", message])).trim();
+  } finally {
+    await rm(env.GIT_INDEX_FILE, { force: true });
+    await rm(`${env.GIT_INDEX_FILE}.lock`, { force: true });
   }
 }

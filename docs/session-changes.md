@@ -17,18 +17,45 @@ one chat's files be reviewed, committed or sent as a pull request on their own.
 - **Commit** stages exactly those files and commits them on the folder's branch. The message starts
   as the chat's title and can be edited. Anything else staged or changed in the folder, including
   other chats' work, stays as it was. The chat's list then clears.
-- **Open PR** asks for a title and a branch. On a feature branch it offers that branch: the commit
-  is added there and pushed. On the default branch (or a detached one) it offers a new branch named
-  after the title, made from the current one with `git switch --create`: the folder moves to it but
-  no file changes, so other chats' uncommitted edits stay in place, now on that branch. It then
-  pushes and opens a pull request into the default branch, or reports the one already open for the
-  branch. The result links to it on GitHub.
+- **Open PR** asks for a title and a branch, and never switches the shared folder to another
+  branch.
+  - On the folder's own feature branch it offers that branch: the files are committed there, as
+    Commit does, and the branch is pushed.
+  - On the default branch (or a detached HEAD) it offers a new branch named after the title. The
+    commit is built behind the scenes: a temporary index starts from HEAD (or from the branch's tip,
+    when it already exists, so sending more adds to the same pull request), takes exactly this
+    chat's files as they are in the folder, and `commit-tree` makes the commit. The branch is
+    pointed at it and pushed. The folder, its index and HEAD are never touched, so other chats,
+    servers and tools see nothing happen. Commit hooks do not run for this commit.
+  - Either way it then opens a pull request into the default branch, or reports the one already
+    open for the branch, and links to it on GitHub.
+- **In PR #N.** After a behind-the-scenes pull request, the chat's edits are still uncommitted
+  changes in the folder. They stay listed, labelled "In PR #N", until the pull request is merged and
+  the folder updated, or the person clears them. Commit and Open PR take only the chat's other
+  files. A new edit to a file takes it out of the pull request again (its change now goes further
+  than what was sent), and Open PR offers the same branch, adding to the pull request. Overview
+  does not list a chat as ready for review for files already in a pull request.
+- **Clear edits that are already in main** (named after the default branch), offered while files
+  are in a pull request. It fetches the default branch and, for each of the chat's files whose
+  content in the folder already equals the default branch's, puts the file back as the folder's
+  last commit has it (a new file is removed). Updating the folder then brings the same content
+  back. Files that differ (the pull request is not merged yet, or changed in review) are left
+  alone and stay listed.
 - **Same-file warning.** When a chat changes a file another chat in the folder also has uncommitted
   changes to (and that chat is working or open in a pane), both chats show a card above the prompt
   box: "QA Engineer is also editing PlanCard.astro". **Wait for it**, offered while the other chat
   is working, pauses this chat's queued messages until the other's turn ends, using the queue's
   own pause; **Keep going** dismisses the card (and stops a wait). The cards go once either chat's
   change to the file is committed or reverted.
+
+## Updating the folder after a merge
+
+Concors does not pull itself today. Pulling from a terminal while a merged pull request's edits
+are still in the folder makes Git refuse: "Your local changes to the following files would be
+overwritten by merge". Git does not check whether the local change is the very one coming in.
+Press **Clear edits that are already in main** in Review changes first, then pull. Any update
+Concors runs in future must do the same check first; the daemon's `clear-merged` operation is that
+check.
 
 ## How a file becomes a chat's
 
@@ -62,12 +89,15 @@ The daemon advertises `session-changes-v1`. Everything is additive
   uncommitted.
 - `AgentInfo.fileOverlaps?: { id, sessionId, path, createdAt, waiting }[]`, one per file another
   chat is also changing, naming that chat. At most 8.
-- `changes.request` / `changes.result`, with operations `list` (files with diffs, branch, default
-  branch, whether there is a GitHub remote, a suggested message), `commit` (paths, message,
-  optional new branch), `open-pr` (paths, message, title, body, branch), `clear` (stop tracking some
-  or all files; the files are untouched) and `overlap` (`wait` or `dismiss`).
+- `changes.request` / `changes.result`, with operations `list` (files with diffs and any pull
+  request they were sent in, branch, default branch, whether there is a GitHub remote, a suggested
+  message), `commit` (paths, message), `open-pr` (paths, message, title, body, branch; the result
+  says `folderUnchanged` when it was built behind the scenes), `clear-merged` (result: files
+  cleared, files kept, the default branch), `clear` (stop tracking some or all files; the files
+  are untouched) and `overlap` (`wait` or `dismiss`).
+- `AgentInfo.changes.inPullRequest`: how many of the files are already in a pull request.
 - `readyForReview(agent)`: a chat that is not working or waiting on the person and has uncommitted
-  changes. Overview's "Ready for review" stage uses it.
+  changes not yet in a pull request. Overview's "Ready for review" stage uses it.
 
 Older clients drop the new row fields when they parse a session and never send `changes.request`;
 newer clients show nothing of this against an older daemon. The lists live in their own table,
@@ -84,12 +114,15 @@ yet.
 ## Checks
 
 - `packages/daemon/src/changes/*.test.ts`: tool edits, command changes, shared turns, Git pruning,
-  restart, warnings and waits, and commit/branch/push/pull request against real Git checkouts.
+  restart, warnings and waits; commit, and pull requests against real Git checkouts: from main
+  without touching the folder, index or HEAD, adding to the same branch, in place on a feature
+  branch, and clearing merged edits so `git pull --ff-only` succeeds.
 - `packages/protocol/src/session-changes.test.ts`: the row fields with older parsers, branch names,
   `readyForReview`.
 - `apps/mobile/e2e/review-changes.spec.ts`: the phone's pill, the panel over the chat, Commit and
   Open PR, against the demo's simulated changes (`?demo-session-changes`,
   `apps/mobile/src/demo/changes.ts`).
-- `e2e/session-changes.spec.ts`: the header count, Review changes, Commit, Open PR (pushed to a local
-  copy behind a GitHub remote; the pull request itself is the fixture's), and the same-file card
-  with Wait for it in two chats.
+- `e2e/session-changes.spec.ts`: the header count, Review changes, Commit, Open PR from main
+  (pushed to a local copy behind a GitHub remote; the pull request itself is the fixture's) with
+  the folder left on main, "In PR #N", the merge, clearing merged edits and pulling, and the
+  same-file card with Wait for it in two chats.
