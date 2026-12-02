@@ -719,13 +719,14 @@ function Pane({
             className="min-w-0 flex-1 rounded bg-background px-1.5 py-0.5 text-ui text-foreground ring-1 ring-ring outline-none"
           />
         ) : (
-          <span
-            className="min-w-0 flex-1 truncate text-ui"
-            title={canRename ? `${title}. Double-click to rename.` : title}
-            onDoubleClick={startRename}
-          >
-            {title}
-          </span>
+          <div className="min-w-0 flex-1" onDoubleClick={startRename}>
+            <SidebarTooltip
+              place="title-bar"
+              content={canRename ? `${title}. Double-click to rename.` : title}
+            >
+              <span className="block w-fit max-w-full truncate text-ui">{title}</span>
+            </SidebarTooltip>
+          </div>
         )}
         <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <SidebarTooltip place="title-bar" hidden={menuOpen} content="Pane options">
