@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { AgentItem } from "@concors/protocol";
 import {
+  activityFailureLabel,
+  activitySteps,
   commandLine,
+  groupTurnActivity,
+  isActivityStep,
   diffStat,
   exitCode,
   firstErrorLine,
@@ -82,6 +86,62 @@ const message = (kind: "user" | "assistant", turnId = "turn") =>
   item({ kind, title: kind, text: "hi", turnId });
 const permission = (text = "Allow once") =>
   item({ kind: "system", title: "Permission", text, id: `response:${++n}` });
+
+describe("turn activity", () => {
+  const group = (items: AgentItem[], waiting = new Set<string>()) =>
+    groupTurnActivity(activitySteps(timelineView(items), waiting));
+
+  it("keeps a failed call and its retry together, without moving intervening messages", () => {
+    const prompt = message("user");
+    const before = command("pwd");
+    const failed = command("pnpm test", { status: "failed", detail: "Exit code: 103" });
+    const update = message("assistant");
+    const retry = command("pnpm test", { status: "running" });
+    const reply = message("assistant");
+    const rows = group([prompt, before, failed, update, retry, reply]);
+    expect(rows.map((row) => row.id)).toEqual([prompt.id, `activity:${before.id}`, reply.id]);
+    expect(rows[1]?.activity?.map((row) => row.id)).toEqual([
+      before.id,
+      failed.id,
+      update.id,
+      retry.id,
+    ]);
+    expect(activityFailureLabel(rows[1]!.activity!)).toBe("1 command failed");
+    expect(isActivityStep(rows[1]!.activity![2]!)).toBe(false);
+    const done = group([prompt, before, failed, update, { ...retry, status: "completed" }, reply]);
+    expect(done[1]?.id).toBe(rows[1]?.id);
+  });
+
+  it("leaves an open approval card and plan visible between folded calls", () => {
+    const before = read("a.ts");
+    const waiting = command("pnpm test", { status: "running" });
+    const plan = item({ kind: "plan", title: "Plan" });
+    const after = command("git status");
+    const rows = group([before, waiting, plan, after, read("b.ts")], new Set([waiting.id]));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.activity?.map(isActivityStep)).toEqual([true, false, false, true, true]);
+  });
+
+  it("groups even one call, but keeps adjacent turns separate", () => {
+    const first = command("pwd");
+    const second = command("git status", { turnId: "next" });
+    const rows = group([first, second]);
+    expect(rows.map((row) => row.activity?.map((step) => step.id))).toEqual([
+      [first.id],
+      [second.id],
+    ]);
+  });
+
+  it("counts failures by kind and leaves a declined command out of the count", () => {
+    const failed = command("pnpm test", { status: "failed" });
+    const failedRead = { ...read("a.ts"), status: "failed" as const };
+    const declined = { ...failed, approval: "Declined", quiet: true as const };
+    expect(activityFailureLabel(activitySteps([failed, failedRead], new Set()))).toBe(
+      "2 steps failed",
+    );
+    expect(activityFailureLabel([declined])).toBeUndefined();
+  });
+});
 
 describe("stepGroups", () => {
   it("folds a finished turn's run into one row under its first step's id", () => {
