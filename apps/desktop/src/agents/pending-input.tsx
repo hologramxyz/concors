@@ -12,10 +12,13 @@ export function PendingInput({
   pending,
   item,
   disabled,
+  approvers,
   reveal = false,
   onRespond,
 }: {
   pending: AgentPending;
+  /** In a shared chat, who can answer: "Tong or Dashk". */
+  approvers?: string | undefined;
   /** The timeline item the request is about, which holds a Codex file change's diff. */
   item?: AgentItem | undefined;
   disabled: boolean;
@@ -85,6 +88,12 @@ export function PendingInput({
         </span>
         <div className="min-w-0 space-y-0.5">
           <h3 className="text-[length:var(--text-ui)] leading-6 font-medium">{pending.title}</h3>
+          {approvers && (
+            <p className="text-xs text-muted-foreground">
+              {pending.kind === "approval" ? "Needs approval from" : "Needs an answer from"}{" "}
+              {approvers}
+            </p>
+          )}
           {target ? (
             // The tool and what it acts on sit side by side, set apart by space and ink, as a
             // step row's verb and target are.

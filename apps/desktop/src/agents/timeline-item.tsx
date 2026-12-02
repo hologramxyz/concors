@@ -60,6 +60,8 @@ import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import type { TimelineEntry } from "./thinking";
 import type { Voice } from "./live-voice";
 import { promptSourceLabel } from "./prompt-source";
+import { isMe, personName, useTeamAccess } from "@/team/access";
+import { answeredBy } from "@/team/authors";
 import { BotAccessCard } from "@/bots/access-card";
 import { accessCardIds } from "@/bots/bot-labels";
 import { useOriginBot } from "@/bots/use-bots";
@@ -105,6 +107,10 @@ export const TimelineItem = memo(function TimelineItem({
   const cut = useCutOff(summary, open);
   const nameOf = useNameOf();
   const originBot = useOriginBot(item.kind === "user" ? item.origin?.supervisorId : undefined);
+  const access = useTeamAccess();
+  // In a shared chat, someone else's message carries their name; your own reads as before.
+  const author =
+    item.by && !isMe(item.by, access) ? personName(item.by, access) : item.by ? "you" : null;
   const data = item.presentation;
   const running = live && item.status === "running";
   if (item.steps) return <StepGroup item={item} steps={item.steps} />;
@@ -120,8 +126,11 @@ export const TimelineItem = memo(function TimelineItem({
             : "py-1"
         }
       >
-        {promptSourceLabel(item, originBot) && (
-          <p className="mb-1 text-xs text-muted-foreground">{promptSourceLabel(item, originBot)}</p>
+        {(promptSourceLabel(item, originBot) ??
+          (item.kind === "user" && author && author !== "you" ? author : null)) && (
+          <p className="mb-1 text-xs text-muted-foreground">
+            {promptSourceLabel(item, originBot) ?? author}
+          </p>
         )}
         {item.kind === "user" && <MessageAttachments item={item} className="mb-2" />}
         <div className="chat-markdown break-words">
@@ -193,7 +202,8 @@ export const TimelineItem = memo(function TimelineItem({
           item.status === "completed" &&
           /^\d+s$/.test(item.text)
             ? `Worked for ${formatDuration(Number(item.text.slice(0, -1)))}`
-            : `${item.title}${item.text ? `: ${item.text}` : ""}`}
+            : ((author && answeredBy(item, author)) ??
+              `${item.title}${item.text ? `: ${item.text}` : ""}`)}
         </span>
       </article>
     );

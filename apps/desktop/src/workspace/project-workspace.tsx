@@ -30,6 +30,8 @@ import { useRetainedProjects } from "./retained-projects";
 import { CloseTabButton, LatestAgents, TabButton, TabTooltip } from "./tab-button";
 import { tabTitle } from "./tab-title";
 import { TabStrip } from "./tab-strip";
+import { TeamHeader } from "@/team/team-header";
+import { useAgents } from "@/agents/context";
 import { tabDragEdgeScroll } from "./tab-strip-scroll";
 import { WorkspacePage } from "./workspace-page";
 
@@ -172,6 +174,12 @@ export function ProjectWorkspace({
     workspace.projects.map((p) => p.id),
   );
   const selected = project?.tabs.find((tab) => tab.id === workspace.selection?.tabId);
+  const agents = useAgents();
+  // The chat a selected tab shows, when it shows exactly one: what Share offers to share.
+  const selectedChats = selected?.nodes.flatMap((node) =>
+    node.kind === "pane" && node.profile === "chat" && node.sessionId ? [node.sessionId] : [],
+  );
+  const selectedChatId = selectedChats?.length === 1 ? selectedChats[0] : undefined;
   // The reordered tabs are drawn in place of the shifted ones in the same frame, without sliding.
   const tabOrder = project?.tabs.map((tab) => tab.id).join();
   const [shownTabOrder, setShownTabOrder] = useState(tabOrder);
@@ -600,6 +608,10 @@ export function ProjectWorkspace({
             />
           </div>
           {titleBar && <div data-tauri-drag-region className="h-7 w-8 shrink-0" />}
+          <TeamHeader
+            project={project}
+            chat={selectedChatId ? agents.find((agent) => agent.id === selectedChatId) : undefined}
+          />
           <FilesToggle />
           {!files.sidebar.open && <WindowControls />}
         </div>
