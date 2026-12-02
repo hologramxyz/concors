@@ -20,6 +20,13 @@ import {
   type TriggerRequest,
   type TriggerResult,
 } from "@concors/protocol";
+import {
+  BOTS_CAPABILITY,
+  BotRequestSchema,
+  type Bot,
+  type BotOperation,
+  type BotResult,
+} from "@concors/protocol";
 import { AUTH_REFRESH_CAPABILITY } from "@concors/protocol";
 import { PREVIEW_LOGIN_CAPABILITY, PREVIEW_LOGIN_PATH } from "@concors/protocol";
 import {
@@ -565,6 +572,16 @@ export class DaemonConnection {
   #agents: AgentInfo[] = [];
   #schedules: AgentSchedule[] | null = null;
   #triggers: AgentTrigger[] | null = null;
+  #bots: Bot[] | null = null;
+  readonly #botListeners = new Set<(bots: Bot[] | null) => void>();
+  readonly #botRequests = new Map<
+    string,
+    {
+      resolve: (result: BotResult) => void;
+      reject: (error: Error) => void;
+      timer: ReturnType<typeof setTimeout>;
+    }
+  >();
   readonly #triggerListeners = new Set<(triggers: AgentTrigger[] | null) => void>();
   readonly #triggerRequests = new Map<
     string,
@@ -1045,6 +1062,40 @@ export class DaemonConnection {
       }
     });
   }
+  get bots(): Bot[] | null {
+    return this.#bots;
+  }
+  onBots(listener: (bots: Bot[] | null) => void): () => void {
+    this.#botListeners.add(listener);
+    listener(this.#bots);
+    return () => {
+      this.#botListeners.delete(listener);
+    };
+  }
+  requestBot(operation: BotOperation, requestId: string): Promise<BotResult> {
+    if (this.#state.status !== "ready" || !this.#workspace)
+      return Promise.reject(new Error("Machine is disconnected"));
+    if (!this.#state.daemon.capabilities?.includes(BOTS_CAPABILITY))
+      return Promise.reject(new Error("Update the daemon on this machine to use bots"));
+    const request = BotRequestSchema.parse({ type: "bot.request", requestId, operation });
+    if (this.#botRequests.has(requestId))
+      return Promise.reject(new Error("Request is already pending"));
+    return new Promise((resolve, reject) => {
+      // Making a bot starts its chat, which can take a while for a harness that is slow to start.
+      const timer = setTimeout(() => {
+        this.#botRequests.delete(requestId);
+        reject(new Error("The machine took too long. Check the sidebar before trying again."));
+      }, 60000);
+      this.#botRequests.set(requestId, { resolve, reject, timer });
+      try {
+        this.#socket?.send(JSON.stringify(request));
+      } catch (error) {
+        clearTimeout(timer);
+        this.#botRequests.delete(requestId);
+        reject(error);
+      }
+    });
+  }
   onSchedules(listener: (schedules: AgentSchedule[] | null) => void): () => void {
     this.#scheduleListeners.add(listener);
     listener(this.#schedules);
@@ -1332,6 +1383,7 @@ export class DaemonConnection {
             DICTATION_CAPABILITY,
             ATTACHMENT_UPLOADS_CAPABILITY,
             SUPERVISOR_CAPABILITY,
+            BOTS_CAPABILITY,
           ],
           protocolVersion: this.#protocolVersion,
           client: this.#client,
@@ -1416,6 +1468,25 @@ export class DaemonConnection {
               for (const listener of this.#triggerListeners) listener(this.#triggers);
             }
             break;
+          case "bot.list":
+            if (this.#state.status === "ready") {
+              this.#bots = message.bots;
+              for (const listener of this.#botListeners) listener(this.#bots);
+            }
+            break;
+          case "bot.result": {
+            const pending = this.#botRequests.get(message.requestId);
+            if (pending) {
+              clearTimeout(pending.timer);
+              this.#botRequests.delete(message.requestId);
+              if (message.outcome.status === "ok") {
+                this.#bots = message.outcome.bots;
+                for (const listener of this.#botListeners) listener(this.#bots);
+              }
+              pending.resolve(message);
+            }
+            break;
+          }
           case "trigger.result": {
             const pending = this.#triggerRequests.get(message.requestId);
             if (pending) {
@@ -1799,6 +1870,13 @@ export class DaemonConnection {
         );
       }
       this.#triggerRequests.clear();
+      for (const pending of this.#botRequests.values()) {
+        clearTimeout(pending.timer);
+        pending.reject(new Error("Machine disconnected. Check the sidebar before trying again."));
+      }
+      this.#botRequests.clear();
+      this.#bots = null;
+      for (const listener of this.#botListeners) listener(null);
       this.#triggers = null;
       for (const listener of this.#triggerListeners) listener(null);
       for (const pending of this.#supervisorRequests.values()) {

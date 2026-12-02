@@ -22,7 +22,10 @@ type Context = Pick<DaemonConnection, "agents" | "schedules" | "requestProvider"
   Partial<Pick<DaemonConnection, "state" | "requestSupervisor">>;
 type Gated = Extract<
   ClientMessage,
-  { type: "agent.request" | "provider.request" | "schedule.request" | "trigger.request" }
+  {
+    type:
+      "agent.request" | "provider.request" | "schedule.request" | "trigger.request" | "bot.request";
+  }
 >;
 const READ_ONLY = new Set(["list-messages", "seen", "pin", "delete", "interrupt", "queue-remove"]);
 
@@ -41,6 +44,8 @@ function gated(message: ClientMessage): message is Gated {
     return !["list", "delete"].includes(message.operation.kind);
   if (message.type === "trigger.request")
     return message.operation.kind === "create" || message.operation.kind === "update";
+  // Making a bot sends what it should own to its harness as the bot's first message.
+  if (message.type === "bot.request") return message.operation.kind === "create";
   return false;
 }
 function rejected(message: Gated, text: string): DaemonMessage {
@@ -51,6 +56,8 @@ function rejected(message: Gated, text: string): DaemonMessage {
     return { type: "provider.result", requestId: message.requestId, outcome };
   if (message.type === "trigger.request")
     return { type: "trigger.result", requestId: message.requestId, outcome };
+  if (message.type === "bot.request")
+    return { type: "bot.result", requestId: message.requestId, outcome };
   return { type: "schedule.result", requestId: message.requestId, outcome };
 }
 function selected(message: Gated, context: Context) {
@@ -62,6 +69,12 @@ function selected(message: Gated, context: Context) {
       provider: "provider" in op ? op.provider : agent?.provider,
       model: "model" in op ? op.model : "settings" in op ? op.settings.model : agent?.model,
     };
+  }
+  if (message.type === "bot.request") {
+    const made = message.operation;
+    return made.kind === "create"
+      ? { provider: made.provider, model: made.model }
+      : { provider: undefined, model: null };
   }
   if (message.type === "provider.request") {
     return {
