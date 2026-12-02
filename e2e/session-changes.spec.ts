@@ -104,7 +104,8 @@ test("Review changes lists only this chat's files, commits them and opens a pull
     expect(git("status", "--porcelain")).toBe("?? notes.md");
     await shot(page, "review-committed", pane);
 
-    // Open PR: the folder is on main, so a new branch is made from it for these files.
+    // Open PR from main: the commit is built behind the scenes on a new branch, and the folder
+    // stays on main with the edit still in it.
     await composer.fill("edit-file src/components/YearlyBadge.astro");
     await composer.press("Enter");
     await expect(header).toContainText("1 file changed");
@@ -113,19 +114,37 @@ test("Review changes lists only this chat's files, commits them and opens a pull
     await expect(pane.getByRole("status", { name: "Review result" })).toHaveCount(0);
     await pane.getByRole("button", { name: "Open PR", exact: true }).click();
     await expect(pane.getByRole("textbox", { name: "Branch" })).toHaveValue("pricing-page-fix");
-    await expect(pane).toContainText("Makes the branch pricing-page-fix from main");
+    await expect(pane).toContainText("This folder stays on main");
     await shot(page, "review-open-pr", pane);
+    const head = git("rev-parse", "HEAD");
     await pane.getByRole("button", { name: "Open pull request", exact: true }).click();
-    await expect(pane.getByRole("status", { name: "Review result" })).toContainText(
-      "Opened pull request #",
-    );
-    expect(git("rev-parse", "--abbrev-ref", "HEAD")).toBe("pricing-page-fix");
-    expect(
-      execFileSync("git", ["-C", remote, "log", "-1", "--format=%s", "pricing-page-fix"], {
-        encoding: "utf8",
-      }).trim(),
-    ).toBe("Pricing page fix");
+    const result = pane.getByRole("status", { name: "Review result" });
+    await expect(result).toContainText("Opened pull request #");
+    await expect(result).toContainText("The edits stay here until it is merged.");
+    expect(git("rev-parse", "--abbrev-ref", "HEAD")).toBe("main");
+    expect(git("rev-parse", "HEAD")).toBe(head);
+    expect(git("status", "--porcelain").split("\n").sort()).toEqual([
+      "?? notes.md",
+      "?? src/components/YearlyBadge.astro",
+    ]);
+    const sent = execFileSync("git", ["-C", remote, "rev-parse", "pricing-page-fix"], {
+      encoding: "utf8",
+    }).trim();
+    expect(git("diff", "--name-only", "main", sent)).toBe("src/components/YearlyBadge.astro");
+    // Still listed, as in the pull request, and still counted in the header.
+    await expect(list.getByRole("listitem")).toContainText(/In PR #\d+/);
+    await expect(header).toContainText("1 file changed");
     await shot(page, "review-pr-opened", pane);
+
+    // Merged on GitHub. Pulling now would be refused over the edit; clearing it first is safe.
+    execFileSync("git", ["-C", remote, "update-ref", "refs/heads/main", sent]);
+    await pane.getByRole("button", { name: "Clear edits that are already in main" }).click();
+    await expect(result).toContainText("Cleared 1 edit that main already has.");
+    await expect(header).not.toContainText("file changed");
+    await shot(page, "review-cleared-merged", pane);
+    git("pull", "-q", "--ff-only", "origin", "main");
+    expect(git("rev-parse", "HEAD")).toBe(sent);
+    expect(git("status", "--porcelain")).toBe("?? notes.md");
   } finally {
     await rm(directory, { recursive: true, force: true });
     await rm(remote, { recursive: true, force: true });
