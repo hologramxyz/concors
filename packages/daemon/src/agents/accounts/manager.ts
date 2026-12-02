@@ -37,7 +37,13 @@ export const accountBackendFactory =
     // A chat checks and renews the account it runs under, the machine-wide active subscription
     // included; Settings addresses each configuration's own credential home.
     const launcher = registry.launcher(config, !info.ownCredentials);
-    if (antigravity) return new AntigravityAccount(info.directory, launcher);
+    if (antigravity)
+      return new AntigravityAccount(
+        info.directory,
+        launcher,
+        // Plain `agy`, for the commands beside its ACP server.
+        registry.launcher({ ...config, command: config.command.slice(0, 1) }, !info.ownCredentials),
+      );
     if (config.engine === "claude") return new ClaudeAccount(info.directory, launcher);
     if (config.engine === "codex")
       return new CodexAccount(

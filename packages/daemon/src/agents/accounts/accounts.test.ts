@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { writeFileSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -298,20 +299,38 @@ it("checks Antigravity by opening a session in a folder of its own and signs in 
   let signedIn = false;
   const closed: string[] = [];
   const children: ChildProcessWithoutNullStreams[] = [];
+  const checks = await mkdtemp(join(tmpdir(), "concors-antigravity-"));
   const spawn = vi.fn<typeof launch>((_provider, args) => {
+    // The worker that opened the session logs the account it signed in with.
+    if (signedIn && !args.includes("--login"))
+      writeFileSync(
+        join(checks, "check.log.123"),
+        "server_oauth.go:221] applyAuthResult: email=someone@example.test, authMethod=consumer\n",
+      );
     const c = args.includes("--login") ? child() : antigravity(() => signedIn, closed);
     children.push(c);
     return c;
   });
-  const checks = await mkdtemp(join(tmpdir(), "concors-antigravity-"));
+  const deleted: string[][] = [];
+  const cli = vi.fn<typeof launch>((_provider, args) => {
+    deleted.push(args);
+    const c = child();
+    queueMicrotask(() => c.emit("close", 0));
+    return c;
+  });
   try {
-    const account = new AntigravityAccount("/project", spawn, checks);
+    const account = new AntigravityAccount("/project", spawn, cli, checks);
     expect(await account.read()).toEqual({
       connected: false,
       methods: [{ id: "google", label: "Sign in with Google", kind: "browser" }],
     });
     // The check never opens a session where a workspace's Resume a chat would list it.
-    expect(spawn).toHaveBeenLastCalledWith("antigravity", [], checks);
+    expect(spawn).toHaveBeenLastCalledWith(
+      "antigravity",
+      ["--log-file", join(checks, "check.log")],
+      checks,
+    );
+    expect(deleted).toEqual([]);
     expect(() => account.start("gemini-api-key", vi.fn())).toThrow("Unknown sign-in method");
     const done = vi.fn();
     const started = account.start("google", done);
@@ -339,12 +358,18 @@ it("checks Antigravity by opening a session in a folder of its own and signs in 
     signedIn = true;
     login.emit("close", 0);
     expect(done).toHaveBeenCalledWith(undefined);
-    expect((await account.read()).connected).toBe(true);
+    expect(await account.read()).toMatchObject({
+      connected: true,
+      label: "someone@example.test",
+    });
+    // `agy` keeps every session it opens, so the check deletes its own, and its logs.
     expect(closed).toEqual(["check"]);
+    expect(deleted).toEqual([["conversations", "clean", "--yes", "check"]]);
+    expect(await readdir(checks)).toEqual([]);
     await account.close();
 
     // A code Google refuses is said so, not as a generic failure.
-    const retry = new AntigravityAccount("/project", spawn, checks);
+    const retry = new AntigravityAccount("/project", spawn, cli, checks);
     const failed = vi.fn();
     const again = retry.start("google", failed);
     const second = children.at(-1)!;
@@ -359,7 +384,7 @@ it("checks Antigravity by opening a session in a folder of its own and signs in 
     await retry.close();
 
     // Only Google's own sign-in page is opened.
-    const strange = new AntigravityAccount("/project", spawn, checks);
+    const strange = new AntigravityAccount("/project", spawn, cli, checks);
     const rejected = strange.start("google", vi.fn());
     children.at(-1)!.stdout.emit("data", Buffer.from("https://example.com/login\n"));
     await expect(rejected).rejects.toThrow("Could not read Antigravity's sign-in link");

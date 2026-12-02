@@ -26,8 +26,10 @@ code arrives. `agy` has no status command and keeps its credentials where Concor
 cannot read them, so the account check opens an ACP session and reads "signed out"
 from its `-32000` refusal. The check runs in a folder of its own
 (`~/.concors/antigravity-check`), because Resume a chat lists an agent's sessions by
-folder, and closes the session at once. `agy` does not say which Google account it
-uses, so Concors shows none.
+folder, and `agy` keeps every session it opens, so the check deletes its own
+(`agy conversations clean --yes <id>`). No ACP answer names the Google account, so
+the label is read from the check's own `agy` log (`applyAuthResult: email=…`), which
+is then removed; without that line no account is shown.
 
 There are also 38 opt-in ACP presets and configurable profiles with their own
 label, executable arguments, environment, and model filter. The
