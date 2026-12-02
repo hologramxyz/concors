@@ -50,7 +50,39 @@ describe("createTokenVerifier", () => {
       sessionId: "session_1",
       organizationId: "org_1",
       expiresAt: expect.any(Number),
+      // Before sharing only owners could mint a token, so one without access claims is theirs.
+      access: { kind: "owner" },
+      name: "",
     });
+  });
+
+  it("reads who the holder is: the owner, or someone with grants", async () => {
+    const { jwks, sign } = await signer();
+    const verifier = createTokenVerifier({
+      controlPlaneUrl: CONTROL_PLANE,
+      machineId: MACHINE,
+      getKey: jwks,
+    });
+    const base = { sid: "session_1", org: "org_1", sub: "user_1" };
+    const grants = [{ p: "11111111-1111-4111-8111-111111111111", r: "steer" }];
+    await expect(
+      verifier.verify(await sign({ ...base, own: true, name: "Tong" })),
+    ).resolves.toMatchObject({ access: { kind: "owner" }, name: "Tong" });
+    await expect(
+      verifier.verify(await sign({ ...base, grants, name: "Dashk" })),
+    ).resolves.toMatchObject({
+      access: { kind: "guest", grants },
+      name: "Dashk",
+    });
+    for (const claims of [
+      { own: true, grants },
+      { own: false },
+      { grants: [{ p: "not-a-workspace", r: "steer" }] },
+      { grants: [{ p: grants[0]!.p, r: "owner" }] },
+    ])
+      await expect(verifier.verify(await sign({ ...base, ...claims }))).rejects.toBeInstanceOf(
+        TokenError,
+      );
   });
 
   it.each([

@@ -8,6 +8,7 @@ import { createServer as createTlsServer } from "node:https";
 import type { Duplex } from "node:stream";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { tokenFromRequest, type Principal, type TokenVerifier } from "../managed/auth.ts";
+import { IDENTITY_HEADER } from "../access/identity.ts";
 import type { ManagedConfig, TlsMaterial } from "../managed/config.ts";
 import type { Logger } from "../managed/log.ts";
 import { collectMachineResources } from "../managed/resources.ts";
@@ -171,6 +172,12 @@ export function createPersistentGateway(
         res.writeHead(403).end();
         return;
       }
+      // Plain HTTP routes report on the whole machine; people it was shared with use the socket,
+      // where every request is checked against their grants.
+      if (principal && principal.access.kind !== "owner") {
+        res.writeHead(403).end();
+        return;
+      }
       if (principal || webhook) {
         if (principal) {
           const expiry = setTimeout(
@@ -329,7 +336,7 @@ export function createPersistentGateway(
           path: "/ws",
           method: "GET",
           headers: {
-            ...req.headers,
+            ...withoutIdentity(req.headers),
             host: `127.0.0.1:${runtime.port}`,
             authorization: `Bearer ${runtime.token}`,
           },
@@ -458,6 +465,12 @@ function rejectUpgrade(socket: Duplex, status: 401 | 403) {
   const timer = setTimeout(() => socket.destroy(), 1000);
   timer.unref();
   socket.once("close", () => clearTimeout(timer));
+}
+
+/** A local client never says who it is: the identity header is the managed gateway's alone. */
+function withoutIdentity(headers: IncomingMessage["headers"]): IncomingMessage["headers"] {
+  const { [IDENTITY_HEADER]: _identity, ...rest } = headers;
+  return rest;
 }
 
 /** Compares secrets in constant time; digests first, so their lengths do not leak either. */

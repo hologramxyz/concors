@@ -1,6 +1,8 @@
 import type { IncomingMessage } from "node:http";
 
 import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from "jose";
+import { z } from "zod";
+import { AccessGrantSchema, type AccessGrant } from "@concors/protocol";
 
 /*
  * Who may talk to this agent: holders of a machine token minted by the
@@ -8,6 +10,11 @@ import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyGetKey } 
  * offline against the control plane's JWK Set, cached by jose and refreshed
  * when an unknown key id shows up, so the machine stays reachable while the
  * control plane is not.
+ *
+ * A token also says who its holder is to this machine: `own: true` for the
+ * owner, or `grants` for someone it was shared with (docs/sharing.md). A token
+ * with neither predates sharing, when only owners could mint one, so it is the
+ * owner's. Anything else, such as both claims at once, is refused.
  */
 
 const ALG = "EdDSA";
@@ -19,6 +26,27 @@ export interface Principal {
   organizationId: string;
   /** Absolute deadline for every authenticated transport, not just its upgrade. */
   expiresAt: number;
+  /** The machine's owner, or someone it was shared with and their grants. */
+  access: PrincipalAccess;
+  /** Display name from the control plane, shown next to what they do here. */
+  name: string;
+}
+
+export type PrincipalAccess = { kind: "owner" } | { kind: "guest"; grants: AccessGrant[] };
+
+const GrantsClaimSchema = z.array(AccessGrantSchema).max(200);
+
+/** Reads `own`/`grants` from a verified payload; throws on a shape no control plane mints. */
+export function accessFromClaims(payload: JWTPayload): PrincipalAccess {
+  const { own, grants } = payload;
+  if (own === undefined && grants === undefined) return { kind: "owner" };
+  if (own === true && grants === undefined) return { kind: "owner" };
+  if (own === undefined && grants !== undefined) {
+    const parsed = GrantsClaimSchema.safeParse(grants);
+    if (!parsed.success) throw new TokenError("token grants are malformed");
+    return { kind: "guest", grants: parsed.data };
+  }
+  throw new TokenError("token has conflicting access claims");
 }
 
 export interface TokenVerifier {
@@ -83,7 +111,16 @@ export function createTokenVerifier(options: TokenVerifierOptions): TokenVerifie
         payload.iat > Date.now() / 1000 + 30
       )
         throw new TokenError("token lifetime exceeds the machine access policy");
-      return { userId: sub, sessionId: sid, organizationId: org, expiresAt: payload.exp * 1000 };
+      const access = accessFromClaims(payload);
+      const name = typeof payload["name"] === "string" ? payload["name"].slice(0, 120) : "";
+      return {
+        userId: sub,
+        sessionId: sid,
+        organizationId: org,
+        expiresAt: payload.exp * 1000,
+        access,
+        name,
+      };
     },
   };
 }

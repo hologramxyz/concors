@@ -9,6 +9,12 @@ import {
 } from "@concors/protocol";
 import { bearerProtocol, type Principal, type TokenVerifier } from "../managed/auth.ts";
 import type { PromptSenders } from "../managed/attention.ts";
+import {
+  encodeIdentity,
+  identityFromPrincipal,
+  IDENTITY_HEADER,
+  sameAccess,
+} from "../access/identity.ts";
 
 /** Stop reading from the host while this much is still queued for a slow client. */
 const HIGH_WATER = 1024 * 1024;
@@ -47,7 +53,11 @@ export interface ManagedRelayOptions {
 export function relayManagedSocket(options: ManagedRelayOptions): void {
   const { req, downstream, principal } = options;
   const upstream = new WebSocket(`ws://127.0.0.1:${options.host.port}/ws`, {
-    headers: { authorization: `Bearer ${options.host.token}` },
+    headers: {
+      authorization: `Bearer ${options.host.token}`,
+      // Who this is, read from the verified token; the host trusts it only beside its credential.
+      [IDENTITY_HEADER]: encodeIdentity(identityFromPrincipal(principal)),
+    },
     perMessageDeflate: false,
     handshakeTimeout: 5000,
   });
@@ -150,6 +160,15 @@ function bridge(
         next.organizationId === principal.organizationId &&
         next.expiresAt > Date.now()
       ) {
+        if (!sameAccess(identityFromPrincipal(next), identityFromPrincipal(principal))) {
+          // What was shared changed (granted, revoked, or a different role). The host learned
+          // who this is when the socket opened, so the client reconnects to be let in afresh.
+          refreshing = false;
+          client.close(EXPIRED, "Access changed");
+          upstream.close(1000, "Access changed");
+          setTimeout(() => client.terminate(), CLOSE_GRACE_MS).unref();
+          return;
+        }
         expiresAt = Math.max(expiresAt, next.expiresAt);
         arm();
         reply = { type: "auth.refreshed", ok: true, expiresAt };

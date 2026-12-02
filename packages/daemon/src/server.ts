@@ -89,6 +89,9 @@ export function createDaemonServer(
     closeConnections = registerProtocolEndpoint(instance, {
       state,
       workspace,
+      // Only the gateway, which verified the person's token, can reach a host that checks its
+      // private credential; without one, every local connection is the machine's owner.
+      trustIdentityHeader: options.internalToken !== undefined,
       ...(options.accountBackendFactory
         ? { accountBackendFactory: options.accountBackendFactory }
         : {}),
