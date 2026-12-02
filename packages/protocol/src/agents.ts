@@ -292,6 +292,12 @@ export const AgentInfoSchema = z.object({
   /** "Only me": hidden from everyone but `createdBy`, even inside a shared workspace. */
   onlyMe: z.literal(true).optional(),
   /**
+   * A bot's chat for one direct message conversation, where it answers tags
+   * (docs/direct-messages.md). Kept apart from the bot's own chat, so it never carries what the
+   * owner discussed there. Older clients drop it.
+   */
+  dmThread: z.object({ conversationId: Id, conversationName: z.string().max(200) }).optional(),
+  /**
    * Whose AI login the chat's CLI runs on: the person who sent its latest prompt, when that is not
    * the machine's owner (absent: the machine's own login). Nobody's prompt runs on someone else's.
    */

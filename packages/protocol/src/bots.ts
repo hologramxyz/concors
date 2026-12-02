@@ -88,11 +88,41 @@ export const BotSchema = z.object({
     .nullable(),
   /** Its latest runs, newest first, each with who started it. */
   runs: z.array(BotRunSchema).max(20),
+  /**
+   * In direct messages, only the owner may tag it ("Only I can tag this bot"). The machine
+   * refuses anyone else's tag, whatever a client shows.
+   */
+  onlyOwnerTags: z.boolean().optional(),
   revision: z.number().int().nonnegative(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 });
 export type Bot = z.infer<typeof BotSchema>;
+
+/** One tag, as the control plane hands it to the machine. */
+export const BotTagOperationSchema = z.object({
+  kind: z.literal("answer-tag"),
+  tagId: Id,
+  botId: Id,
+  conversationId: Id,
+  conversationName: z.string().max(200),
+  /** The message that tagged the bot. */
+  text: z.string().max(16000),
+  /** A person, or another bot whose answer tagged this one (which the loop limit counts). */
+  by: z.object({ kind: z.enum(["person", "bot"]), name: z.string().max(120) }),
+  /** Earlier messages, oldest first. */
+  context: z.array(z.object({ author: z.string().max(120), body: z.string().max(4000) })).max(40),
+  members: z
+    .array(z.object({ kind: z.enum(["person", "bot"]), name: z.string().max(120) }))
+    .max(64),
+});
+export type BotTagOperation = z.infer<typeof BotTagOperationSchema>;
+/** How a tag ended: the bot's answer, its refusal ("Only Tong can tag me."), or a failure. */
+export const BotTagAnswerSchema = z.object({
+  status: z.enum(["answered", "refused", "failed"]),
+  text: z.string().max(32000),
+});
+export type BotTagAnswer = z.infer<typeof BotTagAnswerSchema>;
 
 export const BotOperationSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("list") }),
@@ -114,6 +144,7 @@ export const BotOperationSchema = z.discriminatedUnion("kind", [
     noise: BotNoiseSchema.optional(),
     /** Only the person sets scope; a bot can only ask for it. */
     scope: z.array(Id).max(64).optional(),
+    onlyOwnerTags: z.boolean().optional(),
   }),
   /** The person's answer to an access request: allow it (maybe changed), or decline it. */
   z.object({
@@ -123,6 +154,12 @@ export const BotOperationSchema = z.discriminatedUnion("kind", [
     decision: z.enum(["allow", "decline"]),
     projectIds: z.array(Id).max(64).optional(),
   }),
+  /**
+   * Someone tagged the bot in a direct message (docs/direct-messages.md). Only the machine's own
+   * gateway sends this, on a connection carrying the identity of the person who tagged, and the
+   * answer comes back in the result once the bot's turn ends.
+   */
+  BotTagOperationSchema,
   /** Forgets the bot; its chat, files and schedules stay as they are. */
   z.object({
     kind: z.literal("delete"),
@@ -149,6 +186,8 @@ export const BotResultSchema = z.object({
       status: z.literal("ok"),
       bots: z.array(BotSchema).max(BOT_LIMIT + 1),
       bot: BotSchema.optional(),
+      /** For `answer-tag`: what to post in the conversation. */
+      answer: BotTagAnswerSchema.optional(),
     }),
     z.object({ status: z.literal("error"), message: z.string() }),
   ]),

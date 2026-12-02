@@ -52,3 +52,4 @@ export * from "./dictation.ts";
 
 export * from "./uploads.ts";
 export * from "./guest.ts";
+export * from "./direct-messages.ts";
