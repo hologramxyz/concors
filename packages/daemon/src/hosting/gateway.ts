@@ -45,6 +45,8 @@ export interface ManagedGatewayOptions {
   heartbeatFetch?: typeof fetch;
   /** Tests: how often a dropped connection to the host is retried by the attention reporter. */
   attentionRetryMs?: number;
+  /** Bots' direct message tags and session cards (on unless a test turns them off). */
+  directMessages?: boolean;
 }
 
 /** Restartable transport only. The detached host is the sole owner of sessions and SQLite. */
@@ -97,15 +99,16 @@ export function createPersistentGateway(
       })
     : undefined;
   // Bots' tags in direct messages, and session cards (see direct-messages.ts).
-  const directMessages = managed
-    ? createDirectMessages({
-        ...managed.config,
-        verifier: managed.verifier,
-        host,
-        logger: managed.logger,
-        ...(managed.heartbeatFetch ? { fetchImpl: managed.heartbeatFetch } : {}),
-      })
-    : undefined;
+  const directMessages =
+    managed && managed.directMessages !== false
+      ? createDirectMessages({
+          ...managed.config,
+          verifier: managed.verifier,
+          host,
+          logger: managed.logger,
+          ...(managed.heartbeatFetch ? { fetchImpl: managed.heartbeatFetch } : {}),
+        })
+      : undefined;
   const bindHost = managed ? "0.0.0.0" : config.host;
   const bindPort = managed ? managed.config.port : config.port;
   const previews = managed ? new PreviewSessions(managed.verifier) : undefined;

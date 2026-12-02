@@ -77,6 +77,8 @@ async function fixture(ttl = "15m") {
     verifier,
     logger: createLogger((line) => logs.push(line)),
     heartbeatFetch,
+    // Their own tests: managed/direct-messages*.test.ts.
+    directMessages: false,
   });
   const advertised = new URL(await gateway.listen());
   cleanups.push(() => gateway.close());
