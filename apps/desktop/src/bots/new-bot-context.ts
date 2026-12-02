@@ -14,6 +14,7 @@ export const NewBotContext = createContext<((projectId: string) => void) | null>
 export function useNewBot(): (projectId: string) => (() => void) | undefined {
   const open = useContext(NewBotContext);
   const connection = useContext(TerminalConnectionContext);
-  const supported = botsSupported(connection) && isMachineOwner(useTeamAccess());
+  const owner = isMachineOwner(useTeamAccess());
+  const supported = botsSupported(connection) && owner;
   return (projectId) => (open && supported ? () => open(projectId) : undefined);
 }
