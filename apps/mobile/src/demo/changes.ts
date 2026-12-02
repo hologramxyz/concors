@@ -98,7 +98,7 @@ export function demoSessionChanges(sessionId: string, message: string) {
           return {
             status: "committed",
             sha: sha(),
-            branch: operation.branch ?? "main",
+            branch: "main",
             files: operation.paths.length,
           };
         case "open-pr":
@@ -115,6 +115,8 @@ export function demoSessionChanges(sessionId: string, message: string) {
         case "clear":
           keep(operation.paths ?? files.map((file) => file.path));
           return { status: "updated" };
+        case "clear-merged":
+          return { status: "cleared", files: 0, kept: files.length, base: "main" };
         case "overlap":
           return { status: "updated" };
       }
