@@ -521,7 +521,9 @@ describe("Ready for review", () => {
     const clean = agent("Committed", { status: "done", turnId: "t2", ...changed(0) });
     expect(changedFiles(old)).toBe(0);
     expect(changedFiles(clean)).toBe(0);
-    expect(changedFiles(agent("Odd", { changes: { files: "3" } } as Partial<AgentInfo>))).toBe(0);
+    expect(
+      changedFiles(agent("Odd", { changes: { files: "3" } } as unknown as Partial<AgentInfo>)),
+    ).toBe(0);
     const rows = overviewRows([old, clean], [], new Set([old.id, clean.id]));
     expect(rows.every((row) => row.group === "Done")).toBe(true);
   });

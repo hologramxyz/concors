@@ -144,11 +144,33 @@ export function sidebarRows(
       time: terminal.startedAt,
     })),
   ];
-  for (const row of closed.sort((a, b) => b.time.localeCompare(a.time)))
+  // A bot is one row: its open chat, else its latest. Older conversations it left behind (after
+  // /clear, or another harness) stay out of the list, as Supervisor's do.
+  const openBots = new Set(
+    [...rows.values()]
+      .flat()
+      .flatMap((row) => (row.kind === "tab" && row.chat?.botId ? [row.chat.botId] : [])),
+  );
+  for (const row of closed.sort((a, b) => b.time.localeCompare(a.time))) {
+    const botId = row.kind === "closed" ? row.chat.agent.botId : undefined;
+    if (botId) {
+      if (openBots.has(botId)) continue;
+      openBots.add(botId);
+    }
     rows.get(row.projectId)?.push(row);
+  }
   for (const [id, list] of rows)
     rows.set(id, [...list.filter(rowPinned), ...list.filter((row) => !rowPinned(row))]);
   return { rows, unavailable: unavailableChats(workspace, chats) };
+}
+
+/** The bot whose chat the row is; a bot stays in sight, closed or not, like a pinned chat. */
+export function rowBot(row: SidebarRow): string | undefined {
+  return row.kind === "tab"
+    ? row.chat?.botId
+    : row.kind === "closed"
+      ? row.chat.agent.botId
+      : undefined;
 }
 
 /** Whether the row's chat is pinned to the top of its workspace. */
@@ -314,7 +336,10 @@ export function foldRows(rows: readonly SidebarRow[], surfaced: ReadonlySet<stri
   const listed: SidebarRow[] = [];
   const folded: SidebarRow[] = [];
   for (const row of rows)
-    (!foldable(row) || rowPinned(row) || surfaced.has(row.key) ? listed : folded).push(row);
+    (!foldable(row) || rowPinned(row) || rowBot(row) || surfaced.has(row.key)
+      ? listed
+      : folded
+    ).push(row);
   return { listed, folded };
 }
 

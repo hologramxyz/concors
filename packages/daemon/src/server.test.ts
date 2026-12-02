@@ -145,6 +145,7 @@ describe("WebSocket handshake", () => {
           "supervisor-v1",
           "supervisor-briefs-v1",
           "session-changes-v1",
+          "bots-v1",
           "host-usage",
           "machine-resources",
           "preview-names",

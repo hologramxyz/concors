@@ -35,8 +35,11 @@ import {
 } from "@/components/row-menu-sheet";
 import { BackgroundTerminalsContext } from "@/terminal/background-terminals";
 import { shortAge } from "@/lib/format-date";
+import { useBots } from "@/bots/use-bots";
+import { BotTile } from "@/bots/bot-tile";
 import {
   rowAgentStatus,
+  rowBot,
   rowPinned,
   rowState,
   rowStatusLabel,
@@ -139,7 +142,9 @@ export function SidebarTabRow({
   onMoveDragEnd?: (() => void) | undefined;
 }) {
   const closed = row.kind !== "tab";
-  const title = row.kind === "closed" ? row.chat.title : row.title;
+  const botId = rowBot(row);
+  const bot = useBots().find((item) => item.id === botId);
+  const title = bot ? bot.name : row.kind === "closed" ? row.chat.title : row.title;
   const status = rowAgentStatus(row);
   const background = useContext(BackgroundTerminalsContext);
   const phone = useContext(CompactLayoutContext);
@@ -179,7 +184,14 @@ export function SidebarTabRow({
       onClick={onOpen}
       className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md pl-2 text-left text-ui outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <RowDot state={rowState(row)} status={status} />
+      {bot ? (
+        // A bot's row shows its picture where a chat's shows its dot; the dot moves to the end.
+        <span className="flex size-[20px] shrink-0 items-center justify-center" data-bot-row>
+          <BotTile bot={bot} size={16} />
+        </span>
+      ) : (
+        <RowDot state={rowState(row)} status={status} />
+      )}
       <span className={cn("min-w-0 flex-1 truncate", closed && "text-muted-foreground")}>
         {/* Only the name opens the details, so the rest of the row stays free for its "…" menu. */}
         <SidebarTooltip
@@ -194,6 +206,15 @@ export function SidebarTabRow({
           <span>{title}</span>
         </SidebarTooltip>
       </span>
+      {bot && (rowState(row) === "attention" || rowState(row) === "done") && (
+        <span
+          role="img"
+          aria-label={status ? `Agent status: ${status.status}` : undefined}
+          className="flex size-3.5 shrink-0 items-center justify-center"
+        >
+          <SidebarDot dot={rowState(row) === "attention" ? "attention" : "done"} />
+        </span>
+      )}
       {pinned && <Pin className="size-3.5 shrink-0 text-muted-foreground" aria-label="Pinned" />}
       {scheduled && (
         <Clock className="size-3.5 shrink-0 text-muted-foreground" aria-label="Scheduled agent" />

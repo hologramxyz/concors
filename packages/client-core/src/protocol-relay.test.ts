@@ -29,6 +29,12 @@ function setup(beforeSend?: Parameters<typeof createProtocolRelay>[2]) {
     onAgent: vi.fn(() => off),
     onSchedules: vi.fn(() => off),
     onTriggers: vi.fn(() => off),
+    onBots: vi.fn(() => off),
+    requestBot: vi.fn<RelayConnection["requestBot"]>(async (_, requestId) => ({
+      type: "bot.result",
+      requestId,
+      outcome: { status: "ok", bots: [] },
+    })),
     requestTrigger: vi.fn<RelayConnection["requestTrigger"]>(async (_, requestId) => ({
       type: "trigger.result",
       requestId,
@@ -243,7 +249,7 @@ describe("offline UI protocol relay", () => {
     expect(off).toHaveBeenCalledOnce();
     await relay.receive({ type: "host.subscribe", enabled: true });
     relay.dispose();
-    expect(off).toHaveBeenCalledTimes(10);
+    expect(off).toHaveBeenCalledTimes(11);
     const count = messages.length;
     listener(null);
     expect(messages).toHaveLength(count);
@@ -298,7 +304,7 @@ describe("offline UI protocol relay", () => {
     expect(connection.sendTerminalInput).toHaveBeenCalledOnce();
     relay.dispose();
     relay.dispose();
-    expect(off).toHaveBeenCalledTimes(8);
+    expect(off).toHaveBeenCalledTimes(9);
     expect(connection.requestTerminal).toHaveBeenLastCalledWith(
       { kind: "detach", sessionId: id },
       expect.any(String),
@@ -392,6 +398,17 @@ it("relays trigger updates and one-time mutation results through the native conn
   const count = messages.length;
   listener?.([]);
   expect(messages).toHaveLength(count);
+});
+
+it("relays the bot list and bot changes, so the phone can make and set up bots", async () => {
+  const { connection, relay, messages } = setup();
+  await relay.receive(hello);
+  const listener = vi.mocked(connection.onBots).mock.calls[0]?.[0];
+  listener?.([]);
+  expect(messages.at(-1)).toEqual({ type: "bot.list", bots: [] });
+  await relay.receive({ type: "bot.request", requestId: id, operation: { kind: "list" } });
+  expect(connection.requestBot).toHaveBeenCalledWith({ kind: "list" }, id);
+  expect(messages.at(-1)).toMatchObject({ type: "bot.result", requestId: id });
 });
 
 it("relays schedule updates and mutations through the native connection", async () => {

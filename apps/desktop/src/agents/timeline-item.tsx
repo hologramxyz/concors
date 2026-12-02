@@ -60,6 +60,9 @@ import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import type { TimelineEntry } from "./thinking";
 import type { Voice } from "./live-voice";
 import { promptSourceLabel } from "./prompt-source";
+import { BotAccessCard } from "@/bots/access-card";
+import { accessCardIds } from "@/bots/bot-labels";
+import { useOriginBot } from "@/bots/use-bots";
 import {
   commandSummary,
   controlStep,
@@ -101,6 +104,7 @@ export const TimelineItem = memo(function TimelineItem({
   const summary = useRef<HTMLSpanElement>(null);
   const cut = useCutOff(summary, open);
   const nameOf = useNameOf();
+  const originBot = useOriginBot(item.kind === "user" ? item.origin?.supervisorId : undefined);
   const data = item.presentation;
   const running = live && item.status === "running";
   if (item.steps) return <StepGroup item={item} steps={item.steps} />;
@@ -116,8 +120,8 @@ export const TimelineItem = memo(function TimelineItem({
             : "py-1"
         }
       >
-        {promptSourceLabel(item) && (
-          <p className="mb-1 text-xs text-muted-foreground">{promptSourceLabel(item)}</p>
+        {promptSourceLabel(item, originBot) && (
+          <p className="mb-1 text-xs text-muted-foreground">{promptSourceLabel(item, originBot)}</p>
         )}
         {item.kind === "user" && <MessageAttachments item={item} className="mb-2" />}
         <div className="chat-markdown break-words">
@@ -180,6 +184,7 @@ export const TimelineItem = memo(function TimelineItem({
   if (data?.type === "sub_agent") return <SubAgentCard item={item} running={running} />;
   if (item.answered) return <AnsweredGroup items={item.answered} />;
   if (item.kind === "system" && item.origin) return <SupervisorNotice item={item} />;
+  if (item.kind === "system" && accessCardIds(item.id)) return <BotAccessCard item={item} />;
   if (item.kind === "system")
     return (
       <article className="flex items-center gap-2 text-sm text-muted-foreground">

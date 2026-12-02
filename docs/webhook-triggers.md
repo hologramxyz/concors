@@ -39,7 +39,9 @@ normal human approval requirements. Webhooks never elevate the chat's permission
 not delivered to chats that run without approvals (Claude's Bypass permissions, Codex's Full
 access): such an event fails with a message saying so, checked when it is delivered, since a
 chat's mode can change after its trigger was made. The Supervisor can be a target, with a warning
-in the form: it can start and direct other chats, so only trusted senders should reach it.
+in the form: it can start and direct other chats, so only trusted senders should reach it. Any
+[bot](bots.md) can be a target too, with the same warning: the form saves it as a `session`
+target on the bot's chat, in same-chat mode, so no new target kind reaches older clients.
 
 Accepted events return `202 {eventId,status,sessionId}` before asynchronous delivery. Busy chats
 receive a queued follow-up, not an interrupt. Prompt items show `Webhook · <source>` and carry

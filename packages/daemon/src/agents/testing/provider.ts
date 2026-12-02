@@ -286,6 +286,12 @@ export class TestAgentProvider implements AgentProvider {
       void this.supervisorDelegationFixture(turnId).catch(() => this.finish("failed", turnId));
       return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
+    // A new bot setting itself up, as the bot instructions ask: access, a schedule, a decision.
+    if (this.tools?.env?.CONCORS_SCHEDULE_URL && text.startsWith("Grow search traffic")) {
+      const turnId = this.turnId;
+      void this.botSetupFixture(turnId).catch(() => this.finish("failed", turnId));
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
     if (this.tools?.env?.CONCORS_CONTROL_URL && text === "Send the approval samples") {
       const turnId = this.turnId;
       void this.supervisorApprovalSamples(turnId).catch(() => this.finish("failed", turnId));
@@ -805,6 +811,78 @@ export class TestAgentProvider implements AgentProvider {
         },
       });
     this.reply(turnId, "Both chats are on it.");
+  }
+  private async botSetupFixture(turnId: string) {
+    this.emit("item/completed", {
+      item: {
+        id: `intro-${turnId}`,
+        type: "agentMessage",
+        text: "Got it. I'll own search for concors.dev. To start, I need three things from you.",
+      },
+    });
+    const { outside } = (await this.supervisorControl({ kind: "workspaces" })) as {
+      outside: { projectId: string }[];
+    };
+    await this.supervisorControl({
+      kind: "request-access",
+      projectIds: outside.map((w) => w.projectId),
+      reason: "So I can read the site code and open fixes.",
+    });
+    // The schedule tool's own instructions name this chat and its workspace.
+    const instructions = this.tools?.instructions ?? "";
+    const sessionId = /"sessionId":"([0-9a-f-]{36})"/.exec(instructions)?.[1];
+    const projectId = /"projectId":"([0-9a-f-]{36})"/.exec(instructions)?.[1];
+    const schedule = {
+      name: "Weekly search check",
+      projectId,
+      prompt: "Check rankings, pick the weakest page, start a fix.",
+      target: { kind: "session", sessionId },
+      cadence: { kind: "weekly", time: "09:00", timezone: "UTC", days: [1] },
+      enabled: true,
+    };
+    await fetch(this.tools?.env?.CONCORS_SCHEDULE_URL ?? "", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${this.tools?.env?.CONCORS_SCHEDULE_TOKEN ?? ""}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        type: "schedule.request",
+        requestId: crypto.randomUUID(),
+        operation: { kind: "create", schedule },
+      }),
+    });
+    this.emit("item/completed", {
+      item: {
+        id: `schedule-${turnId}`,
+        type: "mcpToolCall",
+        status: "completed",
+        tool: "mcp__concors-schedules__concors_schedules",
+        arguments: { operation: { kind: "create", schedule } },
+        result: "ok",
+      },
+    });
+    await this.onRequest(
+      "item/tool/requestUserInput",
+      {
+        threadId: this.threadId,
+        turnId,
+        itemId: `decide-${turnId}`,
+        questions: [
+          {
+            id: "publish",
+            header: "Publishing",
+            question: "Publish fixes without asking you?",
+            options: [
+              { label: "Ask me first (recommended)", description: "Until you trust my work" },
+              { label: "Publish small fixes, ask for big ones", description: "" },
+            ],
+          },
+        ],
+      },
+      `decide-${turnId}`,
+    );
+    this.reply(turnId, "Thanks. Saved my job to bots/search-guy.md.");
   }
   private reply(turnId: string, text: string) {
     if (this.turnId !== turnId || this.closed) return;

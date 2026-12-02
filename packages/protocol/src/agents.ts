@@ -232,6 +232,11 @@ export type AgentPresentation = z.infer<typeof AgentPresentationSchema>;
 export const AgentInfoSchema = z.object({
   supervisor: z.literal(true).optional(),
   supervisorSharing: SupervisorSharingSchema.nullable().optional(),
+  /**
+   * The bot this chat belongs to (see `bots.ts`). Older daemons drop it, and the chat goes back to
+   * being an ordinary one, without the bot's tools.
+   */
+  botId: Id.optional(),
   id: Id,
   projectId: Id,
   // Provider-specific conversations that can be restored in the same pane.
@@ -318,7 +323,13 @@ export const AgentInfoSchema = z.object({
 });
 export type AgentInfo = z.infer<typeof AgentInfoSchema>;
 export const AgentOriginSchema = z.object({ supervisorId: Id, deliveryId: Id });
+/** Who started a prompt in a bot's chat, in plain words, for its label and its Runs tab. */
+export const AgentStartedBySchema = z.object({
+  kind: z.enum(["you", "mention", "schedule", "webhook", "bot"]),
+  label: z.string().max(160),
+});
 export const AgentItemSchema = z.object({
+  startedBy: AgentStartedBySchema.optional(),
   trigger: z.object({ triggerId: Id, eventId: Id, source: z.string().max(40) }).optional(),
   origin: AgentOriginSchema.optional(),
   id: z.string(),

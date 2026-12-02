@@ -6,7 +6,8 @@ import { paneProfiles } from "./tab-profiles";
 import { useTerminalProfiles } from "@/terminal/profiles-context";
 import { Fragment, useContext, useRef, useState, type ReactNode } from "react";
 import { CompactLayoutContext } from "@/components/compact-layout";
-import { ChevronDown, History, Plus } from "lucide-react";
+import { Bot, ChevronDown, History, Plus } from "lucide-react";
+import { useNewBot } from "@/bots/new-bot-context";
 import { cn } from "cn";
 import type { PaneProfile } from "@concors/protocol";
 import {
@@ -26,6 +27,7 @@ export function NewTabMenu({
   keyboard = false,
   tabLimitReached = false,
   renderTrigger,
+  botProjectId,
 }: {
   disabled: boolean;
   onCreate: (profile: PaneProfile, terminalProfileId?: string) => void;
@@ -35,7 +37,11 @@ export function NewTabMenu({
   keyboard?: boolean;
   tabLimitReached?: boolean;
   renderTrigger?: (open: () => void) => ReactNode;
+  /** The workspace a new bot would live in; offers Bot where the machine has bots. */
+  botProjectId?: string | undefined;
 }) {
+  const newBot = useNewBot();
+  const onNewBot = botProjectId ? newBot(botProjectId) : undefined;
   const compact = useContext(CompactLayoutContext);
   const profiles = useTerminalProfiles();
   const triggerContainer = useRef<HTMLSpanElement>(null);
@@ -125,6 +131,26 @@ export function NewTabMenu({
                       ))}
                   </RowMenuGroup>
                 ))}
+                {onNewBot && (
+                  <>
+                    <RowMenuSeparator />
+                    <button
+                      type="button"
+                      aria-label="Bot"
+                      disabled={disabled}
+                      className="mobile-select-option disabled:opacity-50"
+                      onClick={() => {
+                        setOpen(false);
+                        onNewBot();
+                      }}
+                    >
+                      <span className="mobile-select-icon">
+                        <Bot aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate">Bot</span>
+                    </button>
+                  </>
+                )}
                 {onResume && (
                   <>
                     <RowMenuSeparator />
@@ -213,6 +239,15 @@ export function NewTabMenu({
                     {profile === "chat" && <DropdownMenuSeparator />}
                   </Fragment>
                 ),
+              )}
+              {onNewBot && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem disabled={disabled} onSelect={onNewBot}>
+                    <Bot className="size-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">Bot</span>
+                  </DropdownMenuItem>
+                </>
               )}
               {onResume && (
                 <>

@@ -375,6 +375,31 @@ describe("AI sharing permission at the native protocol boundary", () => {
         }),
       ).toBeNull();
   });
+  it("guards making a bot, whose job goes to its harness, while answering its cards stays free", async () => {
+    const { permission, ask } = setup();
+    ask.mockResolvedValue(false);
+    expect(
+      await permission.beforeSend({
+        type: "bot.request",
+        requestId: id,
+        operation: {
+          kind: "create",
+          name: "Search Guy",
+          job: "Grow search traffic",
+          projectId: id,
+          provider: "codex",
+          model: null,
+        },
+      }),
+    ).toMatchObject({ type: "bot.result", outcome: { status: "error" } });
+    expect(
+      await permission.beforeSend({
+        type: "bot.request",
+        requestId: id,
+        operation: { kind: "access", botId: id, accessId: id, decision: "decline" },
+      }),
+    ).toBeNull();
+  });
   it("guards scheduled work and queue resumption, while permitting schedule deletion", async () => {
     const { permission, ask } = setup();
     ask.mockResolvedValue(false);

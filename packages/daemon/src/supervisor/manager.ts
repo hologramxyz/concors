@@ -1,5 +1,7 @@
 import {
+  botReaches,
   SupervisorControlSchema,
+  type Bot,
   SupervisorDeliverySchema,
   type AgentInfo,
   type AgentRequest,
@@ -38,6 +40,20 @@ const CHANGES: readonly SupervisorControl["operation"]["kind"][] = [
   "queue-remove",
   "open-session",
 ];
+/**
+ * What `concors_control` needs from the bots: which bot a chat speaks for, the loop limit, and
+ * posting an access request. Supervisor itself needs none of it and reaches every workspace.
+ */
+export interface ControlBots {
+  /** The bot whose current chat this is, or undefined for any other chat. */
+  botFor(sessionId: string): Bot | undefined;
+  /** Refuses (throws) once bots have woken this bot too often lately; otherwise lets it through. */
+  admitWake(target: AgentInfo, source: AgentInfo, deliveryId: string): void;
+  requestAccess(bot: Bot, projectIds: string[], reason: string): unknown;
+  describe(bot: Bot): unknown;
+}
+const OUT_OF_SCOPE =
+  "That workspace is outside what this bot can reach. Ask the person for it with request-access.";
 interface Receipt {
   sessionId: string;
   request: SupervisorControl;
@@ -59,6 +75,8 @@ export class SupervisorManager {
   private readonly providers: ProviderRegistry;
   private readonly changed: () => void;
   private readonly workspace: (command: WorkspaceCommand) => unknown;
+  /** Set once the bots are ready; without it only Supervisor uses these tools. */
+  bots?: ControlBots;
   constructor(
     store: WorkspaceStore,
     agents: AgentManager,
@@ -246,6 +264,13 @@ export class SupervisorManager {
   }
   private source(id: string): AgentInfo {
     const source = this.store.agent(id);
+    if (source.botId) {
+      if (!this.bots?.botFor(id))
+        throw new Error(
+          "These tools belong to this bot's current chat. Open the bot in Concors and try there.",
+        );
+      return source;
+    }
     if (!source.supervisor || source.projectId !== this.store.snapshot().supervisor?.id)
       throw new Error("These tools belong to the Supervisor conversation.");
     if (
@@ -270,10 +295,21 @@ export class SupervisorManager {
         "This provider was not included in the sharing permission. Review recipients in Concors first.",
       );
   }
-  private target(id: string): AgentInfo {
+  /** The workspaces a calling chat reaches: every one for Supervisor, its scope for a bot. */
+  private bot(source: AgentInfo): Bot | undefined {
+    return source.botId ? this.bots?.botFor(source.id) : undefined;
+  }
+  private reaches(source: AgentInfo, projectId: string): boolean {
+    const bot = this.bot(source);
+    return !bot || botReaches(bot, projectId);
+  }
+  private target(id: string, source?: AgentInfo): AgentInfo {
     const target = this.store.agent(id);
     if (target.supervisor)
       throw new Error("Supervisor cannot delegate to itself or another Supervisor conversation.");
+    if (source && (target.id === source.id || (target.botId && target.botId === source.botId)))
+      throw new Error("A bot cannot send work to its own chat.");
+    if (source && !this.reaches(source, target.projectId)) throw new Error(OUT_OF_SCOPE);
     const snapshot = this.store.snapshot();
     if (
       ![...snapshot.projects, ...(snapshot.closedProjects ?? [])].some(
@@ -344,13 +380,39 @@ export class SupervisorManager {
   ): Promise<unknown> {
     const op = request.operation;
     const snapshot = this.store.snapshot();
+    const inScope = (projectId: string) => this.reaches(source, projectId);
+    const bot = this.bot(source);
+    if (op.kind === "scope")
+      return bot
+        ? this.bots?.describe(bot)
+        : {
+            name: "Supervisor",
+            scope: "all",
+            note: "Supervisor reaches every workspace on this machine.",
+          };
+    if (op.kind === "request-access") {
+      if (!bot || !this.bots) throw new Error("Supervisor already reaches every workspace.");
+      return this.bots.requestAccess(bot, op.projectIds, op.reason);
+    }
     if (op.kind === "workspaces")
       return {
         machineId: snapshot.machineId,
         epoch: snapshot.epoch,
-        workspaces: snapshot.projects.map(({ tabs, ...p }) => ({ ...p, tabs: tabs.length })),
-        closed: snapshot.closedProjects ?? [],
+        workspaces: snapshot.projects
+          .filter((p) => inScope(p.id))
+          .map(({ tabs, ...p }) => ({ ...p, tabs: tabs.length })),
+        closed: (snapshot.closedProjects ?? []).filter((p) => inScope(p.id)),
+        ...(bot
+          ? {
+              // Names only, so the bot can say which ones it needs.
+              outside: snapshot.projects
+                .filter((p) => !inScope(p.id))
+                .map((p) => ({ projectId: p.id, name: p.name })),
+              note: "Workspaces outside this bot's reach are named under outside, with nothing else. Use request-access to ask for them.",
+            }
+          : {}),
       };
+    if ("projectId" in op && op.projectId && !inScope(op.projectId)) throw new Error(OUT_OF_SCOPE);
     if (op.kind === "layout") {
       const project = snapshot.projects.find((p) => p.id === op.projectId);
       if (!project) throw new Error("Open this workspace before inspecting its layout.");
@@ -362,6 +424,7 @@ export class SupervisorManager {
       const rows = this.store
         .agents()
         .filter((a) => !a.supervisor && (!op.projectId || a.projectId === op.projectId))
+        .filter((a) => a.id !== source.id && inScope(a.projectId))
         .filter(
           (a) =>
             !query ||
@@ -388,7 +451,7 @@ export class SupervisorManager {
       };
     }
     if (op.kind === "read") {
-      const target = this.target(op.sessionId);
+      const target = this.target(op.sessionId, source);
       const history = this.store.agentConversation(target.id, op.before);
       // Tool context is bounded separately from the full-fidelity UI transcript.
       let budget = 48000;
@@ -433,6 +496,7 @@ export class SupervisorManager {
         note: "Your existing chat permission picker controls Supervisor. Targets retain their own permissions. Approval and question requests are reported here with links; only the user can answer them in the target chat.",
       };
     if (op.kind === "watch") {
+      if (op.enabled) this.target(op.sessionId, source);
       if (!op.enabled) {
         this.watches.stop(source.id, op.sessionId);
         return { sessionId: op.sessionId, watching: false };
@@ -445,6 +509,7 @@ export class SupervisorManager {
       };
     }
     if (op.kind === "wait") {
+      for (const id of op.sessionIds) this.target(id, source);
       for (const id of new Set(op.sessionIds)) this.watches.track(source.id, id, receipt.id);
       return this.watches.wait(source.id, [...new Set(op.sessionIds)], op.timeoutMs, op.on);
     }
@@ -457,6 +522,17 @@ export class SupervisorManager {
       )
         throw new Error(
           "This operation requires the user's workspace controls. Use project.close to keep its files and history.",
+        );
+      if (
+        bot &&
+        (!("projectId" in action) ||
+          !inScope(action.projectId) ||
+          ("targetProjectId" in action &&
+            action.targetProjectId &&
+            !inScope(action.targetProjectId)))
+      )
+        throw new Error(
+          action.kind === "project.add" ? "Only Supervisor adds workspaces." : OUT_OF_SCOPE,
         );
       if (
         ("projectId" in action && action.projectId === snapshot.supervisor?.id) ||
@@ -488,9 +564,12 @@ export class SupervisorManager {
       this.watches.track(source.id, agent.id, receipt.id);
       return { sessionId: agent.id, projectId: agent.projectId, status: agent.status };
     }
-    const target = this.target(op.sessionId);
+    const target = this.target(op.sessionId, source);
     if (op.kind === "send") {
       this.recipient(source, target.provider);
+      // The loop limit: bots waking each other. A retry of a send already let through is not
+      // another wake-up.
+      if (target.botId && !receipt.agentRequest) this.bots?.admitWake(target, source, receipt.id);
       this.watches.track(source.id, target.id, receipt.id);
     }
     if (!receipt.agentRequest) {

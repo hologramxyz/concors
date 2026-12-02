@@ -1,6 +1,7 @@
 import { SupervisorManager } from "../supervisor/manager.ts";
 import { SupervisorTools } from "../supervisor/tools.ts";
-import { SUPERVISOR_CAPABILITY } from "@concors/protocol";
+import { BOTS_CAPABILITY, SUPERVISOR_CAPABILITY } from "@concors/protocol";
+import { BotManager } from "../bots/manager.ts";
 import { ScheduleManager } from "../schedules/manager.ts";
 import { ScheduleStore } from "../schedules/store.ts";
 import { ScheduleTools } from "../schedules/tools.ts";
@@ -99,6 +100,7 @@ export function registerProtocolEndpoint(
   );
   const scheduleClients = new WeakSet<WebSocket>();
   const triggerClients = new WeakSet<WebSocket>();
+  const botClients = new WeakSet<WebSocket>();
   const dictationClients = new Set<WebSocket>();
   /** Clients that read attachment lists past the old bounds; the rest get them shortened. */
   const uploadClients = new WeakSet<WebSocket>();
@@ -217,6 +219,11 @@ export function registerProtocolEndpoint(
         } catch (error) {
           app.log.error({ err: error }, "Supervisor could not follow an agent event");
         }
+        try {
+          bots?.observe(event);
+        } catch (error) {
+          app.log.error({ err: error }, "Bots could not follow an agent event");
+        }
       });
       for (const target of subscribers) send(target, event);
     },
@@ -227,7 +234,21 @@ export function registerProtocolEndpoint(
     options.agentProviderFactory ?? providerFactory(providers),
     providers,
     options.accountBackendFactory,
-    (info) => (info.supervisor ? supervisorTools.context(info) : scheduleTools.context(info)),
+    (info) => {
+      if (info.supervisor) return supervisorTools.context(info);
+      const bot = info.botId ? bots?.botById(info.botId) : undefined;
+      if (!bot) return scheduleTools.context(info);
+      // A bot has Supervisor's control tool within its scope, and the schedule tool, whose calls
+      // the person still approves.
+      const control = supervisorTools.context(info, bots?.instructions(bot));
+      const schedule = scheduleTools.context(info);
+      return {
+        ...control,
+        env: { ...schedule.env, ...control.env },
+        instructions: [control.instructions, schedule.instructions].filter(Boolean).join("\n\n"),
+        ...(schedule.mcp ? { extraMcp: [schedule.mcp] } : {}),
+      };
+    },
   );
   const sessionChanges = new SessionChangesService(
     options.workspace,
@@ -235,6 +256,16 @@ export function registerProtocolEndpoint(
     new GitHubCredentials(options.gitHub?.token),
     options.gitHub?.createPullRequest,
   );
+  const bots: BotManager | undefined = new BotManager(
+    options.workspace,
+    agents,
+    providers,
+    (list) => {
+      for (const target of subscribers)
+        if (botClients.has(target)) send(target, { type: "bot.list", bots: list });
+    },
+  );
+  agents.bots = bots;
   const schedules = new ScheduleManager(
     new ScheduleStore(
       basename(attachments) === "attachments"
@@ -264,6 +295,8 @@ export function registerProtocolEndpoint(
     },
   );
   agents.triggerLabel = (id) => triggers.label(id);
+  bots.scheduleName = (runId) =>
+    schedules.list().find((schedule) => schedule.runs.some((run) => run.id === runId))?.name;
   registerTriggerHttp(app, triggers);
   const workspaceChanged = () => {
     for (const target of subscribers)
@@ -285,6 +318,7 @@ export function registerProtocolEndpoint(
       return result;
     },
   );
+  supervisor.bots = bots;
   app.addHook("onReady", async () => {
     // Injected providers (tests) never run the real CLIs, so there are no versions to check.
     if (!options.agentProviderFactory)
@@ -379,6 +413,7 @@ export function registerProtocolEndpoint(
         if (message.capabilities?.includes(SUPERVISOR_CAPABILITY)) supervisorClients.add(socket);
         if (message.capabilities?.includes(SCHEDULES_CAPABILITY)) scheduleClients.add(socket);
         if (message.capabilities?.includes(WEBHOOK_TRIGGERS_CAPABILITY)) triggerClients.add(socket);
+        if (message.capabilities?.includes(BOTS_CAPABILITY)) botClients.add(socket);
         if (dictation && message.capabilities?.includes(DICTATION_CAPABILITY))
           dictationClients.add(socket);
         if (message.capabilities?.includes(ATTACHMENT_UPLOADS_CAPABILITY))
@@ -453,6 +488,7 @@ export function registerProtocolEndpoint(
         message.type === "theme.request" ||
         message.type === "schedule.request" ||
         message.type === "trigger.request" ||
+        message.type === "bot.request" ||
         message.type === "supervisor.request" ||
         message.type === "resource.request" ||
         message.type === "pull-request.request" ||
@@ -480,6 +516,15 @@ export function registerProtocolEndpoint(
               type: "supervisor.result",
               requestId: message.requestId,
               outcome: { status: "error", message: "Update Concors to use Supervisor" },
+            });
+        } else if (message.type === "bot.request") {
+          if (botClients.has(socket))
+            void bots.request(message).then((result) => send(socket, result));
+          else
+            send(socket, {
+              type: "bot.result",
+              requestId: message.requestId,
+              outcome: { status: "error", message: "Update Concors to use bots" },
             });
         } else if (message.type === "trigger.request") send(socket, triggers.request(message));
         else if (message.type === "schedule.request") send(socket, schedules.request(message));
@@ -534,6 +579,7 @@ export function registerProtocolEndpoint(
           send(socket, { type: "schedule.list", schedules: schedules.list() });
         if (triggerClients.has(socket))
           send(socket, { type: "trigger.list", triggers: triggers.list() });
+        if (botClients.has(socket)) send(socket, { type: "bot.list", bots: bots.list() });
         for (const session of options.workspace.terminals())
           send(socket, { type: "terminal.state", session });
         send(socket, { type: "agent.list", agents: [] });

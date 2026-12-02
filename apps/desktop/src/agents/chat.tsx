@@ -14,6 +14,8 @@ import { answeredRuns } from "@/supervisor/answered-notice";
 import { finishedRuns } from "@/supervisor/finished-notice";
 import { pausedRuns } from "@/supervisor/paused-notice";
 import { SupervisorReferences, type SupervisorReference } from "@/supervisor/reference-context";
+import { BotPane } from "@/bots/bot-pane";
+import { useBotOf } from "@/bots/use-bots";
 import { useViewedAgent } from "@/notifications/context";
 import { CompactLayoutContext, PaneVisibilityContext } from "@/components/compact-layout";
 import {
@@ -191,6 +193,7 @@ export function ChatPane({
   ]);
   // Once its new chat is ready, it takes over the session: the CLI's history becomes the chat's.
   const bound = node.sessionId ? agents.find((agent) => agent.id === node.sessionId) : undefined;
+  const bot = useBotOf(bound?.botId);
   if (startedHere && bound) setStartedHere(false);
   useEffect(() => {
     const target = resumeTarget;
@@ -217,9 +220,18 @@ export function ChatPane({
       );
   }, [bound, connection, node.id, resumeTarget]);
   if (node.sessionId && !(start && startedHere && !bound)) {
-    const chat = (
+    const plain = (
       <Chat key={node.sessionId} sessionId={node.sessionId} canEdit={canEdit} start={start} />
     );
+    // A bot's chat has its Job, Memory and Runs beside it.
+    const chat =
+      bound?.botId && bot ? (
+        <BotPane bot={bot} agent={bound}>
+          {plain}
+        </BotPane>
+      ) : (
+        plain
+      );
     return resumeError ? (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <p role="alert" className="shrink-0 px-[24px] pt-3 text-xs text-destructive">

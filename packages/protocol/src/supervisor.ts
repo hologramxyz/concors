@@ -125,6 +125,17 @@ export const SupervisorControlSchema = z.object({
       timeoutMs: z.number().int().min(1).max(25000).default(20000),
       on: z.enum(["attention", "change"]).default("attention"),
     }),
+    /** A bot's own record: its job and memory files, the workspaces it reaches, its noise level. */
+    z.object({ kind: z.literal("scope") }),
+    /**
+     * A bot asks the person for the workspaces it needs. Only the person can grant them, from the
+     * card this posts in the bot's chat; the call returns once the request is posted.
+     */
+    z.object({
+      kind: z.literal("request-access"),
+      projectIds: z.array(Id).min(1).max(64),
+      reason: z.string().trim().min(1).max(300),
+    }),
   ]),
 });
 export type SupervisorControl = z.infer<typeof SupervisorControlSchema>;

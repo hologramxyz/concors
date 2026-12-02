@@ -74,6 +74,15 @@ The mobile browser acceptance test runs the real shared UI through the native pr
 A native iOS development build is still needed to check the OS keyboard, microphone permission and
 App Store sharing drawer on a device. No store release is part of this change.
 
+## Supervisor and other bots
+
+Supervisor is the bot that comes with Concors: the one that reaches every workspace and lives
+outside them. Other [bots](bots.md) use the same `concors_control` tool, limited to the workspaces
+the person allowed, and live as chats in a home workspace. Supervisor keeps everything described
+here; the bot list shows it first, with scope "all". When you @-mention a bot in Supervisor, the
+daemon hands that bot your message itself, and Supervisor is told not to forward it again. Work
+Supervisor sends to a bot counts toward that bot's loop limit.
+
 ## Runtime and boundaries
 
 The daemon stores one internal chat container in `workspace.supervisor`, outside `projects`.
@@ -89,7 +98,8 @@ Only a selected Supervisor runtime receives the `concors-supervisor` MCP server.
 saved message text, read bounded saved transcripts, create sessions, send/queue/steer, open chats,
 change workspace layouts, remove queued instructions, explicitly interrupt turns, and read delivery
 status, inspect capabilities/permissions, watch/unwatch saved sessions, and wait up to 25 seconds for
-a lifecycle change. Wait returns current pending actions and replies without prompting workers;
+a lifecycle change. `scope` describes the caller (for Supervisor, every workspace), and
+`request-access` is how a bot asks for more; Supervisor refuses it. Wait returns current pending actions and replies without prompting workers;
 `on:change` can wait for an already reported approval to be resolved, and a chat deleted or
 removed with its workspace during the wait is reported as unavailable. Harnesses without native MCP use the same authenticated loopback JSON endpoint through
 their shell. Gateway credentials are never passed to this endpoint. It checks a random session
