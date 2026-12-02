@@ -32,6 +32,7 @@ import { NotificationProvider } from "@/notifications/provider";
 import { ShareContext } from "@/team/share-context";
 import { isMachineOwner, useConnectionAccess, viewFor } from "@/team/access";
 import { RemoteChatsContext, useConnectionAgents } from "@/team/remote-connection";
+import { MemberOpenersContext } from "@/team/member-openers";
 import { SharedWithYou } from "@/team/shared-with-you";
 import {
   machineOf,
@@ -683,6 +684,8 @@ function AppContent() {
       },
       onError: setError,
     });
+  // A teammate's panel opens their chats here, or on their own machine (docs/sharing.md).
+  const memberOpeners = { openLocal: openAgent, openShared: openSharedChat };
   const sharedWithYou = account && (
     <SharedWithYou
       enabled
@@ -867,7 +870,9 @@ function AppContent() {
                                       </>
                                     )}
                                     {view === "messages" && (
-                                      <ConversationActions id={conversationId} />
+                                      <MemberOpenersContext value={memberOpeners}>
+                                        <ConversationActions id={conversationId} />
+                                      </MemberOpenersContext>
                                     )}
                                     <WindowControls />
                                   </header>
@@ -1041,33 +1046,35 @@ function AppContent() {
                                     />
                                   ) : view === "projects" ? (
                                     workspace ? (
-                                      <ProjectWorkspace
-                                        onPaneFocus={(paneId) => {
-                                          if (selection?.tabId)
-                                            lastPanes.current.set(
-                                              `${memoryKey}:${selection.tabId}`,
-                                              paneId,
-                                            );
-                                        }}
-                                        focusRequest={paneFocus}
-                                        fileReveal={fileReveal}
-                                        onFileRevealed={(requestId) =>
-                                          setFileReveal((current) =>
-                                            current?.requestId === requestId ? null : current,
-                                          )
-                                        }
-                                        workspace={workspace}
-                                        connected={
-                                          connection.state.status === "ready" &&
-                                          connection.workspaceReady
-                                        }
-                                        canEdit={canEdit && !newWorkspace.busy}
-                                        onCommand={command}
-                                        execute={execute}
-                                        onAddProject={startWorkspace}
-                                        onOpenFolder={openProjectDialog}
-                                        sidebarToggle={titleBarToggle}
-                                      />
+                                      <MemberOpenersContext value={memberOpeners}>
+                                        <ProjectWorkspace
+                                          onPaneFocus={(paneId) => {
+                                            if (selection?.tabId)
+                                              lastPanes.current.set(
+                                                `${memoryKey}:${selection.tabId}`,
+                                                paneId,
+                                              );
+                                          }}
+                                          focusRequest={paneFocus}
+                                          fileReveal={fileReveal}
+                                          onFileRevealed={(requestId) =>
+                                            setFileReveal((current) =>
+                                              current?.requestId === requestId ? null : current,
+                                            )
+                                          }
+                                          workspace={workspace}
+                                          connected={
+                                            connection.state.status === "ready" &&
+                                            connection.workspaceReady
+                                          }
+                                          canEdit={canEdit && !newWorkspace.busy}
+                                          onCommand={command}
+                                          execute={execute}
+                                          onAddProject={startWorkspace}
+                                          onOpenFolder={openProjectDialog}
+                                          sidebarToggle={titleBarToggle}
+                                        />
+                                      </MemberOpenersContext>
                                     ) : (
                                       <StartupScreen embedded onOpenSettings={connectionSettings} />
                                     )

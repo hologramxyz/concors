@@ -9,10 +9,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { canAdminWorkspace, initial, isMe, personName, useTeamAccess } from "./access";
 import { useShareContext } from "./share-context";
 import { ShareDialog, type ShareSubject } from "./share-dialog";
+import { memberRole } from "./member-chats";
+import { MemberMenu } from "./member-panel";
 
 /**
  * The right end of a workspace's header row: who else is on this workspace (a dot for who is
@@ -53,20 +54,30 @@ export function TeamHeader({
           {people.slice(0, 4).map((person) => {
             const name = personName(person, access);
             const here = present.has(person.id);
+            const owner = access?.machineOwner?.id === person.id;
+            const grants =
+              access?.members?.find((member) => member.person.id === person.id)?.grants ?? [];
             return (
               <li key={person.id} className="relative">
-                <SidebarTooltip place="title-bar" content={here ? `${name} is here` : name}>
-                  <span
+                <MemberMenu
+                  person={{ id: person.id, name, ...(owner ? { owner: true } : {}) }}
+                  role={owner ? "Owns this machine" : memberRole(grants, project)}
+                  here={here}
+                  tooltip={here ? `${name} is here` : name}
+                >
+                  <button
+                    type="button"
                     aria-label={here ? `${name}, here now` : name}
-                    className="inline-flex size-5 items-center justify-center rounded-full bg-muted text-[10px] font-semibold ring-2 ring-background"
+                    data-member={person.id}
+                    className="inline-flex size-5 items-center justify-center rounded-full bg-muted text-[10px] font-semibold ring-2 ring-background hover:bg-accent focus-visible:ring-ring"
                   >
                     {initial(name)}
-                  </span>
-                </SidebarTooltip>
+                  </button>
+                </MemberMenu>
                 {here && (
                   <span
                     aria-hidden="true"
-                    className="absolute -right-px -bottom-px size-[5px] rounded-full bg-emerald-500 ring-1 ring-background"
+                    className="pointer-events-none absolute -right-px -bottom-px size-[5px] rounded-full bg-emerald-500 ring-1 ring-background"
                   />
                 )}
               </li>
