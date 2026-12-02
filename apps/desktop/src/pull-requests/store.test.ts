@@ -222,8 +222,7 @@ it("appends history across shared checkouts, retries errors, and keeps earlier r
   const app = () =>
     store.getSnapshot().workspaces.get(pullRequestKey(workspace.epoch, project))?.repositories[0];
   expect(store.getSnapshot()).toMatchObject({
-    message: "GitHub unavailable.",
-    loadingRepository: null,
+    pagination: { repository: "hologram/app", error: "GitHub unavailable." },
   });
   expect(app()).toEqual(first);
 

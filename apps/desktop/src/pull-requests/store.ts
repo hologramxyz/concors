@@ -29,7 +29,7 @@ export interface PullRequestState {
   readonly viewer: string | null;
   readonly fetchedAt: number | null;
   readonly refreshing: boolean;
-  readonly loadingRepository: string | null;
+  readonly pagination: { readonly repository: string; readonly error: string | null } | null;
   readonly workspaces: ReadonlyMap<string, WorkspacePullRequests>;
 }
 
@@ -39,7 +39,7 @@ export const unavailablePullRequests: PullRequestState = {
   viewer: null,
   fetchedAt: null,
   refreshing: false,
-  loadingRepository: null,
+  pagination: null,
   workspaces: new Map(),
 };
 
@@ -98,8 +98,8 @@ export class PullRequestStore {
       // A reconnect keeps the last listing; the next workspace snapshot asks again.
       this.#pending = null;
       this.#settled = null;
-      if (this.#state.refreshing || this.#state.loadingRepository)
-        this.#publish({ ...this.#state, refreshing: false, loadingRepository: null });
+      if (this.#state.refreshing || this.#state.pagination)
+        this.#publish({ ...this.#state, refreshing: false, pagination: null });
       return;
     }
     const capabilities =
@@ -125,17 +125,14 @@ export class PullRequestStore {
       ...this.#state,
       status: this.#state.status === "unavailable" ? "loading" : this.#state.status,
       refreshing: true,
-      loadingRepository: null,
+      pagination: null,
       workspaces: retained,
     });
-    const settle = (
-      state: Omit<PullRequestState, "refreshing" | "loadingRepository">,
-      ttl: number,
-    ) => {
+    const settle = (state: Omit<PullRequestState, "refreshing" | "pagination">, ttl: number) => {
       if (this.#pending !== request) return;
       this.#pending = null;
       this.#settled = { keys, expires: Date.now() + ttl };
-      this.#publish({ ...state, refreshing: false, loadingRepository: null });
+      this.#publish({ ...state, refreshing: false, pagination: null });
     };
     const fail = (message: string) =>
       settle(
@@ -203,7 +200,7 @@ export class PullRequestStore {
       keys: JSON.stringify(workspace.projects.map((item) => pullRequestKey(workspace.epoch, item))),
     };
     this.#pending = request;
-    this.#publish({ ...this.#state, message: null, loadingRepository: name });
+    this.#publish({ ...this.#state, pagination: { repository: name, error: null } });
     try {
       const { outcome } = await this.#connection.requestPullRequests(
         {
@@ -251,18 +248,13 @@ export class PullRequestStore {
       }
       // Background first-page refreshes would collapse the history someone just expanded.
       this.#settled = { keys: request.keys, expires: Infinity };
-      this.#publish({ ...this.#state, workspaces });
+      this.#pending = null;
+      this.#publish({ ...this.#state, workspaces, pagination: null });
     } catch (cause) {
-      if (this.#pending === request)
-        this.#publish({
-          ...this.#state,
-          message: cause instanceof Error ? cause.message : "Could not load more pull requests.",
-        });
-    } finally {
-      if (this.#pending === request) {
-        this.#pending = null;
-        this.#publish({ ...this.#state, loadingRepository: null });
-      }
+      if (this.#pending !== request) return;
+      this.#pending = null;
+      const error = cause instanceof Error ? cause.message : "Could not load more pull requests.";
+      this.#publish({ ...this.#state, pagination: { repository: name, error } });
     }
   }
 }

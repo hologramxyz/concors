@@ -159,6 +159,8 @@ export function PullRequestsPage({
     connected && !!capabilities?.includes(PULL_REQUESTS_CAPABILITY) && !noRepositories;
   const showChips = listed && (listings.length > 0 || !!filtered);
   const showMine = showChips && !!state.viewer;
+  const loadingMore = state.pagination !== null && state.pagination.error === null;
+  const paginationBusy = state.refreshing || loadingMore;
   return (
     <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-4 py-6 sm:px-8 sm:py-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -171,11 +173,7 @@ export function PullRequestsPage({
           </p>
         </div>
         {listed && !noRepositories && (
-          <Button
-            variant="outline"
-            onClick={state.refresh}
-            disabled={state.refreshing || !!state.loadingRepository}
-          >
+          <Button variant="outline" onClick={state.refresh} disabled={paginationBusy}>
             <RefreshCw className={cn("size-4", state.refreshing && "animate-spin")} />
             Refresh
           </Button>
@@ -378,8 +376,12 @@ export function PullRequestsPage({
                       pullRequests={visible(item)}
                       mine={mine}
                       onLoadMore={() => state.loadMore(project, item.name)}
-                      loadingMore={state.loadingRepository === item.name.toLowerCase()}
-                      paginationBusy={state.refreshing || !!state.loadingRepository}
+                      pagination={
+                        state.pagination?.repository === item.name.toLowerCase()
+                          ? state.pagination
+                          : null
+                      }
+                      paginationBusy={paginationBusy}
                       onOpen={(number) =>
                         onNavigate({
                           ...view,
@@ -426,7 +428,7 @@ function Repository({
   pullRequests,
   mine,
   onLoadMore,
-  loadingMore,
+  pagination,
   paginationBusy,
   onOpen,
   onAction,
@@ -437,7 +439,7 @@ function Repository({
   pullRequests: PullRequest[];
   mine: boolean;
   onLoadMore: () => void;
-  loadingMore: boolean;
+  pagination: { error: string | null } | null;
   paginationBusy: boolean;
   onOpen: (number: number) => void;
   onAction: (number: number, action: "merge" | "close") => void;
@@ -495,8 +497,13 @@ function Repository({
             </p>
             {repository.nextCursor && (
               <Button size="sm" variant="outline" onClick={onLoadMore} disabled={paginationBusy}>
-                {loadingMore ? "Loading more…" : "Load more"}
+                {pagination && pagination.error === null ? "Loading more…" : "Load more"}
               </Button>
+            )}
+            {pagination?.error && (
+              <p role="status" className="w-full text-xs text-destructive">
+                {pagination.error}
+              </p>
             )}
           </div>
         )}
