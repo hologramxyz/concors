@@ -24,7 +24,14 @@ it("rejects every commerce RPC before dispatch, including a forged renderer requ
   expect(accessed).not.toHaveBeenCalled();
 });
 it("retains existing-machine access and SSH key management", () => {
-  for (const method of ["listMachines", "getMachine", "listSshKeys", "addSshKey", "removeSshKey"])
+  for (const method of [
+    "listMachines",
+    "listSharedWithMe",
+    "getMachine",
+    "listSshKeys",
+    "addSshKey",
+    "removeSshKey",
+  ])
     expect(() =>
       assertCompanionApiAllowed({ method, args: [] } as unknown as MobileApiCall),
     ).not.toThrow();

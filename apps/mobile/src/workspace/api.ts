@@ -61,6 +61,7 @@ export function assertCompanionApiAllowed(call: MobileApiCall) {
   if (
     ![
       "listMachines",
+      "listSharedWithMe",
       "getMachine",
       "renameMachine",
       "updateMachineIcon",
