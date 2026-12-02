@@ -12,6 +12,7 @@ export function DirectMessagesProvider({
   selectedId,
   onSelect,
   onOpenCard,
+  openedCard = null,
   alerts = true,
   children,
 }: {
@@ -51,9 +52,10 @@ export function DirectMessagesProvider({
             selectedId,
             onSelect,
             onOpenCard,
+            openedCard,
           }
         : null,
-    [store, team, account, machineId, selectedId, onSelect, onOpenCard],
+    [store, team, account, machineId, selectedId, onSelect, onOpenCard, openedCard],
   );
   return <DmContext value={value}>{children}</DmContext>;
 }
