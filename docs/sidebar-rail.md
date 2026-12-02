@@ -32,7 +32,7 @@ and mobile keeps its existing swipe sidebar.
   or discard chat drafts.
 - Previews confirmed by the daemon appear as square external-link controls in the
   rail. Tooltips identify each service and port without exposing access credentials;
-  an empty Previews section is omitted while collapsed.
+  an empty Artifacts section is omitted while collapsed.
 
 `e2e/sidebar-rail.spec.ts` covers dimensions, tooltips, keyboard navigation, machine
 switching, settings round-trips, light/dark themes, reduced motion, narrow windows

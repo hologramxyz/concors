@@ -8,7 +8,7 @@ The daemon records the state and command receipt in one SQLite transaction. Iden
 
 The CLI saves `workspace.sqlite` beneath `CONCORS_DATA_DIR`, defaulting to `~/.concors`. Embedded servers use an in-memory store unless passed `workspacePath`. Machine identity and epoch live in that store. Incompatible database versions or malformed persisted state fail startup instead of silently resetting data. SQLite uses the Node 24 built-in module; no third-party native database binding is added.
 
-Limits: 64 projects, 32 tabs per project, 32 panes per tab, and 512 KiB of workspace metadata. Slow subscribers over the send-buffer limit are disconnected and must refresh. Layout nodes form an explicitly validated binary tree. Closing a pane collapses its parent split; closing the final pane closes its tab. Selected-tab deletion picks a neighboring tab. Project removal only removes workspace metadata.
+Limits: 64 projects, 32 tabs per project, 32 panes per tab, 32 pinned artifacts per project ([artifacts](artifacts.md)), and 512 KiB of workspace metadata. Slow subscribers over the send-buffer limit are disconnected and must refresh. Layout nodes form an explicitly validated binary tree. Closing a pane collapses its parent split; closing the final pane closes its tab. Selected-tab deletion picks a neighboring tab. Project removal only removes workspace metadata.
 
 The Add project dialog opens an existing directory, creates a new folder, or clones a repository through durable machine-side setup jobs. Terminal launch validates an existing absolute directory and atomically binds the new session to its pane. See [terminal sessions](terminal-sessions.md) for runtime behavior. Structured agent status and server discovery arrive in subsequent PRs.
 

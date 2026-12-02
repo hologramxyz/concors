@@ -1,6 +1,7 @@
 # Previews and Resources
 
-The sidebar's Previews section is automatic. There is no add, edit, or remove action.
+Running previews are listed automatically in the sidebar's Artifacts section (it was called
+Previews; pinning is described in [Artifacts](artifacts.md)). There is no add or edit action.
 The daemon checks listening ports with a bounded `HEAD /` probe and promotes only
 HTTP(S) responses that look like browser content or redirects. It does not show
 agents, daemon infrastructure, arbitrary TCP listeners, or CPU/RAM values. A

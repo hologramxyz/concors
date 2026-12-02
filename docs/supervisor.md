@@ -38,22 +38,30 @@ OpenCode or other configured harness and sign-in; Supervisor does not create ano
    their results, send dependent follow-ups, and have another agent review the final work. New
    agents open in named tabs without changing your focus. Its event-driven wait can continue after
    you resolve a target approval. Ask it to stop watching a chat when you no longer need updates.
-8. Open **Overview** in the header to triage your sessions without opening each one. Sections
-   (Needs you, In progress, Done) list each session once, with its status, where it runs, and its
+8. Open **Overview** from its row right under Supervisor in the sidebar, or from the button in
+   the Supervisor header, to triage your sessions without opening each one. Both carry the number
+   of sessions that need you. The row opens Overview as a page of its own; the header button keeps
+   it beside the chat, with **Open board** leading to the page. Groups (Needs you, Working, Ready
+   for review, Done) list each session once, with its status, where it runs, and its
    one-liners, with replies shown up to two lines: what it needs (a question, a failure, a paused queue), its latest update while it works, and
-   the gist of its final reply once done. An approval row shows only the action ("Approve: pnpm
+   the gist of its final reply once done. **Ready for review** holds a finished session that left
+   files changed and not yet committed; it needs a daemon that reports each session's changes
+   (`changes.files` on the session), and without one finished sessions stay under Done. An approval row shows only the action ("Approve: pnpm
    test") in at most two lines; a longer one unfolds in place to show it in full. The gist is the reply's own
    TL;DR or summary line, else its opening; no model is asked. A row opens the session. An approval
    row offers **Allow once** and **Decline**, as Supervisor's message about it does, and **Ask
-   Supervisor**, which drafts a question about it; plans and questions are answered in the chat.
+   Supervisor**, which drafts a question about it; on the page, that opens Supervisor with the
+   question in its message. Plans and questions are answered in the chat.
    A chat whose queue is paused with instructions waiting is listed under Needs you, as the
    Supervisor chat marks it ("Queue paused: 2 instructions waiting"), and counts on the Overview
    button; **Review queue** opens the chat to resume it. An open request in the same chat shows
    instead. Once the queue is resumed or emptied, the chat goes back to where it belongs.
-   Done shows the last day's finishes and any not yet opened; older ones fold under **Earlier**.
+   Done shows the last day's finishes and any not yet opened; older ones fold under **Earlier**,
+   inside Done beside the chat and as a group of its own on the page. The page's **In** menu
+   narrows it to one workspace (there is no person filter yet).
    While Overview is open in a window in front, the sessions it lists raise no banner. Desktop
-   keeps Overview beside the chat; a phone opens it in a drawer. Gists need a daemon with
-   `supervisor-briefs-v1`. A chat you closed (no open pane shows it) stays out of In progress and
+   keeps the panel beside the chat; a phone opens it in a drawer, and the page from its sidebar. Gists need a daemon with
+   `supervisor-briefs-v1`. A chat you closed (no open pane shows it) stays out of Working and
    Done, and of the button's count and dot, unless Supervisor sent it work; it still shows under
    Needs you while it waits on you.
 9. Type **@** in the message to mention an agent or workspace, as **/** lists commands, the
