@@ -42,7 +42,7 @@ import { FileLinkContext } from "@/files/context";
 import { formatDuration } from "./duration";
 import { extractToolCallFilePath } from "./paseo/extract-tool-call-file-path";
 import { useState } from "react";
-import { Check, ChevronRight, FileCode, GitFork, Terminal, Wrench, XCircle } from "lucide-react";
+import { ChevronRight, FileCode, GitFork, Terminal, Wrench, XCircle } from "lucide-react";
 import { AgentMarkdown, CopyButton } from "./markdown";
 import { PlanProgress } from "./plan-progress";
 import { SubAgentCard } from "./sub-agent-card";
@@ -77,7 +77,6 @@ import {
   firstErrorLine,
   shellOutput,
   stepKind,
-  stepSummary,
   stepTarget,
   type StepKind,
 } from "./step-groups";
@@ -104,7 +103,6 @@ export const TimelineItem = memo(function TimelineItem({
   const nameOf = useNameOf();
   const data = item.presentation;
   const running = live && item.status === "running";
-  if (item.steps) return <StepGroup item={item} steps={item.steps} />;
   if (item.quiet) return <StepRow item={item} live={live} />;
   if (item.group) return <ToolGroup first={item} items={item.group} live={live} />;
   if (item.kind === "user" || item.kind === "assistant") {
@@ -334,9 +332,8 @@ function StepDetails({
   item: AgentItem;
   running: boolean;
   /**
-   * What the step's line says of its command ("a command", or the command on a card that quotes
-   * it); null when the step is not a command. The command is shown in full above the output
-   * unless the line already shows all of it.
+   * The command already quoted in the row, or null for other tools. Pass an empty
+   * string to repeat the command in full in the output panel.
    */
   shown: string | null;
   /** Whether the step's line is cut off with an ellipsis. */
@@ -663,7 +660,7 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
               ) : (
                 <span
                   ref={target}
-                  className={`min-w-0 truncate ${kind === "command" ? "text-muted-foreground" : ""} ${running ? "agent-shimmer" : ""}`}
+                  className={`min-w-0 truncate ${kind === "command" ? "font-mono text-muted-foreground" : ""} ${running ? "agent-shimmer" : ""}`}
                   title={stepPaths(item, kind)}
                 >
                   {control ? control.target : stepTarget(item, kind, short)}
@@ -683,7 +680,7 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
           <StepDetails
             item={item}
             running={running}
-            shown={kind === "command" ? stepTarget(item, kind) : null}
+            shown={kind === "command" ? "" : null}
             cut={cut}
             className="rounded-lg border"
           />
@@ -1477,148 +1474,36 @@ function AnsweredGroup({ items }: { items: AgentItem[] }) {
   );
 }
 
-/**
- * What the turn in progress is doing now, as one line: the step it is on in the present tense
- * ("Running a command", "Editing app.ts"), or what it waits for, with the turn's time. It takes the place of the
- * step's own row, which joins its run's summary once it is done, and opens to the step's output.
- */
+/** The working status before the turn has any activity to expand. */
 export function LiveLine({
-  step,
   waiting,
   voice,
   startedAt,
 }: {
-  step?: AgentItem | undefined;
-  /** Set while the turn waits on the user: what the line says instead of the step. */
   waiting?: string | undefined;
-  /** What the line says while it has nothing specific to: the chat's own words (`useLiveVoice`). */
   voice?: Voice | undefined;
   startedAt?: string | null | undefined;
 }) {
-  const [open, setOpen] = useState(false);
-  const kind = step && stepKind(step);
-  const short = useShortPath();
-  const nameOf = useNameOf();
-  const control = step && kind === "tool" ? controlStep(step, nameOf, true) : undefined;
-  const hasDetails = !!step && !waiting && hasMeaningfulToolCallDetail(toolDetail(step));
-  const line = useRef<HTMLSpanElement>(null);
-  const cut = useCutOff(line, open);
   return (
-    <div role="status" data-live-line className="text-sm">
-      <button
-        type="button"
-        disabled={!hasDetails}
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={hasDetails ? open : undefined}
-        className="flex w-full min-w-0 items-center py-0.5 text-left text-muted-foreground"
-      >
-        {/* The chevron right after the words, as on a step row (see StepRow). */}
-        <span className="flex min-w-0 items-center gap-2">
-          <BrailleSpinner />
-          <span ref={line} className="agent-shimmer min-w-0 truncate">
-            {waiting ??
-              control?.verb ??
-              (kind && kind !== "thinking" ? (
-                LIVE_VERBS[kind]
-              ) : voice ? (
-                <>
-                  {/* Read out once a wait: the rotation shows, the status says its first line. */}
-                  <span aria-hidden="true">{voice.line}…</span>
-                  <span className="sr-only">{voice.first}…</span>
-                </>
-              ) : (
-                "Working…"
-              ))}
-            {!waiting && kind && kind !== "thinking" && (!control || control.target) && (
-              <>
-                {" "}
-                {/* What it acts on in full ink; "a command" stays as quiet as its verb. */}
-                <span
-                  className={kind === "command" ? "" : "text-foreground"}
-                  title={stepPaths(step, kind)}
-                >
-                  {control ? control.target : stepTarget(step, kind, short)}
-                </span>
-              </>
-            )}
-          </span>
-          <Elapsed startedAt={startedAt} />
-        </span>
-        {hasDetails && (
-          <ChevronRight
-            className={`size-3 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
-          />
-        )}
-      </button>
-      {step && (
-        <Collapse open={open}>
-          <div className="pt-1 pb-2">
-            <StepDetails
-              item={step}
-              running
-              shown={kind === "command" ? stepTarget(step, kind) : null}
-              cut={cut}
-              className="rounded-lg border"
-            />
-          </div>
-        </Collapse>
-      )}
-    </div>
-  );
-}
-
-/**
- * A finished turn's run of quiet steps as one muted line: "Ran 2 commands and edited 1 file".
- * Opening it lists each step under a thin rule, with the reasoning between them as it reads on
- * its own. It keeps its first step's id, so an opened group stays open as the chat updates.
- */
-function StepGroup({ item, steps }: { item: AgentItem; steps: TimelineEntry[] }) {
-  const [open, setOpen] = useState(false);
-  // A run the turn in progress is still on has no ✓ yet, and only its finished steps to count.
-  const running = item.status === "running";
-  return (
-    <article aria-label="Tool calls" data-tool-status={item.status} className="text-sm">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="flex max-w-full items-center py-0.5 pr-2 text-left text-muted-foreground transition-colors hover:text-foreground motion-reduce:transition-none"
-      >
-        {/* The chevron right after what comes before it, as on a step row (see StepRow); the
-            button's end padding keeps the gap it gave up clickable. */}
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 truncate">
-            {stepSummary(running ? steps.filter((step) => step.status !== "running") : steps)}
-          </span>
-          {item.status === "interrupted" ? (
-            <span className="shrink-0 text-xs">Stopped</span>
+    <div
+      role="status"
+      data-live-line
+      className="flex items-center gap-2 py-0.5 text-sm text-muted-foreground"
+    >
+      <BrailleSpinner />
+      <span className="agent-shimmer min-w-0 truncate">
+        {waiting ??
+          (voice ? (
+            <>
+              <span aria-hidden="true">{voice.line}…</span>
+              <span className="sr-only">{voice.first}…</span>
+            </>
           ) : (
-            !running && <Check className="size-3.5 shrink-0" aria-label="Done" />
-          )}
-        </span>
-        <ChevronRight
-          className={`size-3 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
-        />
-      </button>
-      <Collapse open={open}>
-        <div className="pt-1">
-          <div data-collapse-rows className="ml-[7px] space-y-1 border-l pl-4">
-            {steps.map((step) =>
-              stepKind(step) === "thinking" ? (
-                <Thinking
-                  key={step.id}
-                  item={step}
-                  running={running && step.status === "running"}
-                />
-              ) : (
-                // A group still running is in the turn in progress; a finished one is not.
-                <StepRow key={step.id} item={step} live={running} />
-              ),
-            )}
-          </div>
-        </div>
-      </Collapse>
-    </article>
+            "Working…"
+          ))}
+      </span>
+      <Elapsed startedAt={startedAt} />
+    </div>
   );
 }
 

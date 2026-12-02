@@ -7,9 +7,10 @@ import { completedTurnFooters } from "./duration";
 import { canFork, forkReplies, useForkChat } from "./fork";
 import { AgentComposer } from "./composer";
 import { LiveLine, TimelineItem } from "./timeline-item";
-import { genericLive, useLiveVoice } from "./live-voice";
+import { TurnActivity } from "./turn-activity";
+import { useLiveVoice } from "./live-voice";
 import { HIDE_NATIVE_SCROLLBAR, OverlayScrollbar } from "./overlay-scrollbar";
-import { liveLineRow, liveStep, stepGroups } from "./step-groups";
+import { activitySteps, groupTurnActivity } from "./step-groups";
 import { answeredRuns } from "@/supervisor/answered-notice";
 import { finishedRuns } from "@/supervisor/finished-notice";
 import { pausedRuns } from "@/supervisor/paused-notice";
@@ -57,7 +58,7 @@ import { AgentModelPicker } from "./model-picker";
 import { ContextMeter } from "./context-meter";
 import { useAgentModelSelection } from "./use-model-selection";
 import { hasConversation } from "./provider-switch";
-import { timelineView } from "./thinking";
+import { timelineView, type TimelineEntry } from "./thinking";
 import { PinnedSubAgents } from "./pinned-sub-agents";
 import { knownSubAgentRows, pinnedSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
@@ -504,7 +505,6 @@ export function Chat({
     conversation.ready,
     conversation.items,
   );
-  const footers = useMemo(() => completedTurnFooters(conversation.items), [conversation.items]);
   const replies = useMemo(() => forkReplies(conversation.items), [conversation.items]);
   const sent = useMemo(() => sentPrompts(conversation.items), [conversation.items]);
   const latestReply = conversation.hasNewer
@@ -512,7 +512,15 @@ export function Chat({
     : conversation.items.findLast((item) => item.kind === "assistant")?.id;
   const forkChat = useForkChat();
   const references = useContext(SupervisorReferences);
-  const { view, step } = useTimelineRows(conversation.items, footers.hidden, agent, references);
+  const view = useTimelineRows(conversation.items, agent, references);
+  const activityByTurn = useMemo(
+    () => new Map(view.flatMap((row) => (row.activity ? [[row.turnId, row.id] as const] : []))),
+    [view],
+  );
+  const footers = useMemo(
+    () => completedTurnFooters(conversation.items, activityByTurn),
+    [conversation.items, activityByTurn],
+  );
   const subAgentRows = useMemo(
     () => knownSubAgentRows(conversation.items, conversation.subAgents),
     [conversation.items, conversation.subAgents],
@@ -684,8 +692,7 @@ export function Chat({
     />
   );
   const showLive = !!active && !conversation.hasNewer;
-  // One live line, after the last row: notices that cut the turn's runs do not add more.
-  const liveRow = liveLineRow(view);
+  const liveActivity = showLive ? activityByTurn.get(agent.turnId ?? "") : undefined;
   const waitingFor = !active
     ? undefined
     : agent.status !== "needs_input"
@@ -693,11 +700,36 @@ export function Chat({
       : agent.pending.some((pending) => pending.kind === "approval")
         ? "Waiting for your approval"
         : "Waiting for your input";
-  // Kept by the chat, not the line, so the line moving between runs keeps its words.
-  const voice = useLiveVoice(showLive && genericLive(step, waitingFor));
-  const liveLine = showLive && (
-    <LiveLine step={step} waiting={waitingFor} voice={voice} startedAt={agent.turnStartedAt} />
-  );
+  const showWaitingLine = showLive && !liveActivity;
+  const voice = useLiveVoice(showWaitingLine && !waitingFor);
+  const renderRow = (item: TimelineEntry) => {
+    if (footers.hidden.has(item.id)) return null;
+    return (
+      <div
+        key={item.id}
+        data-message-id={item.id}
+        data-message-position={item.position}
+        data-user-message={item.kind === "user" ? item.id : undefined}
+        tabIndex={item.kind === "user" ? -1 : undefined}
+        className="outline-none"
+      >
+        <TimelineItem
+          item={item}
+          workedFor={footers.durations.get(item.id)}
+          live={!!active && item.turnId === agent.turnId}
+          onFork={
+            connected &&
+            !busy &&
+            canFork(agent) &&
+            replies.has(item.id) &&
+            (agent.controls?.forkFromTurn || item.id === latestReply)
+              ? forkFrom
+              : undefined
+          }
+        />
+      </div>
+    );
+  };
   return (
     <SubAgentViewContext value={agent?.controls?.childHistory ? setSubAgent : null}>
       <div ref={root} className="chat-with-sub-agent relative flex min-h-0 min-w-0 flex-1">
@@ -750,34 +782,25 @@ export function Chat({
                     }
                   />
                 )}
-                {view.map((item) => (
-                  <div
-                    key={item.id}
-                    data-message-id={item.id}
-                    data-message-position={item.position}
-                    data-user-message={item.kind === "user" ? item.id : undefined}
-                    tabIndex={item.kind === "user" ? -1 : undefined}
-                    className="outline-none"
-                  >
-                    <TimelineItem
+                {view.map((item) =>
+                  item.activity ? (
+                    <TurnActivity
+                      key={item.id}
                       item={item}
-                      workedFor={footers.durations.get(item.id)}
-                      live={!!active && item.turnId === agent.turnId}
-                      onFork={
-                        connected &&
-                        !busy &&
-                        canFork(agent) &&
-                        replies.has(item.id) &&
-                        (agent.controls?.forkFromTurn || item.id === latestReply)
-                          ? forkFrom
-                          : undefined
-                      }
+                      rows={item.activity}
+                      duration={footers.durations.get(item.id)}
+                      working={item.id === liveActivity}
+                      startedAt={agent?.turnStartedAt}
+                      waiting={waitingFor}
+                      renderRow={renderRow}
                     />
-                    {/* The run the turn is on ends in its live line, which becomes its ✓ in place. */}
-                    {showLive && item.id === liveRow && <div className="mt-1">{liveLine}</div>}
-                  </div>
-                ))}
-                {showLive && liveRow === undefined && liveLine}
+                  ) : (
+                    renderRow(item)
+                  ),
+                )}
+                {showWaitingLine && (
+                  <LiveLine waiting={waitingFor} voice={voice} startedAt={agent.turnStartedAt} />
+                )}
                 {conversation.hasNewer && (
                   <div className="h-5 text-center text-xs text-muted-foreground" role="status">
                     {conversation.loading === "newer" ? "Loading newer messages…" : ""}
@@ -901,31 +924,19 @@ function HistoryError({ message, onRetry }: { message: string; onRetry: () => vo
   );
 }
 
-/**
- * What the timeline shows: `timelineView`, with each run of quiet steps folded into a summary
- * line, and the step the turn in progress is on, which its live line shows. A call an open request
- * names keeps its own card. In Supervisor, runs of answered-request notices fold the same way.
- */
+/** Attach approvals before folding activity, so outstanding requests stay accessible. */
 function useTimelineRows(
   items: AgentItem[],
-  hidden: ReadonlySet<string>,
   agent: AgentInfo | undefined,
-  /** Supervisor's chats, by which its answered-request notices name theirs (none elsewhere). */
   references: readonly SupervisorReference[],
 ) {
-  const status = agent?.status;
-  const turnId = agent?.turnId ?? null;
   const pending = agent?.pending;
   return useMemo(() => {
-    const view = timelineView(items, hidden);
-    const live = status === "working" || status === "needs_input" ? turnId : null;
-    const waiting = new Set(pending?.flatMap((p) => (p.sourceItemId ? [p.sourceItemId] : [])));
+    const waiting = new Set(
+      pending?.flatMap((request) => (request.sourceItemId ? [request.sourceItemId] : [])),
+    );
     const chats = new Set(references.flatMap((ref) => (ref.kind === "Agent" ? [ref.id] : [])));
-    return {
-      view: finishedRuns(
-        pausedRuns(answeredRuns(stepGroups(view, live, waiting), (id) => chats.has(id))),
-      ),
-      step: liveStep(view, live, waiting),
-    };
-  }, [items, hidden, status, turnId, pending, references]);
+    const rows = activitySteps(timelineView(items), waiting);
+    return groupTurnActivity(finishedRuns(pausedRuns(answeredRuns(rows, (id) => chats.has(id)))));
+  }, [items, pending, references]);
 }
