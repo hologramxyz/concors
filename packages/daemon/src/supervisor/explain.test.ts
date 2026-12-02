@@ -14,6 +14,7 @@ import { SupervisorManager } from "./manager.ts";
 import {
   EXPLANATION_LIMIT,
   EXPLANATION_VERSION,
+  EXPLAIN_CONCURRENCY,
   EXPLANATIONS_KEPT,
   Explanations,
   NO_EXPLANATION,
@@ -525,6 +526,61 @@ describe("a waiting item's explanation", () => {
         signal: new AbortController().signal,
       }),
     ).rejects.toThrow("Explanations are turned off");
+  });
+
+  it("writes at most two at once, and a waiting one's time starts with its turn", async () => {
+    const records = new Map<string, unknown>();
+    let live = 0;
+    let most = 0;
+    const finish: (() => void)[] = [];
+    const explanations = new Explanations(
+      {
+        supervisorRecord: (key) => records.get(key),
+        saveSupervisorRecord: (key, value) => void records.set(key, value),
+        supervisorRecordEntries: () => [],
+        deleteSupervisorRecords: () => undefined,
+      },
+      async ({ signal }) => {
+        live++;
+        most = Math.max(most, live);
+        try {
+          // As the real ones do, a timed-out call stops its process.
+          await new Promise<void>((resolve, reject) => {
+            finish.push(resolve);
+            signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+          });
+        } finally {
+          live--;
+        }
+        return { text: "Notes wants to write a poem.", model: "m" };
+      },
+      // Shorter than the queue's wait: an item that timed out while waiting would show it.
+      200,
+    );
+    const context = () => ({
+      chat: "Notes",
+      workspace: "",
+      waiting: "Approval requested: Write",
+      kind: "approval" as const,
+      trigger: "",
+      said: "",
+    });
+    // A burst of approvals across five chats.
+    for (let i = 0; i < 5; i++) explanations.start(`k${i}`, "claude", context);
+    await vi.waitFor(() => expect(live).toBe(EXPLAIN_CONCURRENCY));
+    // The first two time out; the next two take their places, with clocks of their own.
+    await vi.waitFor(() =>
+      expect((records.get("explanation:k0") as { status: string }).status).toBe("failed"),
+    );
+    await vi.waitFor(() => expect(live).toBe(EXPLAIN_CONCURRENCY));
+    // Answered in time from here on.
+    const answer = setInterval(() => finish.shift()?.(), 10);
+    await Promise.all([0, 1, 2, 3, 4].map((i) => explanations.read(`k${i}`)));
+    clearInterval(answer);
+    expect(most).toBe(EXPLAIN_CONCURRENCY);
+    expect(EXPLAIN_CONCURRENCY).toBe(2);
+    // The last waited through the first ones' timeouts, yet had all its time once its turn came.
+    expect((records.get("explanation:k4") as { status: string }).status).toBe("ready");
   });
 
   it("keeps the newest 500", () => {

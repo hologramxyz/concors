@@ -493,8 +493,17 @@ export const EXPLANATIONS_KEPT = 500;
  * fails, and every later read reuses it. A failed call is never asked again, and one that takes
  * longer than the timeout counts as failed. Without a model, nothing is asked or saved.
  */
+/**
+ * Explanations written at once. Each runs a CLI process of its own (Claude Code or Codex), so a
+ * burst of approvals across many chats must not start one each together, which on a small machine
+ * could take the memory its agents need; the rest wait their turn.
+ */
+export const EXPLAIN_CONCURRENCY = 2;
+
 export class Explanations {
   private readonly running = new Map<string, Promise<void>>();
+  private active = 0;
+  private readonly waiting: (() => void)[] = [];
   private readonly store: RecordStore;
   private readonly model: ExplainModel | null;
   private readonly timeoutMs: number;
@@ -550,18 +559,21 @@ export class Explanations {
     save({ status: "pending" });
     this.prune();
     const controller = new AbortController();
-    const started = Date.now();
+    let started = Date.now();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => {
-        controller.abort();
-        reject(new Error("timeout"));
-      }, this.timeoutMs);
-    });
-    // Settled by the race below or never needed; it must not surface as unhandled.
-    timeout.catch(() => undefined);
     const model = this.model;
     const run = (async () => {
+      // Its time starts with its turn, not while it waits for one.
+      await this.slot();
+      started = Date.now();
+      const timeout = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new Error("timeout"));
+        }, this.timeoutMs);
+      });
+      // Settled by the race below or never needed; it must not surface as unhandled.
+      timeout.catch(() => undefined);
       try {
         const facts = context();
         const prompt = explainPrompt(facts);
@@ -612,9 +624,25 @@ export class Explanations {
       } finally {
         clearTimeout(timer);
         this.running.delete(key);
+        this.release();
       }
     })();
     this.running.set(key, run);
+  }
+
+  /** Waits for one of the `EXPLAIN_CONCURRENCY` places; a place freed goes straight to the next. */
+  private async slot(): Promise<void> {
+    if (this.active < EXPLAIN_CONCURRENCY) {
+      this.active++;
+      return;
+    }
+    await new Promise<void>((resolve) => this.waiting.push(resolve));
+  }
+
+  private release(): void {
+    const next = this.waiting.shift();
+    if (next) next();
+    else this.active--;
   }
 
   /** The item's explanation once it is written, skipped or has failed; failed when never asked. */
