@@ -112,13 +112,13 @@ test("agent controls, uploads, tool details, plans, sub-agents, dictation and qu
       "animation-name",
       "agent-working-fade",
     );
-    // One live line says what the turn is on now, with the turn's time.
+    // The turn has one activity header with its live timer.
     const liveLine = page.getByRole("log").locator("[data-live-line]");
     await expect(liveLine).toHaveCount(1);
-    // It says a command is running, not which: the command waits in its opened details.
-    await expect(liveLine).toContainText("Running a command");
-    await expect(liveLine).not.toContainText("echo fixture");
-    // The edit it made is done, so it reads as a quiet row, as it will once the turn ends.
+    await expect(liveLine).toContainText("Working…");
+    await expect(liveLine).toHaveAttribute("aria-expanded", "false");
+    await liveLine.click();
+    // The finished edit and the running command are both in that activity.
     const edited = page
       .getByRole("article", { name: "Tool call", exact: true })
       .filter({ hasText: "example.ts" });
@@ -182,19 +182,21 @@ test("agent controls, uploads, tool details, plans, sub-agents, dictation and qu
       "none",
     );
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    // The live line opens to the running command's output as it streams.
-    await liveLine.getByRole("button", { name: /^Running a command/ }).click();
-    await expect(liveLine).toContainText("echo fixture");
-    // The command is colored as code is: here the command it runs.
+    // The command is visible in the activity and opens to its streaming output.
+    const command = page
+      .getByRole("article", { name: "Turn activity" })
+      .getByRole("article", { name: "Tool call", exact: true })
+      .filter({ hasText: "echo fixture" });
+    await command.getByRole("button", { name: /^Running echo fixture/ }).click();
     await expect(
-      liveLine.locator('[data-shell-command] [data-syntax="function"]').first(),
+      command.locator('[data-shell-command] [data-syntax="function"]').first(),
     ).toHaveText("echo");
-    await liveLine.screenshot({ path: test.info().outputPath("command-colored.png") });
+    await command.screenshot({ path: test.info().outputPath("command-colored.png") });
     await expect(liveLine.locator(".agent-shimmer").first()).toHaveCSS(
       "animation-name",
       "agent-working-fade",
     );
-    await expect(liveLine).toContainText("fixture output");
+    await expect(command).toContainText("fixture output");
     await edited.getByRole("button", { name: /^Edited example\.ts/ }).click();
     await expect(page.getByText("+new line", { exact: true })).toBeVisible();
     await page.getByRole("textbox", { name: "Message Codex" }).fill("queued follow-up");
@@ -328,10 +330,15 @@ test("an edit's path opens its file, and the rest of its row opens the step", as
     await page.getByRole("button", { name: "New tab options", exact: true }).click();
     await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
     await chooseProvider(page);
-    // Held, the turn keeps its finished edit as a row of its own (see the journey above).
+    // Open the turn's activity while its command is still running.
     await page.getByRole("textbox", { name: "Message Codex" }).fill("rich hold");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
-    await expect(page.getByRole("log").locator("[data-live-line]")).toContainText("Running");
+    await page
+      .getByRole("article", { name: "Turn activity" })
+      .getByRole("button", {
+        name: /^Working…/,
+      })
+      .click();
     const edited = page
       .getByRole("log")
       .getByRole("article", { name: "Tool call", exact: true })
