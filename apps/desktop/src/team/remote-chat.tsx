@@ -35,6 +35,8 @@ interface RemoteChatValue {
   readonly remote: RemoteChat;
   readonly state: RemoteState;
   readonly retry: () => void;
+  /** What to call the machine: "Dashk's machine" for a teammate's, its own name for yours. */
+  readonly machine: string;
 }
 const RemoteChatContext = createContext<RemoteChatValue | null>(null);
 
@@ -122,6 +124,7 @@ export function OwnMachineChatScope({
   return (
     <RemoteChatProvider
       remote={remote}
+      machine={machine.name}
       state={state}
       connection={connection}
       retry={connection.reconnectNow}
@@ -133,23 +136,26 @@ export function OwnMachineChatScope({
 
 function RemoteChatProvider({
   remote,
+  machine = machineOf(remote.owner),
   state,
   connection,
   retry,
   children,
 }: {
   remote: RemoteChat;
+  machine?: string;
   state: RemoteState;
   connection: DaemonConnectionHandle;
   retry: () => void;
   children: ReactNode;
 }) {
   const value = useMemo<RemoteChatValue>(
-    () => ({ remote, state, retry }),
+    () => ({ remote, state, retry, machine }),
     // A new state object each render; what it says is what matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       remote,
+      machine,
       state.kind,
       connection.transport,
       connection.state,
@@ -234,8 +240,7 @@ export function RemoteChatBody() {
   const value = useContext(RemoteChatContext);
   const agents = useAgents();
   if (!value) return null;
-  const { remote, state, retry } = value;
-  const machine = machineOf(remote.owner);
+  const { remote, state, retry, machine } = value;
   if (state.kind === "ready") {
     const agent = agents.find((item) => item.id === remote.sessionId);
     if (agent)
