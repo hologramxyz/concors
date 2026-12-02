@@ -1,5 +1,10 @@
 import { useContext, useEffect, useState } from "react";
-import { agentProviderName, type AgentInfo, type AgentOperation } from "@concors/protocol";
+import {
+  MCP_RELOAD_CAPABILITY,
+  agentProviderName,
+  type AgentInfo,
+  type AgentOperation,
+} from "@concors/protocol";
 import {
   Dialog,
   DialogContent,
@@ -59,6 +64,22 @@ export function McpStatusDialog({
     ),
   );
   const canSignIn = !!agent.controls?.mcpSignIn;
+  const canReload =
+    connection?.state.status === "ready" &&
+    !!connection.state.daemon.capabilities?.includes(MCP_RELOAD_CAPABILITY);
+  const working = ["starting", "working", "needs_input"].includes(agent.status);
+  const [reloading, setReloading] = useState(false);
+  const reload = async () => {
+    setReloading(true);
+    setError(null);
+    try {
+      await request({ kind: "mcp-reload", sessionId: agent.id });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not reload the servers.");
+    } finally {
+      setReloading(false);
+    }
+  };
 
   const request = async (operation: AgentOperation) => {
     if (!connection) throw new Error("Not connected to this machine.");
@@ -224,6 +245,25 @@ export function McpStatusDialog({
               );
             })}
           </ul>
+        )}
+        {canReload && (
+          // A CLI reads its servers when it starts, so one added or signed in to since (with the
+          // CLI's own command, say) only shows here once the agent restarts.
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span className="min-w-0 flex-1">
+              {working
+                ? "You can reload once this chat finishes what it is doing."
+                : "Missing a server you just added? Reload to restart this chat's agent. The conversation is kept."}
+            </span>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={working || reloading || (!servers && !error)}
+              onClick={() => void reload()}
+            >
+              {reloading ? "Reloading…" : "Reload servers"}
+            </Button>
+          </div>
         )}
       </DialogContent>
     </Dialog>

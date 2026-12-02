@@ -85,6 +85,7 @@ import { useComposerMotion } from "./composer-motion";
 import { NativeSurfaceContext, useNativeSurface } from "@/components/native-surface";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { matchCommands, needsArguments, slashQuery } from "./slash-commands";
+import { McpStatusDialog } from "./mcp-status-dialog";
 import { SlashCommandMenu } from "./slash-menu";
 import { clipboardHasImage, readClipboardImage } from "@/tauri";
 import { carriesFiles } from "@/window/file-drops";
@@ -434,12 +435,26 @@ export function AgentComposer({
       throw e;
     }
   };
+  // Claude Code's /mcp is an interactive menu, which a chat cannot show: sent, it only printed
+  // "Use /mcp in the terminal", and nothing could be picked or signed in to. Here it opens the
+  // chat's MCP servers instead, where each server's status and sign-in are.
+  const [mcpOpen, setMcpOpen] = useState(false);
   const submit = async (
     input: Draft = { message: draft, attachments },
     queued = false,
     steering = false,
   ) => {
     if (sendingRef.current) return;
+    if (
+      !queued &&
+      input.message.trim() === "/mcp" &&
+      !input.attachments.length &&
+      agent.controls?.mcpStatus
+    ) {
+      setDraft("");
+      setMcpOpen(true);
+      return;
+    }
     if (unsent(input.attachments)) {
       setError(
         input.attachments.some((file) => isUpload(file) && file.error)
@@ -1835,6 +1850,7 @@ export function AgentComposer({
           </p>
         )}
       </div>
+      {mcpOpen && <McpStatusDialog agent={agent} open={mcpOpen} onOpenChange={setMcpOpen} />}
     </ComposerSurfaceContext>
   );
 }

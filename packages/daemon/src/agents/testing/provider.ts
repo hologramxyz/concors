@@ -46,6 +46,12 @@ export class TestAgentProvider implements AgentProvider {
   static steerAttachments = true;
   /** Per provider id, the folders `session/folders` reports, as a CLI's own history would. */
   static recentFolders: Record<string, { directory: string; updatedAt: string }[]> = {};
+  /**
+   * Servers configured outside Concors (as \`claude mcp add\` does). Read when the fixture starts,
+   * as a CLI reads its configuration, so a running one does not see servers added later.
+   */
+  static addedMcpServers: string[] = [];
+  private readonly addedMcpServers = [...TestAgentProvider.addedMcpServers];
   readonly listeners = new Set<(method: string, params: unknown) => void>();
   readonly onRequest: Parameters<AgentProviderFactory>[1];
   readonly requests: { method: string; params: unknown }[] = [];
@@ -130,6 +136,7 @@ export class TestAgentProvider implements AgentProvider {
         servers: [
           { name: "concors-schedules", status: "connected" },
           { name: "github", status: this.mcpSignedIn ? "connected" : "needs-auth" },
+          ...this.addedMcpServers.map((name) => ({ name, status: "connected" })),
         ],
       };
     if (method === "session/child-history") {

@@ -84,6 +84,23 @@ test("terminal copies with Super, Ctrl+Shift and Insert shortcuts, pastes once, 
     await expect(output.getByText("INSERT_OK", { exact: true })).toBeVisible();
     await expect(output.getByText("INSERT_OK", { exact: true })).toHaveCount(1);
 
+    // A program copies through the terminal with OSC 52, as Claude Code sends an MCP server's
+    // sign-in URL: the clipboard gets the whole URL, though it is wider than the terminal.
+    const url =
+      "https://mcp.example.com/oauth/authorize?response_type=code&client_id=https%3A%2F%2Fclaude.ai%2Foauth%2Fclaude-code-client-metadata&code_challenge=dqEuAldPxMab01ZvSYFkAgCtT3amuvnqY8&redirect_uri=http%3A%2F%2Flocalhost%3A56158%2Fcallback&state=SszLvU&scope=account%3Aread+brands%3Aread";
+    await page.evaluate(() => navigator.clipboard.writeText("old clipboard"));
+    await page.keyboard.type(
+      `printf '\\033]52;c;%s\\007' ${Buffer.from(url).toString("base64")}; printf 'OSC_%s\\n' SENT`,
+    );
+    await page.keyboard.press("Enter");
+    await expect(output.getByText("OSC_SENT", { exact: true })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+    // Asking for the clipboard back is ignored: it neither answers nor changes what was copied.
+    await page.keyboard.type("printf '\\033]52;c;?\\007'; printf 'QUERY_%s\\n' DONE");
+    await page.keyboard.press("Enter");
+    await expect(output.getByText("QUERY_DONE", { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+
     await page.keyboard.type("sleep 1; printf 'STILL_%s\\n' RUNNING");
     await page.keyboard.press("Enter");
     await page.keyboard.press("Meta+c");

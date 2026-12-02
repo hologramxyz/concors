@@ -396,6 +396,12 @@ export const AgentOperationSchema = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("mcp-status"), sessionId: Id }),
   /**
+   * Restarts the chat's agent and resumes its conversation, so it loads the MCP servers configured
+   * now: a CLI reads them only when it starts, and a server added with the CLI's own command, or
+   * signed in to elsewhere, never told the daemon. Refused while the chat is working.
+   */
+  z.object({ kind: z.literal("mcp-reload"), sessionId: Id }),
+  /**
    * Signing in to an MCP server: `start` returns the page to sign in on; `callback` hands over the
    * address the browser ended on, for a server that returns to the machine itself (which a browser
    * elsewhere cannot reach); `check` reconnects the server to pick up a sign-in made on that page.
@@ -581,6 +587,8 @@ export const AGENT_SESSION_LIMIT = 128;
 export const AGENT_SESSION_WARNING = 110;
 /** The daemon accepts `pin` and `delete`, and skips pinned chats when it makes room. */
 export const AGENT_PIN_DELETE_CAPABILITY = "agent-pin-delete";
+/** The daemon accepts `mcp-reload`. */
+export const MCP_RELOAD_CAPABILITY = "mcp-reload";
 export const RetiredAgentSchema = z.object({
   id: Id,
   projectId: Id,

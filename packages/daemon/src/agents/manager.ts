@@ -1261,6 +1261,34 @@ export class AgentManager {
           },
         };
       }
+      if (op.kind === "mcp-reload") {
+        const info = this.#store.agent(op.sessionId);
+        if (!info.controls?.mcpStatus)
+          throw new Error("This agent does not expose MCP server status.");
+        if (
+          ["starting", "working", "needs_input"].includes(info.status) ||
+          this.#runtimes.get(info.id)?.background.size
+        )
+          throw new Error(
+            "Wait for this chat to finish what it is doing, then reload its servers.",
+          );
+        // As a change to the machine's servers restarts idle chats: the next session resumes the
+        // same conversation in a fresh CLI, which reads its servers anew.
+        this.refreshSessions((current) => current.id === info.id, false);
+        const provider = await this.provider(info.id);
+        const response = z
+          .object({ servers: z.array(z.object({ name: z.string(), status: z.string() })).max(100) })
+          .parse(await provider.request("mcp/status"));
+        return {
+          type: "agent.result",
+          requestId: request.requestId,
+          outcome: {
+            status: "ok",
+            conversation: this.#store.agentConversation(info.id),
+            servers: response.servers,
+          },
+        };
+      }
       if (op.kind === "mcp-auth") {
         const info = this.#store.agent(op.sessionId),
           provider = await this.provider(info.id);

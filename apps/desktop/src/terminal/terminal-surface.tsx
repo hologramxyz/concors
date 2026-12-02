@@ -1,4 +1,4 @@
-import { terminalClipboardHandler } from "./clipboard";
+import { osc52Text, terminalClipboardHandler } from "./clipboard";
 import { readClipboardImage, readClipboardText, writeClipboardText } from "@/tauri";
 import { ATTACHMENT_LIMIT_BYTES, fileBase64, fitImage } from "@/agents/image-attachment";
 import { carriesFiles } from "@/window/file-drops";
@@ -81,6 +81,10 @@ export function TerminalSurface({
       theme: terminalTheme(),
       // Takes keys from the start: those typed before the first snapshot are held (`earlyInput`).
       disableStdin: false,
+      // A program that captures the mouse (Claude Code's sign-in screen, vim, htop) takes plain
+      // drags for itself; on macOS, Option-drag still selects the screen's text to copy, as
+      // Shift-drag does elsewhere.
+      macOptionClickForcesSelection: true,
     });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
@@ -194,6 +198,17 @@ export function TerminalSurface({
     element.addEventListener("dragover", dragOver);
     element.addEventListener("dragleave", dragLeave);
     element.addEventListener("drop", drop);
+    // Programs copy through the terminal with OSC 52: Claude Code sends a sign-in URL that way
+    // (press "c"), and the text selected inside it, which a drag selects when it has the mouse.
+    // Running on the machine, they cannot reach this computer's clipboard otherwise. Only the
+    // terminal someone is using may copy, so a program left running elsewhere cannot overwrite
+    // the clipboard behind their back.
+    const osc52 = terminal.parser.registerOscHandler(52, (data) => {
+      const text = osc52Text(data);
+      if (text && !disposed && isVisible() && document.activeElement === terminal.textarea)
+        void writeClipboardText(text).catch(report);
+      return true;
+    });
     terminal.attachCustomKeyEventHandler(
       terminalClipboardHandler({
         terminal,
@@ -421,6 +436,7 @@ export function TerminalSurface({
       element.removeEventListener("dragleave", dragLeave);
       element.removeEventListener("drop", drop);
       input.dispose();
+      osc52.dispose();
       unsubscribe();
       unsubscribeWorkspace();
       unsubscribeState();

@@ -82,6 +82,37 @@ test("MCP servers are set once for the machine, keep their secrets there, and sh
     ]);
     await expect(progress).toHaveCount(0);
     await page.keyboard.press("Escape");
+    await expect(status).toHaveCount(0);
+
+    // Typed in the chat, /mcp opens the same list rather than reaching the agent, whose own
+    // /mcp menu cannot be used from a chat.
+    const composer = page.getByRole("textbox", { name: "Message Codex" });
+    await composer.fill("/mcp");
+    await composer.press("Enter");
+    await expect(status.getByRole("listitem")).toHaveText([
+      /Concors schedules \(built in\)\s*Connected/,
+      /github\s*Connected/,
+    ]);
+    // Reloading restarts the chat's agent so it reads its servers anew; the list stays.
+    await page
+      .getByRole("dialog", { name: "MCP servers" })
+      .getByRole("button", { name: "Reload servers", exact: true })
+      .click();
+    await expect(
+      page.getByRole("dialog", { name: "MCP servers" }).getByRole("button", { name: "Reloading…" }),
+    ).toHaveCount(0);
+    await expect(status.getByRole("listitem")).toHaveText([
+      /Concors schedules \(built in\)\s*Connected/,
+      /github\s*(Connected|Needs sign-in)/,
+    ]);
+    await expect(page.getByRole("dialog", { name: "MCP servers" }).getByRole("alert")).toHaveCount(
+      0,
+    );
+    await page.keyboard.press("Escape");
+    await expect(status).toHaveCount(0);
+    await expect(composer).toHaveValue("");
+    await expect(page.getByRole("log").getByText("/mcp", { exact: true })).toHaveCount(0);
+    await expect(composer).toBeEnabled();
 
     // Removing clears it from the machine.
     await page.getByRole("button", { name: /^Account:/ }).click();

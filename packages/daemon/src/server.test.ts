@@ -191,6 +191,7 @@ describe("WebSocket handshake", () => {
           "project-rename",
           "project-close",
           "agent-pin-delete",
+          "mcp-reload",
           "terminal-recovery",
           "terminal-image-paste",
           "terminal-bind-new-tab",

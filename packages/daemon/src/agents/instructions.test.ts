@@ -17,3 +17,11 @@ it("tells agents how to detach a dev server with the tools their system has", ()
   expect(windows).toContain("listening on 127.0.0.1");
   expect(windows).toContain("[the preview](http://localhost:5173/pricing)");
 });
+
+it("points agents at the chat's MCP servers for signing in, not their CLI's /mcp menu", () => {
+  const text = agentInstructions("linux");
+  expect(text).toContain("⋯ menu → MCP servers…");
+  expect(text).toContain("cannot be used from the chat");
+  // A server added mid-chat is loaded by reloading, not by moving to a new chat.
+  expect(text).toContain("Reload servers");
+});
