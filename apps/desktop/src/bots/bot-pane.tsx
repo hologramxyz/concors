@@ -18,6 +18,7 @@ import { FileTab } from "@/files/file-tab";
 import { FileDocument } from "@/files/document";
 import type { OpenFile } from "@/files/context";
 import { Button } from "@/components/ui/button";
+import { useDirectMessages } from "@/direct-messages/use-direct-messages";
 import { ScheduleSelect } from "@/schedules/schedule-select";
 import { useSchedules } from "@/schedules/use-schedules";
 import { cadenceLabel, runLabel } from "@/schedules/schedule-labels";
@@ -248,13 +249,14 @@ function BotFile({ bot, path }: { bot: Bot; path: string }) {
 
 /**
  * What the person sets on a bot, above its job: how often it speaks up, the workspaces it can
- * reach, and deleting it. Its name, home and harness were chosen when it was made.
+ * reach, whether only they may tag it in direct messages, and deleting it. Its name, home and harness were chosen when it was made.
  */
 function BotSettings({ bot }: { bot: Bot }) {
   const connection = useContext(TerminalConnectionContext);
   const projects = connection?.workspace?.projects ?? [];
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const teamed = !!useDirectMessages();
   const update = async (operation: Parameters<NonNullable<typeof connection>["requestBot"]>[0]) => {
     if (!connection) return;
     setError(null);
@@ -291,6 +293,28 @@ function BotSettings({ bot }: { bot: Bot }) {
           {bot.scope !== "all" && !bot.scope.length ? "Nothing yet" : reach}
         </p>
       </div>
+      {/* In direct messages, so only for someone in a team; the machine refuses anyone else's
+          tag, whatever an app shows. */}
+      {teamed && (
+        <label className="flex h-8 items-center gap-2">
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label="Only I can tag this bot"
+            checked={!!bot.onlyOwnerTags}
+            onChange={(event) =>
+              void update({
+                kind: "update",
+                botId: bot.id,
+                expectedRevision: bot.revision,
+                onlyOwnerTags: event.target.checked,
+              })
+            }
+            className="mobile-setting-toggle size-4 shrink-0 accent-primary"
+          />
+          <span>Only I can tag this bot</span>
+        </label>
+      )}
       {confirming ? (
         <span className="flex items-center gap-1.5">
           <Button size="sm" variant="outline" onClick={() => setConfirming(false)}>
