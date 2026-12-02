@@ -1,7 +1,10 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { LoaderCircle } from "lucide-react";
 import { sessionRole, type LayoutNode, type RemoteChat, type ShareRole } from "@concors/protocol";
-import type { DaemonConnectionHandle } from "@/daemon/use-daemon-connection";
+import type { Machine } from "@concors/api-client";
+import { machineHost } from "@concors/client-core";
+import { resolveHostEndpoint } from "@/daemon/resolve-endpoint";
+import { useDaemonConnection, type DaemonConnectionHandle } from "@/daemon/use-daemon-connection";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { AgentsProvider } from "@/agents/state";
 import { useAgents } from "@/agents/context";
@@ -32,6 +35,8 @@ interface RemoteChatValue {
   readonly remote: RemoteChat;
   readonly state: RemoteState;
   readonly retry: () => void;
+  /** What to call the machine: "Dashk's machine" for a teammate's, its own name for yours. */
+  readonly machine: string;
 }
 const RemoteChatContext = createContext<RemoteChatValue | null>(null);
 
@@ -59,18 +64,104 @@ export function RemoteChatScope({ remote, children }: { remote: RemoteChat; chil
           : connection.transport && connection.workspace
             ? { kind: "ready", connection }
             : { kind: "connecting" };
-  const value = useMemo<RemoteChatValue>(
-    () => ({
-      remote,
-      state,
-      retry: () => {
+  return (
+    <RemoteChatProvider
+      remote={remote}
+      state={state}
+      connection={connection}
+      retry={() => {
         void shared.refresh();
         connection.reconnectNow();
-      },
-    }),
+      }}
+    >
+      {children}
+    </RemoteChatProvider>
+  );
+}
+
+/**
+ * The same, for a chat on another of this person's own machines: a second connection to it, as
+ * the machine switcher would make, kept beside the one in view instead of replacing it.
+ */
+export function OwnMachineChatScope({
+  remote,
+  machine,
+  children,
+}: {
+  remote: RemoteChat;
+  machine: Pick<Machine, "id" | "name" | "hostname" | "status">;
+  children: ReactNode;
+}) {
+  const available = useContext(RemoteChatsContext);
+  const hostname = machine.hostname;
+  const endpoint = useMemo(() => {
+    if (!hostname) return null;
+    try {
+      return resolveHostEndpoint(
+        machineHost({ id: machine.id, name: machine.name, hostname }),
+        null,
+      );
+    } catch {
+      return null;
+    }
+    // The address is what matters; the name only labels the endpoint.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [machine.id, hostname]);
+  const running = machine.status === "running";
+  const connection = useDaemonConnection(
+    available && running ? endpoint : null,
+    machine.id,
+    available?.scope ?? "",
+  );
+  const state: RemoteState =
+    !available || !running || !endpoint || connection.failed
+      ? { kind: "offline" }
+      : connection.error === "Access revoked"
+        ? { kind: "revoked" }
+        : connection.transport && connection.workspace
+          ? { kind: "ready", connection }
+          : { kind: "connecting" };
+  return (
+    <RemoteChatProvider
+      remote={remote}
+      machine={machine.name}
+      state={state}
+      connection={connection}
+      retry={connection.reconnectNow}
+    >
+      {children}
+    </RemoteChatProvider>
+  );
+}
+
+function RemoteChatProvider({
+  remote,
+  machine = machineOf(remote.owner),
+  state,
+  connection,
+  retry,
+  children,
+}: {
+  remote: RemoteChat;
+  machine?: string;
+  state: RemoteState;
+  connection: DaemonConnectionHandle;
+  retry: () => void;
+  children: ReactNode;
+}) {
+  const value = useMemo<RemoteChatValue>(
+    () => ({ remote, state, retry, machine }),
     // A new state object each render; what it says is what matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [remote, state.kind, connection.transport, connection.state, connection.link],
+    [
+      remote,
+      machine,
+      state.kind,
+      connection.transport,
+      connection.state,
+      connection.link,
+      connection.workspace,
+    ],
   );
   return (
     <RemoteChatContext value={value}>
@@ -81,6 +172,22 @@ export function RemoteChatScope({ remote, children }: { remote: RemoteChat; chil
       </TerminalConnectionContext>
     </RemoteChatContext>
   );
+}
+
+/** The name the chat's machine gives its workspace, or the fallback until it is connected. */
+export function RemoteWorkspaceName({
+  projectId,
+  fallback,
+}: {
+  projectId: string;
+  fallback?: string | undefined;
+}) {
+  const value = useContext(RemoteChatContext);
+  const workspace = value?.state.kind === "ready" ? value.state.connection.workspace : null;
+  const name =
+    workspace?.projects.find((project) => project.id === projectId)?.name ??
+    workspace?.closedProjects?.find((project) => project.id === projectId)?.name;
+  return <>{name ?? fallback ?? null}</>;
 }
 
 /** In the pane's header, where a chat's icon and title go: the chat, whose machine, your role. */
@@ -133,8 +240,7 @@ export function RemoteChatBody() {
   const value = useContext(RemoteChatContext);
   const agents = useAgents();
   if (!value) return null;
-  const { remote, state, retry } = value;
-  const machine = machineOf(remote.owner);
+  const { remote, state, retry, machine } = value;
   if (state.kind === "ready") {
     const agent = agents.find((item) => item.id === remote.sessionId);
     if (agent)
@@ -197,7 +303,7 @@ export function RemoteChatBody() {
   );
 }
 
-function RemoteNotice({
+export function RemoteNotice({
   title,
   action,
   children,

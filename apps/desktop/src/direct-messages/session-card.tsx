@@ -3,6 +3,7 @@ import type { DmCard } from "@concors/api-client";
 import { changedFilesLabel, dmCardStatusLabel } from "@concors/protocol";
 import { AgentLoadingIcon } from "@/agents/activity";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
+import { cardKey } from "./chat-panel-state";
 
 /**
  * A chat shown live in a message: its name, how far it got (Working, Needs you, Done) and the files
@@ -11,9 +12,12 @@ import { SidebarDot } from "@/workspace/sidebar-tabs";
  */
 export function SessionCard({
   card,
+  open = false,
   onOpen,
 }: {
   card: DmCard;
+  /** Its chat is open beside the conversation; clicking again closes it. */
+  open?: boolean;
   onOpen: (card: Extract<DmCard, { access: "open" }>) => void;
 }) {
   if (card.access === "private")
@@ -34,9 +38,11 @@ export function SessionCard({
     <button
       type="button"
       data-session-card={card.status}
+      data-chat-key={cardKey(card)}
       onClick={() => onOpen(card)}
-      aria-label={`${card.name}, ${status}. Open chat`}
-      className="flex w-full max-w-md items-center gap-3 rounded-lg border bg-background px-3 py-2.5 text-left hover:bg-accent/40"
+      aria-label={`${card.name}, ${status}. ${open ? "Close chat" : "Open chat"}`}
+      aria-expanded={open}
+      className={`flex w-full max-w-md items-center gap-3 rounded-lg border px-3 py-2.5 text-left hover:bg-accent/40 ${open ? "bg-accent/40" : "bg-background"}`}
     >
       <MessageSquare className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <div className="min-w-0 flex-1">
