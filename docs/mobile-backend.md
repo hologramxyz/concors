@@ -125,7 +125,12 @@ input or failed, posts `{ eventId, kind, projectId, sessionId, userId? }` to
 `POST /api/v1/agent/attention` with its machine credential, retrying three times with the same
 `eventId`. `userId` is whoever last sent, steered or queued a prompt in that chat through this
 gateway; without one (a schedule, or a prompt from before the gateway restarted) the control
-plane notifies the machine's creator. The control plane sends through Expo; see
+plane notifies the machine's creator. An Only me chat is reported with `onlyMe: true` and its
+creator's ID (none when it is the machine owner's own); only that person is told, never the
+machine's creator in their place. The gateway follows chats on a connection of its own, marked
+`channel: "attention"`, which may only subscribe and hears every chat's state (a teammate's Only
+me chat included, so its creator can be told). Direct messages have their own push; see
+[Direct messages](direct-messages.md#alerts). The control plane sends through Expo; see
 concors-server `docs/push-notifications.md`. The desktop app's own local daemon has no machine
 credential and reports nothing.
 
