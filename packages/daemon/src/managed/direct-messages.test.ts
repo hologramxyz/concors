@@ -148,6 +148,7 @@ it("reports the chats session cards show, only when something changed", async ()
       sessions: [
         {
           sessionId: SESSION,
+          projectId: "11111111-1111-4111-8111-111111111111",
           name: "Pricing page fix",
           status: "working",
           filesChanged: 4,

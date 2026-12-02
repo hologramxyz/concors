@@ -60,6 +60,8 @@ export type DirectMessageInbox = z.infer<typeof InboxSchema>;
 
 export interface CardReport {
   sessionId: string;
+  /** Where the chat is now: the control plane decides who sees the card by it. */
+  projectId: string;
   name: string;
   status: DmCardStatus;
   filesChanged: number;
@@ -70,6 +72,7 @@ export interface CardReport {
 export function cardReport(agent: AgentInfo): CardReport {
   return {
     sessionId: agent.id,
+    projectId: agent.projectId,
     name: (agent.paneName ?? agent.tabName ?? agent.name).slice(0, 200),
     status: dmCardStatus(agent),
     filesChanged: agent.changes?.files ?? 0,
