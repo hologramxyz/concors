@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { test, signedIn } from "./signed-in.ts";
+import { managedHost } from "./support/managed-host.ts";
 import { seedProject } from "./support/projects.ts";
 
 /** Which folders the fixture CLIs say they were used in; empty again after each test. */
@@ -135,6 +136,28 @@ test("setup can be skipped, comes back from the account menu, and leaves existin
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("someone already on a cloud machine carries on with it rather than buying another", async ({
+  page,
+}) => {
+  await signedIn(page, undefined, undefined, { freshSetup: true });
+  await managedHost(page);
+  await page.goto("/");
+  await step(page, "Where should your agents run?");
+  await setup(page).getByRole("button", { name: "Skip setup" }).click();
+  await page.getByRole("button", { name: "Switch machine" }).click();
+  await page.getByRole("menuitem", { name: /Second machine/ }).click();
+
+  await page.getByRole("button", { name: /^Account:/ }).click();
+  await page.getByRole("menuitem", { name: "Set up Concors" }).click();
+  await step(page, "Where should your agents run?");
+  await expect(setup(page).getByRole("radio", { name: /A Concors cloud machine/ })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(setup(page)).toContainText("You're on Second machine. Setup carries on with it.");
+  await expect(primary(page)).toHaveText("Continue");
 });
 
 test("someone who already has workspaces is not stopped by setup", async ({ page }) => {
