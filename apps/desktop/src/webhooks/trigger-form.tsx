@@ -7,6 +7,7 @@ import {
   type WorkspaceSnapshot,
 } from "@concors/protocol";
 import { useAgents } from "@/agents/context";
+import { chatName } from "@/agents/chat-actions";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -124,11 +125,31 @@ export function TriggerForm({
         options={[
           { value: "agent", label: "Start an agent chat" },
           { value: "supervisor", label: "Supervisor" },
+          // Every workspace's chats, by the names the sidebar shows them by (a tab or pane renamed
+          // "Router V2" rather than the chat's first prompt), the most recently active first.
           ...agents
-            .filter((a) => !a.supervisor && a.projectId === projectId)
-            .map((a) => ({ value: a.id, label: a.name })),
+            .filter((a) => !a.supervisor)
+            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+            .map((a) => {
+              const place = workspace.projects.find((p) => p.id === a.projectId)?.name;
+              return {
+                value: a.id,
+                textValue: chatName(a),
+                label: (
+                  <>
+                    <span className="truncate">{chatName(a)}</span>
+                    {place && <span className="shrink-0 text-muted-foreground">{place}</span>}
+                  </>
+                ),
+              };
+            }),
         ]}
-        onChange={setTarget}
+        onChange={(next) => {
+          setTarget(next);
+          // A chat belongs to its workspace; only a new chat asks which one.
+          const chat = agents.find((a) => a.id === next);
+          if (chat) setProjectId(chat.projectId);
+        }}
       />
       {target === "supervisor" && (
         // It can direct other chats, so outside text that steers it reaches further than one chat.
@@ -141,7 +162,7 @@ export function TriggerForm({
           to steer it.
         </p>
       )}
-      {target !== "supervisor" && (
+      {target === "agent" && (
         <ScheduleSelect
           label="Workspace"
           value={projectId}
@@ -149,10 +170,7 @@ export function TriggerForm({
           options={workspace.projects
             .filter((p) => p.directory)
             .map((p) => ({ value: p.id, label: p.name }))}
-          onChange={(id) => {
-            setProjectId(id);
-            if (target !== "agent") setTarget("agent");
-          }}
+          onChange={setProjectId}
         />
       )}
       {target === "agent" && (

@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAgents } from "@/agents/context";
+import { chatName } from "@/agents/chat-actions";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { useHomePath } from "@/workspace/home-path";
 import { useSchedules } from "./use-schedules";
@@ -229,12 +230,13 @@ export function ScheduleForm({
             { value: "new", label: "New dedicated session" },
             ...agents
               .filter((a) => a.projectId === projectId)
+              // By the names the sidebar shows them by: a renamed tab or pane, not the first prompt.
               .map((a) => ({
                 value: a.id,
-                textValue: a.name,
+                textValue: chatName(a),
                 label: (
                   <>
-                    <span className="truncate">{a.name}</span>{" "}
+                    <span className="truncate">{chatName(a)}</span>{" "}
                     <span className="shrink-0 text-muted-foreground">
                       {a.providerLabel ?? a.provider}
                     </span>
