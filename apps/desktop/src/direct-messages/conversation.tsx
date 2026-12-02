@@ -26,6 +26,7 @@ import { MemberAvatar } from "./avatars";
 import { useDirectMessages, useDmSnapshot } from "./use-direct-messages";
 import { keptMentions, matchNames, membersSummary, mentionQuery, tagStatusLabel } from "./model";
 import { SessionCard } from "./session-card";
+import { cardKey } from "./chat-panel-state";
 
 /*
  * One conversation: its messages, with who wrote each (people round, bots square), session cards
@@ -228,7 +229,12 @@ function Message({
   const cards = message.cards.length > 0 && (
     <div className="mt-2 flex flex-col gap-2">
       {message.cards.map((card) => (
-        <SessionCard key={card.id} card={card} onOpen={(open) => context?.onOpenCard(open)} />
+        <SessionCard
+          key={card.id}
+          card={card}
+          open={card.access === "open" && context?.openedCard === cardKey(card)}
+          onOpen={(open) => context?.onOpenCard(open)}
+        />
       ))}
     </div>
   );

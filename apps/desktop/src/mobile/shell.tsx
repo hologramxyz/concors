@@ -21,7 +21,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from "react";
-import { FolderOpen, LoaderCircle, Menu, Search } from "lucide-react";
+import { ArrowLeft, FolderOpen, LoaderCircle, Menu, Search } from "lucide-react";
 import type { DaemonConnection } from "@concors/daemon-client";
 import type { MobileState, MobileTarget } from "@concors/client-core";
 import type {
@@ -44,7 +44,7 @@ import { NotificationProvider } from "@/notifications/provider";
 import { setNotificationPreferences } from "@/notifications/preferences";
 import { MobileWorkspaceTree } from "./workspace-tree";
 import { ChatMenuProvider } from "./chat-menu";
-import { ChatPane } from "@/agents/chat";
+import { Chat, ChatPane } from "@/agents/chat";
 import { AgentDraftScopeContext } from "@/agents/draft";
 import { TerminalPane } from "@/terminal/terminal-pane";
 import { ProjectSetupDialog } from "@/workspace/project-setup-dialog";
@@ -58,6 +58,7 @@ import { DirectMessagesProvider } from "@/direct-messages/context";
 import { DirectMessagesSection } from "@/direct-messages/sidebar";
 import { ConversationHeader, ConversationPage } from "@/direct-messages/conversation";
 import { useDmSnapshot } from "@/direct-messages/use-direct-messages";
+import type { OpenDmCard } from "@/direct-messages/open-card";
 import { ResumeChatDialog } from "@/agents/resume-chat";
 import { nextWorkspaceTabName } from "@concors/protocol";
 import { WorkspaceSearch } from "@/search/workspace-search";
@@ -178,7 +179,8 @@ function MobileWorkspaceContent({
     | { kind: "schedules" }
     | { kind: "webhooks" }
     | { kind: "pull-requests"; view: PullRequestsView }
-    | { kind: "messages"; id: string }
+    /** A conversation; with a chat one of its cards opened over it, which Back leaves. */
+    | { kind: "messages"; id: string; chat?: OpenDmCard }
     | null
   >(() =>
     host.target.view === "workspaces" ||
@@ -660,11 +662,12 @@ function MobileWorkspaceContent({
                   selectedId={page?.kind === "messages" ? page.id : null}
                   onSelect={openConversation}
                   onOpenCard={(card) => {
-                    // The phone opens chats of the machine it is on; another machine (one shared
-                    // with you included) is picked first, as "Shared with you" does.
+                    // A chat of the machine the phone is on opens over the conversation, and Back
+                    // returns to it where it was. Another machine (one shared with you included)
+                    // is picked first, as "Shared with you" does: the phone keeps one connection.
                     if (card.machineId === host.machineId) {
-                      setPage(null);
-                      openAgent(card.sessionId);
+                      if (page?.kind === "messages") setPage({ ...page, chat: card });
+                      else openAgent(card.sessionId);
                     } else if (host.machines.some((m) => m.id === card.machineId)) {
                       setLocal({
                         machineId: card.machineId,
@@ -932,23 +935,38 @@ function MobileWorkspaceContent({
                         >
                           <header className="mobile-header">
                             <div className="mobile-header-row">
-                              <NativeHeaderButton
-                                icon="menu"
-                                id="mobile-sidebar-toggle"
-                                className="mobile-icon mobile-glass"
-                                aria-label="Open sidebar"
-                                aria-controls="mobile-sidebar"
-                                aria-expanded={sidebarOpen}
-                                onClick={() => setSidebarOpen(true)}
-                              >
-                                <Menu />
-                              </NativeHeaderButton>
+                              {page?.kind === "messages" && page.chat ? (
+                                <NativeHeaderButton
+                                  icon="back"
+                                  className="mobile-icon mobile-glass"
+                                  aria-label="Back to conversation"
+                                  onClick={() => setPage({ kind: "messages", id: page.id })}
+                                >
+                                  <ArrowLeft />
+                                </NativeHeaderButton>
+                              ) : (
+                                <NativeHeaderButton
+                                  icon="menu"
+                                  id="mobile-sidebar-toggle"
+                                  className="mobile-icon mobile-glass"
+                                  aria-label="Open sidebar"
+                                  aria-controls="mobile-sidebar"
+                                  aria-expanded={sidebarOpen}
+                                  onClick={() => setSidebarOpen(true)}
+                                >
+                                  <Menu />
+                                </NativeHeaderButton>
+                              )}
                               {page ? (
                                 <h1
                                   className={`min-w-0 flex-1 truncate ${page.kind === "supervisor" ? "relative z-30 text-ui" : "text-base font-medium"}`}
                                 >
                                   {page.kind === "messages" ? (
-                                    <ConversationName id={page.id} />
+                                    page.chat ? (
+                                      page.chat.name
+                                    ) : (
+                                      <ConversationName id={page.id} />
+                                    )
                                   ) : page.kind === "supervisor" ? (
                                     "Supervisor"
                                   ) : page.kind === "overview" ? (
@@ -987,7 +1005,9 @@ function MobileWorkspaceContent({
                               {!page && pane?.profile === "chat" && (
                                 <MobileReviewChangesButton sessionId={pane.sessionId} />
                               )}
-                              {page?.kind === "messages" && <ConversationMenu id={page.id} />}
+                              {page?.kind === "messages" && !page.chat && (
+                                <ConversationMenu id={page.id} />
+                              )}
                               <NativeHeaderButton
                                 icon="files"
                                 id="mobile-files-toggle"
@@ -1063,7 +1083,8 @@ function MobileWorkspaceContent({
                                 data-pane-id={pane?.id}
                                 // A page shows instead of the pane, so it must not get a chat's layout.
                                 data-pane-profile={
-                                  page?.kind === "supervisor"
+                                  page?.kind === "supervisor" ||
+                                  (page?.kind === "messages" && page.chat)
                                     ? "chat"
                                     : page
                                       ? undefined
@@ -1071,7 +1092,25 @@ function MobileWorkspaceContent({
                                 }
                               >
                                 {page?.kind === "messages" ? (
-                                  <ConversationPage key={page.id} conversationId={page.id} />
+                                  // The conversation stays underneath, so Back finds it as it was.
+                                  <div className="relative flex min-h-0 flex-1 flex-col">
+                                    <div
+                                      className="flex min-h-0 flex-1 flex-col"
+                                      inert={!!page.chat || undefined}
+                                      aria-hidden={!!page.chat || undefined}
+                                    >
+                                      <ConversationPage key={page.id} conversationId={page.id} />
+                                    </div>
+                                    {page.chat && (
+                                      <div className="absolute inset-0 flex min-h-0 flex-col bg-background">
+                                        <Chat
+                                          key={`${host.machineId}:${page.chat.sessionId}`}
+                                          sessionId={page.chat.sessionId}
+                                          canEdit={canEdit}
+                                        />
+                                      </div>
+                                    )}
+                                  </div>
                                 ) : page?.kind === "supervisor" ? (
                                   <SupervisorPage
                                     key={host.machineId}

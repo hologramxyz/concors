@@ -16,8 +16,10 @@ export interface DmContextValue {
   /** The conversation on screen, if any. */
   selectedId: string | null;
   onSelect: (id: string) => void;
-  /** Opens a card's chat: on this machine, or after switching to the machine it is on. */
+  /** Opens a card's chat: beside the conversation on a desktop, over it on a phone. */
   onOpenCard: (card: Extract<DmCard, { access: "open" }>) => void;
+  /** The chat open beside the conversation (`cardKey`), whose cards show it is open. */
+  openedCard?: string | null;
 }
 
 export const DmContext = createContext<DmContextValue | null>(null);

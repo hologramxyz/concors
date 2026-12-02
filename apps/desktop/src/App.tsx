@@ -73,8 +73,15 @@ import { cn } from "@/lib/utils";
 import { navItemFor, type View } from "@/navigation";
 import { DirectMessagesProvider } from "@/direct-messages/context";
 import { useDmSnapshot } from "@/direct-messages/use-direct-messages";
-import { ConversationHeader, ConversationPage } from "@/direct-messages/conversation";
-import { openCardTarget } from "@/direct-messages/open-card";
+import { ConversationHeader } from "@/direct-messages/conversation";
+import { openCardTarget, type OpenDmCard } from "@/direct-messages/open-card";
+import { ConversationWithChat } from "@/direct-messages/chat-panel";
+import {
+  cardKey,
+  panelFor,
+  toggleChatPanel,
+  type DmChatPanel,
+} from "@/direct-messages/chat-panel-state";
 import { settingsNavItemFor, type SettingsPage } from "@/settings/navigation";
 import { SettingsSidebar } from "@/settings/settings-sidebar";
 import { useBillingStatus } from "@/billing/use-billing";
@@ -152,6 +159,9 @@ function AppContent() {
   );
   const [pullRequestsView, setPullRequestsView] = useState<PullRequestsView>(allPullRequests);
   const [conversationId, setConversationId] = useState<string | null>(null);
+  // The chat a card opened beside its conversation, kept with that conversation.
+  const [chatPanel, setChatPanel] = useState<DmChatPanel | null>(null);
+  const closeChatPanel = useCallback(() => setChatPanel(null), []);
   const openConversation = useCallback((id: string) => {
     setConversationId(id);
     setView("messages");
@@ -672,8 +682,8 @@ function AppContent() {
         setError(cause instanceof Error ? cause.message : "Could not open the chat"),
       );
   };
-  // A session card in a direct message: here, or on a machine shared with you, or one of yours.
-  const openCard = (card: Parameters<typeof openCardTarget>[0]) =>
+  // A session card's chat in its workspace: here, or on a machine shared with you, or one of yours.
+  const openCard = (card: OpenDmCard) =>
     openCardTarget(card, {
       selectedMachineId,
       organizationId,
@@ -748,7 +758,17 @@ function AppContent() {
                           }
                           selectedId={conversationId}
                           onSelect={openConversation}
-                          onOpenCard={openCard}
+                          // A card opens its chat beside the conversation; again, it closes it.
+                          onOpenCard={(card) => {
+                            if (conversationId)
+                              setChatPanel((current) =>
+                                toggleChatPanel(current, conversationId, card),
+                              );
+                          }}
+                          openedCard={(() => {
+                            const opened = panelFor(chatPanel, conversationId);
+                            return opened ? cardKey(opened.card) : null;
+                          })()}
                         >
                           <TooltipProvider>
                             <div
@@ -977,9 +997,24 @@ function AppContent() {
                                       }}
                                     />
                                   ) : view === "messages" && conversationId ? (
-                                    <ConversationPage
+                                    <ConversationWithChat
                                       key={conversationId}
                                       conversationId={conversationId}
+                                      panel={panelFor(chatPanel, conversationId)}
+                                      selectedMachineId={selectedMachineId}
+                                      organizationId={organizationId}
+                                      me={{ name: account?.user.name ?? "" }}
+                                      here={{
+                                        workspace,
+                                        canEdit:
+                                          connection.state.status === "ready" &&
+                                          connection.workspaceReady,
+                                      }}
+                                      onClose={closeChatPanel}
+                                      onOpenInWorkspace={(card) => {
+                                        setChatPanel(null);
+                                        openCard(card);
+                                      }}
                                     />
                                   ) : view === "supervisor" ? (
                                     <SupervisorPage
