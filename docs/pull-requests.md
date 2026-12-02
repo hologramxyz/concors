@@ -7,8 +7,10 @@ the Pull requests page filtered to it, and **View all** opens it for the whole w
 Filters carry each workspace's logo. The phone sidebar shows the same counts; tapping one opens
 the page for that workspace.
 
-The page lists **Open** pull requests by default; **Merged** and **Closed** tabs show the most
-recently updated ones of each, in GitHub's purple and red. Counts, in the sidebar and on the Open
+The page lists **Open** pull requests by default. **Merged** and **Closed** start with the ten most
+recently updated pull requests per repository. **Load more** adds the next ten for that repository.
+**Refresh** returns to the first page. The **Opened by you** filter applies to the pages loaded so
+far. Counts, in the sidebar and on the Open
 tab, only ever include open pull requests, drafts included; the sidebar count's icon is green.
 
 Open rows can be merged or closed in place: **Merge** confirms the method, and its menu offers
@@ -62,12 +64,13 @@ One GraphQL request covers up to thirty repositories. A pull request's detail is
 request, with up to 50 checks and its 30 most recent comments and 20 reviews; descriptions and
 comments longer than 20,000 characters are cut. While GitHub still reports mergeability as unknown,
 the detail is fetched again a few times. Each repository reports its exact open
-count and its 25 most recently updated open pull requests with draft, review and check state; a
-repository with more links to the rest on GitHub. The daemon caches each repository for a minute,
-shared by every client and workspace. Visible clients check once a minute and on window focus;
-**Refresh** skips the cache unless the result is under five seconds old. A failed refresh keeps
-the last listing and says so. Up to 32 child repositories per workspace and 90 repositories per
-machine are listed.
+count and its 25 most recently updated open pull requests with draft, review and check state.
+Merged and closed listings keep their exact counts but skip review and check data until a pull
+request is opened. The daemon caches each repository's first page for a minute, shared by every
+client and workspace. Visible clients check once a minute and on window focus, and keep expanded
+history in place until a refresh, reconnect, or workspace change. **Refresh** skips the cache
+unless the result is under five seconds old. A failed refresh keeps the last listing and says so.
+Up to 32 child repositories per workspace and 90 repositories per machine are listed.
 
 A repository the account cannot see is reported on its own. Rate limits and outages fail the
 refresh and are retried on the next one; failures are never cached.
