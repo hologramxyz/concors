@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { DaemonConnection } from "@concors/daemon-client";
 import type {
+  PullRequestRepository,
   PullRequestResult,
   WorkspacePullRequests,
   WorkspaceSnapshot,
@@ -28,7 +29,7 @@ const workspace: WorkspaceSnapshot = {
   selection: null,
   projects: [project],
 };
-const repository = (name: string, openCount: number) => ({
+const repository = (name: string, openCount: number): PullRequestRepository => ({
   name,
   url: `https://github.com/${name}`,
   folders: [name.split("/")[1] ?? ""],
