@@ -40,7 +40,7 @@ let daemon: DaemonServer;
 let daemonUrl = "";
 let directory = "";
 
-test.beforeAll(async () => {
+test.beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "concors-sharing-"));
   daemon = createDaemonServer(loadDaemonConfig({ port: 0, logLevel: "warn" }, {}), {
     workspacePath: join(directory, "workspace.sqlite"),
@@ -60,7 +60,7 @@ test.beforeAll(async () => {
   await mkdir(SHOTS, { recursive: true });
 });
 
-test.afterAll(async () => {
+test.afterEach(async () => {
   await daemon?.close();
   if (directory) await rm(directory, { recursive: true, force: true });
 });
