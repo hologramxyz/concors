@@ -126,6 +126,9 @@ const find = (id: string) => {
   return { repository, number: Number(number) };
 };
 
+/** Pull requests opened from chats' changes, by repository and branch. */
+const created = new Map<string, number>();
+
 export const fixtureGitHub: GitHubSource = {
   token: async () => "e2e-token",
   fetch: async (_token, repositories, state = "open") => ({
@@ -180,6 +183,16 @@ export const fixtureGitHub: GitHubSource = {
           review: null,
         },
       ]);
+    },
+  },
+  // Open PR from a chat's changes: the branch is really pushed (to a local copy the spec sets
+  // up), and the pull request is this fixture's, numbered from 101.
+  createPullRequest: {
+    defaultBranch: async () => "main",
+    create: async (_token, { owner, name }, { head }) => {
+      const number = 101 + created.size;
+      created.set(`${owner}/${name}:${head}`, number);
+      return { number, url: `https://github.com/${owner}/${name}/pull/${number}`, created: true };
     },
   },
 };

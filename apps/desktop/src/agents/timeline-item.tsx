@@ -496,7 +496,7 @@ const FILE_LINK = "cursor-pointer hover:underline focus-visible:underline";
  * and with its full path. One the chat cannot open (outside the workspace) reads as such a link
  * does there: dotted, and saying so, but not clickable.
  */
-function FilePathLink({ path, label }: { path: string; label: string }) {
+export function FilePathLink({ path, label }: { path: string; label: string }) {
   const openFile = useContext(FileLinkContext);
   const open = openFile?.(path) ?? null;
   if (!open)

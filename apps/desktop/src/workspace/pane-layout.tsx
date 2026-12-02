@@ -52,6 +52,7 @@ import {
   X,
 } from "lucide-react";
 import { McpStatusDialog } from "@/agents/mcp-status-dialog";
+import { ReviewChangesButton } from "@/agents/session-changes";
 import {
   PANE_RENAME_CAPABILITY,
   PANE_TRANSFER_CAPABILITY,
@@ -727,6 +728,7 @@ function Pane({
             {title}
           </span>
         )}
+        {node.profile === "chat" && <ReviewChangesButton agent={agent} />}
         <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <SidebarTooltip place="title-bar" hidden={menuOpen} content="Pane options">
             <DropdownMenuTrigger
