@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { DaemonConnection } from "@concors/daemon-client";
 import type {
+  PullRequestRepository,
   PullRequestResult,
   WorkspacePullRequests,
   WorkspaceSnapshot,
@@ -28,7 +29,7 @@ const workspace: WorkspaceSnapshot = {
   selection: null,
   projects: [project],
 };
-const repository = (name: string, openCount: number) => ({
+const repository = (name: string, openCount: number): PullRequestRepository => ({
   name,
   url: `https://github.com/${name}`,
   folders: [name.split("/")[1] ?? ""],
@@ -180,4 +181,64 @@ it("keeps the listing through a reconnect and asks again once the workspace is b
   Object.assign(connection, { state: ready, workspace });
   store.refresh(workspace);
   expect(connection.requestPullRequests).toHaveBeenCalledTimes(3);
+});
+
+it("appends history across shared checkouts, retries errors, and keeps earlier rows", async () => {
+  const { connection } = setup(["workspace-pull-requests", "pull-request-states"]);
+  const store = new PullRequestStore(connection, "merged");
+  const other = { ...project, id: crypto.randomUUID(), directory: "/hologram/app" };
+  const layout = { ...workspace, projects: [project, other] };
+  const row = (number: number) => ({
+    number,
+    title: `Change ${number}`,
+    url: `https://github.com/hologram/app/pull/${number}`,
+    author: null,
+    mine: false,
+    draft: false,
+    branch: "change",
+    createdAt: "",
+    updatedAt: "",
+    review: null,
+    checks: null,
+  });
+  const first = {
+    ...repository("hologram/app", 3),
+    pullRequests: [row(3), row(2)],
+    nextCursor: "next",
+  };
+  connection.requestPullRequests.mockResolvedValueOnce(
+    listed([
+      listing([first, repository("hologram/site", 1)]),
+      {
+        projectId: other.id,
+        directory: other.directory,
+        repositories: [{ ...first, folders: [""] }],
+      },
+    ]),
+  );
+  store.refresh(layout);
+  await vi.waitFor(() => expect(store.getSnapshot().status).toBe("listed"));
+  connection.requestPullRequests.mockRejectedValueOnce(new Error("GitHub unavailable."));
+  await store.loadMore(layout, project, first.name);
+  const app = () =>
+    store.getSnapshot().workspaces.get(pullRequestKey(workspace.epoch, project))?.repositories[0];
+  expect(store.getSnapshot()).toMatchObject({
+    pagination: { repository: "hologram/app", error: "GitHub unavailable." },
+  });
+  expect(app()).toEqual(first);
+
+  connection.requestPullRequests.mockResolvedValueOnce(
+    listed([listing([{ ...first, pullRequests: [row(2), row(1)], nextCursor: undefined }])]),
+  );
+  await store.loadMore(layout, project, first.name);
+  expect(connection.requestPullRequests.mock.lastCall?.[0]).toMatchObject({
+    projects: [{ projectId: project.id, directory: project.directory }],
+    state: "merged",
+    page: { repository: "hologram/app", after: "next" },
+  });
+  expect(app()?.pullRequests.map((item) => item.number)).toEqual([3, 2, 1]);
+  expect(app()?.nextCursor).toBeUndefined();
+  expect(
+    store.getSnapshot().workspaces.get(pullRequestKey(workspace.epoch, other))?.repositories[0],
+  ).toMatchObject({ folders: [""], pullRequests: [row(3), row(2), row(1)] });
 });

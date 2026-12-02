@@ -29,6 +29,7 @@ export interface PullRequestState {
   readonly viewer: string | null;
   readonly fetchedAt: number | null;
   readonly refreshing: boolean;
+  readonly pagination: { readonly repository: string; readonly error: string | null } | null;
   readonly workspaces: ReadonlyMap<string, WorkspacePullRequests>;
 }
 
@@ -38,6 +39,7 @@ export const unavailablePullRequests: PullRequestState = {
   viewer: null,
   fetchedAt: null,
   refreshing: false,
+  pagination: null,
   workspaces: new Map(),
 };
 
@@ -96,7 +98,8 @@ export class PullRequestStore {
       // A reconnect keeps the last listing; the next workspace snapshot asks again.
       this.#pending = null;
       this.#settled = null;
-      if (this.#state.refreshing) this.#publish({ ...this.#state, refreshing: false });
+      if (this.#state.refreshing || this.#state.pagination)
+        this.#publish({ ...this.#state, refreshing: false, pagination: null });
       return;
     }
     const capabilities =
@@ -122,13 +125,14 @@ export class PullRequestStore {
       ...this.#state,
       status: this.#state.status === "unavailable" ? "loading" : this.#state.status,
       refreshing: true,
+      pagination: null,
       workspaces: retained,
     });
-    const settle = (state: Omit<PullRequestState, "refreshing">, ttl: number) => {
+    const settle = (state: Omit<PullRequestState, "refreshing" | "pagination">, ttl: number) => {
       if (this.#pending !== request) return;
       this.#pending = null;
       this.#settled = { keys, expires: Date.now() + ttl };
-      this.#publish({ ...state, refreshing: false });
+      this.#publish({ ...state, refreshing: false, pagination: null });
     };
     const fail = (message: string) =>
       settle(
@@ -182,6 +186,76 @@ export class PullRequestStore {
       .catch((cause: unknown) =>
         fail(cause instanceof Error ? cause.message : "Could not load pull requests."),
       );
+  }
+
+  async loadMore(workspace: WorkspaceSnapshot, project: WorkspaceProject, repository: string) {
+    if (this.#pending || this.state === "open") return;
+    const key = pullRequestKey(workspace.epoch, project);
+    const name = repository.toLowerCase();
+    const after = this.#state.workspaces
+      .get(key)
+      ?.repositories.find((item) => item.name.toLowerCase() === name)?.nextCursor;
+    if (!after) return;
+    const request = {
+      keys: JSON.stringify(workspace.projects.map((item) => pullRequestKey(workspace.epoch, item))),
+    };
+    this.#pending = request;
+    this.#publish({ ...this.#state, pagination: { repository: name, error: null } });
+    try {
+      const { outcome } = await this.#connection.requestPullRequests(
+        {
+          kind: "list",
+          epoch: workspace.epoch,
+          projects: [{ projectId: project.id, directory: project.directory }],
+          state: this.state,
+          page: { repository, after },
+        },
+        crypto.randomUUID(),
+      );
+      if (this.#pending !== request) return;
+      if (outcome.status !== "listed")
+        throw new Error(
+          "message" in outcome ? outcome.message : "Unexpected reply from the machine.",
+        );
+      const page = outcome.workspaces
+        .find(
+          (listing) => listing.projectId === project.id && listing.directory === project.directory,
+        )
+        ?.repositories.find((item) => item.name.toLowerCase() === name);
+      if (!page || page.error || page.nextCursor === after)
+        throw new Error(
+          page?.error ?? "GitHub did not return the next page. Try again or refresh.",
+        );
+
+      const workspaces = new Map(this.#state.workspaces);
+      for (const [workspaceKey, listing] of workspaces) {
+        const index = listing.repositories.findIndex((item) => item.name.toLowerCase() === name);
+        const current = listing.repositories[index];
+        if (!current) continue;
+        // An update can move a PR between pages while GitHub is paging by last activity.
+        const seen = new Set(current.pullRequests.map((item) => item.number));
+        const repositories = [...listing.repositories];
+        repositories[index] = {
+          ...current,
+          openCount: page.openCount,
+          pullRequests: [
+            ...current.pullRequests,
+            ...page.pullRequests.filter((item) => !seen.has(item.number)),
+          ],
+          nextCursor: page.nextCursor,
+        };
+        workspaces.set(workspaceKey, { ...listing, repositories });
+      }
+      // Background first-page refreshes would collapse the history someone just expanded.
+      this.#settled = { keys: request.keys, expires: Infinity };
+      this.#pending = null;
+      this.#publish({ ...this.#state, workspaces, pagination: null });
+    } catch (cause) {
+      if (this.#pending !== request) return;
+      this.#pending = null;
+      const error = cause instanceof Error ? cause.message : "Could not load more pull requests.";
+      this.#publish({ ...this.#state, pagination: { repository: name, error } });
+    }
   }
 }
 
