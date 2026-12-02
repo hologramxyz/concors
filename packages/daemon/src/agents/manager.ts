@@ -22,6 +22,7 @@ import { homedir } from "node:os";
 import { stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { MemoryKillWatch } from "../host/memory-kills.ts";
+import { SessionChangeTracker } from "../changes/tracker.ts";
 import { z } from "zod";
 import {
   AgentAttachmentSchema,
@@ -171,6 +172,8 @@ export class AgentManager {
   private deliveries = new Map<string, string>();
   private registry: ProviderRegistry;
   readonly accounts: AgentAccounts;
+  /** Which files each session changed and has not committed (changes/tracker.ts). */
+  readonly changes: SessionChangeTracker;
   private nativeSessions: NativeSessions;
   private catalogGeneration = 0;
   private catalogs = new Map<
@@ -266,6 +269,27 @@ export class AgentManager {
       }
     for (const item of store.runningBackgroundItems())
       store.saveAgentItem({ ...item, status: "interrupted" });
+    this.changes = new SessionChangeTracker({
+      agents: () => store.agents(),
+      agent: (id) => {
+        try {
+          return store.agent(id);
+        } catch {
+          return null;
+        }
+      },
+      shown: (id) => store.showsAgent(id),
+      patch: (id, patch) => {
+        if (this.#closed) return;
+        try {
+          this.updateQuietly(id, patch);
+        } catch {
+          // Deleted meanwhile.
+        }
+      },
+      load: () => store.sessionChanges(),
+      save: (id, record) => store.saveSessionChanges(id, record),
+    });
     queueMicrotask(() => {
       if (!this.#closed)
         for (const info of store.agents())
@@ -392,6 +416,8 @@ export class AgentManager {
     else if (!["done", "needs_input"].includes(next.status)) next.attention = null;
     this.#store.saveAgent(next);
     this.#emit({ type: "agent.state", agent: next });
+    if (prior.status !== next.status || prior.turnId !== next.turnId)
+      queueMicrotask(() => void this.changes.observe(prior, next));
     const runtime = this.#runtimes.get(id);
     if (
       runtime?.reloadWhenIdle &&
@@ -446,6 +472,18 @@ export class AgentManager {
       createdAt: previous?.createdAt ?? new Date().toISOString(),
     });
     const replay = this.#quiet.get(id);
+    // A replayed history describes edits made long ago, which Git has already settled.
+    if (
+      !replay &&
+      item.kind === "tool" &&
+      item.status === "completed" &&
+      item.presentation?.type === "files" &&
+      item.presentation.fileOperation === "edit" &&
+      item.presentation.files?.length
+    ) {
+      const paths = item.presentation.files.map((file) => file.path);
+      void this.changes.edited(id, this.#store.agent(id).directory, paths).catch(() => undefined);
+    }
     if (!replay) this.#emit({ type: "agent.item", item });
     else if (
       !previous ||
@@ -1870,6 +1908,8 @@ export class AgentManager {
           detail: "",
           status: "completed",
         });
+        // What the folder looked like before, so the turn's own changes can be told apart.
+        this.changes.beforeTurn(next);
         void this.send(info.id, op.text, op, next.settings).catch((error) =>
           this.fail(info.id, error),
         );
@@ -3014,6 +3054,7 @@ export class AgentManager {
     if (this.#closed) return;
     this.#closed = true;
     clearInterval(this.#memoryTimer);
+    this.changes.close();
     this.stopVersionWatch();
     await this.nativeSessions.close();
     await this.accounts.close();

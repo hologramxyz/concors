@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { AgentProviderId } from "@concors/protocol";
 import type { AgentPlanUsage } from "@concors/protocol";
 import type { AgentProvider, AgentProviderFactory } from "../manager.ts";
@@ -384,6 +386,38 @@ export class TestAgentProvider implements AgentProvider {
           operation: { kind },
         });
       this.finish();
+    } else if (/^(edit|shell)-files? /.test(text)) {
+      // "edit-file a.ts b.ts" writes each file in the chat's folder, as an agent's edit tool does,
+      // and reports it; "shell-file a.ts" writes it from a command, which reports no file names.
+      const [verb = "", ...paths] = text.split(/\s+/);
+      const hold = paths.at(-1) === "hold";
+      const files = paths.filter((path) => path !== "hold");
+      for (const path of files) {
+        const file = join(this.cwd, path);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, `export const edited = "${this.turnId}";\n`);
+      }
+      this.emit("item/completed", {
+        item: verb.startsWith("edit")
+          ? {
+              id: `edit-${this.turnId}`,
+              type: "fileChange",
+              changes: files.map((path) => ({
+                path: join(this.cwd, path),
+                diff: `+export const edited = "${this.turnId}";`,
+              })),
+            }
+          : {
+              id: `shell-${this.turnId}`,
+              type: "commandExecution",
+              command: "node scripts/update.js",
+              cwd: this.cwd,
+              aggregatedOutput: "",
+              exitCode: 0,
+              status: "completed",
+            },
+      });
+      if (!hold) this.reply(this.turnId, `Updated ${files.join(", ")}.`);
     } else if (text === "primitive-read") {
       this.emit("item/completed", {
         item: {

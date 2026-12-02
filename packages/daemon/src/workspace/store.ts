@@ -124,6 +124,7 @@ export class WorkspaceStore {
         CREATE TABLE IF NOT EXISTS agent_item_images (session_id TEXT NOT NULL, item_id TEXT NOT NULL, position INTEGER NOT NULL, attachment TEXT NOT NULL, PRIMARY KEY (session_id, item_id, position));
         CREATE TABLE IF NOT EXISTS supervisor_records (key TEXT PRIMARY KEY, value TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agent_defaults (provider TEXT PRIMARY KEY, settings TEXT NOT NULL, used_at INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS agent_changes (session_id TEXT PRIMARY KEY, record TEXT NOT NULL);
         PRAGMA user_version = ${version === 5 ? 5 : 4};
       `);
       const initial: WorkspaceSnapshot = {
@@ -853,6 +854,39 @@ export class WorkspaceStore {
       ),
     );
   }
+  /** Whether some pane shows the session. */
+  showsAgent(id: string): boolean {
+    return this.#shownAgents().has(id);
+  }
+  /**
+   * The files a session changed and has not committed (changes/tracker.ts), as it saved them.
+   * Kept in a table of its own, which older daemons create and ignore, so the store's version
+   * does not change.
+   */
+  sessionChanges(): { sessionId: string; record: unknown }[] {
+    return this.#db
+      .prepare("SELECT session_id, record FROM agent_changes")
+      .all()
+      .flatMap((row) => {
+        try {
+          return [
+            { sessionId: String(row["session_id"]), record: JSON.parse(String(row["record"])) },
+          ];
+        } catch {
+          return [];
+        }
+      });
+  }
+  saveSessionChanges(sessionId: string, record: unknown | null): void {
+    if (record === null)
+      this.#db.prepare("DELETE FROM agent_changes WHERE session_id = ?").run(sessionId);
+    else
+      this.#db
+        .prepare(
+          "INSERT INTO agent_changes (session_id, record) VALUES (?, ?) ON CONFLICT(session_id) DO UPDATE SET record = excluded.record",
+        )
+        .run(sessionId, JSON.stringify(record));
+  }
   /** Whether something other than a pane relies on the session, such as a schedule. */
   keepsAgent(id: string): boolean {
     return this.#kept.some((ids) => [...ids()].includes(id));
@@ -934,6 +968,7 @@ export class WorkspaceStore {
           "agent_native_turns",
           "agent_queue",
           "agent_requests",
+          "agent_changes",
         ])
           this.#db.prepare(`DELETE FROM ${table} WHERE session_id = ?`).run(id);
       for (const id of ids) this.#db.prepare("DELETE FROM agents WHERE id = ?").run(id);

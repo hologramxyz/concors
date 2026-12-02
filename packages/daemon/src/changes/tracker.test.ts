@@ -1,0 +1,199 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync, unlinkSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { afterEach, describe, expect, it } from "vitest";
+import type { AgentInfo } from "@concors/protocol";
+import { SessionChangeTracker } from "./tracker.ts";
+import { agent, gitRepo, host } from "./testing.ts";
+import { diffBody, parseNumstat, parseStatus } from "./git.ts";
+
+const roots: string[] = [];
+const trackers: SessionChangeTracker[] = [];
+afterEach(() => {
+  for (const tracker of trackers.splice(0)) tracker.close();
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+function setup(count = 1) {
+  const root = gitRepo();
+  roots.push(root);
+  const sessions = Array.from({ length: count }, () => agent(root));
+  const fake = host(sessions);
+  const tracker = new SessionChangeTracker(fake);
+  trackers.push(tracker);
+  return { root, sessions, fake, tracker };
+}
+const turn = async (
+  tracker: SessionChangeTracker,
+  fake: ReturnType<typeof host>,
+  id: string,
+  work: () => void | Promise<void>,
+) => {
+  const idle = fake.byId.get(id) as AgentInfo;
+  const working = { ...idle, status: "working" as const, turnId: randomUUID() };
+  fake.byId.set(id, working);
+  await tracker.observe(idle, working);
+  await work();
+  const done = { ...working, status: "done" as const };
+  fake.byId.set(id, done);
+  await tracker.observe(working, done);
+};
+
+describe("Git output", () => {
+  it("reads status with untracked, deleted and staged files", () => {
+    const status = parseStatus(" M app.ts\0?? new file.ts\0 D gone.ts\0A  staged.ts\0");
+    expect([...status]).toEqual([
+      ["app.ts", "modified"],
+      ["new file.ts", "added"],
+      ["gone.ts", "deleted"],
+      ["staged.ts", "added"],
+    ]);
+  });
+  it("reads line counts and marks binary files", () => {
+    const counts = parseNumstat("3\t1\tapp.ts\0-\t-\tlogo.png\0");
+    expect(counts.get("app.ts")).toEqual({ added: 3, removed: 1, binary: false });
+    expect(counts.get("logo.png")).toEqual({ added: 0, removed: 0, binary: true });
+  });
+  it("keeps a diff from its first hunk", () => {
+    expect(
+      diffBody("diff --git a/x b/x\nindex 1..2\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n"),
+    ).toBe("@@ -1 +1 @@\n-a\n+b");
+  });
+});
+
+describe("SessionChangeTracker", () => {
+  it("records files the agent's tools edited, with Git's line counts", async () => {
+    const { root, sessions, fake, tracker } = setup();
+    const id = sessions[0]!.id;
+    writeFileSync(join(root, "app.ts"), "one\n2\nthree\nfour\n");
+    writeFileSync(join(root, "new.ts"), "a\nb\n");
+    await tracker.edited(id, root, [join(root, "app.ts"), "new.ts", "/elsewhere/outside.ts"]);
+    await tracker.reconcile(root);
+    expect(fake.byId.get(id)?.changes).toMatchObject({ files: 2, added: 4, removed: 1 });
+    expect(tracker.files(id)?.files.map((file) => [file.path, file.status])).toEqual(
+      expect.arrayContaining([
+        ["app.ts", "modified"],
+        ["new.ts", "added"],
+      ]),
+    );
+  });
+
+  it("drops files that are committed, reverted or ignored", async () => {
+    const { root, sessions, fake, tracker } = setup();
+    const id = sessions[0]!.id;
+    mkdirSync(join(root, "dist"));
+    writeFileSync(join(root, "dist/out.js"), "built\n");
+    writeFileSync(join(root, "app.ts"), "changed\n");
+    writeFileSync(join(root, "style.css"), "body { color: red }\n");
+    await tracker.edited(id, root, ["dist/out.js", "app.ts", "style.css"]);
+    await tracker.reconcile(root);
+    expect(fake.byId.get(id)?.changes?.files).toBe(2);
+    execFileSync("git", ["-C", root, "commit", "-qm", "In a terminal", "--", "app.ts"]);
+    execFileSync("git", ["-C", root, "checkout", "--", "style.css"]);
+    await tracker.reconcile(root);
+    expect(fake.byId.get(id)?.changes).toBeUndefined();
+    expect(fake.saved.has(id)).toBe(false);
+  });
+
+  it("credits a file a command changed during the turn to that session", async () => {
+    const { root, sessions, fake, tracker } = setup();
+    const id = sessions[0]!.id;
+    await turn(tracker, fake, id, () => writeFileSync(join(root, "style.css"), "p {}\n"));
+    expect(tracker.files(id)?.files.map((file) => file.path)).toEqual(["style.css"]);
+    expect(fake.byId.get(id)?.changes?.files).toBe(1);
+  });
+
+  it("credits no command changes when another session worked at the same time", async () => {
+    const { root, sessions, fake, tracker } = setup(2);
+    const [first, second] = sessions as [AgentInfo, AgentInfo];
+    const busy = { ...second, status: "working" as const, turnId: "other" };
+    fake.byId.set(second.id, busy);
+    await tracker.observe(second, busy);
+    await turn(tracker, fake, first.id, () => writeFileSync(join(root, "style.css"), "p {}\n"));
+    expect(tracker.files(first.id)).toBeNull();
+  });
+
+  it("survives a restart", async () => {
+    const { root, sessions, fake, tracker } = setup();
+    const id = sessions[0]!.id;
+    writeFileSync(join(root, "app.ts"), "changed\n");
+    await tracker.edited(id, root, ["app.ts"]);
+    await tracker.reconcile(root);
+    tracker.close();
+    const again = new SessionChangeTracker(host([...fake.byId.values()], fake.saved));
+    trackers.push(again);
+    expect(again.files(id)?.files.map((file) => file.path)).toEqual(["app.ts"]);
+  });
+
+  it("warns both sessions when they change the same file, and waiting holds the queue", async () => {
+    const { root, sessions, fake, tracker } = setup(2);
+    const [first, second] = sessions as [AgentInfo, AgentInfo];
+    writeFileSync(join(root, "app.ts"), "first\n");
+    await tracker.edited(second.id, root, ["app.ts"]);
+    const busy = { ...second, status: "working" as const, turnId: "t" };
+    fake.byId.set(second.id, busy);
+    writeFileSync(join(root, "app.ts"), "second\n");
+    await tracker.edited(first.id, root, ["app.ts"]);
+    const warning = fake.byId.get(first.id)?.fileOverlaps?.[0];
+    expect(warning).toMatchObject({ sessionId: second.id, path: "app.ts", waiting: false });
+    expect(fake.byId.get(second.id)?.fileOverlaps?.[0]).toMatchObject({ sessionId: first.id });
+    // A second edit of the same file does not warn again.
+    await tracker.edited(first.id, root, ["app.ts"]);
+    expect(fake.byId.get(first.id)?.fileOverlaps).toHaveLength(1);
+
+    tracker.answer(first.id, warning!.id, "wait");
+    expect(fake.byId.get(first.id)).toMatchObject({ queuePaused: true });
+    expect(fake.byId.get(first.id)?.fileOverlaps?.[0]?.waiting).toBe(true);
+    const before = fake.byId.get(second.id) as AgentInfo;
+    const done = { ...before, status: "done" as const };
+    fake.byId.set(second.id, done);
+    await tracker.observe(before, done);
+    expect(fake.byId.get(first.id)?.queuePaused).toBe(false);
+    expect(fake.byId.get(first.id)?.fileOverlaps).toBeUndefined();
+
+    // Keep going dismisses only that session's card.
+    const other = fake.byId.get(second.id)?.fileOverlaps?.[0];
+    tracker.answer(second.id, other!.id, "dismiss");
+    expect(fake.byId.get(second.id)?.fileOverlaps).toBeUndefined();
+  });
+
+  it("does not wait for a session that is not working", async () => {
+    const { root, sessions, fake, tracker } = setup(2);
+    const [first, second] = sessions as [AgentInfo, AgentInfo];
+    writeFileSync(join(root, "app.ts"), "x\n");
+    await tracker.edited(second.id, root, ["app.ts"]);
+    await tracker.edited(first.id, root, ["app.ts"]);
+    const warning = fake.byId.get(first.id)?.fileOverlaps?.[0];
+    tracker.answer(first.id, warning!.id, "wait");
+    expect(fake.byId.get(first.id)?.queuePaused).toBeUndefined();
+    expect(fake.byId.get(first.id)?.fileOverlaps).toBeUndefined();
+  });
+
+  it("clears a warning once the file is committed", async () => {
+    const { root, sessions, fake, tracker } = setup(2);
+    const [first, second] = sessions as [AgentInfo, AgentInfo];
+    writeFileSync(join(root, "app.ts"), "x\n");
+    await tracker.edited(second.id, root, ["app.ts"]);
+    await tracker.edited(first.id, root, ["app.ts"]);
+    expect(fake.byId.get(first.id)?.fileOverlaps).toHaveLength(1);
+    unlinkSync(join(root, "app.ts"));
+    execFileSync("git", ["-C", root, "checkout", "--", "app.ts"]);
+    await tracker.reconcile(root);
+    expect(fake.byId.get(first.id)?.fileOverlaps).toBeUndefined();
+    expect(fake.byId.get(second.id)?.fileOverlaps).toBeUndefined();
+  });
+
+  it("leaves folders outside Git alone", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "concors-plain-"));
+    roots.push(folder);
+    const session = agent(folder);
+    const fake = host([session]);
+    const tracker = new SessionChangeTracker(fake);
+    trackers.push(tracker);
+    writeFileSync(join(folder, "notes.md"), "hi\n");
+    await tracker.edited(session.id, folder, ["notes.md"]);
+    expect(tracker.files(session.id)).toBeNull();
+    expect(fake.byId.get(session.id)?.changes).toBeUndefined();
+  });
+});
