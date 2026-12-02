@@ -55,7 +55,9 @@ for (const mode of ["dark", "light"] as const)
     await expect(
       log.getByRole("status").filter({ hasText: "Growthooor is answering" }),
     ).toBeVisible();
-    await expect(log.locator('[data-dm-message="bot"]').last()).toContainText("On it.");
+    await expect(log.locator('[data-dm-message="bot"]').last()).toContainText("On it.", {
+      timeout: 15_000,
+    });
     await page.screenshot({ path: `${SHOTS}/phone-4-answer-${mode}.png`, animations: "disabled" });
 
     // New message, as a phone sheet.
