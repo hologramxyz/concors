@@ -11,6 +11,7 @@ export interface ShareContextValue {
   user: Pick<ApiUser, "id" | "name" | "email">;
   organizations: readonly Organization[];
   activeOrganizationId: string | null;
+  createTeam(name: string): Promise<void>;
 }
 
 export const ShareContext = createContext<ShareContextValue | null>(null);
