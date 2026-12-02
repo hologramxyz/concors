@@ -25,6 +25,7 @@ export type RelayConnection = Pick<
   | "requestSupervisor"
   | "onBots"
   | "requestBot"
+  | "subscribeAccess"
   | "onAgent"
   | "onTerminal"
   | "subscribeProjectSetups"
@@ -96,6 +97,10 @@ export function createProtocolRelay(
           }),
           connection.onBots((bots) => {
             if (bots) emit({ type: "bot.list", bots });
+          }),
+          // Who this phone is on the machine, so its chats say who else can see them.
+          connection.subscribeAccess((access) => {
+            if (access) emit(access);
           }),
           connection.onTerminal(emit),
           connection.subscribeProjectSetups((setups) => emit({ type: "project.setups", setups })),

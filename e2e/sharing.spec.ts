@@ -383,7 +383,7 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
   await expect(dashk.page.getByText("You can watch this chat.", { exact: false })).toBeVisible();
   await expect(dashk.page.getByRole("textbox", { name: /message/i })).toHaveCount(0);
   await expect(dashk.page.getByText("Salary notes")).toHaveCount(0);
-  await expect(dashk.page.getByRole("button", { name: "Share", exact: true })).toHaveCount(0);
+  await expect(dashk.page.getByRole("button", { name: /^Share/ })).toHaveCount(0);
   await dashk.page.screenshot({ path: join(SHOTS, "1-watcher.png") });
 
   // Simone steers: she sends on her own login, and the approval names who can answer it.
@@ -423,8 +423,8 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
   await owners.page.screenshot({ path: join(SHOTS, "3-owner-authors.png") });
 
   // Before sharing, Tong sees exactly what someone will and will not see.
-  await owners.page.getByRole("button", { name: "Share", exact: true }).click();
-  await owners.page.getByRole("menuitem", { name: "This chat" }).click();
+  // The chat's own Share is in its pane header; the workspace header shares the workspace.
+  await owners.page.getByRole("button", { name: /Share Pricing page fix$/ }).click();
   const dialog = owners.page.getByRole("dialog");
   await expect(dialog).toContainText("Share Pricing page fix");
   await dialog.getByRole("textbox", { name: "Email" }).fill("ava@hologram.test");

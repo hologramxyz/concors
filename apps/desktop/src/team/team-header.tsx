@@ -1,14 +1,8 @@
 import { useState } from "react";
 import { UserPlus } from "lucide-react";
-import type { AgentInfo, WorkspaceProject } from "@concors/protocol";
+import type { WorkspaceProject } from "@concors/protocol";
 
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { canAdminWorkspace, initial, isMe, personName, useTeamAccess } from "./access";
 import { useShareContext } from "./share-context";
 import { ShareDialog, type ShareSubject } from "./share-dialog";
@@ -16,17 +10,12 @@ import { memberRole } from "./member-chats";
 import { MemberMenu } from "./member-panel";
 
 /**
- * The right end of a workspace's header row: who else is on this workspace (a dot for who is
- * here now), and Share. Nothing shows on this computer, or for a teammate who cannot share.
+ * The right end of a workspace's header row: who else has the whole workspace (a dot for who is
+ * here now), and Share for the workspace. A chat's own sharing is in its pane header, so this one
+ * is only ever the workspace's (docs/sharing.md, "Two levels"). Nothing shows on this computer,
+ * or for a teammate who cannot share.
  */
-export function TeamHeader({
-  project,
-  chat,
-}: {
-  project: WorkspaceProject;
-  /** The chat in the selected tab, when it shows one. */
-  chat: AgentInfo | undefined;
-}) {
+export function TeamHeader({ project }: { project: WorkspaceProject }) {
   const access = useTeamAccess();
   const context = useShareContext();
   const [subject, setSubject] = useState<ShareSubject | null>(null);
@@ -34,7 +23,10 @@ export function TeamHeader({
   const people = [
     ...(access?.machineOwner ? [access.machineOwner] : []),
     ...(access?.members ?? [])
-      .filter((member) => member.grants.some((grant) => grant.p === project.id))
+      // The whole workspace's people; someone with one chat shows on that chat's pane.
+      .filter((member) =>
+        member.grants.some((grant) => grant.p === project.id && !grant.s && !grant.f),
+      )
       .map((member) => member.person),
   ].filter(
     (person, index, all) =>
@@ -85,44 +77,16 @@ export function TeamHeader({
           })}
         </ul>
       )}
-      {canShare &&
-        (chat ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="h-7 gap-1.5 px-2 text-ui" aria-label="Share">
-                <UserPlus className="size-3.5" aria-hidden />
-                Share
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                onSelect={() =>
-                  setSubject({
-                    kind: "session",
-                    projectId: project.id,
-                    workspace: project.name,
-                    agent: chat,
-                  })
-                }
-              >
-                This chat
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setSubject(workspace)}>
-                {project.name} workspace
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : (
-          <Button
-            variant="ghost"
-            className="h-7 gap-1.5 px-2 text-ui"
-            aria-label="Share"
-            onClick={() => setSubject(workspace)}
-          >
-            <UserPlus className="size-3.5" aria-hidden />
-            Share
-          </Button>
-        ))}
+      {canShare && (
+        <Button
+          variant="ghost"
+          className="h-7 max-w-56 gap-1.5 px-2 text-ui"
+          onClick={() => setSubject(workspace)}
+        >
+          <UserPlus className="size-3.5" aria-hidden />
+          <span className="min-w-0 truncate">Share {project.name}</span>
+        </Button>
+      )}
       {subject && <ShareDialog subject={subject} onClose={() => setSubject(null)} />}
     </div>
   );
