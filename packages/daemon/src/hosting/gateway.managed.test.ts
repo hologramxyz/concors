@@ -1,8 +1,10 @@
 import { once } from "node:events";
+import { tmpdir } from "node:os";
 import { createServer, request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { WebSocket, WebSocketServer } from "ws";
 import { DaemonConnection, describeDaemonEndpoint } from "@concors/daemon-client";
+import type { WorkspaceSnapshot } from "@concors/protocol";
 import { afterEach, expect, it, vi } from "vitest";
 import { createDaemonServer } from "../server.ts";
 import { DAEMON_VERSION } from "../version.ts";
@@ -24,7 +26,7 @@ afterEach(async () => {
 const local = { host: "127.0.0.1", port: 0, logLevel: "silent" } as const;
 const launch = { executable: "unused", args: [] };
 
-async function fixture(ttl = "15m") {
+async function fixture(ttl = "15m", options: { heartbeatIntervalMs?: number } = {}) {
   const runtime = createDaemonServer(local, { internalToken: "host-secret" });
   const forwarded: { url: string; headers: IncomingHttpHeaders }[] = [];
   runtime.app.addHook("onRequest", async (request) => {
@@ -77,6 +79,7 @@ async function fixture(ttl = "15m") {
     verifier,
     logger: createLogger((line) => logs.push(line)),
     heartbeatFetch,
+    ...options,
     // Their own tests: managed/direct-messages*.test.ts.
     directMessages: false,
   });
@@ -84,7 +87,7 @@ async function fixture(ttl = "15m") {
   cleanups.push(() => gateway.close());
   const url = `http://127.0.0.1:${advertised.port}`;
   const headers = { host: config.hostname, authorization: `Bearer ${token}` };
-  await expect.poll(() => heartbeatFetch.mock.calls.length).toBe(1);
+  await expect.poll(() => heartbeatFetch.mock.calls.length).toBeGreaterThanOrEqual(1);
   forwarded.length = 0;
   vi.mocked(ensureSessionHost).mockClear();
   return { gateway, url, headers, token, sign, logs, forwarded, stop, heartbeatFetch };
@@ -476,6 +479,107 @@ it("authenticates detected preview hosts once, proxies browser traffic and suppo
   expect(message.toString()).toBe("ready");
 });
 
+it("opens a preview to a teammate only when it runs in what was shared with them", async () => {
+  const f = await fixture();
+  // The preview's server is this test process, so it runs in this folder.
+  const previewServer = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "text/html" }).end("<h1>Preview app</h1>");
+  });
+  const previewSockets = new WebSocketServer({ server: previewServer });
+  previewSockets.on("connection", (socket) => socket.send("hello"));
+  await new Promise<void>((resolve) => previewServer.listen(0, "127.0.0.1", resolve));
+  cleanups.push(
+    () =>
+      new Promise<void>((resolve, reject) =>
+        previewServer.close((error) => (error ? reject(error) : resolve())),
+      ),
+  );
+  const address = previewServer.address();
+  if (!address || typeof address === "string") throw new Error("Preview fixture did not listen");
+  const here = "11111111-1111-4111-8111-111111111111";
+  const elsewhere = "22222222-2222-4222-8222-222222222222";
+  const owner = new DaemonConnection({
+    endpoint: describeDaemonEndpoint("wss://m-test.concors.app/ws"),
+    client: { kind: "test", name: "gateway", version: "0.0.0" },
+    protocols: [`concors.bearer.${f.token}`],
+    webSocketFactory: (_url, protocols) =>
+      new WebSocket(f.url.replace("http:", "ws:") + "/ws", protocols, {
+        headers: { host: f.headers.host },
+      }) as never,
+  });
+  cleanups.push(async () => owner.disconnect());
+  await owner.connect();
+  let snapshot: WorkspaceSnapshot | null = null;
+  owner.subscribeWorkspace((next) => (snapshot = next));
+  await expect.poll(() => snapshot).not.toBeNull();
+  for (const [projectId, directory] of [
+    [here, process.cwd()],
+    [elsewhere, tmpdir()],
+  ] as const) {
+    const result = await owner.executeWorkspace({
+      type: "workspace.command",
+      commandId: crypto.randomUUID(),
+      epoch: snapshot!.epoch,
+      operation: { kind: "project.add", projectId, name: projectId.slice(0, 4), directory },
+    });
+    expect(result.outcome.status).toBe("accepted");
+  }
+  await expect.poll(() => snapshot!.projects.length).toBe(2);
+
+  const open = async (token: string, port = address.port) => {
+    const host = `${port}.${f.headers.host}`;
+    const login = await httpFetch(f.url + "/__concors/preview-auth", {
+      method: "POST",
+      headers: { host, "content-type": "text/plain" },
+      body: token,
+    });
+    expect(login.status).toBe(204);
+    const cookie = login.headers.get("set-cookie")!.split(";", 1)[0]!;
+    const page = await httpFetch(f.url + "/", { headers: { host, cookie } });
+    return { status: page.status, text: await page.text(), host, cookie };
+  };
+  const watcher = await f.sign("15m", "user_2", {
+    name: "Dashk",
+    grants: [{ p: here, r: "watch" }],
+  });
+  const shared = await open(watcher);
+  expect(shared.status).toBe(200);
+  expect(shared.text).toContain("Preview app");
+  const socket = new WebSocket(f.url.replace("http:", "ws:") + "/hmr", [], {
+    headers: { host: shared.host, cookie: shared.cookie },
+  });
+  cleanups.push(async () => socket.terminate());
+  const [message] = await once(socket, "message");
+  expect(message.toString()).toBe("hello");
+
+  // Shared something else on the machine: the preview stays closed, its socket too.
+  const outsider = await f.sign("15m", "user_3", {
+    name: "Simone",
+    grants: [{ p: elsewhere, r: "admin" }],
+  });
+  const unshared = await open(outsider);
+  expect(unshared.status).toBe(403);
+  expect(unshared.text).toContain("not shared with you");
+  expect(unshared.text).not.toContain("Preview app");
+  expect(await refused(f.url + "/hmr", { host: unshared.host, cookie: unshared.cookie })).toBe(403);
+
+  // Access taken away: the next token carries no grant for it.
+  const revoked = await f.sign("15m", "user_2", { name: "Dashk", grants: [] });
+  expect((await open(revoked)).status).toBe(403);
+
+  // A guessed address: a port nobody serves answers the same as one not shared.
+  const nothing = createServer();
+  await new Promise<void>((resolve) => nothing.listen(0, "127.0.0.1", resolve));
+  const unused = (nothing.address() as { port: number }).port;
+  await new Promise<void>((resolve) => nothing.close(() => resolve()));
+  const guessed = await open(watcher, unused);
+  expect(guessed.status).toBe(403);
+  expect(guessed.text).toContain("not shared with you");
+
+  // The owner opens any preview, as before.
+  expect((await open(f.token)).status).toBe(200);
+}, 20_000);
+
 it("starts a heartbeat after listen using the private host's session snapshot", async () => {
   const f = await fixture();
   const [url, request] = f.heartbeatFetch.mock.calls[0]!;
@@ -635,4 +739,47 @@ it("reconnects a teammate whose access changed instead of renewing it in place",
   ws.send(JSON.stringify({ type: "auth.refresh", token: revoked }));
   const [code] = await closed;
   expect(code).toBe(4401);
+}, 10_000);
+
+it("lets a watch link read its chat, and cuts it as soon as the link is turned off", async () => {
+  const f = await fixture("15m", { heartbeatIntervalMs: 200 });
+  const link = "wl8fQ2xYbN4kLm7Pq3Rs";
+  const grants = [
+    {
+      p: "11111111-1111-4111-8111-111111111111",
+      s: "22222222-2222-4222-8222-222222222222",
+      r: "watch",
+    },
+  ];
+  const token = await f.sign("5m", "user_3", { name: "Simone", grants, link });
+  const ws = new WebSocket(f.url.replace("http:", "ws:") + "/ws", [`concors.bearer.${token}`], {
+    headers: { host: f.headers.host },
+  });
+  cleanups.push(async () => {
+    ws.terminate();
+  });
+  await once(ws, "open");
+  const header = f.forwarded.find((entry) => entry.url === "/ws")?.headers[IDENTITY_HEADER];
+  expect(decodeIdentity(header as string)).toEqual({
+    person: { id: "user_3", name: "Simone" },
+    owner: false,
+    grants,
+    channel: "link",
+  });
+  // A watch link never opens the machine's plain HTTP routes.
+  const http = await httpFetch(f.url + "/activity", {
+    headers: { host: f.headers.host, authorization: `Bearer ${token}` },
+  });
+  expect(http.status).toBe(403);
+
+  const closed = once(ws, "close");
+  f.heartbeatFetch.mockImplementation(
+    async () => new Response(JSON.stringify({ revokedWatchLinks: [link] })),
+  );
+  const [code] = await closed;
+  expect(code).toBe(4401);
+  // Its token stops working here at once, not when it expires.
+  expect(await refused(f.url + "/ws", { host: f.headers.host }, [`concors.bearer.${token}`])).toBe(
+    401,
+  );
 }, 10_000);

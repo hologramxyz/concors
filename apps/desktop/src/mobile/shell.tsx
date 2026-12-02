@@ -57,7 +57,7 @@ import { NewBotProvider } from "@/bots/new-bot";
 import { DirectMessagesProvider } from "@/direct-messages/context";
 import { DirectMessagesSection } from "@/direct-messages/sidebar";
 import { ConversationHeader, ConversationPage } from "@/direct-messages/conversation";
-import { useDmSnapshot } from "@/direct-messages/use-direct-messages";
+import { dmTeam, useDmSnapshot } from "@/direct-messages/use-direct-messages";
 import { ResumeChatDialog } from "@/agents/resume-chat";
 import { nextWorkspaceTabName } from "@concors/protocol";
 import { WorkspaceSearch } from "@/search/workspace-search";
@@ -181,13 +181,15 @@ function MobileWorkspaceContent({
     | { kind: "messages"; id: string }
     | null
   >(() =>
-    host.target.view === "workspaces" ||
-    host.target.projectId ||
-    host.target.tabId ||
-    host.target.paneId ||
-    host.target.sessionId
-      ? null
-      : { kind: "supervisor" },
+    host.target.conversationId
+      ? { kind: "messages", id: host.target.conversationId }
+      : host.target.view === "workspaces" ||
+          host.target.projectId ||
+          host.target.tabId ||
+          host.target.paneId ||
+          host.target.sessionId
+        ? null
+        : { kind: "supervisor" },
   );
   const [resourcesOpen, setResourcesOpen] = useState(false);
   // A teammate lands on the workspaces instead of a page only the machine's owner can use.
@@ -355,6 +357,26 @@ function MobileWorkspaceContent({
   useEffect(() => {
     if (handledTarget.current === targetKey) return;
     const target = JSON.parse(targetKey) as MobileTarget;
+    // A push about a direct message: its conversation, in its team, whatever machine is open.
+    if (target.conversationId) {
+      if (!host.me) return;
+      handledTarget.current = targetKey;
+      const team = dmTeam(host.organizations, host.me.session.activeOrganizationId);
+      if (
+        target.organizationId &&
+        team?.id !== target.organizationId &&
+        host.organizations.some((org) => org.id === target.organizationId && !org.isPersonal)
+      )
+        void hostAction({
+          kind: "switch-organization",
+          organizationId: target.organizationId,
+        }).catch(() => undefined);
+      // An external native notification/deep link is an imperative navigation event.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPage({ kind: "messages", id: target.conversationId });
+      setSidebarOpen(false);
+      return;
+    }
     if (!target.machineId) return;
     if (host.direct ? !host.machineId : !host.machines.length) return;
     if (
@@ -362,8 +384,6 @@ function MobileWorkspaceContent({
         ? host.machineId !== target.machineId
         : !host.machines.some((machine) => machine.id === target.machineId)
     ) {
-      // An external native notification/deep link is an imperative navigation event.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setError(
         host.direct
           ? "This link belongs to a different desktop daemon."
@@ -387,7 +407,7 @@ function MobileWorkspaceContent({
       target.sessionId
     )
       setPage(null);
-  }, [targetKey, host.machines, host.machineId, host.direct]);
+  }, [targetKey, host.machines, host.machineId, host.direct, host.me, host.organizations]);
   // One available machine can connect automatically; choosing another always remains explicit.
   useEffect(() => {
     if (
@@ -606,7 +626,7 @@ function MobileWorkspaceContent({
   useCommand("search", commandsAvailable, () => setSearchOpen((open) => !open));
   useCommand("settings", commandsAvailable, () => openSettings());
   useCommand("shortcuts", commandsAvailable, () => openSettings("shortcuts"));
-  useCommand("new-project", commandsAvailable && canEdit, newWorkspace.start);
+  useCommand("new-project", commandsAvailable && canEdit && owner, newWorkspace.start);
   useCommand("resume-chat", commandsAvailable && canEdit && !!project, () => setResumeOpen(true));
   useCommand("previous-tab", commandsAvailable && !!tab, () => cycleTab(-1));
   useCommand("next-tab", commandsAvailable && !!tab, () => cycleTab(1));
@@ -657,6 +677,7 @@ function MobileWorkspaceContent({
                       : null
                   }
                   machineId={host.machineId}
+                  alerts={false}
                   selectedId={page?.kind === "messages" ? page.id : null}
                   onSelect={openConversation}
                   onOpenCard={(card) => {
@@ -816,17 +837,20 @@ function MobileWorkspaceContent({
                           <SidebarSection
                             title="Workspaces"
                             action={
-                              <NewWorkspaceMenu
-                                disabled={!canEdit || newWorkspace.busy}
-                                onNew={newWorkspace.start}
-                                onOpen={setAddingProject}
-                                closed={recentlyClosed(workspace)}
-                                onReopen={(projectId) =>
-                                  command({ kind: "project.reopen", projectId })
-                                }
-                                open={workspaceMenuOpen}
-                                onOpenChange={setWorkspaceMenuOpen}
-                              />
+                              // Only the machine's owner adds workspaces; it refuses anyone else.
+                              owner ? (
+                                <NewWorkspaceMenu
+                                  disabled={!canEdit || newWorkspace.busy}
+                                  onNew={newWorkspace.start}
+                                  onOpen={setAddingProject}
+                                  closed={recentlyClosed(workspace)}
+                                  onReopen={(projectId) =>
+                                    command({ kind: "project.reopen", projectId })
+                                  }
+                                  open={workspaceMenuOpen}
+                                  onOpenChange={setWorkspaceMenuOpen}
+                                />
+                              ) : undefined
                             }
                           >
                             <BackgroundTerminalsContext value={backgroundActions}>
@@ -858,8 +882,8 @@ function MobileWorkspaceContent({
                           <SharedMachinesList
                             enabled={!host.direct && !!host.me}
                             currentMachineId={host.machineId}
-                            onOpen={(machineId) => {
-                              setLocal({ machineId, target: {} });
+                            onOpen={(machineId, sessionId) => {
+                              setLocal({ machineId, target: sessionId ? { sessionId } : {} });
                               setSidebarOpen(false);
                               runHost({ kind: "select-machine", machineId });
                             }}
@@ -1119,6 +1143,7 @@ function MobileWorkspaceContent({
                                       connected={!!ready}
                                       connectionFailed={connectionFailed}
                                       canOpenFolder={canEdit}
+                                      addsWorkspaces={owner}
                                       onOpenFolder={setAddingProject}
                                       view={page.view}
                                       onNavigate={(view) =>
@@ -1210,7 +1235,7 @@ function MobileWorkspaceContent({
                                       />
                                     ) : (
                                       <div className="mobile-empty-actions">
-                                        {ready && (
+                                        {ready && owner && (
                                           <Button onClick={() => setAddingProject("open")}>
                                             Open folder…
                                           </Button>

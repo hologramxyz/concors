@@ -17,6 +17,9 @@ import {
   SharedMachineListSchema,
   ShareListSchema,
   ShareResponseSchema,
+  WatchLinkAccessSchema,
+  WatchLinkListSchema,
+  WatchLinkResponseSchema,
   type Invitation,
   type MyInvitation,
   type OrganizationMember,
@@ -25,6 +28,8 @@ import {
   type ShareGrantee,
   type ShareResource,
   type ShareRole,
+  type WatchLink,
+  type WatchLinkAccess,
 } from "./team.ts";
 import {
   DmConversationListSchema,
@@ -420,6 +425,9 @@ export class ApiClient {
       resource: ShareResource;
       grantee: ShareGrantee;
       role: ShareRole;
+      /** Kept with the share so it is named while this machine is off. */
+      workspaceName?: string;
+      sessionName?: string;
     },
   ): Promise<Share> {
     const { data } = await this.#request(
@@ -454,6 +462,51 @@ export class ApiClient {
       schema: SharedMachineListSchema,
     });
     return data.machines;
+  }
+
+  /** A chat's watch link while it is on (at most one), for its owner or a workspace Admin. */
+  async listWatchLinks(machineId: string, sessionId: string): Promise<WatchLink[]> {
+    const { data } = await this.#request(
+      "GET",
+      `/api/v1/machines/${encodeURIComponent(machineId)}/watch-links?sessionId=${encodeURIComponent(sessionId)}`,
+      { schema: WatchLinkListSchema },
+    );
+    return data.links;
+  }
+
+  /** Turns a chat's watch link on, or answers the one that already is. */
+  async createWatchLink(
+    machineId: string,
+    input: { organizationId: string; projectId: string; sessionId: string },
+  ): Promise<WatchLink> {
+    const { data } = await this.#request(
+      "POST",
+      `/api/v1/machines/${encodeURIComponent(machineId)}/watch-links`,
+      { body: input, schema: WatchLinkResponseSchema },
+    );
+    return data.link;
+  }
+
+  /** Turns it off for good: no new tokens, and the machine cuts whoever is watching. */
+  async revokeWatchLink(machineId: string, linkId: string): Promise<void> {
+    await this.#request(
+      "DELETE",
+      `/api/v1/machines/${encodeURIComponent(machineId)}/watch-links/${encodeURIComponent(linkId)}`,
+      { schema: null },
+    );
+  }
+
+  /**
+   * Opens a watch link as the signed-in team member: a short-lived token for that one chat, read
+   * only. 403 outside the team; 404 once it is turned off. Mint again for every connection.
+   */
+  async openWatchLink(linkId: string): Promise<WatchLinkAccess> {
+    const { data } = await this.#request(
+      "POST",
+      `/api/v1/watch-links/${encodeURIComponent(linkId)}/token`,
+      { body: {}, schema: WatchLinkAccessSchema },
+    );
+    return data;
   }
 
   // --- direct messages --------------------------------------------------------

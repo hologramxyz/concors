@@ -723,7 +723,10 @@ function Pane({
             className="min-w-0 flex-1 rounded bg-background px-1.5 py-0.5 text-ui text-foreground ring-1 ring-ring outline-none"
           />
         ) : remote ? (
-          <span className="flex min-w-0 flex-1 items-center gap-1" onDoubleClick={startRename}>
+          <span
+            className="@container flex min-w-0 flex-1 items-center gap-1"
+            onDoubleClick={startRename}
+          >
             <RemotePaneTitle node={remote} />
           </span>
         ) : (

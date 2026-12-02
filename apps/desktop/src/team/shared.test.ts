@@ -3,6 +3,7 @@ import type { SharedMachine } from "@concors/api-client";
 import type { AgentInfo, WorkspaceSnapshot, WorkspaceTab } from "@concors/protocol";
 
 import {
+  keptShares,
   machineOf,
   remoteChat,
   remotePaneOf,
@@ -38,6 +39,7 @@ const entry = (overrides: Partial<SharedMachine["machine"]> = {}): SharedMachine
     { p: P1, r: "steer" },
     { p: P2, s: S4, r: "watch" },
   ],
+  names: { workspaces: [], chats: [] },
 });
 
 const agent = (id: string, projectId: string, extra: Partial<AgentInfo> = {}) =>
@@ -139,5 +141,56 @@ describe("shared with you", () => {
       paneId: tab.nodes[0]!.id,
     });
     expect(remotePaneOf(desk, "other-machine", S4)).toBeNull();
+  });
+});
+
+describe("names kept with shares", () => {
+  it("lists what was shared by its kept names, chats under their workspace", () => {
+    const shared = {
+      grants: [
+        { p: P1, r: "steer" as const },
+        { p: P2, s: S4, r: "watch" as const },
+        { p: P2, s: S5, r: "steer" as const },
+        { p: P2, s: S4, r: "watch" as const },
+      ],
+      names: {
+        workspaces: [
+          { projectId: P1, name: "Desk" },
+          { projectId: P2, name: "Site" },
+        ],
+        chats: [
+          { projectId: P2, sessionId: S4, name: "Fix the header" },
+          { projectId: P2, sessionId: S5, name: "Ship the docs" },
+        ],
+      },
+    };
+    expect(keptShares(shared)).toEqual([
+      { projectId: P1, name: "Desk", chats: [] },
+      {
+        projectId: P2,
+        name: "Site",
+        chats: [
+          { id: S4, name: "Fix the header" },
+          { id: S5, name: "Ship the docs" },
+        ],
+      },
+    ]);
+  });
+
+  it("leaves out what was shared before names were kept, and names from elsewhere", () => {
+    expect(keptShares(entry())).toEqual([]);
+    expect(
+      keptShares({
+        grants: [{ p: P2, s: S4, r: "watch" }],
+        names: {
+          workspaces: [
+            { projectId: P1, name: "Not shared" },
+            { projectId: P2, name: "Site" },
+          ],
+          // A chat name kept under another workspace is not this grant's.
+          chats: [{ projectId: P1, sessionId: S4, name: "Wrong place" }],
+        },
+      }),
+    ).toEqual([{ projectId: P2, name: "Site", chats: [] }]);
   });
 });

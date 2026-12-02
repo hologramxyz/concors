@@ -27,6 +27,20 @@ export function environmentPreviewName(environ: string): string | undefined {
   return entry ? cleanPreviewName(entry.slice(prefix.length)) || undefined : undefined;
 }
 
+/** Set on every chat's processes (agents/manager.ts), so a server names the chat that started it. */
+export const SESSION_VARIABLE = "CONCORS_SESSION_ID";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The chat whose commands started a server, from its environment, if any. */
+export function environmentSessionId(environ: string): string | undefined {
+  const prefix = `${SESSION_VARIABLE}=`;
+  const value = environ
+    .split("\0")
+    .find((item) => item.startsWith(prefix))
+    ?.slice(prefix.length);
+  return value && UUID.test(value) ? value.toLowerCase() : undefined;
+}
+
 /**
  * Names people gave previews, kept across restarts. A dev server gets a new process every time
  * it restarts, so a name belongs to the server's working directory and port instead.

@@ -6,6 +6,14 @@ import { ClaudeProvider } from "./claude.ts";
 import { OpenCodeProvider } from "./opencode.ts";
 import { PiProvider } from "./pi.ts";
 import type { ConversationProvider, InputHandler } from "./contract.ts";
+import { dirname, join } from "node:path";
+import {
+  defaultCodexHome,
+  defaultOpenCodeConfigHome,
+  openCodeLockdownEnv,
+  prepareCodexLockdownHome,
+  prepareOpenCodeLockdownHome,
+} from "./lockdown.ts";
 export interface AgentToolContext {
   mcp?: McpServer;
   env?: NodeJS.ProcessEnv;
@@ -27,9 +35,13 @@ export interface AgentToolContext {
   lockdown?: boolean;
 }
 
-/** Harnesses that can run with no built-in tools and only the MCP servers given. */
+/**
+ * Harnesses that can run with no built-in tools and only the MCP servers given: Claude Code by
+ * its own options, Codex and OpenCode from a home of their own with everything off (lockdown.ts).
+ * Pi and ACP agents have no such switch, so their bots cannot answer tags.
+ */
 export function supportsLockdown(config: Pick<ProviderConfig, "engine">): boolean {
-  return config.engine === "claude";
+  return ["claude", "codex", "opencode"].includes(config.engine);
 }
 export type AgentProviderFactory = (
   cwd: string,
@@ -75,11 +87,16 @@ export function providerFactory(registry: ProviderRegistry): AgentProviderFactor
             ],
       },
     };
-    const baseLaunch = registry.launcher(config, true, tools.person);
-    const launch: typeof baseLaunch = (command, args, directory, env) =>
-      baseLaunch(command, args, directory, { ...env, ...tools.env });
     if (tools.lockdown && !supportsLockdown(config))
       throw new Error(`${config.label} cannot run without its own tools.`);
+    const baseLaunch = registry.launcher(
+      config,
+      true,
+      tools.person,
+      tools.lockdown ? lockdownEnvironment(registry, config, tools) : {},
+    );
+    const launch: typeof baseLaunch = (command, args, directory, env) =>
+      baseLaunch(command, args, directory, { ...env, ...tools.env });
     switch (config.engine) {
       case "claude":
         return new ClaudeProvider(
@@ -94,7 +111,13 @@ export function providerFactory(registry: ProviderRegistry): AgentProviderFactor
           tools.lockdown,
         );
       case "opencode":
-        return new OpenCodeProvider(cwd, onInput, launch, config.params?.mcpServers);
+        return new OpenCodeProvider(
+          cwd,
+          onInput,
+          launch,
+          config.params?.mcpServers,
+          tools.lockdown,
+        );
       case "pi":
       case "omp":
         return new PiProvider(cwd, onInput, launch, config.engine, {
@@ -109,9 +132,34 @@ export function providerFactory(registry: ProviderRegistry): AgentProviderFactor
           launch("codex", ["app-server", "--listen", "stdio://"], cwd),
           onInput,
           config.params?.mcpServers,
+          { lockdown: !!tools.lockdown },
         );
     }
   };
+}
+
+/**
+ * Where a locked-down Codex or OpenCode runs from: a home of its own beside the sign-in it would
+ * otherwise use (the person's, the active subscription's, or the machine's), written afresh.
+ */
+function lockdownEnvironment(
+  registry: ProviderRegistry,
+  config: ProviderConfig,
+  tools: AgentToolContext,
+): Record<string, string> {
+  const root = join(dirname(registry.directory), "lockdown", config.engine);
+  if (config.engine === "codex") {
+    const source = tools.person
+      ? registry.personHome(config.engine, tools.person)
+      : (registry.credentialDir(config) ?? config.env?.["CODEX_HOME"] ?? defaultCodexHome());
+    return { CODEX_HOME: prepareCodexLockdownHome(root, source) };
+  }
+  if (config.engine === "opencode") {
+    const source = config.env?.["XDG_CONFIG_HOME"] ?? defaultOpenCodeConfigHome();
+    const servers = (config.params?.mcpServers ?? []).filter(Boolean);
+    return openCodeLockdownEnv(prepareOpenCodeLockdownHome(root, source), servers);
+  }
+  return {};
 }
 export const createProvider: AgentProviderFactory = (cwd, onInput, provider, tools) =>
   providerFactory(new ProviderRegistry())(cwd, onInput, provider, tools);

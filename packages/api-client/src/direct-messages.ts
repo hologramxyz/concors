@@ -116,4 +116,6 @@ export interface DmCardInput {
   name: string;
   status: z.infer<typeof DmCardStatusSchema>;
   filesChanged: number;
+  /** One's own Only me chat: the card is one's own alone from the start. */
+  onlyMe?: boolean;
 }

@@ -16,6 +16,11 @@ export const PREVIEW_AUTH_PATH = PREVIEW_LOGIN_PATH;
 export const PREVIEW_RESERVED_PREFIX = "/__concors/";
 const PREVIEW_SCRIPT_PATH = "/__concors/preview-auth.js";
 const COOKIE = "__Host-concors_preview";
+/**
+ * The session host's answer to "may this person open the preview on this port?". Under
+ * `/internal`, which the gateway never forwards from outside.
+ */
+export const PREVIEW_ACCESS_PATH = "/internal/preview-access";
 
 export interface PreviewTarget {
   port: number;
@@ -67,6 +72,7 @@ export class PreviewSessions {
     const principal = await this.#verifier.verify(session.token);
     if (!Number.isFinite(principal.expiresAt) || principal.expiresAt <= Date.now())
       throw new Error("Unauthorized");
+    if (watchLink(principal)) throw new Error("Unauthorized");
     return principal;
   }
 
@@ -81,6 +87,7 @@ export class PreviewSessions {
     }
     try {
       const principal = await this.#verifier.verify(token);
+      if (watchLink(principal)) throw new Error("A watch link shows the chat only");
       const maxAge = Math.max(0, Math.floor((principal.expiresAt - Date.now()) / 1000));
       if (!maxAge) throw new Error("Expired");
       const id = randomBytes(32).toString("base64url");
@@ -124,6 +131,21 @@ export function servePreviewLogin(request: IncomingMessage, response: ServerResp
     .writeHead(401, { "content-type": "text/html; charset=utf-8" })
     .end(
       `<!doctype html><meta name="viewport" content="width=device-width"><title>Concors preview</title><style>body{font:16px system-ui;background:#15151b;color:#eee;max-width:420px;margin:15vh auto;padding:24px}h1{font-size:20px}</style><h1>Concors preview</h1><p data-message>Opening preview…</p><script src="${PREVIEW_SCRIPT_PATH}"></script>`,
+    );
+}
+
+/** A preview that exists but is not shared with whoever opened it. */
+export function servePreviewDenied(response: ServerResponse): void {
+  response.setHeader("cache-control", "no-store");
+  response.setHeader("referrer-policy", "no-referrer");
+  response.setHeader(
+    "content-security-policy",
+    "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+  );
+  response
+    .writeHead(403, { "content-type": "text/html; charset=utf-8" })
+    .end(
+      `<!doctype html><meta name="viewport" content="width=device-width"><title>Concors preview</title><style>body{font:16px system-ui;background:#15151b;color:#eee;max-width:420px;margin:15vh auto;padding:24px}h1{font-size:20px}</style><h1>Concors preview</h1><p>This preview is not shared with you. Ask its owner to share the workspace or chat it runs in.</p>`,
     );
 }
 
@@ -252,4 +274,9 @@ function stripPreviewCookie(value: string | undefined): string | undefined {
     .map((part) => part.trim())
     .filter((part) => !part.startsWith(`${COOKIE}=`))
     .join("; ");
+}
+
+/** A watch link shows one chat's conversation, never the machine's previews (docs/watch-links.md). */
+function watchLink(principal: Principal): boolean {
+  return principal.access.kind === "guest" && !!principal.access.link;
 }

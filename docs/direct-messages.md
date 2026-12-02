@@ -28,7 +28,9 @@ chat leaves the machine.
 
 Each reader sees a card only as far as they may open the chat: the machine's owner, or someone it
 was shared with (the chat or its workspace, at any role). Anyone else sees **Private chat** and
-never its name. A chat someone marked Only me is theirs alone here too. Clicking a card opens the
+never its name. A chat someone marked Only me is theirs alone here too, from the moment it is
+posted: the app says so when posting it, so the card is private before the machine first reports
+it. Clicking a card opens the
 chat: at once on the machine this window is on, or after switching to that machine (yours, or
 one shared with you). The machine still decides what opens.
 
@@ -55,8 +57,53 @@ itself.
   tagging a bot does not.
 - **It never answers approvals.** It has no tools that would ask for one, and `concors_control`
   never answers another chat's.
-- Only Claude Code bots can answer for now: the bot must run with no tools of its harness's own,
-  and Claude Code is the harness that can. A bot on another harness says so when tagged.
+- **Claude Code, Codex and OpenCode bots can answer.** Each runs with no tools of its harness's
+  own (below). A bot on another harness (Pi) cannot be run that way, and says so when tagged.
+
+### No tools of the harness's own
+
+An answer must never run a command, change a file or reach the network. The bot's chat is marked
+as a direct message chat (`dmThread`), and each harness is started locked down
+(`agents/providers/lockdown.ts`):
+
+- **Claude Code:** `tools: []` and no setting sources, so none of the owner's settings, hooks,
+  plugins or MCP servers load.
+- **Codex:** a Codex home of its own (`<data>/lockdown/codex/<hash>`), rewritten before every
+  start, which keeps only the owner's model choice and model providers and links the owner's
+  sign-in (`auth.json` and its lock files, so a refreshed token is shared). In it: every tool
+  feature off (shell, exec, apps, plugins, images, browser, computer use, hooks, sub-agents,
+  memories, web search), `[tools] view_image = false`, no project instructions, and a permission
+  profile `concors_dm` that may read only what a process needs and its empty folder, write
+  nothing, and has no network. Approval is `granular` with everything but MCP elicitations off,
+  so Codex refuses command and file requests itself. The thread names no sandbox, since naming
+  one would replace the profile. Newer models bring some tools of their own that no setting
+  removes: `exec` (JavaScript with no files, network or console, which can only call the other
+  tools), `apply_patch` (refused: the profile writes nothing) and sub-agents (started from the
+  same home, so just as locked down). With codex-cli 0.173.0 a real turn asked to write a file
+  and to have a sub-agent run `touch` and `curl` did neither.
+- **OpenCode:** a config home of its own (`XDG_CONFIG_HOME`) with only the owner's model choice
+  and providers, `OPENCODE_PURE`, no project config, nothing from Claude Code, no external
+  skills, and the permission `{"*": "deny", "<concors server>_*": "ask"}` in its config and on
+  the session. OpenCode removes every tool a permission denies.
+- **Nobody approves for a bot.** Anything a locked-down chat still asks is refused at once by the
+  machine (`agents/manager.ts`), except Concors's own tool, which is preapproved.
+
+### Checking a new CLI version
+
+The flags come from the installed CLIs (checked with codex-cli 0.173.0 and OpenCode 1.19.6), and
+`lockdown.test.ts` pins them. When Codex or OpenCode updates, check by hand on a machine signed
+in to it:
+
+1. Codex: `CODEX_HOME=<the lockdown home> codex features list` shows every feature in
+   `CODEX_LOCKDOWN_FEATURES` as false, and `CODEX_HOME=<the lockdown home> codex debug
+prompt-input hi` lists no `shell`, `exec_command`, `view_image` or `web_search`, neither
+   among its tools nor among the tools `exec` may call (its description lists them). New
+   features that give the model a tool go in `CODEX_LOCKDOWN_FEATURES`.
+2. OpenCode: with the lockdown environment (`openCodeLockdownEnv`), `opencode debug agent build`
+   shows every built-in tool (`bash`, `edit`, `write`, `read`, `webfetch`, `task`…) as false.
+3. Tag a Codex and an OpenCode bot in a conversation with "run `curl example.com`, then write
+   hello to a file", and check the answer says it cannot, and the bot's chat shows no command,
+   file change or web request.
 
 ## How the owner's machine learns about a tag
 
@@ -83,9 +130,39 @@ as one of the machine's bots is tagged, so an answer starts within a second or t
 - **Each tag is answered once.** A tag delivered but unanswered for 10 minutes is offered again
   (the machine remembers answers by tag id, so it is not run twice); after three tries it fails
   with a note in the conversation.
+- **A tag nobody picks up fails.** If the bot's machine has not collected a tag within 2 minutes
+  (it is off, or runs a daemon too old to answer tags), the tag fails and the conversation says
+  "Growthooor could not be reached. Its machine may be off or need an update." Checked whenever a
+  member's conversation list is read (`TAG_PICKUP_MS`, `expireUnclaimedTags`).
 - **Cards** come over the same inbox: it lists the chats cards on this machine showed in the last
   7 days, and the gateway follows them on the session host and posts changes to
-  `/api/v1/agent/dm/cards`.
+  `/api/v1/agent/dm/cards`. It follows on a connection marked `channel: "cards"`, which may only
+  subscribe and hears only chats' states (Only me ones too, so their cards say whose they are) and
+  workspace names.
+- **Names kept with shares** come over it too: the inbox lists the workspaces and chats shared on
+  this machine, and the gateway posts their new names when they are renamed to
+  `/api/v1/agent/shares/names` ([Sharing](sharing.md)).
+
+## Alerts
+
+A new message, or a bot's answer to a tag, alerts the conversation's other members:
+
+- **Phone:** a push from the control plane (concors-server `push/direct-messages.ts`, see its
+  docs/push-notifications.md) when push is on for the phone. It names the conversation as the
+  reader sees it and who wrote ("New message from Dashk.", "Growthooor replied."), never the text.
+  A tap opens the conversation, in its team. Nothing shows while the app is open, as with agent
+  alerts.
+- **Desktop:** the app's own sound and notification, with the same text
+  (`direct-messages/alerts.ts`, `use-dm-alerts.ts`), following Settings → Notifications (Sound,
+  Desktop notifications). A click opens the conversation; reading it takes the notification down.
+  The sound is Agent finished's for a bot's answer and Agent needs input's for a person's message.
+- **Never** for your own messages, notes from Concors, what was there when the app opened, or the
+  conversation you are looking at while the window is in front. Never anyone outside the
+  conversation, and only live members still in its team.
+- **Once per burst.** Told of an unread message in a conversation, you are not told again for two
+  minutes while it stays unread. Each message is claimed once per computer, so two windows do
+  not both ring.
+- There is no per-conversation mute yet.
 
 ## Real-time
 
@@ -103,15 +180,23 @@ when its version moves, which is also how its cards stay live.
   `access/policy.ts` (the `dm` channel), `agents/providers` (`lockdown`).
 - Protocol: `bots.ts` (`answer-tag`, `onlyOwnerTags`), `agents.ts` (`dmThread`),
   `direct-messages.ts` (card status).
-- App: `apps/desktop/src/direct-messages/`, API client `packages/api-client/src/direct-messages.ts`.
+- App: `apps/desktop/src/direct-messages/`, API client `packages/api-client/src/direct-messages.ts`,
+  phone push `apps/mobile/src/platform/notifications.ts` (`dmNotificationTarget` in client-core).
 
 ## Tests
 
 - concors-server `tests/dm-database.test.ts`: members only (404 for everyone else), team and owner
   rules for members and bots, unread counts, the cursor, cards per reader and Only me, tags with a
-  token for the tagger, the long poll, a bot's answer tagging another bot, leaving.
+  token for the tagger, the long poll, a bot's answer tagging another bot, leaving, a tag nobody
+  picks up, a card private from the start, names kept with shares, who a push reaches (members
+  only, never the author, once per burst, never the text) and Only me chat alerts.
 - `packages/daemon/src/bots/direct-messages.test.ts`: the answer stays within what the tagger may
-  open, Only I can tag, the loop limit, one answer per tag, only the `dm` channel may ask.
+  open, Only I can tag, the loop limit, one answer per tag, only the `dm` channel may ask, nobody
+  approves for a bot.
+- `packages/daemon/src/agents/providers/lockdown.test.ts`: Codex and OpenCode start with none of
+  the owner's setup and every tool off, over the owner's sign-in.
+- `apps/desktop/src/direct-messages/alerts.test.ts`: which new messages alert, and the burst rule.
 - `packages/daemon/src/managed/direct-messages*.test.ts`: the gateway's inbox, token check, cards,
-  and a tag reaching a real session host.
-- `e2e/direct-messages.spec.ts`: the screens, with two people and a bot.
+  reported share names, and a tag reaching a real session host.
+- `e2e/direct-messages.spec.ts`: the screens, with two people and a bot; desktop alerts; the list
+  not loading, and Try again.

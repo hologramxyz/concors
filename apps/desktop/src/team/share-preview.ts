@@ -35,11 +35,17 @@ export function sharePreview(target: ShareTarget, role: ShareRole): SharePreview
     );
     if (role === "admin") shared.push("The terminal");
   }
-  shared.push("Previews running on this machine");
+  // The machine opens a preview only to someone it is shared with (access/policy.ts
+  // `canOpenPreview`): its server must run in the shared workspace, or in the chat's own folder.
+  shared.push(
+    target.kind === "session"
+      ? "Previews running in this chat's folder"
+      : `Previews running in ${target.workspace}`,
+  );
   if (role === "watch") notShared.push("Sending messages and approving actions");
   if (target.kind === "session" || role !== "admin") notShared.push("The terminal");
   if (role !== "admin" || target.kind === "session") notShared.push(".env and other secrets");
-  notShared.push("Other workspaces on this machine");
+  notShared.push("Other workspaces on this machine, and their previews");
   notShared.push("Your AI login: they use their own");
   return { shared, notShared };
 }

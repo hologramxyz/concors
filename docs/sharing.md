@@ -49,6 +49,7 @@ not exist.
 | Change a chat's permission mode, rewind files, delete, import  |       |       | yes   | yes   |
 | Commit, open or merge pull requests (owner's Git and GitHub)   |       |       | yes   | yes   |
 | Rename or close the workspace; share inside it                 |       |       | yes   | yes   |
+| Open previews (dev servers) running in what is shared          | yes   | yes   | yes   | yes   |
 | Add workspaces, providers, MCP, schedules, webhooks, bots      |       |       |       | yes   |
 | Supervisor, machine processes, terminal profiles               |       |       |       | yes   |
 
@@ -68,6 +69,15 @@ not exist.
   personal desks, where each person starts from no tabs and the same chat can sit in several
   people's panes, need the workspace store to allow one chat in more than one pane (closing a pane
   stops a chat no pane shows, and a pane records the chat's names); that is the next step.
+- **Previews** (a dev server's page on `<port>.<machine host>`, through the managed gateway) open to
+  a teammate only when the server runs in a folder shared with them at Watch or higher: inside a
+  shared workspace's folder, or inside the folder of a chat shared with them on its own. The gateway
+  asks the session host before serving each one (`/internal/preview-access`, `canOpenPreview` in
+  `access/policy.ts`, by the listening process's folder); anything else, a guessed port included,
+  gets "This preview is not shared with you". A chat that runs at its workspace's root brings that
+  workspace's previews with it, so the Share dialog says "Previews running in this chat's folder".
+  The owner opens every preview as before. A yes is remembered for 5 seconds, so a revoked share
+  stops previews within seconds.
 - **Selection and seen marks** are per person for teammates (in memory; a daemon restart clears a
   teammate's seen marks). The owner's devices share theirs as before.
 
@@ -78,6 +88,16 @@ hidden from everyone else, the machine's owner included, even inside a shared wo
 states, items, and any tab that shows it. Only its creator can change it. The owner can still reach
 the machine's disk and terminal, so Only me is privacy between teammates, not secrecy from the
 machine's owner.
+
+The machine's own tools keep it too. The owner's Supervisor (`concors_control`: sessions, search,
+read, send, watch, wait, status, layout, workspaces), overview briefs, and bots never see a
+teammate's Only me chat, and a bot is never woken by a mention in one, nor by a teammate's words
+anywhere (only its owner's). The owner's own Only me chats stay visible to the owner's tools. The
+gateway that keeps session cards live listens on its own `cards` channel, which may only subscribe;
+it reports an Only me chat's card as private from the start, so the control plane shows it only to
+its creator. A teammate's Only me chat that finishes or needs input pushes to that teammate's
+phone alone, and the owner's own Only me chats to the owner alone
+([mobile backend](mobile-backend.md)).
 
 ## Authors and approvals
 
@@ -113,14 +133,37 @@ the machine's shared history like any account's, so the chat continues whoever s
   (each says what it allows), or everyone in the team; change or remove access; see "<name> will
   see" with what is and is not shared before inviting. Someone not yet in the team is invited, and
   their share waits until they join. A chat's creator finds Only me there.
-- The header shows who else is on the workspace, with a dot for who is here now.
+- The header shows who else is on the workspace, with a dot for who is here now. Clicking someone
+  opens their **member panel** (below).
+- A chat's Share dialog also has its **watch link**: a read-only link to that chat for anyone in
+  the team ([Watch links](watch-links.md)).
 - Someone who can only watch reads the chat with a note in place of the composer, and cannot answer
   approvals.
 - Someone the machine is shared with sees no Supervisor, Schedules or Webhooks rows, no Resources,
-  no New bot, and none of them in search; a page of theirs left open turns into the workspaces
+  no New bot, no "+" or "New workspace" or "Open folder…" (the machine refuses `project.add` and
+  `project.request` from them anyway), and none of them in search; a page of theirs left open turns into the workspaces
   (`isMachineOwner` and `viewFor` in `team/access.ts`, on desktop and phone).
 - Machines shared with you are in the machine menu and under Shared with you (below); team
   invitations wait in Settings, Account.
+
+## Member panel
+
+Clicking a teammate's avatar in a shared workspace's header, or in a direct message's header, opens
+their panel: their name, whether they are here now, their role here ("Steer on Concors site",
+"Watch on 2 chats", "Owns this machine"), then their **Running** chats and up to six **Recent**
+ones, each with its status, how many files it changed and how long ago. Choosing one opens it as
+your role allows: Steer gets the composer, Watch the note, and a chat on their own machine opens
+beside yours as under Shared with you. A row you may only watch says Watch.
+
+- **It never shows more than you may see.** The panel only sorts the chats the machines already
+  sent you, and they send only what your grants allow, so a chat that is not shared with you (Only
+  me, a workspace you are not in, Supervisor, bots) cannot appear. The machine is what enforces it.
+- In a direct message, the panel lists the person's chats on the machine in view, and on their own
+  machine when they share it with you (through the connection Shared with you keeps).
+- The machine's owner also has the chats from before chats recorded who started them.
+
+Code: `team/member-panel.tsx`, `team/member-chats.ts` (tested in `member-chats.test.ts`); e2e in
+`e2e/team-pages.spec.ts`.
 
 ## Shared with you, and a teammate's chat on your desk
 
@@ -132,8 +175,16 @@ chats or workspaces from theirs, and each person keeps working on their own desk
   the app keeps one connection per shared machine (the same pool as the machine in view, with your
   own machine token), and that machine sends only what your grants allow. Each workspace shows the
   owner's initial; under it, the chats open in its tabs plus any chat shared on its own (never
-  Supervisor or bots). A machine that is off reads "Dashk's machine" and "Offline". Nothing is
-  shown until something is shared, so someone working alone sees no change.
+  Supervisor or bots). Nothing is shown until something is shared, so someone working alone sees no
+  change.
+- **Names kept with shares.** Each share stores the workspace's name, and a chat share the chat's
+  (sent by the Share dialog, `workspaceName`/`sessionName` on `POST /machines/:id/shares`).
+  `GET /shares` returns them as `names`. When a shared workspace or chat is renamed, the machine
+  reports the new name (`POST /agent/shares/names`, from the gateway, which learns what is shared
+  from the direct messages inbox; an Only me chat's name is never reported). So while a machine is
+  off or still connecting, Shared with you lists its workspaces and chats by those names, with
+  "Offline" on the workspace; a chat still opens as a pane that says the machine is off. Shares made
+  before names were kept fall back to "Dashk's machine" and "Offline" until renamed or shared again.
 - **A chat opens as a pane** beside the one in view (`pane.split`), or in a tab of its own when no
   tab is open (`tab.create`), on your own machine's desk. The pane only points at the chat
   (`remote` on a chat pane: machine, workspace, chat, whose it is, its name; daemon capability
@@ -154,16 +205,15 @@ chats or workspaces from theirs, and each person keeps working on their own desk
   neither see them (their tab is left out) nor add one (`tab.create`/`pane.split` with `remote` is
   owner only), and it never starts or attaches a session of its own in one.
 - **Phone.** The phone reaches one machine at a time, so its Shared with you lists the machines
-  shared with you, and opening one shows what was shared there, full screen, in the usual sidebar
+  shared with you, each with the chats shared there on their own (by their kept names, without
+  connecting). Tapping a chat opens that machine on it; opening a machine shows what was shared
+  there, full screen, in the usual sidebar
   (the managed connection finds a shared machine's address in your shares). A remote pane from your
   desk shows "This chat is on Dashk's machine" with a button that opens it there. The demo shows a
   shared machine with `?demo-shared`.
 
 Limits, for now:
 
-- Names in Shared with you need the teammate's machine to be on; `GET /shares` carries ids only.
-  A label stored with each share (the workspace or chat name when shared) would let it list
-  names while the machine is off, and let the phone list chats without connecting.
 - Each shared machine holds one socket while the sidebar is open; fine for a small team.
 - Revocation shows within a minute (the shares list is refreshed every minute) or at the next
   token renewal, whichever is first, as with any grant change.
@@ -183,18 +233,26 @@ from a machine token minted for them and answers within it, on a session host co
 
 ## Tests
 
+Pages, artifacts from chats, member panels and watch links have their own tests too: see
+[Pages](pages.md), [Artifacts](artifacts.md) and [Watch links](watch-links.md).
+
 - `packages/daemon/src/access/policy.test.ts`: every request kind against Watch, Steer, Admin, the
   owner and an outsider (and fails when a new kind is left unclassified), snapshot filtering, Only
   me, desks, file grants.
 - `packages/daemon/src/access/team.test.ts`: three people on one daemon over real sockets: what each
   sees, Watch refusals, per-person login, first-answer approvals, Only me, per-person selection.
 - `packages/daemon/src/hosting/gateway.managed.test.ts`: identity from the token only, owner and
-  pre-sharing tokens, conflicting claims, HTTP for teammates, reconnect on changed grants.
+  pre-sharing tokens, conflicting claims, HTTP for teammates, reconnect on changed grants, previews
+  open only in what was shared (shared, not shared, revoked, a guessed port; page and live reload).
+- `packages/daemon/src/supervisor/manager.test.ts` and `bots/manager.test.ts`: the owner's
+  Supervisor, briefs and bots never reach a teammate's Only me chat, and keep the owner's own.
 - `e2e/sharing.spec.ts`: Tong, Dashk (Watch) and Simone (Steer) in three browsers on one daemon;
-  Dashk sees no Supervisor, Schedules or Webhooks.
+  Dashk sees no Supervisor, Schedules, Webhooks or "+".
 - `e2e/shared-panes.spec.ts`: two machines. Dashk shares a Steer and a Watch chat with Tong, who
   opens both as panes beside his own chat, sends in one, is refused in the other, reloads, sees
-  Dashk's machine go offline and come back, and then sees Dashk stop sharing.
+  Dashk's machine go offline (Shared with you keeps the names) and come back, and then sees Dashk
+  stop sharing. A narrow pane keeps the initial and the role, with the machine in the tooltip.
 - `apps/mobile/e2e/shared.spec.ts`: the phone's Shared with you, and none when nothing is shared.
-- `team/shared.test.ts`, `access/policy.test.ts` (remote panes), `agents/sessions.test.ts` (no
+- `team/shared.test.ts` (kept names), `managed/direct-messages.test.ts` (reporting renames),
+  `access/policy.test.ts` (remote panes, previews, the `cards` channel), `agents/sessions.test.ts` (no
   session in a remote pane), `client-core/managed-host.test.ts` (reaching a shared machine).

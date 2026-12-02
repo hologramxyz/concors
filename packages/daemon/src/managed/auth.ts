@@ -2,7 +2,7 @@ import type { IncomingMessage } from "node:http";
 
 import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from "jose";
 import { z } from "zod";
-import { AccessGrantSchema, type AccessGrant } from "@concors/protocol";
+import { AccessGrantSchema, WATCH_LINK_ID, type AccessGrant } from "@concors/protocol";
 
 /*
  * Who may talk to this agent: holders of a machine token minted by the
@@ -32,13 +32,34 @@ export interface Principal {
   name: string;
 }
 
-export type PrincipalAccess = { kind: "owner" } | { kind: "guest"; grants: AccessGrant[] };
+/**
+ * `link`: someone who opened a chat's watch link (docs/watch-links.md). Their token names the link
+ * and holds exactly one Watch grant on one chat, and the machine lets them read that chat only.
+ */
+export type PrincipalAccess =
+  { kind: "owner" } | { kind: "guest"; grants: AccessGrant[]; link?: string };
 
 const GrantsClaimSchema = z.array(AccessGrantSchema).max(200);
 
 /** Reads `own`/`grants` from a verified payload; throws on a shape no control plane mints. */
 export function accessFromClaims(payload: JWTPayload): PrincipalAccess {
-  const { own, grants } = payload;
+  const { own, grants, link } = payload;
+  if (link !== undefined) {
+    // A watch link reads one chat: one Watch grant on one session, never the owner.
+    const parsed = GrantsClaimSchema.safeParse(grants);
+    const grant = parsed.success && parsed.data.length === 1 ? parsed.data[0] : undefined;
+    if (
+      own !== undefined ||
+      typeof link !== "string" ||
+      !WATCH_LINK_ID.test(link) ||
+      !grant ||
+      !grant.s ||
+      grant.f !== undefined ||
+      grant.r !== "watch"
+    )
+      throw new TokenError("watch link token is malformed");
+    return { kind: "guest", grants: [grant], link };
+  }
   if (own === undefined && grants === undefined) return { kind: "owner" };
   if (own === true && grants === undefined) return { kind: "owner" };
   if (own === undefined && grants !== undefined) {

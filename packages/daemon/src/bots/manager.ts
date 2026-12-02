@@ -21,7 +21,7 @@ import {
   type BotTagAnswer,
   type BotTagOperation,
 } from "@concors/protocol";
-import type { Identity } from "../access/identity.ts";
+import { LOCAL_OWNER, type Identity } from "../access/identity.ts";
 import { supportsLockdown } from "../agents/providers/index.ts";
 import { latestReply } from "../supervisor/watch.ts";
 import type { WorkspaceStore } from "../workspace/store.ts";
@@ -29,7 +29,7 @@ import type { AgentBotHooks, AgentManager } from "../agents/manager.ts";
 import type { ProviderRegistry } from "../agents/providers/registry.ts";
 import type { ControlBots } from "../supervisor/manager.ts";
 import { botInstructions, dmInstructions, jobFile, memoryFile } from "./instructions.ts";
-import { projectVisible } from "../access/policy.ts";
+import { canSeeSession, projectVisible } from "../access/policy.ts";
 
 /** The newest runs a bot keeps; the loop limit counts within them, so it must be the larger. */
 const RUNS_KEPT = 20;
@@ -596,7 +596,7 @@ export class BotManager implements ControlBots, AgentBotHooks {
     if (!answers(bot.provider))
       return remember({
         status: "failed",
-        text: `I run on ${harness}, which cannot answer direct messages yet. Only Claude Code bots can.`,
+        text: `I run on ${harness}, which cannot answer direct messages yet. Claude Code, Codex and OpenCode bots can.`,
       });
     const label = `${op.by.kind === "bot" ? op.by.name : `Tagged by ${op.by.name}`} in ${op.conversationName}`;
     if (op.by.kind === "bot") {
@@ -755,6 +755,9 @@ export class BotManager implements ControlBots, AgentBotHooks {
     const text = item.text.slice(0, index).trim();
     const from = this.store.agents().find((a) => a.id === item.sessionId);
     if (!from || !text) return;
+    // A bot works for the machine's owner: only the owner's own words wake it, and never from a
+    // chat a teammate marked Only me, which its owner may not read either.
+    if ((item.by && !item.by.owner) || !canSeeSession(LOCAL_OWNER, from)) return;
     const woken = new Set<string>();
     for (const reference of references) {
       if (reference.kind !== "Agent") continue;

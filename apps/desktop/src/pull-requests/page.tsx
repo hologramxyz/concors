@@ -82,6 +82,7 @@ export function PullRequestsPage({
   connected,
   connectionFailed,
   canOpenFolder,
+  addsWorkspaces = true,
   onOpenFolder,
   view,
   onNavigate,
@@ -90,6 +91,8 @@ export function PullRequestsPage({
   connected: boolean;
   connectionFailed: boolean;
   canOpenFolder: boolean;
+  /** Whether this person adds workspaces to the machine at all: only its owner does. */
+  addsWorkspaces?: boolean;
   onOpenFolder: (mode: "open" | "clone", trigger?: HTMLElement | null) => void;
   view: PullRequestsView;
   onNavigate: (view: PullRequestsView) => void;
@@ -325,7 +328,7 @@ export function PullRequestsPage({
           }
         >
           Open a GitHub repository to see its pull requests.
-          {!filtered && (
+          {!filtered && addsWorkspaces && (
             <div className="mt-4 flex flex-col items-center gap-4">
               <Button
                 disabled={!canOpenFolder}

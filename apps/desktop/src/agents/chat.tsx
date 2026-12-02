@@ -1,6 +1,7 @@
 import { sessionProjects } from "@concors/protocol";
 import { PendingInput } from "./pending-input";
 import { approverNames, canSteerChat, namesList, useTeamAccess } from "@/team/access";
+import { WatchingByLinkContext } from "@/team/watching-by-link";
 import { approvalItemId } from "./approval-details";
 import { AgentAccountPrompt } from "./account-prompt";
 import { AgentLimitPrompt } from "./limit-prompt";
@@ -66,6 +67,8 @@ import { knownSubAgentRows, runningSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
 import { SubAgentPanel } from "./sub-agent-view";
 import { ReviewChangesPanel } from "./review-changes-panel";
+import { closeArtifactBeside, useArtifactBeside } from "./artifact-beside";
+import { ArtifactBesidePanel, ChatArtifacts } from "./chat-artifacts";
 import { setReviewOpen, useReviewOpen } from "./review-changes-state";
 import { FileOverlapNotices } from "./session-changes";
 
@@ -513,12 +516,23 @@ export function Chat({
   const reviewing = useReviewOpen(sessionId);
   const setSubAgent = useCallback(
     (target: SubAgentTarget | null) => {
-      if (target) setReviewOpen(sessionId, false);
+      if (target) {
+        setReviewOpen(sessionId, false);
+        closeArtifactBeside(sessionId);
+      }
       setSubAgentState(target);
     },
     [sessionId],
   );
   if (reviewing && subAgent) setSubAgentState(null);
+  // Or a page the chat made, opened from its card or from Artifacts.
+  const beside = useArtifactBeside(sessionId);
+  const besideKey = beside ? `${beside.projectId}\0${beside.path}` : null;
+  const [shownBeside, setShownBeside] = useState(besideKey);
+  if (shownBeside !== besideKey) {
+    setShownBeside(besideKey);
+    if (besideKey) setSubAgentState(null);
+  }
   const root = useRef<HTMLDivElement>(null);
   const { scroll, onScroll, atBottom, latest, jumpToMessage } = useConversationScroll(
     conversation,
@@ -563,6 +577,7 @@ export function Chat({
   // A new chat has nothing to load.
   const slowLoad = useSlowLoad(conversation.loading === "latest" && !fresh);
   const access = useTeamAccess();
+  const byLink = useContext(WatchingByLinkContext);
   // Someone who may only watch reads along; the machine refuses anything more anyway.
   const steer = !agent || canSteerChat(access, agent);
   const connected = canEdit && steer && connection?.state.status === "ready";
@@ -673,6 +688,7 @@ export function Chat({
         onOpen={(target) => setSubAgent(target)}
         onClose={() => setSubAgent(null)}
       />
+      {agent && <ChatArtifacts agent={agent} />}
       {latestPlan && <PlanProgress compact item={latestPlan} />}
       {canImplement && (
         <Button
@@ -705,9 +721,11 @@ export function Chat({
   );
   const composer = agent && !steer && (
     <p role="status" className="py-2 text-center text-sm text-muted-foreground">
-      {agent.botId
-        ? "Only the owner of this machine can message its bots."
-        : `You can watch this chat. Ask ${access?.machineOwner?.name || "the owner"} for Steer to send messages.`}
+      {byLink
+        ? "You are watching through a link. Only people this chat is shared with can send messages."
+        : agent.botId
+          ? "Only the owner of this machine can message its bots."
+          : `You can watch this chat. Ask ${access?.machineOwner?.name || "the owner"} for Steer to send messages.`}
     </p>
   );
   const steerComposer = agent && steer && (
@@ -905,6 +923,9 @@ export function Chat({
             canEdit={canEdit}
             onClose={() => setReviewOpen(sessionId, false)}
           />
+        )}
+        {beside && !reviewing && !subAgent && (
+          <ArtifactBesidePanel key={besideKey} sessionId={sessionId} artifact={beside} />
         )}
         {subAgent && !reviewing && (
           <SubAgentPanel

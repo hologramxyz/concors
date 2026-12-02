@@ -8,7 +8,7 @@ import { createServer as createTlsServer } from "node:https";
 import type { Duplex } from "node:stream";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { tokenFromRequest, type Principal, type TokenVerifier } from "../managed/auth.ts";
-import { IDENTITY_HEADER } from "../access/identity.ts";
+import { encodeIdentity, IDENTITY_HEADER, identityFromPrincipal } from "../access/identity.ts";
 import type { ManagedConfig, TlsMaterial } from "../managed/config.ts";
 import type { Logger } from "../managed/log.ts";
 import { collectMachineResources } from "../managed/resources.ts";
@@ -20,6 +20,7 @@ import { relayManagedSocket } from "./managed-relay.ts";
 import { DAEMON_VERSION } from "../version.ts";
 import type { Socket } from "node:net";
 import type { DaemonConfig } from "../config.ts";
+import { WatchLinkRevocations } from "../managed/watch-links.ts";
 import {
   ensureSessionHost,
   hostBuild,
@@ -27,12 +28,14 @@ import {
   type HostLaunch,
 } from "./session-host.ts";
 import {
+  PREVIEW_ACCESS_PATH,
   PREVIEW_AUTH_PATH,
   PREVIEW_RESERVED_PREFIX,
   PreviewSessions,
   previewTarget,
   proxyPreviewHttp,
   proxyPreviewUpgrade,
+  servePreviewDenied,
   servePreviewLogin,
 } from "./preview-proxy.ts";
 
@@ -43,11 +46,16 @@ export interface ManagedGatewayOptions {
   /** Omitted only by tests. The CLI always loads the TLS pair before constructing a gateway. */
   tls?: TlsMaterial;
   heartbeatFetch?: typeof fetch;
+  /** Tests only: beat sooner than every 30 seconds. */
+  heartbeatIntervalMs?: number;
   /** Tests: how often a dropped connection to the host is retried by the attention reporter. */
   attentionRetryMs?: number;
   /** Bots' direct message tags and session cards (on unless a test turns them off). */
   directMessages?: boolean;
 }
+
+/** How long a yes to "may they open this preview?" is kept before the session host is asked again. */
+const PREVIEW_GRANT_MS = 5000;
 
 /** Restartable transport only. The detached host is the sole owner of sessions and SQLite. */
 export function createPersistentGateway(
@@ -76,9 +84,13 @@ export function createPersistentGateway(
       .finally(() => {
         pending = null;
       }));
+  // Watch links turned off lately, from the heartbeat's answer (managed/watch-links.ts).
+  const watchLinks = new WatchLinkRevocations();
   const heartbeat = managed
     ? createHeartbeat({
         ...managed.config,
+        onRevokedWatchLinks: (links) => watchLinks.revoke(links),
+        ...(managed.heartbeatIntervalMs ? { intervalMs: managed.heartbeatIntervalMs } : {}),
         version: DAEMON_VERSION,
         collectResources: collectMachineResources,
         countSessions: async () => countHostSessions(await host()),
@@ -113,11 +125,49 @@ export function createPersistentGateway(
   const bindPort = managed ? managed.config.port : config.port;
   const previews = managed ? new PreviewSessions(managed.verifier) : undefined;
 
+  /** Recent answers that someone may open a preview, so a page's many requests ask once. */
+  const previewGrants = new Map<string, number>();
+  /**
+   * Whether this person may open the preview on `port`. The owner always may; anyone else only
+   * what their grants reach, which the session host decides from where the server runs
+   * (access/policy.ts `canOpenPreview`). Anything going wrong refuses.
+   */
+  async function mayOpenPreview(principal: Principal, port: number): Promise<boolean> {
+    if (principal.access.kind === "owner") return true;
+    // A watch link shows its chat only, never a preview (docs/watch-links.md).
+    if (principal.access.link) return false;
+    const identity = encodeIdentity(identityFromPrincipal(principal));
+    const key = `${port} ${identity}`;
+    const now = Date.now();
+    if ((previewGrants.get(key) ?? 0) > now) return true;
+    try {
+      const runtime = await host();
+      const response = await fetch(
+        `http://127.0.0.1:${runtime.port}${PREVIEW_ACCESS_PATH}?port=${port}`,
+        {
+          headers: { authorization: `Bearer ${runtime.token}`, [IDENTITY_HEADER]: identity },
+          signal: AbortSignal.timeout(5000),
+        },
+      );
+      await response.arrayBuffer();
+      if (!response.ok) return false;
+    } catch {
+      return false;
+    }
+    for (const [entry, until] of previewGrants) if (until <= now) previewGrants.delete(entry);
+    if (previewGrants.size >= 1000) previewGrants.clear();
+    previewGrants.set(key, now + PREVIEW_GRANT_MS);
+    return true;
+  }
+
   async function authenticate(req: IncomingMessage): Promise<Principal> {
     const token = tokenFromRequest(req);
     if (!token || !managed) throw new Error("Unauthorized");
     const principal = await managed.verifier.verify(token);
     if (!Number.isFinite(principal.expiresAt) || principal.expiresAt <= Date.now())
+      throw new Error("Unauthorized");
+    // A watch link turned off lately: its tokens stop working here at once, not at expiry.
+    if (principal.access.kind === "guest" && watchLinks.revoked(principal.access.link))
       throw new Error("Unauthorized");
     return principal;
   }
@@ -157,6 +207,10 @@ export function createPersistentGateway(
         } catch {
           if (req.method === "GET") servePreviewLogin(req, res);
           else res.writeHead(401).end();
+          return;
+        }
+        if (!(await mayOpenPreview(principal, preview.port))) {
+          servePreviewDenied(res);
           return;
         }
         const expiry = setTimeout(
@@ -291,6 +345,10 @@ export function createPersistentGateway(
           rejectUpgrade(downstream, 401);
           return;
         }
+        if (!(await mayOpenPreview(principal, preview.port))) {
+          rejectUpgrade(downstream, 403);
+          return;
+        }
         const expiry = setTimeout(
           () => downstream.destroy(),
           Math.max(0, principal.expiresAt - Date.now()),
@@ -336,6 +394,7 @@ export function createPersistentGateway(
             principal: authenticated,
             verifier: managed.verifier,
             senders,
+            revocations: watchLinks,
             track: (socket) => {
               sockets.add(socket);
               socket.once("close", () => sockets.delete(socket));

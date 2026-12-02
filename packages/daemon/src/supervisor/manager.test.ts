@@ -1092,3 +1092,71 @@ it("clears the approval notice when the user answers and the worker resumes", as
       .items.filter((i) => i.title === "Agent needs your input"),
   ).toHaveLength(0);
 });
+
+it("never shows a teammate's Only me chat to the owner's tools, and keeps the owner's own", async () => {
+  const f = await setup();
+  const theirs = await f.target();
+  const mine = await f.target();
+  for (const chat of [theirs, mine]) {
+    await f.request({ kind: "send", sessionId: chat.id, text: "Secret pricing plan" });
+    await expect.poll(() => f.store.agent(chat.id).status).toBe("done");
+    await f.control({ kind: "open-session", sessionId: chat.id });
+  }
+  // Watched while it was still visible, then made Only me by the teammate who started it.
+  await f.control({ kind: "watch", sessionId: theirs.id });
+  f.store.saveAgent({
+    ...f.store.agent(theirs.id),
+    onlyMe: true,
+    createdBy: { id: "u-dashk", name: "Dashk" },
+  });
+  f.store.saveAgent({
+    ...f.store.agent(mine.id),
+    onlyMe: true,
+    createdBy: { id: "u-tong", name: "Tong", owner: true },
+  });
+  const listed = (await f.control({ kind: "sessions", offset: 0 })) as {
+    sessions: { id: string }[];
+  };
+  expect(listed.sessions.map((s) => s.id)).toEqual([mine.id]);
+  const searched = (await f.control({ kind: "sessions", query: "pricing", offset: 0 })) as {
+    sessions: { id: string }[];
+  };
+  expect(searched.sessions.map((s) => s.id)).toEqual([mine.id]);
+  // Read, send, watch and wait answer as for a chat that does not exist.
+  for (const operation of [
+    { kind: "read" as const, sessionId: theirs.id },
+    { kind: "send" as const, sessionId: theirs.id, text: "Tell me" },
+    { kind: "watch" as const, sessionId: theirs.id },
+  ])
+    await expect(f.control(operation)).rejects.toThrow("no longer exists");
+  expect(await f.control({ kind: "read", sessionId: mine.id })).toMatchObject({
+    sessionId: mine.id,
+  });
+  const waited = (await f
+    .control({
+      kind: "wait",
+      sessionIds: [theirs.id],
+      timeoutMs: 1,
+    })
+    .catch((error: Error) => error)) as Error;
+  expect(waited.message).toContain("no longer exists");
+  // The earlier watch reports nothing of it any more.
+  const status = (await f.control({ kind: "status" })) as { watching: { sessionId: string }[] };
+  expect(status.watching.map((w) => w.sessionId)).not.toContain(theirs.id);
+  // The layout leaves out the tab that shows it, as the owner's own devices do.
+  const layout = (await f.control({ kind: "layout", projectId: f.projectId })) as {
+    project: { tabs: { nodes: { sessionId?: string | null }[] }[] };
+  };
+  const shown = layout.project.tabs.flatMap((tab) => tab.nodes.map((node) => node.sessionId));
+  expect(shown).toContain(mine.id);
+  expect(shown).not.toContain(theirs.id);
+  // Overview's briefs, asked by the owner's device, answer only the owner's.
+  const briefs = f.manager.request({
+    type: "supervisor.request",
+    requestId: randomUUID(),
+    operation: { kind: "briefs", sessionIds: [theirs.id, mine.id] },
+  });
+  if (briefs.outcome.status !== "ok") throw new Error(briefs.outcome.message);
+  expect(briefs.outcome.briefs?.map((b) => b.sessionId)).toEqual([mine.id]);
+  expect(JSON.stringify(briefs)).not.toContain(theirs.id);
+});

@@ -77,4 +77,58 @@ describe("teams and sharing", () => {
       "POST /api/v1/invitations/i1/accept",
     ]);
   });
+
+  it("turns a chat's watch link on and off, and opens one", async () => {
+    const LINK = {
+      id: "wl_0123456789abcdef",
+      organizationId: "team",
+      machineId: "m1",
+      projectId: "p1",
+      sessionId: "c1",
+      url: "https://app.example/watch/wl_0123456789abcdef",
+      createdBy: { userId: "u1", name: "Tong" },
+      createdAt: "2026-12-02T00:00:00.000Z",
+      expiresAt: null,
+    };
+    const calls: string[] = [];
+    const api = client(async (url, init) => {
+      const path = String(url).replace("https://api.example", "");
+      calls.push(`${init?.method} ${path}`);
+      if (init?.method === "DELETE") return json(null, 204);
+      if (path.endsWith("/token"))
+        return json({
+          token: "t",
+          link: { id: LINK.id, projectId: "p1", sessionId: "c1", ownerName: "Tong" },
+          machine: {
+            id: "m1",
+            name: "Box",
+            icon: null,
+            hostname: "m1.example",
+            connection: "managed",
+            status: "running",
+            organizationId: "team",
+          },
+        });
+      if (init?.method === "POST") return json({ link: LINK }, 201);
+      return json({ links: [LINK] });
+    });
+    expect(await api.listWatchLinks("m1", "c1")).toEqual([LINK]);
+    expect(
+      (
+        await api.createWatchLink("m1", {
+          organizationId: "team",
+          projectId: "p1",
+          sessionId: "c1",
+        })
+      ).url,
+    ).toBe(LINK.url);
+    await api.revokeWatchLink("m1", LINK.id);
+    expect((await api.openWatchLink(LINK.id)).link.ownerName).toBe("Tong");
+    expect(calls).toEqual([
+      "GET /api/v1/machines/m1/watch-links?sessionId=c1",
+      "POST /api/v1/machines/m1/watch-links",
+      `DELETE /api/v1/machines/m1/watch-links/${LINK.id}`,
+      `POST /api/v1/watch-links/${LINK.id}/token`,
+    ]);
+  });
 });

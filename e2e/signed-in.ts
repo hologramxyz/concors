@@ -218,7 +218,10 @@ export async function signedIn(
                 },
               ],
             }
-          : { success: true };
+          : // A team with no direct messages, for specs that give the person a team.
+            path === "/api/v1/dms"
+            ? { conversations: [], removed: [], cursor: 0 }
+            : { success: true };
     await route.fulfill({
       status: 200,
       headers,

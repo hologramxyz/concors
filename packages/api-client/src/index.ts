@@ -119,6 +119,8 @@ export {
   OrganizationMemberSchema,
   SharedMachineSchema,
   ShareSchema,
+  WatchLinkAccessSchema,
+  WatchLinkSchema,
   type Invitation,
   type MyInvitation,
   type OrganizationMember,
@@ -127,6 +129,8 @@ export {
   type ShareGrantee,
   type ShareResource,
   type ShareRole,
+  type WatchLink,
+  type WatchLinkAccess,
 } from "./team.ts";
 export {
   DmCardSchema,

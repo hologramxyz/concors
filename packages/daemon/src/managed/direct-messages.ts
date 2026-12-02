@@ -37,6 +37,9 @@ import type { Logger } from "./log.ts";
  *   connection do nothing but that, and the bot reaches only what that person may open.
  * - **Cards.** The inbox names the chats session cards show; their name, status and changed files
  *   are reported whenever they change. Only identifiers and those three things leave the machine.
+ * - **Names kept with shares.** The inbox also names the workspaces and chats shared on this
+ *   machine. When one is renamed, its new name is reported, so people it is shared with see it
+ *   while the machine is off (docs/sharing.md). A chat made Only me is not reported.
  */
 
 const InboxSchema = z.object({
@@ -55,8 +58,19 @@ const InboxSchema = z.object({
     }),
   ),
   cards: z.array(z.object({ projectId: z.string(), sessionId: z.string() })),
+  /** Absent from control planes that keep no names with shares. */
+  shares: z
+    .object({ workspaces: z.array(z.string()), chats: z.array(z.string()) })
+    .default({ workspaces: [], chats: [] }),
 });
-export type DirectMessageInbox = z.infer<typeof InboxSchema>;
+export type DirectMessageInbox = z.input<typeof InboxSchema>;
+
+/** What the follower hears from the session host. */
+export interface HostFollower {
+  agent(agent: AgentInfo): void;
+  /** Every workspace's id and name, again whenever one changes. */
+  workspaces(workspaces: readonly { id: string; name: string }[]): void;
+}
 
 export interface CardReport {
   sessionId: string;
@@ -94,8 +108,8 @@ export interface DirectMessagesOptions {
   fetchImpl?: typeof fetch;
   /** Asks the session host's bot to answer, as `identity`. Tests replace it. */
   answer?: (identity: Identity, operation: BotTagOperation) => Promise<BotTagAnswer>;
-  /** Follows the host's chats, calling back with each one's latest state. Tests replace it. */
-  follow?: (onAgent: (agent: AgentInfo) => void) => { stop(): void };
+  /** Follows the host's chats and workspace names. Tests replace it. */
+  follow?: (on: HostFollower) => { stop(): void };
   /** Waits between failed inbox requests (tests shorten). */
   retryMs?: number;
 }
@@ -107,7 +121,8 @@ const CONCURRENT_TAGS = 4;
 
 export function createDirectMessages(options: DirectMessagesOptions) {
   const fetchImpl = options.fetchImpl ?? fetch;
-  const base = `${options.controlPlaneUrl}/api/v1/agent/dm`;
+  const agentBase = `${options.controlPlaneUrl}/api/v1/agent`;
+  const base = `${agentBase}/dm`;
   const authorization = `Bearer ${options.machineId}.${options.agentToken}`;
   const answer = options.answer ?? ((identity, op) => askHost(options.host, identity, op));
   let stopped = true;
@@ -121,14 +136,21 @@ export function createDirectMessages(options: DirectMessagesOptions) {
   const latest = new Map<string, AgentInfo>();
   let following: { stop(): void } | undefined;
   let flush: ReturnType<typeof setTimeout> | undefined;
+  /** What is shared on this machine, the latest workspace names, and the names last reported. */
+  let shared = { workspaces: new Set<string>(), chats: new Set<string>() };
+  let workspaceNames = new Map<string, string>();
+  const reportedNames = new Map<string, string>();
 
   async function post(path: string, body: unknown) {
-    const response = await fetchImpl(`${base}${path}`, {
-      method: "POST",
-      headers: { authorization, "content-type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(15_000),
-    });
+    const response = await fetchImpl(
+      path.startsWith("/shares/") ? `${agentBase}${path}` : `${base}${path}`,
+      {
+        method: "POST",
+        headers: { authorization, "content-type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
     await response.arrayBuffer();
     if (!response.ok && response.status !== 404)
       throw new Error(`control plane ${response.status}`);
@@ -183,12 +205,19 @@ export function createDirectMessages(options: DirectMessagesOptions) {
     jobs.add(job);
   }
 
-  function watch(cards: DirectMessageInbox["cards"]) {
-    for (const card of cards) watched.add(card.sessionId);
-    if (watched.size && !following) {
-      following = (options.follow ?? ((onAgent) => followHost(options.host, onAgent)))((agent) => {
-        latest.set(agent.id, agent);
-        if (watched.has(agent.id)) schedule();
+  function watch(inbox: z.infer<typeof InboxSchema>) {
+    for (const card of inbox.cards) watched.add(card.sessionId);
+    shared = { workspaces: new Set(inbox.shares.workspaces), chats: new Set(inbox.shares.chats) };
+    if ((watched.size || shared.workspaces.size || shared.chats.size) && !following) {
+      following = (options.follow ?? ((on) => followHost(options.host, on)))({
+        agent(agent) {
+          latest.set(agent.id, agent);
+          if (watched.has(agent.id) || shared.chats.has(agent.id)) schedule();
+        },
+        workspaces(workspaces) {
+          workspaceNames = new Map(workspaces.map((item) => [item.id, item.name]));
+          schedule();
+        },
       });
     }
     schedule();
@@ -204,6 +233,34 @@ export function createDirectMessages(options: DirectMessagesOptions) {
   }
 
   async function report() {
+    await reportCards();
+    await reportNames();
+  }
+
+  async function reportNames() {
+    const workspaces: { projectId: string; name: string }[] = [];
+    const chats: { sessionId: string; name: string }[] = [];
+    for (const projectId of shared.workspaces) {
+      const name = workspaceNames.get(projectId)?.trim().slice(0, 200);
+      if (name && reportedNames.get(projectId) !== name) workspaces.push({ projectId, name });
+    }
+    for (const sessionId of shared.chats) {
+      const agent = latest.get(sessionId);
+      // An Only me chat is nobody else's to see, so its name stays here.
+      const name = agent && !agent.onlyMe ? agent.name.trim().slice(0, 200) : "";
+      if (name && reportedNames.get(sessionId) !== name) chats.push({ sessionId, name });
+    }
+    if (!workspaces.length && !chats.length) return;
+    try {
+      await post("/shares/names", { workspaces, chats });
+      for (const item of workspaces) reportedNames.set(item.projectId, item.name);
+      for (const item of chats) reportedNames.set(item.sessionId, item.name);
+    } catch {
+      // Tried again on the next change, or after the next inbox.
+    }
+  }
+
+  async function reportCards() {
     const changed: CardReport[] = [];
     for (const sessionId of watched) {
       const agent = latest.get(sessionId);
@@ -241,7 +298,7 @@ export function createDirectMessages(options: DirectMessagesOptions) {
         const inbox = InboxSchema.parse(await response.json());
         failures = 0;
         for (const tag of inbox.tags) start(tag);
-        watch(inbox.cards);
+        watch(inbox);
         if (busy) await Promise.race([...jobs, pause(5000)]);
       } catch {
         if (stopped) return;
@@ -313,7 +370,7 @@ async function askHost(
       socket.send(
         JSON.stringify({
           type: "client.hello",
-          capabilities: [BOTS_CAPABILITY],
+          capabilities: [BOTS_CAPABILITY, "agent-providers-v2"],
           protocolVersion: PROTOCOL_VERSION,
           client: { kind: "cli", name: "concors-direct-messages", version: DAEMON_VERSION },
         }),
@@ -343,11 +400,16 @@ async function askHost(
   });
 }
 
-/** Follows every chat's state on the session host, as its owner, reconnecting when it drops. */
-function followHost(
-  host: () => Promise<HostDescriptor>,
-  onAgent: (agent: AgentInfo) => void,
-): { stop(): void } {
+/** Who follows chats for session cards: nobody's grants, and only the `cards` channel's reach. */
+const CARDS_IDENTITY: Identity = {
+  person: { id: "concors-session-cards", name: "Session cards" },
+  owner: false,
+  grants: [],
+  channel: "cards",
+};
+
+/** Follows every chat's state, and workspace names, on the session host, reconnecting when it drops. */
+function followHost(host: () => Promise<HostDescriptor>, on: HostFollower): { stop(): void } {
   let stopped = false;
   let socket: WebSocket | null = null;
   let retry: ReturnType<typeof setTimeout> | undefined;
@@ -365,7 +427,12 @@ function followHost(
     }
     if (stopped) return;
     const next = new WebSocket(`ws://127.0.0.1:${descriptor.port}/ws`, {
-      headers: { authorization: `Bearer ${descriptor.token}` },
+      headers: {
+        authorization: `Bearer ${descriptor.token}`,
+        // Listens only, but sees every chat's state, so a card of an Only me chat says whose it
+        // is (access/policy.ts, the `cards` channel).
+        [IDENTITY_HEADER]: encodeIdentity(CARDS_IDENTITY),
+      },
       handshakeTimeout: 5000,
     });
     socket = next;
@@ -385,9 +452,28 @@ function followHost(
         next.send(JSON.stringify({ type: "workspace.subscribe" }));
         return;
       }
-      if (!/^\s*\{\s*"type"\s*:\s*"agent\.state"/.test(text.slice(0, 64))) return;
+      const head = text.slice(0, 64);
       try {
-        onAgent(AgentInfoSchema.parse((JSON.parse(text) as { agent: unknown }).agent));
+        if (/^\s*\{\s*"type"\s*:\s*"agent\.state"/.test(head))
+          on.agent(AgentInfoSchema.parse((JSON.parse(text) as { agent: unknown }).agent));
+        else if (/^\s*\{\s*"type"\s*:\s*"workspace\.snapshot"/.test(head)) {
+          const { snapshot } = JSON.parse(text) as {
+            snapshot: { projects?: { id?: unknown; name?: unknown }[] };
+          };
+          on.workspaces(
+            (snapshot.projects ?? []).flatMap((project) =>
+              typeof project.id === "string" && typeof project.name === "string"
+                ? [{ id: project.id, name: project.name }]
+                : [],
+            ),
+          );
+        }
+        // The whole list comes again when a chat changes who sees it (made Only me, say).
+        else if (/^\s*\{\s*"type"\s*:\s*"agent\.list"/.test(head))
+          for (const agent of (JSON.parse(text) as { agents: unknown[] }).agents) {
+            const parsed = AgentInfoSchema.safeParse(agent);
+            if (parsed.success) on.agent(parsed.data);
+          }
       } catch {
         // A message this version cannot read is skipped.
       }

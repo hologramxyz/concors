@@ -93,6 +93,12 @@ receive neither the internal container nor Supervisor agents. Opening Supervisor
 workspace database format to v5 so an older daemon rejects it instead of converting the internal
 conversation into an orphaned user workspace. Machines that have not opened Supervisor stay on v4.
 
+**Only me stays private.** On a shared machine, `concors_control` never reaches a teammate's Only
+me chat, for the owner's Supervisor and bots too: such a chat is missing from sessions, search,
+status, layout and workspace lists, and reading, sending to, watching or waiting on it answers
+"Agent session no longer exists". Overview briefs leave it out. The owner's own Only me chats stay
+visible to the owner's tools ([Sharing](sharing.md)).
+
 Only a selected Supervisor runtime receives the `concors-supervisor` MCP server. Its single
 `concors_control` tool exposes a typed operation union: list workspaces/layout/sessions, search
 saved message text, read bounded saved transcripts, create sessions, send/queue/steer, open chats,

@@ -68,7 +68,27 @@ const demoSharedMachine = {
     organizationId: "demo-team",
   },
   owner: { userId: "demo-dashk", name: "Dashk" },
-  grants: [{ p: "00000000-0000-4000-8000-0000000000d1", r: "steer" }],
+  grants: [
+    { p: "00000000-0000-4000-8000-0000000000d1", r: "steer" },
+    {
+      p: "00000000-0000-4000-8000-0000000000d2",
+      s: "00000000-0000-4000-8000-0000000000e1",
+      r: "watch",
+    },
+  ],
+  names: {
+    workspaces: [
+      { projectId: "00000000-0000-4000-8000-0000000000d1", name: "Ava Studio" },
+      { projectId: "00000000-0000-4000-8000-0000000000d2", name: "Launch site" },
+    ],
+    chats: [
+      {
+        projectId: "00000000-0000-4000-8000-0000000000d2",
+        sessionId: "00000000-0000-4000-8000-0000000000e1",
+        name: "Release notes",
+      },
+    ],
+  },
 };
 /** Whether the page asked for one of the demo's opt-in extras, such as `SIDEBAR_TREE_FLAG`. */
 const requested = (flag: string) =>

@@ -39,6 +39,8 @@ interface AppSidebarProps {
   onOpenSupervisor: () => void;
   /** Opens a pinned file as a file tab of its workspace. */
   onOpenFile: (projectId: string, path: string) => void;
+  /** Opens a file beside the chat that wrote it. */
+  onOpenBeside?: (sessionId: string, projectId: string, path: string) => void;
   /** Opens Overview as a page in the main area. */
   onOpenOverview: () => void;
   onOpenSchedules: () => void;
@@ -163,14 +165,19 @@ export function AppSidebar(props: AppSidebarProps) {
                 title="Workspaces"
                 compact={false}
                 action={
-                  <NewWorkspaceMenu
-                    rail={false}
-                    disabled={!props.canEdit}
-                    onNew={props.onAddProject}
-                    onOpen={props.onOpenFolder}
-                    closed={recentlyClosed(props.workspace)}
-                    onReopen={(projectId) => props.onCommand({ kind: "project.reopen", projectId })}
-                  />
+                  // Only the machine's owner adds workspaces to it; the machine refuses anyone else.
+                  owner ? (
+                    <NewWorkspaceMenu
+                      rail={false}
+                      disabled={!props.canEdit}
+                      onNew={props.onAddProject}
+                      onOpen={props.onOpenFolder}
+                      closed={recentlyClosed(props.workspace)}
+                      onReopen={(projectId) =>
+                        props.onCommand({ kind: "project.reopen", projectId })
+                      }
+                    />
+                  ) : undefined
                 }
               >
                 <WorkspaceTree
@@ -193,7 +200,11 @@ export function AppSidebar(props: AppSidebarProps) {
               </SidebarSection>
             </div>
             {props.shared}
-            <ArtifactsSidebar compact={false} onOpenFile={props.onOpenFile} />
+            <ArtifactsSidebar
+              compact={false}
+              onOpenFile={props.onOpenFile}
+              {...(props.onOpenBeside ? { onOpenBeside: props.onOpenBeside } : {})}
+            />
           </>
         </div>
         <SidebarChatLimit workspace={props.workspace} execute={props.execute} />

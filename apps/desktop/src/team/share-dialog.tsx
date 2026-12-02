@@ -1,7 +1,13 @@
 import { useContext, useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, Users, X } from "lucide-react";
 import { ApiError, type OrganizationMember, type Share } from "@concors/api-client";
-import { ROLE_DESCRIPTIONS, SHARE_ROLES, type AgentInfo, type ShareRole } from "@concors/protocol";
+import {
+  ROLE_DESCRIPTIONS,
+  SHARE_ROLES,
+  WATCH_LINKS_CAPABILITY,
+  type AgentInfo,
+  type ShareRole,
+} from "@concors/protocol";
 
 import { api } from "@/auth/api";
 import { Button } from "@/components/ui/button";
@@ -26,6 +32,7 @@ import { useAgents } from "@/agents/context";
 import { initial, isMe, useTeamAccess } from "./access";
 import { shareTeam, useShareContext } from "./share-context";
 import { sharePreview } from "./share-preview";
+import { WatchLinkSection } from "./watch-link-section";
 
 /**
  * Share a workspace or one chat on this machine (mock 4-share): invite someone by email with a
@@ -56,6 +63,11 @@ export function ShareDialog({ subject, onClose }: { subject: ShareSubject; onClo
     subject.kind === "session"
       ? ({ kind: "session", projectId: subject.projectId, sessionId: subject.agent.id } as const)
       : ({ kind: "workspace", projectId: subject.projectId } as const);
+  // Kept with the share, so the people it is shared with see the names while this machine is off.
+  const names = {
+    workspaceName: subject.workspace,
+    ...(subject.kind === "session" ? { sessionName: subject.agent.name } : {}),
+  };
 
   // Read again after every change made here.
   const [version, setVersion] = useState(0);
@@ -116,6 +128,7 @@ export function ShareDialog({ subject, onClose }: { subject: ShareSubject; onClo
         api.share(machineId, {
           organizationId: team.id,
           resource,
+          ...names,
           grantee: { kind: "email", email: address },
           role,
         });
@@ -163,6 +176,10 @@ export function ShareDialog({ subject, onClose }: { subject: ShareSubject; onClo
   const liveAgent = useAgents().find((agent) => agent.id === sessionId);
   const creator = subject.kind === "session" && isMe(subject.agent.createdBy, access);
   const title = subject.kind === "session" ? subject.agent.name : subject.workspace;
+  // Only machines that know watch links can keep one to its chat and cut it when turned off.
+  const watchLinks =
+    connection?.state.status === "ready" &&
+    !!connection.state.daemon.capabilities?.includes(WATCH_LINKS_CAPABILITY);
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
@@ -282,6 +299,7 @@ export function ShareDialog({ subject, onClose }: { subject: ShareSubject; onClo
                         await api.share(machineId, {
                           organizationId: team.id,
                           resource,
+                          ...names,
                           grantee: { kind: "organization" },
                           role: next,
                         });
@@ -322,6 +340,15 @@ export function ShareDialog({ subject, onClose }: { subject: ShareSubject; onClo
                 </ul>
               </section>
             </>
+          )}
+          {subject.kind === "session" && team && machineId && watchLinks && (
+            <WatchLinkSection
+              machineId={machineId}
+              organizationId={team.id}
+              team={team.name}
+              projectId={subject.projectId}
+              sessionId={subject.agent.id}
+            />
           )}
           {creator && subject.kind === "session" && connection && (
             <label className="flex items-start gap-3 border-t pt-3 text-sm">

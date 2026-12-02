@@ -19,6 +19,7 @@ import { FilesSidebar } from "@/files/sidebar";
 import { ResourceStatus } from "@/host/resource-status";
 import { ResourcesView } from "@/host/resources-view";
 import { FilesProvider } from "@/files/provider";
+import { openArtifactBeside } from "@/agents/artifact-beside";
 import { useCommand } from "@/shortcuts/context";
 import { ShortcutProvider } from "@/shortcuts/provider";
 import {
@@ -31,6 +32,8 @@ import { NotificationProvider } from "@/notifications/provider";
 import { ShareContext } from "@/team/share-context";
 import { isMachineOwner, useConnectionAccess, viewFor } from "@/team/access";
 import { RemoteChatsContext, useConnectionAgents } from "@/team/remote-connection";
+import { MemberOpenersContext } from "@/team/member-openers";
+import { WatchLinkPage } from "@/team/watch-link-page";
 import { SharedWithYou } from "@/team/shared-with-you";
 import {
   machineOf,
@@ -40,7 +43,7 @@ import {
   sharedHost,
 } from "@/team/shared";
 import type { SharedMachine } from "@concors/api-client";
-import { REMOTE_CHAT_PANES_CAPABILITY, type AgentInfo } from "@concors/protocol";
+import { REMOTE_CHAT_PANES_CAPABILITY, watchLinkId, type AgentInfo } from "@concors/protocol";
 import { AgentsProvider } from "@/agents/state";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { TerminalProfilesContext } from "@/terminal/profiles-context";
@@ -95,10 +98,17 @@ import {
 } from "@/workspace/machines";
 import { ProjectWorkspace } from "@/workspace/project-workspace";
 import { FirstRunSetup } from "@/setup/setup";
-import { machineListResource, SETTLING_POLL_MS } from "@/machines/use-machines";
+import {
+  machineListResource,
+  SETTLING_POLL_MS,
+  sharedMachineListResource,
+} from "@/machines/use-machines";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 
 export function App() {
+  // A chat's watch link (`/watch/<id>`) opens that chat alone, read only.
+  const watch = watchLinkId(window.location.href);
+  if (watch) return <WatchLinkPage id={watch} />;
   const setup = new URLSearchParams(window.location.search).get("setup");
   if (
     window.location.pathname === "/settings/billing" &&
@@ -166,7 +176,11 @@ function AppContent() {
     readonly user: string;
     readonly endpoint: DaemonEndpoint;
   } | null>(null);
-  const [selectionHost, setSelectionHost] = useState<{ scope: string; host: Host } | null>(null);
+  const [selectionHost, setSelectionHost] = useState<{
+    scope: string;
+    host: Host;
+    restoredShared?: boolean;
+  } | null>(null);
   const [addingProject, setAddingProject] = useState<"open" | "clone" | null>(null);
   const projectDialogTrigger = useRef<HTMLElement | null>(null);
   const openProjectDialog = (mode: "open" | "clone", trigger?: HTMLElement | null) => {
@@ -324,23 +338,34 @@ function AppContent() {
     let cancelled = false;
     const restore = async () => {
       let host = LOCAL_HOST;
+      let restoredShared = false;
       if (organizationId && machineId && machineId !== "local") {
         try {
           // Through the shared cache, so the machine switcher starts with this list.
           const list = machineListResource(organizationId);
           await list.load(SETTLING_POLL_MS);
+          if (cancelled) return;
           const { data, fetchedAt } = list.getSnapshot();
           const machine = data?.find((m) => m.id === machineId);
-          if (machine && machineAvailability(machine, fetchedAt ?? Date.now()) === "connectable")
-            host = machineHost(
-              machine,
-              loadHosts(hostScope).find((h) => h.machineId === machineId),
-            );
+          const saved = loadHosts(hostScope).find((h) => h.machineId === machineId);
+          if (machine && machineAvailability(machine, fetchedAt ?? Date.now()) === "connectable") {
+            host = machineHost(machine, saved);
+          } else if (!machine) {
+            const shared = sharedMachineListResource();
+            await shared.load(SETTLING_POLL_MS);
+            const entry = shared
+              .getSnapshot()
+              .data?.find(({ machine }) => machine.id === machineId);
+            if (entry?.machine.hostname && entry.machine.status === "running") {
+              host = machineHost(entry.machine, saved);
+              restoredShared = true;
+            }
+          }
         } catch {
           /* Fall back to this computer when the saved machine cannot be restored. */
         }
       }
-      if (!cancelled) setSelectionHost({ scope: hostScope, host });
+      if (!cancelled) setSelectionHost({ scope: hostScope, host, restoredShared });
     };
     void restore();
     return () => {
@@ -467,7 +492,11 @@ function AppContent() {
   if (signingIn && signedIn) setSigningIn(false);
   const [openedScope, setOpenedScope] = useState<string | null>(null);
   if (!usable && openedScope !== null) setOpenedScope(null);
-  else if (workspace && connection.workspaceReady && openedScope !== hostScope)
+  else if (
+    openedScope !== hostScope &&
+    ((workspace && connection.workspaceReady) ||
+      (hostRestored && selectionHost.restoredShared && connection.failed))
+  )
     setOpenedScope(hostScope);
   const starting =
     auth.state.status === "restoring" ||
@@ -482,7 +511,11 @@ function AppContent() {
     [signedIn, hostScope],
   );
   useCommand("search", usable && !starting, () => setSearchOpen((open) => !open));
-  useCommand("new-project", usable && canEdit && !newWorkspace.busy, startWorkspace);
+  useCommand(
+    "new-project",
+    usable && canEdit && isMachineOwner(access) && !newWorkspace.busy,
+    startWorkspace,
+  );
   useCommand("settings", usable && !starting, () => openSettings("account"));
   useCommand("shortcuts", usable && !starting, () => openSettings("shortcuts"));
 
@@ -614,7 +647,11 @@ function AppContent() {
    * machine that is not theirs (their teammate's desk is not theirs to change), or with no
    * workspace open, it opens on the teammate's machine instead.
    */
-  const openSharedChat = (entry: SharedMachine, projectId: string, agent: AgentInfo) => {
+  const openSharedChat = (
+    entry: SharedMachine,
+    projectId: string,
+    agent: Pick<AgentInfo, "id" | "name">,
+  ) => {
     const ready = connection.state.status === "ready" ? connection.state : null;
     const placement = remotePanePlacement(workspace, focusedPane());
     if (
@@ -686,6 +723,8 @@ function AppContent() {
       },
       onError: setError,
     });
+  // A teammate's panel opens their chats here, or on their own machine (docs/sharing.md).
+  const memberOpeners = { openLocal: openAgent, openShared: openSharedChat };
   const sharedWithYou = account && (
     <SharedWithYou
       enabled
@@ -742,7 +781,7 @@ function AppContent() {
                           machineId={
                             selectedHost.machineId !== "local" ? selectedHost.machineId : null
                           }
-                          selectedId={conversationId}
+                          selectedId={view === "messages" ? conversationId : null}
                           onSelect={openConversation}
                           onOpenCard={openCard}
                         >
@@ -772,6 +811,10 @@ function AppContent() {
                                   onOpenSupervisor={() => setView("supervisor")}
                                   onOpenOverview={() => setView("overview")}
                                   onOpenFile={openArtifactFile}
+                                  onOpenBeside={(sessionId, projectId, path) => {
+                                    openArtifactBeside(sessionId, { projectId, path });
+                                    openAgent(sessionId);
+                                  }}
                                   onOpenSchedules={() => {
                                     setView("schedules");
                                   }}
@@ -866,7 +909,9 @@ function AppContent() {
                                       </>
                                     )}
                                     {view === "messages" && (
-                                      <ConversationActions id={conversationId} />
+                                      <MemberOpenersContext value={memberOpeners}>
+                                        <ConversationActions id={conversationId} />
+                                      </MemberOpenersContext>
                                     )}
                                     <WindowControls />
                                   </header>
@@ -1034,39 +1079,42 @@ function AppContent() {
                                       }
                                       connectionFailed={connection.failed}
                                       canOpenFolder={canEdit && !newWorkspace.busy}
+                                      addsWorkspaces={isMachineOwner(access)}
                                       onOpenFolder={openProjectDialog}
                                       view={pullRequestsView}
                                       onNavigate={setPullRequestsView}
                                     />
                                   ) : view === "projects" ? (
                                     workspace ? (
-                                      <ProjectWorkspace
-                                        onPaneFocus={(paneId) => {
-                                          if (selection?.tabId)
-                                            lastPanes.current.set(
-                                              `${memoryKey}:${selection.tabId}`,
-                                              paneId,
-                                            );
-                                        }}
-                                        focusRequest={paneFocus}
-                                        fileReveal={fileReveal}
-                                        onFileRevealed={(requestId) =>
-                                          setFileReveal((current) =>
-                                            current?.requestId === requestId ? null : current,
-                                          )
-                                        }
-                                        workspace={workspace}
-                                        connected={
-                                          connection.state.status === "ready" &&
-                                          connection.workspaceReady
-                                        }
-                                        canEdit={canEdit && !newWorkspace.busy}
-                                        onCommand={command}
-                                        execute={execute}
-                                        onAddProject={startWorkspace}
-                                        onOpenFolder={openProjectDialog}
-                                        sidebarToggle={titleBarToggle}
-                                      />
+                                      <MemberOpenersContext value={memberOpeners}>
+                                        <ProjectWorkspace
+                                          onPaneFocus={(paneId) => {
+                                            if (selection?.tabId)
+                                              lastPanes.current.set(
+                                                `${memoryKey}:${selection.tabId}`,
+                                                paneId,
+                                              );
+                                          }}
+                                          focusRequest={paneFocus}
+                                          fileReveal={fileReveal}
+                                          onFileRevealed={(requestId) =>
+                                            setFileReveal((current) =>
+                                              current?.requestId === requestId ? null : current,
+                                            )
+                                          }
+                                          workspace={workspace}
+                                          connected={
+                                            connection.state.status === "ready" &&
+                                            connection.workspaceReady
+                                          }
+                                          canEdit={canEdit && !newWorkspace.busy}
+                                          onCommand={command}
+                                          execute={execute}
+                                          onAddProject={startWorkspace}
+                                          onOpenFolder={openProjectDialog}
+                                          sidebarToggle={titleBarToggle}
+                                        />
+                                      </MemberOpenersContext>
                                     ) : (
                                       <StartupScreen embedded onOpenSettings={connectionSettings} />
                                     )

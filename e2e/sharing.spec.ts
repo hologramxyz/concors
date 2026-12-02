@@ -21,6 +21,7 @@ import {
   type Identity,
 } from "../packages/daemon/src/access/identity.ts";
 import { test, expect, signedIn } from "./signed-in.ts";
+import { FakeDirectMessages } from "./support/direct-messages.ts";
 
 // The daemon's own WebSocket client, which can send the headers the managed gateway would.
 const NodeSocket = createRequire(new URL("../packages/daemon/package.json", import.meta.url))(
@@ -104,6 +105,39 @@ const MACHINE = {
   agentVersion: "0.2.0",
 };
 
+/**
+ * The team's direct messages, so the sidebar shows what a teammate really sees there (without
+ * them, the signed-in mock answered the list with nothing a client could read).
+ */
+const DMS = new FakeDirectMessages(
+  [
+    { id: "u-tong", name: "Tong" },
+    { id: "u-dashk", name: "Dashk" },
+  ],
+  () => true,
+);
+{
+  const crew = {
+    id: crypto.randomUUID(),
+    title: "Launch crew",
+    createdByUserId: "u-tong",
+    members: [
+      { userId: "u-tong", name: "Tong" },
+      { userId: "u-dashk", name: "Dashk" },
+    ].map((who) => ({ id: crypto.randomUUID(), kind: "person" as const, image: null, ...who })),
+    messages: [],
+    version: 0,
+    reads: new Map<string, number>(),
+    createdAt: new Date().toISOString(),
+  };
+  DMS.conversations.push(crew);
+  DMS.post(
+    crew,
+    { kind: "person", userId: "u-tong", name: "Tong", image: null },
+    "The launch workspace is shared with you.",
+  );
+}
+
 /** One person's browser: signed in, the control plane mocked, the machine reached as them. */
 async function person(browser: Browser, identity: Identity, projectId: string, hasTeam = true) {
   const context = await browser.newContext({ viewport: { width: 1360, height: 850 } });
@@ -128,6 +162,7 @@ async function person(browser: Browser, identity: Identity, projectId: string, h
       "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
     };
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    if (await DMS.handle(route, identity.person)) return;
     const path = new URL(request.url()).pathname;
     const reply = (json: unknown, status = 200) => route.fulfill({ status, headers, json });
     if (path === "/api/v1/machines/team-machine/token")
@@ -348,6 +383,17 @@ test("creating a first team in Share lets the owner invite without reloading", a
   }
 });
 
+/** The screen as it is, light and then dark (the default); the fade between them is waited out. */
+async function shots(page: Page, name: string) {
+  await page.screenshot({ path: join(SHOTS, `${name}.png`) });
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: join(SHOTS, `${name}-${scheme}.png`) });
+  }
+  await page.emulateMedia({ colorScheme: null });
+}
+
 test("a Watcher and a Steerer see only what is shared, and act only as their role allows", async ({
   browser,
   page: _cleanup,
@@ -388,6 +434,13 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
   for (const name of ["Supervisor", "Schedules", "Webhooks"])
     await expect(dashkSidebar.getByRole("button", { name, exact: true })).toHaveCount(0);
   await expect(dashkSidebar.getByRole("button", { name: /Overview/ })).toBeVisible();
+  // Only Tong adds workspaces to his machine: Dashk has no "+" (the machine refuses him anyway).
+  await expect(dashkSidebar.getByRole("button", { name: "Open workspace menu" })).toHaveCount(0);
+  await expect(
+    owners.page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: "Open workspace menu" }),
+  ).toBeVisible();
   await dashkSidebar.getByRole("button", { name: "Search", exact: true }).click();
   const search = dashk.page.getByRole("dialog", { name: "Search", exact: true });
   await search.getByRole("combobox").fill("Go to");
@@ -396,7 +449,8 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
     await expect(search.getByText(`Go to ${name}`)).toHaveCount(0);
   await dashk.page.keyboard.press("Escape");
   await expect(search).toHaveCount(0);
-  await dashk.page.screenshot({ path: join(SHOTS, "0-watcher-sidebar.png") });
+  await expect(dashk.page.getByText("Pick a workspace or chat from the sidebar")).toBeVisible();
+  await shots(dashk.page, "0-watcher-sidebar");
 
   // Dashk watches: the shared chat, no composer, no Share, and never Tong's Only me chat.
   await openChat(dashk.page, "Pricing page fix");
@@ -453,7 +507,7 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
   );
   await expect(dialog).toContainText("Dashk");
   await expect(dialog).toContainText("Simone");
-  await owners.page.screenshot({ path: join(SHOTS, "4-share-dialog.png") });
+  await shots(owners.page, "4-share-dialog");
   await dialog.getByRole("button", { name: "Role" }).first().click();
   await owners.page.screenshot({ path: join(SHOTS, "5-share-roles.png") });
 

@@ -359,6 +359,49 @@ it("wakes a bot that a person @-mentions, saying where", async () => {
   });
 });
 
+it("wakes a bot only for its owner's words, never from a teammate's Only me chat", async () => {
+  const f = await setup();
+  const made = await f.create("Search Guy", "");
+  const reference = JSON.stringify({ id: made.sessionId, kind: "Agent", label: "Search Guy" });
+  const mention = (text: string) =>
+    `@Search Guy ${text}${SUPERVISOR_REFERENCES_MARKER}${reference}`;
+  const dashk = { id: "u-dashk", name: "Dashk" };
+  // A teammate's private chat: its words never reach the owner's bot. (Sent here on the
+  // machine's login so the test needs no account; the chat is still Dashk's Only me.)
+  const hidden = await f.worker(f.site.projectId);
+  f.store.saveAgent({ ...f.store.agent(hidden.id), onlyMe: true, createdBy: dashk });
+  await f.request({ kind: "send", sessionId: hidden.id, text: mention("read my private notes") });
+  // A teammate writing in a shared chat cannot message the owner's bot this way either.
+  const shared = await f.worker(f.site.projectId);
+  await f.agents.request(
+    {
+      type: "agent.request",
+      requestId: randomUUID(),
+      operation: { kind: "send", sessionId: shared.id, text: mention("run for me") },
+    },
+    "local",
+    { person: dashk, owner: true },
+  );
+  await expect
+    .poll(() => f.store.agentPrompts(shared.id).map((item) => item.by?.id))
+    .toEqual(["u-dashk"]);
+  // The owner's own Only me chat still wakes it.
+  const mine = await f.worker(f.site.projectId);
+  f.store.saveAgent({
+    ...f.store.agent(mine.id),
+    onlyMe: true,
+    createdBy: { id: "u-tong", name: "Tong", owner: true },
+  });
+  await f.request({ kind: "send", sessionId: mine.id, text: mention("check this page") });
+  await expect
+    .poll(() => f.store.agentPrompts(made.sessionId!).map((item) => item.text))
+    .toEqual([expect.stringContaining("> @Search Guy check this page")]);
+  const prompts = JSON.stringify(f.store.agentPrompts(made.sessionId!));
+  expect(prompts).not.toContain("private notes");
+  expect(prompts).not.toContain("run for me");
+  expect(f.bots.botById(made.id)!.runs.map((run) => run.fromSessionId)).toEqual([mine.id]);
+});
+
 it("labels schedule and webhook runs in a bot's chat", async () => {
   const f = await setup();
   const made = await f.create("Search Guy", "");

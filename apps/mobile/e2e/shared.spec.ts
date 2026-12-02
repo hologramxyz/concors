@@ -14,7 +14,7 @@ async function sidebar(page: Page, flags = "") {
 }
 
 for (const scheme of ["dark", "light"] as const)
-  test(`${scheme}: the phone lists a teammate's machine under Shared with you, and opens it`, async ({
+  test(`${scheme}: the phone lists a teammate's machine and its shared chats under Shared with you, and opens it`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
@@ -26,6 +26,11 @@ for (const scheme of ["dark", "light"] as const)
     const row = await dashk.boundingBox();
     const bar = await nav.boundingBox();
     expect(row && bar && row.x + row.width <= bar.x + bar.width + 1).toBe(true);
+    // The chats shared there on their own, by the names kept with their shares.
+    const chat = shared.getByRole("button", { name: "Release notes", exact: true });
+    await expect(chat).toBeVisible();
+    const chatRow = await chat.boundingBox();
+    expect(chatRow && bar && chatRow.x + chatRow.width <= bar.x + bar.width + 1).toBe(true);
     await page.screenshot({ path: `${SHOTS}/shared-with-you-${scheme}.png` });
     // The phone's host accepts the teammate's machine (the demo has no second machine to reach).
     await dashk.click();

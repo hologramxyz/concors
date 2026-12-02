@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, RotateCcw } from "lucide-react";
 import { cn } from "cn";
 import { SidebarEmpty, SidebarSection } from "@/components/sidebar-section";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
+import { Button } from "@/components/ui/button";
 import { MemberStack } from "./avatars";
 import { useDirectMessages, useDmSnapshot } from "./use-direct-messages";
 import { othersOf } from "./model";
@@ -75,13 +76,40 @@ export function DirectMessagesSection({ selected }: { selected: boolean }) {
             );
           })}
         </ul>
-        {snapshot.loaded && !snapshot.conversations.length && (
-          <SidebarEmpty tone={snapshot.error ? "alert" : "muted"}>
-            {snapshot.error ? "Messages could not load." : "No messages yet."}
-          </SidebarEmpty>
-        )}
+        {snapshot.loaded &&
+          !snapshot.conversations.length &&
+          (snapshot.error ? (
+            <LoadProblem onRetry={() => context.store.poll()} />
+          ) : (
+            <SidebarEmpty>No messages yet.</SidebarEmpty>
+          ))}
       </SidebarSection>
       {composing && <NewMessageDialog onClose={() => setComposing(false)} />}
+    </div>
+  );
+}
+
+/**
+ * The list could not be read (offline, or the server is down): a calm note in the sidebar's empty
+ * style and a way to try now. The list also tries again by itself every few seconds.
+ */
+function LoadProblem({ onRetry }: { onRetry: () => Promise<void> }) {
+  const [trying, setTrying] = useState(false);
+  return (
+    <div role="status" className="mt-1 flex flex-col items-start gap-2 pr-2 pb-1 pl-8">
+      <p className="pt-1.5 text-xs text-muted-foreground">Messages are not loading right now.</p>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={trying}
+        onClick={() => {
+          setTrying(true);
+          void onRetry().finally(() => setTrying(false));
+        }}
+      >
+        <RotateCcw data-icon="inline-start" aria-hidden="true" />
+        {trying ? "Trying…" : "Try again"}
+      </Button>
     </div>
   );
 }
