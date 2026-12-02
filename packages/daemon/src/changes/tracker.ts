@@ -6,6 +6,7 @@ import {
   MAX_FILE_OVERLAPS,
   MAX_SESSION_CHANGE_FILES,
   type AgentInfo,
+  type ChangePullRequest,
   type FileOverlap,
   type SessionChangesSummary,
 } from "@concors/protocol";
@@ -46,6 +47,8 @@ export interface TrackedFile {
   added: number;
   removed: number;
   changedAt: string;
+  /** The pull request this change was sent in; a newer edit is not in it, so it clears this. */
+  pullRequest?: ChangePullRequest | undefined;
 }
 const RecordSchema = z.object({
   root: z.string(),
@@ -56,6 +59,7 @@ const RecordSchema = z.object({
       added: z.number(),
       removed: z.number(),
       changedAt: z.string(),
+      pullRequest: z.object({ number: z.number(), url: z.string(), branch: z.string() }).optional(),
     }),
   ),
 });
@@ -208,6 +212,18 @@ export class SessionChangeTracker {
     void this.#turnStarted(agent).catch(() => undefined);
   }
 
+  /**
+   * These files' changes went out in a pull request from a branch made behind the scenes. They
+   * stay changed in the folder, and listed, until it is updated or the person clears them.
+   */
+  sentInPullRequest(sessionId: string, paths: readonly string[], pull: ChangePullRequest): void {
+    const record = this.#records.get(sessionId);
+    if (!record) return;
+    const sent = new Set(paths);
+    for (const file of record.files) if (sent.has(file.path)) file.pullRequest = pull;
+    this.#save(sessionId);
+  }
+
   /** Stops tracking `paths` (or all) for a session; the files are left as they are. */
   forget(sessionId: string, paths?: readonly string[]): void {
     const record = this.#records.get(sessionId);
@@ -269,8 +285,10 @@ export class SessionChangeTracker {
     }
     this.#touched.set(`${sessionId}\0${path}`, ++this.#clock);
     const existing = record.files.find((file) => file.path === path);
-    if (existing) existing.changedAt = at;
-    else record.files.push({ path, status: "modified", added: 0, removed: 0, changedAt: at });
+    if (existing) {
+      existing.changedAt = at;
+      delete existing.pullRequest;
+    } else record.files.push({ path, status: "modified", added: 0, removed: 0, changedAt: at });
     if (record.files.length > MAX_SESSION_CHANGE_FILES) {
       record.files.sort((a, b) => b.changedAt.localeCompare(a.changedAt));
       record.files.length = MAX_SESSION_CHANGE_FILES;
@@ -371,7 +389,8 @@ export class SessionChangeTracker {
     if (!root || this.#closed) return;
     let shared = false;
     for (const [id, turn] of this.#turns)
-      if (id !== agent.id && turn.root === root) {
+      // A turn whose end is still being processed is over: it no longer shares this one.
+      if (id !== agent.id && turn.root === root && active(this.#host.agent(id)?.status ?? "idle")) {
         turn.shared = true;
         shared = true;
       }
@@ -492,6 +511,9 @@ export function summarize(record: SessionRecord | undefined): SessionChangesSumm
       (latest, file) => (file.changedAt > latest ? file.changedAt : latest),
       record.files[0]?.changedAt ?? new Date(0).toISOString(),
     ),
+    ...(record.files.some((file) => file.pullRequest)
+      ? { inPullRequest: record.files.filter((file) => file.pullRequest).length }
+      : {}),
   };
 }
 

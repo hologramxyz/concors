@@ -148,6 +148,18 @@ describe("SessionChangeTracker", () => {
     expect(tracker.files(first.id)).toBeNull();
   });
 
+  it("does not count a turn that already ended as working at the same time", async () => {
+    const { root, sessions, fake, tracker } = setup(2);
+    const [first, second] = sessions as [AgentInfo, AgentInfo];
+    // The first chat's turn ended, but its end has not been processed yet.
+    const busy = { ...second, status: "working" as const, turnId: "other" };
+    fake.byId.set(second.id, busy);
+    await tracker.observe(second, busy);
+    fake.byId.set(second.id, { ...busy, status: "done" });
+    await turn(tracker, fake, first.id, () => writeFileSync(join(root, "style.css"), "p {}\n"));
+    expect(tracker.files(first.id)?.files.map((file) => file.path)).toEqual(["style.css"]);
+  });
+
   it("survives a restart", async () => {
     const { root, sessions, fake, tracker } = setup();
     const id = sessions[0]!.id;

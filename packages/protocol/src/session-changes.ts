@@ -31,6 +31,11 @@ export const SessionChangesSummarySchema = z.object({
   added: z.number().int().nonnegative(),
   removed: z.number().int().nonnegative(),
   updatedAt: z.string().datetime(),
+  /**
+   * Of `files`, those already sent in a pull request from a branch made behind the scenes: they
+   * stay changed in the folder until the pull request is merged and the folder updated.
+   */
+  inPullRequest: z.number().int().nonnegative().optional(),
 });
 export type SessionChangesSummary = z.infer<typeof SessionChangesSummarySchema>;
 
@@ -50,6 +55,14 @@ export type FileOverlap = z.infer<typeof FileOverlapSchema>;
 /** Overlaps one session keeps; the oldest go first. */
 export const MAX_FILE_OVERLAPS = 8;
 
+/** The pull request a file's current change was sent in. */
+export const ChangePullRequestSchema = z.object({
+  number: z.number().int().positive(),
+  url: z.string().url(),
+  branch: z.string().max(255),
+});
+export type ChangePullRequest = z.infer<typeof ChangePullRequestSchema>;
+
 export const SessionChangeFileSchema = z.object({
   path: RepoPath,
   /** The file's old path, for a rename Git detected. */
@@ -62,6 +75,8 @@ export const SessionChangeFileSchema = z.object({
   diff: z.string().max(MAX_CHANGE_DIFF),
   truncated: z.boolean().optional(),
   binary: z.boolean().optional(),
+  /** Sent in this pull request; the change is still in the folder, uncommitted. */
+  pullRequest: ChangePullRequestSchema.optional(),
 });
 export type SessionChangeFile = z.infer<typeof SessionChangeFileSchema>;
 
@@ -104,20 +119,21 @@ export const SessionChangesOperationSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("list"), sessionId: Id }),
   /**
    * Commits exactly `paths` (which must all be the session's) on the checked-out branch. Other
-   * staged or changed files stay as they were. `branch` first makes a new branch from the current
-   * one and switches the folder to it.
+   * staged or changed files stay as they were.
    */
   z.object({
     kind: z.literal("commit"),
     sessionId: Id,
     paths: Paths,
     message: CommitMessage,
-    branch: BranchName.optional(),
   }),
   /**
-   * Commits `paths` as `commit` does (on `branch`, made from the current one when it differs),
-   * pushes that branch and opens a pull request into the default branch, or returns the one
-   * already open for it.
+   * Sends `paths` as a pull request into the default branch, or adds to the one already open for
+   * `branch`. When `branch` is the folder's own branch (not the default one), the files are
+   * committed there as `commit` does and the branch pushed. Otherwise the commit is built behind
+   * the scenes on `branch` (from its tip if it exists, else from the folder's HEAD) without
+   * touching the folder, its index or HEAD: the edits stay in the folder, marked as in the pull
+   * request, until it is merged and the folder updated (see `clear-merged`).
    */
   z.object({
     kind: z.literal("open-pr"),
@@ -128,6 +144,13 @@ export const SessionChangesOperationSchema = z.discriminatedUnion("kind", [
     body: z.string().max(60_000).default(""),
     branch: BranchName,
   }),
+  /**
+   * Fetches the default branch and puts back, as the folder's last commit has them, the session's
+   * files whose content already equals the default branch's: their change is in there (a merged
+   * pull request), so updating the folder brings it back, and Git no longer refuses the update.
+   * Files that differ are left alone.
+   */
+  z.object({ kind: z.literal("clear-merged"), sessionId: Id }),
   /** Stops tracking `paths` (or every file) for the session; the files themselves are untouched. */
   z.object({
     kind: z.literal("clear"),
@@ -171,6 +194,15 @@ export const SessionChangesResultSchema = z.object({
       /** False when a pull request was already open for the branch and the commit joined it. */
       created: z.boolean(),
       repository: z.object({ owner: z.string().max(100), name: z.string().max(100) }),
+      /** True when the commit was built behind the scenes and the folder left as it was. */
+      folderUnchanged: z.boolean().optional(),
+    }),
+    /** `clear-merged`: files put back because the default branch has them, and files left alone. */
+    z.object({
+      status: z.literal("cleared"),
+      files: z.number().int().nonnegative(),
+      kept: z.number().int().nonnegative(),
+      base: z.string().max(255),
     }),
     z.object({ status: z.literal("updated") }),
     z.object({ status: z.literal("error"), message: z.string().max(2000) }),
@@ -180,7 +212,7 @@ export type SessionChangesResult = z.infer<typeof SessionChangesResultSchema>;
 
 /**
  * Whether Overview lists a session under "Ready for review": it finished (nothing running or
- * waiting on the person) and left uncommitted changes. Pure, so every client decides alike.
+ * waiting on the person) and left uncommitted changes not yet sent in a pull request. Pure, so every client decides alike.
  */
 export function readyForReview(agent: {
   status: string;
@@ -189,7 +221,8 @@ export function readyForReview(agent: {
 }): boolean {
   return (
     !!agent.changes &&
-    agent.changes.files > 0 &&
+    // Files already sent in a pull request are reviewed there.
+    agent.changes.files - (agent.changes.inPullRequest ?? 0) > 0 &&
     !["starting", "working", "needs_input"].includes(agent.status) &&
     !agent.pending?.length
   );
