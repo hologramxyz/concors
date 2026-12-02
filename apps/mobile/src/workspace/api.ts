@@ -9,6 +9,8 @@ export function dispatchMobileApi(api: ApiClient, call: MobileApiCall) {
       return api.getMachineCatalog();
     case "listMachines":
       return api.listMachines(...call.args);
+    case "listSharedWithMe":
+      return api.listSharedWithMe();
     case "getMachine":
       return api.getMachine(...call.args);
     case "renameMachine":

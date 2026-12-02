@@ -358,10 +358,18 @@ function SignedInWorkspace() {
         }
         {
           const machine = machines.data?.find((item) => item.id === action.machineId);
-          if (!machine) throw new Error("Machine is unavailable in this organization");
-          const availability = machineAvailability(machine);
-          if (!config.demo && availability !== "connectable")
-            throw new Error(`This machine is ${availability}.`);
+          if (machine) {
+            const availability = machineAvailability(machine);
+            if (!config.demo && availability !== "connectable")
+              throw new Error(`This machine is ${availability}.`);
+          } else {
+            // A teammate's machine shared with this person, reached with their own grants.
+            const shared = (await api.listSharedWithMe()).find(
+              (entry) => entry.machine.id === action.machineId,
+            );
+            if (!shared) throw new Error("Machine is unavailable in this organization");
+            if (shared.machine.status !== "running") throw new Error("This machine is offline.");
+          }
         }
         selectMachine(action.machineId);
         return;
