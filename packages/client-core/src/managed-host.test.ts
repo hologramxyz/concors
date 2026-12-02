@@ -224,6 +224,7 @@ it("refuses a machine neither owned nor shared, and a shared one that is off", a
       },
       owner: { userId: "u-dashk", name: "Dashk" },
       grants: [],
+      names: { workspaces: [], chats: [] },
     }),
   ).toThrow("This machine is offline.");
 });
