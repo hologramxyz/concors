@@ -171,9 +171,16 @@ export function machineListResource(organizationId: string | undefined) {
 }
 
 /** Machines other people shared with the signed-in person (see docs/sharing.md). */
+const sharedMachineListKey = "shared-machines";
+const listSharedMachines = () => api.listSharedWithMe();
+
 export function useSharedMachines(enabled = true) {
-  return useApiResource("shared-machines", () => api.listSharedWithMe(), {
+  return useApiResource(sharedMachineListKey, listSharedMachines, {
     enabled,
     staleTime: SETTLING_POLL_MS,
   });
+}
+
+export function sharedMachineListResource() {
+  return apiCache().resource(sharedMachineListKey, listSharedMachines);
 }

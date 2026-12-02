@@ -370,7 +370,7 @@ async function askHost(
       socket.send(
         JSON.stringify({
           type: "client.hello",
-          capabilities: [BOTS_CAPABILITY],
+          capabilities: [BOTS_CAPABILITY, "agent-providers-v2"],
           protocolVersion: PROTOCOL_VERSION,
           client: { kind: "cli", name: "concors-direct-messages", version: DAEMON_VERSION },
         }),
