@@ -8,6 +8,7 @@ import { OverlayScroll } from "./overlay-scrollbar";
 import type { AgentItem, AgentPending } from "@concors/protocol";
 import { AgentMarkdown } from "./markdown";
 import { Button } from "@/components/ui/button";
+import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { useShortPath } from "./short-path";
 export function PendingInput({
   pending,
@@ -500,23 +501,42 @@ export function ApprovalReview({ view }: { view: ApprovalView }) {
 export function ApprovalDetailsView({
   view,
   prose = false,
+  short,
 }: {
   view: ApprovalView;
   /** Plain text that is sentences, not code: the same box, in the text's own font. */
   prose?: boolean;
+  /** A path as shown, when shorter than in full; the full one is then the line's tooltip. */
+  short?: ((path: string) => string) | undefined;
 }) {
+  const pathLine = (full: string, className: string, before = "") => {
+    const shown = short?.(full) ?? full;
+    const line = (
+      <p className={className}>
+        {before}
+        {shown}
+      </p>
+    );
+    return shown === full ? (
+      line
+    ) : (
+      <SidebarTooltip place="above" content={full}>
+        {line}
+      </SidebarTooltip>
+    );
+  };
   return (
     <OverlayScroll className="chat-scroll max-h-40 min-h-0 overflow-auto rounded-lg border bg-background px-3 py-2 text-xs">
       {view.kind === "write" ? (
         <>
-          <p className="mb-2 font-mono break-words text-muted-foreground">{view.path}</p>
+          {pathLine(view.path, "mb-2 font-mono break-words text-muted-foreground")}
           <DiffLines diff={view.diff} />
         </>
       ) : view.kind === "edit" ? (
         <div className="space-y-3">
           {view.files.map((file) => (
             <div key={file.path}>
-              <p className="mb-2 font-mono break-words text-muted-foreground">{file.path}</p>
+              {pathLine(file.path, "mb-2 font-mono break-words text-muted-foreground")}
               <DiffLines diff={file.diff} />
             </div>
           ))}
@@ -526,11 +546,8 @@ export function ApprovalDetailsView({
           {view.command && (
             <pre className="font-mono break-words whitespace-pre-wrap">{view.command}</pre>
           )}
-          {[
-            view.folder && `Runs in ${view.folder}`,
-            view.timeout,
-            view.network && `Connects to ${view.network}`,
-          ]
+          {view.folder && pathLine(view.folder, "break-words text-muted-foreground", "Runs in ")}
+          {[view.timeout, view.network && `Connects to ${view.network}`]
             .filter(Boolean)
             .map((line) => (
               <p key={line} className="break-words text-muted-foreground">

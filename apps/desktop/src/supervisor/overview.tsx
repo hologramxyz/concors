@@ -35,10 +35,12 @@ import {
   overviewGroups,
   overviewRows,
   reviewKey,
+  reviewTitle,
   workspaceAgents,
   unseenDone,
   type OverviewRow,
 } from "./overview-model";
+import { cardPath } from "./card-path";
 import { OverviewReview } from "./overview-review";
 import { ellipsisTrim } from "./finished-notice";
 import { supervisorPane } from "./pane";
@@ -166,6 +168,8 @@ export function SupervisorOverview({
   const { deliveries, warning, loading } = useSupervisorDeliveries(supervisorId);
   const projects = [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])];
   const names = new Map(projects.map((project) => [project.id, project.name]));
+  // The machine's workspace folders, which the review card writes paths from.
+  const roots = projects.flatMap((project) => (project.directory ? [project.directory] : []));
   const { shown, closed } = overviewChats(workspace, all);
   const now = useMinuteClock();
   const [earlierOpen, setEarlierOpen] = useState(false);
@@ -445,7 +449,12 @@ export function SupervisorOverview({
               row={active}
               workspace={names.get(active.agent.projectId) ?? ""}
               sentence={
-                active.needs?.action === "Queue paused"
+                // An approval's short title; a long command shows in full in the box under it.
+                (() => {
+                  const short = reviewTitle(active, roots);
+                  return short && <span className="line-clamp-2">{short}</span>;
+                })() ??
+                (active.needs?.action === "Queue paused"
                   ? "Queue paused"
                   : active.needs && (
                       <NeedsText
@@ -459,8 +468,9 @@ export function SupervisorOverview({
                         dot={false}
                         title
                       />
-                    )
+                    ))
               }
+              short={(path) => cardPath(path, roots)}
               index={position}
               count={keys.length}
               onMove={(offset) => move(position + offset)}

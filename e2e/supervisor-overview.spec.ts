@@ -386,11 +386,14 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     await target.click({ position: { x: 30, y: 12 } });
     await expect(card).toBeVisible();
     await expect(target).toHaveAttribute("aria-expanded", "true");
-    // With no words of its own, the command is said once, in its box with where it runs.
-    await expect(card.getByRole("heading")).toHaveText("Approve a command");
+    // With no words of its own, the title is the command as it would run, without "Approve:"; the
+    // box under it says it again with where it runs, from the workspace's folder down.
+    await expect(card.getByRole("heading")).toHaveText("Run pnpm test");
     await expect(card.locator("pre")).toHaveText("pnpm test");
-    await expect(card.locator("[data-overview-review-details]")).toContainText("Runs in ");
-    expect((await card.textContent())?.split("pnpm test").length).toBe(2);
+    await expect(card.locator("[data-overview-review-details]")).toContainText(
+      "Runs in star-catcher",
+    );
+    expect((await card.textContent())?.split("pnpm test").length).toBe(3);
     await target.click({ position: { x: 30, y: 12 } });
     await expect(card).toHaveCount(0);
     await target.click({ position: { x: box.width - 12, y: 12 } });
@@ -573,7 +576,7 @@ test("the review card says what the agent last said, and nothing twice", async (
         };
       }),
     ).toEqual({ rule: "0px", indent: "0px", edge: 0 });
-    await expect(card.getByRole("heading")).toHaveText("Approve a command");
+    await expect(card.getByRole("heading")).toHaveText("Run pnpm test");
     const actions = card.locator("[data-overview-review-actions]").getByRole("button");
     const order = ["Allow once", "Decline", "Ask Supervisor"];
     await expect(actions).toHaveText(order);
@@ -639,7 +642,8 @@ test("the review card says what the agent last said, and nothing twice", async (
     expect(rowSides.allowLeft).toBe(rowSides.lineLeft);
     await open("Game QA");
     await expect(card.getByRole("button", { name: "Open chat" })).toHaveCount(0);
-    expect(await times("pnpm test")).toBe(1);
+    // In the title and in its box, never more.
+    expect(await times("pnpm test")).toBe(2);
     expect(await times("Before I run the tests")).toBe(1);
     // Its words can be selected, to quote.
     await message.getByText("Before I run the tests:").selectText();

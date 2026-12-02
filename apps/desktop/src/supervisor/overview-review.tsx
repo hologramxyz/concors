@@ -16,6 +16,7 @@ export function OverviewReview({
   row,
   workspace,
   sentence,
+  short,
   index,
   count,
   onMove,
@@ -27,6 +28,8 @@ export function OverviewReview({
   row: OverviewRow;
   workspace: string;
   sentence: React.ReactNode;
+  /** A path in the request box as shown (see `cardPath`); the full one is its tooltip. */
+  short: (path: string) => string;
   index: number;
   count: number;
   onMove: (direction: number) => void;
@@ -50,13 +53,6 @@ export function OverviewReview({
   // A paused queue's instructions in full, as they were queued; one sent with only files is named
   // by them.
   const paused = row.needs?.action === "Queue paused";
-  // A command with no words of its own is said once, in its box with where it runs: the title
-  // only says what is asked.
-  const commandOnce =
-    !!approval &&
-    !row.needs?.description &&
-    !!row.needs?.code &&
-    (review?.kind === "command" || !!fallback);
   const failed = row.needs?.action === "Failed";
   // In the agent's message's place: a small model's plain words on what this item is, with a
   // loading line while they are written (see "explain").
@@ -153,11 +149,7 @@ export function OverviewReview({
         </Button>
       </div>
       <div className="shrink-0 space-y-1">
-        {sentence && (
-          <h3 className="text-base font-medium break-words">
-            {commandOnce ? "Approve a command" : sentence}
-          </h3>
-        )}
+        {sentence && <h3 className="text-base font-medium break-words">{sentence}</h3>}
         {/* The chat's name is the way to it, linked as a Supervisor chat notice row links it. */}
         <p className="text-xs break-words text-muted-foreground">
           {workspace && `${workspace} / `}
@@ -187,6 +179,7 @@ export function OverviewReview({
           <ApprovalDetailsView
             view={review ?? { kind: "input", text: fallback || waiting }}
             prose={!!waiting}
+            short={short}
           />
         </div>
       )}

@@ -651,3 +651,61 @@ test("a chat Supervisor asked for an approval explains it as Supervisor's instru
     await cleanup();
   }
 });
+
+test("the Needs you card titles a request by its short form and writes paths from the workspace", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", { delegate: false });
+  try {
+    await signedIn(page, "Simone", undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const supervisor = page.getByTestId("supervisor-page");
+    await expect(supervisor).toBeVisible();
+    await chooseProvider(page);
+    await supervisor
+      .getByRole("textbox", { name: "Message Codex", exact: true })
+      .fill("Send the approval samples");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(supervisor.getByRole("log")).toContainText("I asked Game QA, HUD polish");
+    const toggle = page.locator("#supervisor-overview-toggle");
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    const needsYou = page
+      .getByRole("complementary", { name: "Overview" })
+      .getByRole("region", { name: "Needs you" });
+    const card = page.getByRole("dialog", { name: "Review Needs you item" });
+    const open = async (chat: string) => {
+      await needsYou
+        .getByRole("button", { name: `Review ${chat}` })
+        .click({ position: { x: 30, y: 12 } });
+      await expect(card).toBeVisible();
+    };
+    // A write and an edit: the tool and the file's name, never "Approve:" or its folders.
+    await open("Game QA");
+    const heading = card.getByRole("heading", { level: 3 });
+    await expect(heading).toHaveText("Write haiku.txt");
+    // The box writes the path from the workspace's folder down; the full path is its tooltip.
+    const path = card.locator("[data-overview-review-details] p").first();
+    await expect(path).toHaveText("star-catcher/haiku.txt");
+    await path.hover();
+    const tooltip = page.getByRole("tooltip");
+    await expect(tooltip).toContainText(/\/star-catcher\/haiku\.txt$/);
+    expect((await tooltip.textContent())?.startsWith("/")).toBe(true);
+    await page.keyboard.press("Escape");
+    await open("HUD polish");
+    await expect(heading).toHaveText("Edit haiku.txt");
+    await expect(card.locator("[data-overview-review-details] p").first()).toHaveText(
+      "star-catcher/haiku.txt",
+    );
+    await page.keyboard.press("Escape");
+    // A command reads as it would run, cut to two lines; the box has it in full.
+    await open("Release editor");
+    await expect(heading).toHaveText(/^Run cd /);
+    expect(
+      await heading.locator("span").evaluate((el) => getComputedStyle(el).webkitLineClamp),
+    ).toBe("2");
+    await expect(card.locator("pre")).toContainText("echo TIMEOUT");
+  } finally {
+    await cleanup();
+  }
+});
