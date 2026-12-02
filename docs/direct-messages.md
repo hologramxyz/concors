@@ -1,0 +1,117 @@
+# Direct messages
+
+People in a team talk to each other, and to the bots they bring along, outside any workspace.
+A conversation is one person, or a group with a name. Only its members can read it: everyone
+else, the team's owners included, gets the same answer as for a conversation that does not exist.
+
+Someone not in a team sees nothing of this: no sidebar section, no switch on their bots.
+
+## In the app
+
+- **Direct messages** in the sidebar, under Pull requests, lists the team's conversations with an
+  unread count. **+** opens **New message**: people of the team, and your own bots on the cloud
+  machine this window is connected to (only a bot's owner can bring it in). One person opens the
+  conversation the two of you already have; more make a group, which can have a name.
+- A conversation shows who wrote each message (a person round, a bot square, as elsewhere), with
+  a menu to leave it. Leaving takes your bots out with you.
+- In the composer, **@** names:
+  - **people** of the conversation (highlighted in the message),
+  - **bots** of the conversation, which tags them (below),
+  - **your chats** on this machine, which posts each as a **session card** under the message.
+- The phone has the same section in its sidebar and the conversation as a page.
+
+## Session cards
+
+A card shows one chat live: its name, **Working**, **Needs you** or **Done**, and how many files
+it changed. The machine the chat runs on reports those whenever they change; nothing else of the
+chat leaves the machine.
+
+Each reader sees a card only as far as they may open the chat: the machine's owner, or someone it
+was shared with (the chat or its workspace, at any role). Anyone else sees **Private chat** and
+never its name. A chat someone marked Only me is theirs alone here too. Clicking a card opens the
+chat: at once on the machine this window is on, or after switching to that machine (yours, or
+one shared with you). The machine still decides what opens.
+
+## Tagging a bot
+
+Anyone in a conversation can tag one of its bots with @. The bot answers in the conversation as
+itself.
+
+- **It runs on its owner's machine, with its owner's AI login.** The owner agreed by adding it.
+- **It answers only with what the person who tagged it may see.** For that answer the bot reaches
+  what both its own scope and that person's access on the machine allow: workspaces and chats
+  they cannot open are refused, and not even named to it. It can make a chat act (send, start,
+  stop) only where that person has Steer.
+- **It answers in a chat of its own for that conversation**, never in its own chat, which holds
+  what its owner discussed there. That chat works in an empty folder of its own, has no shell,
+  file or web tools (only `concors_control`, limited as above), and loads none of the owner's
+  settings or MCP servers. Its job and memory are given to it only when the tagger may open the
+  bot's home workspace, where those files are. The chat is Only me for the owner, so the owner
+  can read what the bot said and nobody else on the machine sees it.
+- **Only I can tag this bot** (the bot's Job tab, off by default): the machine refuses anyone
+  else's tag, and the bot says so in the conversation.
+- **Loop limit.** A bot's answer that names another bot of the conversation tags it, for the same
+  person. That counts as a bot waking a bot (10 an hour per bot, as in [bots](bots.md)); a person
+  tagging a bot does not.
+- **It never answers approvals.** It has no tools that would ask for one, and `concors_control`
+  never answers another chat's.
+- Only Claude Code bots can answer for now: the bot must run with no tools of its harness's own,
+  and Claude Code is the harness that can. A bot on another harness says so when tagged.
+
+## How the owner's machine learns about a tag
+
+```text
+app ── POST /api/v1/dms/:id/messages { mentions } ──▶ control plane   stores a tag for the bot's machine
+gateway ── GET /api/v1/agent/dm/inbox?wait=25 ──────▶ control plane   held open; answered at once on a tag
+                                                                       tag + a machine token for the tagger
+gateway: verifies the token (JWKS, like a device's) ── ws + identity { tagger, channel: "dm" } ──▶ session host
+session host: bot answers within bot scope ∩ tagger's grants
+gateway ── POST /api/v1/agent/dm/tags/:id/answer ──▶ control plane   posted as the bot
+```
+
+The machine only calls out, with its own credential (`/etc/concors/daemon.json`), the same way as
+its heartbeat. Machines behind NAT, or reached through concors-relay, work the same: nothing
+needs to reach in. The inbox is a long poll: one request held up to 25 seconds, answered as soon
+as one of the machine's bots is tagged, so an answer starts within a second or two.
+
+- **Who tagged is never taken on trust.** The tag carries a machine token minted for the tagger
+  (`sid: control-plane:dm-tag`, their grants or `own: true`). The gateway verifies it like any
+  device's token and checks it names the tagger, then opens the session host connection with that
+  identity, marked `channel: "dm"`. The access policy lets such a connection do one thing: ask a
+  bot to answer (`bot.request`, `answer-tag`). No device connection can send that request, the
+  owner's included.
+- **Each tag is answered once.** A tag delivered but unanswered for 10 minutes is offered again
+  (the machine remembers answers by tag id, so it is not run twice); after three tries it fails
+  with a note in the conversation.
+- **Cards** come over the same inbox: it lists the chats cards on this machine showed in the last
+  7 days, and the gateway follows them on the session host and posts changes to
+  `/api/v1/agent/dm/cards`.
+
+## Real-time
+
+The control plane has no push to apps, so apps poll `GET /api/v1/dms?after=<cursor>`, which
+answers only conversations that changed since (nothing, most of the time): every 4 seconds while
+the window is in front, every 20 behind it. A conversation on screen reads its latest page again
+when its version moves, which is also how its cards stay live.
+
+## Where it lives
+
+- Control plane: concors-server `modules/direct-messages` (routes, rules, the machines' inbox),
+  `db/schema/direct-messages.ts`, migration `0031_direct_messages`.
+- Machine: `packages/daemon/src/managed/direct-messages.ts` (inbox, answers, cards),
+  `bots/manager.ts` (`answerTag`, `actingFor`), `supervisor/manager.ts` (scope ∩ grants),
+  `access/policy.ts` (the `dm` channel), `agents/providers` (`lockdown`).
+- Protocol: `bots.ts` (`answer-tag`, `onlyOwnerTags`), `agents.ts` (`dmThread`),
+  `direct-messages.ts` (card status).
+- App: `apps/desktop/src/direct-messages/`, API client `packages/api-client/src/direct-messages.ts`.
+
+## Tests
+
+- concors-server `tests/dm-database.test.ts`: members only (404 for everyone else), team and owner
+  rules for members and bots, unread counts, the cursor, cards per reader and Only me, tags with a
+  token for the tagger, the long poll, a bot's answer tagging another bot, leaving.
+- `packages/daemon/src/bots/direct-messages.test.ts`: the answer stays within what the tagger may
+  open, Only I can tag, the loop limit, one answer per tag, only the `dm` channel may ask.
+- `packages/daemon/src/managed/direct-messages*.test.ts`: the gateway's inbox, token check, cards,
+  and a tag reaching a real session host.
+- `e2e/direct-messages.spec.ts`: the screens, with two people and a bot.

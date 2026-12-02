@@ -36,12 +36,17 @@ is closed. Supervisor stays at the top of the sidebar.
 - **An @mention**: mention the bot (by its chat) in Supervisor or in another bot's chat, and the
   daemon hands it your message, saying where it came from ("Mentioned in Pricing fix").
 - **A schedule** it or you made for its chat.
+- **A tag in a direct message**: anyone in a conversation the bot is in can @ it. It answers
+  there as itself, in a chat of its own for that conversation, reaching only what the person who
+  tagged may open. **Only I can tag this bot** (Job tab, off by default; shown to people in a
+  team) makes its machine refuse anyone else. See [Direct messages](direct-messages.md).
 - **A webhook**: Webhooks lists bots as targets. A bot keeps one conversation, so its webhooks use
   same-chat delivery.
 - **Another bot** (or Supervisor) sending it work with `concors_control`.
 
 **Loop limit:** bots can wake a bot at most 10 times an hour (`BOT_WAKE_LIMIT`,
-`BOT_WAKE_WINDOW_MS`). Wake-ups by you, schedules and webhooks do not count. A refused wake-up
+`BOT_WAKE_WINDOW_MS`), including a bot's direct message answer that tags another bot. Wake-ups by
+you, schedules, webhooks and people tagging it do not count. A refused wake-up
 fails the sender's tool call and shows in the bot's Runs as stopped.
 
 ## Limits it works within
@@ -87,5 +92,6 @@ Protocol: `packages/protocol/src/bots.ts`. Daemon: `packages/daemon/src/bots/`. 
 ## Checks
 
 - `pnpm --filter @concors/daemon exec vitest run src/bots` (making bots, scope limits, access
-  answers, the loop limit, mention wake-ups, run labels, deletion, and the database format)
+  answers, the loop limit, mention wake-ups, run labels, deletion, the database format, and
+  answering direct message tags within the tagger's access)
 - `pnpm exec playwright test e2e/bots.spec.ts` (New bot through setup, Job, Memory and Runs)

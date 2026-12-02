@@ -55,7 +55,10 @@ not exist.
 - A **session** grant gives its role on that chat only; a **file** grant opens that one file (exact
   path from the workspace folder).
 - **Bots** can be watched in a shared workspace but only the owner messages them: a bot reaches
-  across workspaces the teammate may not see.
+  across workspaces the teammate may not see. In a direct message, though, anyone in the
+  conversation can tag a bot its owner added; that answer reaches only what the person who tagged
+  may open here (the bot's scope and their grants together), and its owner can turn tagging off
+  for everyone else ([Direct messages](direct-messages.md)).
 - **Schedules, webhooks and bots stay the owner's** for now: they run on the owner's AI login. They
   can open to Admins once a schedule runs on the login of whoever set it up.
 - **Tabs.** The owner arranges the workspace as before. A teammate makes tabs of their own
@@ -110,6 +113,15 @@ the machine's shared history like any account's, so the chat continues whoever s
 - Someone who can only watch reads the chat with a note in place of the composer, and cannot answer
   approvals.
 - Machines shared with you are in the machine menu; team invitations wait in Settings, Account.
+
+## Direct messages
+
+Conversations between people of a team live on the control plane, not on a machine, and only
+their members can read them. A session card in one shows each reader only what their grants on the
+chat's machine allow (the chat or its workspace, at any role, and never someone else's Only me);
+anyone else sees "Private chat". When a bot is tagged there, its machine gets the tagger's identity
+from a machine token minted for them and answers within it, on a session host connection marked
+`channel: "dm"` that may do nothing else. See [Direct messages](direct-messages.md).
 
 ## Tests
 

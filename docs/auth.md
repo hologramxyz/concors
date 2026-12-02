@@ -223,15 +223,17 @@ on every request; a renewal whose grants changed closes the socket (4401) so the
 with its new access. What sharing allows, and the client screens for it, are in
 [sharing.md](sharing.md).
 
-| Method | Path                                          | Purpose                                     |
-| ------ | --------------------------------------------- | ------------------------------------------- |
-| POST   | `/api/v1/organizations`                       | Make a team                                 |
-| GET    | `/api/v1/organizations/:id/members`           | Members of a team                           |
-| POST   | `/api/v1/organizations/:id/invitations`       | Invite by email                             |
-| GET    | `/api/v1/invitations`                         | Invitations for the signed-in person        |
-| POST   | `/api/v1/invitations/:id/accept` or `decline` | Answer one                                  |
-| GET    | `/api/v1/shares`                              | Machines shared with the signed-in person   |
-| \*     | `/api/v1/machines/:id/shares…`                | Who has access to what; share, change, stop |
+| Method | Path                                          | Purpose                                       |
+| ------ | --------------------------------------------- | --------------------------------------------- |
+| POST   | `/api/v1/organizations`                       | Make a team                                   |
+| GET    | `/api/v1/organizations/:id/members`           | Members of a team                             |
+| POST   | `/api/v1/organizations/:id/invitations`       | Invite by email                               |
+| GET    | `/api/v1/invitations`                         | Invitations for the signed-in person          |
+| POST   | `/api/v1/invitations/:id/accept` or `decline` | Answer one                                    |
+| GET    | `/api/v1/shares`                              | Machines shared with the signed-in person     |
+| \*     | `/api/v1/machines/:id/shares…`                | Who has access to what; share, change, stop   |
+| GET    | `/api/v1/dms?organizationId&after`            | Your conversations, or what changed since     |
+| \*     | `/api/v1/dms…`                                | Direct messages ([guide](direct-messages.md)) |
 
 ## Out of scope for now
 
