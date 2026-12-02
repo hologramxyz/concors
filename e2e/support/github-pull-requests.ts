@@ -31,6 +31,9 @@ const pullRequest = (
 });
 
 const history = "hologram/history";
+const historyPullRequests = Array.from({ length: 35 }, (_, index) =>
+  pullRequest(history, 35 - index),
+);
 
 export const fixturePullRequests: Record<string, PullRequest[]> = {
   "hologram/app": [
@@ -62,7 +65,7 @@ export const fixturePullRequests: Record<string, PullRequest[]> = {
     }),
     pullRequest("hologram/actions", 11, { title: "Close me" }),
   ],
-  [history]: Array.from({ length: 35 }, (_, index) => pullRequest(history, 35 - index)),
+  [history]: historyPullRequests,
   "hologram/rows": [
     pullRequest("hologram/rows", 33, { title: "Draft from a row", draft: true }),
     pullRequest("hologram/rows", 32, { title: "Close from a row" }),
@@ -74,7 +77,7 @@ export const fixturePullRequests: Record<string, PullRequest[]> = {
 
 const key = (repository: string, number: number) => `${repository}#${number}`;
 const states = new Map<string, PullRequestDetail["state"]>([
-  ...fixturePullRequests[history]!.map(
+  ...historyPullRequests.map(
     ({ number }) => [key(history, number), number > 12 ? "merged" : "closed"] as const,
   ),
   ["hologram/rows#30", "merged"],
