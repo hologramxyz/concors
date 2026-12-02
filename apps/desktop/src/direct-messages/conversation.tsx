@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { MemberAvatar } from "./avatars";
+import { BotLabel } from "@/bots/bot-label";
 import { useTeamAccess } from "@/team/access";
 import { memberRoleOnMachine } from "@/team/member-chats";
 import { MemberMenu } from "@/team/member-panel";
@@ -295,19 +296,29 @@ function Message({
   const author = message.author;
   return (
     <article data-dm-message={author.kind} className="flex gap-3">
-      <MemberAvatar
-        member={{
-          kind: author.kind,
-          name: author.name,
-          color: author.kind === "bot" ? author.color : null,
-        }}
-        size={24}
-        className="mt-0.5"
-      />
+      {author.kind === "bot" ? (
+        <MemberAvatar
+          member={{
+            kind: "bot",
+            name: author.name,
+            color: author.color,
+            botId: author.memberId ? members.get(author.memberId)?.botId : undefined,
+          }}
+          size={26}
+          live
+          className="mt-1 w-8 justify-center"
+        />
+      ) : (
+        <MemberAvatar
+          member={{ kind: author.kind, name: author.name, color: null }}
+          size={24}
+          className="mt-0.5"
+        />
+      )}
       <div className="min-w-0 flex-1">
         <p className="mb-1 flex flex-wrap items-baseline gap-x-2 text-sm">
           <span className="font-medium">{author.name}</span>
-          {author.kind === "bot" && <span className="text-xs text-muted-foreground">Bot</span>}
+          {author.kind === "bot" && <BotLabel />}
           <time className="text-xs text-muted-foreground" dateTime={message.createdAt}>
             {when(message.createdAt)}
           </time>

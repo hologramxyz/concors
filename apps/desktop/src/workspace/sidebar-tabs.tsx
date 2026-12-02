@@ -36,7 +36,7 @@ import {
 import { BackgroundTerminalsContext } from "@/terminal/background-terminals";
 import { shortAge } from "@/lib/format-date";
 import { useBots } from "@/bots/use-bots";
-import { BotTile } from "@/bots/bot-tile";
+import { BotAvatar } from "@/bots/bot-character";
 import {
   rowAgentStatus,
   rowBot,
@@ -187,7 +187,7 @@ export function SidebarTabRow({
       {bot ? (
         // A bot's row shows its picture where a chat's shows its dot; the dot moves to the end.
         <span className="flex size-[20px] shrink-0 items-center justify-center" data-bot-row>
-          <BotTile bot={bot} size={16} />
+          <BotAvatar bot={bot} size={20} />
         </span>
       ) : (
         <RowDot state={rowState(row)} status={status} />

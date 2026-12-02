@@ -12,8 +12,11 @@ Someone not in a team sees nothing of this: no sidebar section, no switch on the
   unread count. **+** opens **New message**: people of the team, and your own bots on the cloud
   machine this window is connected to (only a bot's owner can bring it in). One person opens the
   conversation the two of you already have; more make a group, which can have a name.
-- A conversation shows who wrote each message (a person round, a bot square, as elsewhere), with
-  a menu to leave it. Leaving takes your bots out with you.
+- A conversation shows who wrote each message (a person as a round initial, a bot as its
+  character with **Bot** after its name, as elsewhere), with a menu to leave it. Leaving takes your
+  bots out with you. A bot's character travels as its `color` when its owner adds it
+  (`olive-fuzzy-plate`, which the control plane stores as given), so everyone in the conversation
+  sees the one its owner sees; a bot added before characters wears the one its id chooses.
 - In the composer, **@** names:
   - **people** of the conversation (highlighted in the message),
   - **bots** of the conversation, which tags them (below),
