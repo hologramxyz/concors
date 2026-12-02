@@ -6,6 +6,7 @@ import type {
   SupervisorDelivery,
 } from "@concors/protocol";
 import {
+  changedFiles,
   DONE_LIMIT,
   DONE_SHOWN,
   doneInView,
@@ -108,7 +109,7 @@ it("lists each session once, under what it needs, with what it needs said in ful
     ],
     [
       "HUD polish",
-      "In progress",
+      "Working",
       null,
       "I compared both layouts. The left rail clips at 320 px.",
       "Review the HUD",
@@ -164,7 +165,7 @@ describe("a paused queue with instructions waiting", () => {
     expect(needsYou(qa)).toBe(true);
   });
 
-  it("needs you while the chat still works, rather than sitting under In progress", () => {
+  it("needs you while the chat still works, rather than sitting under Working", () => {
     const qa = paused({ status: "working" });
     expect(overviewRows([qa], [])[0]?.group).toBe("Needs you");
   });
@@ -195,9 +196,9 @@ describe("a paused queue with instructions waiting", () => {
   });
 
   it.each([
-    ["resumed", { queuePaused: false }, "In progress"],
+    ["resumed", { queuePaused: false }, "Working"],
     ["emptied", { queue: [] }, "Done"],
-    ["resumed while working", { queuePaused: false, status: "working" as const }, "In progress"],
+    ["resumed while working", { queuePaused: false, status: "working" as const }, "Working"],
   ])("goes back where it belongs once %s", (_, patch, group) => {
     const qa = paused(patch);
     expect(overviewRows([qa], [delivered(qa, "Run QA", "done")])[0]?.group).toBe(group);
@@ -225,7 +226,7 @@ it("lists open sessions that replied, with the prompt of a session nobody delega
   );
   expect(rows.map((row) => [row.agent.name, row.group, row.task, row.update])).toEqual([
     ["Docs", "Done", "", "Rewrote the README intro"],
-    ["Builder", "In progress", "Port the build to Vite", ""],
+    ["Builder", "Working", "Port the build to Vite", ""],
   ]);
   // A brief of an earlier turn says nothing about the current one.
   const stale = new Map([
@@ -493,5 +494,46 @@ describe("closed chats", () => {
       "Agent 1",
       "Agent 0",
     ]);
+  });
+});
+
+describe("Ready for review", () => {
+  const changed = (files: number) => ({ changes: { files } }) as Partial<AgentInfo>;
+  it("holds a finished session that left files changed, apart from Done", () => {
+    const pricing = agent("Pricing page fix", { status: "done", turnId: "t1", ...changed(4) });
+    const notes = agent("Release notes", { status: "done", turnId: "t2" });
+    const rows = overviewRows([pricing, notes], [], new Set([pricing.id, notes.id]));
+    expect(rows.map((row) => [row.agent.name, row.group])).toEqual([
+      ["Pricing page fix", "Ready for review"],
+      ["Release notes", "Done"],
+    ]);
+  });
+
+  it("keeps a working or waiting session where it is, whatever it has changed", () => {
+    const working = agent("Signup bug", { status: "working", turnId: "t1", ...changed(2) });
+    const asking = agent("QA", { status: "needs_input", pending: [approval], ...changed(1) });
+    const rows = overviewRows([working, asking], [], new Set([working.id, asking.id]));
+    expect(rows.map((row) => row.group).sort()).toEqual(["Needs you", "Working"]);
+  });
+
+  it("is empty on a daemon that does not report changes, or with nothing changed", () => {
+    const old = agent("Old daemon", { status: "done", turnId: "t1" });
+    const clean = agent("Committed", { status: "done", turnId: "t2", ...changed(0) });
+    expect(changedFiles(old)).toBe(0);
+    expect(changedFiles(clean)).toBe(0);
+    expect(changedFiles(agent("Odd", { changes: { files: "3" } } as Partial<AgentInfo>))).toBe(0);
+    const rows = overviewRows([old, clean], [], new Set([old.id, clean.id]));
+    expect(rows.every((row) => row.group === "Done")).toBe(true);
+  });
+
+  it("never folds under Earlier, however old", () => {
+    const stale = agent("Stale edits", {
+      status: "idle",
+      turnId: "t1",
+      updatedAt: "2026-11-01T10:00:00.000Z",
+      ...changed(3),
+    });
+    const [row] = overviewRows([stale], [], new Set([stale.id]), null, Date.parse("2026-11-18"));
+    expect(row).toMatchObject({ group: "Ready for review", earlier: false });
   });
 });

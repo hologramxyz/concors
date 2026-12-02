@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { ChevronRight, ListChecks, MessageCircle, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Folder, ListChecks, MessageCircle, X } from "lucide-react";
 import {
   agentProviderName,
   modelName,
@@ -15,6 +15,13 @@ import { ProviderIcon } from "@/agents/provider-icon";
 import { Button } from "@/components/ui/button";
 import { SidebarEmpty, SidebarSection } from "@/components/sidebar-section";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -42,7 +49,7 @@ import { ApprovalAction, QuickApproval } from "./quick-approval";
 import { shortPath } from "@/agents/short-path";
 import { useHomePath } from "@/workspace/home-path";
 import { supervisorAgentName } from "./reference-context";
-import { useSupervisorBriefs, useSupervisorDeliveries } from "./use-overview";
+import { useOverviewCount, useSupervisorBriefs, useSupervisorDeliveries } from "./use-overview";
 
 /**
  * Opens Overview. It counts what needs you, in the destructive colour the sidebar's dots use; a
@@ -61,15 +68,7 @@ export function SupervisorOverviewButton({
   compact?: boolean;
   onClick: () => void;
 }) {
-  const all = useAgents();
-  const agents = workspaceAgents(all, workspace);
-  const { deliveries } = useSupervisorDeliveries(supervisorPane(workspace)?.sessionId ?? null);
-  const { shown, closed } = overviewChats(workspace, all);
-  const now = useMinuteClock();
-  const rows = overviewRows(agents, deliveries, shown, null, now, closed);
-  const blockers = rows.filter((row) => row.group === "Needs you").length;
-  const unseen = rows.some(unseenDone);
-  const label = blockers ? `Overview, ${blockers} need you` : unseen ? "Overview, new" : "Overview";
+  const { blockers, unseen, label } = useOverviewCount(workspace);
   return (
     <SidebarTooltip place="title-bar" content={compact ? null : "Your sessions at a glance"}>
       <Button
@@ -110,27 +109,68 @@ let doneAllKept = false;
  * panel's own background (`ground`) so rows do not show through; the header's hover and focus tint
  * is laid over that ground as an image, since the tint alone is see-through.
  */
-const pinnedHeaders = (ground: "bg-sidebar" | "bg-popover") =>
+const pinnedHeaders = (ground: "bg-sidebar" | "bg-popover" | "bg-background") =>
   cn(
     "[&>section>div:first-child]:sticky [&>section>div:first-child]:top-0 [&>section>div:first-child]:z-10",
-    ground === "bg-sidebar"
-      ? "[--header-tint:color-mix(in_oklab,var(--sidebar-accent)_70%,transparent)] [&>section>div:first-child]:bg-sidebar [&>section>div:first-child:has(:focus-visible:not([data-pointer-focus]))]:[background-image:linear-gradient(var(--header-tint),var(--header-tint))] [&>section>div:first-child:hover]:[background-image:linear-gradient(var(--header-tint),var(--header-tint))]"
-      : // Square on a phone, where it has no hover tint, so rows do not show at its corners.
-        "[&>section>div:first-child]:rounded-none [&>section>div:first-child]:bg-popover",
+    ground === "bg-popover"
+      ? // Square on a phone, where it has no hover tint, so rows do not show at its corners.
+        "[&>section>div:first-child]:rounded-none [&>section>div:first-child]:bg-popover"
+      : cn(
+          "[--header-tint:color-mix(in_oklab,var(--sidebar-accent)_70%,transparent)] [&>section>div:first-child:has(:focus-visible:not([data-pointer-focus]))]:[background-image:linear-gradient(var(--header-tint),var(--header-tint))] [&>section>div:first-child:hover]:[background-image:linear-gradient(var(--header-tint),var(--header-tint))]",
+          ground === "bg-sidebar"
+            ? "[&>section>div:first-child]:bg-sidebar"
+            : "[&>section>div:first-child]:bg-background",
+        ),
   );
 
 /**
+ * The rows Overview lists, with each one's gist once it has been read: the sessions in the
+ * machine's workspaces, what Supervisor sent them, and their latest briefs. Folded rows need no
+ * gist until Earlier is opened.
+ */
+function useOverviewRows(
+  workspace: WorkspaceSnapshot | null,
+  supervisorId: string | null,
+  earlierOpen: boolean,
+) {
+  const all = useAgents();
+  const known = workspaceAgents(all, workspace);
+  const { deliveries, warning } = useSupervisorDeliveries(supervisorId);
+  const { shown, closed } = overviewChats(workspace, all);
+  const now = useMinuteClock();
+  const listed = overviewRows(known, deliveries, shown, null, now, closed);
+  const unopened = new Set(
+    earlierOpen ? [] : earlierFold(listed.filter((row) => row.group === "Done")).earlier,
+  );
+  const briefs = useSupervisorBriefs(
+    listed.filter((row) => !unopened.has(row)).map((row) => row.agent),
+  );
+  const rows = overviewRows(known, deliveries, shown, briefs, now, closed);
+  // While Overview is open, what it lists needs no card on top of it.
+  useListedAgents(rows.map((row) => row.agent.id).sort());
+  return { rows, warning, now };
+}
+
+/** Workspace names by ID, closed workspaces included, for a row's "Workspace / Chat" line. */
+function workspaceNames(workspace: WorkspaceSnapshot | null) {
+  const projects = [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])];
+  return new Map(projects.map((project) => [project.id, project.name]));
+}
+
+/**
  * Every session at a glance, beside the Supervisor chat on desktop and in a drawer on a phone: what
- * needs you, what is in progress and what is done, each saying what it needs and what it last said,
- * so sessions need not be opened one by one to know where they stand. It is drawn with
- * the sidebar's own parts (sections, rows, dots, spinner), so the two read as one product. A row
- * opens its session, where approvals are answered; an approval also offers to ask Supervisor.
+ * needs you, what is working, what is ready for review and what is done, each saying what it needs
+ * and what it last said, so sessions need not be opened one by one to know where they stand. It is
+ * drawn with the sidebar's own parts (sections, rows, dots, spinner), so the two read as one
+ * product. A row opens its session, where approvals are answered; an approval also offers to ask
+ * Supervisor. "Open board" shows the same groups as a page of their own (`OverviewBoard`).
  */
 export function SupervisorOverview({
   workspace,
   compact,
   onClose,
   onOpenAgent,
+  onOpenBoard,
   supervisorId,
   canAsk,
   onAsk,
@@ -140,6 +180,8 @@ export function SupervisorOverview({
   compact: boolean;
   onClose: () => void;
   onOpenAgent: (sessionId: string) => void;
+  /** Opens Overview as a page, where the sidebar's Overview row leads. */
+  onOpenBoard?: (() => void) | undefined;
   supervisorId: string | null;
   canAsk: boolean;
   /** Drafts a question about the request in the Supervisor's message. */
@@ -154,38 +196,255 @@ export function SupervisorOverview({
     asked.current = true;
     onClose();
   };
-  const all = useAgents();
-  const known = workspaceAgents(all, workspace);
-  const { deliveries, warning } = useSupervisorDeliveries(supervisorId);
-  const projects = [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])];
-  const names = new Map(projects.map((project) => [project.id, project.name]));
-  const { shown, closed } = overviewChats(workspace, all);
-  const now = useMinuteClock();
   const [earlierOpen, setEarlierOpen] = useState(false);
-  const [doneAll, setDoneAllState] = useState(doneAllKept);
-  const setDoneAll = (next: boolean) => {
-    doneAllKept = next;
-    setDoneAllState(next);
-  };
-  const listed = overviewRows(known, deliveries, shown, null, now, closed);
-  // Folded rows need no gist until Earlier is opened.
-  const unopened = new Set(
-    earlierOpen ? [] : earlierFold(listed.filter((row) => row.group === "Done")).earlier,
-  );
-  const briefs = useSupervisorBriefs(
-    listed.filter((row) => !unopened.has(row)).map((row) => row.agent),
-  );
-  const rows = overviewRows(known, deliveries, shown, briefs, now, closed);
-  // While the panel is open, what it lists needs no card on top of it.
-  useListedAgents(rows.map((row) => row.agent.id).sort());
+  const { rows, warning, now } = useOverviewRows(workspace, supervisorId, earlierOpen);
   const open = (agent: AgentInfo) => {
     // On a phone the drawer covers the session being opened; beside a desktop chat it stays.
     if (compact) onClose();
     onOpenAgent(agent.id);
   };
+  const board = onOpenBoard && (
+    // A link in the words' own weight, as the rows' quiet actions are: it leads to the page.
+    <Button
+      size="sm"
+      variant="ghost"
+      className="text-muted-foreground hover:text-foreground"
+      onClick={() => {
+        if (compact) onClose();
+        onOpenBoard();
+      }}
+    >
+      Open board
+    </Button>
+  );
   const list = (
-    // Rows stand apart by space alone, and groups further apart than rows.
-    <div className={cn("space-y-3", pinnedHeaders(compact ? "bg-popover" : "bg-sidebar"))}>
+    <OverviewList
+      rows={rows}
+      names={workspaceNames(workspace)}
+      now={now}
+      compact={compact}
+      ground={compact ? "bg-popover" : "bg-sidebar"}
+      warning={warning}
+      canAsk={canAsk}
+      onAsk={ask}
+      onOpen={open}
+      earlierOpen={earlierOpen}
+      onEarlierOpen={setEarlierOpen}
+    />
+  );
+
+  if (compact)
+    return (
+      <Dialog open onOpenChange={(next) => !next && onClose()}>
+        <DialogContent
+          // The close button stays above the strip that keeps rows out of the drawer's top padding.
+          className="gap-3 [&>[data-slot=dialog-actions]]:z-30"
+          onCloseAutoFocus={(event) => {
+            if (!asked.current) return;
+            event.preventDefault();
+            focusComposer();
+          }}
+        >
+          <DialogHeader className="relative z-20">
+            <DialogTitle>Overview</DialogTitle>
+            <DialogDescription className="sr-only">Your sessions by status</DialogDescription>
+          </DialogHeader>
+          <div className="-mx-2">
+            {/* The drawer scrolls inside its 34px top padding (mobile.css), where pinned headers
+                stop short; this strip of its background rests there so rows do not show above
+                them. It takes no room: it starts 34px above the list. */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none sticky -top-[34px] z-10 -mt-[34px] h-[34px] bg-popover"
+            />
+            {list}
+            {board && <div className="mt-2 flex px-1">{board}</div>}
+          </div>
+        </DialogContent>
+      </Dialog>
+    );
+
+  return (
+    <aside
+      aria-label="Overview"
+      className="flex w-[340px] shrink-0 flex-col border-l bg-sidebar text-ui text-sidebar-foreground"
+    >
+      {/* The Files panel's close button with its tooltip; the toolbar's button already names it. */}
+      <div className="mx-2 mt-2 flex h-7 shrink-0 items-center justify-between px-1 select-none">
+        {board ?? <span />}
+        <SidebarTooltip place="title-bar" content="Close overview">
+          <Button size="icon-sm" variant="ghost" aria-label="Close overview" onClick={onClose}>
+            <X className="size-4" />
+          </Button>
+        </SidebarTooltip>
+      </div>
+      <div className="chat-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3">{list}</div>
+    </aside>
+  );
+}
+
+/** Overview's workspace filter on the board: kept while the app is open, as pages come and go. */
+let boardWorkspaceKept: string | null = null;
+
+/**
+ * Overview as a page of its own, opened from the sidebar's Overview row or "Open board" beside the
+ * Supervisor chat: the same groups and rows, with room for them, and Earlier as a group of its own
+ * at the end rather than a fold inside Done. "In" narrows it to one workspace. Asking Supervisor
+ * about an approval drafts the question in Supervisor's message and goes there to send it.
+ */
+export function OverviewBoard({
+  workspace,
+  compact,
+  onOpenAgent,
+  onAskSupervisor,
+}: {
+  workspace: WorkspaceSnapshot | null;
+  compact: boolean;
+  onOpenAgent: (sessionId: string) => void;
+  /** Drafts the question and shows it in Supervisor's message; absent where Supervisor is not. */
+  onAskSupervisor: ((agent: AgentInfo, request: AgentPending) => void) | null;
+}) {
+  const supervisorId = supervisorPane(workspace)?.sessionId ?? null;
+  const [earlierOpen, setEarlierOpen] = useState(false);
+  const { rows, warning, now } = useOverviewRows(workspace, supervisorId, earlierOpen);
+  const names = workspaceNames(workspace);
+  const [filter, setFilterState] = useState(boardWorkspaceKept);
+  const setFilter = (next: string | null) => {
+    boardWorkspaceKept = next;
+    setFilterState(next);
+  };
+  // Only workspaces with a session listed can be picked, in the sidebar's order.
+  const listedIn = new Set(rows.map((row) => row.agent.projectId));
+  const choices = [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])].filter(
+    (project) => listedIn.has(project.id),
+  );
+  const current = filter && listedIn.has(filter) ? filter : null;
+  const shown = current ? rows.filter((row) => row.agent.projectId === current) : rows;
+  return (
+    <div data-testid="overview-page" className="flex h-full min-h-0 flex-col">
+      <div className="chat-scroll min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-3xl px-3 pt-3 pb-6">
+          <div className="mb-3 flex items-center gap-2 px-1">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-label={`Workspace: ${current ? (names.get(current) ?? "") : "All workspaces"}`}
+                  disabled={!choices.length}
+                >
+                  <Folder className="size-4" aria-hidden="true" />
+                  In: {current ? names.get(current) : "All workspaces"}
+                  <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-56">
+                <DropdownMenuRadioGroup
+                  value={current ?? ""}
+                  onValueChange={(value) => setFilter(value || null)}
+                >
+                  <DropdownMenuRadioItem value="">All workspaces</DropdownMenuRadioItem>
+                  {choices.map((project) => (
+                    <DropdownMenuRadioItem key={project.id} value={project.id}>
+                      <span className="min-w-0 flex-1 truncate">{project.name}</span>
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+          <OverviewList
+            rows={shown}
+            names={names}
+            now={now}
+            compact={compact}
+            ground="bg-background"
+            warning={warning}
+            canAsk={!!onAskSupervisor}
+            onAsk={(agent, request) => onAskSupervisor?.(agent, request)}
+            onOpen={(agent) => onOpenAgent(agent.id)}
+            earlierOpen={earlierOpen}
+            onEarlierOpen={setEarlierOpen}
+            board
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The groups themselves, shared by the panel and the board. Rows stand apart by space alone, and
+ * groups further apart than rows. On the board, Earlier is a group of its own after Done; beside
+ * the chat it folds inside Done, where there is less room for headers.
+ */
+function OverviewList({
+  rows,
+  names,
+  now,
+  compact,
+  ground,
+  warning,
+  canAsk,
+  onAsk,
+  onOpen,
+  earlierOpen,
+  onEarlierOpen,
+  board = false,
+}: {
+  rows: readonly OverviewRow[];
+  names: ReadonlyMap<string, string>;
+  now: number;
+  compact: boolean;
+  ground: "bg-sidebar" | "bg-popover" | "bg-background";
+  warning: string | null;
+  canAsk: boolean;
+  onAsk: (agent: AgentInfo, request: AgentPending) => void;
+  onOpen: (agent: AgentInfo) => void;
+  earlierOpen: boolean;
+  onEarlierOpen: (open: boolean) => void;
+  board?: boolean;
+}) {
+  const [doneAll, setDoneAllState] = useState(doneAllKept);
+  const setDoneAll = (next: boolean) => {
+    doneAllKept = next;
+    setDoneAllState(next);
+  };
+  const item = (row: OverviewRow) => (
+    <OverviewItem
+      key={row.agent.id}
+      row={row}
+      workspace={names.get(row.agent.projectId) ?? ""}
+      now={now}
+      onOpen={() => onOpen(row.agent)}
+      onAsk={
+        row.agent.pending[0]?.kind === "approval"
+          ? () => {
+              const request = row.agent.pending[0];
+              if (request) onAsk(row.agent, request);
+            }
+          : undefined
+      }
+      canAsk={canAsk}
+    />
+  );
+  const count = (grouped: readonly OverviewRow[], shownCount: number) => (expanded: boolean) =>
+    shownCount > 0 && (
+      <span className="shrink-0 pr-2 text-xs text-muted-foreground tabular-nums">
+        {/* Beside the count as a row's sits beside its time, centred on the digits'
+            lower half: its foot is raised half the x-height less half its size. */}
+        {!expanded && grouped.some(unseenDone) && (
+          <span data-header-unseen="" className="mr-2 inline-flex align-[calc(0.5ex-2.5px)]">
+            <SidebarDot dot="done" />
+          </span>
+        )}
+        {shownCount}
+      </span>
+    );
+  const doneRows = rows.filter((row) => row.group === "Done");
+  const earlierRows = board ? earlierFold(doneRows).earlier : [];
+  return (
+    <div className={cn("space-y-3", pinnedHeaders(ground))}>
       {warning && <SidebarEmpty tone="alert">{warning}</SidebarEmpty>}
       {!rows.length && (
         <SidebarEmpty>
@@ -200,61 +459,29 @@ export function SupervisorOverview({
         const folded = group === "Done" ? doneInView(recent, false) : { shown: recent, hidden: 0 };
         const more = folded.hidden > 0;
         const inView = more && doneAll ? recent : folded.shown;
-        const item = (row: OverviewRow) => (
-          <OverviewItem
-            key={row.agent.id}
-            row={row}
-            workspace={names.get(row.agent.projectId) ?? ""}
-            now={now}
-            onOpen={() => open(row.agent)}
-            onAsk={
-              row.agent.pending[0]?.kind === "approval"
-                ? () => {
-                    const request = row.agent.pending[0];
-                    if (request) ask(row.agent, request);
-                  }
-                : undefined
-            }
-            canAsk={canAsk}
-          />
-        );
+        const fold = !board && earlier.length > 0 && (!more || doneAll);
         return (
           grouped.length > 0 && (
             <SidebarSection
               key={group}
               title={group}
               label
-              // Done is history: it starts folded to its header so what runs and what needs you
-              // lead, and a folded Done still shows a finish nobody has opened by the rows' dot.
-              defaultExpanded={group !== "Done"}
-              action={(expanded) =>
-                recent.length > 0 && (
-                  <span className="shrink-0 pr-2 text-xs text-muted-foreground tabular-nums">
-                    {/* Beside the count as a row's sits beside its time, centred on the digits'
-                        lower half: its foot is raised half the x-height less half its size. */}
-                    {!expanded && grouped.some(unseenDone) && (
-                      <span
-                        data-header-unseen=""
-                        className="mr-2 inline-flex align-[calc(0.5ex-2.5px)]"
-                      >
-                        <SidebarDot dot="done" />
-                      </span>
-                    )}
-                    {recent.length}
-                  </span>
-                )
-              }
+              // Done is history: beside the chat it starts folded to its header so what runs and
+              // what needs you lead, and a folded Done still shows a finish nobody has opened by
+              // the rows' dot. The board has room for it, so it starts open there.
+              defaultExpanded={board || group !== "Done"}
+              action={count(grouped, recent.length)}
             >
               <ul className="space-y-2">
                 {inView.map(item)}
-                {earlier.length > 0 && (!more || doneAll) && (
+                {fold && (
                   // Finishes from past days, folded as the sidebar folds closed chats: history,
                   // not work in hand.
                   <li>
                     <button
                       type="button"
                       aria-expanded={earlierOpen}
-                      onClick={() => setEarlierOpen(!earlierOpen)}
+                      onClick={() => onEarlierOpen(!earlierOpen)}
                       className="flex h-7 w-full items-center gap-2 rounded-md pr-2 pl-2 text-left text-xs text-muted-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-foreground"
                     >
                       <span className="flex size-[20px] shrink-0 items-center justify-center">
@@ -296,54 +523,20 @@ export function SupervisorOverview({
           )
         );
       })}
-    </div>
-  );
-
-  if (compact)
-    return (
-      <Dialog open onOpenChange={(next) => !next && onClose()}>
-        <DialogContent
-          // The close button stays above the strip that keeps rows out of the drawer's top padding.
-          className="gap-3 [&>[data-slot=dialog-actions]]:z-30"
-          onCloseAutoFocus={(event) => {
-            if (!asked.current) return;
-            event.preventDefault();
-            focusComposer();
-          }}
+      {earlierRows.length > 0 && (
+        // History from past days, a group of its own that starts folded; its rows' gists are read
+        // only once it is opened.
+        <SidebarSection
+          title="Earlier"
+          label
+          defaultExpanded={earlierOpen}
+          onExpandedChange={onEarlierOpen}
+          action={count(earlierRows, earlierRows.length)}
         >
-          <DialogHeader className="relative z-20">
-            <DialogTitle>Overview</DialogTitle>
-            <DialogDescription className="sr-only">Your sessions by status</DialogDescription>
-          </DialogHeader>
-          <div className="-mx-2">
-            {/* The drawer scrolls inside its 34px top padding (mobile.css), where pinned headers
-                stop short; this strip of its background rests there so rows do not show above
-                them. It takes no room: it starts 34px above the list. */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none sticky -top-[34px] z-10 -mt-[34px] h-[34px] bg-popover"
-            />
-            {list}
-          </div>
-        </DialogContent>
-      </Dialog>
-    );
-
-  return (
-    <aside
-      aria-label="Overview"
-      className="flex w-[340px] shrink-0 flex-col border-l bg-sidebar text-ui text-sidebar-foreground"
-    >
-      {/* The Files panel's close button with its tooltip; the toolbar's button already names it. */}
-      <div className="mx-2 mt-2 flex h-7 shrink-0 items-center justify-end px-1 select-none">
-        <SidebarTooltip place="title-bar" content="Close overview">
-          <Button size="icon-sm" variant="ghost" aria-label="Close overview" onClick={onClose}>
-            <X className="size-4" />
-          </Button>
-        </SidebarTooltip>
-      </div>
-      <div className="chat-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3">{list}</div>
-    </aside>
+          <ul className="space-y-2">{earlierOpen && earlierRows.map(item)}</ul>
+        </SidebarSection>
+      )}
+    </div>
   );
 }
 
@@ -466,7 +659,7 @@ function OverviewItem({
                   </span>
                 ))}
             </NoticeChat>
-            {row.group === "In progress" && state === "working" ? (
+            {row.group === "Working" && state === "working" ? (
               <span className="ml-auto flex shrink-0">
                 <RowWorking />
               </span>

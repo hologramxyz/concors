@@ -1,10 +1,5 @@
 import { useContext, useEffect, useMemo, useState } from "react";
-import {
-  SUPERVISOR_CAPABILITY,
-  type AgentInfo,
-  type AgentPending,
-  type WorkspaceSnapshot,
-} from "@concors/protocol";
+import { SUPERVISOR_CAPABILITY, type WorkspaceSnapshot } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { ChatPane } from "@/agents/chat";
@@ -13,20 +8,16 @@ import { Button } from "@/components/ui/button";
 import { WorkspaceFileLinks } from "@/files/provider";
 import { WorkspaceImageContext, useWorkspaceImages } from "@/workspace/use-project-icons";
 import { SessionLinkContext } from "./session-link";
-import { AgentDraftScopeContext, useAgentDraft } from "@/agents/draft";
-import { MAX_SUPERVISOR_REFERENCES, referenceLabel } from "./reference-text";
 import { useAgents } from "@/agents/context";
 import { SupervisorOverview } from "./overview";
 import { closedChatIds } from "@/agents/closed-chats";
 import {
   SupervisorClosedReferences,
   SupervisorReferences,
-  supervisorAgentName,
   supervisorReferences,
 } from "./reference-context";
 import { supervisorPane } from "./pane";
-import { askQuestion } from "./ask-question";
-import { useHomePath } from "@/workspace/home-path";
+import { useAskSupervisor } from "./use-ask-supervisor";
 
 /** The ordinary unified chat, including its provider picker and native mobile composer. */
 export function SupervisorPage({
@@ -36,17 +27,18 @@ export function SupervisorPage({
   onOpenProject,
   overviewOpen,
   onCloseOverview,
+  onOpenBoard,
 }: {
   workspace: WorkspaceSnapshot | null;
   connected: boolean;
   onOpenAgent: (id: string) => void;
   overviewOpen: boolean;
   onCloseOverview: () => void;
+  /** Opens Overview as a page of its own. */
+  onOpenBoard?: () => void;
   /** Brings up a workspace, where a file the Supervisor links to opens. */
   onOpenProject: (projectId: string) => void;
 }) {
-  const projects = [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])];
-  const names = new Map(projects.map((project) => [project.id, project.name]));
   const agents = useAgents();
   // Supervisor's rows name a chat's workspace by the sidebar's image for it.
   const workspaceImages = useWorkspaceImages(workspace);
@@ -89,43 +81,7 @@ export function SupervisorPage({
     tab = project?.tabs[0],
     pane = supervisorPane(workspace);
   const supervisorId = pane?.sessionId ?? null;
-  const agent = agents.find((value) => value.id === supervisorId);
-  const draft = useAgentDraft(
-    useContext(AgentDraftScopeContext) ?? connection,
-    supervisorId ?? "",
-    workspace?.machineId,
-  );
-  const canAsk = !!agent?.threadId && connected && !draft.busy && !draft.uncertain;
-  // Asking about an approval drafts a question that mentions the agent, for the person to send.
-  // The answer is still given in the agent's own chat.
-  const home = useHomePath();
-  const ask = (worker: AgentInfo, pending: AgentPending) => {
-    const label = referenceLabel(supervisorAgentName(worker));
-    const reference = {
-      id: worker.id,
-      kind: "Agent" as const,
-      label,
-      workspace: names.get(worker.projectId) ?? "",
-    };
-    draft.setReferences((refs) => [
-      ...refs
-        .filter((ref) => ref.kind !== reference.kind || ref.id !== reference.id)
-        .slice(0, MAX_SUPERVISOR_REFERENCES - 1),
-      reference,
-    ]);
-    // The tool and its file in plain words ("Edit src/a.ts"), never the summary's separator.
-    const workspaceRoot = projects.find((project) => project.id === worker.projectId)?.directory;
-    const roots = workspaceRoot ? [worker.directory, workspaceRoot] : [worker.directory];
-    const question = askQuestion(label, pending, roots, home);
-    draft.setDraft((text) => (text.trim() ? `${text.trimEnd()}\n\n${question}` : question));
-  };
-  // The phone app's native field has no textarea here; it is focused natively.
-  const focusComposer = () =>
-    document
-      .querySelector<HTMLTextAreaElement>(
-        `[data-pane-id="${pane?.id}"] textarea[data-agent-composer]`,
-      )
-      ?.focus();
+  const { ask, canAsk, focusComposer } = useAskSupervisor(workspace, connected);
   return (
     <AgentStartedContext value={undefined}>
       <SessionLinkContext value={onOpenAgent}>
@@ -179,6 +135,7 @@ export function SupervisorPage({
                     compact={compact}
                     onClose={onCloseOverview}
                     onOpenAgent={onOpenAgent}
+                    onOpenBoard={onOpenBoard}
                   />
                 )}
               </div>

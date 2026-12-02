@@ -5,12 +5,20 @@ import {
   Webhook,
   FolderKanban,
   GitPullRequest,
+  ListChecks,
   Settings,
   type LucideIcon,
 } from "lucide-react";
 
 export type View =
-  "supervisor" | "projects" | "resources" | "schedules" | "webhooks" | "pull-requests" | "settings";
+  | "supervisor"
+  | "overview"
+  | "projects"
+  | "resources"
+  | "schedules"
+  | "webhooks"
+  | "pull-requests"
+  | "settings";
 
 export interface NavItem {
   readonly view: View;
@@ -22,6 +30,7 @@ export interface NavItem {
 
 export const PRIMARY_NAV: readonly NavItem[] = [
   { view: "supervisor", label: "Supervisor", icon: Network },
+  { view: "overview", label: "Overview", icon: ListChecks },
   { view: "schedules", label: "Schedules", icon: Clock },
   { view: "webhooks", label: "Webhooks", icon: Webhook },
   { view: "pull-requests", label: "Pull requests", icon: GitPullRequest },

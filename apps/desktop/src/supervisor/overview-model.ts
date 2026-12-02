@@ -14,14 +14,20 @@ import { waitingWords } from "./paused-notice";
  * Overview lists sessions, not tasks: one row each, under the group a person acts on, saying what
  * it needs and what it last said, so nobody has to open sessions one by one to triage them. A
  * question, approval, unseen failure or paused queue with instructions waiting needs you, as the
- * Supervisor chat marks them; a reply in progress or queued work is in progress; everything else
- * that has replied, in an open tab or sent work by Supervisor, is done. Chats that never replied
- * stay out, and so do closed chats (no open pane shows them) unless they need you or Supervisor
- * sent them work: someone who closed a chat is done with it, but an agent waiting on a person
- * must not be left stuck where nobody looks.
+ * Supervisor chat marks them; a reply in progress or queued work is working; a finished session
+ * that left files changed and not yet committed is ready for review; everything else that has
+ * replied, in an open tab or sent work by Supervisor, is done. Chats that never replied stay out,
+ * and so do closed chats (no open pane shows them) unless they need you or Supervisor sent them
+ * work: someone who closed a chat is done with it, but an agent waiting on a person must not be
+ * left stuck where nobody looks.
  */
-export type OverviewGroup = "Needs you" | "In progress" | "Done";
-export const overviewGroups: readonly OverviewGroup[] = ["Needs you", "In progress", "Done"];
+export type OverviewGroup = "Needs you" | "Working" | "Ready for review" | "Done";
+export const overviewGroups: readonly OverviewGroup[] = [
+  "Needs you",
+  "Working",
+  "Ready for review",
+  "Done",
+];
 /** Done is history: the most recent rows are what is worth a glance beside the chat. */
 export const DONE_LIMIT = 20;
 /**
@@ -77,6 +83,17 @@ export function overviewChats(workspace: WorkspaceSnapshot | null, agents: reado
     ),
   );
   return { shown, closed: closedChatIds(workspace, agents) };
+}
+
+/**
+ * How many files a session changed and has not committed. Daemons that track each session's edits
+ * report it on the session as `changes`; older ones leave it out, so nothing is ever ready for
+ * review there and finished sessions stay under Done as before.
+ */
+export function changedFiles(agent: AgentInfo): number {
+  const changes = (agent as AgentInfo & { changes?: { files?: unknown } | null }).changes;
+  const files = changes?.files;
+  return typeof files === "number" && Number.isFinite(files) && files > 0 ? files : 0;
 }
 
 const firstLine = (text: string) => text.trim().split("\n")[0]?.trim() ?? "";
@@ -143,9 +160,11 @@ export function overviewRows(
       : closed.has(agent.id) && !delivery
         ? null
         : state === "working" || queued
-          ? "In progress"
+          ? "Working"
           : delivery || state === "done" || (shown.has(agent.id) && agent.turnId)
-            ? "Done"
+            ? changedFiles(agent)
+              ? "Ready for review"
+              : "Done"
             : null;
     if (!group) return [];
     // A brief describes one turn; an earlier turn's says nothing about the current one.

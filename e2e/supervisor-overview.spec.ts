@@ -19,12 +19,12 @@ test("Overview shows each session's status, what it needs, and the gist of its o
     const dismissAnnouncement = page.getByRole("button", { name: "Dismiss iOS app announcement" });
     if (await dismissAnnouncement.isVisible()) await dismissAnnouncement.click();
 
-    await page.getByRole("button", { name: "Overview, 1 need you" }).click();
+    await page.locator("header").getByRole("button", { name: "Overview, 1 need you" }).click();
     const overview = page.getByRole("complementary", { name: "Overview" });
     const needsYou = overview.getByRole("region", { name: "Needs you" });
     await expect(needsYou).toContainText("Game QA");
     await expect(needsYou).toContainText("Approve: pnpm test");
-    const working = overview.getByRole("region", { name: "In progress" });
+    const working = overview.getByRole("region", { name: "Working" });
     await expect(working).toContainText("HUD polish");
     // A working session shows its latest update as it streams, refreshed while it works.
     await expect(working).toContainText("Hello from");
@@ -104,7 +104,7 @@ test("Overview's approval rows start at the same place, and a long command unfol
       .toBe("needs_input");
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
-    await page.getByRole("button", { name: "Overview, 2 need you" }).click();
+    await page.locator("header").getByRole("button", { name: "Overview, 2 need you" }).click();
     const needsYou = page
       .getByRole("complementary", { name: "Overview" })
       .getByRole("region", { name: "Needs you" });
@@ -149,6 +149,92 @@ test("Overview's approval rows start at the same place, and a long command unfol
   } finally {
     off();
     control.disconnect();
+    await cleanup();
+  }
+});
+
+test("Overview opens as a page from the sidebar, and narrows to one workspace", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", {
+    delegate: false,
+    work: true,
+  });
+  try {
+    await signedIn(page, "Simone", undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const dismissAccount = page.getByRole("button", { name: "Dismiss account connection" });
+    if (await dismissAccount.isVisible()) await dismissAccount.click();
+    const dismissAnnouncement = page.getByRole("button", { name: "Dismiss iOS app announcement" });
+    if (await dismissAnnouncement.isVisible()) await dismissAnnouncement.click();
+
+    // The row under Supervisor carries the same count as the Overview button beside its chat.
+    const sidebar = page.getByRole("navigation", { name: "Primary" });
+    const row = sidebar.getByRole("button", { name: "Overview, 1 need you" });
+    await expect(row).toBeVisible();
+    // Right under Supervisor.
+    const next = await sidebar
+      .getByRole("button", { name: "Supervisor", exact: true })
+      .evaluate((button) => button.nextElementSibling?.getAttribute("aria-label"));
+    expect(next).toBe("Overview, 1 need you");
+
+    // Beside the Supervisor chat, the panel stays and links to the board.
+    await page.locator("header").getByRole("button", { name: "Overview, 1 need you" }).click();
+    const panel = page.getByRole("complementary", { name: "Overview" });
+    await panel.getByRole("button", { name: "Open board" }).click();
+    const board = page.getByTestId("overview-page");
+    await expect(board).toBeVisible();
+    await expect(row).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("header h1")).toHaveText("Overview");
+
+    const needsYou = board.getByRole("region", { name: "Needs you" });
+    await expect(needsYou).toContainText("Approve: pnpm test");
+    await expect(needsYou.getByRole("button", { name: "Allow once", exact: true })).toBeVisible();
+    await expect(needsYou.getByRole("button", { name: "Decline", exact: true })).toBeVisible();
+    await expect(board.getByRole("region", { name: "Working" })).toContainText("HUD polish");
+    // Done has room to start open on the board.
+    const done = board.getByRole("region", { name: "Done" });
+    await expect(done.getByRole("button", { name: /Release editor/ })).toBeVisible();
+    // Nothing reports per-session changes here, so no session waits for review.
+    await expect(board.getByRole("region", { name: "Ready for review" })).toHaveCount(0);
+    await page.screenshot({
+      path: "/dev/shm/pw-ui-shots/overview-board.png",
+      animations: "disabled",
+    });
+
+    // In: one workspace leaves only its sessions.
+    await board.getByRole("button", { name: "Workspace: All workspaces" }).click();
+    await page.getByRole("menuitemradio", { name: "Release Notes" }).click();
+    await expect(board.getByRole("button", { name: "Workspace: Release Notes" })).toBeVisible();
+    await expect(board.getByRole("region", { name: "Needs you" })).toHaveCount(0);
+    await expect(done.getByRole("button", { name: /Release editor/ })).toBeVisible();
+    await page.screenshot({
+      path: "/dev/shm/pw-ui-shots/overview-board-filtered.png",
+      animations: "disabled",
+    });
+    await board.getByRole("button", { name: "Workspace: Release Notes" }).click();
+    await page.getByRole("menuitemradio", { name: "All workspaces" }).click();
+
+    // Ask Supervisor drafts the question and goes to Supervisor to send it.
+    await board
+      .getByRole("region", { name: "Needs you" })
+      .getByRole("button", { name: "Ask Supervisor" })
+      .click();
+    const composer = page.getByRole("textbox", { name: "Message Codex", exact: true });
+    await expect(page.getByTestId("supervisor-page")).toBeVisible();
+    await expect(composer).toBeFocused();
+    await expect(composer).toHaveValue("Should I approve @Game QA’s request “pnpm test”?");
+    await composer.fill("");
+
+    // A row on the board opens its session.
+    await row.click();
+    await board
+      .getByRole("region", { name: "Working" })
+      .getByRole("button", { name: /HUD polish/ })
+      .click();
+    await expect(board).toHaveCount(0);
+  } finally {
     await cleanup();
   }
 });

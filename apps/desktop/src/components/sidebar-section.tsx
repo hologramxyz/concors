@@ -9,6 +9,7 @@ export function SidebarSection({
   icon,
   label = false,
   defaultExpanded = true,
+  onExpandedChange,
 }: {
   title: string;
   /** Beside the title; given as a function, it is drawn for whether the section is open. */
@@ -20,6 +21,8 @@ export function SidebarSection({
   label?: boolean;
   /** Whether the section starts open; it is not remembered once toggled. */
   defaultExpanded?: boolean;
+  /** Told when it is opened or folded, for content that is only worth reading while open. */
+  onExpandedChange?: (expanded: boolean) => void;
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const action = typeof actionOf === "function" ? actionOf(expanded) : actionOf;
@@ -40,7 +43,10 @@ export function SidebarSection({
               type="button"
               aria-expanded={expanded}
               aria-controls={id}
-              onClick={() => setExpanded(!expanded)}
+              onClick={() => {
+                setExpanded(!expanded);
+                onExpandedChange?.(!expanded);
+              }}
               className={`flex items-center rounded-md font-medium text-muted-foreground group-hover/section:text-sidebar-foreground ${label ? "text-xs" : "text-ui"} ${compact ? "sidebar-rail-control" : `${label ? "h-7" : "h-8"} w-full gap-2 px-2 py-1.5`}`}
             >
               {compact ? (

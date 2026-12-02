@@ -1,5 +1,6 @@
 import { SupervisorOverviewButton } from "@/supervisor/overview";
 import { SupervisorPage } from "@/supervisor/page";
+import { OverviewPage } from "@/supervisor/board-page";
 import { SupervisorActions } from "@/supervisor/actions";
 import { X } from "lucide-react";
 import { SchedulesPage } from "@/schedules/page";
@@ -533,6 +534,7 @@ function AppContent() {
                           view={view}
                           onOpenSettings={() => openSettings("account")}
                           onOpenSupervisor={() => setView("supervisor")}
+                          onOpenOverview={() => setView("overview")}
                           onOpenSchedules={() => {
                             setView("schedules");
                           }}
@@ -581,14 +583,16 @@ function AppContent() {
                             }
                             className={cn(
                               "title-bar-row flex shrink-0 items-center gap-2 border-b select-none",
-                              view === "supervisor" ? "px-2" : "border-transparent pr-2 pl-4",
+                              view === "supervisor" || view === "overview"
+                                ? "px-2"
+                                : "border-transparent pr-2 pl-4",
                               windowChrome.inset ? "h-11" : "min-h-9 py-1",
                             )}
                           >
                             {titleBarToggle}
-                            {view === "supervisor" ? (
+                            {view === "supervisor" || view === "overview" ? (
                               <h1 className="min-w-0 truncate border border-transparent px-2 py-0.5 text-ui">
-                                Supervisor
+                                {view === "supervisor" ? "Supervisor" : "Overview"}
                               </h1>
                             ) : (
                               <>
@@ -725,7 +729,18 @@ function AppContent() {
                               onOpenAgent={openAgent}
                               overviewOpen={supervisorOverview}
                               onCloseOverview={() => setSupervisorOverview(false)}
+                              onOpenBoard={() => setView("overview")}
                               onOpenProject={selectProject}
+                            />
+                          ) : view === "overview" ? (
+                            <OverviewPage
+                              key={workspace?.machineId ?? endpoint?.url}
+                              workspace={workspace}
+                              connected={
+                                connection.workspaceReady && connection.state.status === "ready"
+                              }
+                              onOpenAgent={openAgent}
+                              onOpenSupervisor={() => setView("supervisor")}
                             />
                           ) : view === "schedules" ? (
                             <SchedulesPage

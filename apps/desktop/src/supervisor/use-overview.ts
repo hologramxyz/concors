@@ -4,8 +4,13 @@ import {
   type AgentInfo,
   type SupervisorBrief,
   type SupervisorDelivery,
+  type WorkspaceSnapshot,
 } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { useAgents } from "@/agents/context";
+import { useMinuteClock } from "@/workspace/sidebar-rows";
+import { overviewChats, overviewRows, unseenDone, workspaceAgents } from "./overview-model";
+import { supervisorPane } from "./pane";
 
 /**
  * What this Supervisor conversation has sent, newest first: the daemon's own delivery records,
@@ -104,4 +109,22 @@ export function useSupervisorBriefs(sessions: readonly AgentInfo[]) {
     };
   }, [connection, supported, key]);
   return supported ? briefs : null;
+}
+
+/**
+ * What Overview's button and its sidebar row count: the sessions under Needs you, and whether a
+ * finish nobody has opened waits under Done. Both come from the rows Overview lists, so a closed
+ * chat it leaves out raises neither.
+ */
+export function useOverviewCount(workspace: WorkspaceSnapshot | null) {
+  const all = useAgents();
+  const agents = workspaceAgents(all, workspace);
+  const { deliveries } = useSupervisorDeliveries(supervisorPane(workspace)?.sessionId ?? null);
+  const { shown, closed } = overviewChats(workspace, all);
+  const now = useMinuteClock();
+  const rows = overviewRows(agents, deliveries, shown, null, now, closed);
+  const blockers = rows.filter((row) => row.group === "Needs you").length;
+  const unseen = rows.some(unseenDone);
+  const label = blockers ? `Overview, ${blockers} need you` : unseen ? "Overview, new" : "Overview";
+  return { blockers, unseen, label };
 }

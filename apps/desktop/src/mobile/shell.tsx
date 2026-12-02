@@ -1,5 +1,6 @@
 import { SupervisorOverviewButton } from "@/supervisor/overview";
-import { SupervisorNav } from "@/supervisor/nav";
+import { OverviewNav, SupervisorNav } from "@/supervisor/nav";
+import { OverviewPage } from "@/supervisor/board-page";
 import { SupervisorPage } from "@/supervisor/page";
 import { SchedulesNav } from "@/schedules/nav";
 import { SchedulesPage } from "@/schedules/page";
@@ -163,6 +164,7 @@ function MobileWorkspaceContent({
   /** A full-height page over the workspace; Pull requests may show one workspace. */
   const [page, setPage] = useState<
     | { kind: "supervisor" }
+    | { kind: "overview" }
     | { kind: "schedules" }
     | { kind: "webhooks" }
     | { kind: "pull-requests"; view: PullRequestsView }
@@ -720,6 +722,14 @@ function MobileWorkspaceContent({
                             setSidebarOpen(false);
                           }}
                         />
+                        <OverviewNav
+                          workspace={workspace}
+                          selected={page?.kind === "overview"}
+                          onClick={() => {
+                            setPage({ kind: "overview" });
+                            setSidebarOpen(false);
+                          }}
+                        />
                         <SchedulesNav
                           selected={page?.kind === "schedules"}
                           onClick={() => {
@@ -852,11 +862,13 @@ function MobileWorkspaceContent({
                             >
                               {page.kind === "supervisor"
                                 ? "Supervisor"
-                                : page.kind === "schedules"
-                                  ? "Schedules"
-                                  : page.kind === "webhooks"
-                                    ? "Webhooks"
-                                    : "Pull requests"}
+                                : page.kind === "overview"
+                                  ? "Overview"
+                                  : page.kind === "schedules"
+                                    ? "Schedules"
+                                    : page.kind === "webhooks"
+                                      ? "Webhooks"
+                                      : "Pull requests"}
                             </h1>
                           ) : project && workspace ? (
                             <WorkspaceSwitcher
@@ -970,7 +982,16 @@ function MobileWorkspaceContent({
                                 onOpenAgent={openAgent}
                                 overviewOpen={supervisorOverview}
                                 onCloseOverview={() => setSupervisorOverview(false)}
+                                onOpenBoard={() => setPage({ kind: "overview" })}
                                 onOpenProject={selectProject}
+                              />
+                            ) : page?.kind === "overview" ? (
+                              <OverviewPage
+                                key={host.machineId}
+                                workspace={workspace}
+                                connected={!!ready}
+                                onOpenAgent={openAgent}
+                                onOpenSupervisor={() => setPage({ kind: "supervisor" })}
                               />
                             ) : page?.kind === "schedules" ? (
                               <div className="h-full overflow-y-auto">
@@ -1183,6 +1204,9 @@ function MobileWorkspaceContent({
                     if (view === "settings") openSettings();
                     else if (view === "supervisor") {
                       setPage({ kind: "supervisor" });
+                      setSidebarOpen(false);
+                    } else if (view === "overview") {
+                      setPage({ kind: "overview" });
                       setSidebarOpen(false);
                     } else if (view === "schedules") {
                       setPage({ kind: "schedules" });
