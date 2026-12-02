@@ -79,6 +79,7 @@ import { MobileReviewChangesButton } from "./review-changes-button";
 import { useHostCollapsedWorkspaces } from "./collapsed-workspaces";
 import { FollowUpPreferencesContext } from "@/agents/follow-ups";
 import { isMachineOwner, OWNER_ONLY_VIEWS, useConnectionAccess } from "@/team/access";
+import { RemotePaneOnPhone, SharedMachinesList } from "@/team/shared-with-you";
 import { ResourceStatus } from "@/host/resource-status";
 import { ResourcesView } from "@/host/resources-view";
 import { ArtifactsSidebar } from "@/host/artifacts-sidebar";
@@ -815,6 +816,15 @@ function MobileWorkspaceContent({
                             <SidebarEmpty>No workspaces yet.</SidebarEmpty>
                           )}
                         </SidebarSection>
+                        <SharedMachinesList
+                          enabled={!host.direct && !!host.me}
+                          currentMachineId={host.machineId}
+                          onOpen={(machineId) => {
+                            setLocal({ machineId, target: {} });
+                            setSidebarOpen(false);
+                            runHost({ kind: "select-machine", machineId });
+                          }}
+                        />
                         <ArtifactsSidebar
                           onOpenFile={(projectId, path) => {
                             const owner = workspace?.projects.find((p) => p.id === projectId);
@@ -1077,7 +1087,23 @@ function MobileWorkspaceContent({
                                       : project
                                   }
                                 >
-                                  {pane.profile === "chat" ? (
+                                  {pane.remote ? (
+                                    <RemotePaneOnPhone
+                                      remote={pane.remote}
+                                      onOpen={() => {
+                                        const remote = pane.remote;
+                                        if (!remote) return;
+                                        setLocal({
+                                          machineId: remote.machineId,
+                                          target: { sessionId: remote.sessionId },
+                                        });
+                                        runHost({
+                                          kind: "select-machine",
+                                          machineId: remote.machineId,
+                                        });
+                                      }}
+                                    />
+                                  ) : pane.profile === "chat" ? (
                                     <ChatPane
                                       key={`${host.machineId}:${pane.id}`}
                                       project={project}

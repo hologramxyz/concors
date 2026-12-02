@@ -5,7 +5,7 @@ import { PullRequestsNav } from "@/pull-requests/nav";
 import { NewWorkspaceMenu } from "@/workspace/new-workspace-menu";
 import { recentlyClosed } from "@/workspace/closed-workspaces";
 import { WorkspaceTree } from "@/workspace/workspace-tree";
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { ArtifactsSidebar } from "@/host/artifacts-sidebar";
 import { SidebarEmpty, SidebarSection } from "./sidebar-section";
 import { SearchButton } from "@/components/search-button";
@@ -66,6 +66,8 @@ interface AppSidebarProps {
   execute: (operation: WorkspaceOperation) => Promise<void>;
   /** Like `execute`, but a failure is shown in the window's error banner. */
   onCommand: (operation: WorkspaceOperation) => void;
+  /** "Shared with you", under the workspaces; it shows only once something is shared. */
+  shared?: ReactNode;
 }
 
 export function AppSidebar(props: AppSidebarProps) {
@@ -188,6 +190,7 @@ export function AppSidebar(props: AppSidebarProps) {
                 )}
               </SidebarSection>
             </div>
+            {props.shared}
             <ArtifactsSidebar compact={false} onOpenFile={props.onOpenFile} />
           </>
         </div>
