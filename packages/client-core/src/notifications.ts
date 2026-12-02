@@ -18,6 +18,26 @@ export function sessionHref(
 ): string {
   return `/session?${new URLSearchParams({ machineId: target.machineId, projectId: target.projectId, sessionId: target.sessionId })}`;
 }
+/** A new direct message or a bot's answer (concors-server `push/direct-messages.ts`). */
+export const DmNotificationTargetSchema = z.object({
+  version: z.literal(1),
+  kind: z.literal("dm"),
+  eventId: z.string().min(1).max(128),
+  userId: z.string().min(1).max(128),
+  organizationId: z.string().min(1).max(128),
+  conversationId: z.string().min(1).max(128),
+});
+export type DmNotificationTarget = z.infer<typeof DmNotificationTargetSchema>;
+/** Accept structured IDs only, and only for the person signed in. */
+export function dmNotificationTarget(data: unknown, userId: string): DmNotificationTarget | null {
+  const parsed = DmNotificationTargetSchema.safeParse(data);
+  return parsed.success && parsed.data.userId === userId ? parsed.data : null;
+}
+export function conversationHref(
+  target: Pick<DmNotificationTarget, "organizationId" | "conversationId">,
+): string {
+  return `/session?${new URLSearchParams({ organizationId: target.organizationId, conversationId: target.conversationId })}`;
+}
 export class NotificationDeduplicator {
   private readonly ids = new Set<string>();
   accept(id: string): boolean {

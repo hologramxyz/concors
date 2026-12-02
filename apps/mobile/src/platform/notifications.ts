@@ -5,7 +5,13 @@ import * as Notifications from "expo-notifications";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
 import type { ApiClient } from "@concors/api-client";
-import { NotificationDeduplicator, notificationTarget, sessionHref } from "@concors/client-core";
+import {
+  NotificationDeduplicator,
+  conversationHref,
+  dmNotificationTarget,
+  notificationTarget,
+  sessionHref,
+} from "@concors/client-core";
 import { config } from "../config";
 import { deviceStorage } from "./storage";
 import { serialTasks } from "./serial-task";
@@ -26,11 +32,16 @@ export function enablePush(api: ApiClient, userId: string): Promise<void> {
       throw new Error("Push notifications are disabled in the free Personal Team build.");
     if (!Device.isDevice || !config.projectId)
       throw new Error("Notifications need a physical device and a configured Expo project.");
-    if (Platform.OS === "android")
+    if (Platform.OS === "android") {
       await Notifications.setNotificationChannelAsync("agent-attention", {
         name: "Agent requests and completions",
         importance: Notifications.AndroidImportance.DEFAULT,
       });
+      await Notifications.setNotificationChannelAsync("direct-messages", {
+        name: "Direct messages",
+        importance: Notifications.AndroidImportance.DEFAULT,
+      });
+    }
     const permission = await Notifications.requestPermissionsAsync();
     if (!permission.granted)
       throw new Error("Notifications are off. You can enable them in device settings.");
@@ -76,8 +87,12 @@ export function usePushNavigation(
     const seen = new NotificationDeduplicator();
     const navigate = (response: Notifications.NotificationResponse | null) => {
       if (!response) return;
-      const target = notificationTarget(response.notification.request.content.data, userId);
+      const data = response.notification.request.content.data;
+      const target = notificationTarget(data, userId);
+      const conversation = dmNotificationTarget(data, userId);
       if (target && seen.accept(target.eventId)) router.push(sessionHref(target));
+      else if (conversation && seen.accept(conversation.eventId))
+        router.push(conversationHref(conversation));
       Notifications.clearLastNotificationResponse();
     };
     navigate(Notifications.getLastNotificationResponse());
