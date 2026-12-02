@@ -341,7 +341,8 @@ async function chatIn(connection: DaemonConnection, projectId: string, name: str
 
 async function addProject(connection: DaemonConnection, name: string) {
   const projectId = crypto.randomUUID();
-  const folder = join(directory, name.replaceAll(" ", "-"));
+  // Its own folder each time: tests share this daemon, which keeps one workspace per folder.
+  const folder = join(directory, `${name.replaceAll(" ", "-")}-${projectId.slice(0, 8)}`);
   await mkdir(folder, { recursive: true });
   await connection.executeWorkspace({
     type: "workspace.command",
@@ -647,7 +648,11 @@ test("a card opens its chat beside the conversation: swap, close, Escape, Open i
     owner: false,
     grants: [{ p: site, r: "watch" }],
   };
-  const dms = new FakeDirectMessages([TONG, DASHK, SIMONE], () => true);
+  // As the machine decides: Dashk may open only what is in the workspace he may watch.
+  const dms = new FakeDirectMessages(
+    [TONG, DASHK, SIMONE],
+    (userId, card) => userId === TONG.id || card.projectId === site,
+  );
   crewWithCards(dms, [
     { machineId: MACHINE.id, projectId: site, sessionId: pricing, name: "Pricing page fix" },
     { machineId: MACHINE.id, projectId: studio, sessionId: signup, name: "Signup bug" },
@@ -745,6 +750,11 @@ test("a card opens its chat beside the conversation: swap, close, Escape, Open i
     );
     await expect(watched.getByText("You can watch this chat.", { exact: false })).toBeVisible();
     await expect(watched.getByRole("textbox", { name: /^Message / })).toHaveCount(0);
+    await expect(
+      dashk.page
+        .getByRole("log", { name: "Conversation" })
+        .locator('[data-session-card="private"]'),
+    ).toContainText("Private chat");
     await expect(dashk.page.getByRole("textbox", { name: "Message Launch crew" })).toBeVisible();
     await dashk.page.screenshot({ path: join(PANEL_SHOTS, `desktop-teammate-watch-${theme}.png`) });
     for (const each of [tongPage, dashk]) await each.context.close();

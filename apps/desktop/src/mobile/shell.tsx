@@ -959,7 +959,8 @@ function MobileWorkspaceContent({
                               )}
                               {page ? (
                                 <h1
-                                  className={`min-w-0 flex-1 truncate ${page.kind === "supervisor" ? "relative z-30 text-ui" : "text-base font-medium"}`}
+                                  // Over a chat the header fade covers the row; the title sits above it.
+                                  className={`min-w-0 flex-1 truncate ${page.kind === "supervisor" ? "relative z-30 text-ui" : page.kind === "messages" && page.chat ? "relative z-30 text-base font-medium" : "text-base font-medium"}`}
                                 >
                                   {page.kind === "messages" ? (
                                     page.chat ? (
