@@ -1,6 +1,6 @@
 import { EmptyState } from "@/components/empty-state";
 import { useContext, useEffect, useState } from "react";
-import { Pencil, Plug, Plus, Trash2 } from "lucide-react";
+import { Check, Pencil, Plug, Plus, Trash2 } from "lucide-react";
 import {
   MACHINE_MCP_SERVERS_CAPABILITY,
   McpServerInputSchema,
@@ -22,6 +22,7 @@ import {
 import { Section, SettingsCard } from "@/views/settings-primitives";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { mcpServerInput, secretKeys } from "./mcp-servers";
+import { directoryServer, hasDirectoryEntry, MCP_DIRECTORY } from "./mcp-directory";
 
 /**
  * MCP servers for every agent on the connected machine. Secret values (env, headers) stay on the
@@ -35,6 +36,7 @@ export function McpSettings() {
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<McpServerSummary | "new" | null>(null);
+  const [adding, setAdding] = useState<string | null>(null);
   useEffect(() => connection?.subscribe(setState), [connection]);
   const supported =
     state?.status === "ready" &&
@@ -167,6 +169,65 @@ export function McpSettings() {
         <p role="alert" className="mt-2 text-sm text-destructive">
           {error}
         </p>
+      )}
+      {supported && servers && (
+        // Ready-made servers, so the common ones need no address looked up and typed in.
+        <section aria-labelledby="mcp-discover" className="mt-6">
+          <h3 id="mcp-discover" className="text-sm font-medium">
+            Discover
+          </h3>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Popular services that host their own MCP server. Add one, then sign in from a chat: its
+            ⋯ menu → MCP servers, or type /mcp. Sign-in from Concors works in Claude Code chats.
+          </p>
+          <ul aria-label="MCP servers to add" className="mt-3 grid gap-2 sm:grid-cols-2">
+            {MCP_DIRECTORY.map((entry) => {
+              const added = hasDirectoryEntry(
+                servers.map((server) => ({
+                  name: server.name,
+                  ...(server.type === "stdio" ? {} : { url: server.url }),
+                })),
+                entry,
+              );
+              return (
+                <li
+                  key={entry.name}
+                  className="flex min-w-0 items-start gap-3 rounded-lg border p-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium">{entry.label}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {entry.description}
+                      {entry.signIn ? "" : " No sign-in needed."}
+                    </p>
+                  </div>
+                  {added ? (
+                    <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                      <Check className="size-3.5" aria-hidden="true" /> Added
+                    </span>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0"
+                      aria-label={`Add ${entry.label}`}
+                      disabled={adding !== null || servers.length >= 32}
+                      onClick={() => {
+                        setAdding(entry.name);
+                        setError(null);
+                        void save([...others(null), directoryServer(entry)])
+                          .catch((cause: Error) => setError(cause.message))
+                          .finally(() => setAdding(null));
+                      }}
+                    >
+                      {adding === entry.name ? "Adding…" : "Add"}
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
       {editing && (
         <McpServerEditor
