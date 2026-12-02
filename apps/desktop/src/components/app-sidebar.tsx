@@ -8,6 +8,7 @@ import { WorkspaceTree } from "@/workspace/workspace-tree";
 import { useRef } from "react";
 import { ArtifactsSidebar } from "@/host/artifacts-sidebar";
 import { SidebarEmpty, SidebarSection } from "./sidebar-section";
+import { DirectMessagesSection } from "@/direct-messages/sidebar";
 import { SearchButton } from "@/components/search-button";
 import { ChatLimitBanner } from "@/agents/chat-limit";
 import { useChatActions } from "@/agents/chat-actions";
@@ -144,6 +145,7 @@ export function AppSidebar(props: AppSidebarProps) {
               onClick={() => props.onOpenPullRequests()}
             />
           </div>
+          <DirectMessagesSection selected={props.view === "messages"} />
           <>
             <div>
               <SidebarSection

@@ -18,7 +18,9 @@ export type View =
   | "schedules"
   | "webhooks"
   | "pull-requests"
-  | "settings";
+  | "settings"
+  /** A direct message conversation (direct-messages/), reached from its sidebar section. */
+  | "messages";
 
 export interface NavItem {
   readonly view: View;
