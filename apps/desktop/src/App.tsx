@@ -170,7 +170,11 @@ function AppContent() {
     readonly user: string;
     readonly endpoint: DaemonEndpoint;
   } | null>(null);
-  const [selectionHost, setSelectionHost] = useState<{ scope: string; host: Host } | null>(null);
+  const [selectionHost, setSelectionHost] = useState<{
+    scope: string;
+    host: Host;
+    restoredShared?: boolean;
+  } | null>(null);
   const [addingProject, setAddingProject] = useState<"open" | "clone" | null>(null);
   const projectDialogTrigger = useRef<HTMLElement | null>(null);
   const openProjectDialog = (mode: "open" | "clone", trigger?: HTMLElement | null) => {
@@ -328,6 +332,7 @@ function AppContent() {
     let cancelled = false;
     const restore = async () => {
       let host = LOCAL_HOST;
+      let restoredShared = false;
       if (organizationId && machineId && machineId !== "local") {
         try {
           // Through the shared cache, so the machine switcher starts with this list.
@@ -345,14 +350,16 @@ function AppContent() {
             const entry = shared
               .getSnapshot()
               .data?.find(({ machine }) => machine.id === machineId);
-            if (entry?.machine.hostname && entry.machine.status === "running")
+            if (entry?.machine.hostname && entry.machine.status === "running") {
               host = machineHost(entry.machine, saved);
+              restoredShared = true;
+            }
           }
         } catch {
           /* Fall back to this computer when the saved machine cannot be restored. */
         }
       }
-      if (!cancelled) setSelectionHost({ scope: hostScope, host });
+      if (!cancelled) setSelectionHost({ scope: hostScope, host, restoredShared });
     };
     void restore();
     return () => {
@@ -479,7 +486,11 @@ function AppContent() {
   if (signingIn && signedIn) setSigningIn(false);
   const [openedScope, setOpenedScope] = useState<string | null>(null);
   if (!usable && openedScope !== null) setOpenedScope(null);
-  else if (workspace && connection.workspaceReady && openedScope !== hostScope)
+  else if (
+    openedScope !== hostScope &&
+    ((workspace && connection.workspaceReady) ||
+      (hostRestored && selectionHost.restoredShared && connection.failed))
+  )
     setOpenedScope(hostScope);
   const starting =
     auth.state.status === "restoring" ||

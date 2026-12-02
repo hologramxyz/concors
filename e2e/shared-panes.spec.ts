@@ -197,6 +197,8 @@ interface World {
   grants: AccessGrant[];
   /** Dashk's machine cannot be reached: no token, no socket. */
   offline: boolean;
+  /** The gateway cannot be reached, even though the control plane still lists it as running. */
+  unreachable?: boolean;
   /** Dashk stopped sharing: no shares, and the control plane refuses a token. */
   revoked: boolean;
 }
@@ -303,7 +305,7 @@ async function tongBrowser(page: Page, world: World) {
     grants: world.grants,
   }));
   await page.routeWebSocket("wss://dashk.example/ws", (client) => {
-    if (world.offline || world.revoked) return client.close();
+    if (world.offline || world.unreachable || world.revoked) return client.close();
     void toDashk(client);
   });
   return {
@@ -473,6 +475,33 @@ test("the selected shared machine survives reload until access is revoked", asyn
     await expect(switcher).toContainText("This computer");
     await switcher.click();
     await expect(page.getByRole("menuitem", { name: /Dashk box/ })).toHaveCount(0);
+  } finally {
+    dashk.disconnect();
+  }
+});
+
+test("an unreachable saved shared machine does not trap startup", async ({ page }) => {
+  const dashk = await connect(dashkBox, owner("u-dashk", "Dashk"));
+  try {
+    const project = await workspaceWith(dashk, "Unreachable desk", dashkBox.directory);
+    const world: World = {
+      grants: [{ p: project, r: "watch" }],
+      offline: false,
+      revoked: false,
+    };
+    await tongBrowser(page, world);
+    await page.goto("/");
+    const switcher = page.getByRole("button", { name: "Switch machine", exact: true });
+    await switcher.click();
+    await page.getByRole("menuitem", { name: "Dashk box, shared by Dashk" }).click();
+    await expect(switcher).toContainText("Dashk box");
+
+    world.unreachable = true;
+    await page.reload();
+    await expect(switcher).toContainText("Dashk box");
+    await switcher.click();
+    await page.getByRole("menuitem", { name: "This computer", exact: true }).click();
+    await expect(switcher).toContainText("This computer");
   } finally {
     dashk.disconnect();
   }
