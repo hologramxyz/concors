@@ -26,18 +26,29 @@ import { openExternal } from "@/tauri";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { chatName } from "./chat-actions";
 import { DiffLines } from "./pending-input";
-import { firstLine, lineStat, pullRequestBranch } from "./review-changes";
+import { firstLine, lineStat, onDefaultBranch, pullRequestBranch } from "./review-changes";
 import { FilePathLink } from "./timeline-item";
 
 type Done =
   | { kind: "committed"; files: number; branch: string | null }
-  | { kind: "pull-request"; number: number; url: string; created: boolean; branch: string };
+  | {
+      kind: "pull-request";
+      number: number;
+      url: string;
+      created: boolean;
+      branch: string;
+      /** Built behind the scenes: the edits stay in the folder until it is merged. */
+      kept: boolean;
+    }
+  | { kind: "cleared"; files: number; kept: number; base: string };
 
 /**
  * Review changes: only this chat's changed files, each with its diff, and the two ways to keep
  * them. Commit stages exactly these files, with a message that starts as the chat's title. Open
- * PR commits them the same way (on a new branch when the folder is on the default one), pushes
- * and opens a pull request. Other chats in the folder keep their own changes either way.
+ * PR, from the folder's own feature branch, commits there the same way and pushes it; from the
+ * default branch it sends the files on a new branch built behind the scenes, and the folder stays
+ * as it is: the edits remain, marked "In PR #N", until the pull request is merged and "Clear edits
+ * that are already in main" puts them back. Other chats in the folder keep their changes always.
  */
 export function ReviewChangesPanel({
   agent,
@@ -56,10 +67,10 @@ export function ReviewChangesPanel({
   const [step, setStep] = useState<"review" | "pull-request">("review");
   const [title, setTitle] = useState("");
   const [branch, setBranch] = useState("");
-  const [busy, setBusy] = useState<"commit" | "pull-request" | null>(null);
+  const [busy, setBusy] = useState<"commit" | "pull-request" | "clear" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
-  const version = `${agent.changes?.files ?? 0}:${agent.changes?.added ?? 0}:${agent.changes?.removed ?? 0}:${agent.changes?.updatedAt ?? ""}`;
+  const version = `${agent.changes?.files ?? 0}:${agent.changes?.added ?? 0}:${agent.changes?.removed ?? 0}:${agent.changes?.updatedAt ?? ""}:${agent.changes?.inPullRequest ?? 0}`;
   const loads = useRef(0);
 
   const request = async (operation: SessionChangesOperation) => {
@@ -80,7 +91,7 @@ export function ReviewChangesPanel({
         setLoadError(null);
         setMessage((current) => current ?? outcome.changes.message);
         // New changes since the last commit or pull request: that result is old news.
-        if (outcome.changes.files.length) setDone(null);
+        if (outcome.changes.files.some((file) => !file.pullRequest)) setDone(null);
       },
       (cause: unknown) => {
         if (load === loads.current)
@@ -91,13 +102,16 @@ export function ReviewChangesPanel({
   }, [connection, connection?.state.status, agent.id, version]);
 
   const files = changes?.files ?? [];
-  const paths = files.map((file) => file.path);
+  // Files already sent in a pull request wait there; Commit and Open PR take the rest.
+  const paths = files.filter((file) => !file.pullRequest).map((file) => file.path);
+  const sent = files.some((file) => file.pullRequest);
+  const main = changes?.defaultBranch ?? "main";
   const added = files.reduce((sum, file) => sum + file.added, 0);
   const removed = files.reduce((sum, file) => sum + file.removed, 0);
   const stat = lineStat(added, removed);
   const name = chatName(agent);
   const ready = canEdit && connection?.state.status === "ready" && !busy;
-  const target = changes ? pullRequestBranch(changes, title || firstLine(message ?? "")) : null;
+  const behind = !!changes && (branch.trim() !== changes.branch || onDefaultBranch(changes));
 
   const commit = async () => {
     const text = (message ?? "").trim();
@@ -138,9 +152,24 @@ export function ReviewChangesPanel({
           url: outcome.url,
           created: outcome.created,
           branch: outcome.branch,
+          kept: !!outcome.folderUnchanged,
         });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not open the pull request");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const clearMerged = async () => {
+    setBusy("clear");
+    setError(null);
+    try {
+      const outcome = await request({ kind: "clear-merged", sessionId: agent.id });
+      if (outcome.status === "cleared")
+        setDone({ kind: "cleared", files: outcome.files, kept: outcome.kept, base: outcome.base });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : `Could not compare with ${main}`);
     } finally {
       setBusy(null);
     }
@@ -236,7 +265,23 @@ export function ReviewChangesPanel({
           </>
         )}
       </div>
-      {!!files.length && changes?.root && (
+      {sent && changes?.root && step === "review" && (
+        <div className="shrink-0 space-y-2 border-t px-3 py-3 text-sm">
+          <p className="text-muted-foreground">
+            Edits in a pull request stay in this folder until it is merged. Then clear the ones{" "}
+            {main} already has, so updating {main} is not refused.
+          </p>
+          {!paths.length && error && (
+            <p role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
+          )}
+          <Button variant="outline" disabled={!ready} onClick={() => void clearMerged()}>
+            {busy === "clear" ? "Checking…" : `Clear edits that are already in ${main}`}
+          </Button>
+        </div>
+      )}
+      {!!paths.length && changes?.root && (
         <div className="shrink-0 space-y-2 border-t px-3 py-3 text-sm">
           {step === "review" ? (
             <>
@@ -293,9 +338,9 @@ export function ReviewChangesPanel({
                 />
               </label>
               <p className="text-muted-foreground">
-                {branch.trim() && branch.trim() !== changes.branch
-                  ? `Makes the branch ${branch.trim()} from ${changes.branch ?? "this commit"} and moves this folder to it. Other chats’ edits stay as they are.`
-                  : `Adds the commit to ${branch.trim() || target?.branch}, pushes it and opens a pull request${changes.defaultBranch ? ` into ${changes.defaultBranch}` : ""}.`}
+                {behind
+                  ? `Sends only these files on ${branch.trim() || "a new branch"} and opens a pull request into ${main}. This folder stays on ${changes.branch ?? "its commit"}, and the edits stay here until the pull request is merged.`
+                  : `Adds the commit to ${branch.trim()}, pushes it and opens a pull request into ${main}.`}
               </p>
               {error && (
                 <p role="alert" className="text-xs text-destructive">
@@ -358,10 +403,16 @@ function FileRow({
         <span className="flex min-w-0 flex-1 font-mono text-xs">
           <FilePathLink path={`${root}/${file.path}`} label={file.path} />
         </span>
-        {file.status !== "modified" && (
+        {file.pullRequest ? (
           <span className="shrink-0 text-xs text-muted-foreground">
-            {file.status === "added" ? "New" : "Deleted"}
+            In PR #{file.pullRequest.number}
           </span>
+        ) : (
+          file.status !== "modified" && (
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {file.status === "added" ? "New" : "Deleted"}
+            </span>
+          )
         )}
         <span className="flex shrink-0 gap-1 font-mono text-xs tabular-nums">
           {stat.added && <span className="text-emerald-600">{stat.added}</span>}
@@ -398,9 +449,13 @@ function DoneNotice({ done }: { done: Done }) {
         <p className="min-w-0 flex-1 font-medium">
           {done.kind === "committed"
             ? `Committed ${done.files === 1 ? "1 file" : `${done.files} files`}${done.branch ? ` to ${done.branch}` : ""}.`
-            : done.created
-              ? `Opened pull request #${done.number} from ${done.branch}.`
-              : `Pushed to pull request #${done.number} on ${done.branch}.`}
+            : done.kind === "cleared"
+              ? done.files
+                ? `Cleared ${done.files === 1 ? "1 edit" : `${done.files} edits`} that ${done.base} already has.`
+                : `None of these edits are in ${done.base} yet.`
+              : done.created
+                ? `Opened pull request #${done.number} from ${done.branch}.${done.kept ? " The edits stay here until it is merged." : ""}`
+                : `Pushed to pull request #${done.number} on ${done.branch}.`}
         </p>
         {done.kind === "pull-request" && (
           <Button variant="ghost" onClick={() => void openExternal(done.url)}>
