@@ -1,4 +1,6 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useContext, useRef, useState, type ReactNode } from "react";
+import type { SupervisorBot, WorkspaceSnapshot } from "@concors/protocol";
+import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -9,6 +11,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { BOT_ROLES, botRole } from "./bot-roles";
+import { BotAvatar } from "./bot-avatar";
+import { botShape } from "./bot-shapes";
 
 /**
  * Names a bot and gives it a role, as the desktop's other small dialogs name things: the fields,
@@ -126,5 +130,47 @@ export function BotDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** A bot's settings, from its avatar on its page or Edit in its sidebar row's menu. */
+export function BotSettingsDialog({
+  workspace,
+  bot,
+  working = false,
+  onClose,
+}: {
+  workspace: Pick<WorkspaceSnapshot, "bots"> | null;
+  bot: SupervisorBot;
+  working?: boolean;
+  onClose: () => void;
+}) {
+  const connection = useContext(TerminalConnectionContext);
+  return (
+    <BotDialog
+      key={bot.id}
+      title={bot.name}
+      submit="Save"
+      name={bot.name}
+      role={bot.role ?? ""}
+      avatar={
+        <BotAvatar
+          shape={botShape(workspace, bot.id)}
+          animate
+          working={working}
+          className="size-[40px] text-foreground"
+          aria-hidden="true"
+        />
+      }
+      onSubmit={async (name, role) => {
+        if (!connection) throw new Error("Connect to this machine to change the bot.");
+        const result = await connection.requestSupervisor(
+          { kind: "update-bot", botId: bot.id, name, role },
+          crypto.randomUUID(),
+        );
+        if (result.outcome.status === "error") throw new Error(result.outcome.message);
+      }}
+      onClose={onClose}
+    />
   );
 }

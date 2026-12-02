@@ -1,4 +1,4 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { chooseProvider } from "./support/agents.ts";
 import { delegationPrompt, seedSupervisorWorkspaces } from "./support/supervisor-fixture.ts";
@@ -1354,8 +1354,9 @@ test("every bot row counts what its header does, and the selected row shows none
   await expect(supervisor.locator("[data-row-state]")).toHaveCount(0);
   const number = async (locator: Locator) =>
     (await locator.count()) ? Number((await locator.first().textContent())?.split(" ")[0]) : 0;
+  // Each row's own button, not its menu's.
   const names = (await bots
-    .getByRole("button")
+    .locator("[data-bot-row] > button:first-child")
     .evaluateAll((rows) =>
       rows.map((row) => row.getAttribute("aria-label")).filter(Boolean),
     )) as string[];
@@ -1584,4 +1585,89 @@ test("a dismissed question reads as dismissed, not as a failure", async ({ page 
   await expect(row.locator(".text-destructive")).toHaveCount(0);
   await expect(row).not.toContainText("Failed");
   await expect(row.locator("[data-step-failure]")).toHaveCount(0);
+});
+
+/** Makes a bot from the sidebar's "+"; its page opens. */
+async function newBot(page: Page, name: string, role = "") {
+  await page.getByRole("button", { name: "New bot", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New bot" });
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  if (role) await dialog.getByRole("textbox", { name: "Role", exact: true }).fill(role);
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+}
+
+test("a bot's row opens its menu on right-click or from its ⋯, and the Supervisor's has none", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  await expect(page.getByTestId("supervisor-page")).toBeVisible();
+  const bots = page.getByRole("navigation", { name: "Primary" }).getByRole("region", {
+    name: "Bots",
+  });
+  // The daemon is shared and holds 16 bots at most: an earlier spec's bot does, or a new one.
+  await expect(bots.locator('[data-bot-row="supervisor"]')).toBeVisible();
+  const first = bots
+    .locator("[data-bot-row]:not([data-bot-row='supervisor']) > button:first-child")
+    .first();
+  if (!(await first.count())) await newBot(page, `Menu ${String(Date.now()).slice(-5)}`);
+  const name = (await first.getAttribute("aria-label")) ?? "";
+  // By its ID: while a menu is open, the rest of the page is hidden from role queries.
+  const id = await bots.getByRole("button", { name, exact: true }).getAttribute("data-bot-id");
+  const row = page.locator(`[data-bot-row="${id}"]`);
+  const more = row.getByRole("button", { name: `Actions for ${name}`, exact: true });
+  // Another page, so the row is not the selected one and shows its hover state only.
+  await bots.getByRole("button", { name: "Supervisor", exact: true }).click();
+  await page.mouse.move(0, 0);
+  // The ⋯ shows on hover and keyboard focus only, at the row's right edge.
+  await expect(more).toHaveCSS("opacity", "0");
+  await row.hover();
+  await expect(more).toHaveCSS("opacity", "1");
+  const [rowBox, moreBox] = [await row.boundingBox(), await more.boundingBox()];
+  expect(rowBox && moreBox && rowBox.x + rowBox.width - (moreBox.x + moreBox.width)).toBeLessThan(
+    2,
+  );
+  await page.mouse.move(0, 0);
+  await expect(more).toHaveCSS("opacity", "0");
+  await row.getByRole("button", { name, exact: true }).focus();
+  await expect(more).toHaveCSS("opacity", "1");
+
+  // Right-click: Edit, a separator, then Delete in the destructive style. The row keeps its hover
+  // state while the menu is open.
+  const rest = await row.evaluate((element) => getComputedStyle(element).backgroundColor);
+  await page.mouse.move(0, 0);
+  await row.click({ button: "right" });
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem")).toHaveText(["Edit", "Delete"]);
+  await expect(menu.getByRole("separator")).toHaveCount(1);
+  await expect(menu.getByRole("menuitem", { name: "Delete" })).toHaveAttribute(
+    "data-variant",
+    "destructive",
+  );
+  await page.mouse.move(0, 0);
+  await expect
+    .poll(() => row.evaluate((element) => getComputedStyle(element).backgroundColor))
+    .not.toBe(rest);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+
+  // The ⋯ opens the same menu; Edit opens the bot's settings.
+  await row.hover();
+  await more.click();
+  await expect(menu.getByRole("menuitem")).toHaveText(["Edit", "Delete"]);
+  await menu.getByRole("menuitem", { name: "Edit" }).click();
+  const settings = page.getByRole("dialog", { name });
+  await expect(settings.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(name);
+  await expect(settings.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
+
+  // The original Supervisor's row: no ⋯, and right-click opens nothing.
+  const supervisor = page.locator('[data-bot-row="supervisor"]');
+  await expect(supervisor.getByRole("button", { name: /^Actions for/ })).toHaveCount(0);
+  await supervisor.click({ button: "right" });
+  await expect(page.getByRole("menu")).toHaveCount(0);
 });

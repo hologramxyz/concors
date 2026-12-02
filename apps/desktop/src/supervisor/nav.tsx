@@ -1,11 +1,22 @@
 import { useContext, useState, type ReactNode } from "react";
-import { Plus } from "lucide-react";
-import { SUPERVISOR_BOTS_CAPABILITY, type WorkspaceSnapshot } from "@concors/protocol";
+import { Ellipsis, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  SUPERVISOR_BOTS_CAPABILITY,
+  type SupervisorBot,
+  type WorkspaceSnapshot,
+} from "@concors/protocol";
 import { cn } from "cn";
 import { chatAgentStatus } from "@/agents/agent-status";
 import { useAgents } from "@/agents/context";
 import { AgentLoadingIcon } from "@/agents/activity";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { chatState } from "@/workspace/sidebar-rows";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
@@ -14,7 +25,7 @@ import { botShape } from "./bot-shapes";
 import { BotIcon } from "./bot-icon";
 import { useChatOwners, useSupervisorSidebar } from "./use-overview";
 import { ChatOwnerContext } from "./chat-owner";
-import { BotDialog } from "./bot-dialog";
+import { BotDialog, BotSettingsDialog } from "./bot-dialog";
 import { SidebarSection } from "@/components/sidebar-section";
 
 export function SupervisorNav({
@@ -24,6 +35,8 @@ export function SupervisorNav({
   botId = null,
   count,
   detail,
+  onEdit,
+  onDelete,
 }: {
   workspace: Pick<WorkspaceSnapshot, "supervisor" | "bots"> | null;
   selected: boolean;
@@ -37,6 +50,9 @@ export function SupervisorNav({
   count?: number | undefined;
   /** A second line: its last message, or a new bot's role. One line when absent. */
   detail?: string | undefined;
+  /** A bot's menu items; the original Supervisor's row has neither, and no menu. */
+  onEdit?: (() => void) | undefined;
+  onDelete?: (() => void) | undefined;
 }) {
   const sessionId = supervisorPane(workspace, botId)?.sessionId;
   const agent = useAgents().find((item) => item.id === sessionId);
@@ -48,57 +64,99 @@ export function SupervisorNav({
   // already says what waits, in its header, so it shows no dot and no count; only the spinner.
   const state = agent && chatState(agent);
   const dot = !selected && (state === "attention" || state === "done");
+  // A bot's row has a menu, from its "⋯" or a right-click, built as a chat row's is. The original
+  // Supervisor's has none: it can't be changed or deleted.
+  const [menu, setMenu] = useState(false);
+  const actions = !!bot && !!onEdit && !!onDelete;
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={name}
-      aria-current={selected ? "page" : undefined}
-      data-bot-id={botId ?? undefined}
+    <div
+      data-bot-row={botId ?? "supervisor"}
+      onContextMenu={
+        actions
+          ? (event) => {
+              event.preventDefault();
+              setMenu(true);
+            }
+          : undefined
+      }
       className={cn(
-        "flex w-full flex-col rounded-md px-2 py-2 text-ui hover:bg-sidebar-accent/70",
-        selected
-          ? "bg-sidebar-accent text-sidebar-foreground hover:bg-sidebar-accent"
-          : "text-muted-foreground",
+        "group/row flex items-start rounded-md hover:bg-sidebar-accent/70 has-[[aria-expanded=true]]:bg-sidebar-accent/70",
+        selected &&
+          "bg-sidebar-accent hover:bg-sidebar-accent has-[[aria-expanded=true]]:bg-sidebar-accent",
       )}
     >
-      <span className="flex w-full items-center gap-2">
-        <BotIcon
-          shape={botShape(workspace, bot?.id ?? null)}
-          className="size-4 shrink-0"
-          aria-hidden="true"
-        />
-        <span className="min-w-0 flex-1 truncate text-left">{name}</span>
-        {agent && (dot || state === "working") && (
-          <span
-            role="img"
-            aria-label={`Agent status: ${chatAgentStatus(agent).status}`}
-            data-row-state={state}
-            className="flex size-4 shrink-0 items-center justify-center"
-          >
-            {state === "working" ? (
-              <AgentLoadingIcon className="size-3.5" />
-            ) : (
-              <SidebarDot dot={state} failed={agent.status === "failed"} />
-            )}
-          </span>
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={name}
+        aria-current={selected ? "page" : undefined}
+        data-bot-id={botId ?? undefined}
+        className={cn(
+          "flex min-w-0 flex-1 flex-col rounded-md px-2 py-2 text-ui",
+          selected ? "text-sidebar-foreground" : "text-muted-foreground",
         )}
-        {!!count && !selected && (
-          <span className="text-xs tabular-nums" aria-label={`${count} need you`}>
-            {count}
-          </span>
-        )}
-      </span>
-      {detail && (
-        // Under the name, past the icon and its gap.
-        <span
-          data-bot-detail
-          className="block w-full truncate pl-6 text-left text-xs text-muted-foreground"
-        >
-          {detail}
+      >
+        <span className="flex w-full items-center gap-2">
+          <BotIcon
+            shape={botShape(workspace, bot?.id ?? null)}
+            className="size-4 shrink-0"
+            aria-hidden="true"
+          />
+          <span className="min-w-0 flex-1 truncate text-left">{name}</span>
+          {agent && (dot || state === "working") && (
+            <span
+              role="img"
+              aria-label={`Agent status: ${chatAgentStatus(agent).status}`}
+              data-row-state={state}
+              className="flex size-4 shrink-0 items-center justify-center"
+            >
+              {state === "working" ? (
+                <AgentLoadingIcon className="size-3.5" />
+              ) : (
+                <SidebarDot dot={state} failed={agent.status === "failed"} />
+              )}
+            </span>
+          )}
+          {!!count && !selected && (
+            <span className="text-xs tabular-nums" aria-label={`${count} need you`}>
+              {count}
+            </span>
+          )}
         </span>
+        {detail && (
+          // Under the name, past the icon and its gap.
+          <span
+            data-bot-detail
+            className="block w-full truncate pl-6 text-left text-xs text-muted-foreground"
+          >
+            {detail}
+          </span>
+        )}
+      </button>
+      {actions ? (
+        <DropdownMenu open={menu} onOpenChange={setMenu}>
+          <SidebarTooltip content="Bot options">
+            <DropdownMenuTrigger
+              aria-label={`Actions for ${name}`}
+              className="mobile-tap-target mt-1.5 flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:text-sidebar-foreground aria-expanded:opacity-100 [@media(hover:none)]:opacity-100"
+            >
+              <Ellipsis className="size-4" />
+            </DropdownMenuTrigger>
+          </SidebarTooltip>
+          <DropdownMenuContent align="start" className="w-56">
+            <DropdownMenuItem onSelect={onEdit}>
+              <Pencil /> Edit
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+              <Trash2 /> Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        <span aria-hidden="true" className="mobile-row-spacer size-6 shrink-0" />
       )}
-    </button>
+    </div>
   );
 }
 
@@ -122,6 +180,9 @@ export function SupervisorBotsNav({
   // The original Supervisor's header counts the whole team, so its row does too.
   const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<SupervisorBot | null>(null);
+  // The bot whose Delete was chosen; its confirm dialog comes with deleting bots.
+  const [, setDeleting] = useState<SupervisorBot | null>(null);
   const supported =
     connection?.state.status === "ready" &&
     !!connection.state.daemon.capabilities?.includes(SUPERVISOR_BOTS_CAPABILITY);
@@ -160,6 +221,8 @@ export function SupervisorBotsNav({
             onClick={() => onOpen(bot.id)}
             count={counts.get(bot.id)}
             detail={latest.get(bot.id) ?? bot.role}
+            onEdit={() => setEditing(bot)}
+            onDelete={() => setDeleting(bot)}
           />
         ))}
       </div>
@@ -178,6 +241,14 @@ export function SupervisorBotsNav({
             if (id) onOpen(id);
           }}
           onClose={() => setCreating(false)}
+        />
+      )}
+      {editing && (
+        <BotSettingsDialog
+          workspace={workspace}
+          // The saved bot, so the dialog starts from its current name and role.
+          bot={workspace?.bots?.find((bot) => bot.id === editing.id) ?? editing}
+          onClose={() => setEditing(null)}
         />
       )}
     </SidebarSection>

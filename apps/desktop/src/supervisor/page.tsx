@@ -33,9 +33,8 @@ import { ChatTopInsetContext } from "@/agents/top-inset";
 import { AgentMarkdown } from "@/agents/markdown";
 import { botWelcome } from "./bot-roles";
 import { QuickActions } from "./quick-actions";
-import { BotDialog } from "./bot-dialog";
+import { BotSettingsDialog } from "./bot-dialog";
 import { BotShapeContext } from "./bot-shape-context";
-import { BotAvatar } from "./bot-avatar";
 import { botShape } from "./bot-shapes";
 import { BotHeader, BotTitle, NeedsYouDialog } from "./bot-header";
 import { toggleReview, useNeedsYouRows, type ReviewState } from "./needs-you-rows";
@@ -360,31 +359,10 @@ export function SupervisorPage({
                       />
                     )}
                     {settings && bot && (
-                      <BotDialog
-                        key={bot.id}
-                        title={bot.name}
-                        submit="Save"
-                        name={bot.name}
-                        role={bot.role ?? ""}
-                        avatar={
-                          <BotAvatar
-                            shape={botShape(workspace, bot.id)}
-                            animate
-                            working={working}
-                            className="size-[40px] text-foreground"
-                            aria-hidden="true"
-                          />
-                        }
-                        onSubmit={async (name, role) => {
-                          if (!connection)
-                            throw new Error("Connect to this machine to change the bot.");
-                          const result = await connection.requestSupervisor(
-                            { kind: "update-bot", botId: bot.id, name, role },
-                            crypto.randomUUID(),
-                          );
-                          if (result.outcome.status === "error")
-                            throw new Error(result.outcome.message);
-                        }}
+                      <BotSettingsDialog
+                        workspace={workspace}
+                        bot={bot}
+                        working={working}
                         onClose={() => setSettings(false)}
                       />
                     )}
