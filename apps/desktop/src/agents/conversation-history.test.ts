@@ -279,6 +279,60 @@ it("resumes after a reconnect with only the missed tail, keeping the reader's pl
   expect(next.items[0]).toEqual(items[0]);
   expect(next.items.at(-1)?.position).toBe(301);
 });
+it("keeps a reader's full history window when catching up after resume", async () => {
+  const { all, history } = fixture(300);
+  await history.load("latest");
+  await history.load("earlier");
+  await history.load("earlier");
+  history.setFollowing(false);
+  const { items } = history.getSnapshot();
+  all.push(item(300));
+  await history.resume();
+  const next = history.getSnapshot();
+  expect(next.items).toEqual(items);
+  expect(next.hasNewer).toBe(true);
+  await history.load("newer");
+  expect(history.getSnapshot().items.at(-1)?.position).toBe(300);
+});
+
+it("preserves a reader's older pages when a backward-only daemon reloads an overlapping tail", async () => {
+  const { page, all } = fixture(300);
+  const history = new ConversationHistory(async (cursor) => {
+    const { hasNewer: _, ...legacy } = page(cursor);
+    return legacy;
+  });
+  await history.load("latest");
+  await history.load("earlier");
+  history.setFollowing(false);
+  const { reset, items } = history.getSnapshot();
+  all.push(item(300));
+  await history.resume();
+  expect(history.getSnapshot().reset).toBe(reset);
+  expect(history.getSnapshot().items).toEqual([...items, item(300)]);
+});
+
+it("retries latest on a backward-only daemon when newer items arrived during the read", async () => {
+  const { page, all } = fixture(300);
+  const initial = deferred<AgentConversation>();
+  const { hasNewer: _, ...legacy } = page();
+  const read = vi.fn(async (cursor: HistoryCursor) => {
+    const { hasNewer: _, ...tail } = page(cursor);
+    return tail;
+  });
+  read.mockReturnValueOnce(initial.promise);
+  const resumed = new ConversationHistory(read);
+  const loading = resumed.load("latest");
+  const newer = item(300);
+  resumed.receive(newer);
+  initial.resolve(legacy);
+  await loading;
+  expect(resumed.getSnapshot().hasNewer).toBe(true);
+  all.push(newer);
+  await resumed.resume();
+  expect(resumed.getSnapshot().items.at(-1)).toEqual(newer);
+  expect(resumed.getSnapshot().hasNewer).toBe(false);
+});
+
 it("does not fetch on resume while the reader is paged away from the tail", async () => {
   const { history, read } = fixture();
   await history.load("latest");

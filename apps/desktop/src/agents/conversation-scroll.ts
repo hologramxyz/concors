@@ -1,11 +1,22 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { useConversation } from "./conversation";
+import type { ConversationHistory } from "./conversation-history";
 import type { MessageEntry } from "./message-index";
 
 const EDGE = 200;
 /** How long after a wheel or key press its scroll (smooth or kinetic) is still the user's. */
 const INPUT = 400;
 const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
+
+interface ReadingPosition {
+  id: string;
+  top: number;
+  reset: number;
+}
+
+/** The anchor lives as long as its cached message window, even if the workspace unmounts. */
+const readingPositions = new WeakMap<ConversationHistory, ReadingPosition>();
+
 /** Anchor a visible message, not total height: either edge may be trimmed as pages move. */
 export function useConversationScroll(
   conversation: ReturnType<typeof useConversation>,
@@ -18,21 +29,24 @@ export function useConversationScroll(
     hasEarlier,
     hasNewer,
     load,
-    setFollowing,
+    history,
     items,
     reset: historyReset,
   } = conversation;
   const scroll = useRef<HTMLDivElement>(null);
-  const anchor = useRef<{ id: string; top: number } | null>(null);
+  const anchor = useRef<ReadingPosition | null>(null);
   const following = useRef(true);
   const lastTop = useRef(0);
   const jumping = useRef(false);
-  const reset = useRef(-1);
+  const restored = useRef<{ history: ConversationHistory; reset: number } | null>(null);
   const newer = useRef(hasNewer);
   // Only scrolling the user caused may leave the bottom. Layout churn (a card collapsing, the
   // footer resizing, code highlighting in) moves scrollTop too, and reads like scrolling up.
   const input = useRef({ until: 0, up: false, pointer: false, touch: false });
-  const [atBottom, setAtBottom] = useState(true);
+  // Reserve the Latest button's space on the first render so an anchor near the bottom can fit.
+  const [atBottom, setAtBottom] = useState(
+    () => !hasNewer && readingPositions.get(history)?.reset !== historyReset,
+  );
   const userScrolling = useCallback(() => {
     const { until, pointer, touch } = input.current;
     return pointer || touch || performance.now() < until;
@@ -51,14 +65,23 @@ export function useConversationScroll(
   const remember = useCallback(() => {
     const viewport = scroll.current;
     if (!viewport?.clientHeight) return;
+    if (following.current && !newer.current) {
+      anchor.current = null;
+      readingPositions.delete(history);
+      return;
+    }
     const top = viewport.getBoundingClientRect().top;
     const item = Array.from(viewport.querySelectorAll<HTMLElement>("[data-message-id]")).find(
       (item) => item.getBoundingClientRect().bottom > top,
     );
-    anchor.current = item
-      ? { id: item.dataset.messageId ?? "", top: item.getBoundingClientRect().top - top }
-      : null;
-  }, []);
+    if (!item?.dataset.messageId || !restored.current) return;
+    anchor.current = {
+      id: item.dataset.messageId,
+      top: item.getBoundingClientRect().top - top,
+      reset: restored.current.reset,
+    };
+    readingPositions.set(history, anchor.current);
+  }, [history]);
   const edges = useCallback(() => {
     const viewport = scroll.current;
     if (!visible || !viewport?.clientHeight || !ready || loading || error || jumping.current)
@@ -71,7 +94,7 @@ export function useConversationScroll(
   }, [visible, ready, loading, error, hasEarlier, hasNewer, load]);
   const onScroll = useCallback(() => {
     const viewport = scroll.current;
-    if (!viewport?.clientHeight || jumping.current) return;
+    if (!visible || !viewport?.clientHeight || jumping.current) return;
     const distance = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
     const user = userScrolling();
     // At the very bottom a lower scrollTop is a clamp (the viewport grew), never a scroll up.
@@ -82,20 +105,20 @@ export function useConversationScroll(
     // Anything else that moved a follower (the composer resizing, a clamp) snaps back before paint.
     if (following.current && !hasNewer && !user && distance >= 2) pin();
     lastTop.current = viewport.scrollTop;
-    setFollowing(following.current);
+    history.setFollowing(following.current);
     setAtBottom(following.current);
-    // A follower is pinned to the bottom, so skip measuring every message on each scroll event.
-    if (!following.current) remember();
+    remember();
     edges();
-  }, [hasNewer, setFollowing, remember, edges, userScrolling, pin]);
+  }, [visible, hasNewer, history, remember, edges, userScrolling, pin]);
   useLayoutEffect(() => {
     newer.current = hasNewer;
     const viewport = scroll.current;
     if (!visible || !viewport?.clientHeight) return;
-    if (reset.current !== historyReset) {
-      reset.current = historyReset;
-      following.current = true;
-      anchor.current = null;
+    if (restored.current?.history !== history || restored.current.reset !== historyReset) {
+      restored.current = { history, reset: historyReset };
+      const saved = readingPositions.get(history);
+      anchor.current = saved?.reset === historyReset ? saved : null;
+      following.current = !anchor.current && !hasNewer;
     }
     if (following.current && !hasNewer) pin();
     else if (anchor.current) {
@@ -107,10 +130,11 @@ export function useConversationScroll(
         viewport.scrollTop +=
           item.getBoundingClientRect().top - viewport.getBoundingClientRect().top - saved.top;
     }
-    setFollowing(following.current && !hasNewer);
+    lastTop.current = viewport.scrollTop;
+    history.setFollowing(following.current && !hasNewer);
     setAtBottom(following.current && !hasNewer);
     remember();
-  }, [items, historyReset, hasNewer, setFollowing, visible, remember, pin]);
+  }, [items, historyReset, hasNewer, history, visible, remember, pin]);
   useEffect(() => {
     const viewport = scroll.current;
     const content = viewport?.firstElementChild;
@@ -199,7 +223,9 @@ export function useConversationScroll(
   }, [pin]);
   const latest = () => {
     following.current = true;
-    setFollowing(true);
+    history.setFollowing(true);
+    anchor.current = null;
+    readingPositions.delete(history);
     if (hasNewer || loading) void load("latest");
     else if (scroll.current) {
       scroll.current.scrollTop = scroll.current.scrollHeight;
@@ -209,12 +235,12 @@ export function useConversationScroll(
   };
   const jumpToMessage = async (entry: MessageEntry) => {
     following.current = false;
-    setFollowing(false);
+    history.setFollowing(false);
     setAtBottom(false);
     anchor.current = null;
     jumping.current = true;
     try {
-      await conversation.reveal(entry.position);
+      await history.reveal(entry.position);
       // Commit the fetched window before measuring or resuming edge loading.
       await new Promise<void>((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
