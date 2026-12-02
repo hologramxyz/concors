@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { NotificationDeduplicator, notificationTarget, sessionHref } from "./notifications.ts";
+import {
+  NotificationDeduplicator,
+  conversationHref,
+  dmNotificationTarget,
+  notificationTarget,
+  sessionHref,
+} from "./notifications.ts";
 const id = "11111111-1111-4111-8111-111111111111";
 const target = {
   version: 1,
@@ -19,6 +25,23 @@ describe("notification navigation", () => {
     const parsed = notificationTarget(target, "alice");
     expect(parsed).not.toBeNull();
     expect(sessionHref(parsed!)).toContain("machineId=machine%2Fwith+spaces");
+  });
+  it("opens a direct message conversation only for its own reader", () => {
+    const dm = {
+      version: 1,
+      kind: "dm",
+      eventId: id,
+      userId: "alice",
+      organizationId: "team one",
+      conversationId: "c/1",
+    };
+    expect(dmNotificationTarget(dm, "bob")).toBeNull();
+    expect(dmNotificationTarget({ ...dm, kind: "url" }, "alice")).toBeNull();
+    // An agent notification is not a conversation, nor the other way round.
+    expect(dmNotificationTarget(target, "alice")).toBeNull();
+    expect(notificationTarget(dm, "alice")).toBeNull();
+    const parsed = dmNotificationTarget(dm, "alice");
+    expect(conversationHref(parsed!)).toBe("/session?organizationId=team+one&conversationId=c%2F1");
   });
   it("deduplicates delivery without growing forever", () => {
     const seen = new NotificationDeduplicator();

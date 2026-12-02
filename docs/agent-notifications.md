@@ -89,6 +89,12 @@ not a complete activity lifecycle; output volume and process existence are not w
 PTY tests cover manually launched Codex and Claude, two-client transitions and reconnects;
 browser tests verify both sidebars and removal when the agent returns to the shell.
 
+## Direct messages
+
+New direct messages and bots' answers to tags use the same preferences (Sound, Desktop
+notifications), sounds and per-device claim, with their own rules: see
+[Direct messages](direct-messages.md#alerts).
+
 ## Verification and remaining platform work
 
 Policy tests cover baseline suppression, duplicate events, focused input, remote reads, resumed

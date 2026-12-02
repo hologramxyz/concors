@@ -8,6 +8,7 @@ import { z } from "zod";
 import { codexMcp } from "../providers/mcp.ts";
 import type { McpServer } from "@concors/protocol";
 import { AgentControlsSchema, MAX_AGENT_MODELS } from "@concors/protocol";
+import { CODEX_LOCKDOWN_APPROVAL, codexLockdownThreadConfig } from "../providers/lockdown.ts";
 
 const Frame = z.object({
   id: z.union([z.string(), z.number()]).optional(),
@@ -39,6 +40,11 @@ const MAX_READ_FRAME = 64 * 1024 * 1024;
 
 export class CodexAppServer {
   private mcp: McpServer[];
+  /**
+   * A bot answering a direct message: every thread and turn is read-only, offline and asks
+   * nobody, whatever the chat's settings say (providers/lockdown.ts has the home it runs from).
+   */
+  readonly #lockdown: boolean;
   readonly #child: ChildProcessWithoutNullStreams;
   readonly #pending = new Map<number, Pending>();
   readonly #notifications = new Set<(method: string, params: unknown) => void>();
@@ -63,9 +69,11 @@ export class CodexAppServer {
     child: ChildProcessWithoutNullStreams,
     onRequest?: RequestHandler,
     mcp: McpServer[] = [],
+    options: { lockdown?: boolean } = {},
   ) {
     this.#child = child;
     this.mcp = mcp;
+    this.#lockdown = !!options.lockdown;
     this.#requestHandler = onRequest;
     this.#exit = new Promise((resolve) => {
       this.#resolveExit = resolve;
@@ -119,11 +127,35 @@ export class CodexAppServer {
 
   request(method: string, params: unknown = {}, timeoutMs = 30000): Promise<unknown> {
     if (!this.#ready) return Promise.reject(new Error("Initialize the Codex app server first"));
+    // A locked-down thread or turn names no sandbox: naming one would replace the permission
+    // profile its home sets, which reads nothing outside its folder (providers/lockdown.ts).
+    if (this.#lockdown && ["thread/start", "thread/resume", "session/fork"].includes(method)) {
+      const { sandbox: _sandbox, ...rest } = params as Record<string, unknown>;
+      params = rest;
+    }
+    if (method === "turn/start" && this.#lockdown) {
+      const { sandboxPolicy: _sandboxPolicy, ...rest } = params as Record<string, unknown>;
+      params = {
+        ...rest,
+        approvalPolicy: CODEX_LOCKDOWN_APPROVAL,
+        approvalsReviewer: "user",
+      };
+    }
     if (["thread/start", "thread/resume", "session/fork"].includes(method))
       params = {
         ...(params as Record<string, unknown>),
         developerInstructions: AGENT_INSTRUCTIONS,
-        ...(this.mcp.length ? { config: { mcp_servers: codexMcp(this.mcp) } } : {}),
+        ...(this.mcp.length || this.#lockdown
+          ? {
+              config: {
+                ...(this.#lockdown ? codexLockdownThreadConfig() : {}),
+                ...(this.mcp.length ? { mcp_servers: codexMcp(this.mcp) } : {}),
+              },
+            }
+          : {}),
+        ...(this.#lockdown
+          ? { approvalPolicy: CODEX_LOCKDOWN_APPROVAL, approvalsReviewer: "user" }
+          : {}),
       };
     if (method === "mcp/status")
       return this.rpc("mcpServerStatus/list", { limit: 100 }).then((raw) => ({

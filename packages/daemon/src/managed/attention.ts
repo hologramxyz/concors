@@ -3,6 +3,7 @@ import { AgentInfoSchema, PROTOCOL_VERSION, type AgentInfo } from "@concors/prot
 import { WebSocket, type RawData } from "ws";
 import type { HostDescriptor } from "../hosting/session-host.ts";
 import { DAEMON_VERSION } from "../version.ts";
+import { encodeIdentity, IDENTITY_HEADER, type Identity } from "../access/identity.ts";
 import type { Logger } from "./log.ts";
 
 /*
@@ -14,7 +15,37 @@ import type { Logger } from "./log.ts";
  * It runs in the gateway, beside the heartbeat and its machine credential, and follows the
  * session host's chats over the same private protocol the apps use. The host stays the only
  * owner of sessions and knows nothing of the control plane.
+ *
+ * An Only me chat is its creator's alone, so its report names them and says so: the control
+ * plane then tells that person or nobody, never the machine's owner instead. The gateway follows
+ * on the `attention` channel, which hears Only me chats too (the owner's own view would not).
+ * A bot's chat for a direct message is not reported: its answer arrives as a message.
  */
+
+/** Who follows chats for push notifications: nobody's grants, the `attention` channel's reach. */
+const ATTENTION_IDENTITY: Identity = {
+  person: { id: "concors-attention", name: "Notifications" },
+  owner: false,
+  grants: [],
+  channel: "attention",
+};
+
+/** What a report says about whose chat it is, or null when it is not to be reported. */
+export function attentionRecipient(
+  agent: Pick<AgentInfo, "onlyMe" | "createdBy" | "dmThread">,
+  sender: string | undefined,
+): { userId?: string; onlyMe?: true } | null {
+  if (agent.dmThread) return null;
+  if (agent.onlyMe && agent.createdBy) {
+    const creator = agent.createdBy;
+    // The owner reached without a token is "local": the control plane knows them as the machine's
+    // owner. Anyone else is named, and only they may be told.
+    if (creator.owner)
+      return creator.id === "local" ? { onlyMe: true } : { userId: creator.id, onlyMe: true };
+    return { userId: creator.id, onlyMe: true };
+  }
+  return sender ? { userId: sender } : {};
+}
 
 export type AttentionKind = "done" | "needs_input" | "failed";
 
@@ -102,13 +133,14 @@ export function createAttentionReporter(options: AttentionReporterOptions) {
   const reports = new Set<Promise<void>>();
 
   async function report(agent: AgentInfo, kind: AttentionKind) {
-    const userId = options.senders.get(agent.id);
+    const recipient = attentionRecipient(agent, options.senders.get(agent.id));
+    if (!recipient) return;
     const body = JSON.stringify({
       eventId: randomUUID(),
       kind,
       projectId: agent.projectId,
       sessionId: agent.id,
-      ...(userId ? { userId } : {}),
+      ...recipient,
     });
     for (let attempt = 1; attempt <= ATTEMPTS && !stopped; attempt++) {
       try {
@@ -159,7 +191,10 @@ export function createAttentionReporter(options: AttentionReporterOptions) {
     }
     if (stopped) return;
     const next = new WebSocket(`ws://127.0.0.1:${host.port}/ws`, {
-      headers: { authorization: `Bearer ${host.token}` },
+      headers: {
+        authorization: `Bearer ${host.token}`,
+        [IDENTITY_HEADER]: encodeIdentity(ATTENTION_IDENTITY),
+      },
       handshakeTimeout: 5000,
     });
     socket = next;

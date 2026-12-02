@@ -95,7 +95,9 @@ teammate's Only me chat, and a bot is never woken by a mention in one, nor by a 
 anywhere (only its owner's). The owner's own Only me chats stay visible to the owner's tools. The
 gateway that keeps session cards live listens on its own `cards` channel, which may only subscribe;
 it reports an Only me chat's card as private from the start, so the control plane shows it only to
-its creator. Pushed attention notices skip teammates' Only me chats too.
+its creator. A teammate's Only me chat that finishes or needs input pushes to that teammate's
+phone alone, and the owner's own Only me chats to the owner alone
+([mobile backend](mobile-backend.md)).
 
 ## Authors and approvals
 

@@ -2963,6 +2963,16 @@ export class AgentManager {
           : { decision: "accept" },
       );
     }
+    // A bot answering a direct message never waits on anyone, and nobody may approve for it:
+    // whatever its harness still asks about is refused at once (docs/direct-messages.md).
+    if (info.dmThread)
+      return Promise.resolve(
+        elicitation
+          ? { action: "decline" }
+          : questions
+            ? { decision: "decline", answers: {} }
+            : { decision: "decline" },
+      );
     const pending: AgentPending = {
       id: randomUUID(),
       turnId: scope.turnId,

@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +10,14 @@ import { loadDaemonConfig } from "../config.ts";
 import { TestAgentProvider } from "../agents/testing/provider.ts";
 import { TestAccountBackend } from "../agents/testing/account.ts";
 import { createLogger } from "./log.ts";
-import { attentionKind, createAttentionReporter, PromptSenders } from "./attention.ts";
+import { WebSocket } from "ws";
+import {
+  attentionKind,
+  attentionRecipient,
+  createAttentionReporter,
+  PromptSenders,
+} from "./attention.ts";
+import { encodeIdentity, IDENTITY_HEADER, type Identity } from "../access/identity.ts";
 
 describe("attentionKind", () => {
   it("notifies only when a turn that was running ends in a way someone should see", () => {
@@ -209,5 +216,193 @@ describe("createAttentionReporter", () => {
     // No sender known (a schedule, or a prompt from before this gateway started).
     expect(f.reports[0]!.body).toMatchObject({ kind: "failed" });
     expect(f.reports[0]!.body).not.toHaveProperty("userId");
+  });
+});
+
+describe("attentionRecipient", () => {
+  it("tells whoever sent the prompt, or the machine's owner when nobody is known", () => {
+    expect(attentionRecipient({}, "u-simone")).toEqual({ userId: "u-simone" });
+    expect(attentionRecipient({}, undefined)).toEqual({});
+  });
+  it("tells an Only me chat's creator alone, whoever sent last", () => {
+    const dashk = { id: "u-dashk", name: "Dashk" };
+    expect(attentionRecipient({ onlyMe: true, createdBy: dashk }, "u-simone")).toEqual({
+      userId: "u-dashk",
+      onlyMe: true,
+    });
+    // The owner's own, made on this computer: the control plane knows them as the owner.
+    expect(
+      attentionRecipient(
+        { onlyMe: true, createdBy: { id: "local", name: "", owner: true } },
+        undefined,
+      ),
+    ).toEqual({ onlyMe: true });
+    expect(
+      attentionRecipient(
+        { onlyMe: true, createdBy: { id: "u-tong", name: "Tong", owner: true } },
+        undefined,
+      ),
+    ).toEqual({ userId: "u-tong", onlyMe: true });
+  });
+  it("leaves a bot's direct message chat to the message it posts", () => {
+    expect(
+      attentionRecipient(
+        { dmThread: { conversationId: "c", conversationName: "Crew" } },
+        undefined,
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("Only me chats", () => {
+  let server: DaemonServer | undefined;
+  let directory = "";
+  const stops: (() => Promise<unknown>)[] = [];
+  afterEach(async () => {
+    for (const stop of stops.splice(0)) await stop();
+    await server?.close();
+    if (directory) await rm(directory, { recursive: true, force: true });
+  });
+  const SECRET = "attention-secret";
+
+  /** A connection as the managed gateway hands it over: this identity, or the owner without one. */
+  async function connect(url: string, identity?: Identity) {
+    const client = new DaemonConnection({
+      endpoint: describeDaemonEndpoint(url),
+      client: { kind: "test", name: identity?.person.name ?? "owner", version: "0.0.0" },
+      webSocketFactory: (address, protocols) =>
+        new WebSocket(address, protocols, {
+          headers: {
+            authorization: `Bearer ${SECRET}`,
+            ...(identity ? { [IDENTITY_HEADER]: encodeIdentity(identity) } : {}),
+          },
+        }) as never,
+    });
+    stops.push(async () => client.disconnect());
+    client.subscribeWorkspace(() => undefined);
+    await client.connect();
+    await expect.poll(() => client.workspace).not.toBeNull();
+    return client;
+  }
+
+  it("are reported for their creator alone, a teammate's and the owner's own", async () => {
+    directory = await mkdtemp(join(tmpdir(), "concors-attention-only-me-"));
+    server = createDaemonServer(loadDaemonConfig({ port: 0, logLevel: "silent" }, {}), {
+      workspacePath: join(directory, "state.db"),
+      internalToken: SECRET,
+      accountBackendFactory: (info) => new TestAccountBackend(info),
+      agentProviderFactory: (cwd, handler, id) => {
+        const provider = new TestAgentProvider(handler, id);
+        provider.cwd = cwd;
+        return provider;
+      },
+    });
+    const url = await server.listen();
+    const owner = await connect(url);
+    const projectId = randomUUID();
+    await owner.executeWorkspace({
+      type: "workspace.command",
+      commandId: randomUUID(),
+      epoch: owner.workspace!.epoch,
+      operation: { kind: "project.add", projectId, name: "Push", directory },
+    });
+    const dashk = await connect(url, {
+      person: { id: "u-dashk", name: "Dashk" },
+      owner: false,
+      grants: [{ p: projectId, r: "steer" }],
+    });
+    await expect.poll(() => dashk.workspace?.projects.length).toBe(1);
+    /** Opens a chat as this person, makes it Only me, and returns it. */
+    const privateChat = async (client: DaemonConnection) => {
+      const tabId = randomUUID(),
+        paneId = randomUUID();
+      const project = () => client.workspace!.projects.find((p) => p.id === projectId)!;
+      await client.executeWorkspace({
+        type: "workspace.command",
+        commandId: randomUUID(),
+        epoch: client.workspace!.epoch,
+        operation: {
+          kind: "tab.create",
+          projectId,
+          tabId,
+          paneId,
+          expectedVersion: project().version,
+          name: "Private",
+          profile: "chat",
+        },
+      });
+      const before = new Set(client.agents.map((a) => a.id));
+      const started = await client.requestAgent(
+        {
+          kind: "start",
+          epoch: client.workspace!.epoch,
+          projectId,
+          tabId,
+          paneId,
+          expectedVersion: project().version,
+        },
+        randomUUID(),
+      );
+      expect(started.outcome.status).toBe("ok");
+      await expect.poll(() => client.agents.find((a) => !before.has(a.id))?.status).toBe("idle");
+      const sessionId = client.agents.find((a) => !before.has(a.id))!.id;
+      await client.requestAgent({ kind: "privacy", sessionId, onlyMe: true }, randomUUID());
+      await expect.poll(() => client.agents.find((a) => a.id === sessionId)?.onlyMe).toBe(true);
+      return sessionId;
+    };
+    // Dashk's prompts run on his own sign-in on the machine (what `personSignedIn` looks for).
+    const home = join(
+      directory,
+      "accounts",
+      "codex",
+      `person-${createHash("sha256").update("u-dashk").digest("hex").slice(0, 32)}`,
+    );
+    await mkdir(home, { recursive: true });
+    await writeFile(join(home, "auth.json"), "{}");
+    const theirs = await privateChat(dashk);
+    // The owner cannot see a teammate's Only me chat at all.
+    expect(owner.agents.some((a) => a.id === theirs)).toBe(false);
+    const mine = await privateChat(owner);
+
+    const reports: Record<string, unknown>[] = [];
+    const reporter = createAttentionReporter({
+      controlPlaneUrl: "https://api.test",
+      machineId: "machine_1",
+      agentToken: "agent-secret",
+      host: async () => ({
+        protocol: 1,
+        pid: process.pid,
+        port: Number(new URL(url).port),
+        token: SECRET,
+      }),
+      // Simone sent last, as far as the gateway knows; an Only me chat is still Dashk's alone.
+      senders: Object.assign(new PromptSenders(), { get: () => "u-simone" }),
+      logger: createLogger(() => undefined),
+      fetchImpl: async (_input, init) => {
+        reports.push(JSON.parse(init?.body as string) as Record<string, unknown>);
+        return new Response('{"status":"sent"}');
+      },
+      retryMs: 20,
+    });
+    stops.push(() => reporter.stop());
+    reporter.start();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    await dashk.requestAgent({ kind: "send", sessionId: theirs, text: "hello" }, randomUUID());
+    await expect
+      .poll(() => reports.find((r) => r["sessionId"] === theirs))
+      .toMatchObject({
+        kind: "done",
+        userId: "u-dashk",
+        onlyMe: true,
+      });
+    await owner.requestAgent({ kind: "send", sessionId: mine, text: "hello" }, randomUUID());
+    await expect
+      .poll(() => reports.find((r) => r["sessionId"] === mine))
+      .toMatchObject({
+        kind: "done",
+        onlyMe: true,
+      });
+    expect(reports.find((r) => r["sessionId"] === mine)).not.toHaveProperty("userId");
   });
 });
