@@ -60,6 +60,9 @@ import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import type { TimelineEntry } from "./thinking";
 import type { Voice } from "./live-voice";
 import { promptSourceLabel } from "./prompt-source";
+import { isMe, personName, useTeamAccess } from "@/team/access";
+import { answeredBy } from "@/team/authors";
+import type { Person } from "@concors/protocol";
 import { BotAccessCard } from "@/bots/access-card";
 import { accessCardIds } from "@/bots/bot-labels";
 import { useOriginBot } from "@/bots/use-bots";
@@ -105,6 +108,10 @@ export const TimelineItem = memo(function TimelineItem({
   const cut = useCutOff(summary, open);
   const nameOf = useNameOf();
   const originBot = useOriginBot(item.kind === "user" ? item.origin?.supervisorId : undefined);
+  const access = useTeamAccess();
+  // In a shared chat, someone else's message carries their name; your own reads as before.
+  const author =
+    item.by && !isMe(item.by, access) ? personName(item.by, access) : item.by ? "you" : null;
   const data = item.presentation;
   const running = live && item.status === "running";
   if (item.steps) return <StepGroup item={item} steps={item.steps} />;
@@ -120,8 +127,11 @@ export const TimelineItem = memo(function TimelineItem({
             : "py-1"
         }
       >
-        {promptSourceLabel(item, originBot) && (
-          <p className="mb-1 text-xs text-muted-foreground">{promptSourceLabel(item, originBot)}</p>
+        {(promptSourceLabel(item, originBot) ??
+          (item.kind === "user" && author && author !== "you" ? author : null)) && (
+          <p className="mb-1 text-xs text-muted-foreground">
+            {promptSourceLabel(item, originBot) ?? author}
+          </p>
         )}
         {item.kind === "user" && <MessageAttachments item={item} className="mb-2" />}
         <div className="chat-markdown break-words">
@@ -193,7 +203,8 @@ export const TimelineItem = memo(function TimelineItem({
           item.status === "completed" &&
           /^\d+s$/.test(item.text)
             ? `Worked for ${formatDuration(Number(item.text.slice(0, -1)))}`
-            : `${item.title}${item.text ? `: ${item.text}` : ""}`}
+            : ((author && answeredBy(item, author)) ??
+              `${item.title}${item.text ? `: ${item.text}` : ""}`)}
         </span>
       </article>
     );
@@ -541,6 +552,9 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
   // a diff's counts, a file to open). It still opens to what was asked for.
   const declined = item.approval === DECLINED;
   const failed = item.status === "failed" && !declined;
+  const access = useTeamAccess();
+  const approverName = (person: Person) =>
+    isMe(person, access) ? "you" : personName(person, access);
   // Running only while its turn is: a finished turn has nothing left running, even when the
   // client's copy of a call never heard it end (it would read "Editing" for good).
   const running = live && item.status === "running";
@@ -590,7 +604,10 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
     <>
       {extra && <span className="min-w-0 truncate text-muted-foreground">{extra}</span>}
       {item.approval && !declined && (
-        <span className="shrink-0 text-xs text-muted-foreground">{item.approval}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">
+          {item.approval}
+          {item.approvalBy && ` by ${approverName(item.approvalBy)}`}
+        </span>
       )}
       {/* A side with nothing to count is left out: a new file reads "+4", not "+4 −0". */}
       {stat && (stat.added > 0 || stat.removed > 0) && (

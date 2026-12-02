@@ -1,7 +1,7 @@
 import { MachineIcon } from "@/machines/machine-icon";
 import { machineStatusLabel } from "@concors/client-core";
 import type { Machine } from "@concors/api-client";
-import { useMachineList } from "@/machines/use-machines";
+import { useMachineList, useSharedMachines } from "@/machines/use-machines";
 import { resolveHostEndpoint } from "@/daemon/resolve-endpoint";
 import { prewarmDaemonConnection, useReadyMachines } from "@/daemon/use-daemon-connection";
 import {
@@ -51,6 +51,10 @@ export function MachineSwitcher({
   // Loaded up front so the list is already there, and recent, when the menu opens.
   const list = useMachineList(organizationId, !!organizationId);
   const cloudMachines = list.data?.filter((machine) => machine.status !== "deleted") ?? null;
+  // Someone else's machines shared with this person: reached with their own token and grants.
+  const shared = useSharedMachines(!!organizationId).data?.filter(
+    (entry) => entry.machine.hostname && entry.machine.status === "running",
+  );
   const loadError = !!list.error;
   const ready = useReadyMachines(scope);
   useEffect(() => {
@@ -192,6 +196,39 @@ export function MachineSwitcher({
                 ) : (
                   <span className="size-4" />
                 )}
+              </span>
+            </DropdownMenuItem>
+          );
+        })}
+        {shared?.map(({ machine, owner }) => {
+          const isSelected = selected.machineId === machine.id;
+          return (
+            <DropdownMenuItem
+              key={machine.id}
+              className="min-h-[32px] gap-2 px-[8px]"
+              aria-label={`${machine.name}, shared by ${owner.name}${isSelected ? " Selected" : ""}`}
+              onSelect={() =>
+                onSelect(
+                  machineHost(
+                    machine,
+                    loadHosts(scope).find((h) => h.machineId === machine.id),
+                  ),
+                )
+              }
+            >
+              <MachineIcon
+                icon={machine.icon}
+                className={`size-4 ${isSelected ? "text-primary" : "text-muted-foreground"}`}
+              />
+              <span
+                className={`min-w-0 flex-1 truncate ${isSelected ? "font-medium text-primary" : ""}`}
+                title={`${machine.name}, shared by ${owner.name}`}
+              >
+                {machine.name}
+              </span>
+              <span className="shrink-0 truncate text-xs text-muted-foreground">{owner.name}</span>
+              <span className="flex w-4 shrink-0 items-center justify-end" aria-hidden="true">
+                {isSelected && <Check className="size-4 text-primary" />}
               </span>
             </DropdownMenuItem>
           );

@@ -10,6 +10,7 @@ import { createTokenVerifier } from "../managed/auth.ts";
 import { createLogger } from "../managed/log.ts";
 import { createPersistentGateway } from "./gateway.ts";
 import { ensureSessionHost } from "./session-host.ts";
+import { decodeIdentity, IDENTITY_HEADER } from "../access/identity.ts";
 
 vi.mock("./session-host.ts", () => ({
   ensureSessionHost: vi.fn(),
@@ -59,8 +60,8 @@ async function fixture(ttl = "15m") {
     ...config,
     getKey: createLocalJWKSet({ keys: [{ ...(await exportJWK(publicKey)), kid: "k" }] }),
   });
-  const sign = (lifetime: string, subject = "user_1") =>
-    new SignJWT({ sub: subject, sid: "session_1", org: "org_1" })
+  const sign = (lifetime: string, subject = "user_1", claims: Record<string, unknown> = {}) =>
+    new SignJWT({ sub: subject, sid: "session_1", org: "org_1", ...claims })
       .setProtectedHeader({ alg: "EdDSA", kid: "k" })
       .setIssuer(config.controlPlaneUrl)
       .setAudience(config.machineId)
@@ -540,3 +541,96 @@ it("rejects unauthenticated Expect requests before inviting a body", async () =>
   expect(continued).not.toHaveBeenCalled();
   expect(ensureSessionHost).not.toHaveBeenCalled();
 });
+
+const GRANTS = [{ p: "11111111-1111-4111-8111-111111111111", r: "watch" }];
+
+it("tells the host who a teammate is, from their token and nothing the client sends", async () => {
+  const f = await fixture();
+  const guest = await f.sign("15m", "user_2", { name: "Dashk", grants: GRANTS });
+  const forged = Buffer.from(
+    JSON.stringify({ id: "user_2", name: "Dashk", owner: true, grants: [] }),
+  ).toString("base64url");
+  const connection = new DaemonConnection({
+    endpoint: describeDaemonEndpoint("wss://m-test.concors.app/ws"),
+    client: { kind: "test", name: "gateway", version: "0.0.0" },
+    protocols: [`concors.bearer.${guest}`],
+    webSocketFactory: (_url, protocols) =>
+      new WebSocket(f.url.replace("http:", "ws:") + "/ws", protocols, {
+        headers: { host: f.headers.host, [IDENTITY_HEADER]: forged },
+      }) as never,
+  });
+  cleanups.push(async () => connection.disconnect());
+  connection.subscribeWorkspace(() => undefined);
+  await connection.connect();
+  const upgrade = f.forwarded.find((entry) => entry.url === "/ws");
+  const header = upgrade?.headers[IDENTITY_HEADER];
+  expect(typeof header).toBe("string");
+  expect(decodeIdentity(header as string)).toEqual({
+    person: { id: "user_2", name: "Dashk" },
+    owner: false,
+    grants: GRANTS,
+  });
+  await expect.poll(() => connection.access?.you).toEqual({ id: "user_2", name: "Dashk" });
+  expect(connection.access?.owner).toBe(false);
+}, 10_000);
+
+it("marks the owner's token as the owner's, and a token from before sharing too", async () => {
+  const f = await fixture();
+  for (const [token, name] of [
+    [await f.sign("15m", "user_1", { own: true, name: "Tong" }), "Tong"],
+    [f.token, ""],
+  ] as const) {
+    f.forwarded.length = 0;
+    const ws = new WebSocket(f.url.replace("http:", "ws:") + "/ws", [`concors.bearer.${token}`], {
+      headers: { host: f.headers.host },
+    });
+    await once(ws, "open");
+    ws.close();
+    const header = f.forwarded.find((entry) => entry.url === "/ws")?.headers[IDENTITY_HEADER];
+    expect(decodeIdentity(header as string)).toEqual({
+      person: { id: "user_1", name, owner: true },
+      owner: true,
+      grants: [],
+    });
+  }
+});
+
+it("refuses tokens with conflicting access claims", async () => {
+  const f = await fixture();
+  const conflicting = await f.sign("15m", "user_2", { own: true, grants: GRANTS });
+  expect(
+    await refused(f.url + "/ws", { host: f.headers.host }, [`concors.bearer.${conflicting}`]),
+  ).toBe(401);
+});
+
+it("keeps teammates off the plain HTTP routes, which report on the whole machine", async () => {
+  const f = await fixture();
+  const guest = await f.sign("15m", "user_2", { grants: GRANTS });
+  const response = await httpFetch(f.url + "/activity", {
+    headers: { host: f.headers.host, authorization: `Bearer ${guest}` },
+  });
+  expect(response.status).toBe(403);
+});
+
+it("reconnects a teammate whose access changed instead of renewing it in place", async () => {
+  const f = await fixture();
+  const first = await f.sign("15m", "user_2", { grants: GRANTS });
+  const ws = new WebSocket(f.url.replace("http:", "ws:") + "/ws", [`concors.bearer.${first}`], {
+    headers: { host: f.headers.host },
+  });
+  await once(ws, "open");
+  const replies: unknown[] = [];
+  ws.on("message", (data) => replies.push(JSON.parse(String(data))));
+  const same = await f.sign("15m", "user_2", { grants: GRANTS });
+  ws.send(JSON.stringify({ type: "auth.refresh", token: same }));
+  await expect
+    .poll(() => replies)
+    .toContainEqual(expect.objectContaining({ type: "auth.refreshed", ok: true }));
+  const closed = once(ws, "close");
+  const revoked = await f.sign("15m", "user_2", {
+    grants: [{ ...GRANTS[0], r: "steer" }],
+  });
+  ws.send(JSON.stringify({ type: "auth.refresh", token: revoked }));
+  const [code] = await closed;
+  expect(code).toBe(4401);
+}, 10_000);

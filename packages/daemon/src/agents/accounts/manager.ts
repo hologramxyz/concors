@@ -20,6 +20,11 @@ export type AccountTarget = Pick<AgentInfo, "id" | "provider" | "directory"> & {
    * Settings sign-in sets it, so connecting the default account never touches the active one.
    */
   ownCredentials?: boolean;
+  /**
+   * A person other than the machine's owner: their own credential home on this machine
+   * (ProviderRegistry.personHome), whatever the chat or configuration would otherwise use.
+   */
+  person?: string;
 };
 export type AccountBackendFactory = (info: AccountTarget) => AccountBackend;
 export const accountBackendFactory =
@@ -33,7 +38,7 @@ export const accountBackendFactory =
       throw new Error("Sign in through this agent's CLI on the machine.");
     // A chat checks and renews the account it runs under, the machine-wide active subscription
     // included; Settings addresses each configuration's own credential home.
-    const launcher = registry.launcher(config, !info.ownCredentials);
+    const launcher = registry.launcher(config, !info.ownCredentials, info.person);
     if (config.engine === "claude") return new ClaudeAccount(info.directory, launcher);
     if (config.engine === "codex")
       return new CodexAccount(
@@ -78,7 +83,7 @@ export class AgentAccounts {
     info: AccountTarget,
     action: AgentAccountAction,
   ): Promise<AgentAccount> {
-    const key = JSON.stringify([owner, info.id]);
+    const key = JSON.stringify([owner, info.id, info.person ?? null]);
     // A second check while one runs (a pane shown again, a request repeated after a reconnect)
     // waits its turn instead of failing.
     const previous = this.requests.get(key);

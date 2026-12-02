@@ -2,7 +2,8 @@ import { AgentsContext, AgentStartedContext, AGENT_STATUS, agentDisplayStatus } 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { seenUpdatesVersion, startSeenMemory, subscribeSeenUpdates } from "./seen-updates";
 import type { DaemonConnection } from "@concors/daemon-client";
-import type { AgentInfo } from "@concors/protocol";
+import type { AccessStateMessage, AgentInfo } from "@concors/protocol";
+import { TeamAccessContext } from "@/team/access";
 export function AgentsProvider({
   connection,
   onStarted,
@@ -32,9 +33,20 @@ export function AgentsProvider({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [replica, connection, updatesSeen],
   );
+  // Who this device is on the machine travels with its chats: both come from the same connection.
+  const [access, setAccess] = useState<{
+    connection: DaemonConnection;
+    access: AccessStateMessage | null;
+  } | null>(null);
+  useEffect(
+    () => connection?.subscribeAccess((next) => setAccess({ connection, access: next })),
+    [connection],
+  );
   return (
     <AgentsContext value={agents}>
-      <AgentStartedContext value={onStarted}>{children}</AgentStartedContext>
+      <TeamAccessContext value={access?.connection === connection ? access.access : null}>
+        <AgentStartedContext value={onStarted}>{children}</AgentStartedContext>
+      </TeamAccessContext>
     </AgentsContext>
   );
 }

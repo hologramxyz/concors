@@ -18,6 +18,8 @@ export interface AgentToolContext {
    * approved by the person.
    */
   extraMcp?: McpServer[];
+  /** Run on this person's own AI login on the machine (ProviderRegistry.personHome). */
+  person?: string;
 }
 export type AgentProviderFactory = (
   cwd: string,
@@ -60,7 +62,7 @@ export function providerFactory(registry: ProviderRegistry): AgentProviderFactor
         ],
       },
     };
-    const baseLaunch = registry.launcher(config);
+    const baseLaunch = registry.launcher(config, true, tools.person);
     const launch: typeof baseLaunch = (command, args, directory, env) =>
       baseLaunch(command, args, directory, { ...env, ...tools.env });
     switch (config.engine) {
@@ -70,7 +72,9 @@ export function providerFactory(registry: ProviderRegistry): AgentProviderFactor
           onInput,
           undefined,
           launch,
-          registry.credentialDir(config),
+          tools.person
+            ? registry.personHome(config.engine, tools.person)
+            : registry.credentialDir(config),
           config.params?.mcpServers,
         );
       case "opencode":

@@ -1,5 +1,6 @@
 import { sessionProjects } from "@concors/protocol";
 import { PendingInput } from "./pending-input";
+import { approverNames, canSteerChat, namesList, useTeamAccess } from "@/team/access";
 import { approvalItemId } from "./approval-details";
 import { AgentAccountPrompt } from "./account-prompt";
 import { AgentLimitPrompt } from "./limit-prompt";
@@ -561,7 +562,12 @@ export function Chat({
   const fresh = !!agent && !hasConversation(agent) && !conversation.items.length;
   // A new chat has nothing to load.
   const slowLoad = useSlowLoad(conversation.loading === "latest" && !fresh);
-  const connected = canEdit && connection?.state.status === "ready";
+  const access = useTeamAccess();
+  // Someone who may only watch reads along; the machine refuses anything more anyway.
+  const steer = !agent || canSteerChat(access, agent);
+  const connected = canEdit && steer && connection?.state.status === "ready";
+  // In a shared chat, an approval says who can answer it.
+  const approvers = access && agent ? approverNames(access, agent) : [];
   const canResume =
     agent &&
     conversation.ready &&
@@ -639,6 +645,7 @@ export function Chat({
       pending={pending}
       item={conversation.items.find((item) => item.id === approvalItemId(pending))}
       disabled={!connected || busy}
+      approvers={approvers.length > 1 || !steer ? namesList(approvers) : undefined}
       reveal={atBottom}
       onRespond={(value) =>
         run(() => perform({ kind: "respond", sessionId, pendingId: pending.id, ...value }))
@@ -696,7 +703,14 @@ export function Chat({
       {agent && <FileOverlapNotices agent={agent} canEdit={!!connected} />}
     </>
   );
-  const composer = agent && (
+  const composer = agent && !steer && (
+    <p role="status" className="py-2 text-center text-sm text-muted-foreground">
+      {agent.botId
+        ? "Only the owner of this machine can message its bots."
+        : `You can watch this chat. Ask ${access?.machineOwner?.name || "the owner"} for Steer to send messages.`}
+    </p>
+  );
+  const steerComposer = agent && steer && (
     <AgentComposer
       key={agent.id}
       agent={agent}
@@ -861,7 +875,7 @@ export function Chat({
             <div data-chat-footer className="shrink-0 px-3 pt-2 pb-3">
               <div className="mx-auto flex min-h-0 w-full max-w-chat flex-col gap-3">
                 <div className="min-h-0 space-y-3 overflow-y-auto empty:hidden">{prompts}</div>
-                {composer}
+                {composer || steerComposer}
               </div>
             </div>
           ) : (
@@ -879,7 +893,7 @@ export function Chat({
                 data-chat-footer
                 className="agent-composer-dock sticky bottom-0 z-10 shrink-0 bg-background px-[24px] pt-2 pb-3"
               >
-                <div className="mx-auto w-full max-w-chat">{composer}</div>
+                <div className="mx-auto w-full max-w-chat">{composer || steerComposer}</div>
               </div>
             </>
           )}

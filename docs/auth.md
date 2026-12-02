@@ -213,6 +213,26 @@ The private direct-daemon preview on mobile still has an optional profile sign-i
 email and password through its gateway (`apps/mobile/src/auth/direct-profile.ts`). Account APIs
 that sign in only through the browser refuse it.
 
+## Machine tokens and sharing
+
+A cloud machine is reached with a machine token from `POST /api/v1/machines/:id/token` (15
+minutes, renewed on the live socket with `auth.refresh`). The token says who the holder is to the
+machine: its owner (`own: true`), or someone it was shared with (`grants`), plus their display
+name. Nobody else gets a token. The machine's gateway reads that identity and the daemon enforces it
+on every request; a renewal whose grants changed closes the socket (4401) so the client reconnects
+with its new access. What sharing allows, and the client screens for it, are in
+[sharing.md](sharing.md).
+
+| Method | Path                                          | Purpose                                     |
+| ------ | --------------------------------------------- | ------------------------------------------- |
+| POST   | `/api/v1/organizations`                       | Make a team                                 |
+| GET    | `/api/v1/organizations/:id/members`           | Members of a team                           |
+| POST   | `/api/v1/organizations/:id/invitations`       | Invite by email                             |
+| GET    | `/api/v1/invitations`                         | Invitations for the signed-in person        |
+| POST   | `/api/v1/invitations/:id/accept` or `decline` | Answer one                                  |
+| GET    | `/api/v1/shares`                              | Machines shared with the signed-in person   |
+| \*     | `/api/v1/machines/:id/shares…`                | Who has access to what; share, change, stop |
+
 ## Out of scope for now
 
 - Connecting the workspace to a **cloud machine's daemon**. Machines can be created and destroyed

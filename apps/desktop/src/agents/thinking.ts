@@ -1,4 +1,4 @@
-import type { AgentItem } from "@concors/protocol";
+import type { Person, AgentItem } from "@concors/protocol";
 import { toolGroupKey } from "./tool-label";
 
 /**
@@ -15,6 +15,8 @@ export type TimelineEntry = AgentItem & {
   steps?: TimelineEntry[];
   quiet?: true;
   approval?: string;
+  /** Who granted or declined `approval`, in a shared chat. */
+  approvalBy?: Person;
   live?: true;
   answered?: TimelineEntry[];
   pausedLater?: true;

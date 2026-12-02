@@ -106,6 +106,8 @@ import {
   type TerminalResult,
   createProtocolError,
   parseDaemonMessage,
+  TEAM_ACCESS_CAPABILITY,
+  type AccessStateMessage,
   type ClientHelloMessage,
   type ClientInfo,
   type DaemonInfo,
@@ -624,6 +626,8 @@ export class DaemonConnection {
   #selecting: { commandId: string; selection: WorkspaceSnapshot["selection"] } | null = null;
   #projectSetups: ProjectSetup[] = [];
   #agents: AgentInfo[] = [];
+  #access: AccessStateMessage | null = null;
+  readonly #accessListeners = new Set<(access: AccessStateMessage | null) => void>();
   #schedules: AgentSchedule[] | null = null;
   #triggers: AgentTrigger[] | null = null;
   #bots: Bot[] | null = null;
@@ -1231,6 +1235,22 @@ export class DaemonConnection {
     });
   }
 
+  /**
+   * Who this connection is on the machine and what it may reach, from daemons with
+   * `TEAM_ACCESS_CAPABILITY`; null before it arrives, and from older daemons (the owner's).
+   */
+  get access(): AccessStateMessage | null {
+    return this.#access;
+  }
+
+  subscribeAccess(listener: (access: AccessStateMessage | null) => void): () => void {
+    this.#accessListeners.add(listener);
+    listener(this.#access);
+    return () => {
+      this.#accessListeners.delete(listener);
+    };
+  }
+
   get agents(): AgentInfo[] {
     return this.#agents;
   }
@@ -1438,6 +1458,7 @@ export class DaemonConnection {
             ATTACHMENT_UPLOADS_CAPABILITY,
             SUPERVISOR_CAPABILITY,
             BOTS_CAPABILITY,
+            TEAM_ACCESS_CAPABILITY,
           ],
           protocolVersion: this.#protocolVersion,
           client: this.#client,
@@ -1503,6 +1524,10 @@ export class DaemonConnection {
           }
           case "auth.refreshed":
             this.#authRefresh?.(message.ok);
+            break;
+          case "access.state":
+            this.#access = message;
+            for (const listener of this.#accessListeners) listener(message);
             break;
           case "host.usage":
             if (this.#state.status === "ready" && this.#hostUsageListeners.size > 0) {

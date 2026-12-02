@@ -50,6 +50,12 @@ import type { WorkspaceStore } from "../workspace/store.ts";
 import type { DaemonState } from "../state.ts";
 import { createHostUsageMonitor } from "../host/usage.ts";
 import { MachineResources } from "../host/resources.ts";
+import { decodeIdentity, IDENTITY_HEADER, LOCAL_OWNER, type Identity } from "../access/identity.ts";
+import { authorize, filterOutgoing, type AccessWorld } from "../access/policy.ts";
+import { denial } from "../access/denial.ts";
+import { People } from "../access/people.ts";
+import { Desks } from "../access/desks.ts";
+import { TEAM_ACCESS_CAPABILITY } from "@concors/protocol";
 
 export interface ProtocolEndpointOptions {
   readonly agentProviderFactory?: AgentProviderFactory;
@@ -61,6 +67,12 @@ export interface ProtocolEndpointOptions {
   readonly workspace: WorkspaceStore;
   /** How long a freshly-opened socket may stay silent before we drop it. */
   readonly handshakeTimeoutMs?: number;
+  /**
+   * Whether to read who a connection is from the identity header (see access/identity.ts). Only
+   * when every request must carry the session host's private credential, which only the gateway
+   * and this machine's app hold; otherwise every connection is the machine's owner.
+   */
+  readonly trustIdentityHeader?: boolean;
 }
 
 /** WebSocket close codes used by the daemon. 1002 = protocol error, 1001 = going away. */
@@ -105,8 +117,49 @@ export function registerProtocolEndpoint(
   /** Clients that read attachment lists past the old bounds; the rest get them shortened. */
   const uploadClients = new WeakSet<WebSocket>();
   const hostUsage = createHostUsageMonitor();
-  const send = (socket: WebSocket, message: DaemonMessage): void => {
+  /** Who is on each connection; set before its first message is read. */
+  const identities = new WeakMap<WebSocket, Identity>();
+  const teamClients = new WeakSet<WebSocket>();
+  const people = new People();
+  const desks = new Desks(
+    basename(options.workspace.attachmentsDirectory) === "attachments"
+      ? join(dirname(options.workspace.attachmentsDirectory), "desks.json")
+      : null,
+  );
+  /** A teammate's new tab is theirs to arrange (access/desks.ts). */
+  const claimTab = (identity: Identity, tabId: string) => {
+    if (identity.owner) return;
+    const live = new Set(
+      options.workspace.snapshot().projects.flatMap((project) => project.tabs.map((tab) => tab.id)),
+    );
+    if (live.has(tabId)) desks.claim(tabId, identity.person.id, live);
+  };
+  const world: AccessWorld = {
+    snapshot: () => options.workspace.snapshot(),
+    agent: (sessionId) => {
+      try {
+        return options.workspace.agent(sessionId);
+      } catch {
+        return undefined;
+      }
+    },
+    terminalProject: (sessionId) =>
+      options.workspace.terminals().find((terminal) => terminal.id === sessionId)?.projectId,
+    tabOwner: (tabId) => desks.owner(tabId),
+  };
+  const identityOf = (socket: WebSocket): Identity => identities.get(socket) ?? LOCAL_OWNER;
+  const send = (socket: WebSocket, original: DaemonMessage): void => {
     if (socket.readyState !== socket.OPEN) return;
+    // Everything leaving the daemon passes the sharing filter for whoever is on this socket.
+    const identity = identityOf(socket);
+    const filtered = filterOutgoing(
+      identity,
+      original,
+      world,
+      people.selection(identity.person.id),
+    );
+    if (!filtered) return;
+    let message = people.personalize(identity, filtered);
     if (!supervisorClients.has(socket)) {
       if (message.type === "agent.state" && message.agent.supervisor) return;
       if (message.type === "agent.item" && supervisorSessions.has(message.item.sessionId)) return;
@@ -155,6 +208,20 @@ export function registerProtocolEndpoint(
     backlogs.set(socket, timer);
   };
 
+  const accessState = (identity: Identity): DaemonMessage => ({
+    type: "access.state",
+    you: identity.person,
+    owner: identity.owner,
+    grants: [...identity.grants],
+    machineOwner: people.machineOwner(),
+    present: people.present(),
+    members: people.membersFor(identity),
+  });
+  /** Who is here changed: everyone connected hears it, in their own access.state. */
+  const broadcastAccess = () => {
+    for (const target of subscribers)
+      if (teamClients.has(target)) send(target, accessState(identityOf(target)));
+  };
   const dictation = options.speechModelsDirectory
     ? new DictationService(options.speechModelsDirectory)
     : undefined;
@@ -378,7 +445,22 @@ export function registerProtocolEndpoint(
     socket.on("pong", () => {
       missedPongs = 0;
     });
+    // Who this is was settled by the gateway that let the connection in; nothing the client
+    // sends changes it.
+    let identity: Identity = LOCAL_OWNER;
+    const header = request.headers[IDENTITY_HEADER];
+    if (options.trustIdentityHeader && header !== undefined) {
+      try {
+        identity = decodeIdentity(Array.isArray(header) ? (header[0] ?? "") : header);
+      } catch {
+        socket.close(1008, "Unreadable identity");
+        return;
+      }
+    }
+    identities.set(socket, identity);
+    const actor = { person: identity.person, owner: identity.owner };
     socket.on("close", () => {
+      if (people.leave(socket)) broadcastAccess();
       clearInterval(heartbeat);
       clearTimeout(backlogs.get(socket));
       backlogs.delete(socket);
@@ -418,6 +500,56 @@ export function registerProtocolEndpoint(
           dictationClients.add(socket);
         if (message.capabilities?.includes(ATTACHMENT_UPLOADS_CAPABILITY))
           uploadClients.add(socket);
+        if (message.capabilities?.includes(TEAM_ACCESS_CAPABILITY)) teamClients.add(socket);
+        return;
+      }
+      // Every request is checked against who sent it before anything acts on it.
+      const decision = authorize(identity, message, world);
+      if (!decision.allow) {
+        log.info(
+          { person: identity.person.id, type: message.type, reason: decision.reason },
+          "request denied",
+        );
+        const reply = denial(message, decision.reason, decision.notFound === true);
+        if (reply) send(socket, reply);
+        return;
+      }
+      if (decision.message) message = decision.message;
+      if (
+        message.type === "workspace.command" &&
+        message.operation.kind === "selection.set" &&
+        !identity.owner
+      ) {
+        // A teammate's selection is their own; the owner's devices keep sharing theirs.
+        people.select(identity.person.id, {
+          projectId: message.operation.projectId,
+          tabId: message.operation.tabId,
+        });
+        const snapshot = options.workspace.snapshot();
+        send(socket, { type: "workspace.snapshot", snapshot });
+        send(socket, {
+          type: "workspace.result",
+          commandId: message.commandId,
+          outcome: { status: "accepted", revision: snapshot.revision },
+        });
+        return;
+      }
+      if (
+        message.type === "agent.request" &&
+        message.operation.kind === "seen" &&
+        !identity.owner
+      ) {
+        // So is what a teammate has seen: their unread marks never clear the owner's.
+        people.seen(identity.person.id, message.operation.attentionId);
+        const agent = world.agent(message.operation.sessionId);
+        if (agent) send(socket, { type: "agent.state", agent });
+        void agents
+          .request(
+            { ...message, operation: { kind: "read", sessionId: message.operation.sessionId } },
+            viewer.id,
+            actor,
+          )
+          .then((result) => send(socket, result));
         return;
       }
       if (message.type === "dictation.request" || message.type === "dictation.audio") {
@@ -546,7 +678,9 @@ export function registerProtocolEndpoint(
           else if (message.operation.kind === "recent-folders")
             void agents.recentFolders(message).then((result) => send(socket, result));
           else if (message.operation.kind === "account")
-            void agents.providerAccount(viewer.id, message).then((result) => send(socket, result));
+            void agents
+              .providerAccount(viewer.id, message, actor)
+              .then((result) => send(socket, result));
           else if (message.operation.kind === "usage")
             void agents.providerUsage(message).then((result) => send(socket, result));
           else if (
@@ -565,16 +699,27 @@ export function registerProtocolEndpoint(
         } else if (message.type === "file.request")
           void files.request(message).then((result) => send(socket, result));
         else if (message.type === "agent.request")
-          void agents.request(message, viewer.id).then((result) => send(socket, result));
+          void agents.request(message, viewer.id, actor).then((result) => send(socket, result));
         else if (message.type === "project.request") {
           if (message.operation.kind === "browse")
             void projects.browse(message).then((result) => send(socket, result));
           else send(socket, projects.request(message));
         } else if (message.type === "terminal.input")
           terminals.input(viewer, message.sessionId, message.data);
-        else void terminals.request(viewer, message).then((result) => send(socket, result));
+        else
+          void terminals.request(viewer, message).then((result) => {
+            if (
+              message.operation.kind === "bind" &&
+              message.operation.newTab &&
+              result.outcome.status === "ok"
+            )
+              claimTab(identity, message.operation.tabId);
+            send(socket, result);
+          });
       } else if (message.type === "workspace.subscribe") {
         subscribers.add(socket);
+        if (people.join(socket, identity)) broadcastAccess();
+        else if (teamClients.has(socket)) send(socket, accessState(identity));
         if (scheduleClients.has(socket))
           send(socket, { type: "schedule.list", schedules: schedules.list() });
         if (triggerClients.has(socket))
@@ -600,6 +745,10 @@ export function registerProtocolEndpoint(
         }
         try {
           const { result, snapshot, changed } = options.workspace.execute(message);
+          if (changed && message.operation.kind === "tab.create")
+            claimTab(identity, message.operation.tabId);
+          if (changed && message.operation.kind === "pane.transfer" && message.operation.newTab)
+            claimTab(identity, message.operation.targetTabId);
           // State is delivered before settlement, including fresh state after a conflict/retry.
           if (changed)
             for (const target of subscribers)

@@ -1,0 +1,83 @@
+import { z } from "zod";
+import { AccessGrantSchema, type AccessGrant, type Person } from "@concors/protocol";
+
+import type { Principal } from "../managed/auth.ts";
+
+/*
+ * Who is on the other end of a connection. The managed gateway verifies the machine token and
+ * hands the private session host the identity it read from it, in one header on the socket it
+ * opens there. The session host takes that header only from a request that also carries its own
+ * private credential (which only the gateway and this machine's app hold), and the loopback
+ * gateway strips the header from anything a local client sends. A connection without the header
+ * is the machine's owner: the app on this computer, or the owner's own token.
+ *
+ * Clients never name themselves: nothing a client sends can change who it is.
+ */
+
+export const IDENTITY_HEADER = "x-concors-identity";
+
+export interface Identity {
+  /** The person: their Concors user id, or `local` for the owner reached without a token. */
+  readonly person: Person;
+  /** The machine's owner: full access. */
+  readonly owner: boolean;
+  /** What a non-owner may reach (empty for the owner, who has everything). */
+  readonly grants: readonly AccessGrant[];
+}
+
+export const LOCAL_OWNER: Identity = Object.freeze({
+  person: Object.freeze({ id: "local", name: "", owner: true as const }),
+  owner: true,
+  grants: Object.freeze([]) as readonly AccessGrant[],
+});
+
+export function identityFromPrincipal(principal: Principal): Identity {
+  if (principal.access.kind === "owner")
+    return {
+      person: { id: principal.userId, name: principal.name, owner: true },
+      owner: true,
+      grants: [],
+    };
+  return {
+    person: { id: principal.userId, name: principal.name },
+    owner: false,
+    grants: principal.access.grants,
+  };
+}
+
+const WireIdentitySchema = z.object({
+  id: z.string().min(1).max(200),
+  name: z.string().max(120),
+  owner: z.boolean(),
+  grants: z.array(AccessGrantSchema).max(200),
+});
+
+export function encodeIdentity(identity: Identity): string {
+  return Buffer.from(
+    JSON.stringify({
+      id: identity.person.id,
+      name: identity.person.name,
+      owner: identity.owner,
+      grants: identity.grants,
+    }),
+  ).toString("base64url");
+}
+
+/** Throws on anything malformed: a connection whose identity cannot be read is refused. */
+export function decodeIdentity(header: string): Identity {
+  const wire = WireIdentitySchema.parse(
+    JSON.parse(Buffer.from(header, "base64url").toString("utf8")),
+  );
+  return wire.owner
+    ? { person: { id: wire.id, name: wire.name, owner: true }, owner: true, grants: [] }
+    : { person: { id: wire.id, name: wire.name }, owner: false, grants: wire.grants };
+}
+
+/** Whether two identities would be allowed exactly the same things. */
+export function sameAccess(a: Identity, b: Identity): boolean {
+  return (
+    a.person.id === b.person.id &&
+    a.owner === b.owner &&
+    JSON.stringify(a.grants) === JSON.stringify(b.grants)
+  );
+}

@@ -1,0 +1,118 @@
+import { z } from "zod";
+
+import { OrganizationSchema } from "./schemas.ts";
+
+/*
+ * Teams and sharing on the control plane (concors-server `modules/organizations` and
+ * `modules/shares`): members and invitations of a team, and what a machine's owner or a workspace
+ * Admin shares with whom. The machine enforces it: grants reach it in machine tokens.
+ */
+
+/** Watch, Steer or Admin: what the machine lets the person do (see the app's docs/sharing.md). */
+export const ShareRoleSchema = z.enum(["watch", "steer", "admin"]);
+export type ShareRole = z.infer<typeof ShareRoleSchema>;
+
+/** A grant as machine tokens carry it: workspace, session or file path, and role. */
+export const AccessGrantSchema = z.object({
+  p: z.string(),
+  s: z.string().optional(),
+  f: z.string().optional(),
+  r: ShareRoleSchema,
+});
+
+export const CreatedTeamSchema = z.object({ organization: OrganizationSchema });
+
+export const OrganizationMemberSchema = z.object({
+  id: z.string(),
+  userId: z.string(),
+  role: z.string(),
+  name: z.string(),
+  email: z.string(),
+  image: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type OrganizationMember = z.infer<typeof OrganizationMemberSchema>;
+
+export const InvitationSchema = z.object({
+  id: z.string(),
+  organizationId: z.string(),
+  email: z.string(),
+  role: z.string().nullable(),
+  status: z.string(),
+  expiresAt: z.string(),
+  createdAt: z.string(),
+});
+export type Invitation = z.infer<typeof InvitationSchema>;
+
+export const MyInvitationSchema = z.object({
+  id: z.string(),
+  organizationId: z.string(),
+  organizationName: z.string(),
+  role: z.string().nullable(),
+  inviterName: z.string(),
+  expiresAt: z.string(),
+  createdAt: z.string(),
+});
+export type MyInvitation = z.infer<typeof MyInvitationSchema>;
+
+export const ShareResourceSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("workspace"), projectId: z.string() }),
+  z.object({ kind: z.literal("session"), projectId: z.string(), sessionId: z.string() }),
+  z.object({ kind: z.literal("file"), projectId: z.string(), path: z.string() }),
+]);
+export type ShareResource = z.infer<typeof ShareResourceSchema>;
+
+export type ShareGrantee =
+  { kind: "user"; userId: string } | { kind: "email"; email: string } | { kind: "organization" };
+
+export const ShareSchema = z.object({
+  id: z.string(),
+  organizationId: z.string(),
+  machineId: z.string(),
+  resource: z.object({
+    kind: z.enum(["workspace", "session", "file"]),
+    projectId: z.string(),
+    sessionId: z.string().nullish(),
+    path: z.string().nullish(),
+  }),
+  grantee: z.discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("user"),
+      userId: z.string(),
+      name: z.string(),
+      email: z.string(),
+      image: z.string().nullable(),
+    }),
+    z.object({ kind: z.literal("email"), email: z.string() }),
+    z.object({ kind: z.literal("organization"), organizationId: z.string(), name: z.string() }),
+  ]),
+  role: ShareRoleSchema,
+  createdBy: z.object({ userId: z.string(), name: z.string() }).nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type Share = z.infer<typeof ShareSchema>;
+
+export const SharedMachineSchema = z.object({
+  machine: z.object({
+    id: z.string(),
+    name: z.string(),
+    icon: z.string().nullable(),
+    hostname: z.string().nullable(),
+    connection: z.string(),
+    status: z.string(),
+    organizationId: z.string(),
+  }),
+  owner: z.object({ userId: z.string().nullable(), name: z.string() }),
+  grants: z.array(AccessGrantSchema),
+});
+export type SharedMachine = z.infer<typeof SharedMachineSchema>;
+
+export const MemberListSchema = z.object({ members: z.array(OrganizationMemberSchema) });
+export const InvitationResponseSchema = z.object({ invitation: InvitationSchema });
+export const InvitationListSchema = z.object({ invitations: z.array(InvitationSchema) });
+export const MyInvitationListSchema = z.object({ invitations: z.array(MyInvitationSchema) });
+export const ShareResponseSchema = z.object({ share: ShareSchema });
+export const ShareListSchema = z.object({ shares: z.array(ShareSchema) });
+export const SharedMachineListSchema = z.object({ machines: z.array(SharedMachineSchema) });
+export const AnsweredInvitationSchema = z.object({ organizationId: z.string() });

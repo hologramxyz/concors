@@ -7,6 +7,25 @@ import {
 } from "./github.ts";
 import type { DesktopUpdate, DevelopmentTools } from "./schemas.ts";
 import type { z } from "zod";
+import {
+  AnsweredInvitationSchema,
+  CreatedTeamSchema,
+  InvitationListSchema,
+  InvitationResponseSchema,
+  MemberListSchema,
+  MyInvitationListSchema,
+  SharedMachineListSchema,
+  ShareListSchema,
+  ShareResponseSchema,
+  type Invitation,
+  type MyInvitation,
+  type OrganizationMember,
+  type Share,
+  type SharedMachine,
+  type ShareGrantee,
+  type ShareResource,
+  type ShareRole,
+} from "./team.ts";
 
 import { ApiError, ApiNetworkError } from "./errors.ts";
 import {
@@ -301,6 +320,128 @@ export class ApiClient {
       body: { organizationId },
       schema: null,
     });
+  }
+
+  /** Makes a team with the signed-in person as its owner. */
+  async createTeam(name: string): Promise<Organization> {
+    const { data } = await this.#request("POST", "/api/v1/organizations", {
+      body: { name },
+      schema: CreatedTeamSchema,
+    });
+    return data.organization;
+  }
+
+  // --- teams and sharing ----------------------------------------------------
+
+  async listMembers(organizationId: string): Promise<OrganizationMember[]> {
+    const { data } = await this.#request(
+      "GET",
+      `/api/v1/organizations/${encodeURIComponent(organizationId)}/members`,
+      { schema: MemberListSchema },
+    );
+    return data.members;
+  }
+
+  /** Owners and admins; inviting an address again renews its invitation. */
+  async inviteMember(
+    organizationId: string,
+    input: { email: string; role?: "admin" | "member" },
+  ): Promise<Invitation> {
+    const { data } = await this.#request(
+      "POST",
+      `/api/v1/organizations/${encodeURIComponent(organizationId)}/invitations`,
+      { body: input, schema: InvitationResponseSchema },
+    );
+    return data.invitation;
+  }
+
+  async listInvitations(organizationId: string): Promise<Invitation[]> {
+    const { data } = await this.#request(
+      "GET",
+      `/api/v1/organizations/${encodeURIComponent(organizationId)}/invitations`,
+      { schema: InvitationListSchema },
+    );
+    return data.invitations;
+  }
+
+  async revokeInvitation(organizationId: string, invitationId: string): Promise<void> {
+    await this.#request(
+      "DELETE",
+      `/api/v1/organizations/${encodeURIComponent(organizationId)}/invitations/${encodeURIComponent(invitationId)}`,
+      { schema: null },
+    );
+  }
+
+  /** Invitations addressed to the signed-in person's verified email. */
+  async listMyInvitations(): Promise<MyInvitation[]> {
+    const { data } = await this.#request("GET", "/api/v1/invitations", {
+      schema: MyInvitationListSchema,
+    });
+    return data.invitations;
+  }
+
+  /** Joins or declines; answers with the team's organization id. */
+  async answerInvitation(invitationId: string, accept: boolean): Promise<string> {
+    const { data } = await this.#request(
+      "POST",
+      `/api/v1/invitations/${encodeURIComponent(invitationId)}/${accept ? "accept" : "decline"}`,
+      { schema: AnsweredInvitationSchema },
+    );
+    return data.organizationId;
+  }
+
+  /** Who has access to what on a machine (its owner, or a workspace Admin for theirs). */
+  async listShares(machineId: string): Promise<Share[]> {
+    const { data } = await this.#request(
+      "GET",
+      `/api/v1/machines/${encodeURIComponent(machineId)}/shares`,
+      { schema: ShareListSchema },
+    );
+    return data.shares;
+  }
+
+  /** Shares, or changes the role of what is already shared with the same person. */
+  async share(
+    machineId: string,
+    input: {
+      organizationId?: string;
+      resource: ShareResource;
+      grantee: ShareGrantee;
+      role: ShareRole;
+    },
+  ): Promise<Share> {
+    const { data } = await this.#request(
+      "POST",
+      `/api/v1/machines/${encodeURIComponent(machineId)}/shares`,
+      { body: input, schema: ShareResponseSchema },
+    );
+    return data.share;
+  }
+
+  async changeShareRole(machineId: string, shareId: string, role: ShareRole): Promise<Share> {
+    const { data } = await this.#request(
+      "PATCH",
+      `/api/v1/machines/${encodeURIComponent(machineId)}/shares/${encodeURIComponent(shareId)}`,
+      { body: { role }, schema: ShareResponseSchema },
+    );
+    return data.share;
+  }
+
+  /** Takes effect on the machine when the person's current machine token expires. */
+  async stopSharing(machineId: string, shareId: string): Promise<void> {
+    await this.#request(
+      "DELETE",
+      `/api/v1/machines/${encodeURIComponent(machineId)}/shares/${encodeURIComponent(shareId)}`,
+      { schema: null },
+    );
+  }
+
+  /** Machines other people shared with the signed-in person. */
+  async listSharedWithMe(): Promise<SharedMachine[]> {
+    const { data } = await this.#request("GET", "/api/v1/shares", {
+      schema: SharedMachineListSchema,
+    });
+    return data.machines;
   }
 
   // --- machines -------------------------------------------------------------

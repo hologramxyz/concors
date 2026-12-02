@@ -1,4 +1,5 @@
 import { SupervisorSharingSchema } from "./supervisor.ts";
+import { PersonSchema } from "./access.ts";
 import {
   FileOverlapSchema,
   MAX_FILE_OVERLAPS,
@@ -263,6 +264,8 @@ export const AgentInfoSchema = z.object({
           .array(z.object({ name: z.string(), mime: z.string() }))
           .max(MAX_MESSAGE_ATTACHMENTS),
         queuedAt: z.string().datetime(),
+        /** Who queued it; it runs on their AI login when it is delivered. */
+        by: PersonSchema.optional(),
       }),
     )
     .max(20)
@@ -284,6 +287,15 @@ export const AgentInfoSchema = z.object({
   status: z.enum(["idle", "starting", "working", "needs_input", "done", "failed", "interrupted"]),
   /** Kept at the top of its workspace, and never removed to make room for a new chat. */
   pinned: z.boolean().optional(),
+  /** Who started the chat. Absent for chats from before sharing, which are the owner's. */
+  createdBy: PersonSchema.optional(),
+  /** "Only me": hidden from everyone but `createdBy`, even inside a shared workspace. */
+  onlyMe: z.literal(true).optional(),
+  /**
+   * Whose AI login the chat's CLI runs on: the person who sent its latest prompt, when that is not
+   * the machine's owner (absent: the machine's own login). Nobody's prompt runs on someone else's.
+   */
+  runAs: PersonSchema.optional(),
   /**
    * Sub-agents the chat left working in the background. They outlive the turn that started them,
    * so a chat can be done, and free to take a message, while some still run.
@@ -330,6 +342,8 @@ export const AgentStartedBySchema = z.object({
 });
 export const AgentItemSchema = z.object({
   startedBy: AgentStartedBySchema.optional(),
+  /** The person who wrote a prompt, or answered an approval or question. */
+  by: PersonSchema.optional(),
   trigger: z.object({ triggerId: Id, eventId: Id, source: z.string().max(40) }).optional(),
   origin: AgentOriginSchema.optional(),
   id: z.string(),
@@ -523,6 +537,8 @@ export const AgentOperationSchema = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("seen"), sessionId: Id, attentionId: Id }),
   z.object({ kind: z.literal("pin"), sessionId: Id, pinned: z.boolean() }),
+  /** "Only me": only the chat's creator may change it. Needs `TEAM_ACCESS_CAPABILITY`. */
+  z.object({ kind: z.literal("privacy"), sessionId: Id, onlyMe: z.boolean() }),
   /** Lists a chat that no pane shows under another workspace. It keeps running in its own folder. */
   z.object({ kind: z.literal("move"), sessionId: Id, projectId: Id }),
   /** Deletes a chat that no pane shows, with its messages, images and attachments. */

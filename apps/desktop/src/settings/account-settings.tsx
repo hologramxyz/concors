@@ -17,6 +17,7 @@ import {
 import { Section, SettingsCard } from "@/views/settings-primitives";
 
 import { MobileOrganizationPicker } from "@/mobile/organization-picker";
+import { Invitations } from "@/team/invitations";
 
 interface AccountSettingsProps {
   readonly auth: SignedInAuth;
@@ -52,6 +53,7 @@ export function AccountSettings({ auth, onSetActiveOrganization }: AccountSettin
       </Section>
 
       <Section title="Organization">
+        <Invitations onJoined={(organizationId) => void onSetActiveOrganization(organizationId)} />
         <SettingsCard className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between md:gap-6">
           <div className="min-w-0">
             <p className="text-sm font-medium text-foreground">Active organization</p>
