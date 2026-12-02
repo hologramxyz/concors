@@ -29,6 +29,9 @@ notify-rust = "=4.18.0"
 tauri-plugin-clipboard-manager = "2"
 # Remembers the main window's size and position. 2.5 requires a newer tauri than the one locked here.
 tauri-plugin-window-state = "~2.4"
+# The account session token in the system's credential store (src/session_token.rs): Keychain on
+# macOS, Credential Manager on Windows, the Secret Service (pure-Rust D-Bus, no libdbus) on Linux.
+keyring = "4"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # notify-rust posts through NSUserNotificationCenter, which cannot tell whether macOS lets Concors

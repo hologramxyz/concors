@@ -4,7 +4,7 @@
 //!
 //! - application lifecycle and window integration, including microphone access for dictation
 //! - starting/stopping the bundled `concors-daemon` process
-//! - (later) notifications, auto-updates, secure local storage
+//! - notifications, auto-updates, and the account session token in the system's credential store
 //!
 //! Everything else — including all communication with the daemon — happens in the web frontend
 //! over the Concors protocol. No product or agent-orchestration logic belongs here.
@@ -15,6 +15,7 @@ mod downloads;
 mod menu;
 mod microphone;
 mod notifications;
+mod session_token;
 mod sign_in;
 mod sound;
 mod ssh_key;
@@ -69,6 +70,8 @@ pub fn run() {
             daemon::stop_local_daemon,
             sign_in::start_sign_in_listener,
             sign_in::cancel_sign_in_listener,
+            session_token::session_token,
+            session_token::store_session_token,
             ssh_key::device_ssh_key,
             update::app_installation,
             update::install_app_update,
