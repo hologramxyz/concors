@@ -596,7 +596,7 @@ export class BotManager implements ControlBots, AgentBotHooks {
     if (!answers(bot.provider))
       return remember({
         status: "failed",
-        text: `I run on ${harness}, which cannot answer direct messages yet. Only Claude Code bots can.`,
+        text: `I run on ${harness}, which cannot answer direct messages yet. Claude Code, Codex and OpenCode bots can.`,
       });
     const label = `${op.by.kind === "bot" ? op.by.name : `Tagged by ${op.by.name}`} in ${op.conversationName}`;
     if (op.by.kind === "bot") {

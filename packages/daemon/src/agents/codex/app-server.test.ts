@@ -29,7 +29,7 @@ readline.createInterface({input:process.stdin}).on('line', line => {
       send({method:'thread/compacted',params:{threadId:frame.params.threadId,turnId:'compact-turn'}});
       break;
     }
-    case 'thread/start': case 'thread/resume': case 'thread/fork': case 'turn/steer':send({id:frame.id,result:frame.params});break;
+    case 'thread/start': case 'thread/resume': case 'thread/fork': case 'turn/steer': case 'turn/start':send({id:frame.id,result:frame.params});break;
     case 'thread/rollback':send({method:'rolledBack',params:frame.params});send({id:frame.id,result:{}});break;
     case 'echo':setTimeout(()=>send({id:frame.id,result:frame.params}),frame.params.delay || 0);break;
     case 'notify': {
@@ -51,10 +51,15 @@ const clients: CodexAppServer[] = [];
 afterEach(async () => {
   for (const client of clients.splice(0)) await client.close();
 });
-function open(handler?: ConstructorParameters<typeof CodexAppServer>[1]) {
+function open(
+  handler?: ConstructorParameters<typeof CodexAppServer>[1],
+  options?: ConstructorParameters<typeof CodexAppServer>[3],
+) {
   const client = new CodexAppServer(
     spawn(process.execPath, ["-e", fixture], { stdio: "pipe" }),
     handler,
+    [],
+    options,
   );
   clients.push(client);
   return client;
@@ -82,6 +87,50 @@ it("gives every Codex thread Concors's instructions alongside its MCP servers", 
       cwd: "/repo",
       developerInstructions: AGENT_INSTRUCTIONS,
     });
+});
+it("keeps a locked-down thread in its own profile and asking nobody, whatever a turn asks", async () => {
+  const client = open(undefined, { lockdown: true });
+  await client.initialize();
+  const approval = {
+    granular: {
+      sandbox_approval: false,
+      rules: false,
+      skill_approval: false,
+      request_permissions: false,
+      mcp_elicitations: true,
+    },
+  };
+  const thread = (await client.request("thread/start", {
+    cwd: "/dm",
+    sandbox: "workspace-write",
+    approvalPolicy: "on-request",
+  })) as Record<string, unknown> & { config: { features: Record<string, boolean> } };
+  // No sandbox named: one would replace the home's profile, which reads only its own folder.
+  expect(thread).not.toHaveProperty("sandbox");
+  expect(thread).toMatchObject({
+    approvalPolicy: approval,
+    approvalsReviewer: "user",
+    config: { default_permissions: "concors_dm", web_search: "disabled" },
+  });
+  expect(thread.config.features).toMatchObject({ shell_tool: false, unified_exec: false });
+  // Full access chosen on the chat changes nothing for a locked-down turn.
+  const turn = await client.request("turn/start", {
+    threadId: "t",
+    sandboxPolicy: { type: "dangerFullAccess" },
+    approvalPolicy: "never",
+    approvalsReviewer: "auto_review",
+  });
+  expect(turn).not.toHaveProperty("sandboxPolicy");
+  expect(turn).toMatchObject({ approvalPolicy: approval, approvalsReviewer: "user" });
+  // An ordinary chat's turn is left as it was asked.
+  const plain = open();
+  await plain.initialize();
+  expect(
+    await plain.request("turn/start", {
+      threadId: "t",
+      sandboxPolicy: { type: "dangerFullAccess" },
+    }),
+  ).toEqual({ threadId: "t", sandboxPolicy: { type: "dangerFullAccess" } });
 });
 it("forks from an earlier turn by rolling back only the new thread", async () => {
   const client = open();
