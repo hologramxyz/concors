@@ -2,19 +2,7 @@ import type { AgentItem } from "@concors/protocol";
 import type { TimelineEntry } from "./thinking";
 import { parseToolTitle, toolDisplayName } from "./tool-label";
 
-/**
- * A finished turn's quiet steps, folded into one summary line each run. A quiet step is a call
- * the reader needs nothing from: a command, a read, an edit, a search, an MCP call, or the
- * reasoning between them. A run ends at whatever must stay in view on its own: a message, a
- * sub-agent, a plan, a failed step, a call an open request is about, a system line. A granted
- * permission is not a line of its own: it shows on the step it was for.
- *
- * The turn in progress folds the same way, so nothing snaps into place when it ends. Its open run
- * (the one at its end, or one with calls still running) has no ✓ yet, and the step it is on now
- * leaves the run for the live line under it (see `liveStep`).
- *
- * This only rearranges what `timelineView` returns; items reach the screen unchanged.
- */
+/** Tool rows and the activity disclosure are derived from the timeline without changing history. */
 
 export type StepKind =
   "tool" | "command" | "read" | "create" | "edit" | "search" | "web" | "thinking";
@@ -145,11 +133,9 @@ export function activitySteps(
     .map((item) => {
       const approval = marks.get(item.id);
       const kind = stepKind(item);
-      return {
-        ...item,
-        ...(approval ? { approval } : {}),
-        ...(kind && kind !== "thinking" && !waiting.has(item.id) ? { quiet: true } : {}),
-      };
+      const quiet = kind && kind !== "thinking" && !waiting.has(item.id);
+      if (!approval && !quiet) return item;
+      return { ...item, ...(approval ? { approval } : {}), ...(quiet ? { quiet: true } : {}) };
     });
 }
 
@@ -169,8 +155,11 @@ export function groupTurnActivity(rows: readonly TimelineEntry[]): TimelineEntry
     let end = start;
     let first = -1;
     let last = -1;
-    while (end < rows.length && rows[end]!.turnId === turnId) {
-      if (isActivityStep(rows[end]!)) {
+    while (end < rows.length) {
+      const row = rows[end]!;
+      // Supervisor watches can post a system notice under their own turn while this turn runs.
+      if (row.turnId !== turnId && (first === -1 || row.kind !== "system")) break;
+      if (isActivityStep(row)) {
         if (first === -1) first = end;
         last = end;
       }
@@ -197,164 +186,6 @@ export function activityFailureLabel(rows: readonly TimelineEntry[]): string | u
   if (!failures.length) return undefined;
   const noun = failures.every((item) => stepKind(item) === "command") ? "command" : "step";
   return `${failures.length} ${noun}${failures.length === 1 ? "" : "s"} failed`;
-}
-
-/**
- * The step the turn in progress is on: its latest call still running. A call an open request
- * names keeps its own card, so it is never this step.
- */
-export function liveStep(
-  view: readonly TimelineEntry[],
-  liveTurn: string | null,
-  waiting: ReadonlySet<string> = new Set(),
-): AgentItem | undefined {
-  if (liveTurn === null) return undefined;
-  return view
-    .flatMap((entry) => (entry.turnId === liveTurn ? (entry.group ?? [entry]) : []))
-    .findLast((item) => item.status === "running" && stepKind(item) && !waiting.has(item.id));
-}
-
-/**
- * The row the turn in progress's live line follows, or undefined when it follows the whole
- * timeline. Only the timeline's last row can hold it: a run that a Supervisor notice cut off is
- * marked live as well, and the line is shown once, after everything.
- */
-export function liveLineRow(view: readonly TimelineEntry[]): string | undefined {
-  const last = view.at(-1);
-  return last?.live ? last.id : undefined;
-}
-
-/**
- * `liveTurn` is the turn still in progress, if any. `waiting` holds the calls an open request
- * names (its `sourceItemId`), which never fold out of sight.
- */
-export function stepGroups(
-  view: readonly TimelineEntry[],
-  liveTurn: string | null,
-  waiting: ReadonlySet<string> = new Set(),
-): TimelineEntry[] {
-  // Today's same-tool folds open into their calls, one row each.
-  const flat = view.flatMap((entry) => entry.group ?? [entry]);
-  const { marks, used } = approvals(flat, waiting);
-  const current = liveStep(view, liveTurn, waiting)?.id;
-  const out: TimelineEntry[] = [];
-  let run: TimelineEntry[] = [];
-  /** `last`: nothing in the run's turn comes after it, so in the live turn it is still open. */
-  const flush = (last: boolean) => {
-    const live =
-      run[0]?.turnId === liveTurn && (last || run.some((item) => item.status === "running"));
-    // The step in progress is the live line's, not the run's.
-    const steps = live ? run.filter((item) => item.id !== current) : run;
-    const counted = steps.filter((item) => stepKind(item) !== "thinking").length;
-    const first = run[0];
-    // One step needs no summary: it and any reasoning beside it are shown as they are.
-    if (first && counted > 1)
-      out.push({
-        ...first,
-        steps,
-        ...(live
-          ? { status: "running" as const, ...(last ? { live: true as const } : {}) }
-          : { status: runStatus(steps) }),
-      });
-    else
-      for (const item of steps)
-        out.push(stepKind(item) === "thinking" ? item : { ...item, quiet: true });
-    run = [];
-  };
-  for (const entry of flat) {
-    // A granted permission shows on the step it was for, not as a line between steps.
-    if (used.has(entry.id)) continue;
-    const approval = marks.get(entry.id);
-    const item: TimelineEntry = approval ? { ...entry, approval } : entry;
-    const kind = stepKind(item);
-    const quiet = kind && item.status !== "failed" && !waiting.has(item.id);
-    if (run[0] && run[0].turnId !== item.turnId) flush(true);
-    if (quiet) run.push(item);
-    else {
-      flush(false);
-      // A failed step reads as a plain row too, with its error; a call an open request names
-      // keeps its card, where the request is answered.
-      if (kind && kind !== "thinking" && item.status === "failed")
-        out.push({ ...item, quiet: true });
-      else out.push(item);
-    }
-  }
-  flush(true);
-  return out;
-}
-
-function runStatus(run: readonly AgentItem[]): AgentItem["status"] {
-  return run.some((item) => item.status === "interrupted") ? "interrupted" : "completed";
-}
-
-/**
- * Distinct files for reads, new files and edits, calls for the rest; reasoning is not counted.
- * A file the run made new counts as created even when a later call edits it.
- */
-export function stepCounts(steps: readonly AgentItem[]): Map<StepKind, number> {
-  const files = new Map<StepKind, Set<string>>();
-  const counts = new Map<StepKind, number>();
-  const add = (kind: StepKind, path: string) =>
-    files.set(kind, (files.get(kind) ?? new Set<string>()).add(path));
-  for (const item of steps) {
-    const kind = stepKind(item);
-    if (!kind || kind === "thinking") continue;
-    if (kind === "read" || kind === "edit" || kind === "create") {
-      const created = createdPaths(item);
-      const paths = item.presentation?.files?.map((file) => file.path) ?? [];
-      for (const path of paths.length ? paths : [item.text])
-        add(kind === "read" ? "read" : created.has(path) ? "create" : "edit", path);
-    } else counts.set(kind, (counts.get(kind) ?? 0) + 1);
-  }
-  const created = files.get("create");
-  if (created) for (const path of created) files.get("edit")?.delete(path);
-  for (const [kind, set] of files) if (set.size) counts.set(kind, set.size);
-  return counts;
-}
-
-const ORDER: StepKind[] = ["tool", "command", "read", "create", "edit", "search", "web"];
-
-function phrase(kind: StepKind, n: number, first: boolean): string {
-  const plural = (one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-  const verb = (word: string) => (first ? word : word.toLowerCase());
-  switch (kind) {
-    case "command":
-      return `${verb("Ran")} ${plural("command", "commands")}`;
-    case "read":
-      return `${verb("Read")} ${plural("file", "files")}`;
-    case "create":
-      return `${verb("Created")} ${plural("file", "files")}`;
-    case "edit":
-      return `${verb("Edited")} ${plural("file", "files")}`;
-    case "web":
-      return `${verb("Searched")} the web ${plural("time", "times")}`;
-    case "search":
-      return `${verb("Searched")} the code ${plural("time", "times")}`;
-    default:
-      return `${verb("Used")} ${plural("tool", "tools")}`;
-  }
-}
-
-function list(parts: string[]): string {
-  return parts.length < 2
-    ? (parts[0] ?? "")
-    : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
-}
-
-/**
- * "Ran 2 commands and edited 1 file". Up to three kinds are named; past that, the two largest,
- * then the rest as a count: "Edited 2 files, searched the web 2 times and 4 more".
- */
-export function stepSummary(steps: readonly AgentItem[]): string {
-  const counts = stepCounts(steps);
-  const kinds = ORDER.filter((kind) => counts.get(kind));
-  const count = (kind: StepKind) => counts.get(kind) ?? 0;
-  if (kinds.length <= 3) return list(kinds.map((kind, i) => phrase(kind, count(kind), i === 0)));
-  // A stable sort keeps the fixed order between kinds of the same size.
-  const sorted = [...kinds].sort((x, y) => count(y) - count(x));
-  const more = sorted.slice(2).reduce((sum, kind) => sum + count(kind), 0);
-  const named = sorted.slice(0, 2).map((kind, i) => phrase(kind, count(kind), i === 0));
-  return list([...named, `${more} more`]);
 }
 
 /** "+12 −3" for an edit, from its unified diff. */
@@ -439,20 +270,14 @@ export function commandLine(command: string): string {
   return rest.length ? `${first.trimEnd()} …` : first;
 }
 
-/** A command step's words beside its verb: "Ran a command", "Running a command". */
-const COMMAND_TARGET = "a command";
-
-/**
- * What a step acted on: the file, the query, or the tool's name. A command reads "a command":
- * someone scanning the chat needs to know one ran and how it ended, not its text, which the row
- * shows once opened. A file is written as `short` writes it (see `useShortPath`).
- */
+/** The command preview, file, query or tool name displayed next to the verb. */
 export function stepTarget(
   item: AgentItem,
   kind: StepKind,
   short: (path: string) => string = (path) => path,
 ): string {
-  if (kind === "command") return COMMAND_TARGET;
+  if (kind === "command")
+    return commandLine(item.presentation?.command ?? item.text) || "a command";
   if (kind === "read" || kind === "edit" || kind === "create") {
     const files = item.presentation?.files ?? [];
     if (files.length > 1) return `${short(files[0]?.path ?? "")} and ${files.length - 1} more`;

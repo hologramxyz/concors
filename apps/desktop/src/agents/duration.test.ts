@@ -26,6 +26,24 @@ it("places each completed turn duration on its last reply, without hiding missin
   expect([...result.durations]).toEqual([["final", "15m 0s"]]);
   expect([...result.hidden]).toEqual(["turn:one"]);
 });
+it("places the elapsed time once on the activity, even when the turn has no reply", () => {
+  const result = completedTurnFooters(
+    [
+      item("reply", "one", "assistant", "Final reply"),
+      item("turn:one", "one", "system", "18s"),
+      item("turn:two", "two", "system", "2s"),
+    ],
+    new Map([
+      ["one", "activity:one"],
+      ["two", "activity:two"],
+    ]),
+  );
+  expect([...result.durations]).toEqual([
+    ["activity:one", "18s"],
+    ["activity:two", "2s"],
+  ]);
+  expect([...result.hidden]).toEqual(["turn:one", "turn:two"]);
+});
 it("formats elapsed time across minute/hour boundaries and clamps clock skew", () => {
   expect([-2, 59, 60, 3599, 3600].map(formatDuration)).toEqual([
     "0s",

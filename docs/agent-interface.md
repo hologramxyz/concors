@@ -33,10 +33,12 @@ Source provenance, adaptation notes, and license locations are recorded in
   calls the provider's actual compaction operation and shows running, completed,
   interrupted, or failed activity. Concors never presents an ordinary prompt as
   successful compaction.
-- Tool cards preserve native command output, file changes, searches, and child
-  activity when supplied. Supported child conversations can be opened read-only.
-  Thinking cards show text explicitly emitted for display by the provider;
-  opaque/redacted fields and signatures are excluded.
+- Open **Working…** or **Worked for** to see a turn's tool activity. Failed calls
+  and retries stay together, with the failure count visible when the group is
+  closed. Individual calls open to native output or file changes when supplied.
+  Plans, sub-agent updates, and pending requests stay visible. Supported child
+  conversations can be opened read-only. Thinking cards show summaries the
+  provider supplies for display.
 - Tool denial and **Cancel turn** are separate actions. Cancellation interrupts
   the turn, settles pending questions, and rejects late frames. Questions support
   multiple selections and provider-specific MCP elicitation forms.
