@@ -1,0 +1,71 @@
+import { expect, test, type Page } from "@playwright/test";
+import { DIRECT_MESSAGES_FLAG } from "../src/demo/direct-messages";
+
+/**
+ * Direct messages on a phone: the sidebar section with unread counts, a group with a live session
+ * card and one that is private, and tagging a bot, which answers. The demo person is in a team
+ * only with `?demo-direct-messages` (src/demo/direct-messages.ts); without it, nothing shows.
+ */
+const workspace = (page: Page) => page.frameLocator('iframe[title="Concors workspace"]');
+const SHOTS = process.env["CONCORS_E2E_SHOTS"] ?? "/dev/shm/pw-dm-shots";
+
+async function open(page: Page, flags: string) {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`/?view=workspaces${flags}`);
+  await page.getByRole("button", { name: "Explore demo" }).click();
+  const ui = workspace(page);
+  await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeVisible();
+  return ui;
+}
+
+test("someone with no team sees no direct messages on the phone", async ({ page }) => {
+  const ui = await open(page, "");
+  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  await expect(ui.getByRole("region", { name: "Workspaces" })).toBeVisible();
+  await expect(ui.getByRole("region", { name: "Direct messages" })).toHaveCount(0);
+});
+
+for (const mode of ["dark", "light"] as const)
+  test(`direct messages on a phone, ${mode}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: mode, reducedMotion: "reduce" });
+    const ui = await open(page, `&${DIRECT_MESSAGES_FLAG}`);
+    await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+    const section = ui.getByRole("region", { name: "Direct messages" });
+    await expect(section.getByRole("button", { name: "Simone, 1 unread" })).toBeVisible();
+    await expect(section.getByRole("button", { name: /^Launch crew/ })).toBeVisible();
+    await page.screenshot({ path: `${SHOTS}/phone-1-sidebar-${mode}.png`, animations: "disabled" });
+
+    await section.getByRole("button", { name: /^Launch crew/ }).click();
+    await expect(ui.getByRole("heading", { name: "Launch crew" })).toBeVisible();
+    const log = ui.getByRole("log", { name: "Conversation" });
+    await expect(log.getByRole("button", { name: /Pricing page fix, Working/ })).toBeVisible();
+    await expect(log.locator('[data-session-card="private"]')).toContainText("Private chat");
+    await expect(log.locator('[data-dm-message="bot"]')).toContainText("Holding it.");
+    await page.screenshot({
+      path: `${SHOTS}/phone-2-conversation-${mode}.png`,
+      animations: "disabled",
+    });
+
+    const composer = ui.getByRole("textbox", { name: "Message Launch crew" });
+    await composer.fill("@Gro");
+    await ui.getByRole("option", { name: /Growthooor/ }).click();
+    await composer.pressSequentially("is the post ready?");
+    await page.screenshot({ path: `${SHOTS}/phone-3-tag-${mode}.png`, animations: "disabled" });
+    await composer.press("Enter");
+    await expect(
+      log.getByRole("status").filter({ hasText: "Growthooor is answering" }),
+    ).toBeVisible();
+    await expect(log.locator('[data-dm-message="bot"]').last()).toContainText("On it.");
+    await page.screenshot({ path: `${SHOTS}/phone-4-answer-${mode}.png`, animations: "disabled" });
+
+    // New message, as a phone sheet.
+    await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+    await ui.getByRole("button", { name: "New message" }).click();
+    const dialog = ui.getByRole("dialog", { name: "New message" });
+    await expect(dialog.getByRole("region", { name: "People" })).toContainText("Dashk");
+    await dialog.getByRole("button", { name: "Dashk" }).click();
+    await page.screenshot({
+      path: `${SHOTS}/phone-5-new-message-${mode}.png`,
+      animations: "disabled",
+    });
+  });

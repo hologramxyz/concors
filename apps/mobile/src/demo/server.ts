@@ -25,6 +25,7 @@ import { newRequestId } from "@concors/client-core";
 import { applyDemoSchedule, demoPullRequests, demoScheduleOutcome, demoSchedules } from "./pages";
 import { demoResources } from "./resources";
 import { demoSessionChanges, SESSION_CHANGES_FLAG } from "./changes";
+import { demoDirectMessages, demoTeam, DIRECT_MESSAGES_FLAG } from "./direct-messages";
 import { storeCaptureDemo } from "./store-capture";
 import {
   demoAgent,
@@ -62,9 +63,11 @@ export function createDemoServer({
   sidebarTree = requested(SIDEBAR_TREE_FLAG),
   terminalProfile = requested(TERMINAL_PROFILE_FLAG),
   sessionChanges = requested(SESSION_CHANGES_FLAG),
+  directMessages = requested(DIRECT_MESSAGES_FLAG),
   storeCapture = process.env.EXPO_PUBLIC_STORE_CAPTURE === "true",
 } = {}) {
   const resources = demoResources();
+  const messages = directMessages ? demoDirectMessages() : null;
   const capture = storeCapture ? storeCaptureDemo() : null;
   const tree = sidebarTree ? sidebarTreeDemo() : null;
   let workspace = structuredClone(capture?.workspace ?? tree?.workspace ?? demoWorkspace);
@@ -877,7 +880,17 @@ export function createDemoServer({
         method = init?.method ?? "GET";
       const raw: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : {};
       const body = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-      if (path === "/api/v1/me") return response(demoMe);
+      const dm = messages?.(path, method, body);
+      if (dm)
+        return dm.status === 204
+          ? new Response(null, { status: 204 })
+          : response(dm.body, dm.status);
+      if (path === "/api/v1/me")
+        return response(
+          messages
+            ? { ...demoMe, session: { ...demoMe.session, activeOrganizationId: demoTeam.id } }
+            : demoMe,
+        );
       if (path === "/api/v1/github/")
         return response({
           configured: false,
@@ -898,6 +911,7 @@ export function createDemoServer({
               role: "owner",
               createdAt: demoMe.user.createdAt,
             },
+            ...(messages ? [demoTeam] : []),
           ],
         });
       if (path === "/api/v1/mobile/capabilities")
