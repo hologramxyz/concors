@@ -65,7 +65,12 @@ describe("direct messages store", () => {
     fake.arrive(2);
     await store.poll();
     await vi.waitFor(() =>
-      expect(store.getSnapshot().threads.get("c1")?.messages.map((m) => m.seq)).toEqual([1, 2]),
+      expect(
+        store
+          .getSnapshot()
+          .threads.get("c1")
+          ?.messages.map((m) => m.seq),
+      ).toEqual([1, 2]),
     );
   });
 
@@ -74,7 +79,12 @@ describe("direct messages store", () => {
     const store = new DmStore(fake.api, "team");
     await store.poll();
     await store.send("c1", { body: "hi" });
-    expect(store.getSnapshot().threads.get("c1")?.messages.map((m) => m.seq)).toEqual([99]);
+    expect(
+      store
+        .getSnapshot()
+        .threads.get("c1")
+        ?.messages.map((m) => m.seq),
+    ).toEqual([99]);
     const read = store.markRead("c1", 2);
     expect(store.getSnapshot().conversations[0]?.unread).toBe(0);
     await read;
