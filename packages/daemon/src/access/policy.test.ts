@@ -1306,12 +1306,13 @@ describe("previews", () => {
   });
 });
 
-describe("the session cards channel", () => {
+// Session cards and push notifications both follow every chat's state and nothing else.
+describe.each(["cards", "attention"] as const)("the %s channel", (channel) => {
   const cards: Identity = {
-    person: { id: "concors-session-cards", name: "Session cards" },
+    person: { id: `concors-${channel}`, name: channel },
     owner: false,
     grants: [],
-    channel: "cards",
+    channel,
   };
 
   it("may only say hello and subscribe", () => {

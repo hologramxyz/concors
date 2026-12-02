@@ -31,8 +31,12 @@ export interface Identity {
    * `cards`: the gateway following chats that direct message session cards show. It reads each
    * chat's state, Only me ones included, so a card says whose it is and stays theirs alone; it may
    * send nothing but its handshake, and receives nothing else.
+   *
+   * `attention`: the gateway telling the control plane when a chat finishes or needs input, for
+   * push notifications (managed/attention.ts). It hears exactly what `cards` does, Only me chats
+   * included, so the person an Only me chat belongs to is told, and nobody else.
    */
-  readonly channel?: "dm" | "cards";
+  readonly channel?: "dm" | "cards" | "attention";
 }
 
 export const LOCAL_OWNER: Identity = Object.freeze({
@@ -60,7 +64,7 @@ const WireIdentitySchema = z.object({
   name: z.string().max(120),
   owner: z.boolean(),
   grants: z.array(AccessGrantSchema).max(200),
-  channel: z.enum(["dm", "cards"]).optional(),
+  channel: z.enum(["dm", "cards", "attention"]).optional(),
 });
 
 export function encodeIdentity(identity: Identity): string {

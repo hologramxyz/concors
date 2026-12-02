@@ -455,11 +455,11 @@ export function authorize(
   message: ClientMessage,
   world: AccessWorld,
 ): Decision {
-  // The gateway following chats for session cards only listens.
-  if (identity.channel === "cards")
+  // The gateway following chats for session cards, or for push notifications, only listens.
+  if (identity.channel === "cards" || identity.channel === "attention")
     return message.type === "client.hello" || message.type === "workspace.subscribe"
       ? ALLOW
-      : deny("This connection only follows chats for session cards.");
+      : deny("This connection only follows chats.");
   // The gateway answering a direct message tag may ask a bot to answer, and nothing else.
   if (identity.channel === "dm")
     return message.type === "client.hello" ||
@@ -571,7 +571,7 @@ export function filterOutgoing(
   world: AccessWorld,
   selection: WorkspaceSnapshot["selection"] = null,
 ): DaemonMessage | null {
-  if (identity.channel === "cards") {
+  if (identity.channel === "cards" || identity.channel === "attention") {
     // Workspace names only, for the names kept with shares: no tabs, panes, pins or folders.
     if (message.type === "workspace.snapshot")
       return {
