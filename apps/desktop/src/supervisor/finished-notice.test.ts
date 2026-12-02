@@ -11,6 +11,7 @@ import { SessionLinkContext } from "./session-link";
 import {
   FINISHED_TITLE,
   finishedNotice,
+  botFolds,
   finishedFolds,
   finishedRuns,
   finishedWord,
@@ -732,5 +733,62 @@ describe("a failure tried again", () => {
       error: true,
       retried: true,
     });
+  });
+});
+
+describe("botFolds", () => {
+  const OWNED = "44444444-4444-4444-8444-444444444444";
+  const OTHER = "55555555-5555-4555-8555-555555555555";
+  const bots: Record<string, string> = { [CHAT]: "bot-a", [OWNED]: "bot-a", [OTHER]: "bot-b" };
+  const botOf = (id: string) => bots[id] ?? null;
+  const ended = (turn: number, chat = CHAT, status = "done"): TimelineEntry =>
+    notice(
+      `**[Chat](concors://session/${chat})** ${status === "done" ? "finished" : status}.\n\n> Reply ${turn}`,
+      { id: `supervisor-watch:${SUPERVISOR}:${chat}:turn-${turn}:${status}` },
+    );
+  const answered = (turn: number, chat = CHAT): TimelineEntry =>
+    notice(
+      `**[Chat](concors://session/${chat})** is no longer waiting for that approval.\n\n> pnpm test\n\nAllowed once.`,
+      {
+        id: `supervisor-watch:${SUPERVISOR}:${chat}:input:turn-${turn}:request-${turn}`,
+        title: "Input no longer pending",
+      },
+    );
+  const waiting = (turn: number): TimelineEntry =>
+    notice(
+      `**[Chat](concors://session/${CHAT})** needs your approval.\n\n> pnpm test\n\nAnswer it here or in that chat.`,
+      {
+        id: `supervisor-watch:${SUPERVISOR}:${CHAT}:input:turn-${turn}:request-${turn}`,
+        title: "Agent needs your input",
+      },
+    );
+  const shape = (view: TimelineEntry[]) =>
+    botFolds(view, botOf).map((entry) =>
+      entry.earlierResults ? `fold:${entry.earlierResults.length}` : entry.id.split(":")[3],
+    );
+
+  it("folds three or more finished or answered rows from one bot, across its chats", () => {
+    expect(shape([ended(1), answered(2, OWNED), ended(3)])).toEqual(["fold:2", "turn-3"]);
+    expect(shape([ended(1), answered(2)])).toEqual(["turn-1", "input"]);
+  });
+
+  it("never folds a request still waiting, and another bot's row ends a run", () => {
+    expect(shape([ended(1), ended(2), waiting(3), ended(4), ended(5)])).toEqual([
+      "turn-1",
+      "turn-2",
+      "input",
+      "turn-4",
+      "turn-5",
+    ]);
+    expect(shape([ended(1), ended(2), ended(3, OTHER), ended(4)])).toEqual([
+      "turn-1",
+      "turn-2",
+      "turn-3",
+      "turn-4",
+    ]);
+  });
+
+  it("leaves a failure that still needs the person in place", () => {
+    expect(shape([ended(1), ended(2), ended(3, CHAT, "failed"), ended(4)])).toHaveLength(4);
   });
 });

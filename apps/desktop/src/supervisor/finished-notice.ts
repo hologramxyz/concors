@@ -1,4 +1,5 @@
 import type { AgentItem } from "@concors/protocol";
+import { answeredNotice } from "./answered-notice";
 
 /**
  * Supervisor's note that a chat it watches has ended its turn: one sentence naming the chat and
@@ -238,6 +239,50 @@ export function finishedFolds<T extends AgentItem & { earlierResults?: T[] }>(
     if (id) {
       run = [entry];
       chat = id;
+    } else out.push(entry);
+  }
+  flush();
+  return out;
+}
+
+/**
+ * In the original Supervisor's chat, folds each run of `FOLD_FROM` or more rows from one bot that
+ * are done with, with nothing between them, as a chat's Finished rows fold (see `finishedFolds`):
+ * its latest row stays, and one entry above it holds the rows before it. A row is done with when it
+ * is Finished, answered, or a failure tried again; `botOf` names the bot a row's chat belongs to.
+ * A request still waiting, a failure, a hand-off or another bot's row ends a run, so nothing that
+ * needs the person is ever folded.
+ */
+export function botFolds<T extends AgentItem & { earlierResults?: T[] }>(
+  view: readonly T[],
+  botOf: (sessionId: string) => string | null,
+): T[] {
+  const out: T[] = [];
+  let run: T[] = [];
+  let bot: string | null = null;
+  const flush = () => {
+    const latest = run.at(-1);
+    const earlier = run.slice(0, -1);
+    const [first] = earlier;
+    if (latest && first && run.length >= FOLD_FROM)
+      out.push({ ...first, earlierResults: earlier } as T, latest);
+    else out.push(...run);
+    run = [];
+    bot = null;
+  };
+  for (const entry of view) {
+    const finished = finishedNotice(entry);
+    const done = finished && (finished.state === "done" || finished.retried);
+    const session = done ? finished.sessionId : answeredNotice(entry)?.sessionId;
+    const id = session && !entry.earlierResults ? botOf(session) : null;
+    if (id && id === bot) {
+      run.push(entry);
+      continue;
+    }
+    flush();
+    if (id) {
+      run = [entry];
+      bot = id;
     } else out.push(entry);
   }
   flush();

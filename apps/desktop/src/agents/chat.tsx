@@ -12,7 +12,8 @@ import { genericLive, useLiveVoice } from "./live-voice";
 import { HIDE_NATIVE_SCROLLBAR, OverlayScrollbar } from "./overlay-scrollbar";
 import { liveLineRow, liveStep, stepGroups } from "./step-groups";
 import { answeredRuns } from "@/supervisor/answered-notice";
-import { finishedFolds, finishedRuns } from "@/supervisor/finished-notice";
+import { botFolds, finishedFolds, finishedRuns } from "@/supervisor/finished-notice";
+import { BotRowsContext } from "@/supervisor/bot-rows";
 import { pausedRuns } from "@/supervisor/paused-notice";
 import { SupervisorReferences, type SupervisorReference } from "@/supervisor/reference-context";
 import { useViewedAgent } from "@/notifications/context";
@@ -524,7 +525,18 @@ export function Chat({
     : conversation.items.findLast((item) => item.kind === "assistant")?.id;
   const forkChat = useForkChat();
   const references = useContext(SupervisorReferences);
-  const { view, step } = useTimelineRows(conversation.items, footers.hidden, agent, references);
+  const rowBot = useContext(BotRowsContext)?.botOf;
+  const botOf = useMemo(
+    () => (rowBot ? (sessionId: string) => rowBot(sessionId)?.botId ?? null : null),
+    [rowBot],
+  );
+  const { view, step } = useTimelineRows(
+    conversation.items,
+    footers.hidden,
+    agent,
+    references,
+    botOf,
+  );
   const subAgentRows = useMemo(
     () => knownSubAgentRows(conversation.items, conversation.subAgents),
     [conversation.items, conversation.subAgents],
@@ -934,6 +946,8 @@ function useTimelineRows(
   agent: AgentInfo | undefined,
   /** Supervisor's chats, by which its answered-request notices name theirs (none elsewhere). */
   references: readonly SupervisorReference[],
+  /** In the original Supervisor's chat, the bot a notice's chat belongs to (none elsewhere). */
+  botOf: ((sessionId: string) => string | null) | null = null,
 ) {
   const status = agent?.status;
   const turnId = agent?.turnId ?? null;
@@ -943,14 +957,15 @@ function useTimelineRows(
     const live = status === "working" || status === "needs_input" ? turnId : null;
     const waiting = new Set(pending?.flatMap((p) => (p.sourceItemId ? [p.sourceItemId] : [])));
     const chats = new Set(references.flatMap((ref) => (ref.kind === "Agent" ? [ref.id] : [])));
+    // A bot's rows fold by bot (see `botFolds`), not by chat or with other answered requests.
+    const known = (id: string) => chats.has(id) && !botOf?.(id);
+    const folded = finishedFolds(
+      finishedRuns(pausedRuns(answeredRuns(stepGroups(view, live, waiting), known))),
+      known,
+    );
     return {
-      view: finishedFolds(
-        finishedRuns(
-          pausedRuns(answeredRuns(stepGroups(view, live, waiting), (id) => chats.has(id))),
-        ),
-        (id) => chats.has(id),
-      ),
+      view: botOf ? botFolds(folded, botOf) : folded,
       step: liveStep(view, live, waiting),
     };
-  }, [items, hidden, status, turnId, pending, references]);
+  }, [items, hidden, status, turnId, pending, references, botOf]);
 }

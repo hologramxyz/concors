@@ -488,7 +488,9 @@ test("a run of one chat's Finished rows folds to the latest, under one line for 
     const rows = log
       .getByRole("article", { name: "Release editor finished" })
       .filter({ hasText: "Release notes reviewed" });
-    const fold = log.getByRole("article", { name: "Earlier results", exact: true });
+    // The specs share one Supervisor chat, where other specs' bots fold their rows too: this
+    // chat's fold is the newest.
+    const fold = log.getByRole("article", { name: "Earlier results", exact: true }).last();
     const summary = fold.getByRole("button").first();
     const send = async (text: string) => {
       const sent = await control.requestAgent(

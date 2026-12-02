@@ -1974,7 +1974,16 @@ test("an answered request shrinks to one line saying how, wherever it was answer
     await expect(page.getByRole("tab", { name: /^Chat/ })).toBeVisible();
   };
   const shrunk = async (count: number, word: string) => {
-    await expect(lines).toHaveCount(count, { timeout: 20000 });
+    // A bot's run of done rows folds (see the next spec): open the folds to read every line.
+    await expect(approval).toHaveCount(0, { timeout: 20000 });
+    await expect(async () => {
+      for (const toggle of await log
+        .getByRole("article", { name: "Earlier results" })
+        .getByRole("button", { expanded: false })
+        .all())
+        await toggle.click();
+      await expect(lines).toHaveCount(count, { timeout: 1000 });
+    }).toPass({ timeout: 20000 });
     const line = lines.last();
     await expect(line).toHaveAttribute("data-answered", word);
     // One muted line: the bot, what it asked, and how it was answered.
@@ -2017,5 +2026,52 @@ test("an answered request shrinks to one line saying how, wherever it was answer
   await expect(start.locator("[data-pending-input]")).toHaveCount(0);
   await back();
   await shrunk(4, "Allowed once");
+  await deleteBot(page, name);
+});
+
+test("a bot's run of finished or answered rows folds, and a waiting request never does", async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  const start = page.getByTestId("supervisor-page");
+  await expect(start).toBeVisible();
+  await chooseProvider(start);
+  const name = `Fold ${String(Date.now()).slice(-5)}`;
+  await newBot(page, name);
+  await chooseProvider(start);
+  const send = start.getByRole("button", { name: "Send message", exact: true });
+  for (const text of ["First note", "Second note", "Third note"]) {
+    await sendIn(page, text);
+    await expect(start.getByRole("log").getByText(text, { exact: true })).toBeVisible();
+    await expect(send).toBeVisible({ timeout: 20000 });
+  }
+  await sendIn(page, "Please approve the haiku write");
+  await expect(start.locator("[data-pending-input]")).toBeVisible({ timeout: 20000 });
+  const bots = page.getByRole("navigation", { name: "Primary" }).getByRole("region", {
+    name: "Bots",
+  });
+  await bots.getByRole("button", { name: "Supervisor", exact: true }).click();
+  const log = start.getByRole("log", { name: "Chat timeline" });
+  // Three Finished rows from the bot: the latest stays, the two before it fold into one line.
+  const fold = log.getByRole("article", { name: "Earlier results" }).last();
+  await expect(fold).toBeVisible({ timeout: 20000 });
+  await expect(fold).toContainText("2 earlier results");
+  await expect(log.getByRole("article", { name: `${name} finished`, exact: true })).toHaveCount(1);
+  // The request still waiting stays out of the fold, with its actions.
+  const approval = log.getByRole("article", { name: `${name} needs your approval`, exact: true });
+  await expect(approval).toBeVisible();
+  await expect(approval.getByRole("button", { name: "Allow once", exact: true })).toBeVisible();
+  // The fold opens as today's does.
+  await fold.getByRole("button", { name: "2 earlier results" }).click();
+  await expect(fold.getByRole("article", { name: `${name} finished`, exact: true })).toHaveCount(2);
+  // Once answered, it joins the run, and the turn it let carry on finishes after it: five rows,
+  // four folded under the latest.
+  await approval.getByRole("button", { name: "Allow once", exact: true }).click();
+  await expect(log.getByRole("article", { name: "Earlier results" }).last()).toContainText(
+    "4 earlier results",
+    { timeout: 20000 },
+  );
   await deleteBot(page, name);
 });

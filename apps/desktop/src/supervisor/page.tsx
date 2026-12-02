@@ -246,20 +246,27 @@ export function SupervisorPage({
   // In the original Supervisor's chat, a bot's work shows with the bot in place of the workspace,
   // its Needs you actions opening this page's review or asking that bot.
   const botOwners = useBotOwners(botId ? null : workspace);
+  // Kept while the bots, the chats and who owns them stay the same, so the chat's rows refold only
+  // when one of them changes.
+  const rowBot = useMemo(
+    () =>
+      (sessionId: string): RowBot | null => {
+        const worker = agents.find((value) => value.id === sessionId);
+        const own = !!worker?.supervisor;
+        const owner = botOf(
+          workspace,
+          own ? (worker?.projectId ?? "") : (botOwners.get(sessionId) ?? ""),
+        );
+        return owner
+          ? { botId: owner.id, name: owner.name, shape: botShape(workspace, owner.id), own }
+          : null;
+      },
+    [agents, workspace, botOwners],
+  );
   const botRows = botId
     ? null
     : {
-        botOf: (sessionId: string): RowBot | null => {
-          const worker = agents.find((value) => value.id === sessionId);
-          const own = !!worker?.supervisor;
-          const owner = botOf(
-            workspace,
-            own ? (worker?.projectId ?? "") : (botOwners.get(sessionId) ?? ""),
-          );
-          return owner
-            ? { botId: owner.id, name: owner.name, shape: botShape(workspace, owner.id), own }
-            : null;
-        },
+        botOf: rowBot,
         review: compact
           ? undefined
           : (sessionId: string) => {
