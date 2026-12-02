@@ -31,7 +31,8 @@ GitHub's reason is shown as written when it refuses. After a change, the workspa
 refresh at once.
 
 A chat's **Review changes** can also open a pull request from only that chat's files, pushing a
-branch first; see [each chat's changes](session-changes.md). It needs the daemon's
+branch first (built behind the scenes when the folder is on the default branch, so the folder is
+left as it is); see [each chat's changes](session-changes.md). It needs the daemon's
 `session-changes-v1` capability and uses the same GitHub access as this page.
 
 ## Which repositories belong to a workspace
