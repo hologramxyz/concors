@@ -343,7 +343,15 @@ async function askHost(
   });
 }
 
-/** Follows every chat's state on the session host, as its owner, reconnecting when it drops. */
+/** Who follows chats for session cards: nobody's grants, and only the `cards` channel's reach. */
+const CARDS_IDENTITY: Identity = {
+  person: { id: "concors-session-cards", name: "Session cards" },
+  owner: false,
+  grants: [],
+  channel: "cards",
+};
+
+/** Follows every chat's state on the session host, reconnecting when it drops. */
 function followHost(
   host: () => Promise<HostDescriptor>,
   onAgent: (agent: AgentInfo) => void,
@@ -365,7 +373,12 @@ function followHost(
     }
     if (stopped) return;
     const next = new WebSocket(`ws://127.0.0.1:${descriptor.port}/ws`, {
-      headers: { authorization: `Bearer ${descriptor.token}` },
+      headers: {
+        authorization: `Bearer ${descriptor.token}`,
+        // Listens only, but sees every chat's state, so a card of an Only me chat says whose it
+        // is (access/policy.ts, the `cards` channel).
+        [IDENTITY_HEADER]: encodeIdentity(CARDS_IDENTITY),
+      },
       handshakeTimeout: 5000,
     });
     socket = next;
@@ -385,9 +398,16 @@ function followHost(
         next.send(JSON.stringify({ type: "workspace.subscribe" }));
         return;
       }
-      if (!/^\s*\{\s*"type"\s*:\s*"agent\.state"/.test(text.slice(0, 64))) return;
+      const head = text.slice(0, 64);
       try {
-        onAgent(AgentInfoSchema.parse((JSON.parse(text) as { agent: unknown }).agent));
+        if (/^\s*\{\s*"type"\s*:\s*"agent\.state"/.test(head))
+          onAgent(AgentInfoSchema.parse((JSON.parse(text) as { agent: unknown }).agent));
+        // The whole list comes again when a chat changes who sees it (made Only me, say).
+        else if (/^\s*\{\s*"type"\s*:\s*"agent\.list"/.test(head))
+          for (const agent of (JSON.parse(text) as { agents: unknown[] }).agents) {
+            const parsed = AgentInfoSchema.safeParse(agent);
+            if (parsed.success) onAgent(parsed.data);
+          }
       } catch {
         // A message this version cannot read is skipped.
       }

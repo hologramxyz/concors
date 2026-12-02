@@ -455,6 +455,11 @@ export function authorize(
   message: ClientMessage,
   world: AccessWorld,
 ): Decision {
+  // The gateway following chats for session cards only listens.
+  if (identity.channel === "cards")
+    return message.type === "client.hello" || message.type === "workspace.subscribe"
+      ? ALLOW
+      : deny("This connection only follows chats for session cards.");
   // The gateway answering a direct message tag may ask a bot to answer, and nothing else.
   if (identity.channel === "dm")
     return message.type === "client.hello" ||
@@ -566,6 +571,15 @@ export function filterOutgoing(
   world: AccessWorld,
   selection: WorkspaceSnapshot["selection"] = null,
 ): DaemonMessage | null {
+  if (identity.channel === "cards")
+    // Chats' states, every one (a card of an Only me chat must say whose it is), and the handshake.
+    return message.type === "agent.list" ||
+      message.type === "agent.state" ||
+      message.type === "daemon.ready" ||
+      message.type === "daemon.heartbeat" ||
+      message.type === "error"
+      ? message
+      : null;
   switch (message.type) {
     case "agent.list": {
       const agents = message.agents.filter((agent) => canSeeSession(identity, agent));

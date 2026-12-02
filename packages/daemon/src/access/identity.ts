@@ -27,8 +27,12 @@ export interface Identity {
    * `dm`: the gateway answering a direct message tag for this person (managed/direct-messages.ts).
    * Such a connection may only ask a bot to answer, within what this person may see; no device
    * ever gets it, since only the gateway writes this header.
+   *
+   * `cards`: the gateway following chats that direct message session cards show. It reads each
+   * chat's state, Only me ones included, so a card says whose it is and stays theirs alone; it may
+   * send nothing but its handshake, and receives nothing else.
    */
-  readonly channel?: "dm";
+  readonly channel?: "dm" | "cards";
 }
 
 export const LOCAL_OWNER: Identity = Object.freeze({
@@ -56,7 +60,7 @@ const WireIdentitySchema = z.object({
   name: z.string().max(120),
   owner: z.boolean(),
   grants: z.array(AccessGrantSchema).max(200),
-  channel: z.literal("dm").optional(),
+  channel: z.enum(["dm", "cards"]).optional(),
 });
 
 export function encodeIdentity(identity: Identity): string {

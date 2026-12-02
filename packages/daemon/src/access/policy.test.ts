@@ -1305,3 +1305,54 @@ describe("previews", () => {
     expect(canOpenPreview(person([]), "/srv/site", world)).toBe(false);
   });
 });
+
+describe("the session cards channel", () => {
+  const cards: Identity = {
+    person: { id: "concors-session-cards", name: "Session cards" },
+    owner: false,
+    grants: [],
+    channel: "cards",
+  };
+
+  it("may only say hello and subscribe", () => {
+    for (const [label, message] of CASES) {
+      const allowed = authorize(cards, ClientMessageSchema.parse(message), world).allow;
+      expect(allowed, label).toBe(label === "client.hello" || label === "workspace.subscribe");
+    }
+  });
+
+  it("reads every chat's state, Only me ones included, and nothing else", () => {
+    const hidden = AGENTS.get(S2)!;
+    expect(filterOutgoing(cards, { type: "agent.state", agent: hidden }, world)).not.toBeNull();
+    const list = filterOutgoing(cards, { type: "agent.list", agents: [...AGENTS.values()] }, world);
+    expect(list?.type === "agent.list" && list.agents.map((a) => a.id)).toContain(S2);
+    expect(
+      filterOutgoing(cards, { type: "workspace.snapshot", snapshot: SNAPSHOT }, world),
+    ).toBeNull();
+    expect(
+      filterOutgoing(
+        cards,
+        {
+          type: "agent.item",
+          item: {
+            id: "prompt:1",
+            sessionId: S2,
+            turnId: null,
+            kind: "user",
+            title: "",
+            text: "private",
+            detail: "",
+            status: "completed",
+            position: 1,
+          },
+        } as unknown as DaemonMessage,
+        world,
+      ),
+    ).toBeNull();
+  });
+
+  it("is not who the owner's devices are: they still never see a teammate's Only me chat", () => {
+    expect(canSeeSession(owner, AGENTS.get(S2)!)).toBe(false);
+    expect(canSeeSession(owner, AGENTS.get(S4)!)).toBe(true);
+  });
+});

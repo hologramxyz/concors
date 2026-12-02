@@ -674,7 +674,7 @@ export function registerProtocolEndpoint(
             .then((result) => send(socket, result));
         else if (message.type === "supervisor.request") {
           if (supervisor && supervisorClients.has(socket))
-            send(socket, supervisor.request(message));
+            send(socket, supervisor.request(message, identity));
           else
             send(socket, {
               type: "supervisor.result",
@@ -750,7 +750,7 @@ export function registerProtocolEndpoint(
           });
       } else if (message.type === "workspace.subscribe") {
         subscribers.add(socket);
-        if (identity.channel !== "dm" && people.join(socket, identity)) broadcastAccess();
+        if (!identity.channel && people.join(socket, identity)) broadcastAccess();
         else if (teamClients.has(socket)) send(socket, accessState(identity));
         if (scheduleClients.has(socket))
           send(socket, { type: "schedule.list", schedules: schedules.list() });
