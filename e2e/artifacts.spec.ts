@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 import type { MachineProcess } from "../packages/protocol/src/index.ts";
 import { signedIn } from "./signed-in.ts";
-import { seedProject } from "./support/projects.ts";
+import { seedChats, seedProject } from "./support/projects.ts";
 
 /** Answers the sidebar's process list with these, leaving every other request to the daemon. */
 async function previews(page: Page, processes: MachineProcess[]) {
@@ -31,21 +31,33 @@ async function previews(page: Page, processes: MachineProcess[]) {
   });
 }
 
-const server = (id: number, name: string, port: number): MachineProcess => ({
+/**
+ * A listening server. `sessionId` is the chat that started it, and `name` what its agent called
+ * the preview; without a chat it is anything else running on the computer.
+ */
+const server = (
+  id: number,
+  process: string,
+  port: number,
+  preview: { sessionId?: string; name?: string } = {},
+): MachineProcess => ({
   id: `${id}:100`,
   pid: id,
   parentPid: 1,
-  name,
+  name: process,
   directory: "/repo",
   projectId: null,
   memoryBytes: 64 * 1024 ** 2,
   cpuPercent: 1,
   state: "sleeping",
   ports: [port],
-  previews: [{ port, protocol: "http" }],
+  previews: [{ port, protocol: "http", ...preview }],
   startedAt: Date.now() - 60_000,
   stopBlocked: null,
 });
+
+const CONSISTENCY_SHOTS =
+  process.env["CONCORS_CONSISTENCY_SHOTS"] ?? "/dev/shm/pw-ui-shots/consistency";
 
 test("Artifacts lists pinned files and previews first, on every device, and opens a pinned file", async ({
   page,
@@ -55,17 +67,25 @@ test("Artifacts lists pinned files and previews first, on every device, and open
   const root = mkdtempSync(join(tmpdir(), "concors-artifacts-"));
   mkdirSync(join(root, "docs"));
   writeFileSync(join(root, "docs", "launch-plan.md"), "# Launch plan\n\n- Pricing page live\n");
+  mkdirSync(join(root, "chats"));
+  const chats = await seedChats("Launch chats", join(root, "chats"), ["Docs site", "Pricing page"]);
+  const [docs, pricingChat] = chats.sessions;
   const second = await browser.newPage();
   try {
-    // Seven previews run: five show, the rest wait behind Show all.
+    // Seven previews two chats run: five show, the rest wait behind Show all. A preview takes the
+    // name its agent gave it, else its chat's.
     const running = [
-      server(21, "Docs site", 4001),
-      server(22, "Storybook", 4002),
-      server(23, "API", 4003),
-      server(24, "Admin", 4004),
-      server(25, "Marketing", 4005),
-      server(26, "Pricing page", 4321),
-      server(27, "Emails", 4007),
+      server(21, "node", 4001, { sessionId: docs }),
+      server(22, "node", 4002, { sessionId: docs, name: "Storybook" }),
+      server(23, "node", 4003, { sessionId: docs, name: "API" }),
+      server(24, "node", 4004, { sessionId: pricingChat, name: "Admin" }),
+      server(25, "node", 4005, { sessionId: pricingChat, name: "Marketing" }),
+      server(26, "node", 4321, { sessionId: pricingChat }),
+      server(27, "node", 4007, { sessionId: pricingChat, name: "Emails" }),
+      // Not from a chat here: another app's server, one run by hand, a chat on no workspace here.
+      server(28, "python3", 8000),
+      server(29, "postgres-admin", 3001),
+      server(30, "node", 3999, { sessionId: crypto.randomUUID(), name: "Someone else's" }),
     ];
     await previews(page, running);
     await signedIn(page);
@@ -74,6 +94,12 @@ test("Artifacts lists pinned files and previews first, on every device, and open
     const sidebar = page.getByRole("navigation", { name: "Primary" });
     const artifacts = sidebar.getByRole("region", { name: "Artifacts" });
     await expect(artifacts.getByRole("button", { name: "Open preview: Docs site" })).toBeVisible();
+    for (const other of ["python3", "postgres-admin", "Someone else's"])
+      await expect(artifacts).not.toContainText(other);
+    await artifacts.getByRole("button", { name: "Show all" }).click();
+    for (const other of ["python3", "postgres-admin", "Someone else's"])
+      await expect(artifacts).not.toContainText(other);
+    await artifacts.getByRole("button", { name: "Show fewer" }).click();
     await expect(artifacts.getByRole("button", { name: "Open preview: Emails" })).toHaveCount(0);
     await artifacts.getByRole("button", { name: "Show all" }).click();
     await expect(artifacts.getByRole("button", { name: "Open preview: Emails" })).toBeVisible();
@@ -103,6 +129,15 @@ test("Artifacts lists pinned files and previews first, on every device, and open
     await page.getByRole("button", { name: "Toggle project files" }).click();
     await expect(page.getByRole("complementary", { name: "Project files" })).toBeHidden();
     await page.screenshot({ path: "/dev/shm/pw-ui-shots/artifacts-sidebar.png" });
+    mkdirSync(CONSISTENCY_SHOTS, { recursive: true });
+    for (const scheme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.waitForTimeout(200);
+      await page.screenshot({
+        path: join(CONSISTENCY_SHOTS, `4-artifacts-sidebar-${scheme}.png`),
+      });
+    }
+    await page.emulateMedia({ colorScheme: null });
 
     // From another page, the file opens in its workspace's tab row.
     await sidebar.getByRole("button", { name: "Supervisor", exact: true }).click();
@@ -132,6 +167,7 @@ test("Artifacts lists pinned files and previews first, on every device, and open
     await expect(elsewhere.getByLabel("Pricing page, not running")).toHaveCount(0);
   } finally {
     await second.close();
+    await chats.cleanup();
     rmSync(root, { recursive: true, force: true });
   }
 });

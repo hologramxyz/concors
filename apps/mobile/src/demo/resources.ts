@@ -15,7 +15,8 @@ export function demoResources() {
       memoryBytes: 256 * 1024 ** 2,
       state: "sleeping",
       ports: [5173],
-      previews: [{ port: 5173, protocol: "http" }],
+      // Started by the demo's chat, which named it: Artifacts lists only chats' previews.
+      previews: [{ port: 5173, protocol: "http", name: "Dev server", sessionId: ids.agent }],
       stopBlocked: null,
     },
     {
