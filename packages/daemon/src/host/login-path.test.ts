@@ -45,6 +45,8 @@ it("merges Windows paths once each, whatever their case", () => {
   });
   expect(installers).toContain("C:\\Users\\a\\.local\\bin");
   expect(installers).toContain("C:\\Users\\a\\AppData\\Roaming\\npm");
+  // Antigravity's installer puts `agy` under the local application data.
+  expect(installers).toContain("C:\\Users\\a\\AppData\\Local\\agy\\bin");
   expect(
     mergePath("C:\\Windows;c:\\users\\a\\appdata\\roaming\\npm", undefined, installers, "win32")
       .split(";")

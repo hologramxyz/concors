@@ -52,6 +52,32 @@ const Saved = z.object({
   /** MCP servers every agent on this machine loads, whichever provider runs it. */
   mcpServers: z.array(McpServerSchema).max(32).default([]),
 });
+/**
+ * The command that runs a vendor's own installer: its shell script piped to bash, failing if the
+ * download does, or its PowerShell script on Windows.
+ */
+export function scriptInstall(
+  install: { unix: string; windows: string },
+  platform: NodeJS.Platform,
+): { command: string; args: string[] } {
+  if (platform === "win32")
+    return {
+      command: "powershell.exe",
+      args: [
+        "-NoLogo",
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        `irm '${install.windows}' | iex`,
+      ],
+    };
+  return {
+    command: "/bin/bash",
+    args: ["-c", 'set -o pipefail; curl -fsSL "$1" | bash', "install", install.unix],
+  };
+}
+
 /** Machine-local configuration. Credential values never leave this service. */
 export class ProviderRegistry {
   private saved: z.infer<typeof Saved>;
@@ -657,29 +683,37 @@ export class ProviderRegistry {
     if (!preset?.install)
       throw new Error("Use the provider's installation guide, then configure its executable here.");
     const env = withPath(process.env, withRuntime(process.env["PATH"]));
-    const npm = resolveTerminalCommand("npm", [], process.platform, env);
-    const prefix = join(this.directory, id);
-    mkdirSync(prefix, { recursive: true, mode: 0o700 });
-    // An agent CLI starts at its newest release rather than the one current when its preset was
-    // written, which would be reported as outdated straight away and could hide new models.
-    // `--save-exact` records the version that was actually installed.
-    const spec =
-      preset.install.kind === "npm" ? `${preset.install.package}@latest` : preset.install.package;
-    allowInstallScripts(prefix, preset.install.package);
-    const child = spawn(
-      process.platform === "win32" ? "npm" : npm.command,
-      [
-        "install",
-        "--prefix",
-        prefix,
-        "--no-audit",
-        "--no-fund",
-        "--save-exact",
-        "--ignore-scripts=false",
-        spec,
-      ],
-      { env, cwd: prefix, stdio: "pipe", windowsHide: true },
-    );
+    let child: ReturnType<typeof spawn>;
+    if (preset.install.kind === "script") {
+      // The vendor's own installer puts the CLI where its guide says (a directory
+      // login-path.ts keeps on the agents' PATH).
+      const { command, args } = scriptInstall(preset.install, process.platform);
+      child = spawn(command, args, { env, cwd: homedir(), stdio: "pipe", windowsHide: true });
+    } else {
+      const npm = resolveTerminalCommand("npm", [], process.platform, env);
+      const prefix = join(this.directory, id);
+      mkdirSync(prefix, { recursive: true, mode: 0o700 });
+      // An agent CLI starts at its newest release rather than the one current when its preset was
+      // written, which would be reported as outdated straight away and could hide new models.
+      // `--save-exact` records the version that was actually installed.
+      const spec =
+        preset.install.kind === "npm" ? `${preset.install.package}@latest` : preset.install.package;
+      allowInstallScripts(prefix, preset.install.package);
+      child = spawn(
+        process.platform === "win32" ? "npm" : npm.command,
+        [
+          "install",
+          "--prefix",
+          prefix,
+          "--no-audit",
+          "--no-fund",
+          "--save-exact",
+          "--ignore-scripts=false",
+          spec,
+        ],
+        { env, cwd: prefix, stdio: "pipe", windowsHide: true },
+      );
+    }
     const job = {
       status: "installing" as "installing" | "installed" | "failed",
       child,
@@ -695,11 +729,23 @@ export class ProviderRegistry {
     child.once("error", () => {
       clearTimeout(timer);
       job.status = "failed";
-      job.error = "Could not start npm on this machine.";
+      job.error =
+        preset.install?.kind === "script"
+          ? "Could not start the installer on this machine."
+          : "Could not start npm on this machine.";
     });
     child.once("close", (code) => {
       clearTimeout(timer);
       job.status = code === 0 && !job.error ? "installed" : "failed";
+      // A vendor's installer can succeed and still leave the CLI somewhere the agents do not look.
+      if (
+        job.status === "installed" &&
+        preset.install?.kind === "script" &&
+        !this.installed(this.config(id))
+      ) {
+        job.status = "failed";
+        job.error = "Installed, but Concors cannot find it. Restart Concors, then try again.";
+      }
       if (job.status === "failed")
         job.error ??= `Installation failed (exit ${code ?? "unknown"}). Check the provider's installation guide.`;
       else {

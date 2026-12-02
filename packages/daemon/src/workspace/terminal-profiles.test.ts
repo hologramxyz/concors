@@ -63,7 +63,8 @@ it("persists profiles and launch snapshots without overwriting concurrent edits 
     store.close();
     store = new WorkspaceStore(file);
     expect(store.snapshot()).toEqual(snapshot);
-    expect(store.snapshot().terminalProfiles).toHaveLength(4);
+    // The built-in profiles (Claude Code, Codex, OpenCode, Antigravity) and the one saved here.
+    expect(store.snapshot().terminalProfiles).toHaveLength(5);
     edit({ kind: "terminal-profile.remove", profileId: profile.id, expectedVersion: 1 });
     const split = edit({
       kind: "pane.split",

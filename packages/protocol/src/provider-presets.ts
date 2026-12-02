@@ -42,6 +42,21 @@ export const providerPresets: ProviderPreset[] = [
     installLink: "https://opencode.ai/docs/",
   },
   {
+    id: "antigravity",
+    label: "Antigravity",
+    engine: "acp",
+    // Antigravity's CLI speaks ACP itself. Each chat already runs its own `agy`, so a worker per
+    // session costs nothing and is what Antigravity needs to load HTTP MCP servers a client passes.
+    command: ["agy", "acp", "--process-per-session"],
+    enabled: true,
+    install: {
+      kind: "script",
+      unix: "https://antigravity.google/cli/install.sh",
+      windows: "https://antigravity.google/cli/install.ps1",
+    },
+    installLink: "https://antigravity.google/docs/getting-started?tab=cli",
+  },
+  {
     id: "pi",
     label: "Pi",
     engine: "pi",

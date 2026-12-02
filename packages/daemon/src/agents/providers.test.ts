@@ -204,8 +204,13 @@ it.each(["claude", "opencode"] as const)(
     const catalog = await c.requestAgent({ kind: "provider-catalog", sessionId: id }, randomUUID());
     expect(catalog.outcome.status).toBe("ok");
     if (catalog.outcome.status !== "ok") throw new Error("Catalog failed");
-    // Only the three agents a machine is set up with are offered until others are enabled.
-    expect(catalog.outcome.providers?.map((p) => p.id)).toEqual(["codex", "claude", "opencode"]);
+    // Only the agents a machine is set up with are offered until others are enabled.
+    expect(catalog.outcome.providers?.map((p) => p.id)).toEqual([
+      "codex",
+      "claude",
+      "opencode",
+      "antigravity",
+    ]);
     expect(instances).toHaveLength(1);
     expect(catalog.outcome.providers?.find((p) => p.id === provider)?.loaded).toBe(false);
     expect(c.agents).toHaveLength(1);
@@ -318,6 +323,7 @@ it("offers the main agents before they are installed and opens a chat that can i
     ["codex", undefined],
     ["claude", false],
     ["opencode", false],
+    ["antigravity", false],
   ]);
   const selected = await c.requestAgent(
     { kind: "provider-catalog", sessionId: id, provider: "claude" },

@@ -97,7 +97,7 @@ const messageFiles = (files: MessageFiles): (AgentAttachment | AgentUpload)[] =>
  */
 const CLEARABLE_ENGINES = ["codex", "claude", "opencode"];
 /** Providers the model picker lists while not installed; a chat's install card can install them. */
-const OFFERED_UNINSTALLED = ["codex", "claude", "opencode"];
+const OFFERED_UNINSTALLED = ["codex", "claude", "opencode", "antigravity"];
 function withClear(controls: AgentControls, engine: string): AgentControls {
   if (!CLEARABLE_ENGINES.includes(engine)) return controls;
   return {

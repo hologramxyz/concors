@@ -964,7 +964,7 @@ test("tapping a strip tab shows it, and + opens the New tab sheet", async ({ pag
   await choose(ui, "Tabs", activeChat);
   await newTab(ui);
   const drawer = ui.getByRole("dialog", { name: "New tab", exact: true });
-  await expectNewTabGroups(drawer, ["Terminal", "Claude Code", "Codex", "OpenCode"]);
+  await expectNewTabGroups(drawer, ["Terminal", "Claude Code", "Codex", "OpenCode", "Antigravity"]);
   await expect(drawer.getByRole("button", { name: /Add pane/ })).toHaveCount(0);
   await drawer.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
@@ -2096,7 +2096,14 @@ test("the New tab sheet lists a saved terminal profile after the built-in ones",
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeVisible();
   await newTab(ui);
   const sheet = ui.getByRole("dialog", { name: "New tab", exact: true });
-  await expectNewTabGroups(sheet, ["Terminal", "Claude Code", "Codex", "OpenCode", "Dev server"]);
+  await expectNewTabGroups(sheet, [
+    "Terminal",
+    "Claude Code",
+    "Codex",
+    "OpenCode",
+    "Antigravity",
+    "Dev server",
+  ]);
   await sheet.getByRole("button", { name: "Dev server", exact: true }).click();
   await expect(ui.getByLabel("Terminal output", { exact: true })).toBeVisible();
 });
