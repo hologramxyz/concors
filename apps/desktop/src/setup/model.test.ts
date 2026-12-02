@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { WorkspaceSnapshot } from "@concors/protocol";
-import { agentReadiness, firstChatTarget, isUntouchedChat } from "./model";
+import { LOCAL_HOST } from "@/workspace/machines";
+import { agentReadiness, currentMachine, firstChatTarget, isUntouchedChat } from "./model";
 
 it("calls an agent ready once it is installed and signed in, and never blocks on what it cannot tell", () => {
   const installed = { installed: true, installStatus: "installed" as const };
@@ -69,4 +70,21 @@ it("finds the selected workspace's open chat, or the first workspace's first tab
   });
   expect(firstChatTarget({ ...workspace, projects: [] })).toBeNull();
   expect(firstChatTarget(null)).toBeNull();
+});
+
+it("carries on with the machine Concors is already on, and never with this computer", () => {
+  const selected = { machineId: "m1", label: "evan-agent" };
+  const cloud = { id: "m1", name: "evan-agent", provider: "ovh" };
+  expect(currentMachine(LOCAL_HOST, [cloud])).toBeNull();
+  expect(currentMachine(selected, [cloud])).toEqual({
+    where: "cloud",
+    machineId: "m1",
+    name: "evan-agent",
+  });
+  expect(currentMachine(selected, [{ ...cloud, provider: "external" }])).toMatchObject({
+    where: "server",
+  });
+  // Before the list loads it counts as a cloud machine; once loaded, one that is gone is not followed.
+  expect(currentMachine(selected, null)).toMatchObject({ where: "cloud", name: "evan-agent" });
+  expect(currentMachine(selected, [])).toBeNull();
 });
