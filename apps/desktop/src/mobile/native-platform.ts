@@ -71,6 +71,17 @@ export const deviceSshKey = {
   },
 } as const;
 
+// The phone's host keeps the session token in SecureStore and never hands it to the web view: the
+// renderer's account calls go through the host (mobile/api.ts), so nothing here should ask for it.
+export const sessionKeychain = {
+  read: async (): Promise<never> => {
+    throw new Error("The phone keeps its session in the app, not the web view.");
+  },
+  write: async (): Promise<never> => {
+    throw new Error("The phone keeps its session in the app, not the web view.");
+  },
+} as const;
+
 // The app store updates the mobile app; nothing in the shared UI should offer to do it here.
 export const appUpdate = {
   installation: async () => ({

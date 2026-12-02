@@ -11,6 +11,7 @@ export { localDaemon, type DaemonIdentity, type LocalDaemonStatus } from "./loca
 export { openExternal } from "./open-external.ts";
 export { canSaveFiles, saveFile, type FileToSave } from "./save-file.ts";
 export { deviceSshKey, type DeviceSshKey } from "./device-ssh-key.ts";
+export { sessionKeychain } from "./session-token.ts";
 export {
   appUpdate,
   type Installation,

@@ -32,6 +32,8 @@ export function useAuth(api: ApiClient): Auth {
 
   const refresh = useCallback(async (): Promise<AuthState> => {
     const ticket = ++generation.current;
+    // The packaged app reads the saved token from the keychain first; the splash covers the wait.
+    await api.tokens.ready?.();
     const hadToken = api.tokens.get() !== null;
     const probe = await probeSession(api);
     const { state: next, dropToken } = interpretProbe(probe, hadToken);

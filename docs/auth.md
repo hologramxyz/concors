@@ -55,7 +55,7 @@ dance on the client.
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `packages/api-client`                          | `@concors/api-client`: fetch-based, host-agnostic client. Validates responses with Zod. Shared with the future mobile app. |
 | `apps/desktop/src/auth/api.ts`                 | The app's single `ApiClient`, pointed at `VITE_CONCORS_API_URL`.                                                           |
-| `apps/desktop/src/auth/token-store.ts`         | Keeps the session token in webview `localStorage` (memory fallback).                                                       |
+| `apps/desktop/src/auth/token-store.ts`         | Keeps the session token in the system keychain (packaged app) or webview `localStorage` (browser build). See below.        |
 | `apps/desktop/src/auth/auth-state.ts`          | `AuthState` machine and error-to-message mapping. Pure, unit-tested.                                                       |
 | `apps/desktop/src/auth/use-auth.ts`            | React hook: restore on mount, sign in/out, organization switch.                                                            |
 | `apps/desktop/src/auth/sign-in.ts`             | Browser sign-in over the loopback port, and whether it can be offered here.                                                |
@@ -77,10 +77,35 @@ Every request carries `credentials: "include"` **and**, when a token is stored,
 
 ### Token storage
 
-The token is the user's credential, not an application secret, and lives in the webview's
-`localStorage` behind the `TokenStore` interface. Planned hardening for the packaged app: a
-keychain-backed store exposed through `apps/desktop/src/tauri/`, swapped in without touching the
-API client. The mobile app will use its platform secure store the same way.
+The token is the user's credential, not an application secret, and lives behind the `TokenStore`
+interface, so where it is kept never touches the API client.
+
+- **Packaged desktop app: the system keychain.** macOS Keychain, Windows Credential Manager, or the
+  Secret Service on Linux (GNOME Keyring, KWallet), under the app identifier
+  (`dev.concors.desktop`) and the name `session-token`. The Rust side
+  (`apps/desktop/src-tauri/src/session_token.rs`, the `keyring` crate) only reads, writes and
+  deletes that entry; `keychainTokenStore` in `token-store.ts` decides the rest. The keychain is
+  asynchronous, so the token is read once at startup (the splash covers it: `useAuth` waits for
+  `TokenStore.ready`) and later writes go out in order.
+- **Moving in.** A token found in webview `localStorage` (saved by a version before this, or there
+  because the keychain refused a write) is written to the keychain on the next launch and removed
+  from `localStorage`. It wins over what the keychain holds, being the newer of the two.
+- **No keychain.** When the keychain cannot be read at all (typically Linux without a Secret
+  Service running, such as a bare window manager or a headless session), the app warns in the
+  console and keeps the token in `localStorage` for that launch, exactly as before, so signing in
+  still works; it tries the keychain again on every launch. A single write the keychain refuses
+  (a locked keyring the person declined to unlock) lands in `localStorage` too and moves in later.
+  A sign-out whose keychain delete fails still forgets the token in the app; the server revokes the
+  session as usual, so a token left behind is rejected on the next launch.
+- **Browser build and browser tests: webview `localStorage`** (memory when storage is refused). There
+  is no keychain to reach, and the acceptance tests sign in by seeding `localStorage`.
+- **Phone: the platform secure store** (SecureStore), in the native host. The web view never holds
+  the token, so `@/tauri`'s `sessionKeychain` is a stub there that refuses to be used.
+
+On Linux the app reads the keychain through the Secret Service, so the first read after login may
+show the desktop's own "unlock your keyring" prompt; the splash stays up until it is answered. On
+macOS, development builds are signed differently on each build, so the Keychain may ask whether
+Concors may use its own entry again; release builds keep one signature and do not ask.
 
 ## What the server provides (and every deployment needs)
 

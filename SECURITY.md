@@ -32,5 +32,9 @@ and will credit you in the fix unless you prefer otherwise.
   vulnerability in itself; managed machines authenticate every connection.
 - The desktop frontend receives only public `VITE_*` configuration. Anything found in the bundle is
   intentionally public.
+- The desktop app keeps the account session token in the system credential store (Keychain,
+  Credential Manager, Secret Service). Where none can be reached, mainly Linux without a Secret
+  Service, it falls back to the webview's storage, readable by other programs running as the same
+  user; see [docs/auth.md](docs/auth.md#token-storage).
 - Tauri capabilities are kept to `core:default` plus the app's own commands. Reports about
   over-broad capabilities or CSP are welcome.
