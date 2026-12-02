@@ -776,6 +776,28 @@ test("a card opens its chat beside the conversation: swap, close, Escape, Open i
     ).toContainText("Private chat");
     await expect(dashk.page.getByRole("textbox", { name: "Message Launch crew" })).toBeVisible();
     await dashk.page.screenshot({ path: join(PANEL_SHOTS, `desktop-teammate-watch-${theme}.png`) });
+
+    // From Tong's avatar in the header, his chat opens in the same panel: the conversation stays.
+    await watched.getByRole("button", { name: "Close chat" }).click();
+    await expect(watched).toHaveCount(0);
+    await dashk.page.locator('[data-member="u-tong"]').click();
+    const tongsChats = dashk.page.getByRole("menu", { name: "Tong" });
+    // Listed once: the machine in view is Tong's, so its chats are not repeated under it.
+    await expect(tongsChats.locator("[data-member-chat]")).toHaveCount(1);
+    await expect(tongsChats.getByRole("menuitem", { name: /Pricing page fix/ })).toBeVisible();
+    await dashk.page.screenshot({
+      path: join(CONSISTENCY_SHOTS, `2-member-panel-menu-${theme}.png`),
+    });
+    await tongsChats.getByRole("menuitem", { name: /Pricing page fix/ }).click();
+    await expect(watched.getByRole("log", { name: "Chat timeline" })).toContainText(
+      "Pricing page fix",
+    );
+    await expect(watched).toHaveAttribute("data-dm-chat-panel", "beside");
+    await expect(dashk.page.getByRole("log", { name: "Conversation" })).toBeVisible();
+    await expect(dashk.page.getByRole("textbox", { name: "Message Launch crew" })).toBeVisible();
+    await dashk.page.screenshot({
+      path: join(CONSISTENCY_SHOTS, `2-member-panel-beside-${theme}.png`),
+    });
     for (const each of [tongPage, dashk]) await each.context.close();
   }
   tong.disconnect();
@@ -864,6 +886,20 @@ test("a card from a teammate's shared machine opens beside the conversation with
     await page.screenshot({
       path: join(PANEL_SHOTS, `desktop-teammate-machine-${dark ? "dark" : "light"}.png`),
     });
+
+    // Simone's avatar lists her chats on her machine; one opens in the same panel, not a desk.
+    await panel.getByRole("button", { name: "Close chat" }).click();
+    await expect(panel).toHaveCount(0);
+    await page.locator('[data-member="u-simone"]').click();
+    const simonesChats = page.getByRole("menu", { name: "Simone" });
+    await simonesChats.getByRole("menuitem", { name: /Signup email bug/ }).click();
+    await expect(panel.getByRole("log", { name: "Chat timeline" })).toContainText(
+      "Signup email bug",
+    );
+    await expect(page.getByRole("log", { name: "Conversation" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Switch machine", exact: true })).toContainText(
+      "Hologram box",
+    );
     await tongPage.context.close();
   }
   simoneOwner.disconnect();

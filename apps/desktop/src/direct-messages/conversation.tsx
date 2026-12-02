@@ -74,7 +74,12 @@ export function ConversationHeader({
                     }}
                     role={memberRoleOnMachine(access, projects, member.userId)}
                     here={!!access?.present.some((person) => person.id === member.userId)}
-                    shared={shared?.find((entry) => entry.owner.userId === member.userId)}
+                    // Not the machine in view: its chats are listed already, once.
+                    shared={shared?.find(
+                      (entry) =>
+                        entry.owner.userId === member.userId &&
+                        entry.machine.id !== context.machineId,
+                    )}
                     tooltip={memberLabel(member)}
                   >
                     <button
