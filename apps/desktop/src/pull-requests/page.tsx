@@ -171,7 +171,11 @@ export function PullRequestsPage({
           </p>
         </div>
         {listed && !noRepositories && (
-          <Button variant="outline" onClick={state.refresh} disabled={state.refreshing}>
+          <Button
+            variant="outline"
+            onClick={state.refresh}
+            disabled={state.refreshing || !!state.loadingRepository}
+          >
             <RefreshCw className={cn("size-4", state.refreshing && "animate-spin")} />
             Refresh
           </Button>
@@ -373,6 +377,9 @@ export function PullRequestsPage({
                       actions={actions}
                       pullRequests={visible(item)}
                       mine={mine}
+                      onLoadMore={() => state.loadMore(project, item.name)}
+                      loadingMore={state.loadingRepository === item.name.toLowerCase()}
+                      paginationBusy={state.refreshing || !!state.loadingRepository}
                       onOpen={(number) =>
                         onNavigate({
                           ...view,
@@ -418,6 +425,9 @@ function Repository({
   actions,
   pullRequests,
   mine,
+  onLoadMore,
+  loadingMore,
+  paginationBusy,
   onOpen,
   onAction,
 }: {
@@ -426,6 +436,9 @@ function Repository({
   actions: boolean;
   pullRequests: PullRequest[];
   mine: boolean;
+  onLoadMore: () => void;
+  loadingMore: boolean;
+  paginationBusy: boolean;
   onOpen: (number: number) => void;
   onAction: (number: number, action: "merge" | "close") => void;
 }) {
@@ -449,7 +462,9 @@ function Repository({
           {repository.error
             ? "Unavailable"
             : mine && repository.openCount && !pullRequests.length
-              ? "None opened by you"
+              ? repository.nextCursor
+                ? "None by you on loaded pages"
+                : "None opened by you"
               : `${repository.openCount} ${state}`}
         </span>
       </header>
@@ -472,12 +487,19 @@ function Repository({
           </ul>
         )
       )}
-      {!repository.error && repository.openCount > repository.pullRequests.length && (
-        <p className="border-t px-4 py-2 text-xs text-muted-foreground">
-          Showing the {repository.pullRequests.length} most recently updated of{" "}
-          {repository.openCount} {state}.
-        </p>
-      )}
+      {!repository.error &&
+        (repository.nextCursor || repository.openCount > repository.pullRequests.length) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2">
+            <p className="text-xs text-muted-foreground">
+              Showing {repository.pullRequests.length} of {repository.openCount} {state}.
+            </p>
+            {repository.nextCursor && (
+              <Button size="sm" variant="outline" onClick={onLoadMore} disabled={paginationBusy}>
+                {loadingMore ? "Loading more…" : "Load more"}
+              </Button>
+            )}
+          </div>
+        )}
     </article>
   );
 }
