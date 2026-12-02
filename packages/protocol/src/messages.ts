@@ -1,4 +1,5 @@
 import { SupervisorRequestSchema, SupervisorResultSchema } from "./supervisor.ts";
+import { SessionChangesRequestSchema, SessionChangesResultSchema } from "./session-changes.ts";
 import {
   DictationAudioSchema,
   DictationEventSchema,
@@ -83,6 +84,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   SupervisorRequestSchema,
   ResourceRequestSchema,
   PullRequestRequestSchema,
+  SessionChangesRequestSchema,
   DictationRequestSchema,
   DictationAudioSchema,
   UploadRequestSchema,
@@ -125,6 +127,7 @@ export const DaemonMessageSchema = z.discriminatedUnion("type", [
   ScheduleListSchema,
   ResourceResultSchema,
   PullRequestResultSchema,
+  SessionChangesResultSchema,
   AgentResultSchema,
   ...AgentEventSchema.options,
   DictationResultSchema,

@@ -24,6 +24,7 @@ import {
   mergePullRequest,
 } from "../github/pull-request-actions.ts";
 import type { WorkspaceStore } from "../workspace/store.ts";
+import type { PullRequestCreator } from "../github/pull-request-create.ts";
 import { childRepositories, workTreeRoot } from "./repositories.ts";
 
 /**
@@ -93,6 +94,8 @@ export interface GitHubSource {
   readonly token: () => Promise<string | null>;
   readonly fetch: Fetcher;
   readonly pullRequest?: PullRequestApi;
+  /** Opening pull requests from a session's changes (changes/service.ts). */
+  readonly createPullRequest?: PullRequestCreator;
 }
 type Outcome = PullRequestResult["outcome"];
 type Action = Exclude<PullRequestOperation, { kind: "list" }>;

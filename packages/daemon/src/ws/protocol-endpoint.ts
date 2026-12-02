@@ -25,6 +25,7 @@ import type { AccountBackendFactory } from "../agents/accounts/manager.ts";
 import { ProjectFiles } from "../files/service.ts";
 import { AgentManager, type AgentProviderFactory } from "../agents/manager.ts";
 import { AgentPlugins } from "../agents/plugins.ts";
+import { SessionChangesService } from "../changes/service.ts";
 import { ProjectManager } from "../projects/manager.ts";
 import { WorkspacePullRequests, type GitHubSource } from "../projects/pull-requests.ts";
 import { GitHubCredentials } from "../github/credentials.ts";
@@ -227,6 +228,12 @@ export function registerProtocolEndpoint(
     providers,
     options.accountBackendFactory,
     (info) => (info.supervisor ? supervisorTools.context(info) : scheduleTools.context(info)),
+  );
+  const sessionChanges = new SessionChangesService(
+    options.workspace,
+    agents.changes,
+    new GitHubCredentials(options.gitHub?.token),
+    options.gitHub?.createPullRequest,
   );
   const schedules = new ScheduleManager(
     new ScheduleStore(
@@ -449,6 +456,7 @@ export function registerProtocolEndpoint(
         message.type === "supervisor.request" ||
         message.type === "resource.request" ||
         message.type === "pull-request.request" ||
+        message.type === "changes.request" ||
         message.type === "upload.request" ||
         message.type === "upload.chunk"
       ) {
@@ -479,6 +487,8 @@ export function registerProtocolEndpoint(
           void resources.request(message).then((result) => send(socket, result));
         else if (message.type === "pull-request.request")
           void pullRequests.request(message).then((result) => send(socket, result));
+        else if (message.type === "changes.request")
+          void sessionChanges.request(message).then((result) => send(socket, result));
         else if (message.type === "theme.request")
           send(socket, {
             type: "theme.result",

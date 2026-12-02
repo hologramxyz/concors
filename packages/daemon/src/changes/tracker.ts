@@ -1,0 +1,510 @@
+import { randomUUID } from "node:crypto";
+import { realpath } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { z } from "zod";
+import {
+  MAX_FILE_OVERLAPS,
+  MAX_SESSION_CHANGE_FILES,
+  type AgentInfo,
+  type FileOverlap,
+  type SessionChangesSummary,
+} from "@concors/protocol";
+import { workTreeRoot } from "../projects/repositories.ts";
+import {
+  checkoutStatus,
+  fingerprint,
+  lineCounts,
+  runGit,
+  type GitRun,
+  type GitStatus,
+} from "./git.ts";
+
+/**
+ * Which files each agent session changed in its workspace's Git checkout, and have not been
+ * committed since.
+ *
+ * Sessions share one folder, so Git alone cannot say whose a change is. Two sources say it:
+ *
+ * - The agent's own file-edit tools (Codex's file changes, Claude Code's Write/Edit, OpenCode's
+ *   edits), which name each file as it is written.
+ * - Git, at the end of each turn: a file that became changed during the turn (or changed again),
+ *   and that no other session owns, was changed by this session's commands. When another session
+ *   in the same checkout worked at the same time, nobody can tell whose command it was, so such
+ *   files are not credited to either; their tool edits still are.
+ *
+ * Git then keeps every list honest: a file that is no longer changed (committed, reverted, or
+ * ignored) leaves the lists, and line counts are always Git's, against the last commit. Folders
+ * outside a Git checkout are not tracked. Lists are saved with the session and survive restarts.
+ *
+ * When a session changes a file another active session also has uncommitted changes to, both get
+ * a same-file warning (`fileOverlaps`); "Wait for it" holds this session's queue until the other's
+ * turn ends.
+ */
+export interface TrackedFile {
+  path: string;
+  status: GitStatus;
+  added: number;
+  removed: number;
+  changedAt: string;
+}
+const RecordSchema = z.object({
+  root: z.string(),
+  files: z.array(
+    z.object({
+      path: z.string(),
+      status: z.enum(["modified", "added", "deleted"]),
+      added: z.number(),
+      removed: z.number(),
+      changedAt: z.string(),
+    }),
+  ),
+});
+type SessionRecord = z.infer<typeof RecordSchema>;
+
+export interface ChangeTrackerHost {
+  agents(): AgentInfo[];
+  agent(id: string): AgentInfo | null;
+  /** Whether a pane shows the session. */
+  shown(id: string): boolean;
+  /** Changes the session's row without counting as its own activity, and tells clients. */
+  patch(id: string, patch: Partial<AgentInfo>): void;
+  load(): { sessionId: string; record: unknown }[];
+  save(sessionId: string, record: SessionRecord | null): void;
+}
+
+const ACTIVE = ["starting", "working", "needs_input"];
+const active = (status: string) => ACTIVE.includes(status);
+/** Past this many changed files, a checkout is too busy for turn-end comparisons to mean much. */
+const MAX_SCANNED = 2000;
+/** How often lists are checked against Git while nothing else prompts it (commits in a terminal). */
+const REFRESH_MS = 60_000;
+/** Folders found not to be checkouts are asked again after this, in case of `git init`. */
+const NOT_CHECKOUT_TTL_MS = 30_000;
+
+interface Turn {
+  root: string;
+  /** When its prompt was sent, in milliseconds. */
+  since: number;
+  /** Each changed file's fingerprint at the start; null when too many to compare. */
+  dirty: Map<string, string> | null;
+  /** Another session in the checkout worked during this turn. */
+  shared: boolean;
+}
+
+export class SessionChangeTracker {
+  readonly #host: ChangeTrackerHost;
+  readonly #run: GitRun;
+  readonly #records = new Map<string, SessionRecord>();
+  readonly #turns = new Map<string, Turn>();
+  readonly #starting = new Map<string, Promise<void>>();
+  readonly #roots = new Map<string, { at: number; root: Promise<string | null> }>();
+  readonly #reconciling = new Map<string, Promise<void>>();
+  readonly #pending = new Map<string, ReturnType<typeof setTimeout>>();
+  #timer: ReturnType<typeof setInterval> | undefined;
+  /** Orders recording a file against asking Git, which a timestamp's millisecond cannot. */
+  #clock = 0;
+  readonly #touched = new Map<string, number>();
+  #closed = false;
+
+  constructor(host: ChangeTrackerHost, run: GitRun = runGit) {
+    this.#host = host;
+    this.#run = run;
+    for (const { sessionId, record } of host.load()) {
+      const parsed = RecordSchema.safeParse(record);
+      if (parsed.success && host.agent(sessionId)) this.#records.set(sessionId, parsed.data);
+      else host.save(sessionId, null);
+    }
+    // A wait a restart cut short: the turn it waited for was stopped. The warning goes, and the
+    // queue stays paused, as every queue does after a restart, until the person resumes it.
+    queueMicrotask(() => {
+      for (const agent of host.agents()) {
+        const overlaps = agent.fileOverlaps ?? [];
+        const left = overlaps.filter(
+          (item) => !item.waiting || active(host.agent(item.sessionId)?.status ?? "idle"),
+        );
+        if (left.length !== overlaps.length) this.#setOverlaps(agent.id, left);
+      }
+    });
+    this.#timer = setInterval(() => void this.refreshAll(), REFRESH_MS);
+    this.#timer.unref();
+  }
+
+  close(): void {
+    this.#closed = true;
+    clearInterval(this.#timer);
+    for (const timer of this.#pending.values()) clearTimeout(timer);
+  }
+
+  /** The session's tracked files, newest change first. */
+  files(sessionId: string): { root: string; files: TrackedFile[] } | null {
+    const record = this.#records.get(sessionId);
+    if (!record) return null;
+    return {
+      root: record.root,
+      files: [...record.files].sort((a, b) => b.changedAt.localeCompare(a.changedAt)),
+    };
+  }
+
+  /** The checkout a session's folder is in, or null. */
+  root(directory: string): Promise<string | null> {
+    const cached = this.#roots.get(directory);
+    if (cached && Date.now() - cached.at < NOT_CHECKOUT_TTL_MS) return cached.root;
+    const root = workTreeRoot(directory).then(
+      (top) => top,
+      () => null,
+    );
+    this.#roots.set(directory, { at: Date.now(), root });
+    // A checkout stays one; only a missing one is asked again.
+    void root.then((top) => {
+      if (top) this.#roots.set(directory, { at: Number.POSITIVE_INFINITY, root });
+    });
+    return root;
+  }
+
+  /** The agent's own tools reported writing these files. */
+  async edited(sessionId: string, directory: string, paths: readonly string[]): Promise<void> {
+    const root = await this.root(directory);
+    if (!root || this.#closed) return;
+    const now = new Date().toISOString();
+    const relativePaths = (
+      await Promise.all(
+        paths.map((path) => inside(root, isAbsolute(path) ? path : join(directory, path))),
+      )
+    ).filter((path): path is string => !!path);
+    if (!relativePaths.length) return;
+    for (const path of relativePaths) this.#track(sessionId, root, path, now);
+    this.#save(sessionId);
+    for (const path of new Set(relativePaths)) this.#checkOverlap(sessionId, root, path);
+    this.#schedule(root);
+  }
+
+  /** Follows each session's status: a turn starting or ending. */
+  observe(prior: AgentInfo, next: AgentInfo): Promise<void> {
+    const work: Promise<void>[] = [];
+    // A prompt's turn was read before it was sent (beforeTurn); its real id arriving changes nothing.
+    if (
+      next.status === "working" &&
+      (!active(prior.status) || prior.turnId !== next.turnId) &&
+      !(
+        prior.turnId?.startsWith("pending:") &&
+        (this.#turns.has(next.id) || this.#starting.has(next.id))
+      )
+    )
+      work.push(this.#turnStarted(next).catch(() => undefined));
+    if (active(prior.status) && !active(next.status)) {
+      this.#releaseWaiting(next.id);
+      // After the start's snapshot, when a turn was quicker than reading it.
+      const started = this.#starting.get(next.id) ?? Promise.resolve();
+      work.push(started.then(() => this.#turnEnded(next.id)).catch(() => undefined));
+    }
+    return Promise.all(work).then(() => undefined);
+  }
+
+  /**
+   * A prompt is being sent: note when, and what the checkout looks like, so that whatever its
+   * commands change is told apart from what was there before.
+   */
+  beforeTurn(agent: AgentInfo): void {
+    void this.#turnStarted(agent).catch(() => undefined);
+  }
+
+  /** Stops tracking `paths` (or all) for a session; the files are left as they are. */
+  forget(sessionId: string, paths?: readonly string[]): void {
+    const record = this.#records.get(sessionId);
+    if (!record) return;
+    const drop = paths ? new Set(paths) : null;
+    record.files = drop ? record.files.filter((file) => !drop.has(file.path)) : [];
+    this.#save(sessionId);
+    this.#cleanOverlaps(record.root);
+  }
+
+  /** Answers a same-file warning. */
+  answer(sessionId: string, overlapId: string, action: "wait" | "dismiss"): void {
+    const agent = this.#host.agent(sessionId);
+    const overlap = agent?.fileOverlaps?.find((item) => item.id === overlapId);
+    if (!agent || !overlap) throw new Error("This warning is no longer open");
+    const other = this.#host.agent(overlap.sessionId);
+    if (action === "wait" && other && active(other.status)) {
+      this.#host.patch(sessionId, {
+        fileOverlaps: (agent.fileOverlaps ?? []).map((item) =>
+          item.id === overlapId ? { ...item, waiting: true } : item,
+        ),
+        queuePaused: true,
+      });
+      return;
+    }
+    // Keep going, or nothing left to wait for. Stopping a wait lets the queue go on.
+    const left = (agent.fileOverlaps ?? []).filter((item) => item.id !== overlapId);
+    this.#host.patch(sessionId, {
+      fileOverlaps: left.length ? left : undefined,
+      ...(overlap.waiting && !left.some((item) => item.waiting) ? { queuePaused: false } : {}),
+    });
+  }
+
+  /** Checks one checkout's lists against Git now. */
+  reconcile(root: string): Promise<void> {
+    const previous = this.#reconciling.get(root) ?? Promise.resolve();
+    const next = previous.then(() => this.#reconcile(root)).catch(() => undefined);
+    this.#reconciling.set(root, next);
+    void next.finally(() => {
+      if (this.#reconciling.get(root) === next) this.#reconciling.delete(root);
+    });
+    return next;
+  }
+
+  async refreshAll(): Promise<void> {
+    await Promise.all(
+      [...new Set([...this.#records.values()].map((r) => r.root))].map((root) =>
+        this.reconcile(root),
+      ),
+    );
+  }
+
+  #track(sessionId: string, root: string, path: string, at: string) {
+    let record = this.#records.get(sessionId);
+    if (!record || record.root !== root) {
+      // A session moved to another checkout keeps only the newer one's list.
+      record = { root, files: [] };
+      this.#records.set(sessionId, record);
+    }
+    this.#touched.set(`${sessionId}\0${path}`, ++this.#clock);
+    const existing = record.files.find((file) => file.path === path);
+    if (existing) existing.changedAt = at;
+    else record.files.push({ path, status: "modified", added: 0, removed: 0, changedAt: at });
+    if (record.files.length > MAX_SESSION_CHANGE_FILES) {
+      record.files.sort((a, b) => b.changedAt.localeCompare(a.changedAt));
+      record.files.length = MAX_SESSION_CHANGE_FILES;
+    }
+  }
+
+  #save(sessionId: string) {
+    const record = this.#records.get(sessionId);
+    if (!this.#host.agent(sessionId)) {
+      this.#records.delete(sessionId);
+      return;
+    }
+    if (!record?.files.length) {
+      this.#records.delete(sessionId);
+      this.#host.save(sessionId, null);
+    } else this.#host.save(sessionId, record);
+    this.#publish(sessionId);
+  }
+
+  #publish(sessionId: string) {
+    const agent = this.#host.agent(sessionId);
+    if (!agent) return;
+    const summary = summarize(this.#records.get(sessionId));
+    if (JSON.stringify(summary) !== JSON.stringify(agent.changes))
+      this.#host.patch(sessionId, { changes: summary });
+  }
+
+  #schedule(root: string) {
+    clearTimeout(this.#pending.get(root));
+    const timer = setTimeout(() => {
+      this.#pending.delete(root);
+      void this.reconcile(root);
+    }, 250);
+    timer.unref();
+    this.#pending.set(root, timer);
+  }
+
+  async #reconcile(root: string): Promise<void> {
+    if (this.#closed) return;
+    const sessions = [...this.#records].filter(([, record]) => record.root === root);
+    if (!sessions.length) return this.#cleanOverlaps(root);
+    // A file recorded after Git was asked may not show in its answer yet.
+    const asked = ++this.#clock;
+    let status: Map<string, GitStatus>;
+    try {
+      status = await checkoutStatus(root, this.#run);
+    } catch {
+      // A checkout that is gone, or Git busy: try again next time rather than drop the lists.
+      return;
+    }
+    const owned = new Map<string, GitStatus>();
+    for (const [, record] of sessions)
+      for (const file of record.files) {
+        const now = status.get(file.path);
+        if (now) owned.set(file.path, now);
+      }
+    const counts = await lineCounts(root, owned, this.#run).catch(() => null);
+    for (const [sessionId, record] of sessions) {
+      const files = record.files.flatMap((file) => {
+        const now = status.get(file.path);
+        // Edited since Git was asked: kept as it is for the next check.
+        if (!now) {
+          const key = `${sessionId}\0${file.path}`;
+          if ((this.#touched.get(key) ?? 0) > asked) return [file];
+          this.#touched.delete(key);
+          return [];
+        }
+        const count = counts?.get(file.path);
+        return [
+          {
+            ...file,
+            status: now,
+            added: count?.added ?? file.added,
+            removed: count?.removed ?? file.removed,
+          },
+        ];
+      });
+      if (this.#records.get(sessionId) !== record) continue;
+      if (JSON.stringify(files) !== JSON.stringify(record.files)) {
+        record.files = files;
+        this.#save(sessionId);
+      } else this.#publish(sessionId);
+    }
+    this.#cleanOverlaps(root);
+  }
+
+  #turnStarted(agent: AgentInfo): Promise<void> {
+    const started = this.#snapshot(agent, Date.now());
+    this.#starting.set(agent.id, started);
+    void started.finally(() => {
+      if (this.#starting.get(agent.id) === started) this.#starting.delete(agent.id);
+    });
+    return started;
+  }
+
+  async #snapshot(agent: AgentInfo, since: number) {
+    const root = await this.root(agent.directory);
+    if (!root || this.#closed) return;
+    let shared = false;
+    for (const [id, turn] of this.#turns)
+      if (id !== agent.id && turn.root === root) {
+        turn.shared = true;
+        shared = true;
+      }
+    const turn: Turn = { root, since, dirty: null, shared };
+    this.#turns.set(agent.id, turn);
+    const status = await checkoutStatus(root, this.#run).catch(() => null);
+    if (!status || status.size > MAX_SCANNED) return;
+    const dirty = new Map<string, string>();
+    for (const path of status.keys()) dirty.set(path, (await fingerprint(root, path)).print);
+    turn.dirty = dirty;
+  }
+
+  async #turnEnded(sessionId: string) {
+    const turn = this.#turns.get(sessionId);
+    this.#turns.delete(sessionId);
+    const agent = this.#host.agent(sessionId);
+    const root = turn?.root ?? (agent ? await this.root(agent.directory) : null);
+    if (!root) return;
+    if (turn?.dirty && !turn.shared && agent) {
+      const status = await checkoutStatus(root, this.#run).catch(() => null);
+      if (status && status.size <= MAX_SCANNED) {
+        const others = new Set(
+          [...this.#records]
+            .filter(([id, record]) => id !== sessionId && record.root === root)
+            .flatMap(([, record]) => record.files.map((file) => file.path)),
+        );
+        const now = new Date().toISOString();
+        let changed = false;
+        for (const path of status.keys()) {
+          if (others.has(path)) continue;
+          // Changed since the start, or written after the prompt went out: the snapshot is read
+          // while the turn begins, so a quick command can beat it.
+          const { print, modified } = await fingerprint(root, path);
+          if (turn.dirty.get(path) === print && modified < turn.since) continue;
+          this.#track(sessionId, root, path, now);
+          changed = true;
+        }
+        if (changed) this.#save(sessionId);
+      }
+    }
+    await this.reconcile(root);
+  }
+
+  #checkOverlap(sessionId: string, root: string, path: string) {
+    for (const [otherId, record] of this.#records) {
+      if (otherId === sessionId || record.root !== root) continue;
+      if (!record.files.some((file) => file.path === path)) continue;
+      const other = this.#host.agent(otherId);
+      if (!other || other.supervisor || !(active(other.status) || this.#host.shown(otherId)))
+        continue;
+      this.#addOverlap(sessionId, otherId, path);
+      this.#addOverlap(otherId, sessionId, path);
+    }
+  }
+
+  #addOverlap(sessionId: string, otherId: string, path: string) {
+    const agent = this.#host.agent(sessionId);
+    if (!agent) return;
+    const current = agent.fileOverlaps ?? [];
+    if (current.some((item) => item.sessionId === otherId && item.path === path)) return;
+    const overlap: FileOverlap = {
+      id: randomUUID(),
+      sessionId: otherId,
+      path,
+      createdAt: new Date().toISOString(),
+      waiting: false,
+    };
+    this.#setOverlaps(sessionId, [...current, overlap].slice(-MAX_FILE_OVERLAPS));
+  }
+
+  #setOverlaps(sessionId: string, overlaps: FileOverlap[]) {
+    this.#host.patch(sessionId, { fileOverlaps: overlaps.length ? overlaps : undefined });
+  }
+
+  /** The other session's turn ended: whoever waited for it goes on. */
+  #releaseWaiting(finishedId: string) {
+    for (const agent of this.#host.agents()) {
+      const overlaps = agent.fileOverlaps ?? [];
+      if (!overlaps.some((item) => item.sessionId === finishedId && item.waiting)) continue;
+      const left = overlaps.filter((item) => !(item.sessionId === finishedId && item.waiting));
+      const stillWaiting = left.some((item) => item.waiting);
+      this.#host.patch(agent.id, {
+        fileOverlaps: left.length ? left : undefined,
+        ...(stillWaiting ? {} : { queuePaused: false }),
+      });
+    }
+  }
+
+  /** Drops warnings about a file one of the two sessions no longer has uncommitted. */
+  #cleanOverlaps(root: string) {
+    for (const agent of this.#host.agents()) {
+      const overlaps = agent.fileOverlaps;
+      if (!overlaps?.length) continue;
+      const record = this.#records.get(agent.id);
+      if (record && record.root !== root) continue;
+      const keep = overlaps.filter(
+        (item) =>
+          item.waiting ||
+          (!!this.#host.agent(item.sessionId) &&
+            has(record, item.path) &&
+            has(this.#records.get(item.sessionId), item.path)),
+      );
+      if (keep.length !== overlaps.length) this.#setOverlaps(agent.id, keep);
+    }
+  }
+}
+
+const has = (record: SessionRecord | undefined, path: string) =>
+  !!record?.files.some((file) => file.path === path);
+
+export function summarize(record: SessionRecord | undefined): SessionChangesSummary | undefined {
+  if (!record?.files.length) return undefined;
+  return {
+    files: record.files.length,
+    added: record.files.reduce((sum, file) => sum + file.added, 0),
+    removed: record.files.reduce((sum, file) => sum + file.removed, 0),
+    updatedAt: record.files.reduce(
+      (latest, file) => (file.changedAt > latest ? file.changedAt : latest),
+      record.files[0]?.changedAt ?? new Date(0).toISOString(),
+    ),
+  };
+}
+
+/** `file` relative to `root` with forward slashes, or null when it is outside the checkout. */
+async function inside(root: string, file: string): Promise<string | null> {
+  const direct = relative(root, file);
+  const within = (path: string) => !!path && !path.startsWith("..") && !isAbsolute(path);
+  if (within(direct)) return direct.split(sep).join("/");
+  // The folder may be reached through a link (macOS's /tmp, a symlinked home).
+  const real = await realpath(dirname(file)).then(
+    (folder) => join(folder, basename(file)),
+    () => null,
+  );
+  const resolved = real ? relative(root, real) : "";
+  return within(resolved) ? resolved.split(sep).join("/") : null;
+}

@@ -59,6 +59,10 @@ Source provenance, adaptation notes, and license locations are recorded in
 - Enter sends; Shift+Enter adds a line. While working, Enter queues a follow-up
   on the daemon. Up to 20 queued messages can continue after all clients close.
   Stop, failure, and a daemon restart pause delivery until explicitly resumed.
+- Each chat keeps a list of the files it changed and has not committed. Its header says how many
+  and opens **Review changes**, which commits only those files or opens a pull request with them.
+  Two chats changing one file both get a same-file warning. See
+  [each chat's changes](session-changes.md).
 - Unsent drafts are scoped to machine and conversation. They survive view
   unmounts; browser storage also preserves them for seven days when available.
   Restricted webviews fall back to scoped memory. Uncertain sends retain their

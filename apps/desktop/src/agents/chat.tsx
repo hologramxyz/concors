@@ -62,6 +62,9 @@ import { PinnedSubAgents } from "./pinned-sub-agents";
 import { knownSubAgentRows, runningSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
 import { SubAgentPanel } from "./sub-agent-view";
+import { ReviewChangesPanel } from "./review-changes-panel";
+import { setReviewOpen, useReviewOpen } from "./review-changes-state";
+import { FileOverlapNotices } from "./session-changes";
 
 export function ChatPane({
   project,
@@ -492,7 +495,17 @@ export function Chat({
   const [busy, setBusy] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [subAgent, setSubAgent] = useState<SubAgentTarget | null>(null);
+  const [subAgent, setSubAgentState] = useState<SubAgentTarget | null>(null);
+  // One panel beside the chat at a time: a sub-agent's details or Review changes.
+  const reviewing = useReviewOpen(sessionId);
+  const setSubAgent = useCallback(
+    (target: SubAgentTarget | null) => {
+      if (target) setReviewOpen(sessionId, false);
+      setSubAgentState(target);
+    },
+    [sessionId],
+  );
+  if (reviewing && subAgent) setSubAgentState(null);
   const root = useRef<HTMLDivElement>(null);
   const { scroll, onScroll, atBottom, latest, jumpToMessage } = useConversationScroll(
     conversation,
@@ -668,6 +681,7 @@ export function Chat({
         />
       )}
       {agent && <AgentLimitPrompt agent={agent} canEdit={!!connected} />}
+      {agent && <FileOverlapNotices agent={agent} canEdit={!!connected} />}
     </>
   );
   const composer = agent && (
@@ -859,7 +873,14 @@ export function Chat({
           )}
           {start && <StartSpace open={fresh}>{fresh && start}</StartSpace>}
         </div>
-        {subAgent && (
+        {reviewing && agent && (
+          <ReviewChangesPanel
+            agent={agent}
+            canEdit={canEdit}
+            onClose={() => setReviewOpen(sessionId, false)}
+          />
+        )}
+        {subAgent && !reviewing && (
           <SubAgentPanel
             key={`${subAgent.item.id}:${subAgent.childId}`}
             sessionId={sessionId}
