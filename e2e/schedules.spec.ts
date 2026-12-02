@@ -45,7 +45,6 @@ test("schedules create, run, reopen their agent, pause, edit and delete", async 
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Name", { exact: true }).fill("Daily review");
     await pick(dialog, "Provider", "Codex");
-    await dialog.getByLabel("Model", { exact: true }).fill("fixture");
     await dialog.getByLabel("Prompt", { exact: true }).fill("Review recent commits");
     await dialog.getByLabel("Time zone", { exact: true }).fill("Europe/Rome");
     await dialog.getByRole("button", { name: "Create schedule", exact: true }).click();
@@ -128,7 +127,6 @@ test("a schedule's files are uploaded, kept, edited and sent with each run", asy
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Name", { exact: true }).fill("Find internships");
     await pick(dialog, "Provider", "Codex");
-    await dialog.getByLabel("Model", { exact: true }).fill("fixture");
     await dialog.getByLabel("Prompt", { exact: true }).fill("Apply to new internships");
     await expect(dialog.getByText(/^Sent with every run/)).toBeVisible();
     const files = dialog.getByRole("list", { name: "Files" });
