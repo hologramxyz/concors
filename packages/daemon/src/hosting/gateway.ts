@@ -14,6 +14,7 @@ import type { Logger } from "../managed/log.ts";
 import { collectMachineResources } from "../managed/resources.ts";
 import { createHeartbeat } from "../managed/heartbeat.ts";
 import { createAttentionReporter, PromptSenders } from "../managed/attention.ts";
+import { createDirectMessages } from "../managed/direct-messages.ts";
 import { countHostSessions } from "../managed/sessions.ts";
 import { relayManagedSocket } from "./managed-relay.ts";
 import { DAEMON_VERSION } from "../version.ts";
@@ -93,6 +94,16 @@ export function createPersistentGateway(
         logger: managed.logger,
         ...(managed.heartbeatFetch ? { fetchImpl: managed.heartbeatFetch } : {}),
         ...(managed.attentionRetryMs ? { retryMs: managed.attentionRetryMs } : {}),
+      })
+    : undefined;
+  // Bots' tags in direct messages, and session cards (see direct-messages.ts).
+  const directMessages = managed
+    ? createDirectMessages({
+        ...managed.config,
+        verifier: managed.verifier,
+        host,
+        logger: managed.logger,
+        ...(managed.heartbeatFetch ? { fetchImpl: managed.heartbeatFetch } : {}),
       })
     : undefined;
   const bindHost = managed ? "0.0.0.0" : config.host;
@@ -405,6 +416,7 @@ export function createPersistentGateway(
       if (!address || typeof address === "string") throw new Error("Gateway did not start");
       heartbeat?.start();
       attention?.start();
+      directMessages?.start();
       const hostname = managed ? managed.config.hostname : config.host;
       return `${managed?.tls ? "https" : "http"}://${hostname.includes(":") ? `[${hostname}]` : hostname}:${address.port}`;
     },
@@ -412,6 +424,7 @@ export function createPersistentGateway(
       closing = true;
       heartbeat?.stop();
       await attention?.stop();
+      await directMessages?.stop();
       for (const socket of sockets) socket.destroy();
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
