@@ -35,7 +35,59 @@ describe("answeredNotice", () => {
       action: "pnpm test",
       command: true,
       outcome: null,
+      title: null,
     });
+  });
+
+  it("names the request as the Needs you dialog does, from the request the daemon keeps", () => {
+    const kept = (engine: string, pending: Partial<AgentPending>) =>
+      JSON.stringify({
+        engine,
+        pending: {
+          id: "approval-1",
+          turnId: "turn-1",
+          kind: "approval",
+          title: "Allow file changes?",
+          summary: "",
+          detail: "",
+          decisions: ["accept", "decline", "cancel"],
+          questions: [],
+          ...pending,
+        },
+      });
+    // A file request reads as its verb and the file's name alone; a command as "Run …", or as
+    // Claude Code's description of it when it gives one; a question as itself.
+    const write = kept("claude", {
+      summary: `${JSON.stringify({ file_path: "/game/notes/haiku.txt", content: "x" })}\nWrite`,
+      detail: JSON.stringify({ reason: "Write" }),
+    });
+    const run = kept("claude", {
+      title: "Allow command execution?",
+      summary: `${JSON.stringify({ command: "pnpm test" })}\nBash`,
+      detail: JSON.stringify({ reason: "Bash" }),
+    });
+    const input = JSON.stringify({ command: "pnpm test", description: "Run the test suite" });
+    const described = kept("claude", {
+      title: "Allow command execution?",
+      summary: `${input}\nBash`,
+      detail: JSON.stringify({ command: input, reason: "Bash" }),
+    });
+    const asked = kept("claude", {
+      kind: "questions",
+      questions: [
+        { id: "0", header: "Color", question: "Which color?", isSecret: false, options: [] },
+      ],
+    });
+    const title = (detail: string, quote = "> Write haiku.txt") =>
+      answeredNotice(notice(`${sentence}\n\n${quote}\n\nAllowed once.`, { detail }))?.title;
+    expect(title(write)).toBe("Write haiku.txt");
+    expect(title(run, "> pnpm test")).toBe("Run pnpm test");
+    expect(title(described, "> pnpm test")).toBe("Run the test suite");
+    expect(title(asked, "> Which color?")).toBe("Which color?");
+    // Notices from before the daemon kept requests, or with details that are not one, have none.
+    expect(title("")).toBeNull();
+    expect(title("{not json")).toBeNull();
+    expect(title(JSON.stringify({ engine: "claude", pending: { id: 1 } }))).toBeNull();
   });
 
   it("reads how it was answered from the daemon's last line", () => {
@@ -46,6 +98,7 @@ describe("answeredNotice", () => {
         action: "pnpm test",
         command: true,
         outcome,
+        title: null,
       });
   });
 
@@ -57,6 +110,7 @@ describe("answeredNotice", () => {
       action: "Which color?",
       command: false,
       outcome: null,
+      title: null,
     });
   });
 
@@ -231,6 +285,8 @@ describe("the daemon's answered-approval notice", () => {
       command: true,
       // Nothing saved how it was answered.
       outcome: "Answered",
+      // Named as the Needs you dialog names it, from the request the daemon keeps.
+      title: "Run pnpm test",
     });
     // Folded with another, it still names its chat.
     expect(answeredRuns<Row>([item!, item!], (id) => id === CHAT)[0]?.answered).toHaveLength(2);
@@ -246,6 +302,7 @@ describe("the daemon's answered-approval notice", () => {
       action: "Write index.html",
       command: false,
       outcome: "Answered",
+      title: "Write index.html",
     });
   });
 
@@ -280,6 +337,7 @@ describe("the daemon's answered-approval notice", () => {
         action: "Which color?",
         command: false,
         outcome: "Answered",
+        title: "Which color?",
       });
       expect(answeredSummary([item!, item!])).toBe("2 questions answered");
     }

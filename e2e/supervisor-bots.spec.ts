@@ -2066,11 +2066,11 @@ test("a bot's run of finished or answered rows folds, and a waiting request neve
   // The fold opens as today's does.
   await fold.getByRole("button", { name: "2 earlier results" }).click();
   await expect(fold.getByRole("article", { name: `${name} finished`, exact: true })).toHaveCount(2);
-  // Once answered, it joins the run, and the turn it let carry on finishes after it: five rows,
-  // four folded under the latest.
+  // Once answered, it joins the run: four rows, three folded under the latest. The turn it let
+  // carry on ends without a reply, so it adds no Finished row.
   await approval.getByRole("button", { name: "Allow once", exact: true }).click();
   await expect(log.getByRole("article", { name: "Earlier results" }).last()).toContainText(
-    "4 earlier results",
+    "3 earlier results",
     { timeout: 20000 },
   );
   await deleteBot(page, name);
@@ -2126,8 +2126,33 @@ test("a bot asked for workspace work starts a named chat there, and its approval
     await expect(approval.locator("[data-row-bot]")).toHaveCount(1);
     await expect(approval).toContainText(name);
     await expect(approval).toContainText("haiku.txt");
+    // The bot's own turn only started that chat: no Finished row of its own.
+    const finished = log.getByRole("article", { name: `${name} finished`, exact: true });
+    await expect(finished).toHaveCount(0);
+    // Answered, its row shrinks to the title the Needs you dialog gives it.
+    await approval.getByRole("button", { name: `Review ${chat} needs your approval` }).click();
+    const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
+    const title = (await dialog.getByRole("heading").first().textContent())?.trim() ?? "";
+    expect(title).toMatch(/haiku\.txt/);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
     await approval.getByRole("button", { name: "Decline", exact: true }).click();
     await expect(approval).toHaveCount(0);
+    const answered = log.locator('[data-answered="Declined"]', { hasText: chat }).last();
+    await expect(answered).toBeVisible();
+    await expect(answered).toContainText(title);
+
+    // A turn with nothing to say posts no Finished row either; one with a reply still does.
+    await bots.getByRole("button", { name, exact: true }).click();
+    await sendIn(page, "primitive-empty-reply");
+    await expect(start.getByRole("button", { name: "Send message", exact: true })).toBeVisible({
+      timeout: 20000,
+    });
+    await sendIn(page, "Hello there");
+    await expect(start.getByRole("log")).toContainText("Hello from Codex", { timeout: 20000 });
+    await bots.getByRole("button", { name: "Supervisor", exact: true }).click();
+    await expect(finished).toHaveCount(1, { timeout: 20000 });
+    await expect(finished.locator("[data-finished-quote]")).toContainText("Hello from Codex");
     await deleteBot(page, name);
   } finally {
     await cleanup();

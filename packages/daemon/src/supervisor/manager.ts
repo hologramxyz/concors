@@ -331,6 +331,8 @@ export class SupervisorManager {
   }
   /** Each owned chat's Supervisor container, read once until an owner or delivery changes. */
   private ownerCache: Map<string, string> | undefined;
+  /** `<session>:<turn>` of turns that handed work on: see delegatedBy. */
+  private readonly delegated = new Set<string>();
   /**
    * Where a bot's work is shown besides its own chat: the original Supervisor's shown
    * conversation, for a bot's own conversation or a chat a bot owns.
@@ -343,8 +345,11 @@ export class SupervisorManager {
     const heir = pane?.kind === "pane" ? pane.sessionId : null;
     if (!heir) return null;
     let projectId: string | undefined;
+    // A bot's own conversation, rather than a chat it owns.
+    let own = false;
     try {
       const agent = this.store.agent(sessionId);
+      own = !!agent.supervisor;
       projectId = agent.supervisor
         ? agent.projectId
         : (this.ownerCache ??= new Map(
@@ -354,23 +359,44 @@ export class SupervisorManager {
       return null;
     }
     if (!projectId || !bots.has(projectId)) return null;
-    // A bot's turn on a hand-off ends on the hand-off's row, so it posts no result of its own.
     return {
       supervisorId: heir,
       bot: projectId,
-      skipResult: (turnId) => {
-        const prompt = this.store
-          .agentTurnItems(sessionId, turnId)
-          .find((item) => item.kind === "user");
-        const delivery = prompt?.origin?.deliveryId;
-        return (
-          !!delivery &&
+      skipResult: (turnId, status) => {
+        const items = this.store.agentTurnItems(sessionId, turnId);
+        // A bot's turn on a hand-off ends on the hand-off's row, so it posts no result of its own.
+        const delivery = items.find((item) => item.kind === "user")?.origin?.deliveryId;
+        if (
+          delivery &&
           this.handoffRecords().some(
             (h) => (h.deliveryId ?? h.id) === delivery || h.id === delivery,
           )
+        )
+          return true;
+        if (!own || status !== "done") return false;
+        // A turn that handed work on or started a chat: the hand-off's row or the chat's own rows
+        // show what came of it.
+        if (this.delegated.has(`${sessionId}:${turnId}`)) return true;
+        // A turn with nothing to show: no reply, or one that says nothing.
+        const reply = items.findLast(
+          (item) => item.kind === "assistant" && item.presentation?.type !== "thinking",
         );
+        return !reply || emptyReply(reply.text);
       },
     };
+  }
+  /**
+   * Notes that a Supervisor conversation's running turn handed work on: asked a bot, started a
+   * chat or sent one work. Only this daemon's run needs it, to leave that turn's result out of the
+   * original Supervisor's chat; the oldest go first past a few hundred.
+   */
+  private delegatedBy(source: AgentInfo): void {
+    if (!source.turnId) return;
+    this.delegated.add(`${source.id}:${source.turnId}`);
+    if (this.delegated.size > 500) {
+      const [oldest] = this.delegated;
+      if (oldest) this.delegated.delete(oldest);
+    }
   }
   /** The original Supervisor's shown conversation, where the person sees the whole team's work. */
   private heir(): string | null {
@@ -1194,14 +1220,20 @@ export class SupervisorManager {
       }
       this.watches.track(source.id, agent.id, receipt.id);
       this.own(agent.id, source);
+      this.delegatedBy(source);
       return { sessionId: agent.id, projectId: agent.projectId, status: agent.status };
     }
-    if (op.kind === "ask-bot") return this.askBot(source, op, receipt);
+    if (op.kind === "ask-bot") {
+      const result = await this.askBot(source, op, receipt);
+      this.delegatedBy(source);
+      return result;
+    }
     const target = this.target(op.sessionId);
     if (op.kind === "send") {
       this.recipient(source, target.provider);
       this.watches.track(source.id, target.id, receipt.id);
       this.own(target.id, source);
+      this.delegatedBy(source);
     }
     if (!receipt.agentRequest) {
       if (op.kind === "send") {

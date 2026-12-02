@@ -1,4 +1,5 @@
-import type { AgentItem } from "@concors/protocol";
+import type { AgentItem, AgentPending } from "@concors/protocol";
+import { needsTitle, pendingNeeds } from "./overview-model";
 
 /**
  * Supervisor's note that a chat it watches is no longer waiting on a request: posted under the
@@ -27,6 +28,34 @@ export interface AnsweredNotice {
   command: boolean;
   /** How it was answered, when the daemon says: "Allowed once", "Declined" or "Answered". */
   outcome: AnsweredOutcome | null;
+  /**
+   * What it asked in short, as the Needs you dialog titles it ("Write haiku.txt", "Run pnpm
+   * test"), from the request newer daemons keep with the notice; null without one.
+   */
+  title: string | null;
+}
+
+/** The dialog's title for the request a notice keeps as its detail: `{engine, pending}` as JSON. */
+function keptTitle(detail: string): string | null {
+  if (!detail) return null;
+  try {
+    const kept = JSON.parse(detail) as { engine?: unknown; pending?: Partial<AgentPending> };
+    const pending = kept.pending;
+    // Only the fields the title reads are checked; the daemon wrote the rest.
+    if (
+      !pending ||
+      !["approval", "questions", "elicitation"].includes(pending.kind ?? "") ||
+      typeof pending.summary !== "string" ||
+      typeof pending.detail !== "string" ||
+      !Array.isArray(pending.questions)
+    )
+      return null;
+    // Only Codex's requests are read differently; a harness left unsaid is read as any other.
+    const engine = typeof kept.engine === "string" ? kept.engine : "";
+    return needsTitle(pendingNeeds(pending as AgentPending, engine)).trim() || null;
+  } catch {
+    return null;
+  }
 }
 
 export type AnsweredOutcome = "Allowed once" | "Declined" | "Answered";
@@ -40,7 +69,8 @@ function kindOf(sentence: string): AnsweredKind {
 }
 
 export function answeredNotice(
-  item: Pick<AgentItem, "kind" | "title" | "id" | "text" | "origin">,
+  item: Pick<AgentItem, "kind" | "title" | "id" | "text" | "origin"> &
+    Partial<Pick<AgentItem, "detail">>,
 ): AnsweredNotice | null {
   if (item.kind !== "system" || !item.origin || item.title !== ANSWERED_TITLE) return null;
   const sessionId = NOTICE_ID.exec(item.id)?.[1];
@@ -66,6 +96,7 @@ export function answeredNotice(
     action,
     command: kind !== "question" && !FILE_ACTION.test(action),
     outcome,
+    title: keptTitle(item.detail ?? ""),
   };
 }
 

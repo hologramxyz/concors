@@ -1,5 +1,6 @@
 import type {
   AgentInfo,
+  AgentPending,
   SupervisorBrief,
   SupervisorDelivery,
   WorkspaceSnapshot,
@@ -126,8 +127,19 @@ export const needsYou = (agent: AgentInfo) =>
 
 function needs(agent: AgentInfo): OverviewRow["needs"] {
   const pending = agent.pending[0];
-  if (pending?.kind === "approval") {
-    const engine = agent.engine ?? agent.provider;
+  if (pending) return pendingNeeds(pending, agent.engine ?? agent.provider);
+  // A failure already seen needs nothing more; its paused queue, if any, still does.
+  if (agent.status === "failed" && chatState(agent) === "attention")
+    // In plain words; the raw error is in the chat and the review's box.
+    return { action: "Failed", text: failureWords(agent.error) };
+  if (queuePaused(agent))
+    return { action: "Queue paused", text: waitingWords(agent.queue?.length ?? 0) };
+  return null;
+}
+
+/** What a waiting request asks of the person, from the request and its chat's harness. */
+export function pendingNeeds(pending: AgentPending, engine: string): OverviewRow["needs"] {
+  if (pending.kind === "approval") {
     const description =
       approvalDetails(pending)?.description ||
       (engine === "codex" &&
@@ -150,7 +162,7 @@ function needs(agent: AgentInfo): OverviewRow["needs"] {
       };
     return { action: "Approve", text: firstLine(summary), code: true, ...prose };
   }
-  if (pending?.kind === "questions")
+  if (pending.kind === "questions")
     return {
       action: "",
       text: pending.questions
@@ -158,14 +170,25 @@ function needs(agent: AgentInfo): OverviewRow["needs"] {
         .filter(Boolean)
         .join(" "),
     };
-  if (pending) return { action: "Respond", text: pending.summary };
-  // A failure already seen needs nothing more; its paused queue, if any, still does.
-  if (agent.status === "failed" && chatState(agent) === "attention")
-    // In plain words; the raw error is in the chat and the review's box.
-    return { action: "Failed", text: failureWords(agent.error) };
-  if (queuePaused(agent))
-    return { action: "Queue paused", text: waitingWords(agent.queue?.length ?? 0) };
-  return null;
+  return { action: "Respond", text: pending.summary };
+}
+
+/**
+ * The short form of what an item asks, the review's title: the request's own words when it has
+ * them ("Run the test suite"), else its verb and the file's name alone ("Write REPEAT.md"), the
+ * command it would run ("Run pnpm test"), or the question. Never the row's "Approve:" or a full
+ * path; the request box under it has the path.
+ */
+export function needsTitle(needs: OverviewRow["needs"]): string {
+  if (!needs) return "";
+  if (needs.action === "Queue paused") return "Queue paused";
+  if (needs.action === "Failed") return needs.text || "Failed";
+  // Codex gives the tool's name as the reason, which is no words of its own.
+  if (needs.description && needs.description !== needs.verb) return needs.description;
+  const name = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+  if (needs.verb) return `${needs.verb} ${needs.path ? name(needs.text) : needs.text}`;
+  if (needs.code) return `Run ${needs.text}`;
+  return needs.text;
 }
 
 export function overviewRows(

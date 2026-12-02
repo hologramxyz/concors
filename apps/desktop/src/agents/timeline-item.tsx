@@ -796,6 +796,8 @@ function SupervisorNotice({ item }: { item: TimelineEntry }) {
           action: failureWords(finished.quote),
           command: false,
           outcome: null,
+          // The dialog titles a failure by these same plain words.
+          title: null,
         }}
         word="Retried"
         chat={finishedChat.chat}
@@ -937,8 +939,11 @@ function AnsweredRow({
   // history appears as it is.
   const [enters] = useState(() => liveBlocks.delete(itemId));
   const [open, setOpen] = useState(false);
-  const { action, command } = notice;
-  const line = command ? commandLine(commandSummary(action)) : action;
+  const { action, title } = notice;
+  // Named as the Needs you dialog titles it, in words, when the notice keeps the request; the
+  // action in full opens under it.
+  const command = notice.command && !title;
+  const line = title ?? (command ? commandLine(commandSummary(action)) : action);
   const target = useRef<HTMLSpanElement>(null);
   const cut = useCutOff(target, true);
   const expandable = cut || line !== action;
@@ -990,7 +995,7 @@ function AnsweredRow({
             <OverlayScroll className="chat-scroll max-h-96 overflow-auto rounded-lg border p-4 text-ui leading-6">
               {/* Room on the right for the copy button, so the first line wraps before it. */}
               <pre
-                className={`pr-7 break-words whitespace-pre-wrap text-muted-foreground ${command ? "font-mono" : "font-sans"}`}
+                className={`pr-7 break-words whitespace-pre-wrap text-muted-foreground ${notice.command ? "font-mono" : "font-sans"}`}
               >
                 {action}
               </pre>

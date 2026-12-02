@@ -1554,6 +1554,82 @@ describe("bots", () => {
     });
   });
 
+  describe("a quieter Supervisor chat", () => {
+    const results = (f: Awaited<ReturnType<typeof setup>>, sessionId: string) =>
+      f.store
+        .agentConversation(f.source.id)
+        .items.filter(
+          (i) =>
+            i.kind === "system" &&
+            i.title === "Agent result" &&
+            i.id.startsWith(`supervisor-watch:${f.source.id}:${sessionId}:`),
+        );
+    /**
+     * A plain turn after a bot's turn: once its own Finished row is in, the rows there are all
+     * the earlier turn's could have added.
+     */
+    async function thenHello(f: Awaited<ReturnType<typeof setup>>, sessionId: string) {
+      await expect.poll(() => busy(f.store.agent(sessionId))).toBe(false);
+      await f.request({ kind: "send", sessionId, text: "Hello" });
+      await expect.poll(() => f.store.agent(sessionId).status).toBe("working");
+      const turnId = f.store.agent(sessionId).turnId;
+      await expect
+        .poll(() => results(f, sessionId).some((i) => i.id.endsWith(`:${turnId}:done`)))
+        .toBe(true);
+      return results(f, sessionId);
+    }
+
+    it("posts no Finished row for a bot turn with no visible reply", async () => {
+      const f = await setup();
+      const builder = await bot(f, "Builder", "Engineer");
+      await f.request({ kind: "send", sessionId: builder.chat.id, text: "primitive-empty-reply" });
+      await expect.poll(() => f.store.agent(builder.chat.id).status).toBe("done");
+      // Only the plain turn after it has a row.
+      expect(await thenHello(f, builder.chat.id)).toHaveLength(1);
+    });
+
+    it("posts no Finished row for a bot turn that only started a chat or handed work on", async () => {
+      const f = await setup();
+      const builder = await bot(f, "Builder", "Engineer");
+      const checker = await bot(f, "Checker", "Reviewer");
+      /** A plain turn of the bot's, during which `act` hands work on, as a model's tool call would. */
+      const during = async (act: () => Promise<unknown>) => {
+        await f.request({ kind: "send", sessionId: builder.chat.id, text: "Hello" });
+        await expect
+          .poll(() => f.store.agent(builder.chat.id).status, { interval: 5 })
+          .toBe("working");
+        await act();
+        await expect.poll(() => f.store.agent(builder.chat.id).status).toBe("done");
+      };
+      // It starts a chat: that chat's own rows show the work.
+      await during(() =>
+        f.manager.control(builder.chat.id, {
+          operation: {
+            kind: "start",
+            projectId: f.projectId,
+            provider: "codex",
+            name: "Write haiku",
+            open: false,
+          },
+        }),
+      );
+      expect(await thenHello(f, builder.chat.id)).toHaveLength(1);
+      // It hands work to another bot: the hand-off's row shows it.
+      await during(() =>
+        f.manager.control(builder.chat.id, {
+          operation: { kind: "ask-bot", botId: checker.project.id, text: "Hello" },
+        }),
+      );
+      await expect.poll(() => f.manager.handoffs()[0]?.status).toBe("done");
+      expect(await thenHello(f, builder.chat.id)).toHaveLength(2);
+      expect(
+        f.store
+          .agentConversation(f.source.id)
+          .items.some((i) => i.title === "Bot hand-off" && i.text.includes("finished")),
+      ).toBe(true);
+    });
+  });
+
   describe("answered rows", () => {
     it("say how each request was answered, wherever it was answered", async () => {
       const f = await setup();
@@ -1577,7 +1653,13 @@ describe("bots", () => {
           .poll(() => f.store.agentItem(f.source.id, id)?.title)
           .toBe("Input no longer pending");
         await expect.poll(() => busy(f.store.agent(builder.chat.id))).toBe(false);
-        return f.store.agentItem(f.source.id, id)!.text;
+        // It keeps the request it answered, so the app names it as its Needs you dialog does.
+        const item = f.store.agentItem(f.source.id, id)!;
+        expect(JSON.parse(item.detail)).toMatchObject({
+          engine: "codex",
+          pending: { id: pending.id, kind: pending.kind, summary: pending.summary },
+        });
+        return item.text;
       };
       expect(await answer("Please approve the test command", { decision: "accept" })).toMatch(
         /\n\nAllowed once\.$/,

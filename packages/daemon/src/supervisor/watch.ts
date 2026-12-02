@@ -10,14 +10,46 @@ interface Watch {
   enabled: boolean;
   /** Asked for with the watch operation, rather than started by sending or waiting. */
   explicit?: boolean;
-  pending?: { id: string; turnId: string; kind: AgentPending["kind"]; action: string }[];
+  pending?: {
+    id: string;
+    turnId: string;
+    kind: AgentPending["kind"];
+    action: string;
+    /** The request as it waited, bounded, which its answered notice carries: see answeredDetail. */
+    request?: AnsweredRequest;
+  }[];
 }
+/** A request as the answered notice keeps it, for the app to name it as its Needs you dialog does. */
+export interface AnsweredRequest {
+  engine: string;
+  pending: AgentPending;
+}
+/**
+ * The answered notice's detail: the request it answered, its summary and details cut to a few
+ * thousand characters (a file's whole content can be in them), as JSON. Empty for a request
+ * saved before requests were kept.
+ */
+function answeredDetail(request: AnsweredRequest | undefined): string {
+  return request ? JSON.stringify(request) : "";
+}
+const keptRequest = (agent: AgentInfo, pending: AgentPending): AnsweredRequest => ({
+  engine: agent.engine ?? agent.provider,
+  pending: {
+    ...pending,
+    summary: pending.summary.slice(0, 4000),
+    detail: pending.detail.slice(0, 4000),
+    ...(pending.plan ? { plan: pending.plan.slice(0, 2000) } : {}),
+  },
+});
 /** Where a bot's work is shown besides its own chat, and which of its turns to leave out there. */
 export interface Mirror {
   supervisorId: string;
   bot: string;
-  /** A turn whose result another row shows already: a hand-off's, on its hand-off row. */
-  skipResult?: (turnId: string) => boolean;
+  /**
+   * A turn whose result is not shown there: one another row shows already (a hand-off's, on its
+   * row), or one with nothing to show.
+   */
+  skipResult?: (turnId: string, status: AgentInfo["status"]) => boolean;
 }
 /**
  * How a request was answered, from the response its chat saved: "Allowed once" for an approval
@@ -412,7 +444,7 @@ export class SupervisorWatches {
     supervisorId: string,
     sessionId: string,
     observed?: AgentInfo,
-    skipResult?: (turnId: string) => boolean,
+    skipResult?: (turnId: string, status: AgentInfo["status"]) => boolean,
   ): void {
     let target: AgentInfo;
     try {
@@ -443,7 +475,7 @@ export class SupervisorWatches {
     watch: Watch,
     target: AgentInfo,
     key: string,
-    skipResult?: (turnId: string) => boolean,
+    skipResult?: (turnId: string, status: AgentInfo["status"]) => boolean,
   ): void {
     const report = sessionReport(this.store, target);
     // A bot's own conversation is named by the bot alone; any other chat by its workspace too.
@@ -463,6 +495,7 @@ export class SupervisorWatches {
         // A line, the action it was about, and how it was answered: an answered request is
         // history, and a busy Supervisor chat gets one of these for every approval.
         `${prefix} is no longer waiting for that ${previous.kind === "approval" ? "approval" : "input"}${target.status === "working" ? " and has resumed" : ""}.\n\n${quote(previous.action)}\n\n${answerOutcome(this.store.agentItem(target.id, `response:${previous.id}`))}.`,
+        answeredDetail(previous.request),
       );
     }
     const pending = target.pending.map((p) => ({
@@ -470,6 +503,7 @@ export class SupervisorWatches {
       turnId: p.turnId,
       kind: p.kind,
       action: pendingAction(p),
+      request: keptRequest(target, p),
     }));
     if (JSON.stringify(pending) !== JSON.stringify(watch.pending ?? []))
       this.store.saveSupervisorRecord(key, { ...watch, pending });
@@ -495,7 +529,7 @@ export class SupervisorWatches {
         `${prefix} has ${report.queued} paused instruction(s).\n\n${quote(target.error ?? "Open the target chat to review its queue before resuming.")}`,
       );
     if (!terminal(target) || !target.turnId || target.pending.length) return;
-    if (skipResult?.(target.turnId)) return;
+    if (skipResult?.(target.turnId, target.status)) return;
     const result = report.reply?.text.slice(0, 3000);
     const outcome = target.status === "done" ? "finished" : target.status;
     this.record(
@@ -505,10 +539,10 @@ export class SupervisorWatches {
       `${prefix} ${outcome}.\n\n${result ? `Agent’s reply:\n\n${quote(result)}${report.reply?.truncated || (report.reply?.text.length ?? 0) > 3000 ? "\n\nRead the original chat for the full reply." : ""}` : target.error ? quote(target.error.slice(0, 3000)) : "No final text reply was saved. Open the chat for its tool output."}`,
     );
   }
-  private record(watch: Watch, suffix: string, title: string, text: string): void {
+  private record(watch: Watch, suffix: string, title: string, text: string, detail = ""): void {
     const id = `supervisor-watch:${watch.supervisorId}:${watch.sessionId}:${suffix}`;
     const previous = this.store.agentItem(watch.supervisorId, id);
-    if (previous?.text === text) return;
+    if (previous?.text === text && previous.detail === detail) return;
     this.agents.recordSupervisorUpdate(watch.supervisorId, {
       id,
       sessionId: watch.supervisorId,
@@ -518,7 +552,7 @@ export class SupervisorWatches {
       kind: "system",
       title,
       text,
-      detail: "",
+      detail,
       status: "completed",
       createdAt: previous?.createdAt ?? new Date().toISOString(),
       origin: { supervisorId: watch.supervisorId, deliveryId: watch.id },
