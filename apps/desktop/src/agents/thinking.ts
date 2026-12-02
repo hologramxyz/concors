@@ -13,6 +13,8 @@ import { toolGroupKey } from "./tool-label";
 export type TimelineEntry = AgentItem & {
   group?: AgentItem[];
   steps?: TimelineEntry[];
+  /** A turn’s activity and any intervening rows that need to stay visible. */
+  activity?: TimelineEntry[];
   quiet?: true;
   approval?: string;
   live?: true;
