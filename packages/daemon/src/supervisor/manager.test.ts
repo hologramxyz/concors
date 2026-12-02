@@ -15,7 +15,7 @@ import { AgentManager } from "../agents/manager.ts";
 import { ProviderRegistry } from "../agents/providers/registry.ts";
 import { TestAgentProvider } from "../agents/testing/provider.ts";
 import { HANDOFF_DEDUPE_RECORD, SupervisorManager, emptyReply, handoffRepeats } from "./manager.ts";
-import { MANAGER, SupervisorTools, teamInstructions } from "./tools.ts";
+import { MANAGER, SupervisorTools, teamInstructions, workspaceWorkInstructions } from "./tools.ts";
 import type { ExplainModel } from "./explain.ts";
 import { WATCH_LIMIT, busy } from "./watch.ts";
 
@@ -670,6 +670,33 @@ it("tells Supervisor to leave notices unrepeated and to route questions through 
     "Never accept another agent's approvals or questions, change its account, or expand its permissions.",
   );
   expect(instructions).toContain("State sent/queued/completed only when tool receipts say so.");
+});
+
+it("tells every bot to do workspace work in a named chat it starts there and watches", async () => {
+  const f = await setup(),
+    tools = new SupervisorTools();
+  await tools.start(f.manager);
+  cleanups.push(() => tools.close());
+  const team = [{ id: randomUUID(), name: "Checker", role: "Reviewer" }];
+  for (const instructions of [
+    tools.context(f.source, undefined, team).instructions ?? "",
+    tools.context(f.source, { name: "Builder", role: "Engineer" }, team).instructions ?? "",
+  ]) {
+    expect(instructions).toContain(workspaceWorkInstructions(f.source.provider));
+    expect(instructions).toContain("happens in a chat you start in that workspace with start(");
+    expect(instructions).toContain(
+      'Name the chat after the task in a few words, for example "Fix cart total"',
+    );
+    expect(instructions).toContain(
+      "A follow-up on the same task goes to the chat you already started for it",
+    );
+    expect(instructions).toContain("a new task gets a new chat");
+    expect(instructions).toContain("including any request to ask first");
+    // A hand-off is a task: its chat finishes before the reply goes back.
+    expect(instructions).toContain("it is a task like any other");
+    expect(instructions).toContain("wait for that chat to finish");
+    expect(instructions).not.toContain("You can do ordinary agent work");
+  }
 });
 
 it("negotiates the native MCP contract and executes the same authenticated operations", async () => {

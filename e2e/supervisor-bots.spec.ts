@@ -2075,3 +2075,61 @@ test("a bot's run of finished or answered rows folds, and a waiting request neve
   );
   await deleteBot(page, name);
 });
+
+test("a bot asked for workspace work starts a named chat there, and its approvals come from it", async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", { delegate: false });
+  const name = `Maker ${String(Date.now()).slice(-5)}`;
+  const chat = `Write haiku ${String(Date.now()).slice(-4)}`;
+  try {
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const start = page.getByTestId("supervisor-page");
+    await expect(start).toBeVisible();
+    await chooseProvider(start);
+    await newBot(page, name, "Engineer");
+    await chooseProvider(start);
+    // As its instructions say, the bot starts a chat named after the task in the workspace and
+    // passes the request on; the work, and its approval, happen in that chat.
+    await sendIn(
+      page,
+      `Start a workspace chat named ${chat} in Star Catcher for: Please approve the haiku write`,
+    );
+    const sidebar = page.getByRole("navigation", { name: "Primary" });
+    const row = sidebar.locator("[data-agent-id]", { hasText: chat });
+    await expect(row).toBeVisible({ timeout: 20000 });
+    await expect(row.locator(`[data-chat-owner="${name}"]`)).toHaveCount(1);
+    // Under its workspace: the nearest workspace row above it is Star Catcher's.
+    const workspace = await row.evaluate((element) => {
+      const rows = [...document.querySelectorAll("[data-workspace-row]")];
+      const above = rows.filter(
+        (r) => r.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      return above.at(-1)?.querySelector("[data-workspace-id]")?.getAttribute("aria-label");
+    });
+    expect(workspace).toMatch(/^Star Catcher/);
+    // Its approval reaches the bot's header, and the Supervisor's chat from that chat, the bot's
+    // avatar and name in place of the workspace.
+    await expect(page.locator("[data-bot-title] [data-bot-needs-you]")).toHaveText("1 needs you", {
+      timeout: 20000,
+    });
+    const bots = sidebar.getByRole("region", { name: "Bots" });
+    await bots.getByRole("button", { name: "Supervisor", exact: true }).click();
+    const log = start.getByRole("log", { name: "Chat timeline" });
+    const approval = log.getByRole("article", {
+      name: `${chat} needs your approval`,
+      exact: true,
+    });
+    await expect(approval).toBeVisible({ timeout: 20000 });
+    await expect(approval.locator("[data-row-bot]")).toHaveCount(1);
+    await expect(approval).toContainText(name);
+    await expect(approval).toContainText("haiku.txt");
+    await approval.getByRole("button", { name: "Decline", exact: true }).click();
+    await expect(approval).toHaveCount(0);
+    await deleteBot(page, name);
+  } finally {
+    await cleanup();
+  }
+});

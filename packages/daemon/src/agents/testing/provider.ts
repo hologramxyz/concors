@@ -345,6 +345,30 @@ export class TestAgentProvider implements AgentProvider {
       })().catch(() => this.finish("failed", turnId));
       return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
+    // A bot doing workspace work as its instructions say: in a chat it starts in that workspace,
+    // named after the task, with the request passed on in full.
+    const workspaceChat = /^Start a workspace chat named (.+?) in (.+?) for: ([\s\S]+)$/.exec(text);
+    if (this.tools?.env?.CONCORS_CONTROL_URL && workspaceChat) {
+      const [, name, workspace, task] = workspaceChat;
+      const turnId = this.turnId;
+      void (async () => {
+        const { workspaces } = (await this.supervisorControl({ kind: "workspaces" })) as {
+          workspaces: { id: string; name: string }[];
+        };
+        const projectId = workspaces.findLast((w) => w.name === workspace)?.id;
+        if (!projectId) throw new Error("Fixture workspace not found");
+        const started = (await this.supervisorControl({
+          kind: "start",
+          projectId,
+          provider: "codex",
+          name,
+          open: false,
+        })) as { sessionId: string };
+        await this.supervisorControl({ kind: "send", sessionId: started.sessionId, text: task });
+        this.reply(turnId, `I started ${name} in ${workspace}.`);
+      })().catch(() => this.finish("failed", turnId));
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
     // A bot mentioned in a bot's message: the request is handed to it, as a model would.
     const mentioned = this.tools?.env?.CONCORS_CONTROL_URL ? mentionedBot(text) : null;
     if (mentioned && /how should I reply/i.test(mentioned.request)) {
