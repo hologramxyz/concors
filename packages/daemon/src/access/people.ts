@@ -1,4 +1,10 @@
-import type { AgentInfo, DaemonMessage, Person, WorkspaceSnapshot } from "@concors/protocol";
+import type {
+  AccessGrant,
+  AgentInfo,
+  DaemonMessage,
+  Person,
+  WorkspaceSnapshot,
+} from "@concors/protocol";
 
 import type { Identity } from "./identity.ts";
 
@@ -13,6 +19,8 @@ export class People {
   private readonly selections = new Map<string, NonNullable<WorkspaceSnapshot["selection"]>>();
   private readonly seenMarks = new Map<string, Set<string>>();
   private owner: Person | null = null;
+  /** Everyone let in since the daemon started, as their latest token described them. */
+  private readonly known = new Map<string, Identity>();
 
   /** Returns whether who is here changed. */
   join(connection: object, identity: Identity): boolean {
@@ -20,6 +28,12 @@ export class People {
     const before = this.key();
     this.connected.set(connection, identity);
     if (identity.owner && identity.person.name) this.owner = identity.person;
+    if (!identity.owner) {
+      this.known.delete(identity.person.id);
+      this.known.set(identity.person.id, identity);
+      const oldest = this.known.keys().next().value;
+      if (this.known.size > 64 && oldest !== undefined) this.known.delete(oldest);
+    }
     return this.key() !== before;
   }
 
@@ -38,6 +52,22 @@ export class People {
 
   machineOwner(): Person | null {
     return this.owner;
+  }
+
+  /**
+   * The teammates someone may know about: the owner hears of everyone; anyone else of the people
+   * sharing a workspace with them, with only the grants on workspaces they can see themselves.
+   */
+  membersFor(identity: Identity): { person: Person; grants: AccessGrant[] }[] {
+    const visible = new Set(identity.grants.map((grant) => grant.p));
+    const members: { person: Person; grants: AccessGrant[] }[] = [];
+    for (const member of this.known.values()) {
+      const grants = identity.owner
+        ? [...member.grants]
+        : member.grants.filter((grant) => visible.has(grant.p));
+      if (grants.length) members.push({ person: member.person, grants });
+    }
+    return members;
   }
 
   select(personId: string, selection: NonNullable<WorkspaceSnapshot["selection"]>) {

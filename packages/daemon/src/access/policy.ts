@@ -43,6 +43,8 @@ export interface AccessWorld {
   agent(sessionId: string): AgentInfo | undefined;
   /** The workspace a terminal belongs to. */
   terminalProject(sessionId: string): string | undefined;
+  /** The teammate who made a tab (access/desks.ts); the owner's when nobody claimed it. */
+  tabOwner?(tabId: string): string | undefined;
 }
 
 export type Decision =
@@ -164,6 +166,12 @@ export function filterSnapshot(
   return { ...rest, projects, selection: visibleSelection };
 }
 
+/** Only the owner rearranges the owner's tabs; a teammate rearranges the tabs they made. */
+function ownsTab(identity: Identity, tabId: string, world: AccessWorld): boolean {
+  return identity.owner || world.tabOwner?.(tabId) === identity.person.id;
+}
+const NOT_YOUR_TAB = deny("That tab belongs to someone else. Make a tab of your own.");
+
 function findTab(view: WorkspaceSnapshot, projectId: string, tabId: string) {
   return view.projects
     .find((project) => project.id === projectId)
@@ -215,20 +223,24 @@ export function authorizeWorkspaceOperation(
     case "tab.move":
     case "tab.close":
       if (!findTab(view, operation.projectId, operation.tabId)) return NOT_SHARED;
+      if (!ownsTab(identity, operation.tabId, world)) return NOT_YOUR_TAB;
       return needs(roleOn(identity, operation.projectId), "steer");
     case "tab.transfer": {
       if (!findTab(view, operation.projectId, operation.tabId)) return NOT_SHARED;
+      if (!ownsTab(identity, operation.tabId, world)) return NOT_YOUR_TAB;
       const here = needs(roleOn(identity, operation.projectId), "steer");
       return here.allow ? needs(roleOn(identity, operation.targetProjectId), "steer") : here;
     }
     case "pane.split":
       if (!hasPane(view, operation.projectId, operation.tabId, operation.paneId)) return NOT_SHARED;
+      if (!ownsTab(identity, operation.tabId, world)) return NOT_YOUR_TAB;
       return needs(
         roleOn(identity, operation.projectId),
         operation.profile !== "chat" || operation.terminalProfileId ? "admin" : "steer",
       );
     case "pane.configure":
       if (!hasPane(view, operation.projectId, operation.tabId, operation.paneId)) return NOT_SHARED;
+      if (!ownsTab(identity, operation.tabId, world)) return NOT_YOUR_TAB;
       return needs(
         roleOn(identity, operation.projectId),
         operation.profile !== "chat" || operation.terminalProfileId ? "admin" : "steer",
@@ -236,6 +248,7 @@ export function authorizeWorkspaceOperation(
     case "pane.close":
     case "pane.rename":
       if (!hasPane(view, operation.projectId, operation.tabId, operation.paneId)) return NOT_SHARED;
+      if (!ownsTab(identity, operation.tabId, world)) return NOT_YOUR_TAB;
       return needs(roleOn(identity, operation.projectId), "steer");
     case "pane.move":
       if (
@@ -243,14 +256,21 @@ export function authorizeWorkspaceOperation(
         !hasPane(view, operation.projectId, operation.tabId, operation.targetPaneId)
       )
         return NOT_SHARED;
+      if (!ownsTab(identity, operation.tabId, world)) return NOT_YOUR_TAB;
       return needs(roleOn(identity, operation.projectId), "steer");
     case "pane.resize":
       if (!findTab(view, operation.projectId, operation.tabId)) return NOT_SHARED;
+      if (!ownsTab(identity, operation.tabId, world)) return NOT_YOUR_TAB;
       return needs(roleOn(identity, operation.projectId), "steer");
     case "pane.transfer": {
       if (!hasPane(view, operation.projectId, operation.tabId, operation.paneId)) return NOT_SHARED;
       const target = operation.targetProjectId ?? operation.projectId;
       if (!operation.newTab && !findTab(view, target, operation.targetTabId)) return NOT_SHARED;
+      if (
+        !ownsTab(identity, operation.tabId, world) ||
+        (!operation.newTab && !ownsTab(identity, operation.targetTabId, world))
+      )
+        return NOT_YOUR_TAB;
       const here = needs(roleOn(identity, operation.projectId), "steer");
       return here.allow ? needs(roleOn(identity, target), "steer") : here;
     }
@@ -315,6 +335,7 @@ export function authorizeAgentOperation(
     if (identity.owner) return ALLOW;
     const view = filterSnapshot(identity, world.snapshot(), world);
     if (!hasPane(view, operation.projectId, operation.tabId, operation.paneId)) return NOT_SHARED;
+    if (!ownsTab(identity, operation.tabId, world)) return NOT_YOUR_TAB;
     return needs(roleOn(identity, operation.projectId), "steer");
   }
   const agent = world.agent(operation.sessionId);
@@ -443,8 +464,14 @@ export function authorize(
       if (identity.owner) return ALLOW;
       const operation = message.operation;
       if (operation.kind === "list") return ALLOW;
-      if (operation.kind === "start" || operation.kind === "bind")
-        return needs(roleOn(identity, operation.projectId), "admin");
+      if (operation.kind === "start" || operation.kind === "bind") {
+        const role = needs(roleOn(identity, operation.projectId), "admin");
+        if (!role.allow) return role;
+        return (operation.kind === "bind" && operation.newTab) ||
+          ownsTab(identity, operation.tabId, world)
+          ? ALLOW
+          : NOT_YOUR_TAB;
+      }
       const projectId = world.terminalProject(operation.sessionId);
       if (!projectId) return NOT_SHARED;
       return needs(roleOn(identity, projectId), "admin");

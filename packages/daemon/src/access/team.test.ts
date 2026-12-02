@@ -3,7 +3,12 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DaemonConnection, describeDaemonEndpoint } from "@concors/daemon-client";
-import type { AccessGrant, AgentOperation, WorkspaceOperation } from "@concors/protocol";
+import {
+  approversOf,
+  type AccessGrant,
+  type AgentOperation,
+  type WorkspaceOperation,
+} from "@concors/protocol";
 import { afterEach, expect, it } from "vitest";
 import { WebSocket } from "ws";
 
@@ -159,6 +164,15 @@ it("shows each person only what is shared with them, and never someone else's On
     owner: false,
     machineOwner: { id: "u-tong", name: "Tong", owner: true },
   });
+  // Dashk hears who else is on the workspace he can see, so an approval can name who answers it.
+  await expect
+    .poll(() => dashk.access?.members?.map((member) => member.person.name).sort())
+    .toEqual(["Dashk", "Simone"]);
+  expect(
+    approversOf(dashk.access, { id: shared.id, projectId: dashk.workspace!.projects[0]!.id }).map(
+      (person) => person.name,
+    ),
+  ).toEqual(["Tong", "Simone"]);
 });
 
 it("lets a Watcher read but not send, approve, open a terminal or read secrets", async () => {

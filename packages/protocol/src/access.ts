@@ -150,5 +150,28 @@ export const AccessStateMessageSchema = z.object({
   grants: z.array(AccessGrantSchema).max(200),
   machineOwner: PersonSchema.nullable(),
   present: z.array(PersonSchema).max(64),
+  /**
+   * Teammates this machine has let in, with their grants on what the recipient can see too, so a
+   * chat can say who may answer its approvals. Only people who connected since the daemon started.
+   */
+  members: z
+    .array(z.object({ person: PersonSchema, grants: z.array(AccessGrantSchema).max(200) }))
+    .max(64)
+    .optional(),
 });
 export type AccessStateMessage = z.infer<typeof AccessStateMessageSchema>;
+
+/**
+ * Who can answer a chat's approvals, as far as this connection knows: the machine's owner and
+ * every teammate with Steer on the chat.
+ */
+export function approversOf(
+  access: Pick<AccessStateMessage, "machineOwner" | "members"> | null,
+  agent: { id: string; projectId: string },
+): Person[] {
+  const people: Person[] = access?.machineOwner ? [access.machineOwner] : [];
+  for (const member of access?.members ?? [])
+    if (roleAtLeast(sessionRole(member.grants, agent.projectId, agent.id), "steer"))
+      people.push(member.person);
+  return people;
+}

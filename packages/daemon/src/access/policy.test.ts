@@ -36,6 +36,7 @@ const T3 = uuid(103); // tab: chat S2
 const T4 = uuid(104); // tab: chat S4
 const T5 = uuid(105); // tab: empty chat pane
 const T6 = uuid(201); // P2 tab: chat S3
+const T7 = uuid(106); // the owner's own tab: an empty chat pane
 const PANE = (tab: string) => tab.replace("-8000-000000000", "-8000-100000000");
 const TERM = uuid(301);
 const TERM2 = uuid(302);
@@ -65,6 +66,7 @@ const SNAPSHOT: WorkspaceSnapshot = {
         tab(T3, "chat", S2),
         tab(T4, "chat", S4),
         tab(T5, "chat", null),
+        tab(T7, "chat", null),
       ],
       pins: [
         { id: uuid(401), kind: "file", path: "docs/plan.md" },
@@ -116,6 +118,8 @@ const world: AccessWorld = {
   snapshot: () => SNAPSHOT,
   agent: (id) => AGENTS.get(id),
   terminalProject: (id) => (id === TERM ? P1 : id === TERM2 ? P2 : undefined),
+  // Dashk made the tabs the matrix acts on; T7 nobody claimed, so it is the owner's.
+  tabOwner: (id) => ([T1, T2, T3, T5].includes(id) ? "u-dashk" : undefined),
 };
 
 const owner: Identity = { person: TONG, owner: true, grants: [] };
@@ -938,6 +942,32 @@ describe("authorization matrix", () => {
   });
 });
 
+describe("desks", () => {
+  const close = (tabId: string) =>
+    parse("close", ws({ kind: "tab.close", projectId: P1, expectedVersion: 3, tabId }));
+  it("never lets a teammate rearrange the owner's tabs or another teammate's", () => {
+    expect(authorize(guest("admin"), close(T7), world)).toMatchObject({ allow: false });
+    expect(
+      authorize(guest("admin", { id: "u-simone", name: "Simone" }), close(T1), world),
+    ).toMatchObject({ allow: false });
+    expect(authorize(guest("steer"), close(T1), world).allow).toBe(true);
+    expect(authorize(owner, close(T1), world).allow).toBe(true);
+    const start = parse(
+      "start",
+      agentOp({
+        kind: "start",
+        epoch: EPOCH,
+        projectId: P1,
+        tabId: T7,
+        paneId: PANE(T7),
+        expectedVersion: 3,
+      }),
+    );
+    expect(authorize(guest("admin"), start, world).allow).toBe(false);
+    expect(authorize(owner, start, world).allow).toBe(true);
+  });
+});
+
 describe("Only me", () => {
   it("hides a chat from everyone but its creator, the owner included", () => {
     const hidden = AGENTS.get(S2)!;
@@ -1012,7 +1042,7 @@ describe("Only me", () => {
     expect(filterOutgoing(watcher, item, world)).toBeNull();
     expect(filterOutgoing(owner, item, world)).not.toBeNull();
     const ownerView = filterSnapshot(owner, SNAPSHOT, world);
-    expect(ownerView.projects[0]!.tabs.map((t) => t.id)).toEqual([T1, T2, T4, T5]);
+    expect(ownerView.projects[0]!.tabs.map((t) => t.id)).toEqual([T1, T2, T4, T5, T7]);
   });
 });
 
@@ -1020,7 +1050,7 @@ describe("snapshot filtering", () => {
   it("shows a Watcher only shared workspaces, without terminals, Supervisor or other people's selection", () => {
     const view = filterSnapshot(guest("watch"), SNAPSHOT, world);
     expect(view.projects.map((p) => p.id)).toEqual([P1, P2]);
-    expect(view.projects[0]!.tabs.map((t) => t.id)).toEqual([T1, T3, T5]);
+    expect(view.projects[0]!.tabs.map((t) => t.id)).toEqual([T1, T3, T5, T7]);
     expect(view.projects[0]!.pins?.map((p) => p.id)).toEqual([uuid(401)]);
     // P2 is shared by one session only: its tab, and no pins.
     expect(view.projects[1]!.tabs.map((t) => t.id)).toEqual([T6]);
@@ -1033,12 +1063,13 @@ describe("snapshot filtering", () => {
   it("gives an Admin the terminal tab, and someone outside nothing of P1", () => {
     expect(
       filterSnapshot(guest("admin"), SNAPSHOT, world).projects[0]!.tabs.map((t) => t.id),
-    ).toEqual([T1, T2, T3, T5]);
+    ).toEqual([T1, T2, T3, T5, T7]);
     const simone = guest("admin", { id: "u-simone", name: "Simone" });
     expect(filterSnapshot(simone, SNAPSHOT, world).projects[0]!.tabs.map((t) => t.id)).toEqual([
       T1,
       T2,
       T5,
+      T7,
     ]);
     expect(filterSnapshot(outsider, SNAPSHOT, world).projects.map((p) => p.id)).toEqual([P2]);
   });

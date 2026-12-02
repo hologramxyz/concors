@@ -54,6 +54,7 @@ import { decodeIdentity, IDENTITY_HEADER, LOCAL_OWNER, type Identity } from "../
 import { authorize, filterOutgoing, type AccessWorld } from "../access/policy.ts";
 import { denial } from "../access/denial.ts";
 import { People } from "../access/people.ts";
+import { Desks } from "../access/desks.ts";
 import { TEAM_ACCESS_CAPABILITY } from "@concors/protocol";
 
 export interface ProtocolEndpointOptions {
@@ -120,6 +121,19 @@ export function registerProtocolEndpoint(
   const identities = new WeakMap<WebSocket, Identity>();
   const teamClients = new WeakSet<WebSocket>();
   const people = new People();
+  const desks = new Desks(
+    basename(options.workspace.attachmentsDirectory) === "attachments"
+      ? join(dirname(options.workspace.attachmentsDirectory), "desks.json")
+      : null,
+  );
+  /** A teammate's new tab is theirs to arrange (access/desks.ts). */
+  const claimTab = (identity: Identity, tabId: string) => {
+    if (identity.owner) return;
+    const live = new Set(
+      options.workspace.snapshot().projects.flatMap((project) => project.tabs.map((tab) => tab.id)),
+    );
+    if (live.has(tabId)) desks.claim(tabId, identity.person.id, live);
+  };
   const world: AccessWorld = {
     snapshot: () => options.workspace.snapshot(),
     agent: (sessionId) => {
@@ -131,6 +145,7 @@ export function registerProtocolEndpoint(
     },
     terminalProject: (sessionId) =>
       options.workspace.terminals().find((terminal) => terminal.id === sessionId)?.projectId,
+    tabOwner: (tabId) => desks.owner(tabId),
   };
   const identityOf = (socket: WebSocket): Identity => identities.get(socket) ?? LOCAL_OWNER;
   const send = (socket: WebSocket, original: DaemonMessage): void => {
@@ -200,6 +215,7 @@ export function registerProtocolEndpoint(
     grants: [...identity.grants],
     machineOwner: people.machineOwner(),
     present: people.present(),
+    members: people.membersFor(identity),
   });
   /** Who is here changed: everyone connected hears it, in their own access.state. */
   const broadcastAccess = () => {
@@ -690,7 +706,16 @@ export function registerProtocolEndpoint(
           else send(socket, projects.request(message));
         } else if (message.type === "terminal.input")
           terminals.input(viewer, message.sessionId, message.data);
-        else void terminals.request(viewer, message).then((result) => send(socket, result));
+        else
+          void terminals.request(viewer, message).then((result) => {
+            if (
+              message.operation.kind === "bind" &&
+              message.operation.newTab &&
+              result.outcome.status === "ok"
+            )
+              claimTab(identity, message.operation.tabId);
+            send(socket, result);
+          });
       } else if (message.type === "workspace.subscribe") {
         subscribers.add(socket);
         if (people.join(socket, identity)) broadcastAccess();
@@ -720,6 +745,10 @@ export function registerProtocolEndpoint(
         }
         try {
           const { result, snapshot, changed } = options.workspace.execute(message);
+          if (changed && message.operation.kind === "tab.create")
+            claimTab(identity, message.operation.tabId);
+          if (changed && message.operation.kind === "pane.transfer" && message.operation.newTab)
+            claimTab(identity, message.operation.targetTabId);
           // State is delivered before settlement, including fresh state after a conflict/retry.
           if (changed)
             for (const target of subscribers)
