@@ -5,6 +5,42 @@ const Id = z.string().uuid();
 /** Daemons that answer "briefs": each session's latest reply, which Overview summarizes. */
 export const SUPERVISOR_BRIEFS_CAPABILITY = "supervisor-briefs-v1";
 /**
+ * Daemons that answer "explain": one or two plain sentences on what an item waiting on the person
+ * is, written once by a small model of the chat's own provider.
+ */
+export const SUPERVISOR_EXPLAIN_CAPABILITY = "supervisor-explain-v1";
+/**
+ * What a chat can wait on the person for, as Needs you lists it: an open request (an approval or
+ * a question), a failed turn, or a paused queue with instructions in it.
+ */
+export type SupervisorExplainItem = "request" | "failed" | "paused";
+/**
+ * The key "explain" names one waiting item by: the session's ID, then its open request's ID,
+ * "failed:" and the failed turn's ID, or "paused:" and the first queued instruction's ID. Null when
+ * the session is not waiting on that item.
+ */
+export function supervisorExplainKey(
+  agent: {
+    id: string;
+    status: string;
+    turnId: string | null;
+    pending: readonly { id: string; kind: string }[];
+    queue?: readonly { id: string }[] | undefined;
+    queuePaused?: boolean | undefined;
+  },
+  item: SupervisorExplainItem,
+): string | null {
+  const pending = agent.pending[0];
+  if (item === "request")
+    return pending && (pending.kind === "approval" || pending.kind === "questions")
+      ? `${agent.id}:${pending.id}`
+      : null;
+  if (item === "failed")
+    return agent.status === "failed" ? `${agent.id}:failed:${agent.turnId ?? "none"}` : null;
+  const head = agent.queuePaused ? agent.queue?.[0] : undefined;
+  return head ? `${agent.id}:paused:${head.id}` : null;
+}
+/**
  * The start of a session's latest turn: what it was asked and the last thing it replied, enough
  * for a line each, never the transcript.
  */
@@ -56,6 +92,11 @@ export const SupervisorRequestSchema = z.object({
     z.object({ kind: z.literal("status") }),
     z.object({ kind: z.literal("briefs"), sessionIds: z.array(Id).max(64) }),
     z.object({ kind: z.literal("revoke-sharing") }),
+    /**
+     * A waiting item's written explanation, answered once it is written, skipped, has failed or
+     * took too long. `key` names the item (see `supervisorExplainKey`).
+     */
+    z.object({ kind: z.literal("explain"), sessionId: Id, key: z.string().min(1).max(300) }),
   ]),
 });
 export type SupervisorRequest = z.infer<typeof SupervisorRequestSchema>;
@@ -69,6 +110,17 @@ export const SupervisorResultSchema = z.object({
       project: WorkspaceProjectSchema.optional(),
       deliveries: z.array(SupervisorDeliverySchema).max(128),
       briefs: z.array(SupervisorBriefSchema).max(64).optional(),
+      /**
+       * What "explain" asked for: its text; "skipped" for a question's that would only restate the
+       * question; "failed" when there is none to show.
+       */
+      explanation: z
+        .object({
+          key: z.string().max(300),
+          status: z.enum(["ready", "failed", "skipped"]),
+          text: z.string().max(300).optional(),
+        })
+        .optional(),
     }),
     z.object({ status: z.literal("error"), message: z.string() }),
   ]),
