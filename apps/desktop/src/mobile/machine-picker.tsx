@@ -12,7 +12,8 @@ export function MobileMachinePicker({
 }: {
   host: MobileState;
   onSelect(machineId: string): void;
-  onOpenResources: () => void;
+  /** Absent for someone the machine is shared with: its processes are the owner's. */
+  onOpenResources?: (() => void) | undefined;
   onManageMachines: () => void;
 }) {
   return (
@@ -26,7 +27,9 @@ export function MobileMachinePicker({
       placeholder={host.direct ? "Connecting to desktop…" : "Choose a machine"}
       onValueChange={onSelect}
       actions={[
-        { label: "Resources", icon: <Activity />, onSelect: onOpenResources },
+        ...(onOpenResources
+          ? [{ label: "Resources", icon: <Activity />, onSelect: onOpenResources }]
+          : []),
         { label: "Manage machines", icon: <Settings2 />, onSelect: onManageMachines },
       ]}
       groups={[

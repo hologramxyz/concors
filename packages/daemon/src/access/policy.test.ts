@@ -1027,8 +1027,8 @@ describe("Only me", () => {
       { type: "agent.list", agents: [...AGENTS.values()] },
       world,
     );
-    // Dashk's own "Only me" chat stays his; the shared P2 session shows too.
-    expect(list?.type === "agent.list" && list.agents.map((a) => a.id)).toEqual([S1, S2, S3, S5]);
+    // Dashk's own "Only me" chat stays his; the shared P2 session shows too; the bot's does not.
+    expect(list?.type === "agent.list" && list.agents.map((a) => a.id)).toEqual([S1, S2, S3]);
     expect(
       filterOutgoing(watcher, { type: "agent.state", agent: AGENTS.get(S4)! }, world),
     ).toBeNull();
@@ -1137,11 +1137,11 @@ describe("snapshot filtering", () => {
     ).toEqual([TERM]);
   });
 
-  it("lets a bot's chat be watched but not messaged by anyone but the owner", () => {
+  it("keeps a bot's chat the owner's, even in a shared workspace", () => {
     expect(
       authorize(guest("steer"), parse("bot", agentOp({ kind: "read", sessionId: S5 })), world)
         .allow,
-    ).toBe(true);
+    ).toBe(false);
     expect(
       authorize(
         guest("admin"),

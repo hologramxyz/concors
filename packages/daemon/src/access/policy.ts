@@ -75,12 +75,9 @@ export function canSeeSession(identity: Identity, agent: AgentInfo): boolean {
     if (!mine) return false;
   }
   if (identity.owner) return true;
-  if (agent.supervisor || agent.botId) return agent.botId ? botChatVisible(identity, agent) : false;
-  return roleAtLeast(sessionRole(identity.grants, agent.projectId, agent.id), "watch");
-}
-
-/** A bot's chat in a shared workspace can be watched there; bots answer only to the owner. */
-function botChatVisible(identity: Identity, agent: AgentInfo): boolean {
+  // Supervisor and bots work for the owner, on the owner's AI login and reach, so even a bot's
+  // chat in a shared workspace stays the owner's, like schedules and webhooks.
+  if (agent.supervisor || agent.botId) return false;
   return roleAtLeast(sessionRole(identity.grants, agent.projectId, agent.id), "watch");
 }
 

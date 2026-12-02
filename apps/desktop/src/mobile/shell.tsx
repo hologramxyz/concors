@@ -78,6 +78,7 @@ import { NativeHeaderButton } from "./native-header-button";
 import { MobileReviewChangesButton } from "./review-changes-button";
 import { useHostCollapsedWorkspaces } from "./collapsed-workspaces";
 import { FollowUpPreferencesContext } from "@/agents/follow-ups";
+import { isMachineOwner, OWNER_ONLY_VIEWS, useConnectionAccess } from "@/team/access";
 import { ResourceStatus } from "@/host/resource-status";
 import { ResourcesView } from "@/host/resources-view";
 import { ArtifactsSidebar } from "@/host/artifacts-sidebar";
@@ -160,6 +161,8 @@ function MobileWorkspaceContent({
   connection: DaemonConnection | null;
 }) {
   const files = useFiles();
+  // Supervisor, schedules, webhooks and the machine's processes are its owner's alone.
+  const owner = isMachineOwner(useConnectionAccess(connection));
   const [supervisorOverview, setSupervisorOverview] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -181,6 +184,9 @@ function MobileWorkspaceContent({
       : { kind: "supervisor" },
   );
   const [resourcesOpen, setResourcesOpen] = useState(false);
+  // A teammate lands on the workspaces instead of a page only the machine's owner can use.
+  if (!owner && page && OWNER_ONLY_VIEWS.has(page.kind)) setPage(null);
+  if (!owner && resourcesOpen) setResourcesOpen(false);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>("account");
   const [searchOpen, setSearchOpen] = useState(false);
   const [resumeOpen, setResumeOpen] = useState(false);
@@ -681,10 +687,14 @@ function MobileWorkspaceContent({
                           <MobileMachinePicker
                             host={host}
                             onManageMachines={() => openSettings("machines")}
-                            onOpenResources={() => {
-                              setSidebarOpen(false);
-                              setResourcesOpen(true);
-                            }}
+                            onOpenResources={
+                              owner
+                                ? () => {
+                                    setSidebarOpen(false);
+                                    setResourcesOpen(true);
+                                  }
+                                : undefined
+                            }
                             onSelect={(machineId) => {
                               setLocal({ machineId, target: {} });
                               runHost({ kind: "select-machine", machineId });
@@ -703,10 +713,14 @@ function MobileWorkspaceContent({
                       <div className="mobile-sidebar-usage">
                         <ResourceStatus
                           compact
-                          onOpenResources={() => {
-                            setSidebarOpen(false);
-                            setResourcesOpen(true);
-                          }}
+                          {...(owner
+                            ? {
+                                onOpenResources: () => {
+                                  setSidebarOpen(false);
+                                  setResourcesOpen(true);
+                                },
+                              }
+                            : {})}
                           connection={connection}
                           state={connection?.state ?? { status: "disconnected" }}
                           machine={
@@ -717,14 +731,16 @@ function MobileWorkspaceContent({
                       </div>
                       <nav aria-label="Primary" className="mobile-sidebar-content">
                         <div className="space-y-0.5">
-                          <SupervisorNav
-                            workspace={workspace}
-                            selected={page?.kind === "supervisor"}
-                            onClick={() => {
-                              setPage({ kind: "supervisor" });
-                              setSidebarOpen(false);
-                            }}
-                          />
+                          {owner && (
+                            <SupervisorNav
+                              workspace={workspace}
+                              selected={page?.kind === "supervisor"}
+                              onClick={() => {
+                                setPage({ kind: "supervisor" });
+                                setSidebarOpen(false);
+                              }}
+                            />
+                          )}
                           <OverviewNav
                             workspace={workspace}
                             selected={page?.kind === "overview"}
@@ -733,20 +749,24 @@ function MobileWorkspaceContent({
                               setSidebarOpen(false);
                             }}
                           />
-                          <SchedulesNav
-                            selected={page?.kind === "schedules"}
-                            onClick={() => {
-                              setPage({ kind: "schedules" });
-                              setSidebarOpen(false);
-                            }}
-                          />
-                          <WebhooksNav
-                            selected={page?.kind === "webhooks"}
-                            onClick={() => {
-                              setPage({ kind: "webhooks" });
-                              setSidebarOpen(false);
-                            }}
-                          />
+                          {owner && (
+                            <>
+                              <SchedulesNav
+                                selected={page?.kind === "schedules"}
+                                onClick={() => {
+                                  setPage({ kind: "schedules" });
+                                  setSidebarOpen(false);
+                                }}
+                              />
+                              <WebhooksNav
+                                selected={page?.kind === "webhooks"}
+                                onClick={() => {
+                                  setPage({ kind: "webhooks" });
+                                  setSidebarOpen(false);
+                                }}
+                              />
+                            </>
+                          )}
                           <PullRequestsNav
                             workspace={workspace}
                             selected={page?.kind === "pull-requests"}

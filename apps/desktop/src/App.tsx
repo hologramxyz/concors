@@ -29,6 +29,7 @@ import {
 } from "@/workspace/session-pane";
 import { NotificationProvider } from "@/notifications/provider";
 import { ShareContext } from "@/team/share-context";
+import { isMachineOwner, useConnectionAccess, viewFor } from "@/team/access";
 import { AgentsProvider } from "@/agents/state";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { TerminalProfilesContext } from "@/terminal/profiles-context";
@@ -221,6 +222,9 @@ function AppContent() {
     hostScope,
   );
   const workspace = connection.workspace;
+  // Someone the machine is shared with has no Supervisor, schedules, webhooks or processes there.
+  const access = useConnectionAccess(connection.transport);
+  if (view !== "settings" && viewFor(view, access) !== view) setView(viewFor(view, access));
   const background = useBackgroundTerminals(connection, {
     onReopen: () => setView("projects"),
     onError: setError,
@@ -871,7 +875,9 @@ function AppContent() {
                                 state={connection.state}
                                 reconnecting={connection.link === "reconnecting"}
                                 machine={selectedHost.label}
-                                onOpenResources={() => setView("resources")}
+                                {...(isMachineOwner(access)
+                                  ? { onOpenResources: () => setView("resources") }
+                                  : {})}
                               />
                             )}
                           </div>

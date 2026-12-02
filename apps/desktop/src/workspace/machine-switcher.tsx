@@ -38,7 +38,8 @@ export function MachineSwitcher({
   connected: boolean;
   onSelect: (host: Host) => void;
   onViewCloud: (machineId?: string) => void;
-  onOpenResources: () => void;
+  /** Absent for someone the machine is shared with: its processes are the owner's. */
+  onOpenResources?: (() => void) | undefined;
   compact?: boolean;
 }) {
   const [open, setMenuOpen] = useState(false);
@@ -247,10 +248,12 @@ export function MachineSwitcher({
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem className="min-h-[32px] gap-2 px-[8px]" onSelect={onOpenResources}>
-          <Activity />
-          Resources
-        </DropdownMenuItem>
+        {onOpenResources && (
+          <DropdownMenuItem className="min-h-[32px] gap-2 px-[8px]" onSelect={onOpenResources}>
+            <Activity />
+            Resources
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem className="min-h-[32px] gap-2 px-[8px]" onSelect={() => onViewCloud()}>
           <Settings2 />
           Manage machines

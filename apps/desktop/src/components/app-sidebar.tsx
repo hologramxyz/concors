@@ -13,6 +13,7 @@ import { ChatLimitBanner } from "@/agents/chat-limit";
 import { useChatActions } from "@/agents/chat-actions";
 import { useAgents } from "@/agents/context";
 import { SidebarToggle } from "@/components/sidebar-toggle";
+import { isMachineOwner, useTeamAccess } from "@/team/access";
 import { cn } from "cn";
 import { useWindowChrome } from "@/window/context";
 import type { WorkspaceSnapshot, WorkspaceOperation } from "@concors/protocol";
@@ -70,6 +71,8 @@ interface AppSidebarProps {
 export function AppSidebar(props: AppSidebarProps) {
   const windowChrome = useWindowChrome();
   const trafficLights = windowChrome.inset && !windowChrome.fullscreen;
+  // Supervisor, schedules, webhooks and the machine's processes are the owner's alone.
+  const owner = isMachineOwner(useTeamAccess());
   const machineSwitcher = (
     <MachineSwitcher
       compact={false}
@@ -80,7 +83,7 @@ export function AppSidebar(props: AppSidebarProps) {
       selected={props.selectedHost}
       connected={props.machineConnected}
       onSelect={props.onSelectMachine}
-      onOpenResources={props.onOpenResources}
+      onOpenResources={owner ? props.onOpenResources : undefined}
     />
   );
   const search = <SearchButton onOpenSearch={props.onOpenSearch} />;
@@ -121,22 +124,28 @@ export function AppSidebar(props: AppSidebarProps) {
         )}
         <div className={cn("min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-2 py-3")}>
           <div className="space-y-0.5">
-            <SupervisorNav
-              workspace={props.workspace}
-              selected={props.view === "supervisor"}
-              onClick={props.onOpenSupervisor}
-            />
+            {owner && (
+              <SupervisorNav
+                workspace={props.workspace}
+                selected={props.view === "supervisor"}
+                onClick={props.onOpenSupervisor}
+              />
+            )}
             <OverviewNav
               workspace={props.workspace}
               selected={props.view === "overview"}
               onClick={props.onOpenOverview}
             />
-            <SchedulesNav
-              selected={props.view === "schedules"}
-              compact={false}
-              onClick={props.onOpenSchedules}
-            />
-            <WebhooksNav selected={props.view === "webhooks"} onClick={props.onOpenWebhooks} />
+            {owner && (
+              <>
+                <SchedulesNav
+                  selected={props.view === "schedules"}
+                  compact={false}
+                  onClick={props.onOpenSchedules}
+                />
+                <WebhooksNav selected={props.view === "webhooks"} onClick={props.onOpenWebhooks} />
+              </>
+            )}
             <PullRequestsNav
               workspace={props.workspace}
               selected={props.view === "pull-requests"}

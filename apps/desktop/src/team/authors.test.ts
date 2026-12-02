@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import type { AccessStateMessage } from "@concors/protocol";
 
 import { answeredBy } from "./authors";
-import { approverNames, canSteerChat, isMe, namesList, personName } from "./access";
+import {
+  approverNames,
+  canSteerChat,
+  isMachineOwner,
+  isMe,
+  namesList,
+  personName,
+  viewFor,
+} from "./access";
 
 const P = "11111111-1111-4111-8111-111111111111";
 const S = "33333333-3333-4333-8333-333333333333";
@@ -71,5 +79,20 @@ describe("people", () => {
     );
     expect(canSteerChat(access(), { id: S, projectId: P, botId: S })).toBe(false);
     expect(canSteerChat(null, { id: S, projectId: P })).toBe(true);
+  });
+});
+
+describe("the machine owner's pages", () => {
+  it("are the owner's alone, and a teammate lands on the workspaces instead", () => {
+    expect(isMachineOwner(null)).toBe(true);
+    expect(isMachineOwner(access({ owner: true }))).toBe(true);
+    expect(isMachineOwner(access())).toBe(false);
+    for (const view of ["supervisor", "schedules", "webhooks", "resources"] as const) {
+      expect(viewFor(view, access())).toBe("projects");
+      expect(viewFor(view, access({ owner: true }))).toBe(view);
+      expect(viewFor(view, null)).toBe(view);
+    }
+    for (const view of ["overview", "projects", "pull-requests", "settings"] as const)
+      expect(viewFor(view, access())).toBe(view);
   });
 });

@@ -54,8 +54,9 @@ not exist.
 
 - A **session** grant gives its role on that chat only; a **file** grant opens that one file (exact
   path from the workspace folder).
-- **Bots** can be watched in a shared workspace but only the owner messages them: a bot reaches
-  across workspaces the teammate may not see.
+- **Bots** are the owner's, chats included: a bot runs on the owner's login and reaches across
+  workspaces the teammate may not see, so a bot's chat is not shared even inside a shared
+  workspace, and a tab holding one is left out.
 - **Schedules, webhooks and bots stay the owner's** for now: they run on the owner's AI login. They
   can open to Admins once a schedule runs on the login of whoever set it up.
 - **Tabs.** The owner arranges the workspace as before. A teammate makes tabs of their own
@@ -112,6 +113,9 @@ the machine's shared history like any account's, so the chat continues whoever s
 - The header shows who else is on the workspace, with a dot for who is here now.
 - Someone who can only watch reads the chat with a note in place of the composer, and cannot answer
   approvals.
+- Someone the machine is shared with sees no Supervisor, Schedules or Webhooks rows, no Resources,
+  no New bot, and none of them in search; a page of theirs left open turns into the workspaces
+  (`isMachineOwner` and `viewFor` in `team/access.ts`, on desktop and phone).
 - Machines shared with you are in the machine menu; team invitations wait in Settings, Account.
 
 ## Tests
