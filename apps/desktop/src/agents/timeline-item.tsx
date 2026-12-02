@@ -68,6 +68,7 @@ import {
   type NameOf,
 } from "./tool-label";
 import { shortPath, useShortPath } from "./short-path";
+import { ShellCommand } from "./shell-command";
 import {
   DECLINED,
   commandLine,
@@ -356,7 +357,7 @@ function StepDetails({
       >
         {shown !== null && (cut || shown !== command) && (
           <pre className="mb-2 font-mono break-words whitespace-pre-wrap text-muted-foreground">
-            {command}
+            {data?.type === "shell" ? <ShellCommand command={command} /> : command}
           </pre>
         )}
         <ToolOutput item={item} running={running} />

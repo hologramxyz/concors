@@ -185,6 +185,11 @@ test("agent controls, uploads, tool details, plans, sub-agents, dictation and qu
     // The live line opens to the running command's output as it streams.
     await liveLine.getByRole("button", { name: /^Running a command/ }).click();
     await expect(liveLine).toContainText("echo fixture");
+    // The command is colored as code is: here the command it runs.
+    await expect(
+      liveLine.locator('[data-shell-command] [data-syntax="function"]').first(),
+    ).toHaveText("echo");
+    await liveLine.screenshot({ path: test.info().outputPath("command-colored.png") });
     await expect(liveLine.locator(".agent-shimmer").first()).toHaveCSS(
       "animation-name",
       "agent-working-fade",
