@@ -15,6 +15,7 @@ import {
   finishedRuns,
   finishedWord,
   handoffResult,
+  handoffRow,
   quoteImages,
   quotePreview,
   ellipsisTrim,
@@ -668,5 +669,47 @@ describe("a hand-off's result", () => {
       ),
     ).toBeNull();
     expect(handoffResult({ ...item("x", "y"), title: "Agent result" })).toBeNull();
+  });
+});
+
+describe("hand-off rows", () => {
+  const asker = "00000000-0000-4000-8000-0000000000a1";
+  const asked = "00000000-0000-4000-8000-0000000000a2";
+  const row = (text: string) =>
+    handoffRow({
+      kind: "system",
+      title: "Bot hand-off",
+      id: "supervisor-handoff-row:00000000-0000-4000-8000-0000000000a3",
+      text,
+      origin: { supervisorId: asker, deliveryId: "00000000-0000-4000-8000-0000000000a3" },
+    });
+  const lead = `**[Builder](concors://session/${asker}) › [Checker](concors://session/${asked})**`;
+
+  it("reads a running hand-off, then how it ended", () => {
+    expect(row(`${lead} in progress.\n\n> Review farewell.js`)).toEqual({
+      asker: "Builder",
+      askerSessionId: asker,
+      asked: "Checker",
+      sessionId: asked,
+      running: true,
+      state: "done",
+      quote: "Review farewell.js",
+      cut: false,
+    });
+    expect(row(`${lead} finished.\n\n> Looks good`)).toMatchObject({
+      running: false,
+      state: "done",
+      quote: "Looks good",
+    });
+    expect(row(`${lead} failed.\n\n> Bot deleted`)).toMatchObject({
+      state: "failed",
+      quote: "Bot deleted",
+      error: true,
+    });
+  });
+
+  it("leaves anything else as written", () => {
+    expect(row(`${lead} paused.\n\n> Hm`)).toBeNull();
+    expect(row(`**Builder › Checker** finished.\n\n> Hm`)).toBeNull();
   });
 });

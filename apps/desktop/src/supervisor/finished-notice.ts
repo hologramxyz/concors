@@ -108,6 +108,52 @@ export function handoffResult(
   return quote === null ? null : { bot, sessionId, state, quote, cut };
 }
 
+/** One bot asking another, as the original Supervisor's chat shows it. */
+export const HANDOFF_ROW_TITLE = "Bot hand-off";
+
+/** `supervisor-handoff-row:<hand-off>`, as the daemon names it. */
+const HANDOFF_ROW_ID = /^supervisor-handoff-row:[^:]+$/;
+
+export interface HandoffRow extends FinishedNotice {
+  asker: string;
+  askerSessionId: string;
+  /** The asked bot's name; `sessionId` is its conversation. */
+  asked: string;
+  /** Still running: the quote is the request's first line. */
+  running: boolean;
+}
+
+/**
+ * A hand-off between bots in the original Supervisor's chat: one sentence linking the asking and
+ * the asked bot's conversations, "Asker › Asked", and where it stands ("in progress", "finished"
+ * or "failed"), then the request's first line while it runs, the reply once it finished, or the
+ * error. The daemon rewrites the same item as it moves on, so the row updates in place.
+ */
+export function handoffRow(
+  item: Pick<AgentItem, "kind" | "title" | "id" | "text" | "origin">,
+): HandoffRow | null {
+  if (item.kind !== "system" || !item.origin || item.title !== HANDOFF_ROW_TITLE) return null;
+  if (!HANDOFF_ROW_ID.test(item.id)) return null;
+  const gap = item.text.indexOf("\n\n");
+  if (gap < 0) return null;
+  const sentence =
+    /^\*\*\[([^\]]+)\]\(concors:\/\/session\/([^)\s]+)\) › \[([^\]]+)\]\(concors:\/\/session\/([^)\s]+)\)\*\* (in progress|finished|failed)\.$/.exec(
+      item.text.slice(0, gap),
+    );
+  if (!sentence) return null;
+  const [, asker = "", askerSessionId = "", asked = "", sessionId = "", word] = sentence;
+  const body = item.text.slice(gap + 2);
+  const base = { asker, askerSessionId, asked, sessionId, running: word === "in progress" };
+  if (word === "finished" && body === NO_REPLY)
+    return { ...base, state: "done", quote: null, cut: false };
+  const cut = word === "finished" && body.endsWith(`\n\n${CUT_NOTE}`);
+  const quote = unquote(cut ? body.slice(0, -(CUT_NOTE.length + 2)) : body);
+  if (quote === null) return null;
+  return word === "failed"
+    ? { ...base, state: "failed", quote, cut: false, error: true }
+    : { ...base, state: "done", quote, cut };
+}
+
 /** The word that ends the row: "Finished", "Failed", or "Stopped" as a stopped step reads. */
 export function finishedWord(state: FinishedState): string {
   return state === "done" ? "Finished" : state === "failed" ? "Failed" : "Stopped";

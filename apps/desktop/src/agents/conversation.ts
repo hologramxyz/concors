@@ -26,7 +26,16 @@ function conversationHistory(connection: DaemonConnection | null, sessionId: str
   };
   if (!connection) return new ConversationHistory(read);
   let histories = retained.get(connection);
-  if (!histories) retained.set(connection, (histories = new Map()));
+  if (!histories) {
+    const kept = (histories = new Map());
+    retained.set(connection, kept);
+    // Items reach every kept chat, shown or not: a notice rewritten while its chat is off screen
+    // (a request answered elsewhere, a hand-off that ended) is current when the chat comes back,
+    // where catching up only fetches what is newer.
+    connection.onAgent((event) => {
+      if (event.type === "agent.item") kept.get(event.item.sessionId)?.receive(event.item);
+    });
+  }
   const kept = histories.get(sessionId);
   const snapshot = kept?.getSnapshot();
   // A window paged away from the tail would reopen mid-conversation; start that one afresh.
@@ -58,8 +67,6 @@ export function useConversation(sessionId: string) {
         const agent = event.agents.find((agent) => agent.id === sessionId);
         if (agent) history.invalidate(agent);
       }
-      if (event.type === "agent.item" && event.item.sessionId === sessionId)
-        history.receive(event.item);
     });
     const offState = connection.subscribe((state) => {
       if (state.status !== "ready") {

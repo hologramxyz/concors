@@ -12,6 +12,13 @@ interface Watch {
   explicit?: boolean;
   pending?: { id: string; turnId: string; kind: AgentPending["kind"]; action: string }[];
 }
+/** Where a bot's work is shown besides its own chat, and which of its turns to leave out there. */
+export interface Mirror {
+  supervisorId: string;
+  bot: string;
+  /** A turn whose result another row shows already: a hand-off's, on its hand-off row. */
+  skipResult?: (turnId: string) => boolean;
+}
 /** Each Supervisor conversation may follow this many chats at once. */
 export const WATCH_LIMIT = 64;
 
@@ -133,7 +140,7 @@ export class SupervisorWatches {
   private readonly target: (id: string) => AgentInfo;
   private readonly delivering: (supervisorId: string, sessionId: string) => boolean;
   private readonly selected: () => Set<string>;
-  private readonly mirror: (sessionId: string) => { supervisorId: string; bot: string } | null;
+  private readonly mirror: (sessionId: string) => Mirror | null;
   constructor(
     store: WorkspaceStore,
     agents: AgentManager,
@@ -147,7 +154,7 @@ export class SupervisorWatches {
      * Where a bot's work is shown to the person besides its own chat: the original Supervisor's
      * shown conversation, for a bot's own conversation or a chat a bot owns; null for any other.
      */
-    mirror: (sessionId: string) => { supervisorId: string; bot: string } | null = () => null,
+    mirror: (sessionId: string) => Mirror | null = () => null,
   ) {
     this.store = store;
     this.agents = agents;
@@ -371,7 +378,12 @@ export class SupervisorWatches {
     // A bot's work, shown to the person in the original Supervisor's chat too.
     const mirror = this.mirror(id);
     if (mirror && mirror.supervisorId !== id)
-      this.report(mirror.supervisorId, id, event.type === "agent.state" ? event.agent : undefined);
+      this.report(
+        mirror.supervisorId,
+        id,
+        event.type === "agent.state" ? event.agent : undefined,
+        mirror.skipResult,
+      );
     if (event.type === "agent.state")
       for (const waiter of this.waiters) if (waiter.ids.has(id)) waiter.wake();
   }
@@ -381,7 +393,12 @@ export class SupervisorWatches {
    * that chat, never sent to its model, and start no turn. Unlike a watch, it needs no delegation
    * rights over the chat, since nothing acts on it.
    */
-  report(supervisorId: string, sessionId: string, observed?: AgentInfo): void {
+  report(
+    supervisorId: string,
+    sessionId: string,
+    observed?: AgentInfo,
+    skipResult?: (turnId: string) => boolean,
+  ): void {
     let target: AgentInfo;
     try {
       this.store.agent(supervisorId);
@@ -393,7 +410,7 @@ export class SupervisorWatches {
     const saved = this.store.supervisorRecord(key) as Watch | undefined;
     const watch: Watch = saved ?? { id: randomUUID(), supervisorId, sessionId, enabled: true };
     if (!saved) this.store.saveSupervisorRecord(key, watch);
-    this.post(watch, target, key);
+    this.post(watch, target, key, skipResult);
   }
   private notify(watch: Watch, observed?: AgentInfo): void {
     let target: AgentInfo;
@@ -407,7 +424,12 @@ export class SupervisorWatches {
     this.post(watch, target, this.key(watch.supervisorId, watch.sessionId));
   }
   /** A watch's notices for the chat's state now; its open requests are kept under `key`. */
-  private post(watch: Watch, target: AgentInfo, key: string): void {
+  private post(
+    watch: Watch,
+    target: AgentInfo,
+    key: string,
+    skipResult?: (turnId: string) => boolean,
+  ): void {
     const report = sessionReport(this.store, target);
     // A bot's own conversation is named by the bot alone; any other chat by its workspace too.
     const bot = target.supervisor
@@ -458,6 +480,7 @@ export class SupervisorWatches {
         `${prefix} has ${report.queued} paused instruction(s).\n\n${quote(target.error ?? "Open the target chat to review its queue before resuming.")}`,
       );
     if (!terminal(target) || !target.turnId || target.pending.length) return;
+    if (skipResult?.(target.turnId)) return;
     const result = report.reply?.text.slice(0, 3000);
     const outcome = target.status === "done" ? "finished" : target.status;
     this.record(

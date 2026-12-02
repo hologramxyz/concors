@@ -21,7 +21,14 @@ import {
 } from "@concors/protocol";
 import type { WorkspaceStore } from "../workspace/store.ts";
 import type { AgentManager } from "../agents/manager.ts";
-import { SupervisorWatches, busy, latestReply, permissionMode, sessionReport } from "./watch.ts";
+import {
+  SupervisorWatches,
+  busy,
+  latestReply,
+  permissionMode,
+  sessionReport,
+  type Mirror,
+} from "./watch.ts";
 import type { ProviderRegistry } from "../agents/providers/registry.ts";
 import { randomUUID } from "node:crypto";
 import {
@@ -328,7 +335,7 @@ export class SupervisorManager {
    * Where a bot's work is shown besides its own chat: the original Supervisor's shown
    * conversation, for a bot's own conversation or a chat a bot owns.
    */
-  private mirrorOf(sessionId: string): { supervisorId: string; bot: string } | null {
+  private mirrorOf(sessionId: string): Mirror | null {
     const snapshot = this.store.snapshot();
     const bots = new Set(snapshot.bots?.map((bot) => bot.id) ?? []);
     if (!bots.size) return null;
@@ -346,7 +353,86 @@ export class SupervisorManager {
     } catch {
       return null;
     }
-    return projectId && bots.has(projectId) ? { supervisorId: heir, bot: projectId } : null;
+    if (!projectId || !bots.has(projectId)) return null;
+    // A bot's turn on a hand-off ends on the hand-off's row, so it posts no result of its own.
+    return {
+      supervisorId: heir,
+      bot: projectId,
+      skipResult: (turnId) => {
+        const prompt = this.store
+          .agentTurnItems(sessionId, turnId)
+          .find((item) => item.kind === "user");
+        const delivery = prompt?.origin?.deliveryId;
+        return (
+          !!delivery &&
+          this.handoffRecords().some(
+            (h) => (h.deliveryId ?? h.id) === delivery || h.id === delivery,
+          )
+        );
+      },
+    };
+  }
+  /** The original Supervisor's shown conversation, where the person sees the whole team's work. */
+  private heir(): string | null {
+    const pane = this.store
+      .snapshot()
+      .supervisor?.tabs[0]?.nodes.find((node) => node.kind === "pane");
+    return pane?.kind === "pane" ? pane.sessionId : null;
+  }
+  /**
+   * One row per hand-off in the original Supervisor's chat, "Asker › Asked" and the request's
+   * first line while it runs, then updated in place to how it ended, with the reply or the error.
+   * For the person only, as a watch's notices are: saved there, never sent to its model.
+   */
+  private postHandoffRow(handoff: SupervisorHandoff, reply?: string): void {
+    const heir = this.heir();
+    if (!heir) return;
+    try {
+      this.store.agent(heir);
+    } catch {
+      return;
+    }
+    const link = (id: string, session: string) =>
+      `[${this.botName(id).replace(/[[\]*_`\\]/g, "")}](concors://session/${session})`;
+    const quote = (text: string) =>
+      text
+        .slice(0, 3000)
+        .split("\n")
+        .map((line) => "> " + line)
+        .join("\n");
+    const said = reply ?? handoff.reply ?? "";
+    const word =
+      handoff.status === "done"
+        ? "finished"
+        : handoff.status === "failed"
+          ? "failed"
+          : "in progress";
+    const body =
+      handoff.status === "done"
+        ? said
+          ? quote(said) +
+            (said.length > 3000 ? "\n\nRead the original chat for the full reply." : "")
+          : "No final text reply was saved. Open the chat for its tool output."
+        : handoff.status === "failed"
+          ? quote(handoff.error ?? "The hand-off failed.")
+          : quote(handoff.title || "A request");
+    const text = `**${link(handoff.askerId, handoff.askerSessionId)} › ${link(handoff.askedId, handoff.askedSessionId)}** ${word}.\n\n${body}`;
+    const id = `supervisor-handoff-row:${handoff.id}`;
+    if (this.store.agentItem(heir, id)?.text === text) return;
+    this.agents.recordSupervisorUpdate(heir, {
+      id,
+      sessionId: heir,
+      turnId: `supervisor:${handoff.id}`,
+      position: 0,
+      revision: 0,
+      kind: "system",
+      title: "Bot hand-off",
+      text,
+      detail: "",
+      status: "completed",
+      createdAt: new Date().toISOString(),
+      origin: { supervisorId: heir, deliveryId: handoff.id },
+    });
   }
   /** Every owned chat. Work sent before owners were recorded falls back to its first delivery. */
   private owners(): { sessionId: string; projectId: string }[] {
@@ -520,8 +606,9 @@ export class SupervisorManager {
         : h,
     );
   }
-  private saveHandoff(handoff: SupervisorHandoff): void {
+  private saveHandoff(handoff: SupervisorHandoff, reply?: string): void {
     this.store.saveSupervisorRecord("handoff:" + handoff.id, handoff);
+    this.postHandoffRow(handoff, reply);
     const old = this.handoffRecords().slice(HANDOFF_HISTORY);
     if (old.length) this.store.deleteSupervisorRecords(old.map((h) => "handoff:" + h.id));
   }
@@ -765,13 +852,16 @@ export class SupervisorManager {
   ): void {
     const handoff = this.handoffRecords().find((h) => h.id === id);
     if (!handoff || handoff.status === status) return;
-    this.saveHandoff({
-      ...handoff,
-      status,
-      ...(error ? { error: error.slice(0, 4000) } : {}),
-      ...(reply ? { reply: reply.slice(0, 600) } : {}),
-      updatedAt: new Date().toISOString(),
-    });
+    this.saveHandoff(
+      {
+        ...handoff,
+        status,
+        ...(error ? { error: error.slice(0, 4000) } : {}),
+        ...(reply ? { reply: reply.slice(0, 600) } : {}),
+        updatedAt: new Date().toISOString(),
+      },
+      reply,
+    );
   }
   /** What the asked bot replied to a hand-off: the last reply of the turn the request started. */
   private handoffReply(handoff: SupervisorHandoff, deliveryId: string): string {
@@ -811,6 +901,8 @@ export class SupervisorManager {
         ? quote(delivery.error)
         : "No final text reply was saved. Open the chat for its tool output.";
     const text = `**[${name}](concors://session/${handoff.askedSessionId})** ${outcome}.\n\n${body}`;
+    // The original Supervisor's chat shows it on the hand-off's own row.
+    if (handoff.askerSessionId === this.heir()) return;
     const id = `supervisor-handoff:${delivery.id}:${delivery.status}`;
     const previous = this.store.agentItem(handoff.askerSessionId, id);
     if (previous?.text === text) return;

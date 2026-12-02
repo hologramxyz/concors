@@ -1490,6 +1490,61 @@ describe("bots", () => {
     });
   });
 
+  describe("hand-offs in the original Supervisor's chat", () => {
+    it("posts one row while it runs and updates it in place when it ends", async () => {
+      const f = await setup();
+      const builder = await bot(f, "Builder", "Engineer");
+      const checker = await bot(f, "Checker", "Reviewer");
+      const asked = (await f.manager.control(builder.chat.id, {
+        operation: { kind: "ask-bot", botId: checker.project.id, text: "Please hold\nThanks" },
+      })) as { handoff: string };
+      const id = `supervisor-handoff-row:${asked.handoff}`;
+      const lead = `**[Builder](concors://session/${builder.chat.id}) › [Checker](concors://session/${checker.chat.id})**`;
+      await expect
+        .poll(() => f.store.agentItem(f.source.id, id)?.text)
+        .toBe(`${lead} in progress.\n\n> Please hold`);
+      const first = f.store.agentItem(f.source.id, id)!;
+      expect(first).toMatchObject({ kind: "system", title: "Bot hand-off" });
+      // It ends: the same row, in the same place, says so.
+      await f.request({
+        kind: "interrupt",
+        sessionId: checker.chat.id,
+        turnId: f.store.agent(checker.chat.id).turnId!,
+      });
+      await expect
+        .poll(() => f.store.agentItem(f.source.id, id)?.text.startsWith(`${lead} failed.`))
+        .toBe(true);
+      const after = f.store.agentItem(f.source.id, id)!;
+      expect(after.position).toBe(first.position);
+      expect(
+        f.store.agentConversation(f.source.id).items.filter((i) => i.title === "Bot hand-off"),
+      ).toHaveLength(1);
+      // Never a prompt for the Supervisor's model.
+      expect(
+        f.store.agentConversation(f.source.id).items.filter((i) => i.kind === "user"),
+      ).toHaveLength(0);
+    });
+
+    it("shows a hand-off the original Supervisor asked on its row alone", async () => {
+      const f = await setup();
+      const checker = await bot(f, "Checker", "Reviewer");
+      const asked = (await f.manager.control(f.source.id, {
+        operation: { kind: "ask-bot", botId: checker.project.id, text: "Review farewell.js" },
+      })) as { handoff: string };
+      await expect
+        .poll(() => f.manager.handoffs().find((h) => h.id === asked.handoff)?.status)
+        .toBe("done");
+      const titles = f.store
+        .agentConversation(f.source.id)
+        .items.filter((i) => i.kind === "system")
+        .map((i) => i.title);
+      expect(titles).toEqual(["Bot hand-off"]);
+      expect(
+        f.store.agentItem(f.source.id, `supervisor-handoff-row:${asked.handoff}`)?.text,
+      ).toMatch(/^\*\*\[Supervisor\]\(concors:\/\/session\/[^)]+\) › \[Checker\]/);
+    });
+  });
+
   describe("deleting a bot", () => {
     const remove = (f: Awaited<ReturnType<typeof setup>>, botId: string) =>
       f.manager.request({
@@ -1742,14 +1797,13 @@ describe("bots", () => {
         operation: { kind: "status" },
       }).outcome;
       expect(status.status === "ok" && status.handoffs?.map((h) => h.id)).toEqual([asked.handoff]);
-      // The Supervisor's own chat shows the asked bot's progress to the person, and no result
-      // meant for the asker.
+      // The Supervisor's own chat shows it to the person as one row, "Builder › Checker", which
+      // ended on the asked bot's reply; the asked bot's turn posts no second row there.
       const shown = f.store.agentConversation(f.source.id).items.filter((i) => i.kind === "system");
-      expect(shown.map((i) => i.title)).toEqual(["Agent result"]);
-      expect(shown[0]?.text).toMatch(
-        new RegExp(
-          `^\\*\\*\\[Checker\\]\\(concors://session/${checker.chat.id}\\)\\*\\* finished\\.`,
-        ),
+      expect(shown.map((i) => i.title)).toEqual(["Bot hand-off"]);
+      expect(shown[0]?.id).toBe(`supervisor-handoff-row:${asked.handoff}`);
+      expect(shown[0]?.text).toBe(
+        `**[Builder](concors://session/${builder.chat.id}) › [Checker](concors://session/${checker.chat.id})** finished.\n\n> Hello from Codex`,
       );
     });
 

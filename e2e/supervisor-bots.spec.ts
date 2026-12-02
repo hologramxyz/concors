@@ -1890,3 +1890,57 @@ test("a bot's requests, results and failures show in the Supervisor's chat with 
   await expect(page.getByRole("heading", { level: 1, name })).toBeAttached();
   await deleteBot(page, name);
 });
+
+test("a hand-off shows as one row in the Supervisor's chat that updates in place", async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  const start = page.getByTestId("supervisor-page");
+  await expect(start).toBeVisible();
+  await chooseProvider(start);
+  const name = `Hand ${String(Date.now()).slice(-5)}`;
+  await newBot(page, name);
+  await chooseProvider(start);
+  const bots = page.getByRole("navigation", { name: "Primary" }).getByRole("region", {
+    name: "Bots",
+  });
+  await bots.getByRole("button", { name: "Supervisor", exact: true }).click();
+  const log = start.getByRole("log", { name: "Chat timeline" });
+  const message = start.getByRole("textbox", { name: "Message Codex", exact: true });
+  const handOff = async (text: string) => {
+    await message.fill(`@${name.slice(0, 6)}`);
+    await page.getByRole("listbox", { name: "Mention" }).getByRole("option", { name }).click();
+    await message.pressSequentially(text);
+    await start.getByRole("button", { name: "Send message", exact: true }).click();
+  };
+  // While it runs: both avatars, "Supervisor › <bot>", In progress and the request.
+  await handOff("Please hold this");
+  const rowOf = (word: string) =>
+    log.getByRole("article", { name: `${name} ${word}`, exact: true });
+  const running = rowOf("in progress");
+  await expect(running).toBeVisible({ timeout: 20000 });
+  await expect(running.locator("[data-row-bot]")).toHaveCount(2);
+  await expect(running).toContainText(`Supervisor ›`);
+  await expect(running.locator("[data-finished-quote]")).toContainText("Please hold this");
+  const rows = () => log.getByRole("article", { name: new RegExp(`^${name} `) }).count();
+  const before = await rows();
+  // Stopped from the bot's page: the same row now says Failed, and no second row is added.
+  await bots.getByRole("button", { name, exact: true }).click();
+  await start.getByRole("button", { name: "Interrupt agent", exact: true }).click();
+  await expect(start.getByRole("button", { name: "Send message", exact: true })).toBeVisible({
+    timeout: 20000,
+  });
+  await bots.getByRole("button", { name: "Supervisor", exact: true }).click();
+  await expect(rowOf("failed")).toBeVisible({ timeout: 20000 });
+  await expect(running).toHaveCount(0);
+  expect(await rows()).toBe(before);
+  // A quick one ends Finished, with the bot's reply quoted.
+  await handOff("Say hello");
+  const finished = rowOf("finished");
+  await expect(finished).toBeVisible({ timeout: 20000 });
+  await expect(finished.locator("[data-finished-quote]")).toContainText("Hello from Codex");
+  await expect(finished.getByRole("button", { name: "Copy quote" })).toBeAttached();
+  await deleteBot(page, name);
+});

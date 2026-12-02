@@ -23,11 +23,13 @@ import {
   finishedNotice,
   finishedWord,
   handoffResult,
+  handoffRow,
   imagesLine,
   quoteImages,
   quotePreview,
   trimClampEnd,
   type FinishedNotice,
+  type HandoffRow,
 } from "@/supervisor/finished-notice";
 import { BotIcon } from "@/supervisor/bot-icon";
 import { BotShapeContext } from "@/supervisor/bot-shape-context";
@@ -760,6 +762,8 @@ function SupervisorNotice({ item }: { item: TimelineEntry }) {
   const answered = notice && chatOf(notice.sessionId);
   if (notice && answered)
     return <AnsweredRow notice={notice} chat={answered.chat} bot={answered.bot} />;
+  const row = handoffRow(item);
+  if (row) return <HandoffRowView itemId={item.id} row={row} />;
   const handoff = handoffResult(item);
   if (handoff)
     return (
@@ -813,6 +817,36 @@ function SupervisorNotice({ item }: { item: TimelineEntry }) {
         <WatchedApproval itemId={item.id} />
       )}
     </article>
+  );
+}
+
+/**
+ * One bot asking another, in the original Supervisor's chat: both avatars, "Asker › Asked", then
+ * "In progress" with the request's first line, or how it ended with the reply or the error, as a
+ * Finished row reads. A failure that still needs the person has its card's actions.
+ */
+function HandoffRowView({ itemId, row }: { itemId: string; row: HandoffRow }) {
+  const rows = useContext(BotRowsContext);
+  const agents = useAgents();
+  const shapes = useContext(BotShapeContext);
+  const shapeOf = (sessionId: string) =>
+    shapes.get(agents.find((a) => a.id === sessionId)?.projectId ?? "") ?? "square";
+  return (
+    <FinishedRow
+      itemId={itemId}
+      notice={row}
+      chat={{ id: row.sessionId, kind: "Bot", label: row.asked, workspace: "" }}
+      latest
+      word={row.running ? "In progress" : undefined}
+      bot={row.state === "failed" ? (rows?.botOf(row.sessionId) ?? null) : null}
+      icon={
+        <>
+          <BotMark shape={shapeOf(row.askerSessionId)} />
+          <span className="shrink-0 whitespace-pre text-muted-foreground">{`${row.asker} ›`}</span>
+          <BotMark shape={shapeOf(row.sessionId)} />
+        </>
+      }
+    />
   );
 }
 
@@ -1255,6 +1289,7 @@ function FinishedRow({
   latest,
   icon: given,
   bot = null,
+  word: shownWord,
 }: {
   itemId: string;
   notice: FinishedNotice;
@@ -1264,6 +1299,8 @@ function FinishedRow({
   icon?: React.ReactNode;
   /** A bot's work in the original Supervisor's chat: its avatar, and its card's actions. */
   bot?: RowBot | null;
+  /** In place of how it ended: a hand-off still running reads "In progress". */
+  word?: string | undefined;
 }) {
   const rows = useContext(BotRowsContext);
   const icon = given ?? (bot ? <BotMark shape={bot.shape} /> : undefined);
@@ -1305,7 +1342,7 @@ function FinishedRow({
         .join("  \n"),
     [shown],
   );
-  const word = finishedWord(notice.state);
+  const word = shownWord ?? finishedWord(notice.state);
   // A failure in plain words; what it said, or its raw error, is behind the chevron.
   const plain = failed
     ? failureWords(
