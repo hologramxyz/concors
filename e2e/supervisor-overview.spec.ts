@@ -454,15 +454,43 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     await expect(card).toContainText("Star Catcher / HUD polish");
     const waiting = card.locator("[data-overview-review-details]");
     await expect(waiting).toHaveText("Then the pause menu");
-    // Sentences, so in the text's own font; the row keeps "Review queue", the card its one way on.
+    // Sentences, so in the text's own font.
     expect(
       await waiting.locator("pre").evaluate((el) => getComputedStyle(el).fontFamily),
     ).not.toMatch(/mono/i);
-    await expect(card.getByRole("button", { name: "Review queue" })).toHaveCount(0);
-    await expect(paused.getByRole("button", { name: "Review queue", exact: true })).toBeVisible();
     await expect(status).toHaveText(/^Needs you [123] of 3$/);
     await expect(card.getByRole("button", { name: "Open chat" })).toHaveCount(0);
-    await card.getByRole("link", { name: "HUD polish" }).click();
+    // Its one action is its row's "Review queue", at the left of the card's row of actions, with
+    // asking Supervisor at the right, as an approval's answers and asking are laid out.
+    const actions = card.locator("[data-overview-review-actions]").getByRole("button");
+    await expect(actions).toHaveText(["Review queue", "Ask Supervisor"]);
+    const sides = await card.evaluate((el) => {
+      const named = (name: string) =>
+        [...el.querySelectorAll("[data-overview-review-actions] button")]
+          .find((button) => button.textContent?.trim() === name)
+          ?.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return {
+        reviewLeft: Math.round((named("Review queue")?.left ?? 0) - box.left),
+        askRight: Math.round(box.right - (named("Ask Supervisor")?.right ?? 0)),
+        padLeft: Math.round(parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth)),
+        padRight: Math.round(parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth)),
+      };
+    });
+    expect(sides.reviewLeft).toBe(sides.padLeft);
+    expect(sides.askRight).toBe(sides.padRight);
+    // The same button as its row's, which opens the chat where the queue is resumed.
+    const rowButton = paused.getByRole("button", { name: "Review queue", exact: true });
+    const cardButton = card.getByRole("button", { name: "Review queue" });
+    for (const property of ["height", "border-radius", "font-size", "font-weight"])
+      expect(
+        await cardButton.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property),
+      ).toBe(
+        await rowButton.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property),
+      );
+    await cardButton.click();
+    await expect(card).toHaveCount(0);
     await expect(supervisor).toHaveCount(0);
 
     // The chat's name opens the chat, without the card.

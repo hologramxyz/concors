@@ -717,3 +717,52 @@ test("the Needs you card titles a request by its short form and writes paths fro
     await cleanup();
   }
 });
+
+test("a paused queue's card offers Review queue, which opens the chat it was delegated to", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const url = "ws://127.0.0.1:7429/ws";
+  // Supervisor delegates: HUD polish holds its turn with a follow-up queued behind it.
+  const cleanup = await seedSupervisorWorkspaces(url);
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "paused queue card", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  try {
+    await control.connect();
+    await expect.poll(() => control.agents.find((a) => a.id === cleanup.ui)?.queue?.length).toBe(1);
+    const paused = await control.requestAgent(
+      { kind: "queue-pause", sessionId: cleanup.ui, paused: true },
+      crypto.randomUUID(),
+    );
+    expect(paused.outcome.status).toBe("ok");
+    await signedIn(page, "Simone", undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const toggle = page.locator("#supervisor-overview-toggle");
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    await page
+      .getByRole("complementary", { name: "Overview" })
+      .getByRole("region", { name: "Needs you" })
+      .getByRole("button", { name: "Review HUD polish" })
+      .click({ position: { x: 30, y: 12 } });
+    const card = page.getByRole("dialog", { name: "Review Needs you item" });
+    await expect(card.getByRole("heading", { level: 3 })).toHaveText("Queue paused");
+    await expect(card.locator("[data-overview-review-actions]").getByRole("button")).toHaveText([
+      "Review queue",
+      "Ask Supervisor",
+    ]);
+    await card.getByRole("button", { name: "Review queue" }).click();
+    await expect(card).toHaveCount(0);
+    await expect(page.getByTestId("supervisor-page")).toHaveCount(0);
+    // HUD polish's own chat, with the instruction Supervisor sent it.
+    await expect(page.getByRole("log").first()).toContainText(
+      "Review the HUD and hold for feedback",
+    );
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
+});

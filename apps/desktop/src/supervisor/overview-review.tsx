@@ -217,6 +217,12 @@ export function OverviewReview({
         data-overview-review-actions=""
         className="-mx-5 flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 border-t px-5 pt-4"
       >
+        {/* A paused queue is resumed in its chat, which this opens, as its row's button does. */}
+        {paused && (
+          <Button size="xs" variant="outline" onClick={onOpen}>
+            Review queue
+          </Button>
+        )}
         {approval && <QuickApproval key={approval.id} agent={agent} pending={approval} />}
         {pending?.kind === "questions" && (
           <div ref={setAnswers} className="flex flex-wrap items-center gap-1.5" />
