@@ -1216,7 +1216,7 @@ function MobileWorkspaceContent({
                                       <div className="mobile-empty-actions">
                                         {ready && owner && (
                                           <Button onClick={() => setAddingProject("open")}>
-                                            Open folder…
+                                            Open folder
                                           </Button>
                                         )}
                                         {!host.direct && !host.machines.length ? (

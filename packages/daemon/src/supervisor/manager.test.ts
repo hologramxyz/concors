@@ -655,6 +655,13 @@ it("tells Supervisor to leave notices unrepeated and to route questions through 
   expect(instructions).toContain("Tool approvals can be answered here or in that chat");
   expect(instructions).toContain("Claude Code: AskUserQuestion; OpenCode: question");
   expect(instructions).toContain("not to end its reply with a question");
+  // Agents lead with what they need and why, so the first lines a person sees decide it.
+  expect(instructions).toContain(
+    "its message must open with one or two plain sentences saying what it needs from the person and why, and what it will do next if they agree",
+  );
+  expect(instructions).toContain(
+    "its reply must open with one or two sentences on what was done and anything the person must do",
+  );
   expect(instructions).toContain("do not paste file contents, commands or the agent's question");
   // The safety rules stay as written.
   expect(instructions).toContain(
@@ -1159,4 +1166,34 @@ it("never shows a teammate's Only me chat to the owner's tools, and keeps the ow
   if (briefs.outcome.status !== "ok") throw new Error(briefs.outcome.message);
   expect(briefs.outcome.briefs?.map((b) => b.sessionId)).toEqual([mine.id]);
   expect(JSON.stringify(briefs)).not.toContain(theirs.id);
+  // So do Needs you's written explanations, even one already written, and a key must name the
+  // chat it is asked about.
+  const written = (sessionId: string) => {
+    f.store.saveSupervisorRecord(`explanation:${sessionId}:x`, {
+      status: "ready",
+      text: "Wants to read the pricing plan.",
+      provider: "test",
+      at: new Date().toISOString(),
+    });
+    return f.manager.explain({
+      type: "supervisor.request",
+      requestId: randomUUID(),
+      operation: { kind: "explain", sessionId, key: `${sessionId}:x` },
+    });
+  };
+  const explained = async (sessionId: string, key = `${sessionId}:x`) => {
+    await written(sessionId);
+    const result = await f.manager.explain({
+      type: "supervisor.request",
+      requestId: randomUUID(),
+      operation: { kind: "explain", sessionId: mine.id, key },
+    });
+    if (result.outcome.status !== "ok") throw new Error(result.outcome.message);
+    return result.outcome.explanation;
+  };
+  expect(await explained(mine.id)).toMatchObject({ status: "ready" });
+  expect(await explained(theirs.id)).toEqual({ key: `${theirs.id}:x`, status: "failed" });
+  const own = await written(theirs.id);
+  if (own.outcome.status !== "ok") throw new Error(own.outcome.message);
+  expect(own.outcome.explanation).toEqual({ key: `${theirs.id}:x`, status: "failed" });
 });

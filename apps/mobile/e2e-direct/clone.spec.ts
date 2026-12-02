@@ -13,7 +13,7 @@ test("direct desktop cloning uses a URL and never requests cloud GitHub access",
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
   const open = async () => {
     await ui.getByRole("button", { name: "Open workspace menu", exact: true }).click();
-    await ui.getByRole("button", { name: "Clone repository…", exact: true }).click();
+    await ui.getByRole("button", { name: "Clone repository", exact: true }).click();
   };
   await open();
   const clone = ui.getByRole("dialog", { name: "Clone repository", exact: true });

@@ -9,7 +9,8 @@ import { WorkspaceFileLinks } from "@/files/provider";
 import { WorkspaceImageContext, useWorkspaceImages } from "@/workspace/use-project-icons";
 import { SessionLinkContext } from "./session-link";
 import { useAgents } from "@/agents/context";
-import { SupervisorOverview } from "./overview";
+import { OpenBoardButton, SupervisorOverview } from "./overview";
+import { OverviewDock } from "./overview-dock";
 import { closedChatIds } from "@/agents/closed-chats";
 import {
   SupervisorClosedReferences,
@@ -82,6 +83,20 @@ export function SupervisorPage({
     pane = supervisorPane(workspace);
   const supervisorId = pane?.sessionId ?? null;
   const { ask, canAsk, focusComposer } = useAskSupervisor(workspace, connected);
+  const overview = (
+    <SupervisorOverview
+      workspace={workspace}
+      supervisorId={supervisorId}
+      canAsk={canAsk}
+      onAsk={ask}
+      focusComposer={focusComposer}
+      compact={compact}
+      open={overviewOpen}
+      onClose={onCloseOverview}
+      onOpenAgent={onOpenAgent}
+      onOpenBoard={onOpenBoard}
+    />
+  );
   return (
     <AgentStartedContext value={undefined}>
       <SessionLinkContext value={onOpenAgent}>
@@ -125,18 +140,16 @@ export function SupervisorPage({
                     </SupervisorClosedReferences>
                   </SupervisorReferences>
                 </div>
-                {overviewOpen && (
-                  <SupervisorOverview
-                    workspace={workspace}
-                    supervisorId={supervisorId}
-                    canAsk={canAsk}
-                    onAsk={ask}
-                    focusComposer={focusComposer}
-                    compact={compact}
+                {compact ? (
+                  overviewOpen && overview
+                ) : (
+                  <OverviewDock
+                    open={overviewOpen}
                     onClose={onCloseOverview}
-                    onOpenAgent={onOpenAgent}
-                    onOpenBoard={onOpenBoard}
-                  />
+                    start={onOpenBoard && <OpenBoardButton onClick={onOpenBoard} />}
+                  >
+                    {overview}
+                  </OverviewDock>
                 )}
               </div>
             ) : (

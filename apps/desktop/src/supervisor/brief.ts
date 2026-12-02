@@ -42,7 +42,7 @@ function isTitle(line: string) {
   return /^#{1,6}\s/.test(line) || /^(\*\*|__)[^*_]+(\*\*|__):?$/.test(line);
 }
 
-function stripMarkdown(line: string) {
+export function stripMarkdown(line: string) {
   return line
     .replace(/^#{1,6}\s+/, "")
     .replace(/^>\s*/, "")

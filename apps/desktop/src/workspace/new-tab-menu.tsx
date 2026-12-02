@@ -156,7 +156,7 @@ export function NewTabMenu({
                     <RowMenuSeparator />
                     <button
                       type="button"
-                      aria-label="Resume a chat…"
+                      aria-label="Resume a chat"
                       disabled={createDisabled}
                       className="mobile-select-option disabled:opacity-50"
                       onClick={() => {
@@ -167,7 +167,7 @@ export function NewTabMenu({
                       <span className="mobile-select-icon">
                         <History aria-hidden="true" />
                       </span>
-                      <span className="min-w-0 flex-1 truncate">Resume a chat…</span>
+                      <span className="min-w-0 flex-1 truncate">Resume a chat</span>
                     </button>
                   </>
                 )}
@@ -260,7 +260,7 @@ export function NewTabMenu({
                     }}
                   >
                     <History className="size-4 shrink-0" aria-hidden="true" />
-                    <span className="truncate">Resume a chat…</span>
+                    <span className="truncate">Resume a chat</span>
                     <MenuKeyChips id="resume-chat" />
                   </DropdownMenuItem>
                 </>

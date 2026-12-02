@@ -309,7 +309,7 @@ export function ProjectWorkspace({
               onClick={(event) => onOpenFolder("open", event.currentTarget)}
               disabled={!canEdit}
             >
-              Open folder…
+              Open folder
             </Button>
           </>
         ) : (

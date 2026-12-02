@@ -6,10 +6,10 @@ import { test, expect, signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
 import { tab, closeTab } from "./support/tabs.ts";
 
-/** Opens "Resume a chat…" from the new-tab menu. */
+/** Opens "Resume a chat" from the new-tab menu. */
 async function openResume(page: Page) {
   await page.getByRole("button", { name: "New tab options", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Resume a chat…", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Resume a chat", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Resume a chat", exact: true });
   await expect(dialog).toBeVisible();
   return dialog;

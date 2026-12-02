@@ -49,6 +49,16 @@ export function isUntitledChat(chat: {
     chat.name === (chat.providerLabel ?? agentProviderName(chat.provider))
   );
 }
+/**
+ * Whether a chat has a name someone chose: its pane's or its tab's. Without one it goes by an
+ * automatic name, its first message (or "New chat" before it has one).
+ */
+export function hasChosenChatName(chat: {
+  paneName?: string | undefined;
+  tabName?: string | undefined;
+}): boolean {
+  return !!(chat.paneName?.trim() || chat.tabName?.trim());
+}
 export const AgentModelSchema = z.object({
   id: AgentModelIdSchema,
   label: z.string(),

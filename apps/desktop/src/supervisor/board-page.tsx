@@ -32,8 +32,8 @@ export function OverviewPage({
         onOpenAgent={onOpenAgent}
         onAskSupervisor={
           canAsk
-            ? (agent, request) => {
-                ask(agent, request);
+            ? (agent) => {
+                ask(agent);
                 onOpenSupervisor();
                 // Supervisor's chat mounts over the next frames; its message takes focus once it
                 // is there, and a phone focuses its native field itself.

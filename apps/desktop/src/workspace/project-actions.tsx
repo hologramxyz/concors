@@ -103,7 +103,7 @@ export function ProjectActions({
             destructive={!keeps}
             onSelect={confirm}
           >
-            Close workspace…
+            Close workspace
           </RowMenuItem>
         </RowMenuSheet>
       ) : (
@@ -130,7 +130,7 @@ export function ProjectActions({
               variant={keeps ? "default" : "destructive"}
               onSelect={confirm}
             >
-              {keeps ? <FolderX /> : <Trash2 />} Close workspace…
+              {keeps ? <FolderX /> : <Trash2 />} Close workspace
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

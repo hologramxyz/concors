@@ -1,0 +1,106 @@
+import { useContext, useEffect, useState } from "react";
+import {
+  SUPERVISOR_EXPLAIN_CAPABILITY,
+  supervisorExplainKey,
+  type AgentInfo,
+  type SupervisorExplainItem,
+} from "@concors/protocol";
+import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { stripMarkdown } from "./brief";
+
+/**
+ * How long the card waits for an explanation before showing the agent's message instead. A little
+ * past the daemon's own limit, so the daemon's answer, even a late failure, normally decides.
+ */
+export const EXPLANATION_WAIT_MS = 25_000;
+
+export type Explanation =
+  | { status: "pending" }
+  | { status: "ready"; text: string }
+  /**
+   * None to show: the daemon has none (it failed, took too long or would only have restated a
+   * question), or cannot write them.
+   */
+  | { status: "none" };
+
+/** Answers already had, by item, kept while the app is open, so opening a card again is instant. */
+const answered = new Map<string, Explanation>();
+const asking = new Map<string, Promise<Explanation>>();
+
+/**
+ * The daemon's written explanation of what an item waiting on the person is (its "explain"):
+ * pending while it is written, then its text, or none. Asked for once per item; the daemon never
+ * asks its model twice either.
+ */
+export function useExplanation(agent: AgentInfo, item: SupervisorExplainItem): Explanation {
+  const connection = useContext(TerminalConnectionContext);
+  const supported =
+    connection?.state.status === "ready" &&
+    !!connection.state.daemon.capabilities?.includes(SUPERVISOR_EXPLAIN_CAPABILITY);
+  const key = supervisorExplainKey(agent, item);
+  const [shown, setShown] = useState<{ key: string; value: Explanation } | null>(null);
+  useEffect(() => {
+    if (!connection || !supported || !key || answered.has(key)) return;
+    let current = true;
+    let request = asking.get(key);
+    if (!request) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      request = Promise.race([
+        connection
+          .requestSupervisor({ kind: "explain", sessionId: agent.id, key }, crypto.randomUUID())
+          .then((result): Explanation => {
+            const explanation =
+              result.outcome.status === "ok" ? result.outcome.explanation : undefined;
+            return explanation?.status === "ready" && explanation.text
+              ? { status: "ready", text: explanation.text }
+              : { status: "none" };
+          }),
+        new Promise<Explanation>((resolve) => {
+          timer = setTimeout(() => resolve({ status: "none" }), EXPLANATION_WAIT_MS);
+        }),
+      ])
+        .catch((): Explanation => ({ status: "none" }))
+        .then((value) => {
+          clearTimeout(timer);
+          answered.set(key, value);
+          asking.delete(key);
+          return value;
+        });
+      asking.set(key, request);
+    }
+    void request.then((value) => {
+      if (current) setShown({ key, value });
+    });
+    return () => {
+      current = false;
+    };
+  }, [connection, supported, key, agent.id]);
+  if (!key || !supported) return { status: "none" };
+  if (shown?.key === key) return shown.value;
+  return answered.get(key) ?? { status: "pending" };
+}
+
+/**
+ * Text as plain paragraphs: Markdown's headings, list markers, quotes, emphasis, links and code
+ * marks dropped, each paragraph's lines run together. A line that ends without a stop, such as a
+ * list item, gets one where the next joins it, so items still read apart. What a card shows is a
+ * few lines to read, never formatting.
+ */
+export function plainParagraphs(text: string): string[] {
+  return text
+    .split(/\n\s*\n/)
+    .map((block) =>
+      block
+        .split("\n")
+        .filter((line) => !/^\s*(```|~~~|\|?\s*:?-{3,})/.test(line))
+        .map((line) => stripMarkdown(line.trim()))
+        .filter(Boolean)
+        .map((line, index, lines) =>
+          index < lines.length - 1 && !/[.!?:;,…]["'”’)]*$/.test(line) ? `${line}.` : line,
+        )
+        .join(" ")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
+    .filter(Boolean);
+}
