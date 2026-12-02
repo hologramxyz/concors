@@ -114,7 +114,13 @@ export class FakeDirectMessages {
       lastMessage: last
         ? {
             seq: last.seq,
-            authorName: last.author.kind === "system" ? "" : last.author.name,
+            // As the server says it: one's own are "You", Concors's notes have no author.
+            authorName:
+              last.author.kind === "system"
+                ? ""
+                : last.author.kind === "person" && last.author.userId === userId
+                  ? "You"
+                  : last.author.name,
             body: last.body,
             createdAt: last.createdAt,
           }
