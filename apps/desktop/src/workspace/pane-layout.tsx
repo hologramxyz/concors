@@ -25,6 +25,7 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ChatPane } from "@/agents/chat";
+import { RemoteChatBody, RemoteChatScope, RemotePaneTitle } from "@/team/remote-chat";
 import { TerminalPane } from "@/terminal/terminal-pane";
 import {
   Fragment,
@@ -647,6 +648,7 @@ function Pane({
       ?.icon ?? Terminal;
   const label = node.terminalProfile?.name ?? PROFILE_LABELS[node.profile];
   const fallbackTitle = defaultPaneTitle(node, agent ? [agent] : [], terminal ? [terminal] : []);
+  const remote = node.remote ? { ...node, remote: node.remote } : null;
   const title = node.name ?? fallbackTitle;
   const target = {
     projectId: project.id,
@@ -666,9 +668,10 @@ function Pane({
     const next = name && name !== fallbackTitle ? name : null;
     if (next !== (node.name ?? null)) onCommand({ kind: "pane.rename", ...target, name: next });
   };
-  return (
+  const section = (
     <section
       data-pane-id={node.id}
+      data-remote-pane={remote ? remote.remote.machineId : undefined}
       tabIndex={-1}
       aria-label={`${label} pane`}
       className={`relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden outline-none ${dragged ? "opacity-60" : ""} ${node.profile === "chat" ? "bg-background" : "bg-[var(--terminal-background)] text-[var(--terminal-foreground)]"}`}
@@ -681,7 +684,7 @@ function Pane({
         }}
         className={`flex h-9 shrink-0 items-center gap-1 px-2 outline-none ${movable ? "cursor-grab select-none active:cursor-grabbing" : ""}`}
       >
-        {node.profile === "chat" ? (
+        {remote ? null : node.profile === "chat" ? (
           <AgentPaneIcon sessionId={node.sessionId} />
         ) : terminalAgent ? (
           // An agent CLI in a terminal is marked as its tab marks it.
@@ -719,6 +722,10 @@ function Pane({
             onDoubleClick={(event) => event.stopPropagation()}
             className="min-w-0 flex-1 rounded bg-background px-1.5 py-0.5 text-ui text-foreground ring-1 ring-ring outline-none"
           />
+        ) : remote ? (
+          <span className="flex min-w-0 flex-1 items-center gap-1" onDoubleClick={startRename}>
+            <RemotePaneTitle node={remote} />
+          </span>
         ) : (
           <span
             className="min-w-0 flex-1 truncate text-ui"
@@ -874,33 +881,35 @@ function Pane({
               <Rows2 /> <span className="whitespace-nowrap">Split vertically</span>
               <MenuKeyChips id="split-vertical" />
             </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel>Pane profile</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={node.terminalProfile?.id ?? node.profile}
-              onValueChange={(id) => {
-                const option = options.find((item) => item.id === id);
-                if (option)
-                  onCommand({
-                    kind: "pane.configure",
-                    ...target,
-                    profile: option.profile,
-                    ...(profiles.supported && option.terminalProfileId
-                      ? { terminalProfileId: option.terminalProfileId }
-                      : {}),
-                  });
-              }}
-            >
-              {options.map(({ id, profile, label: optionLabel, icon: Icon }) => (
-                <Fragment key={id}>
-                  <DropdownMenuRadioItem value={id} disabled={!canEdit}>
-                    <Icon className="size-4 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{optionLabel}</span>
-                  </DropdownMenuRadioItem>
-                  {profile === "chat" && <DropdownMenuSeparator />}
-                </Fragment>
-              ))}
-            </DropdownMenuRadioGroup>
+            {!remote && <DropdownMenuSeparator />}
+            {!remote && <DropdownMenuLabel>Pane profile</DropdownMenuLabel>}
+            {!remote && (
+              <DropdownMenuRadioGroup
+                value={node.terminalProfile?.id ?? node.profile}
+                onValueChange={(id) => {
+                  const option = options.find((item) => item.id === id);
+                  if (option)
+                    onCommand({
+                      kind: "pane.configure",
+                      ...target,
+                      profile: option.profile,
+                      ...(profiles.supported && option.terminalProfileId
+                        ? { terminalProfileId: option.terminalProfileId }
+                        : {}),
+                    });
+                }}
+              >
+                {options.map(({ id, profile, label: optionLabel, icon: Icon }) => (
+                  <Fragment key={id}>
+                    <DropdownMenuRadioItem value={id} disabled={!canEdit}>
+                      <Icon className="size-4 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{optionLabel}</span>
+                    </DropdownMenuRadioItem>
+                    {profile === "chat" && <DropdownMenuSeparator />}
+                  </Fragment>
+                ))}
+              </DropdownMenuRadioGroup>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
         {agent && mcpOpen && (
@@ -919,7 +928,9 @@ function Pane({
           </button>
         </SidebarTooltip>
       </header>
-      {node.profile !== "chat" ? (
+      {remote ? (
+        <RemoteChatBody />
+      ) : node.profile !== "chat" ? (
         <TerminalPane
           key={`${node.profile}:${node.terminalProfile?.id ?? ""}:${node.terminalProfile?.version ?? ""}`}
           project={project}
@@ -960,6 +971,8 @@ function Pane({
       )}
     </section>
   );
+  // A teammate's chat: header and body read their machine, not this one.
+  return remote ? <RemoteChatScope remote={remote.remote}>{section}</RemoteChatScope> : section;
 }
 
 function Split({

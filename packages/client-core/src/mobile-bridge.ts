@@ -37,6 +37,8 @@ const dmCard = z.object({
 export const MobileApiCallSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("getMachineCatalog"), args: empty }),
   z.object({ method: z.literal("listMachines"), args: scoped }),
+  /** Machines teammates shared with this person, for "Shared with you" (see docs/sharing.md). */
+  z.object({ method: z.literal("listSharedWithMe"), args: empty }),
   z.object({ method: z.literal("getMachine"), args: z.tuple([id]) }),
   z.object({
     method: z.literal("renameMachine"),

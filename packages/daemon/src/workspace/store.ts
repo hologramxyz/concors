@@ -821,7 +821,10 @@ export class WorkspaceStore {
         return;
       }
       // A new tab was checked against the version as it was created, and already counted.
-      if (!op.newTab && (project.version !== op.expectedVersion || pane.sessionId !== null))
+      if (
+        !op.newTab &&
+        (project.version !== op.expectedVersion || pane.sessionId !== null || pane.remote)
+      )
         throw new Error("Use an empty pane to attach this session");
       if (op.newTab) pane.directory = session.directory;
       if (
@@ -1451,6 +1454,8 @@ export class WorkspaceStore {
         pane.sessionId !== (op.kind === "switch-provider" ? op.sessionId : null)
       )
         throw new Error("Select an empty chat pane");
+      // It shows a chat on another machine; starting one here would hide it.
+      if (pane.remote) throw new Error("This pane shows a chat on another machine");
       if (!restoring) this.makeRoomForAgent(state);
       // Not a layout edit; see reserveTerminal. An imported or forked chat's new tab already
       // counted as one.

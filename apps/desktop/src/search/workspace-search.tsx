@@ -23,6 +23,7 @@ import {
   CommandShortcut,
 } from "@/components/ui/command";
 import { ALL_NAV, type View } from "@/navigation";
+import { isMachineOwner, OWNER_ONLY_VIEWS, useTeamAccess } from "@/team/access";
 import { startSetup } from "@/setup/store";
 import type { ThemePreference } from "@/theme/use-theme";
 import { matchScore, searchEntries, workspaceEntries, type SearchCategory } from "./index";
@@ -122,6 +123,7 @@ function SearchContent({
     connection?.state.status === "ready" &&
     connection.state.daemon.capabilities?.includes(WEBHOOK_TRIGGERS_CAPABILITY);
   const commands = useCommands();
+  const owner = isMachineOwner(useTeamAccess());
   const homePath = useHomePath();
   const agents = useAgents();
   const openAgent = useContext(AgentStartedContext);
@@ -160,6 +162,7 @@ function SearchContent({
     ...ALL_NAV.filter(
       (item) =>
         item.view !== "settings" &&
+        (owner || !OWNER_ONLY_VIEWS.has(item.view)) &&
         !item.comingSoon &&
         (item.view !== "webhooks" || supportsWebhooks),
     ).map((item): Action => ({

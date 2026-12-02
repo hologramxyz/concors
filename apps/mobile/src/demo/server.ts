@@ -55,6 +55,21 @@ interface TerminalState {
   output: string;
   owner: string | null;
 }
+/** Shows a teammate's machine under "Shared with you" (`?demo-shared`). */
+export const SHARED_WITH_ME_FLAG = "demo-shared";
+const demoSharedMachine = {
+  machine: {
+    id: "demo-dashk-machine",
+    name: "Dashk box",
+    icon: null,
+    hostname: "dashk.demo.concors.invalid",
+    connection: "direct",
+    status: "running",
+    organizationId: "demo-team",
+  },
+  owner: { userId: "demo-dashk", name: "Dashk" },
+  grants: [{ p: "00000000-0000-4000-8000-0000000000d1", r: "steer" }],
+};
 /** Whether the page asked for one of the demo's opt-in extras, such as `SIDEBAR_TREE_FLAG`. */
 const requested = (flag: string) =>
   typeof location !== "undefined" && new URLSearchParams(location.search).has(flag);
@@ -64,6 +79,7 @@ export function createDemoServer({
   terminalProfile = requested(TERMINAL_PROFILE_FLAG),
   sessionChanges = requested(SESSION_CHANGES_FLAG),
   directMessages = requested(DIRECT_MESSAGES_FLAG),
+  sharedWithMe = requested(SHARED_WITH_ME_FLAG),
   storeCapture = process.env.EXPO_PUBLIC_STORE_CAPTURE === "true",
 } = {}) {
   const resources = demoResources();
@@ -885,6 +901,9 @@ export function createDemoServer({
         return dm.status === 204
           ? new Response(null, { status: 204 })
           : response(dm.body, dm.status);
+      // Opt-in: a teammate's machine shared with the demo person, for "Shared with you".
+      if (path === "/api/v1/shares")
+        return response({ machines: sharedWithMe ? [demoSharedMachine] : [] });
       if (path === "/api/v1/me")
         return response(
           messages

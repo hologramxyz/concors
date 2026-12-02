@@ -25,6 +25,8 @@ export const PROFILE_LABELS: Record<PaneProfile, string> = {
  * a command is called by the command, as it is once its tab is closed and it runs in the background.
  */
 export function defaultPaneTitle(pane: Pane, agents: Agents, terminals: Terminals = []) {
+  // A chat on another machine: its name when it was opened here (the pane shows it live).
+  if (pane.remote) return pane.remote.title;
   if (pane.profile === "chat")
     return agents.find((agent) => agent.id === pane.sessionId)?.name ?? UNTITLED_CHAT_NAME;
   const terminal =

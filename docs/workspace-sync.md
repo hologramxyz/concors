@@ -31,6 +31,9 @@ pnpm test:workspace:e2e
 
 The test starts two temporary daemons on ports 7429/7430, builds the web app and serves it with `vite preview` on 1420; stop any existing Vite instance first. It uses independent browser contexts to verify layout/profile/navigation sync, keyboard resizing, reload, actual WebSocket disconnection/reconnection, and isolation when switching machines. Temporary SQLite files live under the system temp directory. Traces are retained on failure in ignored `test-results/`.
 
+A chat pane may show a chat on another machine instead of one of its own (`remote` on the pane,
+daemon capability `remote-chat-panes`); see [sharing.md](sharing.md#shared-with-you-and-a-teammates-chat-on-your-desk).
+
 ## Rearranging panes
 
 Drag a pane header within its tab; a tab with one pane has nothing to drag. As in split editors:

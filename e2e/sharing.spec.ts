@@ -343,6 +343,22 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
   );
   const owners = await person(browser, TONG, projectId);
 
+  // Supervisor, schedules, webhooks and the machine's processes are Tong's; Dashk sees no way in.
+  const dashkSidebar = dashk.page.getByRole("navigation", { name: "Primary" });
+  await expect(dashkSidebar.getByText("Pricing page fix")).toBeVisible();
+  for (const name of ["Supervisor", "Schedules", "Webhooks"])
+    await expect(dashkSidebar.getByRole("button", { name, exact: true })).toHaveCount(0);
+  await expect(dashkSidebar.getByRole("button", { name: /Overview/ })).toBeVisible();
+  await dashkSidebar.getByRole("button", { name: "Search", exact: true }).click();
+  const search = dashk.page.getByRole("dialog", { name: "Search", exact: true });
+  await search.getByRole("combobox").fill("Go to");
+  await expect(search.getByText("Go to Overview")).toBeVisible();
+  for (const name of ["Supervisor", "Schedules", "Webhooks", "Resources"])
+    await expect(search.getByText(`Go to ${name}`)).toHaveCount(0);
+  await dashk.page.keyboard.press("Escape");
+  await expect(search).toHaveCount(0);
+  await dashk.page.screenshot({ path: join(SHOTS, "0-watcher-sidebar.png") });
+
   // Dashk watches: the shared chat, no composer, no Share, and never Tong's Only me chat.
   await openChat(dashk.page, "Pricing page fix");
   await expect(dashk.page.getByText("You can watch this chat.", { exact: false })).toBeVisible();
@@ -371,6 +387,12 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
   await expect(simone.page.getByText("Allowed once by you")).toBeVisible();
 
   // Tong sees who wrote it and who allowed it, and his own Only me chat.
+  for (const name of ["Supervisor", "Schedules"])
+    await expect(
+      owners.page
+        .getByRole("navigation", { name: "Primary" })
+        .getByRole("button", { name, exact: true }),
+    ).toBeVisible();
   await openChat(owners.page, "Pricing page fix");
   await expect(owners.page.getByText("Allowed once by Simone")).toBeVisible();
   await expect(

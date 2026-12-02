@@ -32,6 +32,7 @@ import { resolveTerminalCommand } from "../../terminal/profiles.ts";
 import { withPath } from "../../terminal/environment.ts";
 import { killTree } from "../../host/kill-tree.ts";
 import { restoreClaudeTranscript, shareClaudeHome } from "./claude-home.ts";
+import { signedInAt, systemSignedInWorld } from "./signed-in.ts";
 import type { launch } from "./launch.ts";
 import { allowInstallScripts, ProviderVersions, type VersionTarget } from "./versions.ts";
 
@@ -281,9 +282,8 @@ export class ProviderRegistry {
     return join(dirname(this.directory), "accounts", engine, name);
   }
   /** Whether the person has connected this engine's account on this machine. */
-  personSignedIn(engine: string, personId: string): boolean {
-    const home = this.personHome(engine, personId);
-    return existsSync(join(home, engine === "claude" ? ".credentials.json" : "auth.json"));
+  personSignedIn(engine: string, personId: string, world = systemSignedInWorld): boolean {
+    return signedInAt(engine, this.personHome(engine, personId), world);
   }
   /** Where this subscription's CLI keeps its sign-in, isolated from every other subscription. */
   credentialHome(config: ProviderConfig): string {

@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createApiClient, memoryTokenStore, type Machine, type Me } from "@concors/api-client";
 import type { WebSocketLike } from "@concors/daemon-client";
-import { createManagedConnection, managedHost } from "./managed-host.ts";
+import { createManagedConnection, managedHost, sharedManagedHost } from "./managed-host.ts";
 import { ConnectionController } from "./connection.ts";
 import { MachineCredentialStore } from "./machine-credential-store.ts";
 import { machineAvailability, machineHost, parseHosts } from "./hosts.ts";
@@ -92,7 +92,8 @@ afterEach(() => {
 function setup({
   tokenStatus = 201,
   socketStatus,
-}: { tokenStatus?: number; socketStatus?: number } = {}) {
+  shared,
+}: { tokenStatus?: number; socketStatus?: number; shared?: object[] } = {}) {
   vi.useFakeTimers();
   vi.setSystemTime(now);
   const mint = vi.fn(async () => json({ token: `token-${mint.mock.calls.length}` }, tokenStatus));
@@ -101,6 +102,8 @@ function setup({
     if (url.endsWith("/token")) return mint();
     if (url.endsWith("/me")) return json(me);
     if (url.endsWith("/machines")) return json({ machines: [machine] });
+    if (url.endsWith("/shares")) return json({ machines: shared ?? [] });
+    if (shared) return json({ statusCode: 404, message: "Machine not found" }, 404);
     return json({ machine });
   });
   const api = createApiClient({
@@ -181,6 +184,48 @@ it.each([
   [{ certificateExpiresAt: null, agentVersion: null }, "connectable"],
 ] as const)("uses C1 availability for %j", (overrides, expected) => {
   expect(machineAvailability({ ...machine, ...overrides }, now)).toBe(expected);
+});
+it("reaches a machine shared with this person at its listed address, with their own token", async () => {
+  const entry = {
+    machine: {
+      id: machine.id,
+      name: "Dashk box",
+      icon: null,
+      hostname: "dashk.concors.app",
+      connection: "direct",
+      status: "running",
+      organizationId: "team",
+    },
+    owner: { userId: "u-dashk", name: "Dashk" },
+    grants: [{ p: "00000000-0000-4000-8000-000000000001", r: "watch" }],
+  };
+  const t = setup({ shared: [entry] });
+  await flush();
+  expect(t.webSocketFactory).toHaveBeenCalledWith("wss://dashk.concors.app/ws", [
+    "concors.bearer.token-1",
+  ]);
+});
+it("refuses a machine neither owned nor shared, and a shared one that is off", async () => {
+  const gone = setup({ shared: [] });
+  await flush();
+  expect(gone.webSocketFactory).not.toHaveBeenCalled();
+  expect(gone.mint).not.toHaveBeenCalled();
+  gone.controller.dispose();
+  expect(() =>
+    sharedManagedHost({
+      machine: {
+        id: "m",
+        name: "Dashk box",
+        icon: null,
+        hostname: "dashk.concors.app",
+        connection: "direct",
+        status: "offline",
+        organizationId: "team",
+      },
+      owner: { userId: "u-dashk", name: "Dashk" },
+      grants: [],
+    }),
+  ).toThrow("This machine is offline.");
 });
 it("rebuilds persisted URLs from authoritative discovery", () => {
   const saved = machineHost({ ...machine, hostname: "old.example" });

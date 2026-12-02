@@ -1,4 +1,6 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
+import type { DaemonConnection } from "@concors/daemon-client";
+import type { View } from "@/navigation";
 import {
   approversOf,
   roleAtLeast,
@@ -19,6 +21,42 @@ export const TeamAccessContext = createContext<AccessStateMessage | null>(null);
 
 export function useTeamAccess(): AccessStateMessage | null {
   return useContext(TeamAccessContext);
+}
+
+/**
+ * Whether this device is the machine's owner: everything machine-wide (Supervisor, schedules,
+ * webhooks, bots, the machine's processes) is theirs alone, so nobody else is shown a way in.
+ */
+export function isMachineOwner(access: AccessStateMessage | null): boolean {
+  return !access || access.owner;
+}
+
+/** Pages only the machine's owner can use; the machine refuses them to everyone else. */
+export const OWNER_ONLY_VIEWS: ReadonlySet<View> = new Set<View>([
+  "supervisor",
+  "schedules",
+  "webhooks",
+  "resources",
+]);
+
+/** Where to go instead of a page this person cannot use. */
+export function viewFor(view: View, access: AccessStateMessage | null): View {
+  return OWNER_ONLY_VIEWS.has(view) && !isMachineOwner(access) ? "projects" : view;
+}
+
+/** Follows who this device is on a connection, as `AgentsProvider` does for what is below it. */
+export function useConnectionAccess(
+  connection: DaemonConnection | null,
+): AccessStateMessage | null {
+  const [access, setAccess] = useState<{
+    connection: DaemonConnection;
+    access: AccessStateMessage | null;
+  } | null>(null);
+  useEffect(
+    () => connection?.subscribeAccess((next) => setAccess({ connection, access: next })),
+    [connection],
+  );
+  return access?.connection === connection ? access.access : null;
 }
 
 /** Whether a message, approval or chat came from the person on this device. */

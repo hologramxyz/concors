@@ -75,12 +75,9 @@ export function canSeeSession(identity: Identity, agent: AgentInfo): boolean {
     if (!mine) return false;
   }
   if (identity.owner) return true;
-  if (agent.supervisor || agent.botId) return agent.botId ? botChatVisible(identity, agent) : false;
-  return roleAtLeast(sessionRole(identity.grants, agent.projectId, agent.id), "watch");
-}
-
-/** A bot's chat in a shared workspace can be watched there; bots answer only to the owner. */
-function botChatVisible(identity: Identity, agent: AgentInfo): boolean {
+  // Supervisor and bots work for the owner, on the owner's AI login and reach, so even a bot's
+  // chat in a shared workspace stays the owner's, like schedules and webhooks.
+  if (agent.supervisor || agent.botId) return false;
   return roleAtLeast(sessionRole(identity.grants, agent.projectId, agent.id), "watch");
 }
 
@@ -97,6 +94,8 @@ function paneVisible(
   pane: Extract<LayoutNode, { kind: "pane" }>,
   world: AccessWorld,
 ): boolean {
+  // It points at a chat on another machine: the owner's own desk, nobody else's business.
+  if (pane.remote) return identity.owner;
   if (pane.profile !== "chat")
     // A terminal pane, or a CLI agent running in one: that is the terminal.
     return roleAtLeast(roleOn(identity, project.id), "admin");
@@ -189,6 +188,9 @@ export function authorizeWorkspaceOperation(
   world: AccessWorld,
 ): Decision {
   if (identity.owner) return ALLOW;
+  // Chats from other machines are put on one's own machine's desk, where one is its owner.
+  if ((operation.kind === "tab.create" || operation.kind === "pane.split") && operation.remote)
+    return OWNER_ONLY;
   const view = filterSnapshot(identity, world.snapshot(), world);
   switch (operation.kind) {
     case "selection.set":
