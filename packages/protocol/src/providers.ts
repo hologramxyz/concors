@@ -136,9 +136,13 @@ export type ProviderPreset = ProviderConfig & {
    * How Install puts the CLI in the daemon's private provider directory. An `npm` agent CLI names
    * its bare package and is installed at its newest release: vendors gate new models on the CLI
    * version, and the daemon offers updates for it anyway. An `npx` ACP adapter names the exact
-   * version its `command` was audited with, because nothing updates it afterwards.
+   * version its `command` was audited with, because nothing updates it afterwards. A `script` CLI
+   * is not on npm: Install runs its vendor's own installer (macOS/Linux shell script or Windows
+   * PowerShell script), which puts it where that vendor's guide does and keeps it updated itself.
    */
-  install?: { kind: "npm" | "npx"; package: string; bin?: string };
+  install?:
+    | { kind: "npm" | "npx"; package: string; bin?: string }
+    | { kind: "script"; unix: string; windows: string };
   installLink: string;
 };
 /**

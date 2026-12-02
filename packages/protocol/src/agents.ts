@@ -20,6 +20,7 @@ export const builtinAgentProviders = [
   "codex",
   "claude",
   "opencode",
+  "antigravity",
   "pi",
   "copilot",
   "omp",

@@ -2,7 +2,7 @@ import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import { matchScore } from "@/search/index";
 
 /** The agents a closed chat can come back as. Other harnesses are not resumable here yet. */
-export const RESUMABLE_ENGINES = ["codex", "claude", "opencode"] as const;
+export const RESUMABLE_ENGINES = ["codex", "claude", "opencode", "antigravity"] as const;
 export type ResumableEngine = (typeof RESUMABLE_ENGINES)[number];
 
 export interface ClosedChat {
@@ -14,7 +14,9 @@ export interface ClosedChat {
 }
 
 function resumableEngine(agent: AgentInfo): ResumableEngine | null {
-  const engine = agent.engine ?? agent.provider;
+  // Antigravity runs on the shared ACP engine; it is listed by its own name like the main agents.
+  const engine =
+    agent.provider === "antigravity" ? agent.provider : (agent.engine ?? agent.provider);
   return (RESUMABLE_ENGINES as readonly string[]).includes(engine)
     ? (engine as ResumableEngine)
     : null;

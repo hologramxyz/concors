@@ -204,8 +204,13 @@ it.each(["claude", "opencode"] as const)(
     const catalog = await c.requestAgent({ kind: "provider-catalog", sessionId: id }, randomUUID());
     expect(catalog.outcome.status).toBe("ok");
     if (catalog.outcome.status !== "ok") throw new Error("Catalog failed");
-    // Only the three agents a machine is set up with are offered until others are enabled.
-    expect(catalog.outcome.providers?.map((p) => p.id)).toEqual(["codex", "claude", "opencode"]);
+    // Only the agents a machine is set up with are offered until others are enabled.
+    expect(catalog.outcome.providers?.map((p) => p.id)).toEqual([
+      "codex",
+      "claude",
+      "opencode",
+      "antigravity",
+    ]);
     expect(instances).toHaveLength(1);
     expect(catalog.outcome.providers?.find((p) => p.id === provider)?.loaded).toBe(false);
     expect(c.agents).toHaveLength(1);
@@ -318,6 +323,7 @@ it("offers the main agents before they are installed and opens a chat that can i
     ["codex", undefined],
     ["claude", false],
     ["opencode", false],
+    ["antigravity", false],
   ]);
   const selected = await c.requestAgent(
     { kind: "provider-catalog", sessionId: id, provider: "claude" },
@@ -1040,4 +1046,31 @@ it("marks a chat whose account hit its plan limit until a new turn or another ac
   });
   if (activated.outcome.status !== "ok") throw new Error(activated.outcome.message);
   await expect.poll(() => c.agents[0]?.limit ?? null).toBeNull();
+});
+it("offers /clear in an Antigravity chat although it runs on the shared ACP engine", async () => {
+  const { c, id } = await setup();
+  await writeFile(join(directory, "agy" + (process.platform === "win32" ? ".cmd" : "")), "", {
+    mode: 0o755,
+  });
+  const result = await c.requestAgent(
+    {
+      kind: "switch-provider",
+      sessionId: id,
+      provider: "antigravity",
+      model: "fixture-antigravity",
+      expectedRevision: c.agents.find((a) => a.id === id)!.revision,
+    },
+    randomUUID(),
+  );
+  if (result.outcome.status !== "ok") throw new Error("Switch failed");
+  const next = result.outcome.conversation.agent.id;
+  await expect.poll(() => c.agents.find((a) => a.id === next)?.status).toBe("idle");
+  expect(c.agents.find((a) => a.id === next)?.controls?.commands.at(-1)?.name).toBe("clear");
+  const cleared = await c.requestAgent(
+    { kind: "send", sessionId: next, text: "/clear" },
+    randomUUID(),
+  );
+  if (cleared.outcome.status !== "ok") throw new Error("Clear failed");
+  expect(cleared.outcome.conversation.agent).toMatchObject({ provider: "antigravity" });
+  expect(cleared.outcome.conversation.agent.id).not.toBe(next);
 });

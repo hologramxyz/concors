@@ -104,3 +104,11 @@ it("calls a chat closed when no open pane shows it or another conversation of it
   expect([...openChats(workspace, chats)].sort()).toEqual(["earlier", "open"]);
   expect([...closedChatIds(workspace, chats)].sort()).toEqual(["elsewhere", "gone"]);
 });
+
+it("lists closed Antigravity chats by name although they run on the shared ACP engine", () => {
+  const chats = closedChats(workspace, [
+    agent("agy", { provider: "antigravity", engine: "acp", providerLabel: "Antigravity" }),
+    agent("copilot", { provider: "copilot", engine: "acp" }),
+  ]);
+  expect(chats.map((chat) => [chat.agent.id, chat.engine])).toEqual([["agy", "antigravity"]]);
+});

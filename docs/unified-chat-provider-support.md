@@ -11,6 +11,14 @@ Concors has six built-in integrations:
 Codex, Claude Code, OpenCode, Pi, GitHub Copilot, and Oh My Pi (OMP). OMP remains
 disabled by default.
 
+Antigravity is offered beside Codex, Claude Code and OpenCode (setup, the model
+picker before it is installed, and a terminal profile running `agy`), but it has
+no adapter of its own: its CLI serves ACP (`agy acp`), so chats use the shared ACP
+transport. Its terminal profile keeps a fixed UUID id and opens a `shell` pane,
+because a new name in `PaneProfileSchema` or `TerminalProfileIdSchema` would make
+older clients reject the workspace. Sign-in happens in its CLI (`agy`), not in
+Concors; resuming closed Antigravity chats is not offered yet.
+
 There are also 38 opt-in ACP presets and configurable profiles with their own
 label, executable arguments, environment, and model filter. The
 [preset metadata](../packages/protocol/src/provider-presets.ts) and
@@ -45,6 +53,11 @@ version that was installed. The `npx` ACP adapters install the exact version the
 catalog command names, since nothing offers updates for them afterwards.
 They do not replace a system installation. The CLI uses the user's existing
 account and credentials; Concors does not resell inference.
+
+Antigravity is not on npm: Install runs Google's own installer
+(`install.sh` through bash, or `install.ps1` through PowerShell on Windows), which
+puts `agy` in `~/.local/bin` or `%LOCALAPPDATA%\agy\bin`, both on the agents'
+PATH. An install that finishes without `agy` being found is reported as failed.
 
 Provider configuration is written atomically with private file permissions on
 POSIX systems. Clients can see saved environment keys and MCP server names, but

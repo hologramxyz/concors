@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { applyWorkspaceOperation, validateLayout } from "./workspace-reducer.ts";
 import {
+  ANTIGRAVITY_TERMINAL_PROFILE_ID,
+  terminalProfileCli,
+  terminalProfileKind,
+} from "./terminal-profiles.ts";
+import {
   WorkspaceCommandSchema,
   type WorkspaceOperation,
   type WorkspaceSnapshot,
@@ -902,5 +907,37 @@ describe("tab.transfer", () => {
       applyWorkspaceOperation(chat.next, { ...base, targetProjectId: chat.projectId }),
     ).toThrow("another workspace");
     expect(() => applyWorkspaceOperation(chat.next, { ...base, targetProjectId: id() })).toThrow();
+  });
+});
+
+describe("Antigravity's terminal profile", () => {
+  it("opens agy in a terminal pane that older clients already understand", () => {
+    const { state, projectId } = fixture();
+    const tabId = id(),
+      paneId = id();
+    const next = applyWorkspaceOperation(state, {
+      kind: "tab.create",
+      projectId,
+      expectedVersion: state.projects[0]?.version ?? 0,
+      tabId,
+      paneId,
+      name: "Tab 2",
+      profile: "shell",
+      terminalProfileId: ANTIGRAVITY_TERMINAL_PROFILE_ID,
+    });
+    const pane = next.projects[0]?.tabs.find((tab) => tab.id === tabId)?.nodes[0];
+    expect(pane).toMatchObject({
+      profile: "shell",
+      terminalProfile: { name: "Antigravity", command: "agy" },
+    });
+  });
+  it("names the CLI a terminal command runs, so a missing one can be installed", () => {
+    expect(terminalProfileKind("agy")).toBe("shell");
+    expect(terminalProfileCli("agy")).toBe("antigravity");
+    expect(terminalProfileCli("C:\\Users\\a\\AppData\\Local\\agy\\bin\\agy.exe")).toBe(
+      "antigravity",
+    );
+    expect(terminalProfileCli("/usr/local/bin/claude")).toBe("claude");
+    expect(terminalProfileCli("bash")).toBeUndefined();
   });
 });

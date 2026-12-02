@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, expect, it, vi } from "vitest";
 import { providerPresets, ProviderRequestSchema } from "@concors/protocol";
-import { ProviderRegistry } from "./registry.ts";
+import { ProviderRegistry, scriptInstall } from "./registry.ts";
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -13,9 +13,9 @@ afterEach(async () => {
   directories.length = 0;
   vi.unstubAllEnvs();
 });
-it("includes the audited six native providers and 38 opt-in ACP presets", () => {
-  expect(providerPresets).toHaveLength(44);
-  expect(new Set(providerPresets.map((p) => p.id)).size).toBe(44);
+it("includes the audited six native providers, Antigravity and 38 opt-in ACP presets", () => {
+  expect(providerPresets).toHaveLength(45);
+  expect(new Set(providerPresets.map((p) => p.id)).size).toBe(45);
   expect(providerPresets.filter((p) => p.id.startsWith("acp-")).every((p) => !p.enabled)).toBe(
     true,
   );
@@ -715,3 +715,64 @@ it("loads machine MCP servers only where the agent can: no Pi, no opted-out prov
   expect(usesMcpServer(config("pi"), http)).toBe(false);
   expect(usesMcpServer(config("acp", { supportsMcpServers: false }), http)).toBe(false);
 });
+it("offers Antigravity like the main agents, over its own ACP server", () => {
+  const preset = providerPresets.find((p) => p.id === "antigravity");
+  expect(preset).toMatchObject({
+    engine: "acp",
+    enabled: true,
+    command: ["agy", "acp", "--process-per-session"],
+  });
+  expect(
+    scriptInstall({ unix: "https://u/install.sh", windows: "https://w/install.ps1" }, "darwin"),
+  ).toEqual({
+    command: "/bin/bash",
+    args: ["-c", 'set -o pipefail; curl -fsSL "$1" | bash', "install", "https://u/install.sh"],
+  });
+  const windows = scriptInstall(
+    { unix: "https://u/install.sh", windows: "https://w/install.ps1" },
+    "win32",
+  );
+  expect(windows.command).toBe("powershell.exe");
+  expect(windows.args.at(-1)).toBe("irm 'https://w/install.ps1' | iex");
+});
+it.skipIf(process.platform === "win32")(
+  "installs Antigravity with its own installer, and fails when the CLI is still not found",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "concors-provider-script-"));
+    directories.push(root);
+    const bin = join(root, "bin");
+    await mkdir(bin);
+    // A stand-in curl whose "installer" puts `agy` on the PATH, unless told to put it elsewhere.
+    await writeFile(
+      join(bin, "curl"),
+      `#!/bin/sh\necho 'mkdir -p "$AGY_TARGET" && printf "#!/bin/sh\\n" > "$AGY_TARGET/agy" && chmod +x "$AGY_TARGET/agy"'\n`,
+      { mode: 0o755 },
+    );
+    vi.stubEnv("PATH", `${bin}${delimiter}/usr/bin${delimiter}/bin`);
+    const install = async (registry: ProviderRegistry) => {
+      const result = registry.request(
+        ProviderRequestSchema.parse({
+          type: "provider.request",
+          requestId: randomUUID(),
+          operation: { kind: "install", id: "antigravity" },
+        }),
+      );
+      if (result.outcome.status !== "ok") throw new Error(result.outcome.message);
+      await vi.waitFor(
+        () =>
+          expect(registry.statuses().find((p) => p.id === "antigravity")?.installStatus).not.toBe(
+            "installing",
+          ),
+        { timeout: 10_000 },
+      );
+      return registry.statuses().find((p) => p.id === "antigravity");
+    };
+    vi.stubEnv("AGY_TARGET", join(root, "elsewhere"));
+    const lost = await install(new ProviderRegistry(join(root, "lost"), join(root, "claude")));
+    expect(lost).toMatchObject({ installed: false, installStatus: "failed" });
+    expect(lost?.error).toMatch(/cannot find it/);
+    vi.stubEnv("AGY_TARGET", bin);
+    const found = await install(new ProviderRegistry(join(root, "found"), join(root, "claude")));
+    expect(found).toMatchObject({ installed: true, installStatus: "installed", canInstall: true });
+  },
+);

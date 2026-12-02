@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
-  terminalProfileKind,
+  terminalProfileCli,
   type WorkspaceProject,
   type WorkspaceTab,
   type LayoutNode,
@@ -109,9 +109,9 @@ export function TerminalPane({
       />
     );
   const cliId = node.terminalProfile
-    ? terminalProfileKind(node.terminalProfile.command)
-    : node.profile === "chat"
-      ? "shell"
+    ? terminalProfileCli(node.terminalProfile.command)
+    : node.profile === "chat" || node.profile === "shell"
+      ? undefined
       : node.profile;
   return (
     <div
@@ -123,7 +123,7 @@ export function TerminalPane({
           <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
-          {cliId !== "shell" &&
+          {cliId &&
             connection?.state.status === "ready" &&
             connection.state.daemon.capabilities?.includes("provider-settings") && (
               <TerminalCliInstall
@@ -135,7 +135,7 @@ export function TerminalPane({
             )}
           <Button
             size="sm"
-            variant={cliId === "shell" ? "default" : "outline"}
+            variant={cliId ? "outline" : "default"}
             disabled={!canEdit || busy}
             onClick={() => void start()}
           >
