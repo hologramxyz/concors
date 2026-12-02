@@ -165,6 +165,43 @@ export function filterSnapshot(
   return { ...rest, projects, selection: visibleSelection };
 }
 
+/** Whether a (POSIX) path is the folder itself or inside it; process folders come from Linux. */
+const inside = (path: string, root: string) =>
+  path === root || path.startsWith(root.endsWith("/") ? root : `${root}/`);
+
+/**
+ * Whether someone may open a preview: the web server listening on a port of this machine, whose
+ * process runs in `directory`. The owner may open any. Anyone else only one that runs in a
+ * workspace shared with them (at Watch or more), or in the folder of a chat shared with them that
+ * they can see. A server whose folder is unknown is the owner's alone. The gateway asks this for
+ * every preview request (hosting/gateway.ts), so a guessed address opens nothing.
+ */
+export function canOpenPreview(
+  identity: Identity,
+  directory: string | null,
+  world: AccessWorld,
+): boolean {
+  if (identity.owner) return true;
+  if (!directory) return false;
+  // The innermost workspace holds it, as the sidebar's Artifacts keeps it with that workspace.
+  const project = world
+    .snapshot()
+    .projects.filter((item) => inside(directory, item.directory))
+    .sort((a, b) => b.directory.length - a.directory.length)[0];
+  if (project && roleAtLeast(workspaceRole(identity.grants, project.id), "watch")) return true;
+  return identity.grants.some((grant) => {
+    if (!grant.s || !roleAtLeast(grant.r, "watch")) return false;
+    const agent = world.agent(grant.s);
+    return (
+      !!agent &&
+      agent.projectId === grant.p &&
+      !!agent.directory &&
+      canSeeSession(identity, agent) &&
+      inside(directory, agent.directory)
+    );
+  });
+}
+
 /** Only the owner rearranges the owner's tabs; a teammate rearranges the tabs they made. */
 function ownsTab(identity: Identity, tabId: string, world: AccessWorld): boolean {
   return identity.owner || world.tabOwner?.(tabId) === identity.person.id;

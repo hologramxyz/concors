@@ -15,6 +15,7 @@ import type { Identity } from "./identity.ts";
 import {
   authorize,
   authorizeWorkspaceOperation,
+  canOpenPreview,
   canSeeSession,
   filterOutgoing,
   filterSnapshot,
@@ -1237,5 +1238,70 @@ describe("snapshot filtering", () => {
       id: P1,
       tabs: [],
     });
+  });
+});
+
+describe("previews", () => {
+  // S3 runs in its own folder of P2; S1 in P1's folder.
+  const withFolders: AccessWorld = {
+    ...world,
+    agent: (id) =>
+      id === S3 ? agent(S3, P2, { directory: "/srv/ava/worktrees/fix" }) : AGENTS.get(id),
+  };
+  const person = (grants: Identity["grants"]): Identity => ({
+    person: DASHK,
+    owner: false,
+    grants,
+  });
+
+  it("opens every preview to the owner, even one whose folder is unknown", () => {
+    expect(canOpenPreview(owner, "/somewhere/else", world)).toBe(true);
+    expect(canOpenPreview(owner, null, world)).toBe(true);
+  });
+
+  it("opens a preview of a shared workspace at any role, and nothing outside it", () => {
+    for (const role of ["watch", "steer", "admin"] as const) {
+      const someone = person([{ p: P1, r: role }]);
+      expect(canOpenPreview(someone, "/srv/site", world)).toBe(true);
+      expect(canOpenPreview(someone, "/srv/site/apps/web", world)).toBe(true);
+      expect(canOpenPreview(someone, "/srv/ava", world)).toBe(false);
+      expect(canOpenPreview(someone, "/srv/site-old", world)).toBe(false);
+      expect(canOpenPreview(someone, "/home/tong", world)).toBe(false);
+      expect(canOpenPreview(someone, null, world)).toBe(false);
+    }
+  });
+
+  it("opens a preview in a shared chat's folder, not the rest of its workspace", () => {
+    const someone = person([{ p: P2, s: S3, r: "watch" }]);
+    expect(canOpenPreview(someone, "/srv/ava/worktrees/fix", withFolders)).toBe(true);
+    expect(canOpenPreview(someone, "/srv/ava/worktrees/fix/web", withFolders)).toBe(true);
+    expect(canOpenPreview(someone, "/srv/ava", withFolders)).toBe(false);
+    expect(canOpenPreview(someone, "/srv/ava/worktrees/other", withFolders)).toBe(false);
+  });
+
+  it("never through a chat they cannot see: someone else's Only me, a bot's, or a file grant", () => {
+    const simone = { person: { id: "u-simone", name: "Simone" }, owner: false, grants: [] };
+    expect(
+      canOpenPreview({ ...simone, grants: [{ p: P1, s: S2, r: "admin" }] }, "/srv/site", world),
+    ).toBe(false);
+    expect(
+      canOpenPreview({ ...simone, grants: [{ p: P1, s: S5, r: "admin" }] }, "/srv/site", world),
+    ).toBe(false);
+    expect(
+      canOpenPreview(
+        { ...simone, grants: [{ p: P1, f: "docs/plan.md", r: "admin" }] },
+        "/srv/site",
+        world,
+      ),
+    ).toBe(false);
+    // A grant naming a chat in another workspace than the chat's own opens nothing.
+    expect(
+      canOpenPreview({ ...simone, grants: [{ p: P2, s: S1, r: "watch" }] }, "/srv/site", world),
+    ).toBe(false);
+  });
+
+  it("closes again once the grant is gone", () => {
+    expect(canOpenPreview(person([{ p: P1, r: "watch" }]), "/srv/site", world)).toBe(true);
+    expect(canOpenPreview(person([]), "/srv/site", world)).toBe(false);
   });
 });

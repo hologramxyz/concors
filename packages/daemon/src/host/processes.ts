@@ -404,6 +404,16 @@ export class ProcessInventory {
     return { sampledAt: Date.now(), processes, warnings };
   }
 
+  /**
+   * The folder of the process listening on `port`: null when its folder cannot be read, undefined
+   * when nothing here listens there. Who may open a preview depends on it (access/policy.ts).
+   */
+  async listenerDirectory(port: number): Promise<string | null | undefined> {
+    const snapshot = await this.snapshot();
+    const listener = snapshot.processes.find((process) => process.ports.includes(port));
+    return listener ? listener.directory : undefined;
+  }
+
   async renamePreview(id: string, port: number, name: string): Promise<void> {
     await this.snapshot();
     const target = this.#identities.get(id);

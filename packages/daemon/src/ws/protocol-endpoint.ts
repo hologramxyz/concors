@@ -50,8 +50,9 @@ import type { WorkspaceStore } from "../workspace/store.ts";
 import type { DaemonState } from "../state.ts";
 import { createHostUsageMonitor } from "../host/usage.ts";
 import { MachineResources } from "../host/resources.ts";
+import { PREVIEW_ACCESS_PATH } from "../hosting/preview-proxy.ts";
 import { decodeIdentity, IDENTITY_HEADER, LOCAL_OWNER, type Identity } from "../access/identity.ts";
-import { authorize, filterOutgoing, type AccessWorld } from "../access/policy.ts";
+import { authorize, canOpenPreview, filterOutgoing, type AccessWorld } from "../access/policy.ts";
 import { denial } from "../access/denial.ts";
 import { People } from "../access/people.ts";
 import { Desks } from "../access/desks.ts";
@@ -422,6 +423,27 @@ export function registerProtocolEndpoint(
     await closingSchedules;
     projects.close();
     terminals.close();
+  });
+
+  // The gateway asks before it opens a preview for anyone but the owner (hosting/gateway.ts):
+  // the identity is the one it read from their token, and the answer follows their grants.
+  app.get(PREVIEW_ACCESS_PATH, async (request, reply) => {
+    const port = Number((request.query as { port?: unknown }).port);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return reply.code(400).send();
+    let identity: Identity = LOCAL_OWNER;
+    const header = request.headers[IDENTITY_HEADER];
+    if (options.trustIdentityHeader && header !== undefined) {
+      try {
+        identity = decodeIdentity(Array.isArray(header) ? (header[0] ?? "") : header);
+      } catch {
+        return reply.code(400).send();
+      }
+    }
+    if (identity.owner) return { allow: true };
+    const directory = await resources.processes.listenerDirectory(port).catch(() => null);
+    return canOpenPreview(identity, directory ?? null, world)
+      ? { allow: true }
+      : reply.code(403).send({ allow: false });
   });
 
   app.get(WS_PATH, { websocket: true }, (socket, request) => {
