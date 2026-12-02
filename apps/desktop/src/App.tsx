@@ -98,7 +98,11 @@ import {
 } from "@/workspace/machines";
 import { ProjectWorkspace } from "@/workspace/project-workspace";
 import { FirstRunSetup } from "@/setup/setup";
-import { machineListResource, SETTLING_POLL_MS } from "@/machines/use-machines";
+import {
+  machineListResource,
+  SETTLING_POLL_MS,
+  sharedMachineListResource,
+} from "@/machines/use-machines";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 
 export function App() {
@@ -172,7 +176,11 @@ function AppContent() {
     readonly user: string;
     readonly endpoint: DaemonEndpoint;
   } | null>(null);
-  const [selectionHost, setSelectionHost] = useState<{ scope: string; host: Host } | null>(null);
+  const [selectionHost, setSelectionHost] = useState<{
+    scope: string;
+    host: Host;
+    restoredShared?: boolean;
+  } | null>(null);
   const [addingProject, setAddingProject] = useState<"open" | "clone" | null>(null);
   const projectDialogTrigger = useRef<HTMLElement | null>(null);
   const openProjectDialog = (mode: "open" | "clone", trigger?: HTMLElement | null) => {
@@ -330,23 +338,34 @@ function AppContent() {
     let cancelled = false;
     const restore = async () => {
       let host = LOCAL_HOST;
+      let restoredShared = false;
       if (organizationId && machineId && machineId !== "local") {
         try {
           // Through the shared cache, so the machine switcher starts with this list.
           const list = machineListResource(organizationId);
           await list.load(SETTLING_POLL_MS);
+          if (cancelled) return;
           const { data, fetchedAt } = list.getSnapshot();
           const machine = data?.find((m) => m.id === machineId);
-          if (machine && machineAvailability(machine, fetchedAt ?? Date.now()) === "connectable")
-            host = machineHost(
-              machine,
-              loadHosts(hostScope).find((h) => h.machineId === machineId),
-            );
+          const saved = loadHosts(hostScope).find((h) => h.machineId === machineId);
+          if (machine && machineAvailability(machine, fetchedAt ?? Date.now()) === "connectable") {
+            host = machineHost(machine, saved);
+          } else if (!machine) {
+            const shared = sharedMachineListResource();
+            await shared.load(SETTLING_POLL_MS);
+            const entry = shared
+              .getSnapshot()
+              .data?.find(({ machine }) => machine.id === machineId);
+            if (entry?.machine.hostname && entry.machine.status === "running") {
+              host = machineHost(entry.machine, saved);
+              restoredShared = true;
+            }
+          }
         } catch {
           /* Fall back to this computer when the saved machine cannot be restored. */
         }
       }
-      if (!cancelled) setSelectionHost({ scope: hostScope, host });
+      if (!cancelled) setSelectionHost({ scope: hostScope, host, restoredShared });
     };
     void restore();
     return () => {
@@ -473,7 +492,11 @@ function AppContent() {
   if (signingIn && signedIn) setSigningIn(false);
   const [openedScope, setOpenedScope] = useState<string | null>(null);
   if (!usable && openedScope !== null) setOpenedScope(null);
-  else if (workspace && connection.workspaceReady && openedScope !== hostScope)
+  else if (
+    openedScope !== hostScope &&
+    ((workspace && connection.workspaceReady) ||
+      (hostRestored && selectionHost.restoredShared && connection.failed))
+  )
     setOpenedScope(hostScope);
   const starting =
     auth.state.status === "restoring" ||
