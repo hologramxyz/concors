@@ -33,6 +33,7 @@ import { ShareContext } from "@/team/share-context";
 import { isMachineOwner, useConnectionAccess, viewFor } from "@/team/access";
 import { RemoteChatsContext, useConnectionAgents } from "@/team/remote-connection";
 import { MemberOpenersContext } from "@/team/member-openers";
+import { WatchLinkPage } from "@/team/watch-link-page";
 import { SharedWithYou } from "@/team/shared-with-you";
 import {
   machineOf,
@@ -42,7 +43,7 @@ import {
   sharedHost,
 } from "@/team/shared";
 import type { SharedMachine } from "@concors/api-client";
-import { REMOTE_CHAT_PANES_CAPABILITY, type AgentInfo } from "@concors/protocol";
+import { REMOTE_CHAT_PANES_CAPABILITY, watchLinkId, type AgentInfo } from "@concors/protocol";
 import { AgentsProvider } from "@/agents/state";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { TerminalProfilesContext } from "@/terminal/profiles-context";
@@ -101,6 +102,9 @@ import { machineListResource, SETTLING_POLL_MS } from "@/machines/use-machines";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 
 export function App() {
+  // A chat's watch link (`/watch/<id>`) opens that chat alone, read only.
+  const watch = watchLinkId(window.location.href);
+  if (watch) return <WatchLinkPage id={watch} />;
   const setup = new URLSearchParams(window.location.search).get("setup");
   if (
     window.location.pathname === "/settings/billing" &&

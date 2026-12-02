@@ -108,6 +108,39 @@ export const SharedMachineSchema = z.object({
 });
 export type SharedMachine = z.infer<typeof SharedMachineSchema>;
 
+/**
+ * A chat's watch link (the app's docs/watch-links.md): a read-only link to one chat for people in
+ * the team, off until its owner or an Admin turns it on, and gone for good once turned off.
+ */
+export const WatchLinkSchema = z.object({
+  id: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/),
+  organizationId: z.string(),
+  machineId: z.string(),
+  projectId: z.string(),
+  sessionId: z.string(),
+  /** The address to send, on the web app (`…/watch/<id>`). */
+  url: z.string(),
+  createdBy: z.object({ userId: z.string(), name: z.string() }).nullable(),
+  createdAt: z.string(),
+  /** When it stops working by itself, if ever. */
+  expiresAt: z.string().nullable(),
+});
+export type WatchLink = z.infer<typeof WatchLinkSchema>;
+
+/** What opening a watch link gives a team member: a short machine token and what it is for. */
+export const WatchLinkAccessSchema = z.object({
+  token: z.string().min(1),
+  link: z.object({
+    id: z.string(),
+    projectId: z.string(),
+    sessionId: z.string(),
+    /** Who owns the machine the chat runs on. */
+    ownerName: z.string(),
+  }),
+  machine: SharedMachineSchema.shape.machine,
+});
+export type WatchLinkAccess = z.infer<typeof WatchLinkAccessSchema>;
+
 export const MemberListSchema = z.object({ members: z.array(OrganizationMemberSchema) });
 export const InvitationResponseSchema = z.object({ invitation: InvitationSchema });
 export const InvitationListSchema = z.object({ invitations: z.array(InvitationSchema) });
@@ -115,4 +148,6 @@ export const MyInvitationListSchema = z.object({ invitations: z.array(MyInvitati
 export const ShareResponseSchema = z.object({ share: ShareSchema });
 export const ShareListSchema = z.object({ shares: z.array(ShareSchema) });
 export const SharedMachineListSchema = z.object({ machines: z.array(SharedMachineSchema) });
+export const WatchLinkListSchema = z.object({ links: z.array(WatchLinkSchema) });
+export const WatchLinkResponseSchema = z.object({ link: WatchLinkSchema });
 export const AnsweredInvitationSchema = z.object({ organizationId: z.string() });

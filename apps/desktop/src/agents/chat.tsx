@@ -1,6 +1,7 @@
 import { sessionProjects } from "@concors/protocol";
 import { PendingInput } from "./pending-input";
 import { approverNames, canSteerChat, namesList, useTeamAccess } from "@/team/access";
+import { WatchingByLinkContext } from "@/team/watching-by-link";
 import { approvalItemId } from "./approval-details";
 import { AgentAccountPrompt } from "./account-prompt";
 import { AgentLimitPrompt } from "./limit-prompt";
@@ -576,6 +577,7 @@ export function Chat({
   // A new chat has nothing to load.
   const slowLoad = useSlowLoad(conversation.loading === "latest" && !fresh);
   const access = useTeamAccess();
+  const byLink = useContext(WatchingByLinkContext);
   // Someone who may only watch reads along; the machine refuses anything more anyway.
   const steer = !agent || canSteerChat(access, agent);
   const connected = canEdit && steer && connection?.state.status === "ready";
@@ -719,9 +721,11 @@ export function Chat({
   );
   const composer = agent && !steer && (
     <p role="status" className="py-2 text-center text-sm text-muted-foreground">
-      {agent.botId
-        ? "Only the owner of this machine can message its bots."
-        : `You can watch this chat. Ask ${access?.machineOwner?.name || "the owner"} for Steer to send messages.`}
+      {byLink
+        ? "You are watching through a link. Only people this chat is shared with can send messages."
+        : agent.botId
+          ? "Only the owner of this machine can message its bots."
+          : `You can watch this chat. Ask ${access?.machineOwner?.name || "the owner"} for Steer to send messages.`}
     </p>
   );
   const steerComposer = agent && steer && (
