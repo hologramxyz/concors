@@ -91,6 +91,8 @@ test("a bot is made in one step, sets itself up in its chat, and lives under its
     );
     await expect(dialog).not.toContainText("·");
     await page.mouse.move(0, 0);
+    // Let the chosen chip finish easing into its colour.
+    await page.waitForTimeout(400);
     await shot(page, "5d-new-bot");
 
     await dialog.getByRole("button", { name: "Create bot", exact: true }).click();
