@@ -66,6 +66,8 @@ import { knownSubAgentRows, runningSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
 import { SubAgentPanel } from "./sub-agent-view";
 import { ReviewChangesPanel } from "./review-changes-panel";
+import { closeArtifactBeside, useArtifactBeside } from "./artifact-beside";
+import { ArtifactBesidePanel, ChatArtifacts } from "./chat-artifacts";
 import { setReviewOpen, useReviewOpen } from "./review-changes-state";
 import { FileOverlapNotices } from "./session-changes";
 
@@ -513,12 +515,23 @@ export function Chat({
   const reviewing = useReviewOpen(sessionId);
   const setSubAgent = useCallback(
     (target: SubAgentTarget | null) => {
-      if (target) setReviewOpen(sessionId, false);
+      if (target) {
+        setReviewOpen(sessionId, false);
+        closeArtifactBeside(sessionId);
+      }
       setSubAgentState(target);
     },
     [sessionId],
   );
   if (reviewing && subAgent) setSubAgentState(null);
+  // Or a page the chat made, opened from its card or from Artifacts.
+  const beside = useArtifactBeside(sessionId);
+  const besideKey = beside ? `${beside.projectId}\0${beside.path}` : null;
+  const [shownBeside, setShownBeside] = useState(besideKey);
+  if (shownBeside !== besideKey) {
+    setShownBeside(besideKey);
+    if (besideKey) setSubAgentState(null);
+  }
   const root = useRef<HTMLDivElement>(null);
   const { scroll, onScroll, atBottom, latest, jumpToMessage } = useConversationScroll(
     conversation,
@@ -673,6 +686,7 @@ export function Chat({
         onOpen={(target) => setSubAgent(target)}
         onClose={() => setSubAgent(null)}
       />
+      {agent && <ChatArtifacts agent={agent} />}
       {latestPlan && <PlanProgress compact item={latestPlan} />}
       {canImplement && (
         <Button
@@ -905,6 +919,9 @@ export function Chat({
             canEdit={canEdit}
             onClose={() => setReviewOpen(sessionId, false)}
           />
+        )}
+        {beside && !reviewing && !subAgent && (
+          <ArtifactBesidePanel key={besideKey} sessionId={sessionId} artifact={beside} />
         )}
         {subAgent && !reviewing && (
           <SubAgentPanel

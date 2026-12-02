@@ -19,6 +19,7 @@ import { FilesSidebar } from "@/files/sidebar";
 import { ResourceStatus } from "@/host/resource-status";
 import { ResourcesView } from "@/host/resources-view";
 import { FilesProvider } from "@/files/provider";
+import { openArtifactBeside } from "@/agents/artifact-beside";
 import { useCommand } from "@/shortcuts/context";
 import { ShortcutProvider } from "@/shortcuts/provider";
 import {
@@ -768,6 +769,10 @@ function AppContent() {
                                   onOpenSupervisor={() => setView("supervisor")}
                                   onOpenOverview={() => setView("overview")}
                                   onOpenFile={openArtifactFile}
+                                  onOpenBeside={(sessionId, projectId, path) => {
+                                    openArtifactBeside(sessionId, { projectId, path });
+                                    openAgent(sessionId);
+                                  }}
                                   onOpenSchedules={() => {
                                     setView("schedules");
                                   }}
