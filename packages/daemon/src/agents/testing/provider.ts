@@ -30,8 +30,8 @@ const fileRequest = (text: string, cwd: string) => {
     return {
       reason: "Bash",
       command: JSON.stringify({
-        command: "pnpm --filter @concors/desktop test",
-        description: "Run the desktop unit tests",
+        command: "pnpm test",
+        description: "Run the test suite",
         timeout: 120000,
       }),
     };
@@ -296,6 +296,11 @@ export class TestAgentProvider implements AgentProvider {
       void this.supervisorApprovalSamples(turnId).catch(() => this.finish("failed", turnId));
       return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
+    if (this.tools?.env?.CONCORS_CONTROL_URL && text === "Send the explained approval") {
+      const turnId = this.turnId;
+      void this.supervisorExplainedApproval(turnId).catch(() => this.finish("failed", turnId));
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
     if (this.tools?.env?.CONCORS_CONTROL_URL && text === "primitive-control-run") {
       const turnId = this.turnId;
       void this.supervisorControlRun(turnId).catch(() => this.finish("failed", turnId));
@@ -401,6 +406,9 @@ export class TestAgentProvider implements AgentProvider {
         },
       });
       this.finish();
+    } else if (text === "primitive-empty-reply") {
+      // A reply that says nothing, as Claude gives one to a message that asked for none.
+      this.reply(this.turnId, "No response requested.");
     } else if (text === "primitive-failed-command") {
       // A command that exits non-zero with an error line, as a failed test run reports one.
       this.emit("item/completed", {
@@ -740,6 +748,20 @@ export class TestAgentProvider implements AgentProvider {
       await this.supervisorControl({ kind: "send", sessionId: target.id, text });
     }
     this.reply(turnId, "I asked **Game QA**, **HUD polish** and the **Release editor** to start.");
+  }
+  /** Supervisor asks Game QA for an approval whose Needs you card has a written explanation. */
+  private async supervisorExplainedApproval(turnId: string) {
+    const { sessions } = (await this.supervisorControl({ kind: "sessions" })) as {
+      sessions: { id: string; name: string }[];
+    };
+    const target = sessions.find((session) => session.name === "Game QA");
+    if (!target) throw new Error("Fixture worker not found");
+    await this.supervisorControl({
+      kind: "send",
+      sessionId: target.id,
+      text: "Please approve the test command EXPLAIN-OK",
+    });
+    this.reply(turnId, "I asked **Game QA** to run the tests.");
   }
   /**
    * Supervisor's calls as Claude Code reports them, on the fixture's real chats: shown, not run,

@@ -1,18 +1,23 @@
 import { approvalParts, leadPreview } from "./approval-summary";
 import { approvalDetails, reviewView, type ApprovalView } from "./approval-details";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Check, ChevronRight, MessageCircleQuestionMark, ShieldAlert } from "lucide-react";
 import { Collapse } from "./collapse";
 import { OverlayScroll } from "./overlay-scrollbar";
 import type { AgentItem, AgentPending } from "@concors/protocol";
 import { AgentMarkdown } from "./markdown";
 import { Button } from "@/components/ui/button";
+import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { useShortPath } from "./short-path";
 export function PendingInput({
   pending,
   item,
   disabled,
   reveal = false,
+  embeddedQuestion = false,
+  embeddedTitle,
+  embeddedActions,
   onRespond,
 }: {
   pending: AgentPending;
@@ -21,6 +26,17 @@ export function PendingInput({
   disabled: boolean;
   /** Scroll the request fully into view when it appears: the reader is at the chat's bottom. */
   reveal?: boolean;
+  embeddedQuestion?: boolean;
+  /**
+   * The title the card around an embedded question already shows. A question with the same words
+   * leaves them to that title, kept for screen readers as its answers' name.
+   */
+  embeddedTitle?: string | undefined;
+  /**
+   * Where an embedded question's buttons go, in the row of actions of the card around it, instead
+   * of a footer of its own. They still submit its form.
+   */
+  embeddedActions?: HTMLElement | null | undefined;
   onRespond: (value: {
     decision?: "accept" | "decline" | "cancel";
     actionId?: string;
@@ -60,6 +76,7 @@ export function PendingInput({
   // With neither a plan nor details, the header sits straight on the answers, as evenly spaced.
   const body = pending.plan !== undefined || reviewable;
   const section = useRef<HTMLElement>(null);
+  const formId = useId();
   // Only when it appears: a reader who scrolled away keeps their place.
   const [revealOnce] = useState(reveal);
   useEffect(() => {
@@ -67,6 +84,42 @@ export function PendingInput({
     const frame = requestAnimationFrame(() => section.current && revealIn(section.current));
     return () => cancelAnimationFrame(frame);
   }, [revealOnce]);
+  // A question's answers, which name its form so they submit it from outside it too. A card it is
+  // embedded in offers only the answer itself; the chat keeps dismissing and cancelling.
+  const otherButtons = pending.decisions
+    .filter((d) => d !== "accept")
+    .map((decision) => (
+      <Button
+        key={decision}
+        type="button"
+        form={formId}
+        variant="ghost"
+        disabled={disabled}
+        onClick={() => void onRespond({ decision })}
+      >
+        {label(decision)}
+      </Button>
+    ));
+  const submitButton = (
+    <Button
+      type="submit"
+      form={formId}
+      disabled={
+        disabled ||
+        pending.questions.some(
+          (q) => q.required !== false && !answers[q.id]?.length && !other[q.id]?.trim(),
+        )
+      }
+    >
+      {pending.elicitation?.url
+        ? "Authentication completed"
+        : pending.questions.length > 1
+          ? "Submit answers"
+          : pending.questions.length
+            ? "Submit answer"
+            : "Continue"}
+    </Button>
+  );
   return (
     <section
       ref={section}
@@ -78,7 +131,8 @@ export function PendingInput({
       className={`selectable min-w-0 overflow-hidden rounded-xl border bg-card shadow-sm ${pending.kind === "approval" ? "flex max-h-[max(calc(100cqh-12rem),12rem)] flex-col" : ""}`}
     >
       <header
-        className={`flex shrink-0 items-start gap-2.5 px-4 pt-3.5 ${pending.kind === "approval" && !body ? "pb-3.5" : ""}`}
+        hidden={embeddedQuestion}
+        className={`${embeddedQuestion ? "hidden" : "flex"} shrink-0 items-start gap-2.5 px-4 pt-3.5 ${pending.kind === "approval" && !body ? "pb-3.5" : ""}`}
       >
         <span className="mt-px flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
           <Icon className="size-3.5" aria-hidden />
@@ -170,6 +224,7 @@ export function PendingInput({
         </>
       ) : (
         <form
+          id={formId}
           onSubmit={(e) => {
             e.preventDefault();
             void onRespond({
@@ -232,7 +287,11 @@ export function PendingInput({
                       </span>
                     )}
                     <span className="block text-sm leading-snug font-medium break-words text-foreground">
-                      {q.question}
+                      {embeddedQuestion && q.question.trim() === embeddedTitle?.trim() ? (
+                        <span className="sr-only">{q.question}</span>
+                      ) : (
+                        q.question
+                      )}
                       {q.required === false && (
                         <span className="ml-1.5 text-xs font-normal text-muted-foreground">
                           Optional
@@ -355,38 +414,14 @@ export function PendingInput({
               );
             })}
           </div>
-          <footer className="flex flex-wrap justify-end gap-2 border-t bg-muted/50 px-4 py-2.5">
-            {pending.decisions
-              .filter((d) => d !== "accept")
-              .map((decision) => (
-                <Button
-                  key={decision}
-                  type="button"
-                  variant="ghost"
-                  disabled={disabled}
-                  onClick={() => void onRespond({ decision })}
-                >
-                  {label(decision)}
-                </Button>
-              ))}
-            <Button
-              type="submit"
-              disabled={
-                disabled ||
-                pending.questions.some(
-                  (q) => q.required !== false && !answers[q.id]?.length && !other[q.id]?.trim(),
-                )
-              }
-            >
-              {pending.elicitation?.url
-                ? "Authentication completed"
-                : pending.questions.length > 1
-                  ? "Submit answers"
-                  : pending.questions.length
-                    ? "Submit answer"
-                    : "Continue"}
-            </Button>
-          </footer>
+          {embeddedQuestion && embeddedActions !== undefined ? (
+            embeddedActions && createPortal(submitButton, embeddedActions)
+          ) : (
+            <footer className="flex flex-wrap justify-end gap-2 border-t bg-muted/50 px-4 py-2.5">
+              {otherButtons}
+              {submitButton}
+            </footer>
+          )}
         </form>
       )}
     </section>
@@ -463,19 +498,45 @@ export function ApprovalReview({ view }: { view: ApprovalView }) {
  * when the card cut it short, then where it runs, how long it may take and what it reaches, when
  * the request says. See `approvalDetails` and `reviewView`.
  */
-export function ApprovalDetailsView({ view }: { view: ApprovalView }) {
+export function ApprovalDetailsView({
+  view,
+  prose = false,
+  short,
+}: {
+  view: ApprovalView;
+  /** Plain text that is sentences, not code: the same box, in the text's own font. */
+  prose?: boolean;
+  /** A path as shown, when shorter than in full; the full one is then the line's tooltip. */
+  short?: ((path: string) => string) | undefined;
+}) {
+  const pathLine = (full: string, className: string, before = "") => {
+    const shown = short?.(full) ?? full;
+    const line = (
+      <p className={className}>
+        {before}
+        {shown}
+      </p>
+    );
+    return shown === full ? (
+      line
+    ) : (
+      <SidebarTooltip place="above" content={full}>
+        {line}
+      </SidebarTooltip>
+    );
+  };
   return (
     <OverlayScroll className="chat-scroll max-h-40 min-h-0 overflow-auto rounded-lg border bg-background px-3 py-2 text-xs">
       {view.kind === "write" ? (
         <>
-          <p className="mb-2 font-mono break-words text-muted-foreground">{view.path}</p>
+          {pathLine(view.path, "mb-2 font-mono break-words text-muted-foreground")}
           <DiffLines diff={view.diff} />
         </>
       ) : view.kind === "edit" ? (
         <div className="space-y-3">
           {view.files.map((file) => (
             <div key={file.path}>
-              <p className="mb-2 font-mono break-words text-muted-foreground">{file.path}</p>
+              {pathLine(file.path, "mb-2 font-mono break-words text-muted-foreground")}
               <DiffLines diff={file.diff} />
             </div>
           ))}
@@ -485,11 +546,8 @@ export function ApprovalDetailsView({ view }: { view: ApprovalView }) {
           {view.command && (
             <pre className="font-mono break-words whitespace-pre-wrap">{view.command}</pre>
           )}
-          {[
-            view.folder && `Runs in ${view.folder}`,
-            view.timeout,
-            view.network && `Connects to ${view.network}`,
-          ]
+          {view.folder && pathLine(view.folder, "break-words text-muted-foreground", "Runs in ")}
+          {[view.timeout, view.network && `Connects to ${view.network}`]
             .filter(Boolean)
             .map((line) => (
               <p key={line} className="break-words text-muted-foreground">
@@ -498,7 +556,9 @@ export function ApprovalDetailsView({ view }: { view: ApprovalView }) {
             ))}
         </div>
       ) : (
-        <pre className="font-mono break-words whitespace-pre-wrap">{view.text}</pre>
+        <pre className={`${prose ? "font-sans" : "font-mono"} break-words whitespace-pre-wrap`}>
+          {view.text}
+        </pre>
       )}
     </OverlayScroll>
   );

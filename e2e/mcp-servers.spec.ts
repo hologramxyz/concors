@@ -58,7 +58,7 @@ test("MCP servers are set once for the machine, keep their secrets there, and sh
     await chooseProvider(page);
     await expect(page.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
     await page.getByRole("button", { name: "Pane actions" }).last().click();
-    await page.getByRole("menuitem", { name: "MCP servers…" }).click();
+    await page.getByRole("menuitem", { name: "MCP servers" }).click();
     const status = page.getByRole("list", { name: "MCP server status" });
     await expect(status.getByRole("listitem")).toHaveText([
       /Concors schedules \(built in\)\s*Connected/,

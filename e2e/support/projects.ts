@@ -95,7 +95,7 @@ export async function seedProject(
 }
 export async function openFolder(page: Page, directory: string) {
   await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Open folder…", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open folder", exact: true }).click();
   await expect(page.getByRole("button", { name: "Go", exact: true })).toBeEnabled();
   await page.getByRole("textbox", { name: "Folder path", exact: true }).fill(directory);
   await page.getByRole("button", { name: "Go", exact: true }).click();

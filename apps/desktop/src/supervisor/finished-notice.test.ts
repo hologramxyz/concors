@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { AgentInfo, AgentItem } from "@concors/protocol";
 import { AgentsContext } from "@/agents/context";
 import { TimelineItem } from "@/agents/timeline-item";
@@ -10,13 +10,17 @@ import type { SupervisorReference } from "./reference-text";
 import { SessionLinkContext } from "./session-link";
 import {
   FINISHED_TITLE,
+  earlierChats,
   finishedNotice,
+  finishedFolds,
   finishedRuns,
   finishedWord,
   quoteImages,
   quotePreview,
   ellipsisTrim,
 } from "./finished-notice";
+import { answeredRuns, ANSWERED_TITLE } from "./answered-notice";
+import { PAUSED_TITLE } from "./paused-notice";
 import { markFailureSeen } from "@/agents/seen-updates";
 import type { TimelineEntry } from "@/agents/thinking";
 
@@ -372,6 +376,22 @@ describe("the finished row", () => {
     const html = render(failure(), [failedChat("2026-11-24T13:00:00.000Z")]);
     expect(text(html)).toContain("Open chat");
   });
+  it("folds a run's earlier results into one quiet line, closed", () => {
+    const done = (turn: number) =>
+      notice(`${sentence()}\n\nAgent’s reply:\n\n> Reply ${turn}`, {
+        id: `supervisor-watch:${SUPERVISOR}:${CHAT}:turn-${turn}:done`,
+      });
+    const [fold, latest] = finishedFolds(
+      [done(1), done(2), done(3)],
+      (id) => id === CHAT,
+      () => false,
+    );
+    const html = render(fold!);
+    expect(html).toContain('aria-label="Earlier results"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(text(html)).toBe("2 earlier results Game QA");
+    expect(text(render(latest!))).toBe("Star Catcher / Game QA Finished Reply 3");
+  });
 });
 
 describe("quotePreview", () => {
@@ -485,5 +505,145 @@ describe("finishedRuns", () => {
   it("keeps every notice in its place", () => {
     const view = [ended(1), reply, ended(2)];
     expect(finishedRuns(view).map((entry) => entry.id)).toEqual(view.map((entry) => entry.id));
+  });
+});
+
+describe("finishedFolds", () => {
+  const OTHER = "33333333-3333-4333-8333-333333333333";
+  const known = (id: string) => id === CHAT || id === OTHER;
+  /** The chats whose queue is still paused with something in it. */
+  const reviewing = new Set<string>();
+  const review = (id: string) => reviewing.has(id);
+  afterEach(() => reviewing.clear());
+  const ended = (turn: number, status = "done", chat = CHAT): TimelineEntry =>
+    notice(
+      `**Star Catcher / [Chat](concors://session/${chat})** ${status === "done" ? "finished" : status}.\n\n> Reply ${turn}`,
+      { id: `supervisor-watch:${SUPERVISOR}:${chat}:turn-${turn}:${status}` },
+    );
+  const paused = (turn: number, chat = CHAT, more: Partial<TimelineEntry> = {}): TimelineEntry => ({
+    ...notice(
+      `**Star Catcher / [Chat](concors://session/${chat})** has 1 paused instruction(s).\n\n> Open the target chat to review its queue before resuming.`,
+      {
+        id: `supervisor-watch:${SUPERVISOR}:${chat}:paused:turn-${turn}:q`,
+        title: PAUSED_TITLE,
+      },
+    ),
+    ...more,
+  });
+  const answered = (turn: number): TimelineEntry =>
+    notice(
+      `**Star Catcher / [Chat](concors://session/${CHAT})** is no longer waiting for that approval.\n\n> pnpm test`,
+      {
+        id: `supervisor-watch:${SUPERVISOR}:${CHAT}:input:turn-${turn}:approval`,
+        title: ANSWERED_TITLE,
+      },
+    );
+  const run = (count: number) => Array.from({ length: count }, (_, i) => ended(i + 1));
+  /** Each row as its id's turn, with a fold as "fold:" and the turns it holds. */
+  const shape = (view: TimelineEntry[]) =>
+    finishedFolds(view, known, review).map((entry) =>
+      entry.earlierResults
+        ? `fold:${entry.earlierResults.map((row) => row.id.split(":").at(-2)).join(",")}`
+        : (entry.id.split(":").at(-2) ?? entry.id),
+    );
+
+  it("leaves two results in a row as they are", () => {
+    const view = run(2);
+    expect(finishedFolds(view, known, review)).toEqual(view);
+  });
+
+  it("folds three to the latest, under one line for the two before it", () => {
+    const rows = finishedFolds(run(3), known, review);
+    expect(shape(run(3))).toEqual(["fold:turn-1,turn-2", "turn-3"]);
+    expect(rows[0]!.id).toBe(run(3)[0]!.id);
+  });
+
+  it("folds a run of nine to the latest and eight earlier results", () => {
+    const rows = finishedFolds(run(9), known, review);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.earlierResults).toHaveLength(8);
+    expect(rows[1]!.id).toBe(run(9)[8]!.id);
+  });
+
+  it("folds a chat's run with stopped and paused rows in it", () => {
+    const view = [ended(1), ended(2, "interrupted"), paused(3), ended(4), paused(5)];
+    expect(shape(view)).toEqual(["fold:turn-1,turn-2,turn-3,turn-4", "turn-5"]);
+  });
+
+  it("folds a run from several chats", () => {
+    const view = [ended(1), ended(2, "done", OTHER), paused(3, OTHER), ended(4)];
+    expect(shape(view)).toEqual(["fold:turn-1,turn-2,turn-3", "turn-4"]);
+  });
+
+  it("folds answered requests with the results around them", () => {
+    const view = [answered(1), ended(2, "done", OTHER), answered(3), answered(4)];
+    expect(shape(view)).toEqual(["fold:turn-1,turn-2,turn-3", "turn-4"]);
+    // The fold under an answered row's ID and the latest row are not folded again.
+    const rows = finishedFolds(view, known, review);
+    expect(answeredRuns(rows, known)).toEqual(rows);
+  });
+
+  it("leaves answered requests alone to their own fold", () => {
+    const view = [answered(1), answered(2), answered(3)];
+    expect(finishedFolds(view, known, review)).toEqual(view);
+    expect(answeredRuns(view, known)[0]?.answered).toHaveLength(3);
+  });
+
+  it("ends a run with answered requests at a waiting or failed row", () => {
+    const waiting = { ...answered(3), title: "Agent needs your input" };
+    for (const stop of [waiting, ended(3, "failed")]) {
+      const view = [ended(1), answered(2), stop, answered(4), ended(5)];
+      expect(finishedFolds(view, known, review)).toEqual(view);
+    }
+  });
+
+  it("ends a run at a failed result, which stays in view", () => {
+    const view = [ended(1), ended(2), ended(3, "failed"), ended(4), ended(5), ended(6)];
+    expect(shape(view)).toEqual(["turn-1", "turn-2", "turn-3", "fold:turn-4,turn-5", "turn-6"]);
+  });
+
+  it("ends a run at a paused queue that needs review, and only at the notice that asks", () => {
+    reviewing.add(CHAT);
+    const view = [ended(1), ended(2), paused(3), ended(4), ended(5)];
+    expect(finishedFolds(view, known, review)).toEqual(view);
+    const later = [ended(1), paused(2, CHAT, { pausedLater: true }), ended(3), paused(4)];
+    expect(shape(later)).toEqual(["fold:turn-1,turn-2", "turn-3", "turn-4"]);
+  });
+
+  it.each([
+    ["an approval or question", { kind: "system", title: "Agent needs your input" }],
+    ["Supervisor's own message", { kind: "assistant", title: "Codex" }],
+    ["the person's message", { kind: "user", title: "You" }],
+  ] as const)("ends a run at %s", (_, row) => {
+    const other = { ...notice("Words."), id: "other", ...row };
+    const view = [ended(1), ended(2), other, ended(3), ended(4)];
+    expect(finishedFolds(view, known, review)).toEqual(view);
+  });
+
+  it("leaves a chat it cannot name as written, ending the run", () => {
+    const stranger = "44444444-4444-4444-8444-444444444444";
+    const view = [ended(1), ended(2), ended(3, "done", stranger), ended(4)];
+    expect(finishedFolds(view, known, review)).toEqual(view);
+  });
+
+  it("takes a new arrival as the latest, keeping the fold's id and raising its count", () => {
+    const before = finishedFolds(run(3), known, review);
+    const after = finishedFolds(run(4), known, review);
+    expect(after[0]!.id).toBe(before[0]!.id);
+    expect(before[0]!.earlierResults).toHaveLength(2);
+    expect(after[0]!.earlierResults).toHaveLength(3);
+    expect(after[1]!.id).toBe(run(4)[3]!.id);
+  });
+});
+
+describe("earlierChats", () => {
+  it("names each chat once, in order of appearance, with commas", () => {
+    const row = (chat: string, turn: number) =>
+      notice(`**Star Catcher / [Chat](concors://session/${chat})** interrupted.\n\n> Stopped`, {
+        id: `supervisor-watch:${SUPERVISOR}:${chat}:turn-${turn}:interrupted`,
+      });
+    const names: Record<string, string> = { a: "design 2", b: "Note 3", c: "design 2" };
+    const rows = [row("a", 1), row("b", 2), row("a", 3), row("c", 4)];
+    expect(earlierChats(rows, (id) => names[id])).toBe("design 2, Note 3");
   });
 });
