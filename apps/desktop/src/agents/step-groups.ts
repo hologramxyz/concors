@@ -1,4 +1,4 @@
-import type { AgentItem } from "@concors/protocol";
+import type { AgentItem, Person } from "@concors/protocol";
 import type { TimelineEntry } from "./thinking";
 import { parseToolTitle, toolDisplayName } from "./tool-label";
 
@@ -103,9 +103,10 @@ const ASKS: ReadonlySet<StepKind> = new Set(["command", "create", "edit", "web",
  */
 function approvals(items: readonly AgentItem[], waiting: ReadonlySet<string>) {
   const marks = new Map<string, string>();
+  const by = new Map<string, Person>();
   const used = new Set<string>();
   let asked: AgentItem[] = [];
-  let early: { id: string; mark: string }[] = [];
+  let early: { id: string; mark: string; by?: Person }[] = [];
   let turn: string | undefined;
   for (const item of items) {
     if (item.turnId !== turn || item.kind === "user" || item.kind === "assistant") {
@@ -118,8 +119,9 @@ function approvals(items: readonly AgentItem[], waiting: ReadonlySet<string>) {
       const call = asked.shift();
       if (call) {
         marks.set(call.id, mark);
+        if (item.by) by.set(call.id, item.by);
         used.add(item.id);
-      } else early.push({ id: item.id, mark });
+      } else early.push({ id: item.id, mark, ...(item.by ? { by: item.by } : {}) });
       continue;
     }
     const kind = stepKind(item);
@@ -127,10 +129,11 @@ function approvals(items: readonly AgentItem[], waiting: ReadonlySet<string>) {
     const answer = early.shift();
     if (answer) {
       marks.set(item.id, answer.mark);
+      if (answer.by) by.set(item.id, answer.by);
       used.add(answer.id);
     } else if (ASKS.has(kind)) asked.push(item);
   }
-  return { marks, used };
+  return { marks, by, used };
 }
 
 /**
@@ -169,7 +172,7 @@ export function stepGroups(
 ): TimelineEntry[] {
   // Today's same-tool folds open into their calls, one row each.
   const flat = view.flatMap((entry) => entry.group ?? [entry]);
-  const { marks, used } = approvals(flat, waiting);
+  const { marks, by, used } = approvals(flat, waiting);
   const current = liveStep(view, liveTurn, waiting)?.id;
   const out: TimelineEntry[] = [];
   let run: TimelineEntry[] = [];
@@ -199,7 +202,10 @@ export function stepGroups(
     // A granted permission shows on the step it was for, not as a line between steps.
     if (used.has(entry.id)) continue;
     const approval = marks.get(entry.id);
-    const item: TimelineEntry = approval ? { ...entry, approval } : entry;
+    const approvalBy = by.get(entry.id);
+    const item: TimelineEntry = approval
+      ? { ...entry, approval, ...(approvalBy ? { approvalBy } : {}) }
+      : entry;
     const kind = stepKind(item);
     const quiet = kind && item.status !== "failed" && !waiting.has(item.id);
     if (run[0] && run[0].turnId !== item.turnId) flush(true);

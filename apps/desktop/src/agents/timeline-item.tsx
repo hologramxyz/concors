@@ -62,6 +62,7 @@ import type { Voice } from "./live-voice";
 import { promptSourceLabel } from "./prompt-source";
 import { isMe, personName, useTeamAccess } from "@/team/access";
 import { answeredBy } from "@/team/authors";
+import type { Person } from "@concors/protocol";
 import { BotAccessCard } from "@/bots/access-card";
 import { accessCardIds } from "@/bots/bot-labels";
 import { useOriginBot } from "@/bots/use-bots";
@@ -551,6 +552,9 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
   // a diff's counts, a file to open). It still opens to what was asked for.
   const declined = item.approval === DECLINED;
   const failed = item.status === "failed" && !declined;
+  const access = useTeamAccess();
+  const approverName = (person: Person) =>
+    isMe(person, access) ? "you" : personName(person, access);
   // Running only while its turn is: a finished turn has nothing left running, even when the
   // client's copy of a call never heard it end (it would read "Editing" for good).
   const running = live && item.status === "running";
@@ -600,7 +604,10 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
     <>
       {extra && <span className="min-w-0 truncate text-muted-foreground">{extra}</span>}
       {item.approval && !declined && (
-        <span className="shrink-0 text-xs text-muted-foreground">{item.approval}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">
+          {item.approval}
+          {item.approvalBy && ` by ${approverName(item.approvalBy)}`}
+        </span>
       )}
       {/* A side with nothing to count is left out: a new file reads "+4", not "+4 −0". */}
       {stat && (stat.added > 0 || stat.removed > 0) && (
