@@ -414,7 +414,7 @@ export function ProjectWorkspace({
                   setPageFor(workspacePage ? null : project.id);
                 }}
                 className={cn(
-                  "max-w-40 shrink-0 truncate rounded-md px-1.5 py-1 text-ui hover:bg-raised-fill hover:text-foreground",
+                  "max-w-40 shrink-0 truncate rounded-md px-1.5 py-0.5 text-ui hover:bg-raised-fill hover:text-foreground",
                   workspacePage ? "bg-raised-fill text-foreground" : "text-muted-foreground",
                 )}
               >
