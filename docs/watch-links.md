@@ -80,7 +80,7 @@ seconds), and at worst when its 5-minute token ends if the heartbeat is down.
 - `access/policy.ts` lets a `link` connection do only: `hello`, `workspace.subscribe`, theme, and
   reading its one chat (`read`, `list-messages`, `read-attachment`, `child-history`, `seen`). Every
   file, terminal, preview, change, provider and agent action is refused. `file.activity` sends it
-  nothing; processes are owner only anyway; the preview proxy refuses link tokens; HTTP routes are
+  nothing; processes are owner only anyway; the preview proxy refuses link tokens, and so does the preview access check (`canOpenPreview` refuses every gateway channel); HTTP routes are
   the owner's.
 - `managed/watch-links.ts` keeps revoked ids from heartbeats; `managed-relay.ts` cuts the sockets;
   `hosting/gateway.ts` refuses revoked tokens at the door.

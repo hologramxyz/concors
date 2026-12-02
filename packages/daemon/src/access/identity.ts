@@ -28,10 +28,14 @@ export interface Identity {
    * Such a connection may only ask a bot to answer, within what this person may see; no device
    * ever gets it, since only the gateway writes this header.
    *
+   * `cards`: the gateway following chats that direct message session cards show. It reads each
+   * chat's state, Only me ones included, so a card says whose it is and stays theirs alone; it may
+   * send nothing but its handshake, and receives nothing else.
+   *
    * `link`: someone who opened a chat's watch link (docs/watch-links.md). Such a connection reads
    * that one chat, live, and nothing else: no files, terminal, previews or changes.
    */
-  readonly channel?: "dm" | "link";
+  readonly channel?: "dm" | "cards" | "link";
 }
 
 export const LOCAL_OWNER: Identity = Object.freeze({
@@ -60,7 +64,7 @@ const WireIdentitySchema = z.object({
   name: z.string().max(120),
   owner: z.boolean(),
   grants: z.array(AccessGrantSchema).max(200),
-  channel: z.enum(["dm", "link"]).optional(),
+  channel: z.enum(["dm", "cards", "link"]).optional(),
 });
 
 export function encodeIdentity(identity: Identity): string {

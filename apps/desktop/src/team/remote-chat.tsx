@@ -114,7 +114,8 @@ export function RemotePaneTitle({
             >
               {initial(remote.owner)}
             </span>
-            <span className="truncate">{machine}</span>
+            {/* A narrow pane keeps the owner's initial and the role; the tooltip names the machine. */}
+            <span className="truncate @max-xs:sr-only">{machine}</span>
           </span>
         </SidebarTooltip>
         {role && (

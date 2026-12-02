@@ -14,8 +14,14 @@ import {
   type WorkspaceCommand,
 } from "@concors/protocol";
 import type { WorkspaceStore } from "../workspace/store.ts";
-import type { Identity } from "../access/identity.ts";
-import { canSeeSession, projectVisible, roleOn } from "../access/policy.ts";
+import { LOCAL_OWNER, type Identity } from "../access/identity.ts";
+import {
+  canSeeSession,
+  filterSnapshot,
+  projectVisible,
+  roleOn,
+  type AccessWorld,
+} from "../access/policy.ts";
 import { roleAtLeast, sessionRole } from "@concors/protocol";
 import type { AgentManager } from "../agents/manager.ts";
 import { SupervisorWatches, busy, latestReply, permissionMode, sessionReport } from "./watch.ts";
@@ -64,6 +70,8 @@ const OUT_OF_SCOPE =
   "That workspace is outside what this bot can reach. Ask the person for it with request-access.";
 const NOT_FOR_THEM =
   "The person you are answering cannot open that here, so you cannot either. Answer without it.";
+/** A chat these tools may not see answers exactly like one that does not exist. */
+const MISSING = "Agent session no longer exists";
 const NOT_IN_DM =
   "Not available while answering a direct message. Ask the bot's owner to do it in Concors.";
 interface Receipt {
@@ -128,7 +136,8 @@ export class SupervisorManager {
     }
   }
 
-  request(request: SupervisorRequest): SupervisorResult {
+  /** `identity`: who asked; only chats they may see are answered (never a teammate's Only me). */
+  request(request: SupervisorRequest, identity: Identity = LOCAL_OWNER): SupervisorResult {
     try {
       if (request.operation.kind === "briefs") {
         // For the person's own Overview, polled while sessions work: saved replies only, nothing
@@ -136,7 +145,7 @@ export class SupervisorManager {
         const briefs = request.operation.sessionIds.flatMap<SupervisorBrief>((sessionId) => {
           try {
             const agent = this.store.agent(sessionId);
-            if (agent.supervisor) return [];
+            if (agent.supervisor || !canSeeSession(identity, agent)) return [];
             const items = agent.turnId ? this.store.agentTurnItems(sessionId, agent.turnId) : [];
             const prompt = items.find((item) => item.kind === "user")?.text ?? "";
             const reply = latestReply(this.store, agent, items)?.text ?? "";
@@ -323,10 +332,31 @@ export class SupervisorManager {
     // A direct message chat with no bots to ask, or between tags, reaches nothing.
     return this.bots?.actingFor?.(source.id) ?? null;
   }
-  /** Whether the person a bot answers for may see this chat; always, for other callers. */
+  /**
+   * Whether the caller may see this chat. Supervisor and bots work for the machine's owner, so
+   * they see what the owner sees: never a chat a teammate marked Only me, though the owner's own
+   * Only me chats stay theirs. A bot answering a direct message sees what the person it answers
+   * for may see.
+   */
   private visibleFor(source: AgentInfo, target: AgentInfo): boolean {
     const person = this.actingFor(source);
-    return person === undefined || (!!person && canSeeSession(person, target));
+    return person === undefined
+      ? canSeeSession(LOCAL_OWNER, target)
+      : !!person && canSeeSession(person, target);
+  }
+  /** The store as access/policy.ts reads it, to filter layouts as the owner's devices get them. */
+  private world(): AccessWorld {
+    return {
+      snapshot: () => this.store.snapshot(),
+      agent: (id) => {
+        try {
+          return this.store.agent(id);
+        } catch {
+          return undefined;
+        }
+      },
+      terminalProject: (id) => this.store.terminals().find((t) => t.id === id)?.projectId,
+    };
   }
   /** Whether that person may also make this chat act: Steer on it, as a device would need. */
   private steerableFor(source: AgentInfo, target: AgentInfo): boolean {
@@ -339,11 +369,14 @@ export class SupervisorManager {
   }
   private target(id: string, source?: AgentInfo): AgentInfo {
     const target = this.store.agent(id);
+    // Someone else's Only me chat is not there for the owner's tools, watched earlier or not.
+    if (!canSeeSession(LOCAL_OWNER, target)) throw new Error(MISSING);
     if (target.supervisor)
       throw new Error("Supervisor cannot delegate to itself or another Supervisor conversation.");
     // Bots' direct message chats hold other conversations; nothing reaches into them.
     if (target.dmThread) throw new Error("That chat belongs to a direct message.");
-    if (source && !this.visibleFor(source, target)) throw new Error(NOT_FOR_THEM);
+    if (source && !this.visibleFor(source, target))
+      throw new Error(this.actingFor(source) === undefined ? MISSING : NOT_FOR_THEM);
     if (source && (target.id === source.id || (target.botId && target.botId === source.botId)))
       throw new Error("A bot cannot send work to its own chat.");
     if (source && !this.reaches(source, target.projectId)) throw new Error(OUT_OF_SCOPE);
@@ -444,8 +477,8 @@ export class SupervisorManager {
       return {
         machineId: snapshot.machineId,
         epoch: snapshot.epoch,
-        workspaces: snapshot.projects
-          .filter((p) => inScope(p.id))
+        workspaces: filterSnapshot(LOCAL_OWNER, snapshot, this.world())
+          .projects.filter((p) => inScope(p.id))
           .map(({ tabs, ...p }) => ({ ...p, tabs: tabs.length })),
         closed: (snapshot.closedProjects ?? []).filter((p) => inScope(p.id)),
         ...(bot && !answering
@@ -460,7 +493,10 @@ export class SupervisorManager {
       };
     if ("projectId" in op && op.projectId && !inScope(op.projectId)) throw new Error(OUT_OF_SCOPE);
     if (op.kind === "layout") {
-      const project = snapshot.projects.find((p) => p.id === op.projectId);
+      // As the owner's devices see it: a tab showing a teammate's Only me chat is left out.
+      const project = filterSnapshot(LOCAL_OWNER, snapshot, this.world()).projects.find(
+        (p) => p.id === op.projectId,
+      );
       if (!project) throw new Error("Open this workspace before inspecting its layout.");
       return { epoch: snapshot.epoch, project };
     }

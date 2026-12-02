@@ -12,8 +12,9 @@ import type {
 /*
  * "Shared with you": what teammates shared from their own machines, and how a chat of theirs
  * becomes a pane on this person's desk. The control plane says which machines and grants
- * (`GET /shares`); the names come from each machine itself, which shows only what the grants
- * allow. Pure, so the decisions are tested without a network.
+ * (`GET /shares`), with the names kept when each was shared; while a machine is reachable the
+ * names come from the machine itself, which shows only what the grants allow. Pure, so the
+ * decisions are tested without a network.
  */
 
 /** "Dashk's machine": how a teammate's machine is named to the people it is shared with. */
@@ -67,6 +68,39 @@ export function sharedWorkspaces(
   });
 }
 
+export interface KeptSharedWorkspace {
+  readonly projectId: string;
+  readonly name: string;
+  /** Chats shared on their own here, by the names kept with their shares. */
+  readonly chats: readonly { readonly id: string; readonly name: string }[];
+}
+
+/**
+ * What was shared on a machine, by the names kept with the shares (`GET /shares`): for while the
+ * machine is off or still connecting, and for the phone, which lists it without connecting.
+ * Workspaces come in the order of the grants, each once, with the chats shared on their own in
+ * it. Anything shared before names were kept has no name and is left out, so a machine with only
+ * such shares lists nothing here (the caller shows the machine itself instead).
+ */
+export function keptShares(entry: Pick<SharedMachine, "grants" | "names">): KeptSharedWorkspace[] {
+  const names = new Map(entry.names.workspaces.map((item) => [item.projectId, item.name]));
+  const chatNames = new Map(entry.names.chats.map((item) => [item.sessionId, item]));
+  const result: KeptSharedWorkspace[] = [];
+  for (const projectId of new Set(entry.grants.map((grant) => grant.p))) {
+    const chats = [
+      ...new Set(
+        entry.grants.flatMap((grant) => (grant.p === projectId && grant.s ? [grant.s] : [])),
+      ),
+    ].flatMap((id) => {
+      const kept = chatNames.get(id);
+      return kept && kept.projectId === projectId ? [{ id, name: kept.name }] : [];
+    });
+    const name = names.get(projectId);
+    if (name) result.push({ projectId, name, chats });
+  }
+  return result;
+}
+
 /** The pane on this desk that already shows that chat, if one does. */
 export function remotePaneOf(
   workspace: Pick<WorkspaceSnapshot, "projects"> | null,
@@ -107,7 +141,7 @@ export function remotePanePlacement(
 }
 
 export function remoteChat(
-  entry: SharedMachine,
+  entry: Pick<SharedMachine, "machine" | "owner">,
   projectId: string,
   agent: Pick<AgentInfo, "id" | "name">,
 ): RemoteChat {

@@ -425,6 +425,9 @@ export class ApiClient {
       resource: ShareResource;
       grantee: ShareGrantee;
       role: ShareRole;
+      /** Kept with the share so it is named while this machine is off. */
+      workspaceName?: string;
+      sessionName?: string;
     },
   ): Promise<Share> {
     const { data } = await this.#request(

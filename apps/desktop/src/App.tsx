@@ -488,7 +488,11 @@ function AppContent() {
     [signedIn, hostScope],
   );
   useCommand("search", usable && !starting, () => setSearchOpen((open) => !open));
-  useCommand("new-project", usable && canEdit && !newWorkspace.busy, startWorkspace);
+  useCommand(
+    "new-project",
+    usable && canEdit && isMachineOwner(access) && !newWorkspace.busy,
+    startWorkspace,
+  );
   useCommand("settings", usable && !starting, () => openSettings("account"));
   useCommand("shortcuts", usable && !starting, () => openSettings("shortcuts"));
 
@@ -616,7 +620,11 @@ function AppContent() {
    * machine that is not theirs (their teammate's desk is not theirs to change), or with no
    * workspace open, it opens on the teammate's machine instead.
    */
-  const openSharedChat = (entry: SharedMachine, projectId: string, agent: AgentInfo) => {
+  const openSharedChat = (
+    entry: SharedMachine,
+    projectId: string,
+    agent: Pick<AgentInfo, "id" | "name">,
+  ) => {
     const ready = connection.state.status === "ready" ? connection.state : null;
     const placement = remotePanePlacement(workspace, focusedPane());
     if (
@@ -1044,6 +1052,7 @@ function AppContent() {
                                       }
                                       connectionFailed={connection.failed}
                                       canOpenFolder={canEdit && !newWorkspace.busy}
+                                      addsWorkspaces={isMachineOwner(access)}
                                       onOpenFolder={openProjectDialog}
                                       view={pullRequestsView}
                                       onNavigate={setPullRequestsView}

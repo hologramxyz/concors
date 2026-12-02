@@ -63,6 +63,11 @@ export function ShareDialog({ subject, onClose }: { subject: ShareSubject; onClo
     subject.kind === "session"
       ? ({ kind: "session", projectId: subject.projectId, sessionId: subject.agent.id } as const)
       : ({ kind: "workspace", projectId: subject.projectId } as const);
+  // Kept with the share, so the people it is shared with see the names while this machine is off.
+  const names = {
+    workspaceName: subject.workspace,
+    ...(subject.kind === "session" ? { sessionName: subject.agent.name } : {}),
+  };
 
   // Read again after every change made here.
   const [version, setVersion] = useState(0);
@@ -123,6 +128,7 @@ export function ShareDialog({ subject, onClose }: { subject: ShareSubject; onClo
         api.share(machineId, {
           organizationId: team.id,
           resource,
+          ...names,
           grantee: { kind: "email", email: address },
           role,
         });
@@ -294,6 +300,7 @@ export function ShareDialog({ subject, onClose }: { subject: ShareSubject; onClo
                         await api.share(machineId, {
                           organizationId: team.id,
                           resource,
+                          ...names,
                           grantee: { kind: "organization" },
                           role: next,
                         });

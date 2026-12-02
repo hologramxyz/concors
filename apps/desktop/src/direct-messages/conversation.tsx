@@ -433,6 +433,7 @@ function Composer({ conversation }: { conversation: DmConversation }) {
                 name: agent.paneName ?? agent.tabName ?? agent.name,
                 status: dmCardStatus(agent),
                 filesChanged: agent.changes?.files ?? 0,
+                ...(agent.onlyMe ? { onlyMe: true } : {}),
               })),
             }
           : {}),

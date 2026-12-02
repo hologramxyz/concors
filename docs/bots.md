@@ -34,7 +34,9 @@ is closed. Supervisor stays at the top of the sidebar.
 
 - **A message**: yours, in its chat.
 - **An @mention**: mention the bot (by its chat) in Supervisor or in another bot's chat, and the
-  daemon hands it your message, saying where it came from ("Mentioned in Pricing fix").
+  daemon hands it your message, saying where it came from ("Mentioned in Pricing fix"). Only the
+  machine owner's own words wake it: a teammate's message mentioning it does nothing, and so does
+  any mention in a teammate's Only me chat, which a bot never reads.
 - **A schedule** it or you made for its chat.
 - **A tag in a direct message**: anyone in a conversation the bot is in can @ it. It answers
   there as itself, in a chat of its own for that conversation, reaching only what the person who

@@ -3,7 +3,12 @@ import type { AgentInfo, BotTagOperation } from "@concors/protocol";
 import type { Identity } from "../access/identity.ts";
 import type { Principal, TokenVerifier } from "./auth.ts";
 import { createLogger } from "./log.ts";
-import { cardReport, createDirectMessages, type DirectMessageInbox } from "./direct-messages.ts";
+import {
+  cardReport,
+  createDirectMessages,
+  type DirectMessageInbox,
+  type HostFollower,
+} from "./direct-messages.ts";
 
 const logger = createLogger(() => undefined);
 const SESSION = "33333333-3333-4333-8333-333333333333";
@@ -48,9 +53,9 @@ const tag = (overrides: Partial<DirectMessageInbox["tags"][number]> = {}) => ({
 function harness(inboxes: DirectMessageInbox[], verify: (token: string) => Principal) {
   const posted: { path: string; body: unknown }[] = [];
   const asked: { identity: Identity; operation: BotTagOperation }[] = [];
-  let followed: ((agent: AgentInfo) => void) | undefined;
+  let followed: HostFollower | undefined;
   const fetchImpl = (async (url: string, init?: RequestInit) => {
-    const path = new URL(url).pathname.replace("/api/v1/agent/dm", "");
+    const path = new URL(url).pathname.replace(/^\/api\/v1\/agent(\/dm)?/, "");
     if (path === "/inbox") {
       const next = inboxes.shift();
       if (!next) {
@@ -77,13 +82,19 @@ function harness(inboxes: DirectMessageInbox[], verify: (token: string) => Princ
       asked.push({ identity, operation });
       return { status: "answered", text: `Answer for ${identity.person.name}` };
     },
-    follow: (onAgent) => {
-      followed = onAgent;
+    follow: (on) => {
+      followed = on;
       return { stop: () => undefined };
     },
     retryMs: 10,
   });
-  return { dm, posted, asked, follow: (a: AgentInfo) => followed?.(a) };
+  return {
+    dm,
+    posted,
+    asked,
+    follow: (a: AgentInfo) => followed?.agent(a),
+    names: (workspaces: { id: string; name: string }[]) => followed?.workspaces(workspaces),
+  };
 }
 
 const principal = (userId: string, access: Principal["access"]): Principal => ({
@@ -175,4 +186,41 @@ it("says what a card shows: status, changed files and whose Only me it is", () =
   expect(
     cardReport(agent({ onlyMe: true, createdBy: { id: "local", name: "", owner: true } })).onlyMe,
   ).toEqual({ owner: true });
+});
+
+it("reports new names of what is shared here, once each, never an Only me chat's", async () => {
+  const P = "11111111-1111-4111-8111-111111111111";
+  const PRIVATE = "88888888-8888-4888-8888-888888888888";
+  const h = harness(
+    [{ tags: [], cards: [], shares: { workspaces: [P], chats: [SESSION, PRIVATE] } }],
+    () => principal("u-tong", { kind: "owner" }),
+  );
+  h.dm.start();
+  await expect.poll(() => typeof h.follow).toBe("function");
+  h.names([
+    { id: P, name: "Site" },
+    { id: "22222222-2222-4222-8222-222222222222", name: "Not shared" },
+  ]);
+  h.follow(agent({ name: "Pricing page" }));
+  h.follow(agent({ id: PRIVATE, name: "Secret plan", onlyMe: true }));
+  await expect.poll(() => h.posted.length, { timeout: 5000 }).toBe(1);
+  expect(h.posted[0]).toEqual({
+    path: "/shares/names",
+    body: {
+      workspaces: [{ projectId: P, name: "Site" }],
+      chats: [{ sessionId: SESSION, name: "Pricing page" }],
+    },
+  });
+  // The same names again are not reported; a rename is.
+  h.names([{ id: P, name: "Site" }]);
+  h.follow(agent({ name: "Pricing page" }));
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  expect(h.posted).toHaveLength(1);
+  h.follow(agent({ name: "Pricing page v2" }));
+  await expect.poll(() => h.posted.length, { timeout: 5000 }).toBe(2);
+  expect(h.posted[1]).toEqual({
+    path: "/shares/names",
+    body: { workspaces: [], chats: [{ sessionId: SESSION, name: "Pricing page v2" }] },
+  });
+  await h.dm.stop();
 });

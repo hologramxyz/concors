@@ -165,6 +165,45 @@ export function filterSnapshot(
   return { ...rest, projects, selection: visibleSelection };
 }
 
+/** Whether a (POSIX) path is the folder itself or inside it; process folders come from Linux. */
+const inside = (path: string, root: string) =>
+  path === root || path.startsWith(root.endsWith("/") ? root : `${root}/`);
+
+/**
+ * Whether someone may open a preview: the web server listening on a port of this machine, whose
+ * process runs in `directory`. The owner may open any. Anyone else only one that runs in a
+ * workspace shared with them (at Watch or more), or in the folder of a chat shared with them that
+ * they can see. A server whose folder is unknown is the owner's alone. The gateway asks this for
+ * every preview request (hosting/gateway.ts), so a guessed address opens nothing.
+ */
+export function canOpenPreview(
+  identity: Identity,
+  directory: string | null,
+  world: AccessWorld,
+): boolean {
+  if (identity.owner) return true;
+  // A watch link reads one chat only; the cards and direct message connections are the gateway's.
+  if (identity.channel) return false;
+  if (!directory) return false;
+  // The innermost workspace holds it, as the sidebar's Artifacts keeps it with that workspace.
+  const project = world
+    .snapshot()
+    .projects.filter((item) => inside(directory, item.directory))
+    .sort((a, b) => b.directory.length - a.directory.length)[0];
+  if (project && roleAtLeast(workspaceRole(identity.grants, project.id), "watch")) return true;
+  return identity.grants.some((grant) => {
+    if (!grant.s || !roleAtLeast(grant.r, "watch")) return false;
+    const agent = world.agent(grant.s);
+    return (
+      !!agent &&
+      agent.projectId === grant.p &&
+      !!agent.directory &&
+      canSeeSession(identity, agent) &&
+      inside(directory, agent.directory)
+    );
+  });
+}
+
 /** Only the owner rearranges the owner's tabs; a teammate rearranges the tabs they made. */
 function ownsTab(identity: Identity, tabId: string, world: AccessWorld): boolean {
   return identity.owner || world.tabOwner?.(tabId) === identity.person.id;
@@ -420,6 +459,11 @@ export function authorize(
   message: ClientMessage,
   world: AccessWorld,
 ): Decision {
+  // The gateway following chats for session cards only listens.
+  if (identity.channel === "cards")
+    return message.type === "client.hello" || message.type === "workspace.subscribe"
+      ? ALLOW
+      : deny("This connection only follows chats for session cards.");
   // The gateway answering a direct message tag may ask a bot to answer, and nothing else.
   if (identity.channel === "dm")
     return message.type === "client.hello" ||
@@ -569,6 +613,35 @@ export function filterOutgoing(
   world: AccessWorld,
   selection: WorkspaceSnapshot["selection"] = null,
 ): DaemonMessage | null {
+  if (identity.channel === "cards") {
+    // Workspace names only, for the names kept with shares: no tabs, panes, pins or folders.
+    if (message.type === "workspace.snapshot")
+      return {
+        ...message,
+        snapshot: {
+          schemaVersion: message.snapshot.schemaVersion,
+          machineId: message.snapshot.machineId,
+          epoch: message.snapshot.epoch,
+          revision: message.snapshot.revision,
+          projects: message.snapshot.projects.map((project) => ({
+            id: project.id,
+            name: project.name,
+            directory: "/",
+            version: project.version,
+            tabs: [],
+          })),
+          selection: null,
+        },
+      };
+    // Chats' states, every one (a card of an Only me chat must say whose it is), and the handshake.
+    return message.type === "agent.list" ||
+      message.type === "agent.state" ||
+      message.type === "daemon.ready" ||
+      message.type === "daemon.heartbeat" ||
+      message.type === "error"
+      ? message
+      : null;
+  }
   switch (message.type) {
     case "agent.list": {
       const agents = message.agents.filter((agent) => canSeeSession(identity, agent));

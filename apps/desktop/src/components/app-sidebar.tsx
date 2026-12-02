@@ -165,14 +165,19 @@ export function AppSidebar(props: AppSidebarProps) {
                 title="Workspaces"
                 compact={false}
                 action={
-                  <NewWorkspaceMenu
-                    rail={false}
-                    disabled={!props.canEdit}
-                    onNew={props.onAddProject}
-                    onOpen={props.onOpenFolder}
-                    closed={recentlyClosed(props.workspace)}
-                    onReopen={(projectId) => props.onCommand({ kind: "project.reopen", projectId })}
-                  />
+                  // Only the machine's owner adds workspaces to it; the machine refuses anyone else.
+                  owner ? (
+                    <NewWorkspaceMenu
+                      rail={false}
+                      disabled={!props.canEdit}
+                      onNew={props.onAddProject}
+                      onOpen={props.onOpenFolder}
+                      closed={recentlyClosed(props.workspace)}
+                      onReopen={(projectId) =>
+                        props.onCommand({ kind: "project.reopen", projectId })
+                      }
+                    />
+                  ) : undefined
                 }
               >
                 <WorkspaceTree
