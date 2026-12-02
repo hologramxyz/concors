@@ -19,6 +19,21 @@ export interface Mirror {
   /** A turn whose result another row shows already: a hand-off's, on its hand-off row. */
   skipResult?: (turnId: string) => boolean;
 }
+/**
+ * How a request was answered, from the response its chat saved: "Allowed once" for an approval
+ * allowed, "Declined" for one declined, dismissed or cancelled, "Answered" for a question answered
+ * or a request whose answer was not saved (an asynchronous question's).
+ */
+export function answerOutcome(response: { title: string; text: string } | null | undefined) {
+  if (!response) return "Answered";
+  if (
+    /^(dismissed|turn canceled|declined?|deny|denied|reject|no\b|cancel)/i.test(
+      response.text.trim(),
+    )
+  )
+    return "Declined";
+  return response.title === "Questions" ? "Answered" : "Allowed once";
+}
 /** Each Supervisor conversation may follow this many chats at once. */
 export const WATCH_LIMIT = 64;
 
@@ -445,9 +460,9 @@ export class SupervisorWatches {
         watch,
         `input:${previous.turnId}:${previous.id}`,
         "Input no longer pending",
-        // A line and the action it was about: an answered request is history, and a busy
-        // Supervisor chat gets one of these for every approval.
-        `${prefix} is no longer waiting for that ${previous.kind === "approval" ? "approval" : "input"}${target.status === "working" ? " and has resumed" : ""}.\n\n${quote(previous.action)}`,
+        // A line, the action it was about, and how it was answered: an answered request is
+        // history, and a busy Supervisor chat gets one of these for every approval.
+        `${prefix} is no longer waiting for that ${previous.kind === "approval" ? "approval" : "input"}${target.status === "working" ? " and has resumed" : ""}.\n\n${quote(previous.action)}\n\n${answerOutcome(this.store.agentItem(target.id, `response:${previous.id}`))}.`,
       );
     }
     const pending = target.pending.map((p) => ({

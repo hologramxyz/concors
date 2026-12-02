@@ -25,7 +25,12 @@ export interface AnsweredNotice {
   action: string;
   /** A command (drawn in monospace), rather than a file request or a question. */
   command: boolean;
+  /** How it was answered, when the daemon says: "Allowed once", "Declined" or "Answered". */
+  outcome: AnsweredOutcome | null;
 }
+
+export type AnsweredOutcome = "Allowed once" | "Declined" | "Answered";
+const OUTCOME = /\n\n(Allowed once|Declined|Answered)\.$/;
 
 /** The daemon's words for each kind: "is no longer waiting for that approval" or "…that input". */
 function kindOf(sentence: string): AnsweredKind {
@@ -43,7 +48,11 @@ export function answeredNotice(
   // The sentence, a blank line, then every line of the action quoted.
   const gap = item.text.indexOf("\n\n");
   if (gap < 0) return null;
-  const lines = item.text.slice(gap + 2).split("\n");
+  // Newer daemons end with how it was answered, after the quote.
+  const said = OUTCOME.exec(item.text);
+  const outcome = said && said.index > gap ? (said[1] as AnsweredOutcome) : null;
+  const body = item.text.slice(gap + 2, outcome && said ? said.index : undefined);
+  const lines = body.split("\n");
   if (!lines.every((line) => line.startsWith(">"))) return null;
   const action = lines
     .map((line) => line.replace(/^> ?/, ""))
@@ -51,7 +60,13 @@ export function answeredNotice(
     .trim();
   if (!action) return null;
   const kind = kindOf(item.text.slice(0, gap));
-  return { sessionId, kind, action, command: kind !== "question" && !FILE_ACTION.test(action) };
+  return {
+    sessionId,
+    kind,
+    action,
+    command: kind !== "question" && !FILE_ACTION.test(action),
+    outcome,
+  };
 }
 
 /** "3 approvals answered", "2 questions answered", or "4 requests answered" for a mixed run. */

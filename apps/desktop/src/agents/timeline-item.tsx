@@ -761,7 +761,15 @@ function SupervisorNotice({ item }: { item: TimelineEntry }) {
   const notice = answeredNotice(item);
   const answered = notice && chatOf(notice.sessionId);
   if (notice && answered)
-    return <AnsweredRow notice={notice} chat={answered.chat} bot={answered.bot} />;
+    return (
+      <AnsweredRow
+        itemId={item.id}
+        notice={notice}
+        word={notice.outcome ?? "Answered"}
+        chat={answered.chat}
+        bot={answered.bot}
+      />
+    );
   const row = handoffRow(item);
   if (row) return <HandoffRowView itemId={item.id} row={row} />;
   const handoff = handoffResult(item);
@@ -777,6 +785,23 @@ function SupervisorNotice({ item }: { item: TimelineEntry }) {
     );
   const finished = finishedNotice(item);
   const finishedChat = finished && chatOf(finished.sessionId);
+  // A failure tried again shrinks to one line, as an answered request does.
+  if (finished?.retried && finishedChat)
+    return (
+      <AnsweredRow
+        itemId={item.id}
+        notice={{
+          sessionId: finished.sessionId,
+          kind: "request",
+          action: failureWords(finished.quote),
+          command: false,
+          outcome: null,
+        }}
+        word="Retried"
+        chat={finishedChat.chat}
+        bot={finishedChat.bot}
+      />
+    );
   if (finished && finishedChat)
     return (
       <FinishedRow
@@ -895,14 +920,22 @@ function answeredChat(references: readonly SupervisorReference[], sessionId: str
  * at most half the row; on a phone its workspace is cut first within that (see `NoticeChat`).
  */
 function AnsweredRow({
+  itemId,
   notice,
+  word,
   chat,
   bot = null,
 }: {
+  itemId: string;
   notice: AnsweredNotice;
+  /** How it was answered: "Allowed once", "Declined", "Answered" or "Retried". */
+  word: string;
   chat: SupervisorReference;
   bot?: RowBot | null;
 }) {
+  // Taking the place of a block that was on screen, it fades in as a dialog does; one read from
+  // history appears as it is.
+  const [enters] = useState(() => liveBlocks.delete(itemId));
   const [open, setOpen] = useState(false);
   const { action, command } = notice;
   const line = command ? commandLine(commandSummary(action)) : action;
@@ -911,7 +944,11 @@ function AnsweredRow({
   const expandable = cut || line !== action;
   const id = useId();
   return (
-    <article aria-label="Answered request" className="text-sm">
+    <article
+      aria-label="Answered request"
+      data-answered={word}
+      className={`text-sm ${enters ? "animate-in duration-200 fade-in-0 motion-reduce:animate-none" : ""}`}
+    >
       {/* As a step row with a file link: the toggle lies under the whole line, the link above it. */}
       <div className="mobile-tap-target relative flex w-full min-w-0 items-center gap-2 py-0.5">
         <button
@@ -936,7 +973,7 @@ function AnsweredRow({
           </span>
           <span className="flex shrink-0 items-center">
             <span id={`${id}-mark`} aria-hidden className="text-xs text-muted-foreground">
-              Answered
+              {word}
             </span>
             {expandable && (
               // Rotated, it would sit above the toggle and take its clicks.
@@ -967,6 +1004,9 @@ function AnsweredRow({
     </article>
   );
 }
+
+/** Notice rows drawn as a block that needs the person, so their answered line can fade in. */
+const liveBlocks = new Set<string>();
 
 /**
  * The chat a notice is about, as Supervisor's notice links it: "Workspace / Chat", the chat's name
@@ -1307,6 +1347,9 @@ function FinishedRow({
   const agent = useAgents().find((a) => a.id === notice.sessionId);
   const failed = notice.state === "failed";
   const needed = failed && latest && agent?.status === "failed" && chatDot(agent) === "attention";
+  useEffect(() => {
+    if (needed) liveBlocks.add(itemId);
+  }, [itemId, needed]);
   const [open, setOpen] = useKeptOpen(itemId);
   const [clamped, setClamped] = useState(false);
   const quote = useRef<HTMLDivElement>(null);
@@ -1601,6 +1644,9 @@ function PendingBlock({
 }) {
   const rows = useContext(BotRowsContext);
   const openReview = bot && rows?.review ? () => rows.review?.(notice.sessionId) : undefined;
+  useEffect(() => {
+    liveBlocks.add(itemId);
+  }, [itemId]);
   const agents = useAgents();
   const home = useHomePath();
   const [open, setOpen] = useState(false);

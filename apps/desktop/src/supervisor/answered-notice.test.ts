@@ -34,7 +34,19 @@ describe("answeredNotice", () => {
       kind: "approval",
       action: "pnpm test",
       command: true,
+      outcome: null,
     });
+  });
+
+  it("reads how it was answered from the daemon's last line", () => {
+    for (const outcome of ["Allowed once", "Declined", "Answered"] as const)
+      expect(answeredNotice(notice(`${sentence}\n\n> pnpm test\n\n${outcome}.`))).toEqual({
+        sessionId: CHAT,
+        kind: "approval",
+        action: "pnpm test",
+        command: true,
+        outcome,
+      });
   });
 
   it("tells an answered question by the daemon's phrase, and reads it in the normal font", () => {
@@ -44,6 +56,7 @@ describe("answeredNotice", () => {
       kind: "question",
       action: "Which color?",
       command: false,
+      outcome: null,
     });
   });
 
@@ -216,6 +229,8 @@ describe("the daemon's answered-approval notice", () => {
       kind: "approval",
       action: "pnpm test",
       command: true,
+      // Nothing saved how it was answered.
+      outcome: "Answered",
     });
     // Folded with another, it still names its chat.
     expect(answeredRuns<Row>([item!, item!], (id) => id === CHAT)[0]?.answered).toHaveLength(2);
@@ -230,6 +245,7 @@ describe("the daemon's answered-approval notice", () => {
       kind: "approval",
       action: "Write index.html",
       command: false,
+      outcome: "Answered",
     });
   });
 
@@ -263,6 +279,7 @@ describe("the daemon's answered-approval notice", () => {
         kind: "question",
         action: "Which color?",
         command: false,
+        outcome: "Answered",
       });
       expect(answeredSummary([item!, item!])).toBe("2 questions answered");
     }

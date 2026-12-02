@@ -1944,3 +1944,78 @@ test("a hand-off shows as one row in the Supervisor's chat that updates in place
   await expect(finished.getByRole("button", { name: "Copy quote" })).toBeAttached();
   await deleteBot(page, name);
 });
+
+test("an answered request shrinks to one line saying how, wherever it was answered", async ({
+  page,
+}) => {
+  test.setTimeout(150000);
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  const start = page.getByTestId("supervisor-page");
+  await expect(start).toBeVisible();
+  await chooseProvider(start);
+  const name = `Done ${String(Date.now()).slice(-5)}`;
+  await newBot(page, name);
+  await chooseProvider(start);
+  const bots = page.getByRole("navigation", { name: "Primary" }).getByRole("region", {
+    name: "Bots",
+  });
+  const log = start.getByRole("log", { name: "Chat timeline" });
+  const approval = log.getByRole("article", { name: `${name} needs your approval`, exact: true });
+  const lines = log.locator("article[data-answered]").filter({ hasText: name });
+  // The bot asks again; the person goes to the Supervisor's chat, where its row waits.
+  const ask = async () => {
+    await bots.getByRole("button", { name, exact: true }).click();
+    await sendIn(page, "Please approve the haiku write");
+    await expect(start.locator("[data-pending-input]")).toBeVisible({ timeout: 20000 });
+  };
+  const back = async () => {
+    await bots.getByRole("button", { name: "Supervisor", exact: true }).click();
+    await expect(page.getByRole("tab", { name: /^Chat/ })).toBeVisible();
+  };
+  const shrunk = async (count: number, word: string) => {
+    await expect(lines).toHaveCount(count, { timeout: 20000 });
+    const line = lines.last();
+    await expect(line).toHaveAttribute("data-answered", word);
+    // One muted line: the bot, what it asked, and how it was answered.
+    await expect(line.locator("[data-row-bot]")).toHaveCount(1);
+    await expect(line).toContainText("haiku.txt");
+    await expect(line).toContainText(word);
+    await expect(approval).toHaveCount(0);
+  };
+
+  // From the row itself.
+  await ask();
+  await back();
+  await approval.getByRole("button", { name: "Allow once", exact: true }).click();
+  await shrunk(1, "Allowed once");
+  // From the Needs you dialog.
+  await ask();
+  await back();
+  await approval.getByRole("button", { name: `Review ${name} needs your approval` }).click();
+  const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
+  await dialog.getByRole("button", { name: "Decline", exact: true }).click();
+  if (await dialog.count()) await page.keyboard.press("Escape");
+  await shrunk(2, "Declined");
+  // From the Kanban.
+  await ask();
+  await back();
+  await page.getByRole("tab", { name: /^Kanban/ }).click();
+  await page
+    .locator('[data-board-column="Needs you"] [data-board-card]')
+    .filter({ hasText: name })
+    .getByRole("button", { name: "Allow once" })
+    .click();
+  await page.getByRole("tab", { name: /^Chat/ }).click();
+  await shrunk(3, "Allowed once");
+  // From the bot's own chat, while the Supervisor's is off screen.
+  await ask();
+  await start
+    .locator("[data-pending-input]")
+    .getByRole("button", { name: "Allow once", exact: true })
+    .click();
+  await expect(start.locator("[data-pending-input]")).toHaveCount(0);
+  await back();
+  await shrunk(4, "Allowed once");
+  await deleteBot(page, name);
+});

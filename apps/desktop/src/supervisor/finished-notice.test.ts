@@ -713,3 +713,24 @@ describe("hand-off rows", () => {
     expect(row(`**Builder › Checker** finished.\n\n> Hm`)).toBeNull();
   });
 });
+
+describe("a failure tried again", () => {
+  it("is read with the failure, marked retried", () => {
+    const chat = "00000000-0000-4000-8000-0000000000c1";
+    const item = {
+      kind: "system" as const,
+      title: FINISHED_TITLE,
+      id: `supervisor-watch:00000000-0000-4000-8000-0000000000c0:${chat}:turn-1:failed`,
+      text: `**Star Catcher / [Game QA](concors://session/${chat})** failed.\n\n> Fixture failure\n\nRetried.`,
+      origin: { supervisorId: chat, deliveryId: "00000000-0000-4000-8000-0000000000c2" },
+    };
+    expect(finishedNotice(item)).toEqual({
+      sessionId: chat,
+      state: "failed",
+      quote: "Fixture failure",
+      cut: false,
+      error: true,
+      retried: true,
+    });
+  });
+});

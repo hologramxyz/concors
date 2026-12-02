@@ -27,7 +27,12 @@ export interface FinishedNotice {
   cut: boolean;
   /** The quote is the chat's error, not a reply. */
   error?: boolean;
+  /** A failure the person tried again: the row shrinks to one line saying so. */
+  retried?: boolean;
 }
+
+/** The daemon's last line on a failure that was tried again. */
+const RETRIED = "\n\nRetried.";
 
 /** The daemon's word for each ending: "finished" for a done turn, else the status itself. */
 const outcome = (state: FinishedState) => (state === "done" ? "finished" : state);
@@ -53,7 +58,20 @@ export function finishedNotice(
   const sentence = item.text.slice(0, gap);
   if (!sentence.includes(`(concors://session/${sessionId})**`)) return null;
   if (!sentence.endsWith(`** ${outcome(state)}.`)) return null;
-  const body = item.text.slice(gap + 2);
+  const retried = state === "failed" && item.text.endsWith(RETRIED);
+  const body = item.text.slice(gap + 2, retried ? -RETRIED.length : undefined);
+  if (retried) {
+    const notice = finishedBody(sessionId, state, body);
+    return notice && { ...notice, retried: true };
+  }
+  return finishedBody(sessionId, state, body);
+}
+
+function finishedBody(
+  sessionId: string,
+  state: FinishedState,
+  body: string,
+): FinishedNotice | null {
   if (body === NO_REPLY) return { sessionId, state, quote: null, cut: false };
   if (body.startsWith(`${REPLY_LABEL}\n\n`)) {
     let reply = body.slice(REPLY_LABEL.length + 2);

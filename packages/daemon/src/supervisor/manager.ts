@@ -1368,6 +1368,7 @@ export class SupervisorManager {
     try {
       const agent = this.store.agent(op.sessionId);
       if (agent.status !== "failed") throw new Error("Only a failed turn can be tried again.");
+      const failedTurn = agent.turnId;
       const items = agent.turnId ? this.store.agentTurnItems(agent.id, agent.turnId) : [];
       const first = items.find((item) => item.kind === "user");
       if (!first) throw new Error("There is no message to try again.");
@@ -1410,11 +1411,29 @@ export class SupervisorManager {
         });
         if (sent.outcome.status === "error") throw new Error(sent.outcome.message);
       }
+      // A hand-off's row goes back to In progress; any other failure's rows say it was retried.
+      if (!handoff && failedTurn) this.markRetried(agent.id, failedTurn);
       return result({ status: "ok", deliveries: [] });
     } catch (error) {
       return result({
         status: "error",
         message: error instanceof Error ? error.message : "Could not try again",
+      });
+    }
+  }
+
+  /**
+   * Every Supervisor chat's notice that this turn failed, rewritten in place to say it was tried
+   * again, so the row shrinks to one line. For the person only, as the notice was.
+   */
+  private markRetried(sessionId: string, turnId: string): void {
+    for (const supervisor of this.store.agents().filter((agent) => agent.supervisor)) {
+      const id = `supervisor-watch:${supervisor.id}:${sessionId}:${turnId}:failed`;
+      const notice = this.store.agentItem(supervisor.id, id);
+      if (!notice || notice.text.endsWith("\n\nRetried.")) continue;
+      this.agents.recordSupervisorUpdate(supervisor.id, {
+        ...notice,
+        text: `${notice.text}\n\nRetried.`,
       });
     }
   }

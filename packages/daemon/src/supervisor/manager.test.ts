@@ -1100,6 +1100,11 @@ it("clears the approval notice when the user answers and the worker resumes", as
       .agentConversation(f.source.id)
       .items.filter((i) => i.title === "Agent needs your input"),
   ).toHaveLength(0);
+  // A worker's answered row says how it was answered, as a bot's does.
+  expect(
+    f.store.agentConversation(f.source.id).items.find((i) => i.title === "Input no longer pending")
+      ?.text,
+  ).toMatch(/\n\nAllowed once\.$/);
 });
 
 describe("bots", () => {
@@ -1487,6 +1492,63 @@ describe("bots", () => {
       expect(f.store.supervisorRecordEntries("mirror:").some((e) => e.key.endsWith(mine.id))).toBe(
         false,
       );
+    });
+  });
+
+  describe("answered rows", () => {
+    it("say how each request was answered, wherever it was answered", async () => {
+      const f = await setup();
+      const builder = await bot(f, "Builder", "Engineer");
+      const answer = async (text: string, respond: Record<string, unknown>) => {
+        await f.request({ kind: "send", sessionId: builder.chat.id, text });
+        await expect.poll(() => f.store.agent(builder.chat.id).pending.length).toBe(1);
+        const pending = f.store.agent(builder.chat.id).pending[0]!;
+        const id = `supervisor-watch:${f.source.id}:${builder.chat.id}:input:${pending.turnId}:${pending.id}`;
+        await expect
+          .poll(() => f.store.agentItem(f.source.id, id)?.title)
+          .toBe("Agent needs your input");
+        // The app answers the same way from the row, the dialog, the Kanban or the bot's chat.
+        await f.request({
+          kind: "respond",
+          sessionId: builder.chat.id,
+          pendingId: pending.id,
+          ...respond,
+        } as never);
+        await expect
+          .poll(() => f.store.agentItem(f.source.id, id)?.title)
+          .toBe("Input no longer pending");
+        await expect.poll(() => busy(f.store.agent(builder.chat.id))).toBe(false);
+        return f.store.agentItem(f.source.id, id)!.text;
+      };
+      expect(await answer("Please approve the test command", { decision: "accept" })).toMatch(
+        /\n\nAllowed once\.$/,
+      );
+      expect(await answer("Please approve the test command", { decision: "decline" })).toMatch(
+        /\n\nDeclined\.$/,
+      );
+      expect(await answer("Ask me a question", { answers: { color: ["Blue"] } })).toMatch(
+        /\n\nAnswered\.$/,
+      );
+    });
+
+    it("say a failure was retried, in place", async () => {
+      const f = await setup();
+      const builder = await bot(f, "Builder", "Engineer");
+      await f.request({ kind: "send", sessionId: builder.chat.id, text: "Please fail once" });
+      await expect.poll(() => f.store.agent(builder.chat.id).status).toBe("failed");
+      const turn = f.store.agent(builder.chat.id).turnId!;
+      const id = `supervisor-watch:${f.source.id}:${builder.chat.id}:${turn}:failed`;
+      await expect.poll(() => f.store.agentItem(f.source.id, id)?.title).toBe("Agent result");
+      const before = f.store.agentItem(f.source.id, id)!;
+      const retried = await f.manager.retry({
+        type: "supervisor.request",
+        requestId: randomUUID(),
+        operation: { kind: "retry", sessionId: builder.chat.id },
+      });
+      expect(retried.outcome.status).toBe("ok");
+      const after = f.store.agentItem(f.source.id, id)!;
+      expect(after.text).toBe(`${before.text}\n\nRetried.`);
+      expect(after.position).toBe(before.position);
     });
   });
 
