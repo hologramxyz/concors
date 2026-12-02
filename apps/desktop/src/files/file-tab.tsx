@@ -1,4 +1,17 @@
-import { lazy, Suspense, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { artifactOrigin, isMarkdownPage, isTablePage, pageEditor } from "@concors/protocol";
+import { useAgents } from "@/agents/context";
+import { isMe, personName, useTeamAccess } from "@/team/access";
+import { canEditPage, useFileActivity, usePageClaim, usePagesSupported } from "./page-activity";
+import { CsvTablePage, MarkdownPage } from "./page-view";
 import { PinFileButton } from "./pin-file-button";
 import { RefreshCw, Save, WrapText, Search, Ellipsis, Copy, X } from "lucide-react";
 import {
@@ -9,7 +22,7 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { AgentMarkdown, CopyButton } from "@/agents/markdown";
+import { CopyButton } from "@/agents/markdown";
 import { Button } from "@/components/ui/button";
 import { copyText } from "@/lib/clipboard";
 import { useFiles, type OpenFile } from "./context";
@@ -68,8 +81,13 @@ function TextFileTab({ file }: { file: OpenFile }) {
   const prompts = useFilePrompts();
   const compact = useContext(CompactLayoutContext);
   const state = useSyncExternalStore(file.document.subscribe, file.document.getSnapshot);
+  // Markdown and CSV files are pages: shown rendered (a table for CSV), edited in place, and
+  // followed live while an agent writes them (docs/pages.md).
+  const markdown = isMarkdownPage(file.path);
+  const table = isTablePage(file.path);
+  const page = markdown || table;
   const [mode, setMode] = useState({
-    preview: /\.(md|markdown)$/i.test(file.path) && !file.location.line,
+    preview: page && !file.location.line,
     navigation: file.navigation,
   });
   const preview = file.location.line && mode.navigation !== file.navigation ? false : mode.preview;
@@ -84,29 +102,64 @@ function TextFileTab({ file }: { file: OpenFile }) {
     }
   });
   const { available, request } = useFileRequest(file);
+  const activity = useFileActivity();
+  const access = useTeamAccess();
+  const agents = useAgents();
+  const target = file.document.target;
+  const origin = activity && page ? artifactOrigin(activity.origins, file.projectId, file.path) : undefined;
+  const originAt = target.directory ? undefined : origin?.at;
+  // A page follows the disk: soon after an agent's edit tool writes it, and every moment or so
+  // for anything else that writes it (a command, another editor).
+  const check = useCallback(
+    () => file.document.check(request, { follow: page }),
+    [file.document, request, page],
+  );
   useEffect(() => {
     if (!available) return;
     if (!file.document.getSnapshot().base) void file.document.load(request);
-    else void file.document.check(request);
+    else void check();
     let checking = false;
-    const check = () => {
+    const poll = () => {
       if (document.hidden || checking) return;
       checking = true;
-      void file.document.check(request).finally(() => {
+      void check().finally(() => {
         checking = false;
       });
     };
-    const timer = setInterval(check, 5000);
-    window.addEventListener("focus", check);
+    const timer = setInterval(poll, page ? 1500 : 5000);
+    window.addEventListener("focus", poll);
     return () => {
       clearInterval(timer);
-      window.removeEventListener("focus", check);
+      window.removeEventListener("focus", poll);
     };
-  }, [file.document, available, request]);
+  }, [file.document, available, request, check, page, originAt]);
   const dirty = state.base !== null && state.content !== state.base.content;
   const save = () => {
     if (available) void file.document.save(request);
   };
+  const editor =
+    activity && page
+      ? pageEditor(activity.editing, file.projectId, file.path, target.directory)
+      : undefined;
+  const othersEditing = editor && !isMe(editor.person, access) ? editor : undefined;
+  const mayEdit = !page || canEditPage(access, file.projectId, file.path);
+  const [cellOpen, setCellOpen] = useState(false);
+  const pagesSupported = usePagesSupported();
+  const claim = usePageClaim({
+    target,
+    request,
+    available,
+    supported: pagesSupported,
+    wanted: page && mayEdit && (dirty || cellOpen || (markdown && !mode.preview)),
+  });
+  const blockedBy = othersEditing
+    ? `${personName(othersEditing.person, access)} is editing this page.`
+    : claim.refused;
+  const pageLocked = page && (!mayEdit || !!blockedBy);
+  const editablePage = page && !pageLocked && available;
+  // Who changed the page while this person had a draft: the chat, when its tool wrote it.
+  const changedBy =
+    origin && state.changed ? agents.find((agent) => agent.id === origin.sessionId)?.name : null;
   return (
     <section
       aria-label={`File ${file.path}`}
@@ -124,13 +177,18 @@ function TextFileTab({ file }: { file: OpenFile }) {
           {file.path}
         </span>
         <PinFileButton file={file} />
-        {/\.(md|markdown)$/i.test(file.path) && (
+        {page && (
           <Button
             size="sm"
             variant="ghost"
-            onClick={() => setMode({ preview: !preview, navigation: file.navigation })}
+            disabled={preview && markdown && !editablePage}
+            onClick={() => {
+              // Done saves the page's draft and shows the page again.
+              if (!preview && markdown && dirty && available) void file.document.save(request);
+              setMode({ preview: !preview, navigation: file.navigation });
+            }}
           >
-            {preview ? "Edit source" : "Preview"}
+            {preview ? "Edit source" : markdown ? "Done" : "Table"}
           </Button>
         )}
         {compact ? (
@@ -230,7 +288,9 @@ function TextFileTab({ file }: { file: OpenFile }) {
         <Button
           size="sm"
           variant="outline"
-          disabled={!available || state.busy || !dirty || state.changed}
+          disabled={
+            !available || state.busy || !dirty || state.changed || pageLocked
+          }
           onClick={save}
         >
           <Save />
@@ -240,6 +300,17 @@ function TextFileTab({ file }: { file: OpenFile }) {
       {!available && (
         <p role="status" className="border-b px-3 py-2 text-ui text-muted-foreground">
           Disconnected. Your draft is kept; reconnect to save.
+        </p>
+      )}
+      {page && (blockedBy || !mayEdit) && (
+        <p
+          role="status"
+          data-page-editor={othersEditing?.person.id}
+          className="border-b bg-muted/50 px-3 py-2 text-ui"
+        >
+          {blockedBy
+            ? `${blockedBy} You can read it, and it updates as they save.`
+            : `You can read this page. Ask ${access?.machineOwner?.name || "the owner"} for Steer to edit it.`}
         </p>
       )}
       {state.error && (
@@ -252,7 +323,11 @@ function TextFileTab({ file }: { file: OpenFile }) {
           role="status"
           className="flex flex-wrap items-center gap-2 border-b bg-muted/50 px-3 py-2 text-ui"
         >
-          <span className="flex-1">This file changed on the machine. Your version is kept.</span>
+          <span className="flex-1">
+            {changedBy
+              ? `${changedBy} changed this page while you were editing. Your version is kept.`
+              : "This file changed on the machine. Your version is kept."}
+          </span>
           <Button
             size="sm"
             variant="outline"
@@ -310,10 +385,31 @@ function TextFileTab({ file }: { file: OpenFile }) {
       )}
       <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
         {state.base ? (
-          preview ? (
-            <div data-file-preview className="h-full overflow-auto p-5">
-              <AgentMarkdown sourcePath={file.path}>{state.content}</AgentMarkdown>
-            </div>
+          preview && table ? (
+            <CsvTablePage
+              path={file.path}
+              content={state.content}
+              onEditing={setCellOpen}
+              onChange={
+                editablePage
+                  ? (content) => {
+                      // A cell is saved as soon as it is changed, as a spreadsheet does.
+                      file.document.edit(content);
+                      void file.document.save(request);
+                    }
+                  : undefined
+              }
+            />
+          ) : preview ? (
+            <MarkdownPage
+              path={file.path}
+              content={state.content}
+              onEdit={
+                editablePage
+                  ? () => setMode({ preview: false, navigation: file.navigation })
+                  : undefined
+              }
+            />
           ) : (
             <Suspense
               fallback={
@@ -330,6 +426,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
                 path={file.path}
                 onChange={file.document.edit}
                 onSave={save}
+                readOnly={pageLocked}
                 vimEnabled={vimEnabled}
                 wrap={wrap}
                 location={file.location}

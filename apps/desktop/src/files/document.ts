@@ -72,7 +72,11 @@ export class FileDocument {
       if (generation === this.generation) this.update({ busy: false });
     }
   }
-  async check(request: Request) {
+  /**
+   * Compares with the disk. `follow` (pages): with no draft, the disk version simply replaces what
+   * is shown, so a page follows an agent writing it; a draft is never replaced, only flagged.
+   */
+  async check(request: Request, options: { follow?: boolean } = {}) {
     if (!this.snapshot.base || this.snapshot.busy) return;
     const generation = this.generation;
     const checkGeneration = ++this.checkGeneration;
@@ -86,6 +90,16 @@ export class FileDocument {
         return;
       if (result.status === "read") {
         const changed = result.file.revision !== this.snapshot.base?.revision;
+        if (changed && options.follow && !this.dirty) {
+          this.update({
+            base: result.file,
+            content: result.file.content,
+            changed: false,
+            disk: null,
+            ...(this.errorOrigin === "check" ? { error: null } : {}),
+          });
+          return;
+        }
         this.update({
           changed,
           disk: changed ? result.file : null,
