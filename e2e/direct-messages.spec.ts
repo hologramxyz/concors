@@ -584,3 +584,194 @@ test("Direct messages and Shared with you sit together in the sidebar", async ({
   await simoneBox.close();
   await rm(simoneDirectory, { recursive: true, force: true });
 });
+
+/** "Launch crew": Tong, Dashk and Tong's bot, with one message Dashk has not read. */
+function launchCrew(dms: FakeDirectMessages) {
+  const member = (who: FakePerson) => ({
+    id: crypto.randomUUID(),
+    kind: "person" as const,
+    userId: who.id,
+    name: who.name,
+    image: null,
+  });
+  const bot = {
+    id: crypto.randomUUID(),
+    kind: "bot" as const,
+    userId: TONG.id,
+    name: "Growthooor",
+    image: null,
+    machineId: MACHINE.id,
+    botId: crypto.randomUUID(),
+    color: "green",
+    ownerName: TONG.name,
+  };
+  const crew = {
+    id: crypto.randomUUID(),
+    title: "Launch crew",
+    createdByUserId: TONG.id,
+    members: [member(TONG), member(DASHK), bot],
+    messages: [],
+    version: 0,
+    reads: new Map<string, number>(),
+    createdAt: new Date().toISOString(),
+  };
+  dms.conversations.push(crew);
+  const from = (who: FakePerson) =>
+    ({ kind: "person", userId: who.id, name: who.name, image: null }) as const;
+  dms.post(crew, from(TONG), "Ready when you are.");
+  return {
+    crew,
+    tong: (body: string) => dms.post(crew, from(TONG), body),
+    dashk: (body: string) => dms.post(crew, from(DASHK), body),
+    bot: (body: string) =>
+      dms.post(crew, { kind: "bot", memberId: bot.id, name: bot.name, color: "green" }, body),
+  };
+}
+
+/**
+ * Records desktop notifications instead of showing them, turns them on (Settings → Notifications;
+ * a browser starts with them off) with sound off, and says whether the window is in front.
+ */
+async function recordNotices(page: Page, inFront: boolean) {
+  await page.evaluate((front) => {
+    const target = window as unknown as {
+      notices: { title: string; body: string; click: () => void }[];
+    };
+    target.notices = [];
+    class Recorded {
+      static permission = "granted";
+      static requestPermission = async () => "granted";
+      onclick: (() => void) | null = null;
+      constructor(title: string, options: { body: string }) {
+        target.notices.push({ title, body: options.body, click: () => this.onclick?.() });
+      }
+      close = () => undefined;
+    }
+    Object.assign(window, { Notification: Recorded });
+    document.hasFocus = () => front;
+    localStorage.setItem(
+      "concors.notifications.v2",
+      JSON.stringify({ sound: false, desktop: true, sounds: {}, customNames: {}, volume: 1 }),
+    );
+    window.dispatchEvent(new StorageEvent("storage", { key: "concors.notifications.v2" }));
+  }, inFront);
+}
+const notices = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as { notices: { title: string; body: string }[] }).notices.map(
+      ({ title, body }) => ({ title, body }),
+    ),
+  );
+
+test("new messages and a bot's answer alert the other members, never the author or the one reading", async ({
+  browser,
+  page: _cleanup,
+}) => {
+  test.setTimeout(120_000);
+  const dms = new FakeDirectMessages([TONG, DASHK], () => true);
+  const say = launchCrew(dms);
+  const dashkIdentity: Identity = {
+    person: { id: DASHK.id, name: DASHK.name },
+    owner: false,
+    grants: [],
+  };
+  const dashk = await person(browser, DASHK, dashkIdentity, dms);
+  const row = (unread: number) =>
+    sidebar(dashk.page).getByRole("button", { name: `Launch crew, ${unread} unread` });
+  // What was there when the app opened is not news.
+  await expect(row(1)).toBeVisible();
+  await recordNotices(dashk.page, false);
+
+  // Window behind: Tong writes, and Dashk is told who wrote, not what.
+  say.tong("The launch date is a secret.");
+  await expect
+    .poll(() => notices(dashk.page), { timeout: 15_000 })
+    .toEqual([{ title: "Launch crew", body: "New message from Tong." }]);
+  // A burst rings once; his own message does not ring at all.
+  say.tong("Friday, 9am.");
+  await expect(row(3)).toBeVisible({ timeout: 15_000 });
+  say.dashk("Got it.");
+  await dashk.page.waitForTimeout(5_000);
+  expect(await notices(dashk.page)).toHaveLength(1);
+
+  // A click opens the conversation, which reads it.
+  await dashk.page.evaluate(() =>
+    (window as unknown as { notices: { click: () => void }[] }).notices[0]?.click(),
+  );
+  await expect(dashk.page.getByRole("heading", { name: "Launch crew" })).toBeVisible();
+  await expect(sidebar(dashk.page).getByRole("button", { name: "Launch crew" })).toBeVisible();
+
+  // Reading it, in front: nothing.
+  await recordNotices(dashk.page, true);
+  say.tong("See you there.");
+  const log = dashk.page.getByRole("log", { name: "Conversation" });
+  await expect(log).toContainText("See you there.", { timeout: 15_000 });
+  expect(await notices(dashk.page)).toEqual([]);
+
+  // The same conversation with the window behind: a bot's answer is told, as a reply.
+  await recordNotices(dashk.page, false);
+  say.bot("Two things are left.");
+  await expect
+    .poll(() => notices(dashk.page), { timeout: 15_000 })
+    .toEqual([{ title: "Launch crew", body: "Growthooor replied." }]);
+
+  // Desktop notifications off in Settings: none.
+  await dashk.page.evaluate(() => {
+    localStorage.setItem(
+      "concors.notifications.v2",
+      JSON.stringify({ sound: false, desktop: false, sounds: {}, customNames: {}, volume: 1 }),
+    );
+    window.dispatchEvent(new StorageEvent("storage", { key: "concors.notifications.v2" }));
+    (window as unknown as { notices: unknown[] }).notices = [];
+  });
+  say.tong("One more thing.");
+  await expect(log).toContainText("One more thing.", { timeout: 15_000 });
+  await dashk.page.waitForTimeout(1_000);
+  expect(await notices(dashk.page)).toEqual([]);
+  await dashk.context.close();
+});
+
+test("says plainly when messages do not load, and tries again", async ({
+  browser,
+  page: _cleanup,
+}) => {
+  test.setTimeout(120_000);
+  const dms = new FakeDirectMessages([TONG, DASHK], () => true);
+  launchCrew(dms);
+  let failing = true;
+  const flaky = {
+    handle: async (route: Parameters<FakeDirectMessages["handle"]>[0], who: FakePerson) => {
+      if (!failing || !new URL(route.request().url()).pathname.startsWith("/api/v1/dms"))
+        return dms.handle(route, who);
+      await route.fulfill({
+        status: 503,
+        headers: { "access-control-allow-origin": route.request().headers()["origin"] ?? "*" },
+        json: { statusCode: 503, message: "Service Unavailable" },
+      });
+      return true;
+    },
+  } as unknown as FakeDirectMessages;
+  for (const dark of [true, false])
+    for (const width of [1360, 375]) {
+      failing = true;
+      const theme = dark ? "dark" : "light";
+      const tong = await person(browser, TONG, tongIdentity, flaky, { dark, width });
+      const nav = sidebar(tong.page);
+      if (width < 500 && !(await nav.isVisible()))
+        await tong.page
+          .getByRole("button", { name: /sidebar/i })
+          .first()
+          .click();
+      const messages = nav.getByRole("region", { name: "Direct messages" });
+      await expect(messages).toContainText("Messages are not loading right now.");
+      await expect(messages.getByRole("alert")).toHaveCount(0);
+      await tong.page.screenshot({
+        path: join(SHOTS, `dm-not-loading-${width < 500 ? "phone" : "desktop"}-${theme}.png`),
+      });
+      failing = false;
+      await messages.getByRole("button", { name: "Try again" }).click();
+      await expect(messages.getByRole("button", { name: /^Launch crew/ })).toBeVisible();
+      await expect(messages).not.toContainText("not loading");
+      await tong.context.close();
+    }
+});
