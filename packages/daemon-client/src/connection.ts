@@ -108,6 +108,7 @@ import {
   parseDaemonMessage,
   TEAM_ACCESS_CAPABILITY,
   type AccessStateMessage,
+  type FileActivityMessage,
   type ClientHelloMessage,
   type ClientInfo,
   type DaemonInfo,
@@ -627,6 +628,8 @@ export class DaemonConnection {
   #projectSetups: ProjectSetup[] = [];
   #agents: AgentInfo[] = [];
   #access: AccessStateMessage | null = null;
+  #fileActivity: FileActivityMessage | null = null;
+  readonly #fileActivityListeners = new Set<(activity: FileActivityMessage | null) => void>();
   readonly #accessListeners = new Set<(access: AccessStateMessage | null) => void>();
   #schedules: AgentSchedule[] | null = null;
   #triggers: AgentTrigger[] | null = null;
@@ -1251,6 +1254,22 @@ export class DaemonConnection {
     };
   }
 
+  /**
+   * Pages being edited and the chat that last wrote each file (`file-pages-v1`); null before it
+   * arrives and from older daemons.
+   */
+  get fileActivity(): FileActivityMessage | null {
+    return this.#fileActivity;
+  }
+
+  subscribeFileActivity(listener: (activity: FileActivityMessage | null) => void): () => void {
+    this.#fileActivityListeners.add(listener);
+    listener(this.#fileActivity);
+    return () => {
+      this.#fileActivityListeners.delete(listener);
+    };
+  }
+
   get agents(): AgentInfo[] {
     return this.#agents;
   }
@@ -1528,6 +1547,10 @@ export class DaemonConnection {
           case "access.state":
             this.#access = message;
             for (const listener of this.#accessListeners) listener(message);
+            break;
+          case "file.activity":
+            this.#fileActivity = message;
+            for (const listener of this.#fileActivityListeners) listener(message);
             break;
           case "host.usage":
             if (this.#state.status === "ready" && this.#hostUsageListeners.size > 0) {

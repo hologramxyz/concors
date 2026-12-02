@@ -19,6 +19,7 @@ import { FilesSidebar } from "@/files/sidebar";
 import { ResourceStatus } from "@/host/resource-status";
 import { ResourcesView } from "@/host/resources-view";
 import { FilesProvider } from "@/files/provider";
+import { openArtifactBeside } from "@/agents/artifact-beside";
 import { useCommand } from "@/shortcuts/context";
 import { ShortcutProvider } from "@/shortcuts/provider";
 import {
@@ -31,6 +32,8 @@ import { NotificationProvider } from "@/notifications/provider";
 import { ShareContext } from "@/team/share-context";
 import { isMachineOwner, useConnectionAccess, viewFor } from "@/team/access";
 import { RemoteChatsContext, useConnectionAgents } from "@/team/remote-connection";
+import { MemberOpenersContext } from "@/team/member-openers";
+import { WatchLinkPage } from "@/team/watch-link-page";
 import { SharedWithYou } from "@/team/shared-with-you";
 import {
   machineOf,
@@ -40,7 +43,7 @@ import {
   sharedHost,
 } from "@/team/shared";
 import type { SharedMachine } from "@concors/api-client";
-import { REMOTE_CHAT_PANES_CAPABILITY, type AgentInfo } from "@concors/protocol";
+import { REMOTE_CHAT_PANES_CAPABILITY, watchLinkId, type AgentInfo } from "@concors/protocol";
 import { AgentsProvider } from "@/agents/state";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { TerminalProfilesContext } from "@/terminal/profiles-context";
@@ -106,6 +109,9 @@ import { machineListResource, SETTLING_POLL_MS } from "@/machines/use-machines";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 
 export function App() {
+  // A chat's watch link (`/watch/<id>`) opens that chat alone, read only.
+  const watch = watchLinkId(window.location.href);
+  if (watch) return <WatchLinkPage id={watch} />;
   const setup = new URLSearchParams(window.location.search).get("setup");
   if (
     window.location.pathname === "/settings/billing" &&
@@ -700,6 +706,8 @@ function AppContent() {
       },
       onError: setError,
     });
+  // A teammate's panel opens their chats here, or on their own machine (docs/sharing.md).
+  const memberOpeners = { openLocal: openAgent, openShared: openSharedChat };
   const sharedWithYou = account && (
     <SharedWithYou
       enabled
@@ -796,6 +804,10 @@ function AppContent() {
                                   onOpenSupervisor={() => setView("supervisor")}
                                   onOpenOverview={() => setView("overview")}
                                   onOpenFile={openArtifactFile}
+                                  onOpenBeside={(sessionId, projectId, path) => {
+                                    openArtifactBeside(sessionId, { projectId, path });
+                                    openAgent(sessionId);
+                                  }}
                                   onOpenSchedules={() => {
                                     setView("schedules");
                                   }}
@@ -890,7 +902,9 @@ function AppContent() {
                                       </>
                                     )}
                                     {view === "messages" && (
-                                      <ConversationActions id={conversationId} />
+                                      <MemberOpenersContext value={memberOpeners}>
+                                        <ConversationActions id={conversationId} />
+                                      </MemberOpenersContext>
                                     )}
                                     <WindowControls />
                                   </header>
@@ -1080,33 +1094,35 @@ function AppContent() {
                                     />
                                   ) : view === "projects" ? (
                                     workspace ? (
-                                      <ProjectWorkspace
-                                        onPaneFocus={(paneId) => {
-                                          if (selection?.tabId)
-                                            lastPanes.current.set(
-                                              `${memoryKey}:${selection.tabId}`,
-                                              paneId,
-                                            );
-                                        }}
-                                        focusRequest={paneFocus}
-                                        fileReveal={fileReveal}
-                                        onFileRevealed={(requestId) =>
-                                          setFileReveal((current) =>
-                                            current?.requestId === requestId ? null : current,
-                                          )
-                                        }
-                                        workspace={workspace}
-                                        connected={
-                                          connection.state.status === "ready" &&
-                                          connection.workspaceReady
-                                        }
-                                        canEdit={canEdit && !newWorkspace.busy}
-                                        onCommand={command}
-                                        execute={execute}
-                                        onAddProject={startWorkspace}
-                                        onOpenFolder={openProjectDialog}
-                                        sidebarToggle={titleBarToggle}
-                                      />
+                                      <MemberOpenersContext value={memberOpeners}>
+                                        <ProjectWorkspace
+                                          onPaneFocus={(paneId) => {
+                                            if (selection?.tabId)
+                                              lastPanes.current.set(
+                                                `${memoryKey}:${selection.tabId}`,
+                                                paneId,
+                                              );
+                                          }}
+                                          focusRequest={paneFocus}
+                                          fileReveal={fileReveal}
+                                          onFileRevealed={(requestId) =>
+                                            setFileReveal((current) =>
+                                              current?.requestId === requestId ? null : current,
+                                            )
+                                          }
+                                          workspace={workspace}
+                                          connected={
+                                            connection.state.status === "ready" &&
+                                            connection.workspaceReady
+                                          }
+                                          canEdit={canEdit && !newWorkspace.busy}
+                                          onCommand={command}
+                                          execute={execute}
+                                          onAddProject={startWorkspace}
+                                          onOpenFolder={openProjectDialog}
+                                          sidebarToggle={titleBarToggle}
+                                        />
+                                      </MemberOpenersContext>
                                     ) : (
                                       <StartupScreen embedded onOpenSettings={connectionSettings} />
                                     )

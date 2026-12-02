@@ -13,7 +13,7 @@ import { connectHost } from "./connect-host";
 import { DISCONNECTED, HostConnectionPool } from "./connection-pool";
 import { APP_VERSION } from "@/version";
 
-const CLIENT_INFO: ClientInfo = {
+export const CLIENT_INFO: ClientInfo = {
   kind: "desktop",
   name: "concors-desktop",
   version: APP_VERSION,

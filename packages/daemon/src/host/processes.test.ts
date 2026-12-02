@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { environmentPreviewName, PreviewNames } from "./preview-names.ts";
+import { environmentPreviewName, environmentSessionId, PreviewNames } from "./preview-names.ts";
 import {
   parseProcessStat,
   processLabel,
@@ -49,6 +49,12 @@ it("reads only an agent's preview name from a server's environment", () => {
   ).toBe("Pricing site");
   expect(environmentPreviewName("CONCORS_PREVIEW_NAME=\0TOKEN=secret")).toBeUndefined();
   expect(environmentPreviewName("X_CONCORS_PREVIEW_NAME=Nope")).toBeUndefined();
+});
+it("reads the chat that started a server from its environment", () => {
+  const id = "6f1c2a1e-3b4d-4c5e-8f90-112233445566";
+  expect(environmentSessionId(`PATH=/bin\0CONCORS_SESSION_ID=${id}\0TOKEN=secret`)).toBe(id);
+  expect(environmentSessionId("CONCORS_SESSION_ID=not-a-chat")).toBeUndefined();
+  expect(environmentSessionId(`X_CONCORS_SESSION_ID=${id}`)).toBeUndefined();
 });
 it("remembers preview names per directory and port across restarts", async () => {
   const directory = await mkdtemp(join(tmpdir(), "concors-preview-names-"));

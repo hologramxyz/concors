@@ -19,6 +19,11 @@ export const ProcessPreviewSchema = z.object({
   protocol: PreviewProtocolSchema,
   /** Given by the person, or by the agent that started the server; absent when unnamed. */
   name: z.string().max(PREVIEW_NAME_MAX).optional(),
+  /**
+   * The chat whose commands started the server (`CONCORS_SESSION_ID` in its environment, which
+   * every chat's processes inherit); absent when a person or an older daemon started it.
+   */
+  sessionId: z.string().uuid().optional(),
 });
 export type ProcessPreview = z.infer<typeof ProcessPreviewSchema>;
 

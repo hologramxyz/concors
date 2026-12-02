@@ -108,6 +108,9 @@ export class ProjectFiles {
             operation.expected,
           ),
         };
+      } else if (operation.kind === "editing") {
+        // Claims are the connection's business (files/editing.ts); nothing to read or write.
+        outcome = { status: "editing", editing: operation.editing };
       } else {
         const previous = this.queues.get(file) ?? Promise.resolve();
         const write = previous

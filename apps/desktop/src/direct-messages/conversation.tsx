@@ -1,5 +1,6 @@
 import {
   Fragment,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -23,6 +24,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { MemberAvatar } from "./avatars";
+import { useTeamAccess } from "@/team/access";
+import { memberRoleOnMachine } from "@/team/member-chats";
+import { MemberMenu } from "@/team/member-panel";
+import { RemoteChatsContext, useSharedWithMe } from "@/team/remote-connection";
+import { knownWorkspace } from "@/files/context";
+import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { useDirectMessages, useDmSnapshot } from "./use-direct-messages";
 import { keptMentions, matchNames, membersSummary, mentionQuery, tagStatusLabel } from "./model";
 import { SessionCard } from "./session-card";
@@ -44,7 +51,13 @@ export function ConversationHeader({
   compact?: boolean;
 }) {
   const context = useDirectMessages();
+  const access = useTeamAccess();
+  const connection = useContext(TerminalConnectionContext);
+  const remote = useContext(RemoteChatsContext);
+  // Their own machines shared with this person: the panel lists their chats there too.
+  const shared = useSharedWithMe(!!remote && !compact).data;
   if (!conversation || !context) return null;
+  const projects = knownWorkspace(connection)?.projects ?? [];
   return (
     <>
       {!compact && (
@@ -52,11 +65,34 @@ export function ConversationHeader({
           <ul aria-label="Members" className="flex shrink-0 items-center -space-x-1">
             {conversation.members.slice(0, 5).map((member) => (
               <li key={member.id}>
-                <SidebarTooltip place="title-bar" content={memberLabel(member)}>
-                  <span aria-label={memberLabel(member)} className="inline-flex">
-                    <MemberAvatar member={member} className="ring-2 ring-background" />
-                  </span>
-                </SidebarTooltip>
+                {member.kind === "person" && member.userId !== context.me.id ? (
+                  <MemberMenu
+                    person={{
+                      id: member.userId,
+                      name: member.name,
+                      ...(access?.machineOwner?.id === member.userId ? { owner: true } : {}),
+                    }}
+                    role={memberRoleOnMachine(access, projects, member.userId)}
+                    here={!!access?.present.some((person) => person.id === member.userId)}
+                    shared={shared?.find((entry) => entry.owner.userId === member.userId)}
+                    tooltip={memberLabel(member)}
+                  >
+                    <button
+                      type="button"
+                      aria-label={memberLabel(member)}
+                      data-member={member.userId}
+                      className="inline-flex rounded-full focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <MemberAvatar member={member} className="ring-2 ring-background" />
+                    </button>
+                  </MemberMenu>
+                ) : (
+                  <SidebarTooltip place="title-bar" content={memberLabel(member)}>
+                    <span aria-label={memberLabel(member)} className="inline-flex">
+                      <MemberAvatar member={member} className="ring-2 ring-background" />
+                    </span>
+                  </SidebarTooltip>
+                )}
               </li>
             ))}
           </ul>

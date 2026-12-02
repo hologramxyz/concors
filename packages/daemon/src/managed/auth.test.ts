@@ -85,6 +85,38 @@ describe("createTokenVerifier", () => {
       );
   });
 
+  it("reads a watch link: one Watch grant on one chat, nothing more", async () => {
+    const { jwks, sign } = await signer();
+    const verifier = createTokenVerifier({
+      controlPlaneUrl: CONTROL_PLANE,
+      machineId: MACHINE,
+      getKey: jwks,
+    });
+    const base = { sid: "control-plane:watch-link", org: "org_1", sub: "user_2" };
+    const p = "11111111-1111-4111-8111-111111111111";
+    const s = "22222222-2222-4222-8222-222222222222";
+    const link = "wl8fQ2xYbN4kLm7Pq3Rs";
+    await expect(
+      verifier.verify(await sign({ ...base, link, grants: [{ p, s, r: "watch" }] })),
+    ).resolves.toMatchObject({ access: { kind: "guest", grants: [{ p, s, r: "watch" }], link } });
+    for (const claims of [
+      { link, grants: [{ p, s, r: "steer" }] },
+      { link, grants: [{ p, r: "watch" }] },
+      {
+        link,
+        grants: [
+          { p, s, r: "watch" },
+          { p, r: "watch" },
+        ],
+      },
+      { link, own: true },
+      { link: "short", grants: [{ p, s, r: "watch" }] },
+    ])
+      await expect(verifier.verify(await sign({ ...base, ...claims }))).rejects.toBeInstanceOf(
+        TokenError,
+      );
+  });
+
   it.each([
     ["another machine", { aud: "machine_2" }],
     ["another issuer", { iss: "https://evil.example" }],

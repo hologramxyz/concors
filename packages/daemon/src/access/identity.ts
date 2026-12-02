@@ -31,8 +31,11 @@ export interface Identity {
    * `cards`: the gateway following chats that direct message session cards show. It reads each
    * chat's state, Only me ones included, so a card says whose it is and stays theirs alone; it may
    * send nothing but its handshake, and receives nothing else.
+   *
+   * `link`: someone who opened a chat's watch link (docs/watch-links.md). Such a connection reads
+   * that one chat, live, and nothing else: no files, terminal, previews or changes.
    */
-  readonly channel?: "dm" | "cards";
+  readonly channel?: "dm" | "cards" | "link";
 }
 
 export const LOCAL_OWNER: Identity = Object.freeze({
@@ -52,6 +55,7 @@ export function identityFromPrincipal(principal: Principal): Identity {
     person: { id: principal.userId, name: principal.name },
     owner: false,
     grants: principal.access.grants,
+    ...(principal.access.link ? { channel: "link" as const } : {}),
   };
 }
 
@@ -60,7 +64,7 @@ const WireIdentitySchema = z.object({
   name: z.string().max(120),
   owner: z.boolean(),
   grants: z.array(AccessGrantSchema).max(200),
-  channel: z.enum(["dm", "cards"]).optional(),
+  channel: z.enum(["dm", "cards", "link"]).optional(),
 });
 
 export function encodeIdentity(identity: Identity): string {
@@ -80,6 +84,8 @@ export function decodeIdentity(header: string): Identity {
   const wire = WireIdentitySchema.parse(
     JSON.parse(Buffer.from(header, "base64url").toString("utf8")),
   );
+  // A watch link is never the owner: it reads one chat as Watch.
+  if (wire.channel === "link" && wire.owner) throw new Error("A watch link cannot be the owner");
   const channel = wire.channel ? { channel: wire.channel } : {};
   return wire.owner
     ? { person: { id: wire.id, name: wire.name, owner: true }, owner: true, grants: [], ...channel }

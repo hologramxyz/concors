@@ -615,6 +615,24 @@ const CASES: [label: string, message: object, needs: Level][] = [
     },
     "admin",
   ],
+  [
+    "file editing page",
+    {
+      type: "file.request",
+      requestId: id,
+      operation: { kind: "editing", ...fileTarget("docs/plan.csv"), editing: true },
+    },
+    "steer",
+  ],
+  [
+    "file editing code",
+    {
+      type: "file.request",
+      requestId: id,
+      operation: { kind: "editing", ...fileTarget("src/app.ts"), editing: true },
+    },
+    "admin",
+  ],
   // Chats
   ["agent read", agentOp({ kind: "read", sessionId: S1 }), "watch"],
   ["agent list-messages", agentOp({ kind: "list-messages", sessionId: S1 }), "watch"],
@@ -1241,6 +1259,121 @@ describe("snapshot filtering", () => {
   });
 });
 
+describe("watch links", () => {
+  const viewer: Identity = {
+    person: { id: "u-guest", name: "Guest" },
+    owner: false,
+    grants: [{ p: P1, s: S1, r: "watch" }],
+    channel: "link",
+  };
+  const file = (kind: string, path: string, extra: object = {}) =>
+    parse("file", {
+      type: "file.request",
+      requestId: id,
+      operation: { kind, ...fileTarget(path), ...extra },
+    });
+  it("reads its one chat and nothing else", () => {
+    for (const operation of [
+      { kind: "read", sessionId: S1 },
+      { kind: "list-messages", sessionId: S1 },
+      { kind: "child-history", sessionId: S1, itemId: "x", childId: "y" },
+    ])
+      expect(authorize(viewer, parse("read", agentOp(operation)), world).allow).toBe(true);
+    expect(authorize(viewer, parse("w", { type: "workspace.subscribe" }), world).allow).toBe(true);
+    // Another chat, even in the same workspace, does not exist for it.
+    expect(
+      authorize(viewer, parse("other", agentOp({ kind: "read", sessionId: S3 })), world),
+    ).toMatchObject({ allow: false, notFound: true });
+  });
+  it("is refused files, terminal, changes, previews' machine and the composer", () => {
+    for (const message of [
+      file("read", "docs/plan.md"),
+      file("list", ""),
+      parse("send", agentOp({ kind: "send", sessionId: S1, text: "hi" })),
+      parse("mcp", agentOp({ kind: "mcp-status", sessionId: S1 })),
+      parse("changes", {
+        type: "changes.request",
+        requestId: id,
+        operation: { kind: "list", sessionId: S1 },
+      }),
+      parse("terminals", { type: "terminal.request", requestId: id, operation: { kind: "list" } }),
+      parse("host", { type: "host.subscribe", enabled: true }),
+      parse("resources", {
+        type: "resource.request",
+        requestId: id,
+        operation: { kind: "processes" },
+      }),
+      parse("providers", {
+        type: "provider.request",
+        requestId: id,
+        operation: { kind: "list" },
+      }),
+      parse("selection", ws({ kind: "selection.set", projectId: P1, tabId: T1 })),
+    ])
+      expect(authorize(viewer, message, world).allow, message.type).toBe(false);
+  });
+  it("is sent no pages being edited and no artifacts", () => {
+    const activity: DaemonMessage = {
+      type: "file.activity",
+      editing: [
+        { projectId: P1, path: "docs/plan.md", person: TONG, since: "2026-12-01T00:00:00.000Z" },
+      ],
+      origins: [
+        { projectId: P1, path: "docs/plan.md", sessionId: S1, at: "2026-12-01T00:00:00.000Z" },
+      ],
+    };
+    expect(filterOutgoing(viewer, activity, world)).toMatchObject({ editing: [], origins: [] });
+    const { pins } = filterSnapshot(viewer, SNAPSHOT, world).projects[0] ?? {};
+    expect(pins).toBeUndefined();
+  });
+});
+
+describe("file activity", () => {
+  const activity: DaemonMessage = {
+    type: "file.activity",
+    editing: [
+      { projectId: P1, path: "docs/plan.md", person: TONG, since: "2026-12-01T00:00:00.000Z" },
+      { projectId: P1, path: ".env", person: TONG, since: "2026-12-01T00:00:00.000Z" },
+      { projectId: P2, path: "notes.md", person: TONG, since: "2026-12-01T00:00:00.000Z" },
+    ],
+    origins: [
+      { projectId: P1, path: "docs/plan.md", sessionId: S1, at: "2026-12-01T00:00:00.000Z" },
+      // Dashk's Only me chat wrote this: nobody else learns that chat exists.
+      { projectId: P1, path: "docs/secret-plan.md", sessionId: S2, at: "2026-12-01T00:00:00.000Z" },
+      { projectId: P2, path: "notes.md", sessionId: S3, at: "2026-12-01T00:00:00.000Z" },
+    ],
+  };
+  it("names edits and origins only of files and chats the person may see", () => {
+    const watcher: Identity = { person: DASHK, owner: false, grants: [{ p: P1, r: "watch" }] };
+    expect(filterOutgoing(watcher, activity, world)).toEqual({
+      type: "file.activity",
+      editing: [activity.type === "file.activity" ? activity.editing[0] : null],
+      origins: [
+        { projectId: P1, path: "docs/plan.md", sessionId: S1, at: "2026-12-01T00:00:00.000Z" },
+        {
+          projectId: P1,
+          path: "docs/secret-plan.md",
+          sessionId: S2,
+          at: "2026-12-01T00:00:00.000Z",
+        },
+      ],
+    });
+    const simone: Identity = {
+      person: { id: "u-simone", name: "Simone" },
+      owner: false,
+      grants: [{ p: P1, r: "steer" }],
+    };
+    const seen = filterOutgoing(simone, activity, world);
+    expect(
+      seen?.type === "file.activity" && seen.origins.map((origin) => origin.sessionId),
+    ).toEqual([S1]);
+    const ownerView = filterOutgoing(owner, activity, world);
+    expect(
+      ownerView?.type === "file.activity" && ownerView.origins.map((origin) => origin.sessionId),
+    ).toEqual([S1, S3]);
+  });
+});
+
 describe("previews", () => {
   // S3 runs in its own folder of P2; S1 in P1's folder.
   const withFolders: AccessWorld = {
@@ -1363,5 +1496,79 @@ describe("the session cards channel", () => {
   it("is not who the owner's devices are: they still never see a teammate's Only me chat", () => {
     expect(canSeeSession(owner, AGENTS.get(S2)!)).toBe(false);
     expect(canSeeSession(owner, AGENTS.get(S4)!)).toBe(true);
+  });
+});
+
+describe("previews and the gateway's own channels", () => {
+  const withFolders: AccessWorld = {
+    ...world,
+    agent: (id) =>
+      id === S3 ? agent(S3, P2, { directory: "/srv/ava/worktrees/fix" }) : AGENTS.get(id),
+  };
+  const as = (channel: Identity["channel"]): Identity => ({
+    person: DASHK,
+    owner: false,
+    grants: [{ p: P2, s: S3, r: "watch" }],
+    ...(channel ? { channel } : {}),
+  });
+
+  it("never opens a preview to a watch link, cards or direct message connection", () => {
+    // The same grant opens the chat's preview for a person, but not through a link or the gateway.
+    expect(canOpenPreview(as(undefined), "/srv/ava/worktrees/fix", withFolders)).toBe(true);
+    for (const channel of ["link", "cards", "dm"] as const)
+      expect(canOpenPreview(as(channel), "/srv/ava/worktrees/fix", withFolders), channel).toBe(
+        false,
+      );
+  });
+
+  it("keeps which chat started a preview from anyone but the owner", () => {
+    const processes = {
+      type: "resource.result",
+      requestId: "r1",
+      outcome: {
+        status: "processes",
+        snapshot: {
+          sampledAt: 1,
+          warnings: [],
+          processes: [
+            {
+              id: "1:1",
+              pid: 1,
+              parentPid: 0,
+              name: "vite",
+              directory: "/srv/site",
+              projectId: P1,
+              memoryBytes: 1,
+              cpuPercent: 0,
+              state: "sleeping",
+              ports: [5173],
+              previews: [{ port: 5173, protocol: "http", sessionId: S1 }],
+              startedAt: 1,
+              stopBlocked: null,
+            },
+          ],
+        },
+      },
+    } as unknown as DaemonMessage;
+    expect(filterOutgoing(owner, processes, world)).toBe(processes);
+    for (const channel of [undefined, "link", "cards", "dm"] as const)
+      expect(
+        filterOutgoing({ ...as(channel), grants: [{ p: P1, r: "admin" }] }, processes, world),
+        String(channel),
+      ).toBeNull();
+  });
+
+  it("sends a cards connection no page activity, and a link none either", () => {
+    const activity = {
+      type: "file.activity",
+      editing: [],
+      origins: [{ projectId: P1, path: "plan.md", sessionId: S1, at: "2026-12-02T00:00:00.000Z" }],
+    } as DaemonMessage;
+    expect(filterOutgoing(as("cards"), activity, world)).toBeNull();
+    expect(filterOutgoing(as("link"), activity, world)).toEqual({
+      ...activity,
+      editing: [],
+      origins: [],
+    });
   });
 });

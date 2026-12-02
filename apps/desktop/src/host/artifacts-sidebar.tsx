@@ -15,6 +15,9 @@ import { StopProcessDialog } from "./stop-process-dialog";
 import { useProcesses } from "./use-processes";
 import { FileTypeIcon } from "@/files/file-type-icon";
 import { pinnedArtifacts, previewPin, useArtifactPins } from "./artifact-pins";
+import { artifactOrigin } from "@concors/protocol";
+import { useAgents } from "@/agents/context";
+import { useFileActivity } from "@/files/page-activity";
 
 /** How many running previews nobody pinned show before "Show all". */
 const RECENT_ARTIFACTS = 5;
@@ -30,15 +33,26 @@ export function ArtifactsSidebar({
   compact = false,
   projectId,
   onOpenFile,
+  onOpenBeside,
 }: {
   compact?: boolean;
   /** Only this workspace's: its pins, and the previews its servers run (its workspace page). */
   projectId?: string;
   /** Opens a workspace's file as a file tab, as opening it from the Files tree does. */
   onOpenFile: (projectId: string, path: string) => void;
+  /**
+   * Opens a file beside the chat that wrote it (docs/artifacts.md). Without it, or when that chat
+   * is unknown or not visible here, the file opens as a file tab.
+   */
+  onOpenBeside?: (sessionId: string, projectId: string, path: string) => void;
 }) {
   const { connection, snapshot, loading, refresh } = useProcesses();
   const pins = useArtifactPins();
+  const activity = useFileActivity();
+  const agents = useAgents();
+  /** The chat an artifact came from, when this person can see it. */
+  const chatNamed = (sessionId: string | undefined) =>
+    sessionId ? agents.find((agent) => agent.id === sessionId && !agent.supervisor) : undefined;
   const [allRecent, setAllRecent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [stopping, setStopping] = useState<MachineProcess | null>(null);
@@ -144,6 +158,9 @@ export function ArtifactsSidebar({
                   <span>{preview.name}</span>
                   <span className="opacity-75">:{preview.port}</span>
                 </p>
+                {chatNamed(preview.preview.sessionId) && (
+                  <p>From {chatNamed(preview.preview.sessionId)?.name}</p>
+                )}
                 {usage.details.map((detail) => (
                   <p key={detail} className="opacity-75">
                     {detail}
@@ -269,6 +286,8 @@ export function ArtifactsSidebar({
     }
     if (compact) return [];
     const name = pin.path.split("/").pop() ?? pin.path;
+    const origin = activity && artifactOrigin(activity.origins, project.id, pin.path);
+    const chat = chatNamed(origin?.sessionId);
     return [
       <li key={pin.id} className="group flex min-w-0 items-center">
         <SidebarTooltip
@@ -276,14 +295,21 @@ export function ArtifactsSidebar({
             <>
               <p className="font-medium">{pin.path}</p>
               <p className="opacity-75">{project.name}</p>
+              {chat && <p>From {chat.name}</p>}
             </>
           }
         >
           <button
             type="button"
             aria-label={`Open file: ${name}`}
+            aria-description={chat ? `From ${chat.name}` : undefined}
             data-artifact-file={pin.path}
-            onClick={() => onOpenFile(project.id, pin.path)}
+            data-artifact-chat={chat?.id}
+            onClick={() =>
+              chat && onOpenBeside
+                ? onOpenBeside(chat.id, project.id, pin.path)
+                : onOpenFile(project.id, pin.path)
+            }
             className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-sidebar-accent"
           >
             <FileTypeIcon path={pin.path} className="size-4 shrink-0" />

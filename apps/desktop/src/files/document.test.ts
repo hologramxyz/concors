@@ -5,6 +5,18 @@ const initial: ProjectFile = { path: "a.ts", content: "one", revision: "1", size
 const target = { projectId: "p", epoch: "e", path: "a.ts" };
 const read = async (): Promise<FileResult["outcome"]> => ({ status: "read", file: initial });
 describe("editor drafts", () => {
+  it("follows the disk while there is no draft, and only flags it once there is one", async () => {
+    const doc = new FileDocument(target);
+    await doc.load(read);
+    const agentWrote: ProjectFile = { ...initial, content: "two", revision: "2" };
+    await doc.check(async () => ({ status: "read", file: agentWrote }), { follow: true });
+    expect(doc.getSnapshot()).toMatchObject({ content: "two", changed: false });
+    doc.edit("my draft");
+    const again: ProjectFile = { ...initial, content: "three", revision: "3" };
+    await doc.check(async () => ({ status: "read", file: again }), { follow: true });
+    expect(doc.getSnapshot()).toMatchObject({ content: "my draft", changed: true, disk: again });
+  });
+
   it("clears a recovered background read error without replacing the draft", async () => {
     const doc = new FileDocument(target);
     await doc.load(read);

@@ -182,6 +182,8 @@ export function canOpenPreview(
   world: AccessWorld,
 ): boolean {
   if (identity.owner) return true;
+  // A watch link reads one chat only; the cards and direct message connections are the gateway's.
+  if (identity.channel) return false;
   if (!directory) return false;
   // The innermost workspace holds it, as the sidebar's Artifacts keeps it with that workspace.
   const project = world
@@ -440,6 +442,8 @@ export function authorizeFileOperation(identity: Identity, operation: FileOperat
         return needs(role, "admin");
       return needs(role, "steer");
     case "write":
+    case "editing":
+      // Saying "I am editing this page" is part of editing it: Steer for pages, Admin otherwise.
       if (secret || !isPagePath(operation.path)) return needs(role, "admin");
       return needs(role, "steer");
   }
@@ -469,6 +473,7 @@ export function authorize(
       : deny("A direct message can only ask a bot to answer.");
   if (message.type === "bot.request" && message.operation.kind === "answer-tag")
     return deny("Bots answer direct messages through Concors.");
+  if (identity.channel === "link") return authorizeWatchLink(identity, message, world);
   switch (message.type) {
     case "client.hello":
     case "host.subscribe":
@@ -561,6 +566,43 @@ export function authorize(
   }
 }
 
+/** What a watch link's connection may read of its one chat: the conversation, nothing else. */
+const LINK_AGENT: ReadonlySet<AgentOperation["kind"]> = new Set([
+  "read",
+  "list-messages",
+  "read-attachment",
+  "child-history",
+  "seen",
+]);
+const LINK_ONLY = deny("A watch link shows this chat only.");
+
+/**
+ * Someone who opened a chat's watch link: they read that chat, live, and nothing else. No files,
+ * terminal, previews, changes, providers or uploads, even what a Watch share would allow, since the
+ * link was made to show the conversation.
+ */
+function authorizeWatchLink(
+  identity: Identity,
+  message: ClientMessage,
+  world: AccessWorld,
+): Decision {
+  switch (message.type) {
+    case "client.hello":
+    case "workspace.subscribe":
+    case "theme.request":
+      return ALLOW;
+    case "agent.request": {
+      const operation = message.operation;
+      if (operation.kind === "start") return LINK_ONLY;
+      const agent = world.agent(operation.sessionId);
+      if (!agent || !canSeeSession(identity, agent)) return NOT_SHARED;
+      return LINK_AGENT.has(operation.kind) ? ALLOW : LINK_ONLY;
+    }
+    default:
+      return LINK_ONLY;
+  }
+}
+
 /**
  * What a connection receives of a message the daemon sends: the message, a narrowed copy, or
  * nothing. Broadcasts the person may not see are dropped; anything unclassified is dropped too.
@@ -611,6 +653,27 @@ export function filterOutgoing(
     case "agent.item": {
       const agent = world.agent(message.item.sessionId);
       return agent && canSeeSession(identity, agent) ? message : null;
+    }
+    case "file.activity": {
+      // A watch link shows the conversation only; everyone else sees edits and origins of files
+      // they may read, from chats they may see.
+      if (identity.channel === "link") return { ...message, editing: [], origins: [] };
+      const readable = (projectId: string, path: string) =>
+        identity.owner ||
+        (roleAtLeast(fileRole(identity.grants, projectId, path), "watch") && !isSecretPath(path));
+      return {
+        ...message,
+        editing: message.editing.filter((editor) => readable(editor.projectId, editor.path)),
+        origins: message.origins.filter((origin) => {
+          const agent = world.agent(origin.sessionId);
+          return (
+            !!agent &&
+            agent.projectId === origin.projectId &&
+            canSeeSession(identity, agent) &&
+            readable(origin.projectId, origin.path)
+          );
+        }),
+      };
     }
     case "workspace.snapshot":
       return {
