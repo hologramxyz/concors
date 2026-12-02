@@ -314,6 +314,15 @@ async function tongBrowser(page: Page, world: World) {
   };
 }
 
+/** The screen as it is, dark and light. */
+async function shots(page: Page, name: string) {
+  for (const scheme of ["dark", "light"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.screenshot({ path: join(SHOTS, `${name}-${scheme}.png`) });
+  }
+  await page.emulateMedia({ colorScheme: "dark" });
+}
+
 test("a teammate's chats open as panes beside your own, as your role allows", async ({ page }) => {
   test.setTimeout(180_000);
   const tong = await connect(tongBox, owner("u-tong", "Tong"));
@@ -369,11 +378,7 @@ test("a teammate's chats open as panes beside your own, as your role allows", as
   await expect
     .poll(() => dashk.agents.find((agent) => agent.id === signup)?.status, { timeout: 20_000 })
     .toBe("done");
-  for (const scheme of ["dark", "light"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.screenshot({ path: join(SHOTS, `1-steer-pane-${scheme}.png`) });
-  }
-  await page.emulateMedia({ colorScheme: "dark" });
+  await shots(page, "1-steer-pane");
 
   // Opening it again focuses the same pane rather than adding another.
   await shared.getByRole("button", { name: /Signup bug/ }).click();
@@ -387,7 +392,7 @@ test("a teammate's chats open as panes beside your own, as your role allows", as
   await expect(watching.locator("header").getByLabel("Your role: Watch")).toBeVisible();
   await expect(watching.getByText("You can watch this chat.", { exact: false })).toBeVisible();
   await expect(watching.getByRole("textbox")).toHaveCount(0);
-  await page.screenshot({ path: join(SHOTS, "2-watch-pane-dark.png") });
+  await shots(page, "2-watch-pane");
 
   // Dashk's machine refuses a message from a Watcher, whatever the app shows.
   const asWatcher = await connect(dashkBox, {
@@ -418,7 +423,7 @@ test("a teammate's chats open as panes beside your own, as your role allows", as
   await expect(
     page.locator("[data-pane-id]").filter({ hasText: "Pricing page fix" }),
   ).toBeVisible();
-  await page.screenshot({ path: join(SHOTS, "3-offline-dark.png") });
+  await shots(page, "3-offline");
   world.offline = false;
   await page.getByRole("button", { name: "Try again" }).first().click();
   await expect(
@@ -434,7 +439,7 @@ test("a teammate's chats open as panes beside your own, as your role allows", as
   });
   await expect(sidebar.getByRole("region", { name: "Shared with you" })).toHaveCount(0);
   await expect(page.getByText("Please also check plus addresses")).toHaveCount(0);
-  await page.screenshot({ path: join(SHOTS, "4-revoked-dark.png") });
+  await shots(page, "4-revoked");
 
   tong.disconnect();
   dashk.disconnect();
