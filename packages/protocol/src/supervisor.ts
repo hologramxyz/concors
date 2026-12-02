@@ -46,6 +46,9 @@ export type SupervisorBrief = z.infer<typeof SupervisorBriefSchema>;
  * A reply that says nothing: "No response requested.", in any case, with or without its stop.
  * Claude gives one to a message that asked for nothing; the app never shows it.
  */
+/** Why a hand-off to or from a deleted bot ended. */
+export const BOT_DELETED = "Bot deleted";
+
 export function emptyReply(text: string): boolean {
   return /^no response requested\.?$/i.test(text.trim());
 }
@@ -123,6 +126,11 @@ export const SupervisorRequestSchema = z.object({
       name: z.string().trim().min(1).max(60),
       role: z.string().trim().max(200).optional(),
     }),
+    /**
+     * Deletes a bot: its conversations, with whatever waits in them, go; the chats it owns move to
+     * the original Supervisor; its open hand-offs fail. Not the original Supervisor.
+     */
+    z.object({ kind: z.literal("delete-bot"), botId: Id }),
     z.object({ kind: z.literal("status") }),
     z.object({ kind: z.literal("briefs"), sessionIds: z.array(Id).max(64) }),
     /**

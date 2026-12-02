@@ -50,8 +50,8 @@ export function MentionIcon({ reference }: { reference: SupervisorReference }) {
 
 /**
  * A mention in a sent message as a chip, in the inline-code look, led by the mark the @ list gives
- * it, on the text's baseline and never split across lines. A gone target keeps the list's fallback
- * mark. `children` is the name, trimmed to its capitals as the chip's only flex item, so the chip
+ * it, on the text's baseline and never split across lines. A gone chat keeps the list's fallback
+ * mark; a deleted bot shows its name alone. `children` is the name, trimmed to its capitals as the chip's only flex item, so the chip
  * sits on the text's baseline in every engine, centred in its 20px. The 16px mark is inset 2px on
  * its left, top and bottom, then 4px to the name: whole pixels, so the edges round alike at any
  * device scale.
@@ -65,14 +65,21 @@ export function MentionChip({
   ComponentProps<"span">,
   "children"
 >) {
+  // A deleted bot keeps its name and loses its avatar. The page lists every live bot's shape;
+  // elsewhere the list is empty and nothing is known gone.
+  const shapes = useContext(BotShapeContext);
+  const gone = reference.kind === "Bot" && shapes.size > 0 && !shapes.has(reference.id);
   return (
     <span
       {...props}
-      className={`relative inline-flex h-[20px] items-center rounded-sm bg-muted pr-[4px] pl-[22px] font-medium whitespace-nowrap ${className}`}
+      data-mention-gone={gone ? "" : undefined}
+      className={`relative inline-flex h-[20px] items-center rounded-sm bg-muted pr-[4px] font-medium whitespace-nowrap ${gone ? "pl-[4px]" : "pl-[22px]"} ${className}`}
     >
-      <span className="absolute top-[2px] left-[2px] select-none *:size-auto">
-        <MentionIcon reference={reference} />
-      </span>
+      {!gone && (
+        <span className="absolute top-[2px] left-[2px] select-none *:size-auto">
+          <MentionIcon reference={reference} />
+        </span>
+      )}
       <span className="[text-box:trim-both_cap_alphabetic]">{children}</span>
     </span>
   );

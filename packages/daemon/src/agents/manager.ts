@@ -2924,6 +2924,14 @@ export class AgentManager {
       }),
     );
   }
+  /**
+   * After a bot is deleted: its conversations' CLIs stop, which ends any approval or question
+   * still waiting in them, and clients get the list without them.
+   */
+  sessionsDeleted(ids: readonly string[]): void {
+    for (const id of ids) this.#stop(id);
+    this.#emit({ type: "agent.list", agents: this.#store.agents() });
+  }
   /** Follows a workspace edit: records chat names, then stops CLIs no pane shows any more. */
   workspaceEdited(): void {
     if (this.#closed) return;

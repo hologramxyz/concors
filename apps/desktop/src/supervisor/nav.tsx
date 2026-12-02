@@ -1,4 +1,4 @@
-import { useContext, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Ellipsis, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   SUPERVISOR_BOTS_CAPABILITY,
@@ -27,6 +27,15 @@ import { useChatOwners, useSupervisorSidebar } from "./use-overview";
 import { ChatOwnerContext } from "./chat-owner";
 import { BotDialog, BotSettingsDialog } from "./bot-dialog";
 import { SidebarSection } from "@/components/sidebar-section";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 export function SupervisorNav({
   workspace,
@@ -181,8 +190,17 @@ export function SupervisorBotsNav({
   const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<SupervisorBot | null>(null);
-  // The bot whose Delete was chosen; its confirm dialog comes with deleting bots.
-  const [, setDeleting] = useState<SupervisorBot | null>(null);
+  const [deleting, setDeleting] = useState<SupervisorBot | null>(null);
+  // A deleted bot's page, here or from another device, gives way to the Supervisor's. Only a bot
+  // the list held: a new bot's page can open before the list that has it arrives.
+  const listed = useRef(new Set<string>());
+  const botIds = (workspace?.bots ?? []).map((bot) => bot.id).join(" ");
+  useEffect(() => {
+    const ids = new Set(botIds.split(" ").filter(Boolean));
+    if (typeof selected === "string" && listed.current.has(selected) && !ids.has(selected))
+      onOpen(null);
+    listed.current = ids;
+  }, [botIds, selected, onOpen]);
   const supported =
     connection?.state.status === "ready" &&
     !!connection.state.daemon.capabilities?.includes(SUPERVISOR_BOTS_CAPABILITY);
@@ -251,7 +269,80 @@ export function SupervisorBotsNav({
           onClose={() => setEditing(null)}
         />
       )}
+      {deleting && (
+        <DeleteBotDialog
+          bot={deleting}
+          onDelete={async () => {
+            if (!connection) throw new Error("Connect to this machine to delete the bot.");
+            const result = await connection.requestSupervisor(
+              { kind: "delete-bot", botId: deleting.id },
+              crypto.randomUUID(),
+            );
+            if (result.outcome.status === "error") throw new Error(result.outcome.message);
+            if (selected === deleting.id) onOpen(null);
+          }}
+          onClose={() => setDeleting(null)}
+        />
+      )}
     </SidebarSection>
+  );
+}
+
+/** Confirms deleting a bot, as a chat's delete is confirmed. */
+function DeleteBotDialog({
+  bot,
+  onDelete,
+  onClose,
+}: {
+  bot: SupervisorBot;
+  onDelete: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !pending) onClose();
+      }}
+    >
+      <DialogContent showCloseButton={!pending}>
+        <DialogHeader>
+          <DialogTitle>Delete “{bot.name}”?</DialogTitle>
+          <DialogDescription>
+            Its chats stay in your workspaces and move to Supervisor.
+          </DialogDescription>
+        </DialogHeader>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={pending}
+            onClick={() => {
+              setPending(true);
+              setError(null);
+              void onDelete()
+                .then(onClose)
+                .catch((cause: unknown) =>
+                  setError(cause instanceof Error ? cause.message : "Could not delete the bot"),
+                )
+                .finally(() => setPending(false));
+            }}
+          >
+            Delete
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

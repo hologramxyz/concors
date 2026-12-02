@@ -1377,6 +1377,112 @@ describe("bots", () => {
     expect(f.store.snapshot().supervisor?.name).not.toBe("Boss");
   });
 
+  describe("deleting a bot", () => {
+    const remove = (f: Awaited<ReturnType<typeof setup>>, botId: string) =>
+      f.manager.request({
+        type: "supervisor.request",
+        requestId: randomUUID(),
+        operation: { kind: "delete-bot", botId },
+      }).outcome;
+    const owners = (f: Awaited<ReturnType<typeof setup>>) => {
+      const outcome = f.manager.request({
+        type: "supervisor.request",
+        requestId: randomUUID(),
+        operation: { kind: "status" },
+      }).outcome;
+      return new Map(
+        (outcome.status === "ok" ? (outcome.owners ?? []) : []).map((o) => [
+          o.sessionId,
+          o.projectId,
+        ]),
+      );
+    };
+
+    it("keeps every other bot's shape", async () => {
+      const f = await setup();
+      const made = [];
+      for (const name of ["A", "B", "C"]) made.push(await bot(f, name, "Engineer"));
+      const shapes = () => new Map(f.store.snapshot().bots?.map((b) => [b.id, b.shape]) ?? []);
+      const before = shapes();
+      expect(remove(f, made[0]!.project.id)).toMatchObject({ status: "ok" });
+      const after = shapes();
+      expect([...after.keys()]).toEqual([made[1]!.project.id, made[2]!.project.id]);
+      for (const [id, shape] of after) expect(shape).toBe(before.get(id));
+      // The next bot carries on from the newest one's shape.
+      const next = (await bot(f, "D", "Engineer")).project.id;
+      expect(f.store.snapshot().bots?.find((b) => b.id === next)?.shape).toBe("hexagon");
+    });
+
+    it("moves its chats to the Supervisor, ends what waits in it, and fails its open hand-offs", async () => {
+      const f = await setup();
+      const builder = await bot(f, "Builder", "Engineer");
+      const checker = await bot(f, "Checker", "Reviewer");
+      const scribe = await bot(f, "Scribe", "Writer");
+      const supervisorId = f.store.snapshot().supervisor!.id;
+      // A chat Checker sent work, and so owns.
+      const worker = await f.target();
+      await f.manager.control(checker.chat.id, {
+        operation: { kind: "send", sessionId: worker.id, text: "Run the tests" },
+      });
+      expect(owners(f).get(worker.id)).toBe(checker.project.id);
+      // Builder asks Checker, whose own turn then waits on an approval; Checker asks Scribe.
+      const asked = (await f.manager.control(builder.chat.id, {
+        operation: {
+          kind: "ask-bot",
+          botId: checker.project.id,
+          text: "Please approve the test command",
+        },
+      })) as { handoff: string };
+      await expect.poll(() => f.store.agent(checker.chat.id).pending.length).toBe(1);
+      const passed = (await f.manager.control(checker.chat.id, {
+        operation: { kind: "ask-bot", botId: scribe.project.id, text: "Please hold" },
+      })) as { handoff: string };
+      await expect
+        .poll(() => f.manager.handoffs().find((h) => h.id === passed.handoff)?.status)
+        .toBe("in progress");
+
+      expect(remove(f, checker.project.id)).toMatchObject({ status: "ok" });
+      // Gone from the bots, its conversation and what waited in it with it.
+      expect(f.store.snapshot().bots?.map((b) => b.id)).toEqual([
+        builder.project.id,
+        scribe.project.id,
+      ]);
+      expect(f.store.agents().some((a) => a.projectId === checker.project.id)).toBe(false);
+      expect(() => f.store.agent(checker.chat.id)).toThrow();
+      expect(f.store.agents().flatMap((a) => a.pending)).toEqual([]);
+      // Its chat is the original Supervisor's now.
+      expect(owners(f).get(worker.id)).toBe(supervisorId);
+      // Both hand-offs, to it and from it, failed because it was deleted.
+      for (const id of [asked.handoff, passed.handoff])
+        expect(f.manager.handoffs().find((h) => h.id === id)).toMatchObject({
+          status: "failed",
+          error: "Bot deleted",
+        });
+      // Scribe finishing later leaves the failed hand-off as it is.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(f.manager.handoffs().find((h) => h.id === passed.handoff)?.status).toBe("failed");
+      // The team each bot's instructions list is read from the bots, which no longer hold it.
+      expect(f.store.snapshot().bots?.some((b) => b.name === "Checker")).toBe(false);
+    });
+
+    it("never deletes the original Supervisor, or a bot already gone", async () => {
+      const f = await setup();
+      const { project } = await bot(f, "Builder", "Engineer");
+      const supervisor = f.store.snapshot().supervisor!;
+      expect(remove(f, supervisor.id)).toMatchObject({
+        status: "error",
+        message: "The Supervisor can't be deleted.",
+      });
+      expect(f.store.snapshot().supervisor?.id).toBe(supervisor.id);
+      expect(f.store.agent(f.source.id).projectId).toBe(supervisor.id);
+      expect(remove(f, project.id)).toMatchObject({ status: "ok" });
+      expect(remove(f, project.id)).toMatchObject({
+        status: "error",
+        message: "This bot is no longer available.",
+      });
+    });
+  });
+
   describe("hand-offs between bots", () => {
     it("hands a request to another bot, which answers its asker with a result notice", async () => {
       const f = await setup();

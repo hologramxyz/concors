@@ -3,6 +3,7 @@ import {
   SupervisorDeliverySchema,
   SupervisorHandoffSchema,
   SUPERVISOR_REFERENCES_MARKER,
+  BOT_DELETED,
   emptyReply,
   type AgentInfo,
   type AgentRequest,
@@ -232,6 +233,9 @@ export class SupervisorManager {
           request.operation.role,
         );
         this.changed();
+      } else if (request.operation.kind === "delete-bot") {
+        this.deleteBot(request.operation.botId);
+        this.changed();
       } else if (request.operation.kind === "revoke-sharing") {
         for (const info of this.store.agents().filter((a) => a.supervisor))
           this.store.saveAgent({ ...info, supervisorSharing: null });
@@ -259,6 +263,51 @@ export class SupervisorManager {
         },
       };
     }
+  }
+
+  /**
+   * Deletes a bot. The chats it owns move to the original Supervisor, its open hand-offs fail, and
+   * its conversations go with whatever waits in them. Work it sent a chat that is still running
+   * now reports to the original Supervisor; a hand-off's delivery ends with the hand-off.
+   */
+  private deleteBot(botId: string): void {
+    const snapshot = this.store.snapshot();
+    if (snapshot.supervisor?.id === botId) throw new Error("The Supervisor can't be deleted.");
+    if (!snapshot.bots?.some((bot) => bot.id === botId))
+      throw new Error("This bot is no longer available.");
+    const supervisor = this.store.ensureSupervisor();
+    const sessions = new Set(
+      this.store
+        .agents()
+        .filter((agent) => agent.projectId === botId)
+        .map((agent) => agent.id),
+    );
+    // Read before its conversations go: older work is owned through their deliveries.
+    for (const { sessionId, projectId } of this.owners())
+      if (projectId === botId && !sessions.has(sessionId))
+        this.store.saveSupervisorRecord("owner:" + sessionId, { projectId: supervisor.id });
+    const open = (status: SupervisorHandoff["status"]) =>
+      status === "in progress" || status === "needs you";
+    const handoffDeliveries = new Set<string>();
+    for (const handoff of this.handoffRecords()) {
+      if (handoff.askerId !== botId && handoff.askedId !== botId) continue;
+      if (open(handoff.status)) this.finishHandoff(handoff.id, "failed", BOT_DELETED);
+      handoffDeliveries.add(handoff.deliveryId ?? handoff.id);
+    }
+    const pane = supervisor.tabs[0]?.nodes.find((node) => node.kind === "pane");
+    const heir = pane?.kind === "pane" ? pane.sessionId : null;
+    for (const delivery of this.allDeliveries()) {
+      if (finished(delivery.status)) continue;
+      const from = sessions.has(delivery.supervisorId),
+        to = sessions.has(delivery.sessionId);
+      if (!from && !to) continue;
+      if (to || !heir || handoffDeliveries.has(delivery.id))
+        this.saveDelivery({ ...delivery, status: "cancelled", error: BOT_DELETED });
+      else this.saveDelivery({ ...delivery, supervisorId: heir });
+    }
+    for (const watch of this.watches.followed())
+      if (sessions.has(watch.supervisorId)) this.watches.stop(watch.supervisorId, watch.sessionId);
+    this.agents.sessionsDeleted(this.store.deleteBot(botId));
   }
 
   /**

@@ -1671,3 +1671,70 @@ test("a bot's row opens its menu on right-click or from its ⋯, and the Supervi
   await supervisor.click({ button: "right" });
   await expect(page.getByRole("menu")).toHaveCount(0);
 });
+
+test("Delete asks first, then takes the bot, what waits in it and its page away", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  const start = page.getByTestId("supervisor-page");
+  await expect(start).toBeVisible();
+  const name = `Gone ${String(Date.now()).slice(-5)}`;
+  await newBot(page, name);
+  await chooseProvider(start);
+  // Its own approval waits, and counts on the Supervisor's row with the team's.
+  await start
+    .getByRole("textbox", { name: "Message Codex", exact: true })
+    .fill("Please approve the haiku write");
+  await start.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.locator("[data-bot-title] [data-bot-needs-you]")).toHaveText("1 needs you", {
+    timeout: 20000,
+  });
+  const bots = page.getByRole("navigation", { name: "Primary" }).getByRole("region", {
+    name: "Bots",
+  });
+  const number = async (locator: Locator) =>
+    (await locator.count()) ? Number((await locator.first().textContent())?.split(" ")[0]) : 0;
+  const supervisorCount = bots
+    .getByRole("button", { name: "Supervisor", exact: true })
+    .getByLabel(/need you/);
+  await expect.poll(() => number(supervisorCount)).toBeGreaterThan(0);
+  const before = await number(supervisorCount);
+  const id = await bots.getByRole("button", { name, exact: true }).getAttribute("data-bot-id");
+  const row = page.locator(`[data-bot-row="${id}"]`);
+  const confirm = page.getByRole("dialog", { name: `Delete “${name}”?` });
+
+  // Cancel and Escape close the confirm and keep the bot.
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await expect(confirm).toContainText("Its chats stay in your workspaces and move to Supervisor.");
+  await expect(confirm.getByRole("button", { name: "Cancel", exact: true })).toHaveAttribute(
+    "data-variant",
+    "outline",
+  );
+  await expect(confirm.getByRole("button", { name: "Delete", exact: true })).toHaveAttribute(
+    "data-variant",
+    "destructive",
+  );
+  await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  await row.hover();
+  await row.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await expect(confirm).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(confirm).toHaveCount(0);
+  await expect(row).toHaveCount(1);
+
+  // Delete: the row goes, its page gives way to the Supervisor's, and its item leaves the count.
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(row).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "Supervisor" })).toBeAttached();
+  await expect
+    .poll(async () => number(page.locator("[data-bot-header] [data-bot-needs-you]")))
+    .toBe(before - 1);
+});

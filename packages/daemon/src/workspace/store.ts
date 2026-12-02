@@ -244,6 +244,30 @@ export class WorkspaceStore {
     });
   }
 
+  /**
+   * Removes a bot and its conversations, with their items and files, and returns their IDs so
+   * whatever still runs for them can stop. Its folder stays. The original Supervisor is no bot.
+   */
+  deleteBot(id: string): string[] {
+    return this.transaction(() => {
+      const state = this.snapshot();
+      if (state.supervisor?.id === id) throw new Error("The Supervisor can't be deleted.");
+      if (!state.bots?.some((bot) => bot.id === id))
+        throw new Error("This bot is no longer available.");
+      const sessions = this.agents()
+        .filter((agent) => agent.projectId === id)
+        .map((agent) => agent.id);
+      state.bots = state.bots.filter((bot) => bot.id !== id);
+      if (!state.bots.length) delete state.bots;
+      if (state.selection?.projectId === id) state.selection = null;
+      state.revision++;
+      this.#db.prepare("UPDATE workspace SET snapshot = ? WHERE id = 1").run(JSON.stringify(state));
+      this.#deleteAgentRows(sessions);
+      for (const session of sessions) this.#deleteAgentFiles(session);
+      return sessions;
+    });
+  }
+
   supervisorPrompt(sessionId: string, deliveryId: string): AgentItem | null {
     const row = this.#db
       .prepare(
