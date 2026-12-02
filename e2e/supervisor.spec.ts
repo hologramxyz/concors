@@ -616,3 +616,38 @@ test("the Supervisor's chat column never overflows, whatever the live line says"
     await cleanup();
   }
 });
+
+test("a chat Supervisor asked for an approval explains it as Supervisor's instruction", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", { delegate: false });
+  try {
+    await signedIn(page, "Simone", undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const supervisor = page.getByTestId("supervisor-page");
+    await expect(supervisor).toBeVisible();
+    await chooseProvider(page);
+    await supervisor
+      .getByRole("textbox", { name: "Message Codex", exact: true })
+      .fill("Send the explained approval");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(supervisor.getByRole("log")).toContainText("I asked Game QA to run the tests.");
+    const toggle = page.locator("#supervisor-overview-toggle");
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    await page
+      .getByRole("complementary", { name: "Overview" })
+      .getByRole("region", { name: "Needs you" })
+      .getByRole("button", { name: "Review Game QA" })
+      .click({ position: { x: 30, y: 12 } });
+    const card = page.getByRole("dialog", { name: "Review Needs you item" });
+    // The trigger the model was given is Supervisor's instruction, labelled as such.
+    await expect(card.locator("[data-overview-review-explanation]")).toHaveText(
+      "Game QA needs your approval, as Supervisor asked.",
+    );
+    await expect(card.locator("[data-overview-review-message]")).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "Allow once" })).toBeVisible();
+  } finally {
+    await cleanup();
+  }
+});

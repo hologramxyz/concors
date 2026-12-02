@@ -693,6 +693,147 @@ test("the review card says what the agent last said, and nothing twice", async (
   }
 });
 
+test("the review card explains each waiting item in plain words, or shows the message", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const url = "ws://127.0.0.1:7429/ws";
+  const cleanup = await seedSupervisorWorkspaces(url, { delegate: false });
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "Needs you explanations", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  const agent = (id: string) => control.agents.find((a) => a.id === id);
+  const run = async (operation: Parameters<typeof control.requestAgent>[0]) => {
+    const result = await control.requestAgent(operation, crypto.randomUUID());
+    expect(result.outcome.status).toBe("ok");
+  };
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    // A message written in Markdown, for the card that has no explanation.
+    await replies(page, url, (sessionId) =>
+      sessionId === cleanup.notes
+        ? "## Release check\n\nI checked **three** sections:\n\n- [Upgrades](https://example.com)\n- `Pricing`\n\nThe last one stopped me."
+        : undefined,
+    );
+    await signedIn(page, "Simone", undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const toggle = page.locator("#supervisor-overview-toggle");
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    const needsYou = page
+      .getByRole("complementary", { name: "Overview" })
+      .getByRole("region", { name: "Needs you" });
+    const card = page.getByRole("dialog", { name: "Review Needs you item" });
+    const loading = card.locator("[data-overview-review-explanation-loading]");
+    const explanation = card.locator("[data-overview-review-explanation]");
+    const message = card.locator("[data-overview-review-message]");
+    const open = async (chat: string) => {
+      await needsYou
+        .getByRole("button", { name: `Review ${chat}` })
+        .click({ position: { x: 30, y: 12 } });
+      await expect(card).toBeVisible();
+    };
+    /** Plain text only: no heading, list, emphasis, link or code inside, at most four lines. */
+    const plain = async (locator: typeof explanation) =>
+      expect(
+        await locator.evaluate((el) => ({
+          marks: el.querySelectorAll("h1, h2, h3, h4, ul, ol, li, strong, em, b, a, code").length,
+          clamp: getComputedStyle(el).webkitLineClamp,
+        })),
+      ).toEqual({ marks: 0, clamp: "4" });
+
+    // The approval: the card opens at once with the loading line in the message's place, then
+    // the explanation fades in, after the title and chat, before the request.
+    await run({
+      kind: "send",
+      sessionId: cleanup.tests,
+      text: "Please approve the test command EXPLAIN-OK",
+    });
+    await expect.poll(() => agent(cleanup.tests)?.pending[0]?.kind).toBe("approval");
+    await open("Game QA");
+    await expect(loading).toBeVisible();
+    await expect(card.getByRole("button", { name: "Allow once" })).toBeVisible();
+    await expect(explanation).toHaveText("Game QA needs your approval, as you asked.");
+    await expect(loading).toHaveCount(0);
+    await expect(message).toHaveCount(0);
+    await plain(explanation);
+    expect(await explanation.evaluate((el) => getComputedStyle(el).animationName)).not.toBe("none");
+    const tops = await card.evaluate((el) =>
+      ["h3", "[data-overview-review-explanation]", "[data-overview-review-details]"].map(
+        (selector) => el.querySelector(selector)?.getBoundingClientRect().top ?? -1,
+      ),
+    );
+    expect(tops).not.toContain(-1);
+    expect([...tops].sort((a, b) => a - b)).toEqual(tops);
+    // Saved with the item: opened again, it shows at once.
+    await page.keyboard.press("Escape");
+    await open("Game QA");
+    await expect(explanation).toBeVisible();
+    await expect(loading).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    // The question has its own.
+    await run({ kind: "send", sessionId: cleanup.ui, text: "I have a question EXPLAIN-OK" });
+    await expect.poll(() => agent(cleanup.ui)?.pending[0]?.kind).toBe("questions");
+    await open("HUD polish");
+    await expect(explanation).toHaveText("HUD polish needs your answer, as you asked.");
+    await page.keyboard.press("Escape");
+
+    // A failure without an explanation shows the agent's message as before, in plain text.
+    await run({ kind: "send", sessionId: cleanup.notes, text: "fail now EXPLAIN-FAIL" });
+    await expect.poll(() => agent(cleanup.notes)?.status).toBe("failed");
+    await open("Release editor");
+    await expect(loading).toBeVisible();
+    await expect(message).toHaveText(
+      /^Release check\s*I checked three sections:\s*Upgrades\. Pricing\s*The last one stopped me\.$/,
+    );
+    await expect(loading).toHaveCount(0);
+    await expect(explanation).toHaveCount(0);
+    await plain(message);
+    await page.keyboard.press("Escape");
+
+    // The next failure has one.
+    const failedTurn = agent(cleanup.notes)?.turnId;
+    await run({ kind: "send", sessionId: cleanup.notes, text: "fail again EXPLAIN-OK" });
+    await expect
+      .poll(() => {
+        const notes = agent(cleanup.notes);
+        return notes?.status === "failed" && notes.turnId !== failedTurn;
+      })
+      .toBe(true);
+    await open("Release editor");
+    await expect(explanation).toHaveText(
+      "Release editor needs a look at its failure, as you asked.",
+    );
+    await page.keyboard.press("Escape");
+
+    // A paused queue has one too.
+    await run({
+      kind: "send",
+      sessionId: cleanup.notes,
+      text: "Draft the notes and hold EXPLAIN-OK",
+    });
+    await expect.poll(() => agent(cleanup.notes)?.status).toBe("working");
+    await run({ kind: "queue-add", sessionId: cleanup.notes, text: "Then add a summary" });
+    await run({ kind: "queue-pause", sessionId: cleanup.notes, paused: true });
+    await expect.poll(() => agent(cleanup.notes)?.queuePaused).toBe(true);
+    await open("Release editor");
+    await expect(explanation).toHaveText(
+      "Release editor needs its paused queue resumed, as you asked.",
+    );
+    await expect(card.locator("[data-overview-review-details]")).toContainText(
+      "Then add a summary",
+    );
+    await page.keyboard.press("Escape");
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
+});
+
 test("the review fits in the window without scrolling its answer controls", async ({ page }) => {
   const url = "ws://127.0.0.1:7429/ws";
   const cleanup = await seedSupervisorWorkspaces(url, { delegate: false });

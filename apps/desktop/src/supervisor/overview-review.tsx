@@ -3,10 +3,10 @@ import { ChevronDown, ChevronUp, MessageCircle, X } from "lucide-react";
 import type { AgentPending } from "@concors/protocol";
 import { approvalDetails } from "@/agents/approval-details";
 import { approvalParts, approvalSummary } from "@/agents/approval-summary";
-import { AgentMarkdown } from "@/agents/markdown";
 import { ApprovalDetailsView, PendingInput } from "@/agents/pending-input";
 import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { plainParagraphs, useExplanation } from "./explanation";
 import { trimClampEnd } from "./finished-notice";
 import type { OverviewRow } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
@@ -58,6 +58,14 @@ export function OverviewReview({
     !!row.needs?.code &&
     (review?.kind === "command" || !!fallback);
   const failed = row.needs?.action === "Failed";
+  // In the agent's message's place: a small model's plain words on what this item is, with a
+  // loading line while they are written (see "explain").
+  const explanation = useExplanation(agent, failed ? "failed" : paused ? "paused" : "request");
+  const item = `${agent.id}:${pending?.id ?? ""}:${row.needs?.action ?? ""}:${agent.turnId ?? ""}`;
+  // What replaces the loading line fades in; what was there from the start simply shows.
+  const [waited, setWaited] = useState<string | null>(null);
+  if (explanation.status === "pending" && waited !== item) setWaited(item);
+  const fade = waited === item;
   // Instructions still queued, in full as they were queued; one sent with only files is named by
   // them. A paused queue is about them, and a failed turn leaves them waiting behind it.
   const waiting =
@@ -163,7 +171,17 @@ export function OverviewReview({
           </button>
         </p>
       </div>
-      {message && <AgentMessage key={agent.id} text={message} />}
+      {explanation.status === "pending" ? (
+        <span
+          data-overview-review-explanation-loading=""
+          aria-hidden="true"
+          className="block h-5 shrink-0 rounded bg-muted/60 motion-safe:animate-pulse"
+        />
+      ) : explanation.status === "ready" ? (
+        <PlainMessage key={`${agent.id}:explanation`} text={explanation.text} explanation fade />
+      ) : (
+        message && <PlainMessage key={agent.id} text={message} fade={fade} />
+      )}
       {(review || fallback || waiting) && (
         <div className="flex min-h-0 flex-col" data-overview-review-details="">
           <ApprovalDetailsView
@@ -207,10 +225,21 @@ export function OverviewReview({
 const REPLY_LIMIT = 1200;
 
 /**
- * The agent's own words, as its chat renders them. At most four lines of it as rendered, cut after
- * a word; the rest is in the chat, which its name opens. Selectable, to quote from.
+ * The item's explanation, or the agent's own words in its place, as plain text: its paragraphs
+ * without headings, lists, emphasis or links. At most four lines of it as rendered, cut after a
+ * word; the rest is in the chat, which its name opens. Selectable, to quote from.
  */
-function AgentMessage({ text }: { text: string }) {
+function PlainMessage({
+  text,
+  explanation = false,
+  fade = false,
+}: {
+  text: string;
+  /** The written explanation, rather than the agent's message. */
+  explanation?: boolean;
+  /** It took the loading line's place, so it fades in. */
+  fade?: boolean;
+}) {
   const body = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = body.current;
@@ -231,10 +260,16 @@ function AgentMessage({ text }: { text: string }) {
   return (
     <div
       ref={body}
-      data-overview-review-message=""
-      className="selectable line-clamp-4 min-w-0 shrink-0 text-sm break-words text-foreground"
+      {...(explanation
+        ? { "data-overview-review-explanation": "" }
+        : { "data-overview-review-message": "" })}
+      className={`selectable line-clamp-4 min-w-0 shrink-0 text-sm break-words text-foreground${fade ? "duration-200 motion-safe:animate-in motion-safe:fade-in-0" : ""}`}
     >
-      <AgentMarkdown>{text}</AgentMarkdown>
+      <div className="chat-markdown min-w-0 break-words">
+        {plainParagraphs(text).map((paragraph, index) => (
+          <p key={index}>{paragraph}</p>
+        ))}
+      </div>
     </div>
   );
 }
