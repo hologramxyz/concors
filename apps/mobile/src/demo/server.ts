@@ -6,6 +6,7 @@ import {
   PULL_REQUEST_STATES_CAPABILITY,
   PULL_REQUESTS_CAPABILITY,
   SCHEDULES_CAPABILITY,
+  SESSION_CHANGES_CAPABILITY,
   parseClientMessage,
   applyWorkspaceOperation,
   nextWorkspaceTabName,
@@ -23,6 +24,7 @@ import type { WebSocketLike } from "@concors/daemon-client";
 import { newRequestId } from "@concors/client-core";
 import { applyDemoSchedule, demoPullRequests, demoScheduleOutcome, demoSchedules } from "./pages";
 import { demoResources } from "./resources";
+import { demoSessionChanges, SESSION_CHANGES_FLAG } from "./changes";
 import { storeCaptureDemo } from "./store-capture";
 import {
   demoAgent,
@@ -59,6 +61,7 @@ const requested = (flag: string) =>
 export function createDemoServer({
   sidebarTree = requested(SIDEBAR_TREE_FLAG),
   terminalProfile = requested(TERMINAL_PROFILE_FLAG),
+  sessionChanges = requested(SESSION_CHANGES_FLAG),
   storeCapture = process.env.EXPO_PUBLIC_STORE_CAPTURE === "true",
 } = {}) {
   const resources = demoResources();
@@ -88,6 +91,9 @@ export function createDemoServer({
       },
     ],
   ]);
+  const changes = sessionChanges ? demoSessionChanges(ids.agent, demoAgent.name ?? "") : null;
+  const main = conversations.get(ids.agent);
+  if (changes && main) main.agent.changes = changes.summary();
   for (const chat of tree?.chats ?? []) conversations.set(chat.agent.id, chat);
   for (const chat of capture?.chats ?? []) conversations.set(chat.agent.id, chat);
   for (const session of tree?.terminals ?? [])
@@ -493,6 +499,7 @@ export function createDemoServer({
                   PULL_REQUEST_ACTIONS_CAPABILITY,
                   PULL_REQUEST_STATES_CAPABILITY,
                   SCHEDULES_CAPABILITY,
+                  ...(changes ? [SESSION_CHANGES_CAPABILITY] : []),
                 ],
               });
               this.emit({ type: "schedule.list", schedules });
@@ -504,6 +511,19 @@ export function createDemoServer({
                 outcome: demoPullRequests(message.operation, workspace),
               });
               break;
+            case "changes.request": {
+              const outcome = changes?.handle(message.operation) ?? {
+                status: "error" as const,
+                message: "The demo has no changes to review.",
+              };
+              reply({ type: "changes.result", requestId: message.requestId, outcome });
+              const chat = conversations.get(message.operation.sessionId);
+              if (changes && chat && message.operation.kind !== "list") {
+                chat.agent.changes = changes.summary();
+                state(chat);
+              }
+              break;
+            }
             case "provider.request":
               reply({
                 type: "provider.result",

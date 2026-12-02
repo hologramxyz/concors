@@ -8,7 +8,9 @@ one chat's files be reviewed, committed or sent as a pull request on their own.
 ## What the person sees
 
 - **The chat's header** says "3 files changed" and offers **Review changes** while the chat has
-  uncommitted changes.
+  uncommitted changes. On a phone, which has no pane header, a "3 files" pill in the header's row
+  (between the workspace name and Files) opens the same panel, which then covers the chat below the
+  header; the pill, or the panel's close, returns to the chat.
 - **Review changes** opens beside the chat (where a sub-agent's details open) and lists only this
   chat's files, newest first, with "+12 −3" counts. Each file unfolds to its diff (the same diff
   lines the chat's edit rows show) and opens in the editor from its name.
@@ -85,6 +87,9 @@ yet.
   restart, warnings and waits, and commit/branch/push/pull request against real Git checkouts.
 - `packages/protocol/src/session-changes.test.ts`: the row fields with older parsers, branch names,
   `readyForReview`.
+- `apps/mobile/e2e/review-changes.spec.ts`: the phone's pill, the panel over the chat, Commit and
+  Open PR, against the demo's simulated changes (`?demo-session-changes`,
+  `apps/mobile/src/demo/changes.ts`).
 - `e2e/session-changes.spec.ts`: the header count, Review changes, Commit, Open PR (pushed to a local
   copy behind a GitHub remote; the pull request itself is the fixture's), and the same-file card
   with Wait for it in two chats.
