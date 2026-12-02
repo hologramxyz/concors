@@ -30,6 +30,10 @@ labels, merge readiness with its checks, description and recent conversation, wi
 GitHub's reason is shown as written when it refuses. After a change, the workspace's counts
 refresh at once.
 
+A chat's **Review changes** can also open a pull request from only that chat's files, pushing a
+branch first; see [each chat's changes](session-changes.md). It needs the daemon's
+`session-changes-v1` capability and uses the same GitHub access as this page.
+
 ## Which repositories belong to a workspace
 
 - A workspace inside a repository (its root or any folder in it) has that one repository.
