@@ -113,7 +113,10 @@ the machine's shared history like any account's, so the chat continues whoever s
   (each says what it allows), or everyone in the team; change or remove access; see "<name> will
   see" with what is and is not shared before inviting. Someone not yet in the team is invited, and
   their share waits until they join. A chat's creator finds Only me there.
-- The header shows who else is on the workspace, with a dot for who is here now.
+- The header shows who else is on the workspace, with a dot for who is here now. Clicking someone
+  opens their **member panel** (below).
+- A chat's Share dialog also has its **watch link**: a read-only link to that chat for anyone in
+  the team ([Watch links](watch-links.md)).
 - Someone who can only watch reads the chat with a note in place of the composer, and cannot answer
   approvals.
 - Someone the machine is shared with sees no Supervisor, Schedules or Webhooks rows, no Resources,
@@ -121,6 +124,25 @@ the machine's shared history like any account's, so the chat continues whoever s
   (`isMachineOwner` and `viewFor` in `team/access.ts`, on desktop and phone).
 - Machines shared with you are in the machine menu and under Shared with you (below); team
   invitations wait in Settings, Account.
+
+## Member panel
+
+Clicking a teammate's avatar in a shared workspace's header, or in a direct message's header, opens
+their panel: their name, whether they are here now, their role here ("Steer on Concors site",
+"Watch on 2 chats", "Owns this machine"), then their **Running** chats and up to six **Recent**
+ones, each with its status, how many files it changed and how long ago. Choosing one opens it as
+your role allows: Steer gets the composer, Watch the note, and a chat on their own machine opens
+beside yours as under Shared with you. A row you may only watch says Watch.
+
+- **It never shows more than you may see.** The panel only sorts the chats the machines already
+  sent you, and they send only what your grants allow, so a chat that is not shared with you (Only
+  me, a workspace you are not in, Supervisor, bots) cannot appear. The machine is what enforces it.
+- In a direct message, the panel lists the person's chats on the machine in view, and on their own
+  machine when they share it with you (through the connection Shared with you keeps).
+- The machine's owner also has the chats from before chats recorded who started them.
+
+Code: `team/member-panel.tsx`, `team/member-chats.ts` (tested in `member-chats.test.ts`); e2e in
+`e2e/team-pages.spec.ts`.
 
 ## Shared with you, and a teammate's chat on your desk
 
@@ -182,6 +204,9 @@ from a machine token minted for them and answers within it, on a session host co
 `channel: "dm"` that may do nothing else. See [Direct messages](direct-messages.md).
 
 ## Tests
+
+Pages, artifacts from chats, member panels and watch links have their own tests too: see
+[Pages](pages.md), [Artifacts](artifacts.md) and [Watch links](watch-links.md).
 
 - `packages/daemon/src/access/policy.test.ts`: every request kind against Watch, Steer, Admin, the
   owner and an outsider (and fails when a new kind is left unclassified), snapshot filtering, Only

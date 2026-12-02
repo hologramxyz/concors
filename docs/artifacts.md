@@ -12,6 +12,30 @@ as a file tab of its workspace, as opening it from the Files tree does, bringing
 first. A pinned preview whose server has stopped stays listed, in a quieter colour with "Not
 running" in its tooltip, until it runs again on the same port or is unpinned.
 
+## Which chat made it
+
+The machine remembers which chat last wrote each file through its edit tools, and which chat
+started each preview (every chat's processes carry `CONCORS_SESSION_ID`, which preview discovery
+reads with `CONCORS_PREVIEW_NAME`). Files and previews from before this, or made by hand, have no
+chat and work as before.
+
+- **In Artifacts**, a pinned file's or preview's tooltip says "From Write the plan". A file with a
+  known chat opens beside that chat (the chat comes up, the file in a panel to its right, where
+  Review changes and a sub-agent's details open); without one it opens as a file tab.
+- **In the chat**, a small card above the composer lists what it made, newest first, up to four:
+  its pages and tables (see [Pages](pages.md)), files of its that someone pinned, and the previews
+  it started that still run. Each row is live: "Tong is editing", "You are editing" or "Updated 5m
+  ago"; a preview says Running and leaves when it stops. A file row opens it beside the chat (again
+  closes it); a preview opens in the browser. One panel sits beside a chat at a time, so opening a
+  file there closes Review changes or a sub-agent's details, and the other way round.
+- Teammates see only the files and chats they may see (`file.activity` is filtered per person); the
+  machine's previews and processes stay the owner's.
+
+The record is `artifact-origins.json` beside the workspace (path, chat, time; newest 1,000), sent in
+`file.activity` (`packages/protocol/src/pages.ts`). Code: `agents/chat-artifacts.tsx`,
+`agents/artifact-beside.ts`, `host/artifacts-sidebar.tsx`; daemon `files/origins.ts`,
+`host/processes.ts`.
+
 ## Pinning
 
 - A file pins from its toolbar (the pin button beside its path), for files in the workspace's own
