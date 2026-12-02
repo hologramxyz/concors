@@ -17,7 +17,7 @@ const HINTS: Record<string, string> = {
   claude: "Uses your Claude Pro or Max plan, or an Anthropic API key.",
   codex: "Uses your ChatGPT Plus or Pro plan, or an OpenAI API key.",
   opencode: "Open source. Works with many model providers.",
-  antigravity: "Uses your Google account, or a Gemini API key. Sign in by running agy once.",
+  antigravity: "Uses your Google account.",
 };
 /** How often the list is read again while an install runs, as the terminal's install offer does. */
 const INSTALL_POLL_MS = 2_000;

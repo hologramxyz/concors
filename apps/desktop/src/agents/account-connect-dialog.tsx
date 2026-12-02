@@ -132,7 +132,7 @@ export function AccountConnectDialog({
   const methods = account?.methods ?? [];
   const selected = methods.find((m) => m.id === method) ?? methods[0];
   const challenge = account?.challenge;
-  const signsInto = accountName(provider.engine, provider.label);
+  const signsInto = accountName(provider.engine, provider.label, provider.id);
   // Several subscriptions can share an account name, so a named one is told apart by its label.
   const nickname = provider.subscription?.nickname;
   const title =

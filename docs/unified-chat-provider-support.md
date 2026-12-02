@@ -16,8 +16,18 @@ picker before it is installed, and a terminal profile running `agy`), but it has
 no adapter of its own: its CLI serves ACP (`agy acp`), so chats use the shared ACP
 transport. Its terminal profile keeps a fixed UUID id and opens a `shell` pane,
 because a new name in `PaneProfileSchema` or `TerminalProfileIdSchema` would make
-older clients reject the workspace. Sign-in happens in its CLI (`agy`), not in
-Concors; resuming closed Antigravity chats is not offered yet.
+older clients reject the workspace. Closed Antigravity chats resume like the
+others: lists keyed by engine know it by its provider id.
+
+Antigravity signs in with Google from Concors, the way its own ACP terminal sign-in
+does: `agy acp --login` prints a Google link, then waits on stdin for the code that
+page shows, and that process holds the link's PKCE verifier, so it runs until the
+code arrives. `agy` has no status command and keeps its credentials where Concors
+cannot read them, so the account check opens an ACP session and reads "signed out"
+from its `-32000` refusal. The check runs in a folder of its own
+(`~/.concors/antigravity-check`), because Resume a chat lists an agent's sessions by
+folder, and closes the session at once. `agy` does not say which Google account it
+uses, so Concors shows none.
 
 There are also 38 opt-in ACP presets and configurable profiles with their own
 label, executable arguments, environment, and model filter. The
