@@ -101,6 +101,21 @@ export class TestAgentProvider implements AgentProvider {
     if (!response.ok) throw new Error("Fixture Supervisor control failed");
     return response.json();
   }
+  private async makeWebhook(turnId: string) {
+    const url = this.tools?.env?.CONCORS_SCHEDULE_URL?.replace(/\/schedules$/, "/webhooks");
+    const token = this.tools?.env?.CONCORS_SCHEDULE_TOKEN;
+    if (!url || !token) throw new Error("Fixture webhook tools unavailable");
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "create", name: "ChatGPT inbound", prompt: "Act on it." }),
+    });
+    if (!response.ok) throw new Error("Fixture webhook creation failed");
+    this.reply(
+      turnId,
+      "Your webhook is ready. In Concors, open Webhooks and get its URL and secret there.",
+    );
+  }
   async request(method: string, params: unknown = {}): Promise<unknown> {
     this.requests.push({ method, params });
     if (method === "session/controls")
@@ -289,6 +304,12 @@ export class TestAgentProvider implements AgentProvider {
     ) {
       const turnId = this.turnId;
       void this.supervisorDelegationFixture(turnId).catch(() => this.finish("failed", turnId));
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
+    if (this.tools?.env?.CONCORS_SCHEDULE_URL && text.startsWith("Make me a webhook")) {
+      // As an agent asked for one would: through its Concors tools, for its own chat.
+      const turnId = this.turnId;
+      void this.makeWebhook(turnId).catch(() => this.finish("failed", turnId));
       return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
     if (this.tools?.env?.CONCORS_CONTROL_URL && text === "Send the approval samples") {

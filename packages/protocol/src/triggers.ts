@@ -49,6 +49,11 @@ export const AgentTriggerSchema = TriggerDefinitionSchema.safeExtend({
   updatedAt: z.iso.datetime(),
   sessionId: z.uuid().nullable(),
   secretHint: z.string().length(4),
+  /**
+   * Made by an agent, which never sees the secret: the person takes it once from the Webhooks
+   * page (a rotation), which clears this.
+   */
+  secretPending: z.boolean().optional(),
   events: z.array(TriggerEventSchema),
 });
 export type AgentTrigger = z.infer<typeof AgentTriggerSchema>;

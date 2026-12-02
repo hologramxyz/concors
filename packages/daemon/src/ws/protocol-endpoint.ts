@@ -293,7 +293,10 @@ export function registerProtocolEndpoint(
       );
     dictation?.start();
     uploads.start();
-    await scheduleTools.start(schedules);
+    await scheduleTools.start(schedules, {
+      manager: triggers,
+      agent: (id) => options.workspace.agent(id),
+    });
     if (supervisor) await supervisorTools.start(supervisor);
     schedules.start();
   });
