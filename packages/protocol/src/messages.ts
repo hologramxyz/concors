@@ -7,6 +7,7 @@ import {
 } from "./dictation.ts";
 import { ScheduleRequestSchema, ScheduleResultSchema, ScheduleListSchema } from "./schedules.ts";
 import { TriggerRequestSchema, TriggerResultSchema, TriggerListSchema } from "./triggers.ts";
+import { BotListSchema, BotRequestSchema, BotResultSchema } from "./bots.ts";
 import { ThemeRequestSchema, ThemeResultSchema } from "./themes.ts";
 import { ResourceRequestSchema, ResourceResultSchema } from "./resources.ts";
 import { PullRequestRequestSchema, PullRequestResultSchema } from "./pull-requests.ts";
@@ -80,6 +81,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   ThemeRequestSchema,
   ScheduleRequestSchema,
   TriggerRequestSchema,
+  BotRequestSchema,
   SupervisorRequestSchema,
   ResourceRequestSchema,
   PullRequestRequestSchema,
@@ -121,6 +123,8 @@ export const DaemonMessageSchema = z.discriminatedUnion("type", [
   ScheduleResultSchema,
   TriggerResultSchema,
   TriggerListSchema,
+  BotResultSchema,
+  BotListSchema,
   SupervisorResultSchema,
   ScheduleListSchema,
   ResourceResultSchema,
