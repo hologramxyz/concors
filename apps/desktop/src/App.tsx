@@ -21,7 +21,12 @@ import { ResourcesView } from "@/host/resources-view";
 import { FilesProvider } from "@/files/provider";
 import { useCommand } from "@/shortcuts/context";
 import { ShortcutProvider } from "@/shortcuts/provider";
-import { findSessionPane, type PaneFocusRequest, type SessionPane } from "@/workspace/session-pane";
+import {
+  findSessionPane,
+  type FileReveal,
+  type PaneFocusRequest,
+  type SessionPane,
+} from "@/workspace/session-pane";
 import { NotificationProvider } from "@/notifications/provider";
 import { AgentsProvider } from "@/agents/state";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
@@ -116,6 +121,10 @@ function AppContent() {
   const lastTabs = useRef(new Map<string, string>());
   const lastPanes = useRef(new Map<string, string>());
   const [paneFocus, setPaneFocus] = useState<PaneFocusRequest | null>(null);
+  // A pinned file opened from Artifacts: its workspace shows it as a file tab, and the selection
+  // that brings that workspace up must not focus a pane over it (see `openArtifactFile`).
+  const [fileReveal, setFileReveal] = useState<FileReveal | null>(null);
+  const revealing = useRef<FileReveal | null>(null);
   const [view, setView] = useState<View>(() =>
     window.location.pathname === "/settings/billing"
       ? "settings"
@@ -218,6 +227,12 @@ function AppContent() {
   const selection = workspace?.selection;
   const memoryKey = `${selectedMachineId}:${workspace?.epoch}`;
   useEffect(() => {
+    if (selection?.projectId && revealing.current?.projectId === selection.projectId) {
+      revealing.current = null;
+      if (selection.tabId)
+        lastTabs.current.set(`${memoryKey}:${selection.projectId}`, selection.tabId);
+      return;
+    }
     if (!selection?.projectId || !selection.tabId) return;
     lastTabs.current.set(`${memoryKey}:${selection.projectId}`, selection.tabId);
     if (view !== "projects") return;
@@ -463,6 +478,24 @@ function AppContent() {
     setView("projects");
     command({ kind: "selection.set", projectId, tabId });
   };
+  const openArtifactFile = (projectId: string, path: string) => {
+    const reveal = { projectId, path, requestId: crypto.randomUUID() };
+    if (view === "projects" && selection?.projectId === projectId) return setFileReveal(reveal);
+    // Bringing the workspace up focuses a pane in it, which would cover the file; this skips that
+    // once. The file is shown once the workspace is up, so the navigation does not hide it again.
+    revealing.current = reveal;
+    const project = workspace?.projects.find((p) => p.id === projectId);
+    const remembered = lastTabs.current.get(`${memoryKey}:${projectId}`);
+    const tabId =
+      project?.tabs.find((tab) => tab.id === remembered)?.id ?? project?.tabs[0]?.id ?? null;
+    setView("projects");
+    setError(null);
+    void execute({ kind: "selection.set", projectId, tabId })
+      .then(() => requestAnimationFrame(() => requestAnimationFrame(() => setFileReveal(reveal))))
+      .catch((cause: unknown) =>
+        setError(cause instanceof Error ? cause.message : "Could not open the file"),
+      );
+  };
   const selectTab = (projectId: string, tabId: string) => {
     setView("projects");
     command({ kind: "selection.set", projectId, tabId });
@@ -535,6 +568,7 @@ function AppContent() {
                           onOpenSettings={() => openSettings("account")}
                           onOpenSupervisor={() => setView("supervisor")}
                           onOpenOverview={() => setView("overview")}
+                          onOpenFile={openArtifactFile}
                           onOpenSchedules={() => {
                             setView("schedules");
                           }}
@@ -786,6 +820,12 @@ function AppContent() {
                                     );
                                 }}
                                 focusRequest={paneFocus}
+                                fileReveal={fileReveal}
+                                onFileRevealed={(requestId) =>
+                                  setFileReveal((current) =>
+                                    current?.requestId === requestId ? null : current,
+                                  )
+                                }
                                 workspace={workspace}
                                 connected={
                                   connection.state.status === "ready" && connection.workspaceReady

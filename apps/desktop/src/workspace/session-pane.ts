@@ -8,6 +8,12 @@ export interface SessionPane {
 export interface PaneFocusRequest extends SessionPane {
   requestId: string;
 }
+/** A workspace file to show as a file tab once its workspace is up, from Artifacts. */
+export interface FileReveal {
+  projectId: string;
+  path: string;
+  requestId: string;
+}
 export function findSessionPane(
   workspace: WorkspaceSnapshot | null,
   sessionId: string,

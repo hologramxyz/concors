@@ -1,0 +1,137 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, expect, type Page } from "@playwright/test";
+import type { MachineProcess } from "../packages/protocol/src/index.ts";
+import { signedIn } from "./signed-in.ts";
+import { seedProject } from "./support/projects.ts";
+
+/** Answers the sidebar's process list with these, leaving every other request to the daemon. */
+async function previews(page: Page, processes: MachineProcess[]) {
+  await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((raw) => {
+      const request = JSON.parse(String(raw));
+      if (request.type !== "resource.request" || request.operation.kind !== "processes") {
+        server.send(raw);
+        return;
+      }
+      socket.send(
+        JSON.stringify({
+          type: "resource.result",
+          requestId: request.requestId,
+          outcome: {
+            status: "processes",
+            snapshot: { sampledAt: Date.now(), processes, warnings: [] },
+          },
+        }),
+      );
+    });
+    server.onMessage((raw) => socket.send(raw));
+  });
+}
+
+const server = (id: number, name: string, port: number): MachineProcess => ({
+  id: `${id}:100`,
+  pid: id,
+  parentPid: 1,
+  name,
+  directory: "/repo",
+  projectId: null,
+  memoryBytes: 64 * 1024 ** 2,
+  cpuPercent: 1,
+  state: "sleeping",
+  ports: [port],
+  previews: [{ port, protocol: "http" }],
+  startedAt: Date.now() - 60_000,
+  stopBlocked: null,
+});
+
+test("Artifacts lists pinned files and previews first, on every device, and opens a pinned file", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const root = mkdtempSync(join(tmpdir(), "concors-artifacts-"));
+  mkdirSync(join(root, "docs"));
+  writeFileSync(join(root, "docs", "launch-plan.md"), "# Launch plan\n\n- Pricing page live\n");
+  const second = await browser.newPage();
+  try {
+    // Seven previews run: five show, the rest wait behind Show all.
+    const running = [
+      server(21, "Docs site", 4001),
+      server(22, "Storybook", 4002),
+      server(23, "API", 4003),
+      server(24, "Admin", 4004),
+      server(25, "Marketing", 4005),
+      server(26, "Pricing page", 4321),
+      server(27, "Emails", 4007),
+    ];
+    await previews(page, running);
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Artifacts site", root);
+    const sidebar = page.getByRole("navigation", { name: "Primary" });
+    const artifacts = sidebar.getByRole("region", { name: "Artifacts" });
+    await expect(artifacts.getByRole("button", { name: "Open preview: Docs site" })).toBeVisible();
+    await expect(artifacts.getByRole("button", { name: "Open preview: Emails" })).toHaveCount(0);
+    await artifacts.getByRole("button", { name: "Show all" }).click();
+    await expect(artifacts.getByRole("button", { name: "Open preview: Emails" })).toBeVisible();
+    await artifacts.getByRole("button", { name: "Show fewer" }).click();
+
+    // A preview pinned from its row leads the list.
+    const pricing = artifacts.getByRole("button", { name: "Open preview: Pricing page" });
+    await expect(pricing).toHaveCount(0);
+    await artifacts.getByRole("button", { name: "Show all" }).click();
+    await artifacts.getByRole("button", { name: "Pin Pricing page" }).click();
+    await artifacts.getByRole("button", { name: "Show fewer" }).click();
+    await expect(pricing).toBeVisible();
+    await expect(artifacts.getByRole("listitem").first()).toContainText("Pricing page");
+
+    // A file pinned from its toolbar joins them, and opens as a file tab from there.
+    await page.getByRole("button", { name: "Toggle project files" }).click();
+    const tree = page.getByRole("complementary", { name: "Project files" });
+    await tree.getByRole("button", { name: "docs", exact: true }).click();
+    await tree.getByRole("button", { name: "launch-plan.md", exact: true }).click();
+    await page.getByRole("button", { name: "Pin docs/launch-plan.md" }).click();
+    await expect(page.getByRole("button", { name: "Unpin docs/launch-plan.md" })).toBeVisible();
+    await page.screenshot({ path: "/dev/shm/pw-ui-shots/artifacts-file-pinned.png" });
+    const plan = artifacts.getByRole("button", { name: "Open file: launch-plan.md" });
+    await expect(plan).toBeVisible();
+    await expect(artifacts.getByRole("listitem").first()).toContainText("launch-plan.md");
+    await page.getByRole("button", { name: "Close docs/launch-plan.md file" }).click();
+    await page.getByRole("button", { name: "Toggle project files" }).click();
+    await expect(page.getByRole("complementary", { name: "Project files" })).toBeHidden();
+    await page.screenshot({ path: "/dev/shm/pw-ui-shots/artifacts-sidebar.png" });
+
+    // From another page, the file opens in its workspace's tab row.
+    await sidebar.getByRole("button", { name: "Supervisor", exact: true }).click();
+    await plan.click();
+    await expect(page.getByRole("region", { name: "File docs/launch-plan.md" })).toBeVisible();
+    await expect(page.locator("[data-active-tab]").first()).toContainText("launch-plan.md");
+
+    // Pins live with the daemon, so another device lists them too.
+    await previews(second, running.slice(0, 2));
+    await signedIn(second);
+    await second.goto("/");
+    const elsewhere = second
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("region", { name: "Artifacts" });
+    await expect(
+      elsewhere.getByRole("button", { name: "Open file: launch-plan.md" }),
+    ).toBeVisible();
+    // A pinned preview whose server is not running there stays listed, quieter.
+    await expect(elsewhere.getByLabel("Pricing page, not running")).toBeVisible();
+
+    // Unpinning takes them out everywhere.
+    await artifacts.getByRole("button", { name: "Unpin launch-plan.md" }).click();
+    await artifacts.getByRole("button", { name: "Unpin Pricing page" }).click();
+    await expect(elsewhere.getByRole("button", { name: "Open file: launch-plan.md" })).toHaveCount(
+      0,
+    );
+    await expect(elsewhere.getByLabel("Pricing page, not running")).toHaveCount(0);
+  } finally {
+    await second.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

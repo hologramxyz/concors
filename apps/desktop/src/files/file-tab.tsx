@@ -1,4 +1,5 @@
 import { lazy, Suspense, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { PinFileButton } from "./pin-file-button";
 import { RefreshCw, Save, WrapText, Search, Ellipsis, Copy, X } from "lucide-react";
 import {
   DropdownMenu,
@@ -122,6 +123,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
         >
           {file.path}
         </span>
+        <PinFileButton file={file} />
         {/\.(md|markdown)$/i.test(file.path) && (
           <Button
             size="sm"

@@ -78,7 +78,7 @@ import { useHostCollapsedWorkspaces } from "./collapsed-workspaces";
 import { FollowUpPreferencesContext } from "@/agents/follow-ups";
 import { ResourceStatus } from "@/host/resource-status";
 import { ResourcesView } from "@/host/resources-view";
-import { PreviewsSidebar } from "@/host/previews-sidebar";
+import { ArtifactsSidebar } from "@/host/artifacts-sidebar";
 import {
   Dialog,
   DialogContent,
@@ -790,7 +790,17 @@ function MobileWorkspaceContent({
                           <SidebarEmpty>No workspaces yet.</SidebarEmpty>
                         )}
                       </SidebarSection>
-                      <PreviewsSidebar />
+                      <ArtifactsSidebar
+                        onOpenFile={(projectId, path) => {
+                          const owner = workspace?.projects.find((p) => p.id === projectId);
+                          if (!owner) return;
+                          setPage(null);
+                          selectProject(projectId);
+                          setSidebarOpen(false);
+                          // A phone shows files in their own sheet, which this opens.
+                          files.open(owner, { path });
+                        }}
+                      />
                     </nav>
                     <div className="mobile-sidebar-footer">
                       <MobileAccountMenu

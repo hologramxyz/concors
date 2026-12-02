@@ -6,7 +6,7 @@ import { NewWorkspaceMenu } from "@/workspace/new-workspace-menu";
 import { recentlyClosed } from "@/workspace/closed-workspaces";
 import { WorkspaceTree } from "@/workspace/workspace-tree";
 import { useRef } from "react";
-import { PreviewsSidebar } from "@/host/previews-sidebar";
+import { ArtifactsSidebar } from "@/host/artifacts-sidebar";
 import { SidebarEmpty, SidebarSection } from "./sidebar-section";
 import { SearchButton } from "@/components/search-button";
 import { ChatLimitBanner } from "@/agents/chat-limit";
@@ -35,6 +35,8 @@ interface AppSidebarProps {
   view: View;
   onOpenSettings: () => void;
   onOpenSupervisor: () => void;
+  /** Opens a pinned file as a file tab of its workspace. */
+  onOpenFile: (projectId: string, path: string) => void;
   /** Opens Overview as a page in the main area. */
   onOpenOverview: () => void;
   onOpenSchedules: () => void;
@@ -177,7 +179,7 @@ export function AppSidebar(props: AppSidebarProps) {
                 )}
               </SidebarSection>
             </div>
-            <PreviewsSidebar compact={false} />
+            <ArtifactsSidebar compact={false} onOpenFile={props.onOpenFile} />
           </>
         </div>
         <SidebarChatLimit workspace={props.workspace} execute={props.execute} />

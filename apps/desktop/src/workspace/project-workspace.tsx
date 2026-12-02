@@ -6,7 +6,7 @@ import { useFiles, fileScope } from "@/files/context";
 import { ProjectFileLinks } from "@/files/provider";
 import { useCommand } from "@/shortcuts/context";
 import { MenuKeyChips } from "@/shortcuts/key-chips";
-import type { PaneFocusRequest } from "./session-pane";
+import type { FileReveal, PaneFocusRequest } from "./session-pane";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { NewTabMenu } from "./new-tab-menu";
 import { ResumeChatDialog } from "@/agents/resume-chat";
@@ -82,6 +82,8 @@ export function ProjectWorkspace({
   sidebarToggle,
   focusRequest,
   onPaneFocus,
+  fileReveal,
+  onFileRevealed,
   connected,
   canEdit,
   onCommand,
@@ -93,6 +95,9 @@ export function ProjectWorkspace({
   sidebarToggle?: ReactNode;
   focusRequest?: PaneFocusRequest | null;
   onPaneFocus?: (paneId: string) => void;
+  /** A pinned file to show as this workspace's file tab once it is the one shown. */
+  fileReveal?: FileReveal | null;
+  onFileRevealed?: (requestId: string) => void;
   /** The daemon is reachable. Selection and renaming only need this, not a quiet command queue. */
   connected: boolean;
   canEdit: boolean;
@@ -115,11 +120,24 @@ export function ProjectWorkspace({
   );
   const projectFiles = files.files.filter((file) => file.scope === scope);
   const activeFile = projectFiles.find((file) => file.id === files.active[scope]);
+  // A file opened from Artifacts is the destination of a navigation, not something to hide.
+  const revealFile = () => {
+    const shown = workspace.projects.find((p) => p.id === workspace.selection?.projectId);
+    if (!fileReveal || !shown || fileReveal.projectId !== shown.id) return false;
+    files.open(shown, { path: fileReveal.path });
+    onFileRevealed?.(fileReveal.requestId);
+    return true;
+  };
   useEffect(() => {
     files.select(scope, null);
     // Session navigation should reveal the session; background snapshots should not close files.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspace.selection?.tabId, scope, focusRequest?.requestId]);
+  useEffect(() => {
+    revealFile();
+    // Only a new request: the one already shown is cleared without closing it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fileReveal?.requestId]);
   const creating = useRef(false);
   const lastFocusedPane = useRef<string | null>(null);
   const [launching, setLaunching] = useState(false);

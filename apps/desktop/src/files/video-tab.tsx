@@ -1,4 +1,5 @@
 import { useContext, useEffect, useState } from "react";
+import { PinFileButton } from "./pin-file-button";
 import { Download, RefreshCw } from "lucide-react";
 import { FILE_RANGE_DOWNLOAD_CAPABILITY } from "@concors/protocol";
 import { CompactLayoutContext } from "@/components/compact-layout";
@@ -117,6 +118,7 @@ export function VideoFileTab({ file }: { file: OpenFile }) {
         >
           {file.path}
         </span>
+        <PinFileButton file={file} />
         {save && (
           <SidebarTooltip place="title-bar" content="Download" disabled={!ready || saving !== null}>
             <Button

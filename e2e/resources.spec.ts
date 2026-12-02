@@ -108,7 +108,7 @@ test("detected previews stay separate from the process inventory and Resources o
 }) => {
   const operations = await resources(page);
   const sidebar = page.getByRole("navigation", { name: "Primary" });
-  await expect(sidebar.getByRole("button", { name: "Previews", exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: "Artifacts", exact: true })).toBeVisible();
   await expect(
     sidebar.getByRole("button", { name: "Open preview: Vite preview", exact: true }),
   ).toBeVisible();

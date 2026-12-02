@@ -49,7 +49,7 @@ test("two devices share workspace edits, reconnect, and switch isolated machines
     await expect(
       sidebar.getByRole("button", { name: "Concors acceptance", exact: true }),
     ).toBeVisible();
-    await expect(sidebar.getByRole("button", { name: "Previews", exact: true })).toHaveAttribute(
+    await expect(sidebar.getByRole("button", { name: "Artifacts", exact: true })).toHaveAttribute(
       "aria-expanded",
       "true",
     );

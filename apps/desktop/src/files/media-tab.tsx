@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { PinFileButton } from "./pin-file-button";
 import { RefreshCw, ZoomIn, ZoomOut } from "lucide-react";
 import { FILE_PREVIEW_CAPABILITY, type FilePreview } from "@concors/protocol";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
@@ -111,6 +112,7 @@ export function MediaFileTab({ file, kind }: { file: OpenFile; kind: "pdf" | "im
         >
           {file.path}
         </span>
+        <PinFileButton file={file} />
         {preview && (
           <div role="group" aria-label="Zoom" className="flex items-center">
             <SidebarTooltip place="title-bar" content="Zoom out" keys="⌘−">
