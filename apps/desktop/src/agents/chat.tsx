@@ -59,7 +59,7 @@ import { useAgentModelSelection } from "./use-model-selection";
 import { hasConversation } from "./provider-switch";
 import { timelineView } from "./thinking";
 import { PinnedSubAgents } from "./pinned-sub-agents";
-import { knownSubAgentRows, runningSubAgents } from "./running-sub-agents";
+import { knownSubAgentRows, pinnedSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
 import { SubAgentPanel } from "./sub-agent-view";
 
@@ -517,7 +517,7 @@ export function Chat({
     () => knownSubAgentRows(conversation.items, conversation.subAgents),
     [conversation.items, conversation.subAgents],
   );
-  const runningAgents = agent ? runningSubAgents(subAgentRows, agent) : [];
+  const pinnedAgents = agent ? pinnedSubAgents(subAgentRows, agent) : [];
   const latestPlan = conversation.items.findLast((item) => item.kind === "plan");
   const proposal = conversation.items.findLast(
     (item) => item.kind === "plan" && item.text.trim() && !item.presentation?.steps?.length,
@@ -636,7 +636,7 @@ export function Chat({
     <>
       {!compact && feedback}
       <PinnedSubAgents
-        agents={runningAgents}
+        agents={pinnedAgents}
         open={subAgent}
         onOpen={(target) => setSubAgent(target)}
         onClose={() => setSubAgent(null)}

@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { SUB_AGENT_STEPS, type AgentItem } from "@concors/protocol";
 import {
   knownSubAgentRows,
+  pinnedSubAgents,
   runningSubAgents,
   stepCount,
   subAgentLabel,
@@ -169,4 +170,33 @@ it("names a sub-agent by its kind only when the kind says something", () => {
   expect(subAgentLabel("code-reviewer")).toBe("code-reviewer");
   expect(subAgentLabel("general-purpose", 1)).toBe("Sub-agent 2");
   expect(subAgentLabel("explorer", 0)).toBe("explorer 1");
+});
+
+it("keeps the latest batch's finished sub-agents pinned, quietly, until a newer batch starts", () => {
+  const pinned = (rows: AgentItem[], chat: Parameters<typeof pinnedSubAgents>[1]) =>
+    pinnedSubAgents(rows, chat).map((agent) => `${agent.key}:${agent.finished ?? "running"}`);
+  const done = (id: string, turnId: string, status = "completed") =>
+    row(id, {
+      turnId,
+      status: "completed",
+      presentation: {
+        type: "sub_agent",
+        children: [{ id: `child-${id}`, status, message: null }],
+      },
+    });
+  // While the turn runs, they are pinned as working.
+  expect(pinned([row("a"), row("b")], working)).toEqual(["child-a:running", "child-b:running"]);
+  // Once it is over they stay, finished; one that failed says so.
+  expect(pinned([done("a", "turn"), done("b", "turn", "errored")], idle)).toEqual([
+    "child-a:done",
+    "child-b:failed",
+  ]);
+  // A later turn that started sub-agents takes over: the older finished ones go.
+  expect(
+    pinned([done("a", "turn"), row("c", { turnId: "next" })], { ...working, turnId: "next" }),
+  ).toEqual(["child-c:running"]);
+  // A later turn without sub-agents leaves them be.
+  expect(pinned([done("a", "turn")], { ...working, turnId: "next" })).toEqual(["child-a:done"]);
+  // Only the working ones count as running.
+  expect(runningSubAgents([done("a", "turn")], idle)).toEqual([]);
 });
