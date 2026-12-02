@@ -101,6 +101,9 @@ export class SessionChangeTracker {
   readonly #reconciling = new Map<string, Promise<void>>();
   readonly #pending = new Map<string, ReturnType<typeof setTimeout>>();
   #timer: ReturnType<typeof setInterval> | undefined;
+  /** Orders recording a file against asking Git, which a timestamp's millisecond cannot. */
+  #clock = 0;
+  readonly #touched = new Map<string, number>();
   #closed = false;
 
   constructor(host: ChangeTrackerHost, run: GitRun = runGit) {
@@ -264,6 +267,7 @@ export class SessionChangeTracker {
       record = { root, files: [] };
       this.#records.set(sessionId, record);
     }
+    this.#touched.set(`${sessionId}\0${path}`, ++this.#clock);
     const existing = record.files.find((file) => file.path === path);
     if (existing) existing.changedAt = at;
     else record.files.push({ path, status: "modified", added: 0, removed: 0, changedAt: at });
@@ -308,6 +312,8 @@ export class SessionChangeTracker {
     if (this.#closed) return;
     const sessions = [...this.#records].filter(([, record]) => record.root === root);
     if (!sessions.length) return this.#cleanOverlaps(root);
+    // A file recorded after Git was asked may not show in its answer yet.
+    const asked = ++this.#clock;
     let status: Map<string, GitStatus>;
     try {
       status = await checkoutStatus(root, this.#run);
@@ -323,10 +329,15 @@ export class SessionChangeTracker {
       }
     const counts = await lineCounts(root, owned, this.#run).catch(() => null);
     for (const [sessionId, record] of sessions) {
-      // Edited between the status above and now: kept for the next check.
       const files = record.files.flatMap((file) => {
         const now = status.get(file.path);
-        if (!now) return [];
+        // Edited since Git was asked: kept as it is for the next check.
+        if (!now) {
+          const key = `${sessionId}\0${file.path}`;
+          if ((this.#touched.get(key) ?? 0) > asked) return [file];
+          this.#touched.delete(key);
+          return [];
+        }
         const count = counts?.get(file.path);
         return [
           {

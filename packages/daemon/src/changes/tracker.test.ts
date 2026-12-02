@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AgentInfo } from "@concors/protocol";
 import { SessionChangeTracker } from "./tracker.ts";
+import { runGit } from "./git.ts";
 import { agent, gitRepo, host } from "./testing.ts";
 import { diffBody, parseNumstat, parseStatus } from "./git.ts";
 
@@ -94,6 +95,39 @@ describe("SessionChangeTracker", () => {
     await tracker.reconcile(root);
     expect(fake.byId.get(id)?.changes).toBeUndefined();
     expect(fake.saved.has(id)).toBe(false);
+  });
+
+  it("keeps a file edited while Git was being asked", async () => {
+    const root = gitRepo();
+    roots.push(root);
+    const session = agent(root);
+    const fake = host([session]);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((done) => (release = done));
+    // Git answers from before the edit, and only after the edit was recorded.
+    const tracker = new SessionChangeTracker(fake, async (cwd, args, options) => {
+      if (args[0] === "status") {
+        const answer = await runGit(cwd, args, options);
+        await gate;
+        return answer;
+      }
+      return runGit(cwd, args, options);
+    });
+    trackers.push(tracker);
+    writeFileSync(join(root, "app.ts"), "first\n");
+    await tracker.edited(session.id, root, ["app.ts"]);
+    const first = tracker.reconcile(root);
+    await new Promise((done) => setTimeout(done, 50));
+    writeFileSync(join(root, "style.css"), "late\n");
+    await tracker.edited(session.id, root, ["style.css"]);
+    release();
+    await first;
+    expect(
+      tracker
+        .files(session.id)
+        ?.files.map((file) => file.path)
+        .sort(),
+    ).toEqual(["app.ts", "style.css"]);
   });
 
   it("credits a file a command changed during the turn to that session", async () => {
