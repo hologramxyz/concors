@@ -118,6 +118,24 @@ interface PendingResolver {
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
 }
+/** What the agent manager asks of the bots, which it does not otherwise know about. */
+export interface AgentBotHooks {
+  /** Whether a session is a bot's own chat, whose `origin` may label work it sends. */
+  speaks(sessionId: string): boolean;
+  /**
+   * Who started a prompt in a bot's chat, recorded as one of its runs. `id` is the request, or
+   * for a queued prompt the queue entry, that it came from.
+   */
+  started(
+    info: AgentInfo,
+    prompt: {
+      id: string;
+      owner: string;
+      origin?: AgentItem["origin"];
+      trigger?: AgentItem["trigger"];
+    },
+  ): AgentItem["startedBy"];
+}
 interface Runtime {
   provider: AgentProvider;
   ready: Promise<AgentProvider>;
@@ -415,8 +433,15 @@ export class AgentManager {
       });
     return next;
   }
+  /** A forgotten bot's chats become ordinary ones, keeping their history and place. */
+  forgetBot(botId: string): void {
+    for (const agent of this.#store.agents())
+      if (agent.botId === botId) this.updateQuietly(agent.id, { botId: undefined });
+  }
   recordSupervisorUpdate(id: string, item: AgentItem): void {
-    if (!this.#store.agent(id).supervisor) throw new Error("Expected a Supervisor session");
+    const target = this.#store.agent(id);
+    if (!target.supervisor && !target.botId)
+      throw new Error("Expected a Supervisor or bot session");
     this.item(id, item.turnId, item);
   }
   private item(
@@ -434,6 +459,7 @@ export class AgentManager {
       | "attachments"
       | "origin"
       | "trigger"
+      | "startedBy"
     >,
   ): void {
     const previous = this.#store.agentItem(id, value.id);
@@ -668,7 +694,7 @@ export class AgentManager {
           controls: withClear(
             {
               ...AgentControlsSchema.parse(await provider.request("session/controls")),
-              ...(info.supervisor
+              ...(info.supervisor || info.botId
                 ? { fork: false, forkFromTurn: false, importSessions: false }
                 : {}),
             },
@@ -972,6 +998,8 @@ export class AgentManager {
     providerId: string,
     model: string | null,
     name?: string,
+    /** Set before its provider starts, so a bot's chat gets the bot's tools from the first turn. */
+    extra: Pick<AgentInfo, "botId"> = {},
   ): Promise<AgentInfo> {
     let info = this.#store.agents().find((agent) => agent.id === id);
     if (!info) {
@@ -987,6 +1015,7 @@ export class AgentManager {
         projectId,
         name: name ?? UNTITLED_CHAT_NAME,
         ...(name ? { tabName: name } : {}),
+        ...extra,
         engine: config.engine,
         providerLabel: config.label,
         directory: project.directory,
@@ -1021,6 +1050,8 @@ export class AgentManager {
 
   /** Only daemon-owned event receipts can label a user prompt, including queued deliveries. */
   triggerLabel?: (eventId: string) => AgentItem["trigger"];
+  /** The bots (see `bots/manager.ts`): whose chats may send work, and who started each prompt. */
+  bots?: AgentBotHooks;
 
   async request(request: AgentRequest, owner = "local"): Promise<AgentResult> {
     let mutation: string | undefined;
@@ -1037,6 +1068,17 @@ export class AgentManager {
         )
           throw new Error(
             "Keep Supervisor in its own conversation. Use /clear for a fresh chat or the provider picker to change harness.",
+          );
+        // A bot's chat belongs to its home workspace, where its files are; a copy would have
+        // the bot's tools without being the bot.
+        if (
+          current.botId &&
+          ["move", "delete", "fork-session", "import-session", "resume-session"].includes(
+            original.kind,
+          )
+        )
+          throw new Error(
+            "This chat belongs to a bot. Delete the bot from its Job tab first, or use /clear for a fresh chat.",
           );
         if (current.supervisor && request.sharing)
           this.#store.saveAgent({ ...current, supervisorSharing: request.sharing });
@@ -1506,7 +1548,11 @@ export class AgentManager {
           ...(project.id === this.#store.snapshot().supervisor?.id
             ? { supervisor: true as const, supervisorSharing: request.sharing }
             : {}),
-          name: UNTITLED_CHAT_NAME,
+          // Another harness for a bot's chat is still the bot.
+          ...(previous?.botId
+            ? { botId: previous.botId, tabName: previous.tabName ?? previous.name }
+            : {}),
+          name: previous?.botId ? previous.name : UNTITLED_CHAT_NAME,
           engine: this.registry.config(providerId).engine,
           providerLabel: this.registry.config(providerId).label,
           directory,
@@ -1549,7 +1595,9 @@ export class AgentManager {
       let info = this.#store.agent(op.sessionId);
       if ((op.kind === "send" || op.kind === "steer" || op.kind === "queue-add") && op.origin) {
         const source = this.#store.agent(op.origin.supervisorId);
-        if (
+        if (source.botId && this.bots?.speaks(source.id)) {
+          // A bot's work carries its name; its scope was checked where it sent it.
+        } else if (
           !source.supervisor ||
           source.supervisorSharing === null ||
           (source.supervisorSharing &&
@@ -1859,10 +1907,19 @@ export class AgentManager {
           owner === "webhook" || queueId
             ? this.triggerLabel?.(queueId ?? request.requestId)
             : undefined;
+        const startedBy = info.botId
+          ? this.bots?.started(info, {
+              id: queueId ?? request.requestId,
+              owner,
+              ...(op.origin ? { origin: op.origin } : {}),
+              ...(trigger ? { trigger } : {}),
+            })
+          : undefined;
         this.item(info.id, turnId, {
           id: `prompt:${request.requestId}`,
           kind: "user",
           title: trigger ? `Webhook · ${trigger.source}` : op.origin ? "From Supervisor" : "You",
+          ...(startedBy ? { startedBy } : {}),
           ...(trigger ? { trigger } : {}),
           ...(op.origin ? { origin: op.origin } : {}),
           ...(files.length ? { attachments: files.map(({ name, mime }) => ({ name, mime })) } : {}),
@@ -2125,7 +2182,9 @@ export class AgentManager {
       ...(previous.supervisor
         ? { supervisor: true as const, supervisorSharing: previous.supervisorSharing }
         : {}),
-      name: UNTITLED_CHAT_NAME,
+      ...(previous.botId ? { botId: previous.botId } : {}),
+      name: previous.botId ? previous.name : UNTITLED_CHAT_NAME,
+      ...(previous.botId && previous.tabName ? { tabName: previous.tabName } : {}),
       ...(previous.engine ? { engine: previous.engine } : {}),
       providerLabel: label,
       directory: previous.directory,
@@ -2216,7 +2275,7 @@ export class AgentManager {
       : [];
     const command = parseAgentCommand(text);
     const instructions =
-      info.supervisor || ["pi", "omp", "acp"].includes(info.engine ?? info.provider)
+      info.supervisor || info.botId || ["pi", "omp", "acp"].includes(info.engine ?? info.provider)
         ? this.tools?.(info).instructions
         : undefined;
     const runtime = this.#runtimes.get(id);

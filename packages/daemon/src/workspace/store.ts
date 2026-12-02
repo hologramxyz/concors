@@ -19,6 +19,8 @@ import {
   type RetiredAgent,
   AGENT_SESSION_LIMIT,
   MAX_LIVE_SUB_AGENTS,
+  BotSchema,
+  type Bot,
 } from "@concors/protocol";
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomUUID } from "node:crypto";
@@ -124,6 +126,7 @@ export class WorkspaceStore {
         CREATE TABLE IF NOT EXISTS agent_item_images (session_id TEXT NOT NULL, item_id TEXT NOT NULL, position INTEGER NOT NULL, attachment TEXT NOT NULL, PRIMARY KEY (session_id, item_id, position));
         CREATE TABLE IF NOT EXISTS supervisor_records (key TEXT PRIMARY KEY, value TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agent_defaults (provider TEXT PRIMARY KEY, settings TEXT NOT NULL, used_at INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS bots (id TEXT PRIMARY KEY, bot TEXT NOT NULL);
         PRAGMA user_version = ${version === 5 ? 5 : 4};
       `);
       const initial: WorkspaceSnapshot = {
@@ -198,6 +201,30 @@ export class WorkspaceStore {
       )
       .get(sessionId, eventId);
     return row ? this.agentItem(sessionId, String(row["item_id"])) : null;
+  }
+  /**
+   * Bots live in a table of their own. It is additive: the format version stays as it was, so an
+   * older daemon still opens this database, ignores the table, and reads each bot's chat as an
+   * ordinary chat (its parser drops the chat's `botId`).
+   */
+  bots(): Bot[] {
+    return this.#db
+      .prepare("SELECT bot FROM bots ORDER BY rowid")
+      .all()
+      .flatMap((row) => {
+        const parsed = BotSchema.safeParse(JSON.parse(String(row["bot"])));
+        return parsed.success ? [parsed.data] : [];
+      });
+  }
+  saveBot(bot: Bot): void {
+    this.#db
+      .prepare(
+        "INSERT INTO bots (id, bot) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET bot = excluded.bot",
+      )
+      .run(bot.id, JSON.stringify(BotSchema.parse(bot)));
+  }
+  deleteBot(id: string): void {
+    this.#db.prepare("DELETE FROM bots WHERE id = ?").run(id);
   }
   supervisorRecord(key: string): unknown {
     const row = this.#db.prepare("SELECT value FROM supervisor_records WHERE key = ?").get(key);

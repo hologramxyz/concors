@@ -12,6 +12,12 @@ export interface AgentToolContext {
   instructions?: string;
   /** Calls to `mcp` need no approval: see preapprovedTool. */
   preapproved?: boolean;
+  /**
+   * More of Concors's own servers, whose calls keep the chat's normal approvals: a bot gets the
+   * schedule tool here, beside its preapproved control tool, so a schedule it proposes is
+   * approved by the person.
+   */
+  extraMcp?: McpServer[];
 }
 export type AgentProviderFactory = (
   cwd: string,
@@ -31,8 +37,9 @@ export function usesMcpServer(config: ProviderConfig, server: McpServer): boolea
 export function providerFactory(registry: ProviderRegistry): AgentProviderFactory {
   return (cwd, onInput, provider = "codex", tools = {}) => {
     const original = registry.config(provider);
+    const concors = [...(tools.mcp ? [tools.mcp] : []), ...(tools.extraMcp ?? [])];
     const own = (original.params?.mcpServers ?? []).filter(
-      (s) => !tools.mcp || s.name !== tools.mcp.name,
+      (s) => !concors.some((server) => server.name === s.name),
     );
     const config = {
       ...original,
@@ -45,11 +52,11 @@ export function providerFactory(registry: ProviderRegistry): AgentProviderFactor
             .filter(
               (server) =>
                 usesMcpServer(original, server) &&
-                server.name !== tools.mcp?.name &&
+                !concors.some((c) => c.name === server.name) &&
                 !own.some((s) => s.name === server.name),
             ),
           ...own,
-          ...(tools.mcp && usesMcpServer(original, tools.mcp) ? [tools.mcp] : []),
+          ...concors.filter((server) => usesMcpServer(original, server)),
         ],
       },
     };
