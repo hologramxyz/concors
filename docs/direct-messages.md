@@ -28,7 +28,9 @@ chat leaves the machine.
 
 Each reader sees a card only as far as they may open the chat: the machine's owner, or someone it
 was shared with (the chat or its workspace, at any role). Anyone else sees **Private chat** and
-never its name. A chat someone marked Only me is theirs alone here too. Clicking a card opens the
+never its name. A chat someone marked Only me is theirs alone here too, from the moment it is
+posted: the app says so when posting it, so the card is private before the machine first reports
+it. Clicking a card opens the
 chat: at once on the machine this window is on, or after switching to that machine (yours, or
 one shared with you). The machine still decides what opens.
 
@@ -83,9 +85,18 @@ as one of the machine's bots is tagged, so an answer starts within a second or t
 - **Each tag is answered once.** A tag delivered but unanswered for 10 minutes is offered again
   (the machine remembers answers by tag id, so it is not run twice); after three tries it fails
   with a note in the conversation.
+- **A tag nobody picks up fails.** If the bot's machine has not collected a tag within 2 minutes
+  (it is off, or runs a daemon too old to answer tags), the tag fails and the conversation says
+  "Growthooor could not be reached. Its machine may be off or need an update." Checked whenever a
+  member's conversation list is read (`TAG_PICKUP_MS`, `expireUnclaimedTags`).
 - **Cards** come over the same inbox: it lists the chats cards on this machine showed in the last
   7 days, and the gateway follows them on the session host and posts changes to
-  `/api/v1/agent/dm/cards`.
+  `/api/v1/agent/dm/cards`. It follows on a connection marked `channel: "cards"`, which may only
+  subscribe and hears only chats' states (Only me ones too, so their cards say whose they are) and
+  workspace names.
+- **Names kept with shares** come over it too: the inbox lists the workspaces and chats shared on
+  this machine, and the gateway posts their new names when they are renamed to
+  `/api/v1/agent/shares/names` ([Sharing](sharing.md)).
 
 ## Real-time
 
@@ -109,9 +120,10 @@ when its version moves, which is also how its cards stay live.
 
 - concors-server `tests/dm-database.test.ts`: members only (404 for everyone else), team and owner
   rules for members and bots, unread counts, the cursor, cards per reader and Only me, tags with a
-  token for the tagger, the long poll, a bot's answer tagging another bot, leaving.
+  token for the tagger, the long poll, a bot's answer tagging another bot, leaving, a tag nobody
+  picks up, a card private from the start, names kept with shares.
 - `packages/daemon/src/bots/direct-messages.test.ts`: the answer stays within what the tagger may
   open, Only I can tag, the loop limit, one answer per tag, only the `dm` channel may ask.
 - `packages/daemon/src/managed/direct-messages*.test.ts`: the gateway's inbox, token check, cards,
-  and a tag reaching a real session host.
+  reported share names, and a tag reaching a real session host.
 - `e2e/direct-messages.spec.ts`: the screens, with two people and a bot.

@@ -13,7 +13,10 @@ per-port hostname such as `3000.m-example.concors.app`; HTTPS upstreams use an
 `https-<port>` label. The short-lived machine token travels in the URL fragment,
 is immediately removed by the gateway, and becomes an exact-host, HttpOnly,
 SameSite cookie. It is never forwarded to the development server. The gateway
-proxies normal HTTP and WebSocket/HMR traffic to loopback. Per-machine wildcard DNS
+proxies normal HTTP and WebSocket/HMR traffic to loopback. On a shared machine, a
+teammate's token opens a preview only when its server runs in a folder shared with
+them (a workspace, or a chat shared on its own); otherwise the gateway answers
+"This preview is not shared with you" ([Sharing](sharing.md)). Per-machine wildcard DNS
 and the existing wildcard certificate keep those routes private to authorized
 Concors users without publishing every server port directly.
 
