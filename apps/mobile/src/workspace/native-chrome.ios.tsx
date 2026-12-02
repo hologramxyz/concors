@@ -99,6 +99,7 @@ const symbols = {
   machine: "server.rack",
   account: "person.crop.circle",
   at: "at",
+  changes: "plusminus",
 } as const;
 const providerImages = {
   model: require("../../assets/codex.png"),

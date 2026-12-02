@@ -1914,6 +1914,15 @@ body {
 .mobile-main:has(.mobile-notice) .message-list-trigger {
   top: 4px;
 }
+/* A panel that covers the chat (Review changes, a sub-agent's details) starts under the floating
+   header, so its own title and close stay clear of the header's controls, which on iPhone are
+   native glass drawn over the page, and the header's Review changes pill can close it again. */
+.mobile-pane .sub-agent-panel {
+  top: calc(var(--mobile-header-height) + var(--mobile-strip-height));
+}
+.mobile-main:has(.mobile-notice) .mobile-pane .sub-agent-panel {
+  top: 0;
+}
 .mobile-main:has(.mobile-notice) .chat-timeline-shell [aria-label="Chat timeline"] {
   padding-top: 56px;
   scroll-padding-top: 56px;
@@ -1951,6 +1960,14 @@ body {
     var(--background) calc(100% - 20px),
     transparent
   );
+}
+/* With a panel over the chat (Review changes, a sub-agent's details), the fade is solid: the chat
+   under the panel would otherwise read through it, between the tabs and the panel's title. */
+.mobile-main:has(> .mobile-pane[data-pane-profile="chat"] .sub-agent-panel):not(
+    :has(.mobile-notice)
+  )
+  > .mobile-header:is(*, :has(.mobile-tab-strip))::before {
+  background: var(--background);
 }
 /* Glass to match the web header's controls, so it stays on web and Android beside them.
    Rows run the full width, so a narrower chat column would cost every message for one button. */
@@ -2037,4 +2054,28 @@ body {
   position: absolute;
   inset: auto 16px calc(var(--mobile-safe-bottom) + 16px);
   z-index: 1;
+}
+/* Review changes in the header's row: a glass pill with the changed-file count (review-changes-button.tsx). */
+.mobile-review-changes {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 6px;
+  height: 44px;
+  padding: 0 14px;
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mobile-review-changes svg {
+  width: 18px;
+  height: 18px;
+}
+.mobile-review-changes[aria-pressed="true"]::before {
+  opacity: 1;
+}
+.mobile-review-changes:focus-visible:not([data-pointer-focus]) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }

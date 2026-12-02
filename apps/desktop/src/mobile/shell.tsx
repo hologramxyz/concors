@@ -75,6 +75,7 @@ import { MobileOrganizationPicker } from "./organization-picker";
 import type { SettingsPage } from "@/settings/navigation";
 import { NativeSurfaces } from "./native-surfaces";
 import { NativeHeaderButton } from "./native-header-button";
+import { MobileReviewChangesButton } from "./review-changes-button";
 import { useHostCollapsedWorkspaces } from "./collapsed-workspaces";
 import { FollowUpPreferencesContext } from "@/agents/follow-ups";
 import { ResourceStatus } from "@/host/resource-status";
@@ -906,6 +907,9 @@ function MobileWorkspaceContent({
                                   onClick={() => setSupervisorOverview(!supervisorOverview)}
                                 />
                               </div>
+                            )}
+                            {!page && pane?.profile === "chat" && (
+                              <MobileReviewChangesButton sessionId={pane.sessionId} />
                             )}
                             <NativeHeaderButton
                               icon="files"

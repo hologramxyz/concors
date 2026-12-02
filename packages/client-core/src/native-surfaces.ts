@@ -26,6 +26,7 @@ export const NativeIconSchema = z.enum([
   "machine",
   "account",
   "at",
+  "changes",
 ]);
 export type NativeIcon = z.infer<typeof NativeIconSchema>;
 // Model IDs and encoded feature values must survive both sides of the native bridge.

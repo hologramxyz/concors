@@ -96,6 +96,11 @@ Phone-specific behavior:
   the confirmation reads "This closes the tab on all your devices."
   No local-only names or schema migrations are introduced. Desktop split siblings cannot be
   renamed independently, so mobile does not offer a misleading rename action for those rows.
+- When the chat on screen has uncommitted changes, a "3 files" pill sits in the header's row
+  between the workspace name and Files (desktop's "3 files changed" and Review changes in the pane
+  header). It opens desktop's Review changes panel over the chat, below the header, with Commit and
+  Open PR as on desktop; tapping it again or the panel's close returns to the chat. On iPhone it is
+  native glass like the other header buttons (`changes` icon). See [Each chat's changes](session-changes.md).
 - Files opens full-screen from the right, with a directory tree and separate open-file strip.
   Swipe left from chat or the terminal opens it, swipe right returns; the sidebar retains the
   opposite gesture. Horizontal terminal gestures are handled before xterm can consume them;
