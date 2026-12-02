@@ -39,6 +39,90 @@ function fixture() {
 }
 
 describe("workspace commands", () => {
+  it("keeps a chat from another machine in a chat pane of its own, by tab or by split", () => {
+    const { state, projectId, tabId, paneId } = fixture();
+    const remote = {
+      machineId: "dashk-machine",
+      projectId: id(),
+      sessionId: id(),
+      owner: "Dashk",
+      title: "Signup bug",
+    };
+    const newPaneId = id();
+    const split = applyWorkspaceOperation(state, {
+      kind: "pane.split",
+      projectId,
+      tabId,
+      expectedVersion: 1,
+      paneId,
+      newPaneId,
+      splitId: id(),
+      axis: "horizontal",
+      profile: "chat",
+      remote,
+    });
+    const node = (snapshot: WorkspaceSnapshot, pane: string) =>
+      snapshot.projects[0]!.tabs.flatMap((tab) => tab.nodes).find((each) => each.id === pane);
+    expect(node(split, newPaneId)).toMatchObject({ profile: "chat", sessionId: null, remote });
+    expect(node(split, paneId)).not.toHaveProperty("remote");
+    const parsed = WorkspaceCommandSchema.parse({
+      type: "workspace.command",
+      commandId: id(),
+      epoch: id(),
+      operation: {
+        kind: "pane.split",
+        projectId,
+        tabId,
+        expectedVersion: 2,
+        paneId,
+        newPaneId: id(),
+        splitId: id(),
+        axis: "vertical",
+        profile: "chat",
+        remote,
+      },
+    });
+    expect(parsed.operation).toMatchObject({ remote });
+
+    const tabPane = id();
+    const tab = applyWorkspaceOperation(split, {
+      kind: "tab.create",
+      projectId,
+      expectedVersion: 2,
+      tabId: id(),
+      paneId: tabPane,
+      name: "Signup bug",
+      profile: "chat",
+      remote,
+    });
+    expect(node(tab, tabPane)).toMatchObject({ remote, sessionId: null });
+
+    // Only as a chat; and choosing what the pane shows makes it this machine's again.
+    expect(() =>
+      applyWorkspaceOperation(tab, {
+        kind: "pane.split",
+        projectId,
+        tabId,
+        expectedVersion: 3,
+        paneId,
+        newPaneId: id(),
+        splitId: id(),
+        axis: "horizontal",
+        profile: "shell",
+        remote,
+      }),
+    ).toThrow("A chat from another machine opens in a chat pane");
+    const local = applyWorkspaceOperation(tab, {
+      kind: "pane.configure",
+      projectId,
+      tabId,
+      expectedVersion: 3,
+      paneId: newPaneId,
+      profile: "chat",
+    });
+    expect(node(local, newPaneId)).not.toHaveProperty("remote");
+  });
+
   it("names a pane, keeps the name through a profile change and clears it", () => {
     const { state, projectId, tabId, paneId } = fixture();
     const pane = (snapshot: WorkspaceSnapshot) =>

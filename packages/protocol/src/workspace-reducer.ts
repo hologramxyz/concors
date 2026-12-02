@@ -24,6 +24,19 @@ function requireValue<T>(value: T | undefined, label: string): T {
   return value;
 }
 
+/** A pane showing another machine's chat is a plain chat pane: no terminal, no CLI. */
+function remoteChatPane(op: {
+  profile: string;
+  terminalProfileId?: string | undefined;
+  remote?: unknown;
+}): void {
+  if (op.remote && (op.profile !== "chat" || op.terminalProfileId))
+    throw new WorkspaceOperationError(
+      "INVALID_OPERATION",
+      "A chat from another machine opens in a chat pane",
+    );
+}
+
 function closeTab(state: WorkspaceSnapshot, projectId: string, tabId: string): void {
   const project = requireValue(
     state.projects.find((p) => p.id === projectId),
@@ -208,6 +221,7 @@ export function applyWorkspaceOperation(
           (op.profile === "shell" || op.profile === "chat")
         )
           project.followPaneId = op.paneId;
+        remoteChatPane(op);
         project.tabs.push({
           id: op.tabId,
           name: op.name,
@@ -220,6 +234,7 @@ export function applyWorkspaceOperation(
               ...selectedProfile(op.profile, op.terminalProfileId),
               sessionId: null,
               directory,
+              ...(op.remote ? { remote: { ...op.remote } } : {}),
             },
           ],
         });
@@ -464,7 +479,10 @@ export function applyWorkspaceOperation(
               if (next.terminalProfile) pane.terminalProfile = next.terminalProfile;
               else delete pane.terminalProfile;
               pane.profile = op.profile;
+              // Choosing what a pane shows makes it this machine's again.
+              delete pane.remote;
             } else if (op.kind === "pane.split") {
+              remoteChatPane(op);
               claim(op.newPaneId);
               claim(op.splitId);
               for (const node of tab.nodes)
@@ -498,6 +516,7 @@ export function applyWorkspaceOperation(
                       : {}),
                   sessionId: null,
                   directory: pane.directory ?? project.directory,
+                  ...(op.remote ? { remote: { ...op.remote } } : {}),
                 },
               );
             } else if (tab.root === pane.id) closeTab(state, project.id, tab.id);

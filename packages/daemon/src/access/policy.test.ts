@@ -14,6 +14,7 @@ import {
 import type { Identity } from "./identity.ts";
 import {
   authorize,
+  authorizeWorkspaceOperation,
   canSeeSession,
   filterOutgoing,
   filterSnapshot,
@@ -1056,6 +1057,54 @@ describe("Only me", () => {
 });
 
 describe("snapshot filtering", () => {
+  it("keeps a chat from another machine on its owner's desk, and lets nobody else add one", () => {
+    const remote = {
+      machineId: "simone-machine",
+      projectId: uuid(700),
+      sessionId: uuid(701),
+      owner: "Simone",
+      title: "Signup bug",
+    };
+    const withRemote: WorkspaceSnapshot = {
+      ...SNAPSHOT,
+      projects: SNAPSHOT.projects.map((project) =>
+        project.id === P1
+          ? {
+              ...project,
+              tabs: project.tabs.map((each) =>
+                each.id === T5 ? { ...each, nodes: [{ ...each.nodes[0]!, remote }] } : each,
+              ),
+            }
+          : project,
+      ),
+    };
+    const remoteWorld = { ...world, snapshot: () => withRemote };
+    for (const role of ["watch", "steer", "admin"] as const)
+      expect(
+        filterSnapshot(guest(role), withRemote, remoteWorld).projects[0]!.tabs.map((t) => t.id),
+      ).not.toContain(T5);
+    expect(
+      filterSnapshot(owner, withRemote, remoteWorld).projects[0]!.tabs.map((t) => t.id),
+    ).toContain(T5);
+    const add = {
+      kind: "tab.create" as const,
+      projectId: P1,
+      expectedVersion: 3,
+      tabId: uuid(702),
+      paneId: uuid(703),
+      name: "Signup bug",
+      profile: "chat" as const,
+      remote,
+    };
+    expect(authorizeWorkspaceOperation(guest("admin"), add, remoteWorld)).toMatchObject({
+      allow: false,
+      reason: "Only the owner of this machine can do that.",
+    });
+    expect(authorizeWorkspaceOperation(owner, add, remoteWorld).allow).toBe(true);
+    const { remote: _remote, ...plain } = add;
+    expect(authorizeWorkspaceOperation(guest("steer"), plain, remoteWorld).allow).toBe(true);
+  });
+
   it("shows a Watcher only shared workspaces, without terminals, Supervisor or other people's selection", () => {
     const view = filterSnapshot(guest("watch"), SNAPSHOT, world);
     expect(view.projects.map((p) => p.id)).toEqual([P1, P2]);

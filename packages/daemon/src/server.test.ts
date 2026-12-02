@@ -190,6 +190,7 @@ describe("WebSocket handshake", () => {
           "schedule-follows-chat",
           "directional-pane-split",
           "pane-rename",
+          "remote-chat-panes",
           "project-rename",
           "project-close",
           "artifact-pins",

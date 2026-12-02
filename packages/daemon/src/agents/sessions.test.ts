@@ -122,6 +122,54 @@ async function setup(resumeError?: string) {
   expect(providers).toHaveLength(1);
   return { a, b, id, url };
 }
+it("never starts a chat of its own in a pane that shows another machine's chat", async () => {
+  directory = await mkdtemp(join(tmpdir(), "concors-chat-"));
+  const a = await open(await boot());
+  const projectId = randomUUID(),
+    tabId = randomUUID(),
+    paneId = randomUUID();
+  const command = (operation: WorkspaceOperation) =>
+    a.executeWorkspace({
+      type: "workspace.command",
+      commandId: randomUUID(),
+      epoch: a.workspace!.epoch,
+      operation,
+    });
+  await command({ kind: "project.add", projectId, name: "Desk", directory });
+  const remote = {
+    machineId: "dashk-machine",
+    projectId: randomUUID(),
+    sessionId: randomUUID(),
+    owner: "Dashk",
+    title: "Signup bug",
+  };
+  const created = await command({
+    kind: "tab.create",
+    projectId,
+    tabId,
+    paneId,
+    expectedVersion: 0,
+    name: "Signup bug",
+    profile: "chat",
+    remote,
+  });
+  expect(created.outcome.status).toBe("accepted");
+  expect(a.workspace!.projects[0]!.tabs[0]!.nodes[0]).toMatchObject({ remote, sessionId: null });
+  const result = await action(a, {
+    kind: "start",
+    epoch: a.workspace!.epoch,
+    projectId,
+    tabId,
+    paneId,
+    expectedVersion: 1,
+  });
+  expect(result.outcome).toMatchObject({
+    status: "error",
+    message: "This pane shows a chat on another machine",
+  });
+  expect(providers).toHaveLength(0);
+});
+
 it("starting a chat in its pane leaves a layout edit made from the snapshot before it valid", async () => {
   const { a } = await setup();
   const project = a.workspace!.projects[0]!;

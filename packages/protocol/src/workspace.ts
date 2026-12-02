@@ -27,6 +27,11 @@ export const PROJECT_RENAME_CAPABILITY = "project-rename";
 export const PROJECT_CLOSE_CAPABILITY = "project-close";
 /** The daemon keeps each workspace's pinned artifacts and accepts `artifact.pin`/`artifact.unpin`. */
 export const ARTIFACT_PINS_CAPABILITY = "artifact-pins";
+/**
+ * The daemon keeps chat panes that show a chat on another machine (`remote` on a pane, from
+ * `tab.create` and `pane.split`), and never starts a chat of its own in one.
+ */
+export const REMOTE_CHAT_PANES_CAPABILITY = "remote-chat-panes";
 /** A machine-owned Supervisor conversation, outside the user's workspace list. */
 export const SUPERVISOR_CAPABILITY = "supervisor-v1";
 
@@ -35,6 +40,21 @@ const Name = z.string().trim().min(1).max(120);
 const Version = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 export const PaneProfileSchema = z.enum(["shell", "chat", "codex", "claude", "opencode"]);
 export type PaneProfile = z.infer<typeof PaneProfileSchema>;
+
+/**
+ * A chat someone shared from their own machine, shown in a pane of this one. The pane only points
+ * at it: the app reaches that machine with the viewer's own machine token, and that machine decides
+ * what they may see and do. Whose machine it is and the chat's name are kept for when it cannot be
+ * reached ("Dashk's machine is offline").
+ */
+export const RemoteChatSchema = z.object({
+  machineId: z.string().trim().min(1).max(128),
+  projectId: z.string().uuid(),
+  sessionId: z.string().uuid(),
+  owner: z.string().trim().min(1).max(120),
+  title: z.string().trim().min(1).max(120),
+});
+export type RemoteChat = z.infer<typeof RemoteChatSchema>;
 
 export const LayoutNodeSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -46,6 +66,8 @@ export const LayoutNodeSchema = z.discriminatedUnion("kind", [
     terminalProfile: SavedTerminalProfileSchema.optional(),
     sessionId: Id.nullable(),
     directory: z.string().min(1).max(4096).optional(),
+    /** A chat on another machine; such a pane never holds a session of this machine. */
+    remote: RemoteChatSchema.optional(),
   }),
   z.object({
     id: Id,
@@ -180,6 +202,8 @@ export const WorkspaceOperationSchema = z.discriminatedUnion("kind", [
     paneId: Id,
     name: Name,
     profile: PaneProfileSchema,
+    /** Needs "remote-chat-panes"; the profile must be "chat". */
+    remote: RemoteChatSchema.optional(),
   }),
   z.object({ kind: z.literal("tab.rename"), ...TabTarget, name: Name }),
   z.object({ kind: z.literal("tab.move"), ...TabTarget, index: z.number().int().min(0).max(31) }),
@@ -195,6 +219,8 @@ export const WorkspaceOperationSchema = z.discriminatedUnion("kind", [
     axis: z.enum(["horizontal", "vertical"]),
     before: z.boolean().optional(),
     profile: PaneProfileSchema,
+    /** Needs "remote-chat-panes"; the profile must be "chat". */
+    remote: RemoteChatSchema.optional(),
   }),
   z.object({ kind: z.literal("pane.close"), ...TabTarget, paneId: Id }),
   // `null` clears a custom name. Daemons without the "pane-rename" capability reject this.
