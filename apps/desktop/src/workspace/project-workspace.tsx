@@ -22,6 +22,7 @@ import type {
   WorkspaceTab,
 } from "@concors/protocol";
 import { Button } from "@/components/ui/button";
+import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { cn } from "cn";
 import { PaneLayout } from "./pane-layout";
 import { VisitedTab } from "./visited-tab";
@@ -30,6 +31,7 @@ import { CloseTabButton, LatestAgents, TabButton, TabTooltip } from "./tab-butto
 import { tabTitle } from "./tab-title";
 import { TabStrip } from "./tab-strip";
 import { tabDragEdgeScroll } from "./tab-strip-scroll";
+import { WorkspacePage } from "./workspace-page";
 
 /** How long a tab takes to shrink away; matches `tab-close` in styles.css. */
 const TAB_CLOSE_MS = 180;
@@ -154,7 +156,17 @@ export function ProjectWorkspace({
     renameRef.current = next;
     setRenaming(next);
   };
+  // The workspace's own page, over its tabs until a tab, a file or a navigation is chosen.
+  const [pageFor, setPageFor] = useState<string | null>(null);
+  const navigation = `${workspace.selection?.tabId}:${scope}:${focusRequest?.requestId}`;
+  const [pageNavigation, setPageNavigation] = useState(navigation);
+  if (navigation !== pageNavigation) {
+    setPageNavigation(navigation);
+    setPageFor(null);
+  }
   const project = workspace.projects.find((p) => p.id === workspace.selection?.projectId);
+  const workspacePage = !!project && pageFor === project.id;
+  const tabShown = !activeFile && !workspacePage;
   const retained = useRetainedProjects(
     project?.id ?? null,
     workspace.projects.map((p) => p.id),
@@ -388,10 +400,34 @@ export function ProjectWorkspace({
               });
             }}
           >
+            {/* The session header: its workspace, then the session's tab, so it reads
+                "Workspace / Session" with the session named once, by its tab. The name opens the
+                workspace's own page. */}
+            <SidebarTooltip place="title-bar" content={`${project.name} workspace page`}>
+              <button
+                type="button"
+                aria-label={`${project.name} workspace page`}
+                aria-pressed={workspacePage}
+                data-workspace-crumb=""
+                onClick={() => {
+                  files.select(scope, null);
+                  setPageFor(workspacePage ? null : project.id);
+                }}
+                className={cn(
+                  "max-w-40 shrink-0 truncate rounded-md px-1.5 py-1 text-ui hover:bg-raised-fill hover:text-foreground",
+                  workspacePage ? "bg-raised-fill text-foreground" : "text-muted-foreground",
+                )}
+              >
+                {project.name}
+              </button>
+            </SidebarTooltip>
+            <span aria-hidden="true" className="shrink-0 text-ui text-muted-foreground">
+              /
+            </span>
             <TabStrip
               listRef={tabList}
               scopeId={project.id}
-              activeId={activeFile?.id ?? selected?.id}
+              activeId={activeFile?.id ?? (workspacePage ? undefined : selected?.id)}
               order={[...project.tabs, ...projectFiles].map((item) => item.id).join()}
               dragSlot={
                 // Only the active tab: following another dragged tab would drag the strip away
@@ -411,7 +447,7 @@ export function ProjectWorkspace({
                   <ContextMenu.Trigger asChild>
                     <div
                       data-tab-id={tab.id}
-                      data-active-tab={!activeFile && selected?.id === tab.id ? "" : undefined}
+                      data-active-tab={tabShown && selected?.id === tab.id ? "" : undefined}
                       onAnimationEnd={(event) => {
                         if (event.animationName === "tab-close") sendClose(tab.id);
                       }}
@@ -460,7 +496,7 @@ export function ProjectWorkspace({
                       }
                       className={cn(
                         "project-tab group flex shrink-0 items-center rounded-md border",
-                        !activeFile && selected?.id === tab.id && tabDrag?.tabId !== tab.id
+                        tabShown && selected?.id === tab.id && tabDrag?.tabId !== tab.id
                           ? "border-transparent bg-raised-fill"
                           : "border-transparent",
                         closingTabs.has(tab.id) && "tab-closing",
@@ -497,13 +533,14 @@ export function ProjectWorkspace({
                         <TabTooltip tab={tab}>
                           <TabButton
                             tab={tab}
-                            selected={!activeFile && selected?.id === tab.id}
+                            selected={tabShown && selected?.id === tab.id}
                             data-shortcut-tab-id={tab.id}
                             onDoubleClick={() => startRename(tab)}
                             disabled={!connected}
                             onClick={() => {
                               files.select(scope, null);
-                              if (!activeFile && selected?.id === tab.id) return;
+                              setPageFor(null);
+                              if (tabShown && selected?.id === tab.id) return;
                               onCommand({
                                 kind: "selection.set",
                                 projectId: project.id,
@@ -578,6 +615,12 @@ export function ProjectWorkspace({
         )}
         <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
           <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+            {!activeFile && workspacePage && (
+              <WorkspacePage
+                project={project}
+                onOpenFile={(path) => files.open(project, { path })}
+              />
+            )}
             {activeFile && (
               <ProjectFileLinks project={{ ...project, directory: activeFile.directory }}>
                 <FileTab key={activeFile.id} file={activeFile} />
@@ -588,7 +631,7 @@ export function ProjectWorkspace({
               .filter((owner) => retained.has(owner.id))
               .flatMap((owner) =>
                 owner.tabs.map((tab) => {
-                  const active = !activeFile && owner.id === project.id && tab.id === selected?.id;
+                  const active = tabShown && owner.id === project.id && tab.id === selected?.id;
                   return (
                     <VisitedTab key={tab.id} active={active}>
                       <ProjectFileLinks project={owner}>
@@ -608,7 +651,7 @@ export function ProjectWorkspace({
                   );
                 }),
               )}
-            {!activeFile && !selected && (
+            {tabShown && !selected && (
               <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
                 <p>No tabs in this project yet.</p>
                 <NewTabMenu

@@ -28,9 +28,12 @@ const RECENT_ARTIFACTS = 5;
  */
 export function ArtifactsSidebar({
   compact = false,
+  projectId,
   onOpenFile,
 }: {
   compact?: boolean;
+  /** Only this workspace's: its pins, and the previews its servers run (its workspace page). */
+  projectId?: string;
   /** Opens a workspace's file as a file tab, as opening it from the Files tree does. */
   onOpenFile: (projectId: string, path: string) => void;
 }) {
@@ -51,9 +54,15 @@ export function ArtifactsSidebar({
   const supported = !!capabilities?.includes(RESOURCES_CAPABILITY);
   const renamable = !!capabilities?.includes(PREVIEW_NAMES_CAPABILITY);
   const items = connection ? discoveredPreviews(snapshot?.processes ?? [], connection) : [];
-  const pinned = pinnedArtifacts(pins.workspace);
+  const pinned = pinnedArtifacts(pins.workspace).filter(
+    ({ project }) => !projectId || project.id === projectId,
+  );
   const running = new Map(items.map((preview) => [preview.port, preview]));
-  const recent = items.filter((preview) => !previewPin(pins.workspace, preview.port));
+  const recent = items.filter(
+    (preview) =>
+      !previewPin(pins.workspace, preview.port) &&
+      (!projectId || preview.process.projectId === projectId),
+  );
   const recentShown = allRecent ? recent : recent.slice(0, RECENT_ARTIFACTS);
   const pinAction = (action: Promise<void>, failure: string) => {
     setError(null);
@@ -310,7 +319,7 @@ export function ArtifactsSidebar({
       )}
     </ul>
   );
-  const empty = !pinnedRows.length && !items.length;
+  const empty = !pinnedRows.length && !recent.length;
   const dialog = (
     <StopProcessDialog
       connection={connection}

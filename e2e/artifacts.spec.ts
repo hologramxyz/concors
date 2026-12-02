@@ -135,3 +135,53 @@ test("Artifacts lists pinned files and previews first, on every device, and open
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("the workspace's name heads its tab row and opens its own page of artifacts", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const root = mkdtempSync(join(tmpdir(), "concors-workspace-page-"));
+  writeFileSync(join(root, "notes.md"), "# Notes\n");
+  try {
+    await previews(page, []);
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Page site", root);
+    const row = page.locator("[data-workspace-tab-row]");
+    const crumb = row.getByRole("button", { name: "Page site workspace page" });
+    await expect(crumb).toBeVisible();
+    // "Workspace / Session": the name, then the session's own tab, which is not named again.
+    await expect(row).toContainText("Page site/Terminal");
+
+    await page.getByRole("button", { name: "Toggle project files" }).click();
+    const tree = page.getByRole("complementary", { name: "Project files" });
+    await tree.getByRole("button", { name: "notes.md", exact: true }).click();
+    await page.getByRole("button", { name: "Pin notes.md" }).click();
+    await page.getByRole("button", { name: "Close notes.md file" }).click();
+    await page.getByRole("button", { name: "Toggle project files" }).click();
+
+    await crumb.click();
+    await expect(crumb).toHaveAttribute("aria-pressed", "true");
+    const own = page.getByRole("region", { name: "Page site workspace" });
+    await expect(own.getByRole("button", { name: "Open file: notes.md" })).toBeVisible();
+    // The terminal stays running underneath, only hidden.
+    await expect(page.getByRole("region", { name: "Terminal pane", exact: true })).toBeHidden();
+    await page.screenshot({ path: "/dev/shm/pw-ui-shots/workspace-page.png" });
+    await own.getByRole("button", { name: "Open file: notes.md" }).click();
+    await expect(page.getByRole("region", { name: "File notes.md" })).toBeVisible();
+
+    // Choosing the session's tab leaves the page.
+    await page.getByRole("button", { name: "Close notes.md file" }).click();
+    await expect(own).toBeVisible();
+    await row
+      .getByRole("button", { name: /^Terminal/ })
+      .first()
+      .click();
+    await expect(own).toHaveCount(0);
+    await expect(crumb).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByRole("region", { name: "Terminal pane", exact: true })).toBeVisible();
+    await own.page().screenshot({ path: "/dev/shm/pw-ui-shots/session-header.png" });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
