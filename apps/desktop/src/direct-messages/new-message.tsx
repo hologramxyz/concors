@@ -98,7 +98,7 @@ export function NewMessageDialog({ onClose }: { onClose: () => void }) {
             Only the people you pick can read it. Bots answer when someone tags them.
           </DialogDescription>
         </DialogHeader>
-        <DialogBody className="flex flex-col gap-3">
+        <DialogBody className="flex flex-col gap-3 py-1">
           <Input
             aria-label="Find people and bots"
             placeholder="Find people and bots"

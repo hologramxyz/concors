@@ -45,7 +45,7 @@ export function MemberAvatar({
 /** Up to two faces, overlapping, for a conversation's row; one for a conversation with one. */
 export function MemberStack({
   members,
-  size = 20,
+  size = 18,
 }: {
   members: readonly DmMember[];
   size?: number;
@@ -53,14 +53,9 @@ export function MemberStack({
   const shown = members.slice(0, 2);
   if (!shown.length) return <span className="shrink-0" style={{ width: size, height: size }} />;
   return (
-    <span className="flex shrink-0 items-center -space-x-1.5" aria-hidden="true">
+    <span className="flex shrink-0 items-center -space-x-1" aria-hidden="true">
       {shown.map((member) => (
-        <MemberAvatar
-          key={member.id}
-          member={member}
-          size={shown.length > 1 ? size - 2 : size}
-          className="ring-2 ring-sidebar"
-        />
+        <MemberAvatar key={member.id} member={member} size={size} className="ring-2 ring-sidebar" />
       ))}
     </span>
   );

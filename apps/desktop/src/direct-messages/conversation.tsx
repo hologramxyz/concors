@@ -247,7 +247,9 @@ function Message({
       <article data-dm-message="mine" className="ml-auto flex max-w-[90%] flex-col items-end">
         {message.body && (
           <div className="mobile-user-bubble rounded-2xl bg-raised-fill px-4 py-3">
-            <p className="break-words whitespace-pre-wrap">{withMentions(message.body, names)}</p>
+            <div className="chat-markdown break-words">
+              <p className="whitespace-pre-wrap">{withMentions(message.body, names)}</p>
+            </div>
           </div>
         )}
         {cards}
@@ -278,7 +280,9 @@ function Message({
           <AgentMarkdown>{message.body}</AgentMarkdown>
         ) : (
           message.body && (
-            <p className="break-words whitespace-pre-wrap">{withMentions(message.body, names)}</p>
+            <div className="chat-markdown break-words">
+              <p className="whitespace-pre-wrap">{withMentions(message.body, names)}</p>
+            </div>
           )
         )}
         {cards}
@@ -320,7 +324,7 @@ function Composer({ conversation }: { conversation: DmConversation }) {
     () =>
       context?.machineId
         ? agents
-            .filter((a) => !a.supervisor && !a.dmThread)
+            .filter((a) => !a.supervisor && !a.botId && !a.dmThread)
             .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
         : [],
     [agents, context?.machineId],
