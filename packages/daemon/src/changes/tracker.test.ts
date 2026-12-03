@@ -206,7 +206,9 @@ describe("SessionChangeTracker", () => {
     const { root, sessions, tracker } = setup();
     const id = sessions[0]!.id;
     writeFileSync(join(root, "app.ts"), "agent edit\n");
-    const probe = vi.spyOn(repositories, "workTreeRoot").mockRejectedValueOnce(new Error("timeout"));
+    const probe = vi
+      .spyOn(repositories, "workTreeRoot")
+      .mockRejectedValueOnce(new Error("timeout"));
     try {
       await tracker.edited(id, root, ["app.ts"]);
       execFileSync("git", ["-C", root, "commit", "-qm", "Commit agent edit", "--", "app.ts"]);
@@ -224,7 +226,9 @@ describe("SessionChangeTracker", () => {
     const [first, second] = sessions as [AgentInfo, AgentInfo];
     writeFileSync(join(root, "app.ts"), "agent edit\n");
     writeFileSync(join(root, "style.css"), "body { color: red }\n");
-    const probe = vi.spyOn(repositories, "workTreeRoot").mockRejectedValueOnce(new Error("timeout"));
+    const probe = vi
+      .spyOn(repositories, "workTreeRoot")
+      .mockRejectedValueOnce(new Error("timeout"));
     try {
       await Promise.all([
         tracker.edited(first.id, root, ["app.ts"]),
