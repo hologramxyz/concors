@@ -258,4 +258,72 @@ it("appends history across shared checkouts, retries errors, and keeps earlier r
     ).toBe(2),
   );
   expect(app()?.pullRequests.map((item) => item.number)).toEqual([3, 2, 1]);
+
+  store.invalidate();
+  connection.requestPullRequests.mockResolvedValueOnce(
+    listed([listing([{ ...first, pullRequests: [row(4), row(3)] }])]),
+  );
+  store.refresh(layout);
+  await vi.waitFor(() => expect(app()?.pullRequests.map((item) => item.number)).toEqual([4, 3]));
+});
+
+it("gives a newly opened checkout the expanded stream before it loads another page", async () => {
+  const { connection } = setup(["workspace-pull-requests", "pull-request-states"]);
+  const store = new PullRequestStore(connection, "merged");
+  const other = { ...project, id: crypto.randomUUID(), directory: "/hologram/app" };
+  const layout = { ...workspace, projects: [project, other] };
+  const row = (number: number) => ({
+    number,
+    title: `Change ${number}`,
+    url: `https://github.com/hologram/app/pull/${number}`,
+    author: null,
+    mine: false,
+    draft: false,
+    branch: "change",
+    createdAt: "",
+    updatedAt: "",
+    review: null,
+    checks: null,
+  });
+  const first = {
+    ...repository("hologram/app", 3),
+    pullRequests: [row(3)],
+    nextCursor: "second",
+  };
+  const otherListing = {
+    projectId: other.id,
+    directory: other.directory,
+    repositories: [{ ...first, folders: [""] }],
+  };
+  connection.requestPullRequests.mockResolvedValueOnce(listed([listing([first])]));
+  store.refresh(workspace);
+  await vi.waitFor(() => expect(store.getSnapshot().status).toBe("listed"));
+  connection.requestPullRequests.mockResolvedValueOnce(
+    listed([listing([{ ...first, pullRequests: [row(2)], nextCursor: "third" }])]),
+  );
+  await store.loadMore(workspace, project, first.name);
+  connection.requestPullRequests.mockResolvedValueOnce(listed([listing([first]), otherListing]));
+  store.refresh(layout);
+  await vi.waitFor(() => expect(store.getSnapshot().refreshing).toBe(false));
+  const app = (checkout: typeof project) =>
+    store.getSnapshot().workspaces.get(pullRequestKey(workspace.epoch, checkout))?.repositories[0];
+  expect(app(other)).toMatchObject({
+    folders: [""],
+    pullRequests: [row(3), row(2)],
+    nextCursor: "third",
+  });
+  connection.requestPullRequests.mockResolvedValueOnce(
+    listed([
+      {
+        ...otherListing,
+        repositories: [{ ...first, pullRequests: [row(1)], nextCursor: undefined }],
+      },
+    ]),
+  );
+  await store.loadMore(layout, other, first.name);
+  expect(connection.requestPullRequests.mock.lastCall?.[0]).toMatchObject({
+    page: { repository: first.name, after: "third" },
+  });
+  expect(app(project)?.pullRequests).toEqual([row(3), row(2), row(1)]);
+  expect(app(other)?.pullRequests).toEqual([row(3), row(2), row(1)]);
 });

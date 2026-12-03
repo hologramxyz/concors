@@ -92,7 +92,34 @@ export class PullRequestStore {
 
   /** The next refresh asks again, even within a minute of the last listing. */
   invalidate() {
+    this.#pending = null;
     this.#settled = null;
+    this.#expanded = new WeakSet();
+  }
+
+  #keepExpanded(
+    workspaces: WorkspacePullRequests[],
+    retained: ReadonlyMap<string, WorkspacePullRequests>,
+  ) {
+    const expanded = new Map<string, PullRequestRepository>();
+    for (const listing of retained.values())
+      for (const repository of listing.repositories)
+        if (this.#expanded.has(repository)) expanded.set(repository.name.toLowerCase(), repository);
+    if (!expanded.size) return workspaces;
+    return workspaces.map((listing) => ({
+      ...listing,
+      repositories: listing.repositories.map((repository) => {
+        const previous = expanded.get(repository.name.toLowerCase());
+        if (!previous || repository.error) return repository;
+        const current = {
+          ...repository,
+          pullRequests: previous.pullRequests,
+          nextCursor: previous.nextCursor,
+        };
+        this.#expanded.add(current);
+        return current;
+      }),
+    }));
   }
 
   refresh(workspace: WorkspaceSnapshot, force = false) {
@@ -166,28 +193,15 @@ export class PullRequestStore {
               viewer: outcome.viewer,
               fetchedAt: outcome.fetchedAt,
               workspaces: new Map(
-                outcome.workspaces.map((listing) => {
-                  const key = pullRequestKey(workspace.epoch, {
-                    id: listing.projectId,
-                    directory: listing.directory,
-                  });
-                  const previous = force ? undefined : retained.get(key);
-                  if (!previous) return [key, listing];
-                  const expanded = new Map(
-                    previous.repositories
-                      .filter((repository) => this.#expanded.has(repository))
-                      .map((repository) => [repository.name.toLowerCase(), repository]),
-                  );
-                  return [
-                    key,
-                    {
-                      ...listing,
-                      repositories: listing.repositories.map(
-                        (repository) => expanded.get(repository.name.toLowerCase()) ?? repository,
-                      ),
-                    },
-                  ];
-                }),
+                (force ? outcome.workspaces : this.#keepExpanded(outcome.workspaces, retained)).map(
+                  (listing) => [
+                    pullRequestKey(workspace.epoch, {
+                      id: listing.projectId,
+                      directory: listing.directory,
+                    }),
+                    listing,
+                  ],
+                ),
               ),
             },
             LISTED_TTL_MS,
@@ -245,21 +259,22 @@ export class PullRequestStore {
           page?.error ?? "GitHub did not return the next page. Try again or refresh.",
         );
 
+      // An update can move a PR between pages while GitHub is paging by last activity.
+      const seen = new Set(current.pullRequests.map((item) => item.number));
+      const pullRequests = [
+        ...current.pullRequests,
+        ...page.pullRequests.filter((item) => !seen.has(item.number)),
+      ];
       const workspaces = new Map(this.#state.workspaces);
       for (const [workspaceKey, listing] of workspaces) {
         const index = listing.repositories.findIndex((item) => item.name.toLowerCase() === name);
         const current = listing.repositories[index];
         if (!current) continue;
-        // An update can move a PR between pages while GitHub is paging by last activity.
-        const seen = new Set(current.pullRequests.map((item) => item.number));
         const repositories = [...listing.repositories];
         repositories[index] = {
           ...current,
           openCount: page.openCount,
-          pullRequests: [
-            ...current.pullRequests,
-            ...page.pullRequests.filter((item) => !seen.has(item.number)),
-          ],
+          pullRequests,
           nextCursor: page.nextCursor,
         };
         // Only the expanded repository keeps its pages during background refreshes.
