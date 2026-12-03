@@ -140,6 +140,92 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
     ]),
   }),
   z.object({ method: z.literal("removeConversationMember"), args: z.tuple([id, id]) }),
+  // Channels (docs/channels.md): private ones answer only their members.
+  z.object({
+    method: z.literal("listChannels"),
+    args: z.tuple([id, z.number().int().min(0).optional()]),
+  }),
+  z.object({ method: z.literal("browseChannels"), args: z.tuple([id]) }),
+  z.object({
+    method: z.literal("createChannel"),
+    args: z.tuple([
+      z.object({
+        organizationId: id,
+        name: z.string().min(1).max(80),
+        topic: z.string().max(250).nullish(),
+        private: z.boolean().optional(),
+        people: z.array(id).max(64).optional(),
+        bots: z.array(dmBot).max(32).optional(),
+      }),
+    ]),
+  }),
+  z.object({ method: z.literal("getChannel"), args: z.tuple([id]) }),
+  z.object({ method: z.literal("joinChannel"), args: z.tuple([id]) }),
+  z.object({ method: z.literal("leaveChannel"), args: z.tuple([id]) }),
+  z.object({
+    method: z.literal("inviteToChannel"),
+    args: z.tuple([
+      id,
+      z.object({ people: z.array(id).max(64).optional(), bots: z.array(dmBot).max(32).optional() }),
+    ]),
+  }),
+  z.object({
+    method: z.literal("listChannelMessages"),
+    args: z.tuple([
+      id,
+      z
+        .object({
+          before: z.number().int().min(0).optional(),
+          after: z.number().int().min(0).optional(),
+          limit: z.number().int().min(1).max(100).optional(),
+        })
+        .optional(),
+    ]),
+  }),
+  z.object({
+    method: z.literal("postChannelMessage"),
+    args: z.tuple([
+      id,
+      z.object({
+        body: z.string().max(8000),
+        mentions: z.array(id).max(32).optional(),
+        cards: z.array(dmCard).max(5).optional(),
+        threadId: id.optional(),
+      }),
+    ]),
+  }),
+  z.object({ method: z.literal("getChannelThread"), args: z.tuple([id, id]) }),
+  z.object({
+    method: z.literal("reactToChannelMessage"),
+    args: z.tuple([id, id, z.object({ emoji: z.string().min(1).max(32), on: z.boolean() })]),
+  }),
+  z.object({
+    method: z.literal("markChannelRead"),
+    args: z.tuple([id, z.number().int().min(0)]),
+  }),
+  z.object({
+    method: z.literal("setChannelAlerts"),
+    args: z.tuple([id, z.enum(["mentions", "all", "off"])]),
+  }),
+  z.object({ method: z.literal("channelFiles"), args: z.tuple([id]) }),
+  /**
+   * A chat started from a channel, shared with that channel's members. Only that: other sharing
+   * stays on the desktop app.
+   */
+  z.object({
+    method: z.literal("share"),
+    args: z.tuple([
+      id,
+      z.object({
+        organizationId: id.optional(),
+        resource: z.object({ kind: z.literal("session"), projectId: id, sessionId: id }),
+        grantee: z.object({ kind: z.literal("channel"), conversationId: id }),
+        role: z.enum(["watch", "steer"]),
+        workspaceName: z.string().max(200).optional(),
+        sessionName: z.string().max(200).optional(),
+      }),
+    ]),
+  }),
 ]);
 export type MobileApiCall = z.infer<typeof MobileApiCallSchema>;
 export const MobileTargetSchema = z.object({
@@ -152,6 +238,8 @@ export const MobileTargetSchema = z.object({
   /** A direct message conversation (a push about a new message), in its team. */
   organizationId: id.optional(),
   conversationId: id.optional(),
+  /** A channel (a push about a message there that alerts the person), in its team. */
+  channelId: id.optional(),
 });
 export type MobileTarget = z.infer<typeof MobileTargetSchema>;
 export const MobilePreferencesSchema = z.object({

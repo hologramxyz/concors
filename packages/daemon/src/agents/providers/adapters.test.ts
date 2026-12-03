@@ -1675,3 +1675,75 @@ it("puts the reason Claude Code gave on stderr into its bare exit error", async 
   const other = new Error("Prompt is too long");
   expect(explainExit(other, "ignored")).toBe(other);
 });
+
+it("asks before a secret file on a turn from someone below Admin, in every permission mode", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-claude-secrets-"));
+  cleanup.push(() => rm(directory, { recursive: true, force: true }));
+  await writeFile(join(directory, process.platform === "win32" ? "claude.cmd" : "claude"), "", {
+    mode: 0o755,
+  });
+  vi.stubEnv("PATH", directory);
+  let options: Options | undefined;
+  let emit: (value: unknown) => void = () => undefined;
+  const createQuery = vi.fn(({ options: given }: Parameters<typeof query>[0]) => {
+    options = given;
+    const messages = new PassThrough({ objectMode: true });
+    emit = (value) => messages.write(value);
+    return Object.assign(messages, {
+      initializationResult: async () => ({
+        models: [{ value: "default", displayName: "Default" }],
+      }),
+      getContextUsage: async () => ({ model: "claude-sonnet-5" }),
+      setModel: async () => undefined,
+      setPermissionMode: async () => undefined,
+      close: () => {
+        messages.end();
+      },
+    }) as unknown as Query;
+  });
+  const provider = new ClaudeProvider(directory, vi.fn(), createQuery);
+  await provider.initialize();
+  await provider.request("thread/start");
+  const [matcher] = options!.hooks!.PreToolUse!;
+  const preToolUse = (tool_name: string, tool_input: object) =>
+    matcher!.hooks[0]!(
+      {
+        hook_event_name: "PreToolUse",
+        tool_name,
+        tool_input,
+        tool_use_id: "t",
+        session_id: "s",
+        transcript_path: "",
+        cwd: directory,
+      },
+      "t",
+      { signal: new AbortController().signal },
+    );
+  const ask = {
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "ask",
+      permissionDecisionReason: "Secret files need an Admin to approve.",
+    },
+  };
+  // The owner's turn, or an Admin's: Claude Code decides as it always has.
+  await provider.request("turn/start", turn);
+  expect(await preToolUse("Read", { file_path: `${directory}/.env` })).toEqual({});
+  const notifications: string[] = [];
+  provider.onNotification((method) => notifications.push(method));
+  emit({ type: "result", subtype: "success", is_error: false, result: "done" });
+  await expect.poll(() => notifications).toContain("turn/completed");
+  // Someone below Admin: a secret asks first, whatever the mode; anything else is left alone.
+  await provider.request("turn/start", {
+    ...turn,
+    nativeMode: "bypassPermissions",
+    secretGuard: true,
+  });
+  expect(await preToolUse("Read", { file_path: `${directory}/.env` })).toEqual(ask);
+  expect(await preToolUse("Bash", { command: "cat config/.env.local" })).toEqual(ask);
+  expect(
+    await preToolUse("Edit", { file_path: "keys/id_rsa", old_string: "a", new_string: "b" }),
+  ).toEqual(ask);
+  expect(await preToolUse("Read", { file_path: `${directory}/README.md` })).toEqual({});
+  expect(await preToolUse("Bash", { command: "pnpm test" })).toEqual({});
+});

@@ -132,6 +132,51 @@ it("keeps a locked-down thread in its own profile and asking nobody, whatever a 
     }),
   ).toEqual({ threadId: "t", sandboxPolicy: { type: "dangerFullAccess" } });
 });
+it("runs a turn from someone below Admin with secret files hidden, on a teammate's login", async () => {
+  const client = open(undefined, { teammate: true });
+  await client.initialize();
+  // The thread keeps its sandbox; the profiles come with the process (`teammateCodexArgs`).
+  expect(
+    await client.request("thread/start", { cwd: "/repo", sandbox: "workspace-write" }),
+  ).toEqual({
+    cwd: "/repo",
+    sandbox: "workspace-write",
+    developerInstructions: AGENT_INSTRUCTIONS,
+  });
+  const workspaceWrite = {
+    type: "workspaceWrite",
+    writableRoots: ["/repo"],
+    networkAccess: false,
+    excludeTmpdirEnvVar: false,
+    excludeSlashTmp: false,
+  };
+  for (const [sandboxPolicy, permissions] of [
+    [workspaceWrite, "concors_teammate"],
+    [{ type: "readOnly" }, "concors_teammate_read"],
+    [{ type: "dangerFullAccess" }, "concors_teammate_full"],
+  ] as const) {
+    const turn = await client.request("turn/start", {
+      threadId: "t",
+      sandboxPolicy,
+      secretGuard: true,
+    });
+    expect(turn).toEqual({ threadId: "t", permissions });
+  }
+  // An Admin's turn on the same login keeps the chat's sandbox.
+  expect(
+    await client.request("turn/start", { threadId: "t", sandboxPolicy: workspaceWrite }),
+  ).toEqual({ threadId: "t", sandboxPolicy: workspaceWrite });
+  // The owner's runtime has no profiles, and never sends the guard on to Codex.
+  const plain = open();
+  await plain.initialize();
+  expect(
+    await plain.request("turn/start", {
+      threadId: "t",
+      sandboxPolicy: workspaceWrite,
+      secretGuard: true,
+    }),
+  ).toEqual({ threadId: "t", sandboxPolicy: workspaceWrite });
+});
 it("forks from an earlier turn by rolling back only the new thread", async () => {
   const client = open();
   await client.initialize();

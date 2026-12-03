@@ -110,11 +110,14 @@ test("a watch link shows one chat live and read only to the team, and dies when 
   const toggle = dialog.getByRole("switch", { name: "Watch link" });
   await expect(toggle).not.toBeChecked();
   await expect(toggle).toBeEnabled();
+  await expect(dialog.getByRole("region", { name: "Watch link" })).toContainText("can read along.");
   await toggle.click();
   await expect(toggle).toBeChecked();
-  await expect(dialog.getByRole("textbox", { name: "Watch link address" })).toHaveValue(
-    `http://localhost:1420/watch/${LINK}`,
-  );
+  const copy = dialog.getByRole("button", { name: "Copy link" });
+  await expect(copy).toHaveAttribute("title", `http://localhost:1420/watch/${LINK}`);
+  await owner.page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await copy.click();
+  await expect(dialog.getByRole("region", { name: "Watch link" })).toContainText("Copied");
   expect(created).toBe(1);
   await shoot(owner.page, SHOTS, "watch-1-share-dialog");
 
@@ -362,10 +365,7 @@ test("inside the app, a watch link posted in a direct message or pasted into sea
   const dialog = tongPage.page.getByRole("dialog");
   const toggle = dialog.getByRole("switch", { name: "Watch link" });
   await toggle.click();
-  await expect(dialog.getByRole("textbox", { name: "Watch link address" })).toHaveValue(url);
-  await expect(dialog.getByRole("region", { name: "Watch link" })).toContainText(
-    "in the Concors app",
-  );
+  await expect(dialog.getByRole("button", { name: "Copy link" })).toHaveAttribute("title", url);
   await shoot(tongPage.page, shots, "1-share-dialog");
   await tongPage.page.keyboard.press("Escape");
   const tongNav = tongPage.page.getByRole("navigation", { name: "Primary" });

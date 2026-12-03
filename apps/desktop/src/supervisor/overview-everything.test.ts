@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { AgentInfo, AgentPending, WorkspaceSnapshot } from "@concors/protocol";
 import {
   actionableCount,
+  canActOn,
   currentScope,
   inScope,
   overviewRows,
@@ -149,6 +150,57 @@ describe("Everything: where a chat on a shared machine goes", () => {
       ["Signup bug", "Needs you", true],
       ["Release notes", "Working", true],
     ]);
+  });
+});
+
+describe("Everything: commands and secret files need an Admin to approve", () => {
+  const command = { ...approval, id: id(), adminOnly: "command" } satisfies AgentPending;
+  const secret = {
+    ...approval,
+    id: id(),
+    title: "Allow file changes?",
+    adminOnly: "secret",
+  } satisfies AgentPending;
+  const build = chat("Deploy", { pending: [command] });
+  const env = chat("Env setup", { pending: [secret] });
+  const plain = chat("Copy edits");
+  const members = [
+    { person: { id: "u-simone", name: "Simone" }, grants: [{ p: AVA, r: "steer" as const }] },
+    { person: { id: "u-ana", name: "Ana" }, grants: [{ p: AVA, r: "admin" as const }] },
+  ];
+
+  it("lets Steer act on ordinary steps only, and Admin and the owner on every one", () => {
+    expect(canActOn({ agent: plain }, "steer")).toBe(true);
+    expect(canActOn({ agent: build }, "steer")).toBe(false);
+    expect(canActOn({ agent: env }, "steer")).toBe(false);
+    for (const role of ["admin", "owner"] as const)
+      for (const agent of [plain, build, env]) expect(canActOn({ agent }, role)).toBe(true);
+    expect(canActOn({ agent: build }, "watch")).toBe(false);
+  });
+
+  it("keeps a Steer viewer's Needs you to what they can act on, naming who may allow the rest", () => {
+    const placed = placeRows(overviewRows([build, env, plain], []), dashks, {
+      ...teammate([{ p: AVA, r: "steer" }]),
+      members,
+    });
+    const of = (name: string) => placed.find((row) => row.agent.name === name);
+    expect(of("Copy edits")?.group).toBe("Needs you");
+    expect(of("Deploy")).toMatchObject({
+      group: "Working",
+      waiting: "Waiting on Dashk or Ana to allow npm run build",
+    });
+    expect(of("Env setup")?.group).toBe("Working");
+    expect(of("Env setup")?.waiting).toMatch(/^Waiting on Dashk or Ana to allow/);
+    expect(actionableCount(placed)).toBe(1);
+  });
+
+  it("leaves them all in an Admin's Needs you", () => {
+    const placed = placeRows(
+      overviewRows([build, env, plain], []),
+      dashks,
+      teammate([{ p: AVA, r: "admin" }]),
+    );
+    expect(placed.map((row) => row.group)).toEqual(["Needs you", "Needs you", "Needs you"]);
   });
 });
 

@@ -15,6 +15,7 @@ export function PendingInput({
   item,
   disabled,
   approvers,
+  waiting,
   reveal = false,
   embeddedQuestion = false,
   embeddedTitle,
@@ -24,6 +25,11 @@ export function PendingInput({
   pending: AgentPending;
   /** In a shared chat, who can answer: "Tong or Dashk". */
   approvers?: string | undefined;
+  /**
+   * In place of the buttons, for someone who may answer the chat's other requests but not this
+   * one: "Waiting on an Admin to allow this command."
+   */
+  waiting?: string | undefined;
   /** The timeline item the request is about, which holds a Codex file change's diff. */
   item?: AgentItem | undefined;
   disabled: boolean;
@@ -197,38 +203,47 @@ export function PendingInput({
             </div>
           )}
           <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t bg-muted/50 px-4 py-2.5">
-            {(pending.actions
-              ? pending.actions.map((action) => ({
-                  key: action.id,
-                  label: action.label,
-                  decision: action.decision,
-                  actionId: action.id,
-                }))
-              : pending.decisions.map((decision) => ({
-                  key: decision,
-                  label: label(decision),
-                  decision,
-                  actionId: undefined,
-                }))
-            ).map((choice, index, choices) => (
-              <Button
-                key={choice.key}
-                variant={
-                  choices.findIndex((c) => c.decision === "accept") === index
-                    ? "default"
-                    : "outline"
-                }
-                disabled={disabled}
-                onClick={() =>
-                  void onRespond({
-                    decision: choice.decision,
-                    ...(choice.actionId ? { actionId: choice.actionId } : {}),
-                  })
-                }
+            {waiting ? (
+              <p
+                data-pending-waiting
+                className="mr-auto min-h-8 py-1.5 text-sm text-muted-foreground"
               >
-                {choice.label}
-              </Button>
-            ))}
+                {waiting}
+              </p>
+            ) : (
+              (pending.actions
+                ? pending.actions.map((action) => ({
+                    key: action.id,
+                    label: action.label,
+                    decision: action.decision,
+                    actionId: action.id,
+                  }))
+                : pending.decisions.map((decision) => ({
+                    key: decision,
+                    label: label(decision),
+                    decision,
+                    actionId: undefined,
+                  }))
+              ).map((choice, index, choices) => (
+                <Button
+                  key={choice.key}
+                  variant={
+                    choices.findIndex((c) => c.decision === "accept") === index
+                      ? "default"
+                      : "outline"
+                  }
+                  disabled={disabled}
+                  onClick={() =>
+                    void onRespond({
+                      decision: choice.decision,
+                      ...(choice.actionId ? { actionId: choice.actionId } : {}),
+                    })
+                  }
+                >
+                  {choice.label}
+                </Button>
+              ))
+            )}
           </footer>
         </>
       ) : (

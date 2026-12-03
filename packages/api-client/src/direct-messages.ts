@@ -58,10 +58,32 @@ export const DmCardSchema = z.discriminatedUnion("access", [
 ]);
 export type DmCard = z.infer<typeof DmCardSchema>;
 
+/** One emoji on a message: how many, who, and whether the reader is among them. */
+export const DmReactionSchema = z.object({
+  emoji: z.string(),
+  count: z.number(),
+  people: z.array(z.object({ userId: z.string(), name: z.string() })),
+  mine: z.boolean(),
+});
+export type DmReaction = z.infer<typeof DmReactionSchema>;
+
 export const DmMessageSchema = z.object({
   id: z.string(),
   conversationId: z.string(),
   seq: z.number(),
+  /** In a channel's thread: the message it replies to. Older control planes leave these out. */
+  threadId: z.string().nullable().default(null),
+  replyCount: z.number().default(0),
+  lastReplyAt: z.string().nullable().default(null),
+  replyAuthors: z
+    .array(
+      z.discriminatedUnion("kind", [
+        z.object({ kind: z.literal("person"), name: z.string(), image: z.string().nullable() }),
+        z.object({ kind: z.literal("bot"), name: z.string(), color: z.string().nullable() }),
+      ]),
+    )
+    .default([]),
+  reactions: z.array(DmReactionSchema).default([]),
   author: z.discriminatedUnion("kind", [
     z.object({
       kind: z.literal("person"),
@@ -119,3 +141,100 @@ export interface DmCardInput {
   /** One's own Only me chat: the card is one's own alone from the start. */
   onlyMe?: boolean;
 }
+
+// --- channels -----------------------------------------------------------------------------------
+
+/** When a channel's messages alert someone (docs/channels.md). */
+export const ChannelAlertsSchema = z.enum(["mentions", "all", "off"]);
+export type ChannelAlerts = z.infer<typeof ChannelAlertsSchema>;
+
+/** A channel as the reader sees it: theirs, or a public one they are reading. */
+export const ChannelSchema = z.object({
+  id: z.string(),
+  organizationId: z.string(),
+  name: z.string(),
+  topic: z.string().nullable(),
+  private: z.boolean(),
+  createdByUserId: z.string().nullable(),
+  joined: z.boolean(),
+  members: z.array(DmMemberSchema),
+  lastMessage: z
+    .object({ seq: z.number(), authorName: z.string(), body: z.string(), createdAt: z.string() })
+    .nullable(),
+  /** The channel's own new messages (not thread replies). */
+  unread: z.number(),
+  /** New messages, threads included, that @-mention the reader. */
+  mentions: z.number(),
+  lastReadSeq: z.number(),
+  alerts: ChannelAlertsSchema,
+  /** The newest unread message that alerts the reader under their Alerts setting. */
+  alert: z
+    .object({
+      seq: z.number(),
+      authorName: z.string(),
+      reason: z.enum(["mention", "thread", "message"]),
+      bot: z.boolean(),
+      threadId: z.string().nullable(),
+    })
+    .nullable()
+    .default(null),
+  version: z.number(),
+  createdAt: z.string(),
+});
+export type Channel = z.infer<typeof ChannelSchema>;
+
+export const ChannelListSchema = z.object({
+  channels: z.array(ChannelSchema),
+  removed: z.array(z.string()),
+  cursor: z.number(),
+});
+export type ChannelList = z.infer<typeof ChannelListSchema>;
+export const ChannelResponseSchema = z.object({ channel: ChannelSchema });
+
+export const BrowseChannelSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  topic: z.string().nullable(),
+  memberCount: z.number(),
+  joined: z.boolean(),
+});
+export type BrowseChannel = z.infer<typeof BrowseChannelSchema>;
+export const BrowseChannelsSchema = z.object({ channels: z.array(BrowseChannelSchema) });
+
+export const ChannelThreadSchema = z.object({
+  parent: DmMessageSchema,
+  replies: z.array(DmMessageSchema),
+  hasMore: z.boolean(),
+});
+export type ChannelThread = z.infer<typeof ChannelThreadSchema>;
+
+/** Links posted in a channel, and the chats shown in it that the reader may open. */
+export const ChannelFilesSchema = z.object({
+  links: z.array(
+    z.object({
+      url: z.string(),
+      messageId: z.string(),
+      threadId: z.string().nullable(),
+      author: z.string(),
+      createdAt: z.string(),
+    }),
+  ),
+  chats: z.array(
+    z.object({
+      card: z.object({
+        id: z.string(),
+        access: z.literal("open"),
+        machineId: z.string(),
+        projectId: z.string(),
+        sessionId: z.string(),
+        name: z.string(),
+        status: DmCardStatusSchema,
+        filesChanged: z.number(),
+        updatedAt: z.string(),
+      }),
+      messageId: z.string(),
+      threadId: z.string().nullable(),
+    }),
+  ),
+});
+export type ChannelFiles = z.infer<typeof ChannelFilesSchema>;

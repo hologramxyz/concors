@@ -19,6 +19,10 @@ export type View =
   | "settings"
   /** A direct message conversation (direct-messages/), reached from its sidebar section. */
   | "messages"
+  /** A channel (channels/), reached from its sidebar section. */
+  | "channel"
+  /** Browse channels: the team's public channels. */
+  | "browse-channels"
   /** A chat opened from its watch link (team/open-watch-link.ts), outside a conversation. */
   | "watch";
 

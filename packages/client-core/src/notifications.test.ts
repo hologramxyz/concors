@@ -43,6 +43,20 @@ describe("notification navigation", () => {
     const parsed = dmNotificationTarget(dm, "alice");
     expect(conversationHref(parsed!)).toBe("/session?organizationId=team+one&conversationId=c%2F1");
   });
+  it("opens the channel a channel message alerted about", () => {
+    const channel = {
+      version: 1,
+      kind: "channel",
+      eventId: id,
+      userId: "alice",
+      organizationId: "team",
+      conversationId: "ch1",
+      threadId: "m1",
+    };
+    const parsed = dmNotificationTarget(channel, "alice");
+    expect(parsed).toMatchObject({ kind: "channel", threadId: "m1" });
+    expect(conversationHref(parsed!)).toBe("/session?organizationId=team&channelId=ch1");
+  });
   it("deduplicates delivery without growing forever", () => {
     const seen = new NotificationDeduplicator();
     expect(seen.accept("first")).toBe(true);
