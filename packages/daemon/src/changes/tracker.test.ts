@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   openSync,
+  renameSync,
   rmSync,
   symlinkSync,
   unlinkSync,
@@ -20,7 +21,7 @@ import { SessionChangeTracker } from "./tracker.ts";
 import { runGit } from "./git.ts";
 import * as git from "./git.ts";
 import { agent, gitRepo, host } from "./testing.ts";
-import { diffBody, parseNumstat, parseStatus } from "./git.ts";
+import { checkoutStatus, diffBody, lineCounts, parseNumstat, parseStatus } from "./git.ts";
 
 const roots: string[] = [];
 const trackers: SessionChangeTracker[] = [];
@@ -88,6 +89,96 @@ describe("Git output", () => {
   });
 });
 
+describe("working-tree line counts", () => {
+  it("matches numstat without asking Git to map the worktree files", async () => {
+    const root = gitRepo();
+    roots.push(root);
+    await runGit(root, ["config", "core.autocrlf", "false"]);
+    const initial = {
+      "added-lines": "first\nlast\n",
+      "removed-lines": "first\nkeep\nlast\n",
+      modified: "first\nbefore\nlast\n",
+      deleted: "one\ntwo",
+      renamed: "same\n",
+      binary: "abc\0def\n",
+      text: `${"x".repeat(8_000)}\0\nold\n`,
+      crlf: "first\r\nold\r\nlast\r\n",
+      lf: "first\nold\nlast\n",
+      "no-newline": "first\nlast\n",
+    };
+    for (const [path, content] of Object.entries(initial)) writeFileSync(join(root, path), content);
+    await runGit(root, ["add", "."]);
+    await runGit(root, ["commit", "-m", "Line-count cases"]);
+    await runGit(root, ["config", "core.autocrlf", "true"]);
+    const changed = {
+      "added-lines": "first\nnew\nlast\n",
+      "removed-lines": "first\nlast\n",
+      modified: "first\nafter\nlast\n",
+      binary: "abc\0xyz\n",
+      text: `${"x".repeat(8_000)}\0\nnew\n`,
+      crlf: "first\r\nnew\r\nlast\r\n",
+      lf: "first\r\nnew\r\nlast\r\n",
+      "no-newline": "first\nlast",
+      "staged-new": "one\ntwo",
+      "untracked-é": "one\ntwo\n",
+    };
+    for (const [path, content] of Object.entries(changed)) writeFileSync(join(root, path), content);
+    unlinkSync(join(root, "deleted"));
+    renameSync(join(root, "renamed"), join(root, "new-name"));
+    await runGit(root, ["add", "--", "staged-new", "new-name"]);
+
+    const expected = parseNumstat(
+      await runGit(root, ["diff", "HEAD", "--numstat", "-z", "--no-renames", "--no-ext-diff"]),
+    );
+    expected.set("untracked-é", { added: 2, removed: 0, binary: false });
+    const safeGit: git.GitRun = (cwd, args, options) => {
+      expect(["rev-parse", "cat-file", "config", "check-attr"]).toContain(args[0]);
+      return runGit(cwd, args, options);
+    };
+    expect(await lineCounts(root, await checkoutStatus(root), safeGit)).toEqual(expected);
+    expect(expected.size).toBe(Object.keys(changed).length + 3);
+  });
+
+  it("counts a worktree file too large for Git to mmap", async () => {
+    const root = gitRepo();
+    roots.push(root);
+    const path = "app.ts";
+    writeFileSync(join(root, path), `${"x".repeat(128 * 1024)}\n`);
+    const limited: git.GitRun = (cwd, args, options) =>
+      runGit(cwd, args, { ...options, env: { ...options?.env, GIT_MMAP_LIMIT: "65536" } });
+    await expect(limited(root, ["diff", "HEAD", "--numstat", "--", path])).rejects.toThrow(
+      /attempting to mmap .* over limit/,
+    );
+    expect(await lineCounts(root, new Map([[path, "modified"]]), limited)).toEqual(
+      new Map([[path, { added: 1, removed: 3, binary: false }]]),
+    );
+  });
+
+  it("returns no counts for an empty set of paths", async () => {
+    const run = vi.fn<git.GitRun>();
+    expect(await lineCounts("", new Map(), run)).toEqual(new Map());
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("counts new files before the first commit", async () => {
+    const root = mkdtempSync(join(tmpdir(), "concors-counts-"));
+    roots.push(root);
+    await runGit(root, ["init", "-q"]);
+    writeFileSync(join(root, "app.ts"), "one\ntwo");
+    expect(await lineCounts(root, await checkoutStatus(root))).toEqual(
+      new Map([["app.ts", { added: 2, removed: 0, binary: false }]]),
+    );
+  });
+
+  it("rejects a truncated Git blob instead of reporting it as a deletion", async () => {
+    const run: git.GitRun = async (_cwd, args) =>
+      args[0] === "rev-parse" ? "HEAD\n" : "blob 10\nabc\n";
+    await expect(lineCounts("", new Map([["app.ts", "modified"]]), run)).rejects.toThrow(
+      "Incomplete Git object",
+    );
+  });
+});
+
 describe("SessionChangeTracker", () => {
   it.skipIf(process.platform === "win32")(
     "closes while reconciling a symlink to a FIFO",
@@ -98,17 +189,17 @@ describe("SessionChangeTracker", () => {
       execFileSync("mkfifo", [pipe]);
       symlinkSync("pipe", join(root, "link"));
       const session = agent(root);
-      let didReadDiff: () => void = () => undefined;
-      const readDiff = new Promise<void>((resolve) => (didReadDiff = resolve));
+      let didReadBase: () => void = () => undefined;
+      const readBase = new Promise<void>((resolve) => (didReadBase = resolve));
       const tracker = new SessionChangeTracker(host([session]), async (cwd, args, options) => {
         const output = await runGit(cwd, args, options);
-        if (args[0] === "diff") didReadDiff();
+        if (args[0] === "cat-file") didReadBase();
         return output;
       });
       trackers.push(tracker);
       await tracker.edited(session.id, root, ["link"]);
       const reconciling = tracker.reconcile(root);
-      await readDiff;
+      await readBase;
       const close = tracker.close();
       let timer: ReturnType<typeof setTimeout> | undefined;
       const timeout = new Promise((resolve) => (timer = setTimeout(resolve, 2_000, "blocked")));

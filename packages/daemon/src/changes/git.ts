@@ -1,10 +1,11 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { open, rm, stat } from "node:fs/promises";
+import { lstat, open, readlink, rm, stat, type FileHandle } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_CHANGE_DIFF, type SessionChangeFile } from "@concors/protocol";
+import { diffLines } from "diff";
 import { gitEnvironment } from "../projects/repositories.ts";
 
 /**
@@ -15,15 +16,22 @@ import { gitEnvironment } from "../projects/repositories.ts";
 export type GitRun = (
   cwd: string,
   args: string[],
-  options?: { timeout?: number; maxBuffer?: number; env?: NodeJS.ProcessEnv },
+  options?: {
+    timeout?: number;
+    maxBuffer?: number;
+    env?: NodeJS.ProcessEnv;
+    input?: string;
+    encoding?: "latin1";
+  },
 ) => Promise<string>;
 
 export const runGit: GitRun = (cwd, args, options = {}) =>
   new Promise((resolve, reject) => {
-    execFile(
+    const child = execFile(
       "git",
       ["-C", cwd, ...args],
       {
+        encoding: options.encoding ?? "utf8",
         timeout: options.timeout ?? 15_000,
         maxBuffer: options.maxBuffer ?? 8 * 1024 * 1024,
         windowsHide: true,
@@ -49,6 +57,10 @@ export const runGit: GitRun = (cwd, args, options = {}) =>
         reject(new Error(message || "Git failed"));
       },
     );
+    if (options.input !== undefined) {
+      child.stdin?.on("error", reject);
+      child.stdin?.end(options.input);
+    }
   });
 
 export type GitStatus = "modified" | "added" | "deleted";
@@ -130,56 +142,140 @@ export async function lineCounts(
   const counts = new Map<string, LineCounts>();
   if (!paths.size) return counts;
   const base = await headOrEmpty(root, run);
-  const tracked = [...paths.keys()];
-  for (let i = 0; i < tracked.length; i += 200) {
-    const chunk = tracked.slice(i, i + 200);
-    const output = await run(root, [
-      "diff",
-      base,
-      "--numstat",
-      "-z",
-      "--no-renames",
-      "--no-ext-diff",
-      "--",
-      ...chunk.map(literal),
-    ]);
-    for (const [path, count] of parseNumstat(output)) counts.set(path, count);
+  const names = [...paths.keys()];
+  for (let i = 0; i < names.length; i += 200) {
+    const chunk = names.slice(i, i + 200);
+    // On Windows, Git's mmap of a worktree file can prevent an editor from truncating it.
+    const blobs = await committedBlobs(root, base, chunk, run);
+    let normalize: Promise<(path: string, prior: string, current: string) => string> | undefined;
+    for (const [index, path] of chunk.entries()) {
+      const prior = blobs[index] ?? null;
+      let current = await worktreeBytes(join(root, path), prior !== null);
+      if (prior === null && current === null && paths.get(path) !== "added") continue;
+      if (prior !== null && current?.includes("\r\n") && !isBinary(current)) {
+        normalize ??= lineEndings(root, chunk, run);
+        current = (await normalize)(path, prior, current);
+      }
+      const count = countLines(prior ?? "", current ?? "");
+      if (count) counts.set(path, count);
+    }
   }
-  // Untracked files are not in the diff; their lines are all new.
-  await Promise.all(
-    [...paths]
-      .filter(([path, status]) => status === "added" && !counts.has(path))
-      .map(async ([path]) => counts.set(path, await newFileCounts(join(root, path)))),
-  );
+  return counts;
+}
+
+async function committedBlobs(
+  root: string,
+  base: string,
+  paths: readonly string[],
+  run: GitRun,
+): Promise<(string | null)[]> {
+  if (base === EMPTY_TREE) return paths.map(() => null);
+  const objects = paths.map((path) => `${base}:${path}`);
+  const output = await run(root, ["cat-file", "--batch=%(objecttype) %(objectsize)", "-z"], {
+    input: objects.join("\0") + "\0",
+    encoding: "latin1",
+  });
+  let offset = 0;
+  return objects.map((object) => {
+    const missing = Buffer.from(`${object} missing\n`).toString("latin1");
+    if (output.startsWith(missing, offset)) {
+      offset += missing.length;
+      return null;
+    }
+    const end = output.indexOf("\n", offset);
+    if (end === -1) throw new Error("Incomplete Git object header");
+    const header = output.slice(offset, end);
+    offset = end + 1;
+    const match = /^(\w+) (\d+)$/.exec(header);
+    const size = Number(match?.[2]);
+    if (!Number.isSafeInteger(size) || output[offset + size] !== "\n")
+      throw new Error("Incomplete Git object");
+    const bytes = match?.[1] === "blob" ? output.slice(offset, offset + size) : null;
+    offset += size + 1;
+    return bytes;
+  });
+}
+
+async function worktreeBytes(file: string, tracked: boolean): Promise<string | null> {
+  try {
+    if (tracked && (await lstat(file)).isSymbolicLink())
+      return (await readlink(file, { encoding: "buffer" })).toString("latin1");
+    return await withRegularFile(file, async (handle) =>
+      (await handle.readFile()).toString("latin1"),
+    );
+  } catch (error) {
+    if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return null;
+    throw error;
+  }
+}
+
+async function lineEndings(root: string, paths: readonly string[], run: GitRun) {
+  const [config, attributes] = await Promise.all([
+    run(root, ["config", "--get", "core.autocrlf"]).catch(() => ""),
+    run(root, ["check-attr", "-z", "--stdin", "text", "eol"], {
+      input: paths.join("\0") + "\0",
+    }),
+  ]);
+  const autoCrlf = /^(true|input|yes|on|1)$/i.test(config.trim());
+  const values = attributes.split("\0");
+  const modes = new Map<string, { text: string; eol: string }>();
+  for (let i = 0; i + 5 < values.length; i += 6) {
+    const [path, , text, , , eol] = values.slice(i, i + 6);
+    if (path && text && eol) modes.set(path, { text, eol });
+  }
+  return (path: string, prior: string, current: string) => {
+    const mode = modes.get(path);
+    if (mode?.text === "unset") return current;
+    const forced =
+      mode?.text === "set" ||
+      (mode?.text !== "auto" && (mode?.eol === "lf" || mode?.eol === "crlf"));
+    const auto = autoCrlf || mode?.text === "auto";
+    return forced || (auto && !prior.includes("\r\n") && !/\r(?!\n)/.test(current))
+      ? current.replaceAll("\r\n", "\n")
+      : current;
+  };
+}
+
+const isBinary = (bytes: string) => bytes.slice(0, 8_000).includes("\0");
+
+function countLines(prior: string, current: string): LineCounts | undefined {
+  const counts = { added: 0, removed: 0, binary: false };
+  if (prior === current) return counts;
+  if (isBinary(prior) || isBinary(current)) return { ...counts, binary: true };
+  const changes = diffLines(prior, current, { timeout: 100 });
+  if (!changes) return undefined;
+  for (const change of changes) {
+    if (change.added) counts.added += change.count;
+    if (change.removed) counts.removed += change.count;
+  }
   return counts;
 }
 
 /** Reads at most this much of an untracked file to count or show its lines. */
 const NEW_FILE_READ = 1024 * 1024;
 
-async function readStart(file: string): Promise<{ text: string; binary: boolean; cut: boolean }> {
+async function withRegularFile<T>(
+  file: string,
+  read: (handle: FileHandle, size: number) => Promise<T>,
+): Promise<T | null> {
   const handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
     const info = await handle.stat();
-    if (!info.isFile()) return { text: "", binary: false, cut: false };
-    const buffer = Buffer.alloc(NEW_FILE_READ);
-    const { bytesRead } = await handle.read(buffer, 0, NEW_FILE_READ, 0);
-    const bytes = buffer.subarray(0, bytesRead);
-    return { text: bytes.toString("utf8"), binary: bytes.includes(0), cut: info.size > bytesRead };
+    return info.isFile() ? await read(handle, info.size) : null;
   } finally {
     await handle.close();
   }
 }
 
-async function newFileCounts(file: string): Promise<LineCounts> {
-  try {
-    const { text, binary } = await readStart(file);
-    if (binary) return { added: 0, removed: 0, binary: true };
-    const lines = text.length ? text.split("\n").length - (text.endsWith("\n") ? 1 : 0) : 0;
-    return { added: lines, removed: 0, binary: false };
-  } catch {
-    return { added: 0, removed: 0, binary: false };
-  }
+async function readStart(file: string): Promise<{ text: string; binary: boolean; cut: boolean }> {
+  return (
+    (await withRegularFile(file, async (handle, size) => {
+      const buffer = Buffer.alloc(NEW_FILE_READ);
+      const { bytesRead } = await handle.read(buffer, 0, NEW_FILE_READ, 0);
+      const bytes = buffer.subarray(0, bytesRead);
+      return { text: bytes.toString("utf8"), binary: bytes.includes(0), cut: size > bytesRead };
+    })) ?? { text: "", binary: false, cut: false }
+  );
 }
 
 /** One file's diff against the last commit, cut to the protocol's limit. */
