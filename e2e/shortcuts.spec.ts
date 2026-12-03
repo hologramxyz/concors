@@ -117,7 +117,24 @@ test("workspace shortcuts create, search, split and close the active pane withou
     const newPane = panes.last();
     await expect(newPane.locator("textarea")).toBeFocused();
     await page.keyboard.press("Control+Shift+p");
+    const paneShortcuts = page.locator("[data-shortcut-dialog]");
+    await expect(paneShortcuts).toBeVisible();
+    // Emulate another terminal taking focus as the shortcut dialog releases its trap.
+    await paneShortcuts.evaluate((dialog) => {
+      const otherPane = document.querySelector<HTMLTextAreaElement>(
+        '[data-pane-id][aria-label="Codex pane"] textarea',
+      );
+      const observer = new MutationObserver(() => {
+        if (dialog.getAttribute("data-state") !== "closed") return;
+        observer.disconnect();
+        otherPane?.focus();
+        if (otherPane && document.activeElement === otherPane)
+          document.body.dataset.testFocusMoved = "";
+      });
+      observer.observe(dialog, { attributes: true, attributeFilter: ["data-state"] });
+    });
     await page.keyboard.press("ArrowDown");
+    await expect(page.locator("body")).toHaveAttribute("data-test-focus-moved", "");
     await expect(panes).toHaveCount(3);
     await expect(page.getByRole("separator", { name: /Resize/ })).toHaveCount(2);
     await expect(page.locator('[role="separator"][aria-orientation="horizontal"]')).toHaveCount(1);
