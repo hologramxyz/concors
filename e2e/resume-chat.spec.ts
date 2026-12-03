@@ -35,7 +35,7 @@ test("a closed chat is found by its pane name and reopens with its name, model a
     await expect(pane).toHaveCount(0);
 
     await page.getByRole("button", { name: "New tab options", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Resume a chat…", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Resume a chat", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Resume a chat" });
     const option = dialog.getByRole("option");
     const search = dialog.getByRole("combobox", { name: "Search chats" });

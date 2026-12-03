@@ -1,6 +1,5 @@
-import { useContext, useEffect, useMemo, useState } from "react";
-import { SUPERVISOR_CAPABILITY, type WorkspaceSnapshot } from "@concors/protocol";
-import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { useContext, useMemo } from "react";
+import type { WorkspaceSnapshot } from "@concors/protocol";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { ChatPane } from "@/agents/chat";
 import { AgentStartedContext } from "@/agents/context";
@@ -9,7 +8,6 @@ import { WorkspaceFileLinks } from "@/files/provider";
 import { WorkspaceImageContext, useWorkspaceImages } from "@/workspace/use-project-icons";
 import { SessionLinkContext } from "./session-link";
 import { useAgents } from "@/agents/context";
-import { SupervisorOverview } from "./overview";
 import { closedChatIds } from "@/agents/closed-chats";
 import {
   SupervisorClosedReferences,
@@ -17,25 +15,25 @@ import {
   supervisorReferences,
 } from "./reference-context";
 import { supervisorPane } from "./pane";
+import { useOpenSupervisor } from "./use-open-supervisor";
 import { useAskSupervisor } from "./use-ask-supervisor";
 
-/** The ordinary unified chat, including its provider picker and native mobile composer. */
+/**
+ * The Supervisor's chat: the ordinary unified chat, including its provider picker and native
+ * mobile composer. On desktop it is the panel at Overview's right (`embedded`); a phone opens it
+ * as a page of its own from Overview.
+ */
 export function SupervisorPage({
   workspace,
   connected,
   onOpenAgent,
   onOpenProject,
-  overviewOpen,
-  onCloseOverview,
-  onOpenBoard,
+  embedded = false,
 }: {
   workspace: WorkspaceSnapshot | null;
   connected: boolean;
   onOpenAgent: (id: string) => void;
-  overviewOpen: boolean;
-  onCloseOverview: () => void;
-  /** Opens Overview as a page of its own. */
-  onOpenBoard?: () => void;
+  embedded?: boolean;
   /** Brings up a workspace, where a file the Supervisor links to opens. */
   onOpenProject: (projectId: string) => void;
 }) {
@@ -53,47 +51,25 @@ export function SupervisorPage({
     () => closedChatIds({ projects: projectList ?? [] }, agents),
     [projectList, agents],
   );
-  const connection = useContext(TerminalConnectionContext);
   const compact = useContext(CompactLayoutContext);
-  const [error, setError] = useState<string | null>(null);
-  const [retry, setRetry] = useState(0);
-  const supported =
-    connection?.state.status === "ready" &&
-    connection.state.daemon.capabilities?.includes(SUPERVISOR_CAPABILITY);
-  useEffect(() => {
-    if (!connection || !connected || !supported) return;
-    let current = true;
-    void connection
-      .requestSupervisor({ kind: "open" }, crypto.randomUUID())
-      .then((result) => {
-        if (!current) return;
-        if (result.outcome.status === "error") throw new Error(result.outcome.message);
-        setError(null);
-      })
-      .catch((cause: unknown) => {
-        if (current) setError(cause instanceof Error ? cause.message : "Could not open Supervisor");
-      });
-    return () => {
-      current = false;
-    };
-  }, [connection, connected, supported, retry]);
+  const { error, supported, retry } = useOpenSupervisor(connected);
+  // Writes a question asked from Overview before this chat had started.
+  useAskSupervisor(workspace, connected);
   const project = workspace?.supervisor,
     tab = project?.tabs[0],
     pane = supervisorPane(workspace);
-  const supervisorId = pane?.sessionId ?? null;
-  const { ask, canAsk, focusComposer } = useAskSupervisor(workspace, connected);
   return (
     <AgentStartedContext value={undefined}>
       <SessionLinkContext value={onOpenAgent}>
         <WorkspaceImageContext value={workspaceImages}>
           <div
             className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-            data-testid="supervisor-page"
+            data-testid={embedded ? "supervisor-panel" : "supervisor-page"}
           >
             {error ? (
               <div role="alert" className="p-6 text-sm text-destructive">
                 {error}
-                <Button variant="outline" className="ml-3" onClick={() => setRetry((n) => n + 1)}>
+                <Button variant="outline" className="ml-3" onClick={retry}>
                   Retry
                 </Button>
               </div>
@@ -125,19 +101,6 @@ export function SupervisorPage({
                     </SupervisorClosedReferences>
                   </SupervisorReferences>
                 </div>
-                {overviewOpen && (
-                  <SupervisorOverview
-                    workspace={workspace}
-                    supervisorId={supervisorId}
-                    canAsk={canAsk}
-                    onAsk={ask}
-                    focusComposer={focusComposer}
-                    compact={compact}
-                    onClose={onCloseOverview}
-                    onOpenAgent={onOpenAgent}
-                    onOpenBoard={onOpenBoard}
-                  />
-                )}
               </div>
             ) : (
               <p role="status" className="p-6 text-sm text-muted-foreground">

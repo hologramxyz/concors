@@ -69,15 +69,15 @@ test("mobile shows workspace pull request counts and opens a workspace's pull re
     await expect(view.getByRole("region", { name: "Merge status" })).toContainText(
       "Ready to merge",
     );
-    await expect(view.getByRole("button", { name: "Merge…" })).toBeVisible();
-    await expect(view.getByRole("button", { name: "Close…" })).toBeVisible();
+    await expect(view.getByRole("button", { name: "Merge" })).toBeVisible();
+    await expect(view.getByRole("button", { name: "Close", exact: true })).toBeVisible();
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 });
       const main = ui.locator("main");
       expect(await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     }
     await page.screenshot({ path: test.info().outputPath("pull-request-mobile-detail.png") });
-    await view.getByRole("button", { name: "Merge…" }).click();
+    await view.getByRole("button", { name: "Merge" }).click();
     await expect(ui.getByRole("dialog", { name: "Merge pull request #42?" })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("pull-request-mobile-merge.png") });
   } finally {

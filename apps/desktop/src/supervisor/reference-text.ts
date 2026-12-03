@@ -8,6 +8,8 @@ export const SupervisorReferenceSchema = z.object({
   kind: z.enum(["Workspace", "Agent"]),
   label: z.string().min(1).max(200),
   workspace: z.string().max(200).optional(),
+  /** Set for a chat on another machine ("Dashk's machine"), which Supervisor cannot read yet. */
+  machine: z.string().max(200).optional(),
 });
 export type SupervisorReference = z.infer<typeof SupervisorReferenceSchema>;
 export const MAX_SUPERVISOR_REFERENCES = 8;

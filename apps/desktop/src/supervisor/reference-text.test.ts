@@ -6,6 +6,8 @@ import {
   mentionRanges,
   mentionSegments,
   mentionedReferences,
+  splitSupervisorReferences,
+  withSupervisorReferences,
   type SupervisorReference,
 } from "./reference-text";
 
@@ -86,4 +88,11 @@ describe("mentionRanges", () => {
       { start: 14, end: 27 },
     ]);
   });
+});
+
+it("carries the machine of a chat on another machine, which Supervisor cannot read yet", () => {
+  const shared = { ...qa, workspace: "Ava Studio", machine: "Dashk's machine" };
+  const text = withSupervisorReferences("What does @Game QA need?", [shared]);
+  expect(text).toContain('"machine":"Dashk\'s machine"');
+  expect(splitSupervisorReferences(text).references).toEqual([shared]);
 });

@@ -480,11 +480,10 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
   await expect(simone.page.getByText("Allowed once by you")).toBeVisible();
 
   // Tong sees who wrote it and who allowed it, and his own Only me chat.
-  for (const name of ["Supervisor", "Schedules"])
+  // Overview holds his Supervisor; Schedules are his.
+  for (const name of [/^Overview/, /^Schedules$/])
     await expect(
-      owners.page
-        .getByRole("navigation", { name: "Primary" })
-        .getByRole("button", { name, exact: true }),
+      owners.page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name }),
     ).toBeVisible();
   await openChat(owners.page, "Pricing page fix");
   await expect(owners.page.getByText("Allowed once by Simone")).toBeVisible();
@@ -513,4 +512,102 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
 
   tong.disconnect();
   for (const each of [dashk, simone, owners]) await each.context.close();
+});
+
+test("a teammate's Overview shows only the chats shared with them", async ({
+  browser,
+  page: _cleanup,
+}) => {
+  test.setTimeout(120_000);
+  const tong = await owner();
+  const projectId = crypto.randomUUID(),
+    privateId = crypto.randomUUID();
+  const add = async (id: string, name: string, path: string) => {
+    await mkdir(path, { recursive: true });
+    const added = await tong.executeWorkspace({
+      type: "workspace.command",
+      commandId: crypto.randomUUID(),
+      epoch: tong.workspace?.epoch ?? "",
+      operation: { kind: "project.add", projectId: id, name, directory: path },
+    });
+    expect(added.outcome.status).toBe("accepted");
+    await expect.poll(() => tong.workspace?.projects.some((p) => p.id === id)).toBe(true);
+  };
+  await add(projectId, "Concors site", join(directory, "overview-site"));
+  await add(privateId, "Hiring", join(directory, "overview-hiring"));
+  await chatIn(tong, projectId, "Launch plan");
+  const changelog = await chatIn(tong, projectId, "Changelog page");
+  const asked = await tong.requestAgent(
+    { kind: "send", sessionId: changelog, text: "approve command" },
+    crypto.randomUUID(),
+  );
+  expect(asked.outcome.status).toBe("ok");
+  await expect.poll(() => tong.agents.find((a) => a.id === changelog)?.status).toBe("needs_input");
+  const secret = await chatIn(tong, projectId, "Payroll notes");
+  const hidden = await tong.requestAgent(
+    { kind: "privacy", sessionId: secret, onlyMe: true },
+    crypto.randomUUID(),
+  );
+  expect(hidden.outcome.status).toBe("ok");
+  await chatIn(tong, privateId, "Offer letters");
+
+  const dashk = await person(
+    browser,
+    guest("u-dashk", "Dashk", [{ p: projectId, r: "watch" }]),
+    projectId,
+  );
+  const owners = await person(browser, TONG, projectId);
+  const openOverview = async (page: Page) => {
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: /^Overview/ })
+      .click();
+    const overview = page.getByTestId("overview-page");
+    await expect(overview).toBeVisible();
+    return overview;
+  };
+
+  // Dashk watches Concors site: its shared chats only, never Tong's Only me chat or Hiring.
+  const theirs = await openOverview(dashk.page);
+  const cards = theirs.locator("[data-overview-card]");
+  await expect(theirs.getByRole("region", { name: "Done" })).toBeVisible();
+  await expect(cards).toHaveCount(2);
+  for (const name of ["Payroll notes", "Offer letters"])
+    await expect(theirs.getByText(name, { exact: true })).toHaveCount(0);
+  // A Watcher cannot answer the approval: it waits on Tong, under Working, with nothing to press,
+  // and Dashk's Overview counts nothing. The Supervisor is Tong's alone.
+  await expect(theirs.getByRole("region", { name: "Needs you" })).toHaveCount(0);
+  const waiting = theirs
+    .getByRole("region", { name: "Working" })
+    .locator("[data-overview-waiting]");
+  await expect(waiting).toContainText("Changelog page");
+  await expect(waiting).toContainText("Waiting on Tong to allow");
+  await expect(waiting.getByRole("button", { name: /Allow once|Decline/ })).toHaveCount(0);
+  await expect(
+    dashk.page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: /need you/ }),
+  ).toHaveCount(0);
+  await expect(dashk.page.getByTestId("supervisor-panel")).toHaveCount(0);
+  await expect(dashk.page.getByRole("button", { name: "Ask Supervisor" })).toHaveCount(0);
+  // Whose chat each card is: Tong's. Nothing waits on the Supervisor's records, which are his.
+  await expect(waiting.getByLabel("Tong's chat")).toBeVisible();
+  await expect(theirs.getByText("Loading Overview")).toHaveCount(0);
+  const folder = process.env["CONCORS_OVERVIEW_SHOTS"];
+  if (folder)
+    for (const scheme of ["dark", "light"] as const) {
+      await dashk.page.emulateMedia({ colorScheme: scheme });
+      await dashk.page.waitForTimeout(400);
+      await dashk.page.screenshot({ path: join(folder, `t01-teammate-${scheme}.png`) });
+    }
+
+  // Tong's own Overview lists every chat, his Only me one too, beside the Supervisor.
+  const his = await openOverview(owners.page);
+  await expect(his.getByRole("button", { name: "Review Changelog page" })).toBeVisible();
+  await his.getByRole("region", { name: "Done" }).getByRole("button", { name: "Done" }).click();
+  for (const name of ["Payroll notes", "Offer letters", "Launch plan"])
+    await expect(his.getByRole("button", { name: `Open ${name}` })).toBeVisible();
+
+  tong.disconnect();
+  for (const each of [dashk, owners]) await each.context.close();
 });

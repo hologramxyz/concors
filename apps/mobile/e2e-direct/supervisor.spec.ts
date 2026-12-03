@@ -7,6 +7,9 @@ test("mobile Supervisor uses the shared chat and composer through the native rel
   await page.goto("/");
   await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
   const ui = page.frameLocator('iframe[title="Concors workspace"]');
+  // The phone opens on Overview; the Supervisor's chat is a page reached from its header.
+  await expect(ui.getByTestId("overview-page")).toBeVisible();
+  await ui.getByRole("banner").getByRole("button", { name: "Ask Supervisor", exact: true }).click();
   await expect(ui.getByTestId("supervisor-page")).toBeVisible();
   const composer = ui.getByRole("textbox", { name: /Message / });
   await expect(composer).toBeVisible();
@@ -27,8 +30,17 @@ test("mobile Supervisor uses the shared chat and composer through the native rel
   await page.screenshot({ path: test.info().outputPath("supervisor-mobile-sidebar.png") });
   await ui.getByRole("button", { name: "Schedules", exact: true }).click();
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await ui.getByRole("button", { name: "Supervisor", exact: true }).click();
+  await expect(ui.getByRole("button", { name: "Supervisor", exact: true })).toHaveCount(0);
+  await ui
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: /^Overview/ })
+    .click();
+  await ui.getByRole("banner").getByRole("button", { name: "Ask Supervisor", exact: true }).click();
   await expect(ui.getByRole("log")).toContainText("Find the chat about our mobile release");
+  // Back goes to Overview.
+  await ui.getByRole("button", { name: "Back to Overview", exact: true }).click();
+  await expect(ui.getByTestId("overview-page")).toBeVisible();
+  await ui.getByRole("banner").getByRole("button", { name: "Ask Supervisor", exact: true }).click();
   await expect(composer).toBeVisible();
 });
 
@@ -83,7 +95,11 @@ test("Supervisor exposes its composer to the native mobile host", async ({ page 
       event: { kind: "press", control: "activate" },
     } satisfies MobileHostMessage,
   );
-  await ui.getByRole("button", { name: "Supervisor", exact: true }).click();
+  await ui
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: /^Overview/ })
+    .click();
+  await ui.getByRole("banner").getByRole("button", { name: "Ask Supervisor", exact: true }).click();
   await expect
     .poll(async () =>
       (await snapshot())?.surfaces.some((s) => s.content.kind === "composer" && s.content.editable),

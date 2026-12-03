@@ -37,6 +37,8 @@ interface WorkspaceSearchProps {
   open: boolean;
   onOpenChange(open: boolean): void;
   onNavigate(view: View): void;
+  /** Opens the Supervisor's chat, which lives beside Overview; the owner's alone. */
+  onOpenSupervisor?: (() => void) | undefined;
   onManageMachines(): void;
   onReconnect(): void;
   canReconnect: boolean;
@@ -159,6 +161,16 @@ function SearchContent({
           if (action) run(action);
         },
       })),
+    ...(owner && props.onOpenSupervisor
+      ? [
+          {
+            id: "navigate:supervisor",
+            title: "Go to Supervisor",
+            keywords: "navigate page overview",
+            run: () => run(() => props.onOpenSupervisor?.()),
+          },
+        ]
+      : []),
     ...ALL_NAV.filter(
       (item) =>
         item.view !== "settings" &&

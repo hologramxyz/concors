@@ -33,7 +33,6 @@ export function isMachineOwner(access: AccessStateMessage | null): boolean {
 
 /** Pages only the machine's owner can use; the machine refuses them to everyone else. */
 export const OWNER_ONLY_VIEWS: ReadonlySet<View> = new Set<View>([
-  "supervisor",
   "schedules",
   "webhooks",
   "resources",

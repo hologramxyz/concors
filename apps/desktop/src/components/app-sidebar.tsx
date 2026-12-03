@@ -1,4 +1,4 @@
-import { OverviewNav, SupervisorNav } from "@/supervisor/nav";
+import { OverviewNav } from "@/supervisor/nav";
 import { SchedulesNav } from "@/schedules/nav";
 import { WebhooksNav } from "@/webhooks/nav";
 import { PullRequestsNav } from "@/pull-requests/nav";
@@ -36,7 +36,6 @@ interface AppSidebarProps {
   onSelectTab: (projectId: string, tabId: string) => void;
   view: View;
   onOpenSettings: () => void;
-  onOpenSupervisor: () => void;
   /** Opens a pinned file as a file tab of its workspace. */
   onOpenFile: (projectId: string, path: string) => void;
   /** Opens a file beside the chat that wrote it. */
@@ -129,13 +128,6 @@ export function AppSidebar(props: AppSidebarProps) {
         )}
         <div className={cn("min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-2 py-3")}>
           <div className="space-y-0.5">
-            {owner && (
-              <SupervisorNav
-                workspace={props.workspace}
-                selected={props.view === "supervisor"}
-                onClick={props.onOpenSupervisor}
-              />
-            )}
             <OverviewNav
               workspace={props.workspace}
               selected={props.view === "overview"}

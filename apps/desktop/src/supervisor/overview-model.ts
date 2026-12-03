@@ -1,16 +1,25 @@
 import {
+  approversOf,
   finishedStage,
+  roleAtLeast,
+  sessionRole,
   WORK_STAGES,
+  type AccessGrant,
+  type AccessStateMessage,
+  type ShareRole,
   type AgentInfo,
+  type Person,
   type SupervisorBrief,
   type SupervisorDelivery,
   type WorkspaceSnapshot,
   type WorkStage,
 } from "@concors/protocol";
-import { approvalParts, approvalSummary } from "@/agents/approval-summary";
+import { approvalDetails } from "@/agents/approval-details";
+import { approvalParts, approvalSummary, field } from "@/agents/approval-summary";
 import { closedChatIds } from "@/agents/closed-chats";
 import { chatState } from "@/workspace/sidebar-rows";
 import { briefLine } from "./brief";
+import { shortenPaths } from "./card-path";
 import { waitingWords } from "./paused-notice";
 
 /**
@@ -43,9 +52,21 @@ export interface OverviewRow {
    * address has `verb` (the tool) apart from `text` (what it acts on, in full), so the two can be
    * set side by side without a separator; `path` says `text` is a file, which the row shortens.
    */
-  needs: { action: string; text: string; code?: boolean; verb?: string; path?: boolean } | null;
+  needs: {
+    action: string;
+    text: string;
+    code?: boolean;
+    verb?: string;
+    path?: boolean;
+    description?: string;
+  } | null;
   /** The gist of its latest reply: progress while it works, the outcome once it is done. */
   update: string;
+  /**
+   * The current turn's last reply as the agent wrote it, from its brief, cut at the brief's limit:
+   * what it said before it asked or failed. Empty until the brief arrives or when it said nothing.
+   */
+  reply: string;
   /**
    * What the current turn was asked. Supervisor's latest instruction stands in until the turn's
    * brief arrives, or on a daemon without briefs, though it may belong to an earlier turn.
@@ -56,6 +77,37 @@ export interface OverviewRow {
   /** A seen finish from before the last day, folded under Earlier in Done. */
   earlier: boolean;
   updatedAt: string;
+}
+
+export function reviewKey(row: OverviewRow) {
+  return row.agent.pending[0]?.id ?? `${row.agent.id}:${row.agent.turnId ?? ""}`;
+}
+
+/**
+ * An approval's review card title: the short form of what it asks. The request's own words when it
+ * has them, else its tool and the file's name alone ("Write CHECKLIST.md") or the command it would
+ * run ("Run pnpm test"). Never the row's "Approve:" or a full path: the request box under it shows
+ * where. Null for anything but an approval, whose title stays the row's.
+ */
+export function reviewTitle(row: OverviewRow, roots: readonly string[]): string | null {
+  const { needs } = row;
+  if (!needs || row.agent.pending[0]?.kind !== "approval") return null;
+  // Codex can give the tool's name as the reason, which is no words of its own.
+  if (needs.description && needs.description !== needs.verb)
+    return shortenPaths(needs.description, roots);
+  const name = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+  if (needs.verb)
+    return `${needs.verb} ${needs.path ? name(needs.text) : shortenPaths(needs.text, roots)}`;
+  if (needs.code) return `Run ${shortenPaths(needs.text, roots)}`;
+  return shortenPaths(needs.text, roots) || null;
+}
+
+/**
+ * Every Needs you row has a review card, so the card's count is always the group's: a request, a
+ * failure and a paused queue each show what they can, and any of them opens its chat.
+ */
+export function canReview(row: OverviewRow) {
+  return row.group === "Needs you";
 }
 
 /** Sessions in the machine's workspaces, open or closed: what Overview lists and its button counts. */
@@ -107,24 +159,41 @@ export const needsYou = (agent: AgentInfo) =>
 function needs(agent: AgentInfo): OverviewRow["needs"] {
   const pending = agent.pending[0];
   if (pending?.kind === "approval") {
+    const engine = agent.engine ?? agent.provider;
+    const description =
+      approvalDetails(pending)?.description ||
+      (engine === "codex" &&
+        (field(pending.detail, "description") ||
+          field(pending.detail, "title") ||
+          field(pending.detail, "reason"))) ||
+      "";
+    const prose = description.trim() ? { description: description.trim() } : {};
     const summary = approvalSummary(pending);
-    if (!summary) return { action: "Approve", text: pending.title };
+    if (!summary) return description ? { action: "", text: description } : null;
     // A file operation reads as its verb and the file, e.g. "Edit src/app.ts".
     const { tool, target, path } = approvalParts(pending);
     if (tool && target)
-      return { action: "Approve", verb: tool, text: target, ...(path ? { path: true } : {}) };
-    return { action: "Approve", text: firstLine(summary), code: true };
+      return {
+        action: "Approve",
+        verb: tool,
+        text: target,
+        ...(path ? { path: true } : {}),
+        ...prose,
+      };
+    return { action: "Approve", text: firstLine(summary), code: true, ...prose };
   }
   if (pending?.kind === "questions")
     return {
-      action: "Answer",
-      text: pending.questions.map((q) => q.question).join(" ") || pending.title,
+      action: "",
+      text: pending.questions
+        .map((q) => q.question)
+        .filter(Boolean)
+        .join(" "),
     };
-  if (pending) return { action: "Respond", text: pending.summary || pending.title };
+  if (pending) return { action: "Respond", text: pending.summary };
   // A failure already seen needs nothing more; its paused queue, if any, still does.
   if (agent.status === "failed" && chatState(agent) === "attention")
-    return { action: "Failed", text: firstLine(agent.error ?? "") || "The turn failed." };
-  if (agent.status === "needs_input") return { action: "Respond", text: "It is waiting for you." };
+    return { action: "Failed", text: firstLine(agent.error ?? "") };
   if (queuePaused(agent))
     return { action: "Queue paused", text: waitingWords(agent.queue?.length ?? 0) };
   return null;
@@ -172,6 +241,7 @@ export function overviewRows(
         group,
         needs: group === "Needs you" ? needs(agent) : null,
         update: turn ? briefLine(turn.reply) : "",
+        reply: turn?.reply ?? "",
         task: firstLine(turn?.prompt ?? "") || firstLine(delivery?.text ?? ""),
         queued,
         earlier:
@@ -193,7 +263,7 @@ export function overviewRows(
  * apart from today's finishes; with none from today there is nothing to keep them from, so the
  * group lists them itself rather than show its header over a lone fold.
  */
-export function earlierFold(rows: readonly OverviewRow[]) {
+export function earlierFold<Row extends OverviewRow>(rows: readonly Row[]) {
   const listed = rows.filter((row) => !row.earlier);
   const earlier = rows.filter((row) => row.earlier);
   return listed.length ? { listed, earlier } : { listed: earlier, earlier: [] };
@@ -210,9 +280,303 @@ export const unseenDone = (row: OverviewRow) =>
  * The Done rows in view, in the order given: the most recent few until `all` is asked for, plus
  * every finish nobody has opened, however far down, since those are news. `hidden` counts the rest.
  */
-export function doneInView(rows: readonly OverviewRow[], all: boolean) {
+export function doneInView<Row extends OverviewRow>(rows: readonly Row[], all: boolean) {
   const shown = all
     ? [...rows]
     : rows.filter((row, index) => index < DONE_SHOWN || unseenDone(row));
   return { shown, hidden: rows.length - shown.length };
+}
+
+/**
+ * The one line a Needs you card says in plain words: what the chat wants from the person. The
+ * daemon's written explanation when it has one (see "explain"), else the request's own words, else
+ * one put together from what waits: the question itself, the tool and its file, a command (shown
+ * in full under it), the error, or how many instructions a paused queue holds. Never empty for a
+ * row under Needs you; null for any other.
+ */
+export function needsSentence(
+  row: Pick<OverviewRow, "agent" | "group" | "needs">,
+  name: string,
+  explanation?: string | null,
+): string | null {
+  if (row.group !== "Needs you") return null;
+  const written = explanation?.replace(/\s+/g, " ").trim();
+  if (written) return written;
+  const { needs, agent } = row;
+  if (needs?.description) return needs.description;
+  const pending = agent.pending[0];
+  if (pending?.kind === "questions" && needs?.text) return needs.text;
+  if (pending?.kind === "approval" && needs) {
+    if (needs.verb) {
+      const file = needs.path ? (needs.text.split(/[\\/]/).filter(Boolean).pop() ?? "") : "";
+      return `${name} wants to ${needs.verb.toLowerCase()} ${file || needs.text}.`;
+    }
+    return `${name} wants to run a command.`;
+  }
+  if (pending) return pending.summary.trim() || `${name} is waiting for you.`;
+  if (needs?.action === "Failed")
+    return needs.text ? `${name} stopped with an error: ${needs.text}` : `${name} stopped.`;
+  if (needs?.action === "Queue paused") {
+    const count = agent.queue?.length ?? 0;
+    return `${name} has ${count === 1 ? "one message" : `${count} messages`} waiting because its queue is paused.`;
+  }
+  return `${name} is waiting for you.`;
+}
+
+/** What a Needs you card offers in its own row of buttons, from what waits. */
+export type NeedsKind = "approval" | "question" | "paused" | "failed" | "other";
+export function needsKind(row: Pick<OverviewRow, "agent" | "needs">): NeedsKind {
+  const pending = row.agent.pending[0];
+  if (pending?.kind === "approval") return "approval";
+  if (pending?.kind === "questions") return "question";
+  if (pending) return "other";
+  if (row.needs?.action === "Failed") return "failed";
+  if (row.needs?.action === "Queue paused") return "paused";
+  return "other";
+}
+
+/** Overview's two layouts on desktop: groups one under another, or a column each. */
+export type OverviewView = "list" | "board";
+export const OVERVIEW_VIEW_KEY = "concors.overview.view";
+/** The saved layout; anything unknown is the list, which is where Overview starts. */
+export function savedOverviewView(value: string | null): OverviewView {
+  return value === "board" ? "board" : "list";
+}
+/** Whether the Supervisor panel beside the list was left open; open unless it was folded. */
+export const OVERVIEW_SUPERVISOR_KEY = "concors.overview.supervisor";
+export function savedSupervisorOpen(value: string | null): boolean {
+  return value !== "folded";
+}
+/**
+ * Whether the Supervisor panel shows. The board wants the width for its columns, so it starts with
+ * the panel folded until it is opened there; the list keeps the person's own choice.
+ */
+export function supervisorShown(
+  view: OverviewView,
+  listChoice: boolean,
+  boardChoice: boolean | null,
+): boolean {
+  return view === "board" ? (boardChoice ?? false) : listChoice;
+}
+
+/** A phone's stage chips, one per group, in the list's order; Done counts Earlier too. */
+export function stageCounts(rows: readonly OverviewRow[]) {
+  return overviewGroups.map((group) => ({
+    group,
+    count: rows.filter((row) => row.group === group).length,
+  }));
+}
+/** Tapping a stage chip shows only that stage; tapping the one already chosen shows all again. */
+export function nextStage(current: OverviewGroup | null, tapped: OverviewGroup) {
+  return current === tapped ? null : tapped;
+}
+/** The rows a chosen stage leaves in view: all of them when none is chosen. */
+export function inStage<Row extends OverviewRow>(
+  rows: readonly Row[],
+  stage: OverviewGroup | null,
+) {
+  return stage ? rows.filter((row) => row.group === stage) : [...rows];
+}
+
+/**
+ * Whose chat a card is: the bot it belongs to, else the person who started it (absent for chats
+ * from before sharing, which are the owner's).
+ */
+export function chatOwner(
+  agent: Pick<AgentInfo, "botId" | "createdBy">,
+): { kind: "bot"; botId: string } | { kind: "person"; person: Person | null } {
+  if (agent.botId) return { kind: "bot", botId: agent.botId };
+  return { kind: "person", person: agent.createdBy ?? null };
+}
+
+/**
+ * Whether this device may see a chat, by the machine's own rules (the daemon's access/policy.ts,
+ * which already sends a teammate nothing else): the owner sees every chat but a teammate's Only
+ * me; a teammate sees only chats shared with them, never a bot's or Supervisor's, and their own
+ * Only me. Overview applies it again so a card can never show what was not shared.
+ */
+export function canSeeChat(
+  access: {
+    owner: boolean;
+    you: { id: string };
+    grants: readonly AccessGrant[];
+  } | null,
+  agent: Pick<AgentInfo, "id" | "projectId" | "onlyMe" | "createdBy" | "botId" | "supervisor">,
+): boolean {
+  if (!access) return true;
+  if (agent.onlyMe && agent.createdBy) {
+    const mine = access.owner
+      ? agent.createdBy.owner === true || agent.createdBy.id === access.you.id
+      : agent.createdBy.id === access.you.id && !agent.createdBy.owner;
+    if (!mine) return false;
+  }
+  if (access.owner) return true;
+  if (agent.supervisor || agent.botId) return false;
+  return roleAtLeast(sessionRole(access.grants, agent.projectId, agent.id), "watch");
+}
+
+/*
+ * Everything you can see: Overview lists this machine's chats and those on teammates' machines
+ * shared with you (and your own other machines), each machine deciding what it sends. Where a card
+ * goes then depends on what you may do there, by the machines' own rule (the daemon's
+ * access/policy.ts, and `approversOf`): answering an approval or question, or resuming a paused
+ * queue, needs Steer on the chat; the machine's owner may do anything, and nobody but the owner
+ * runs a bot's chat. A card waiting on someone else is not yours to act on, so it shows under
+ * Working, saying whom it waits on, and is not counted.
+ */
+
+/** What this person is on a chat's machine: its owner, or the role the chat's grants give. */
+export type ChatRole = "owner" | ShareRole | null;
+export function roleOn(
+  access: Pick<AccessStateMessage, "owner" | "grants"> | null,
+  agent: Pick<AgentInfo, "id" | "projectId">,
+): ChatRole {
+  if (!access || access.owner) return "owner";
+  return sessionRole(access.grants, agent.projectId, agent.id);
+}
+/** The least role that answers what a chat waits on: Steer for each, as `respond` needs. */
+export const ACT_ROLE: ShareRole = "steer";
+/** Whether a Needs you card is this person's to act on. */
+export function canActOn(row: Pick<OverviewRow, "agent">, role: ChatRole): boolean {
+  if (role === "owner") return true;
+  if (row.agent.botId) return false;
+  return roleAtLeast(role, ACT_ROLE);
+}
+
+/**
+ * The line on a card that waits on someone else: who may act (the machine's owner and teammates
+ * with Steer on the chat, as the chat itself names them) and on what.
+ */
+export function waitingLine(row: Pick<OverviewRow, "agent" | "needs">, who: string): string {
+  const kind = needsKind(row);
+  const on = who || "the owner";
+  if (kind === "approval" && row.needs) {
+    const what = row.needs.verb ? `${row.needs.verb} ${row.needs.text}` : row.needs.text;
+    return `Waiting on ${on} to allow ${what}`;
+  }
+  if (kind === "question")
+    return row.needs?.text
+      ? `Waiting on ${on} to answer: ${row.needs.text}`
+      : `Waiting on ${on} to answer`;
+  if (kind === "paused") return `Waiting on ${on} to resume the queue`;
+  return `Waiting on ${on}`;
+}
+
+/** Where a listed chat is: its machine, and whether that machine answers now. */
+export interface RowPlace {
+  machineId: string;
+  /** "Tong box" for one of yours, "Dashk's machine" for a teammate's. */
+  machine: string;
+  /** Yours: "My machine" in the filter. */
+  mine: boolean;
+  /** Off, or not answering: its card is the last one seen, faded, and does nothing. */
+  offline: boolean;
+}
+export interface PlacedRow extends OverviewRow {
+  place: RowPlace;
+  /** Set on a card that waits on someone else, which then shows under Working. */
+  waiting?: string;
+}
+
+/**
+ * A machine's rows placed by what this person may do there. An offline machine's cards keep the
+ * stage they were last seen in, since nothing there can change while nobody can reach it.
+ */
+export function placeRows(
+  rows: readonly OverviewRow[],
+  place: RowPlace,
+  access: Pick<AccessStateMessage, "owner" | "grants" | "machineOwner" | "members"> | null,
+): PlacedRow[] {
+  return rows.map((row) => {
+    if (row.group !== "Needs you" || canActOn(row, roleOn(access, row.agent)))
+      return { ...row, place };
+    const who = namesOfPeople(approversOf(access, row.agent));
+    return { ...row, group: "Working", place, waiting: waitingLine(row, who) };
+  });
+}
+const namesOfPeople = (people: readonly Person[]) => {
+  const names = [...new Set(people.map((person) => person.name).filter(Boolean))];
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
+};
+
+/** What Overview's sidebar row counts: the cards this person can act on, on machines answering. */
+export function actionableCount(rows: readonly PlacedRow[]): number {
+  return rows.filter((row) => row.group === "Needs you" && !row.place.offline).length;
+}
+
+/** "Everything", "My machine", "Shared with me", or one workspace on one machine. */
+export type OverviewScope =
+  | { kind: "all" }
+  | { kind: "mine" }
+  | { kind: "shared" }
+  | { kind: "workspace"; machineId: string; projectId: string };
+export const scopeKey = (scope: OverviewScope) =>
+  scope.kind === "workspace" ? `${scope.machineId}/${scope.projectId}` : scope.kind;
+
+export interface ScopeChoices {
+  /** More than one machine listed: the menu offers Everything, My machine and Shared with me. */
+  everything: boolean;
+  /** Each machine with something listed, in order (this one first), with its workspaces. */
+  machines: { machineId: string; label: string; workspaces: { id: string; name: string }[] }[];
+}
+/**
+ * The filter's choices from what is listed: a workspace is offered only with a chat listed in it,
+ * under the machine it is on ("Tong box (yours)", "Dashk's machine"); with one machine, just its
+ * workspaces, as before.
+ */
+export function scopeChoices(
+  rows: readonly PlacedRow[],
+  order: readonly {
+    machineId: string;
+    label: string;
+    workspaces: readonly { id: string; name: string }[];
+  }[],
+): ScopeChoices {
+  const machines = order.flatMap((machine) => {
+    const listed = new Set(
+      rows.filter((row) => row.place.machineId === machine.machineId).map((r) => r.agent.projectId),
+    );
+    const workspaces = machine.workspaces.filter((w) => listed.has(w.id));
+    return workspaces.length
+      ? [{ machineId: machine.machineId, label: machine.label, workspaces }]
+      : [];
+  });
+  return { everything: machines.length > 1, machines };
+}
+/** The rows a scope leaves in view. */
+export function inScope(rows: readonly PlacedRow[], scope: OverviewScope): PlacedRow[] {
+  switch (scope.kind) {
+    case "all":
+      return [...rows];
+    case "mine":
+      return rows.filter((row) => row.place.mine);
+    case "shared":
+      return rows.filter((row) => !row.place.mine);
+    case "workspace":
+      return rows.filter(
+        (row) => row.place.machineId === scope.machineId && row.agent.projectId === scope.projectId,
+      );
+  }
+}
+/** A scope still offered, else Everything: a kept choice may name a workspace no longer listed. */
+export function currentScope(scope: OverviewScope, choices: ScopeChoices): OverviewScope {
+  if (scope.kind === "workspace")
+    return choices.machines.some(
+      (m) => m.machineId === scope.machineId && m.workspaces.some((w) => w.id === scope.projectId),
+    )
+      ? scope
+      : { kind: "all" };
+  return choices.everything ? scope : { kind: "all" };
+}
+/** The filter button's words. */
+export function scopeLabel(scope: OverviewScope, choices: ScopeChoices): string {
+  if (scope.kind === "all") return choices.everything ? "Everything" : "All workspaces";
+  if (scope.kind === "mine") return "My machine";
+  if (scope.kind === "shared") return "Shared with me";
+  return (
+    choices.machines
+      .find((m) => m.machineId === scope.machineId)
+      ?.workspaces.find((w) => w.id === scope.projectId)?.name ?? ""
+  );
 }

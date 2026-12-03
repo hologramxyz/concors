@@ -1,3 +1,4 @@
+import { providerExplainer, type ExplainModel } from "../supervisor/explain.ts";
 import { SupervisorManager } from "../supervisor/manager.ts";
 import { SupervisorTools } from "../supervisor/tools.ts";
 import { BOTS_CAPABILITY, SUPERVISOR_CAPABILITY } from "@concors/protocol";
@@ -66,6 +67,11 @@ import { TEAM_ACCESS_CAPABILITY } from "@concors/protocol";
 
 export interface ProtocolEndpointOptions {
   readonly agentProviderFactory?: AgentProviderFactory;
+  /**
+   * Writes the explanations of waiting items. The providers' own small models by default; tests
+   * that inject providers get none unless they pass one.
+   */
+  readonly explainModel?: ExplainModel;
   readonly accountBackendFactory?: AccountBackendFactory;
   readonly gitHub?: GitHubSource;
   readonly speechModelsDirectory?: string;
@@ -456,6 +462,7 @@ export function registerProtocolEndpoint(
       }
       return result;
     },
+    options.explainModel ?? (options.agentProviderFactory ? null : providerExplainer),
   );
   supervisor.bots = bots;
   app.addHook("onReady", async () => {
@@ -769,9 +776,12 @@ export function registerProtocolEndpoint(
             .request(viewer.id, message, (event) => send(socket, event))
             .then((result) => send(socket, result));
         else if (message.type === "supervisor.request") {
-          if (supervisor && supervisorClients.has(socket))
-            send(socket, supervisor.request(message, identity));
-          else
+          if (supervisor && supervisorClients.has(socket)) {
+            // An explanation can take a model call; everything else answers at once.
+            if (message.operation.kind === "explain")
+              void supervisor.explain(message, identity).then((result) => send(socket, result));
+            else send(socket, supervisor.request(message, identity));
+          } else
             send(socket, {
               type: "supervisor.result",
               requestId: message.requestId,
