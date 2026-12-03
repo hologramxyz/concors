@@ -26,6 +26,7 @@ import { applyDemoSchedule, demoPullRequests, demoScheduleOutcome, demoSchedules
 import { demoResources } from "./resources";
 import { demoSessionChanges, SESSION_CHANGES_FLAG } from "./changes";
 import { demoDirectMessages, demoTeam, DIRECT_MESSAGES_FLAG } from "./direct-messages";
+import { CHANNELS_FLAG, demoChannels } from "./channels";
 import { storeCaptureDemo } from "./store-capture";
 import {
   demoAgent,
@@ -99,11 +100,14 @@ export function createDemoServer({
   terminalProfile = requested(TERMINAL_PROFILE_FLAG),
   sessionChanges = requested(SESSION_CHANGES_FLAG),
   directMessages = requested(DIRECT_MESSAGES_FLAG),
+  channels = requested(CHANNELS_FLAG),
   sharedWithMe = requested(SHARED_WITH_ME_FLAG),
   storeCapture = process.env.EXPO_PUBLIC_STORE_CAPTURE === "true",
 } = {}) {
   const resources = demoResources();
-  const messages = directMessages ? demoDirectMessages() : null;
+  // Channels live in a team, so they bring the demo's team and its direct messages along.
+  const messages = directMessages || channels ? demoDirectMessages() : null;
+  const channelDemo = channels ? demoChannels() : null;
   const capture = storeCapture ? storeCaptureDemo() : null;
   const tree = sidebarTree ? sidebarTreeDemo() : null;
   let workspace = structuredClone(capture?.workspace ?? tree?.workspace ?? demoWorkspace);
@@ -916,7 +920,7 @@ export function createDemoServer({
         method = init?.method ?? "GET";
       const raw: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : {};
       const body = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-      const dm = messages?.(path, method, body);
+      const dm = channelDemo?.(path, method, body) ?? messages?.(path, method, body);
       if (dm)
         return dm.status === 204
           ? new Response(null, { status: 204 })

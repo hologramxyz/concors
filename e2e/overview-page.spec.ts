@@ -126,6 +126,13 @@ test("A Needs you card opens its review card and steps through the others", asyn
   await expect(card.getByRole("button", { name: "Next item" })).toBeDisabled();
   await card.getByRole("button", { name: "Previous item" }).click();
   await expect(card.getByRole("status")).toHaveText("Needs you 2 of 3");
+  // The keyboard's arrows step the same way, and stop at the ends.
+  await page.keyboard.press("ArrowUp");
+  await expect(card.getByRole("status")).toHaveText("Needs you 1 of 3");
+  await page.keyboard.press("ArrowUp");
+  await expect(card.getByRole("status")).toHaveText("Needs you 1 of 3");
+  await page.keyboard.press("ArrowDown");
+  await expect(card.getByRole("status")).toHaveText("Needs you 2 of 3");
   await card.getByRole("button", { name: "Close review" }).click();
   await expect(card).toHaveCount(0);
 });

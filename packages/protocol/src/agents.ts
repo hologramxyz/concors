@@ -112,6 +112,11 @@ export const AgentPendingSchema = z.object({
   kind: z.enum(["approval", "questions", "elicitation"]),
   title: z.string(),
   approvalKind: z.enum(["tool", "plan", "mode"]).optional(),
+  /**
+   * Set on an approval only an Admin (or the machine's owner) may answer: running a shell command,
+   * or reading or changing a secret file (`isSecretPath`). Steer answers everything else.
+   */
+  adminOnly: z.enum(["command", "secret"]).optional(),
   plan: z.string().max(16000).optional(),
   actions: z
     .array(

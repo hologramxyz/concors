@@ -94,3 +94,9 @@ export const appUpdate = {
     throw new Error("The mobile app updates through the app store.");
   },
 } as const;
+
+// The phone's host signs in itself (mobile/api.ts); the browser loopback is the desktop's.
+export type { SignInListener } from "@/tauri/sign-in-listener";
+export async function startSignInListener(): Promise<never> {
+  throw new Error("The phone signs in through the app, not the web view.");
+}

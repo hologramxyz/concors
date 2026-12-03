@@ -33,6 +33,17 @@ import {
 } from "./team.ts";
 import {
   DmConversationListSchema,
+  BrowseChannelsSchema,
+  ChannelFilesSchema,
+  ChannelListSchema,
+  ChannelResponseSchema,
+  ChannelThreadSchema,
+  type BrowseChannel,
+  type Channel,
+  type ChannelAlerts,
+  type ChannelFiles,
+  type ChannelList,
+  type ChannelThread,
   DmConversationResponseSchema,
   DmMessageListSchema,
   DmMessageResponseSchema,
@@ -603,6 +614,153 @@ export class ApiClient {
       `/api/v1/dms/${encodeURIComponent(id)}/members/${encodeURIComponent(memberId)}`,
       { schema: null },
     );
+  }
+
+  // --- channels -------------------------------------------------------------
+
+  /** Your channels in a team; with `after`, only what changed since (and the ones you left). */
+  async listChannels(organizationId: string, after?: number): Promise<ChannelList> {
+    const query = new URLSearchParams({ organizationId });
+    if (after !== undefined) query.set("after", String(after));
+    const { data } = await this.#request("GET", `/api/v1/channels?${query.toString()}`, {
+      schema: ChannelListSchema,
+    });
+    return data;
+  }
+
+  /** The team's public channels; private ones are never listed. */
+  async browseChannels(organizationId: string): Promise<BrowseChannel[]> {
+    const { data } = await this.#request(
+      "GET",
+      `/api/v1/channels/browse?${new URLSearchParams({ organizationId }).toString()}`,
+      { schema: BrowseChannelsSchema },
+    );
+    return data.channels;
+  }
+
+  async createChannel(input: {
+    organizationId: string;
+    name: string;
+    topic?: string | null;
+    private?: boolean;
+    people?: string[];
+    bots?: DmBotRef[];
+  }): Promise<Channel> {
+    const { data } = await this.#request("POST", "/api/v1/channels", {
+      body: input,
+      schema: ChannelResponseSchema,
+    });
+    return data.channel;
+  }
+
+  async getChannel(id: string): Promise<Channel> {
+    const { data } = await this.#request("GET", `/api/v1/channels/${encodeURIComponent(id)}`, {
+      schema: ChannelResponseSchema,
+    });
+    return data.channel;
+  }
+
+  async joinChannel(id: string): Promise<Channel> {
+    const { data } = await this.#request(
+      "POST",
+      `/api/v1/channels/${encodeURIComponent(id)}/join`,
+      { schema: ChannelResponseSchema },
+    );
+    return data.channel;
+  }
+
+  async leaveChannel(id: string): Promise<void> {
+    await this.#request("POST", `/api/v1/channels/${encodeURIComponent(id)}/leave`, {
+      schema: null,
+    });
+  }
+
+  async inviteToChannel(
+    id: string,
+    input: { people?: string[]; bots?: DmBotRef[] },
+  ): Promise<Channel> {
+    const { data } = await this.#request(
+      "POST",
+      `/api/v1/channels/${encodeURIComponent(id)}/members`,
+      { body: input, schema: ChannelResponseSchema },
+    );
+    return data.channel;
+  }
+
+  /** The channel's own messages (not thread replies), oldest first. */
+  async listChannelMessages(
+    id: string,
+    page: { before?: number; after?: number; limit?: number } = {},
+  ): Promise<DmMessageList> {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(page))
+      if (value !== undefined) query.set(key, String(value));
+    const suffix = query.size ? `?${query.toString()}` : "";
+    const { data } = await this.#request(
+      "GET",
+      `/api/v1/channels/${encodeURIComponent(id)}/messages${suffix}`,
+      { schema: DmMessageListSchema },
+    );
+    return data;
+  }
+
+  /** Posts in the channel, or with `threadId` replies in that message's thread. */
+  async postChannelMessage(
+    id: string,
+    input: { body: string; mentions?: string[]; cards?: DmCardInput[]; threadId?: string },
+  ): Promise<DmMessage> {
+    const { data } = await this.#request(
+      "POST",
+      `/api/v1/channels/${encodeURIComponent(id)}/messages`,
+      { body: input, schema: DmMessageResponseSchema },
+    );
+    return data.message;
+  }
+
+  async getChannelThread(id: string, messageId: string): Promise<ChannelThread> {
+    const { data } = await this.#request(
+      "GET",
+      `/api/v1/channels/${encodeURIComponent(id)}/threads/${encodeURIComponent(messageId)}`,
+      { schema: ChannelThreadSchema },
+    );
+    return data;
+  }
+
+  /** Adds (`on`) or takes back your reaction; answers the message as it is now. */
+  async reactToChannelMessage(
+    id: string,
+    messageId: string,
+    input: { emoji: string; on: boolean },
+  ): Promise<DmMessage> {
+    const { data } = await this.#request(
+      "POST",
+      `/api/v1/channels/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}/reactions`,
+      { body: input, schema: DmMessageResponseSchema },
+    );
+    return data.message;
+  }
+
+  async markChannelRead(id: string, seq: number): Promise<void> {
+    await this.#request("POST", `/api/v1/channels/${encodeURIComponent(id)}/read`, {
+      body: { seq },
+      schema: null,
+    });
+  }
+
+  async setChannelAlerts(id: string, alerts: ChannelAlerts): Promise<void> {
+    await this.#request("PUT", `/api/v1/channels/${encodeURIComponent(id)}/alerts`, {
+      body: { alerts },
+      schema: null,
+    });
+  }
+
+  async channelFiles(id: string): Promise<ChannelFiles> {
+    const { data } = await this.#request(
+      "GET",
+      `/api/v1/channels/${encodeURIComponent(id)}/files`,
+      { schema: ChannelFilesSchema },
+    );
+    return data;
   }
 
   // --- machines -------------------------------------------------------------
