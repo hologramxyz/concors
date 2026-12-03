@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import type { AgentProviderId } from "@concors/protocol";
 import type { AgentPlanUsage } from "@concors/protocol";
 import type { AgentProvider, AgentProviderFactory } from "../manager.ts";
@@ -418,6 +419,8 @@ export class TestAgentProvider implements AgentProvider {
       const [verb = "", ...paths] = text.split(/\s+/);
       const hold = paths.at(-1) === "hold";
       const files = paths.filter((path) => path !== "hold");
+      // A shell command runs after the turn starts, even on a filesystem with coarse timestamps.
+      if (verb.startsWith("shell")) await delay(100);
       for (const path of files) {
         const file = join(this.cwd, path);
         mkdirSync(dirname(file), { recursive: true });

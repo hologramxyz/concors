@@ -73,7 +73,6 @@ const MACHINE = {
   updatedAt: new Date().toISOString(),
   deletedAt: null,
   hostname: HOST,
-  agentSeenAt: new Date().toISOString(),
   agentVersion: "0.2.0",
 };
 export const SHARED_MACHINE = {
@@ -214,8 +213,12 @@ export class TeamMachine {
       if (options.routes && (await options.routes(path, request, reply))) return;
       if (path === "/api/v1/machines/team-machine/token")
         return reply({ token: "machine-token", expiresAt: new Date(Date.now() + 600_000) }, 201);
-      if (path === "/api/v1/machines") return reply({ machines: owner ? [MACHINE] : [] });
-      if (path === "/api/v1/machines/team-machine") return reply({ machine: MACHINE });
+      if (path === "/api/v1/machines" || path === "/api/v1/machines/team-machine") {
+        const machine = { ...MACHINE, agentSeenAt: new Date().toISOString() };
+        return path === "/api/v1/machines"
+          ? reply({ machines: owner ? [machine] : [] })
+          : reply({ machine });
+      }
       if (path === "/api/v1/shares")
         return reply({
           machines: owner
