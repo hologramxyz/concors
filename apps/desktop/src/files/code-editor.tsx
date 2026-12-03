@@ -21,6 +21,7 @@ import { bracketMatching, syntaxHighlighting } from "@codemirror/language";
 import { openSearchPanel, searchKeymap } from "@codemirror/search";
 import { createCodeMirrorHighlightStyle, getLanguageForFile } from "@getpaseo/highlight";
 import { getCM, Vim, vim } from "@replit/codemirror-vim";
+import { clampCaret } from "./editor-selection";
 import type { FileLocation } from "./links";
 import { SYNTAX_COLORS } from "../theme/syntax-palette";
 
@@ -205,14 +206,15 @@ export default function CodeEditor({
     if (state.sliceDoc() === content) return;
     const separator = lineSeparator(content, state.lineBreak);
     const doc = Text.of(content.split(lineBreak));
-    const { from, to, end } = changedSpan(state.doc.toString(), doc.toString());
+    const text = doc.toString();
+    const { from, to, end } = changedSpan(state.doc.toString(), text);
     const changes = state.changes({ from, to, insert: doc.slice(from, end) });
     editor.dispatch({
       changes,
       selection: EditorSelection.create(
         state.selection.ranges.map((range) => {
           if (range.from >= to || range.to <= from) return range.map(changes, 1);
-          return EditorSelection.cursor(Math.min(range.from, doc.length));
+          return EditorSelection.cursor(clampCaret(text, range.from));
         }),
         state.selection.mainIndex,
       ),
