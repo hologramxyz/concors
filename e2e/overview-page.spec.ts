@@ -279,3 +279,25 @@ test("Overview's title row keeps one height, Supervisor open, folded or on the b
   await expect(overview.locator("[data-overview-board]")).toBeVisible();
   expect(await height()).toBeCloseTo(open, 0);
 });
+
+test("Board columns fit a 900 pixel window beside the folded Supervisor", async ({
+  page,
+  seeded,
+}) => {
+  void seeded;
+  test.setTimeout(90_000);
+  const overview = await openOverview(page);
+  await overview
+    .getByRole("tablist", { name: "Overview layout" })
+    .getByRole("tab", { name: "Board" })
+    .click();
+  await page.setViewportSize({ width: 900, height: 850 });
+  const columns = overview.locator("[data-overview-columns]");
+  await expect(columns).toBeVisible();
+  await expect
+    .poll(() => columns.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeLessThanOrEqual(1);
+  for (const name of ["Needs you", "Working", "Ready for review"])
+    await expect(columns.getByRole("region", { name })).toBeInViewport({ ratio: 1 });
+  await expect(columns.getByRole("button", { name: /^Open Done/ })).toBeInViewport({ ratio: 1 });
+});

@@ -318,7 +318,7 @@ export function OverviewPage({
             ref={listRef}
             className={cn(
               "chat-scroll min-h-0 min-w-0 flex-1",
-              view === "board" ? "overflow-auto" : "overflow-y-auto",
+              view === "board" ? "overflow-x-hidden overflow-y-auto" : "overflow-y-auto",
             )}
           >
             {body}
@@ -754,7 +754,9 @@ function OverviewColumns({
     </div>
   );
   return (
-    <div className="flex items-start gap-3">
+    // Columns give way down to a narrow card each; past that they scroll sideways under their own
+    // scrollbar, right below them, rather than the page's at the window's foot.
+    <div data-overview-columns="" className="flex items-start gap-3 overflow-x-auto pb-2">
       {overviewGroups.map((group) => {
         const grouped = rows.filter((row) => row.group === group);
         if (group !== "Done")
@@ -762,7 +764,7 @@ function OverviewColumns({
             <section
               key={group}
               aria-label={group}
-              className="flex max-w-[380px] min-w-[260px] flex-1 flex-col rounded-xl bg-muted/50 p-1.5"
+              className="flex max-w-[380px] min-w-[170px] flex-1 flex-col rounded-xl bg-muted/50 p-1.5"
             >
               {head(group, grouped.length)}
               <ul className="space-y-2">{grouped.map(card)}</ul>
@@ -794,7 +796,7 @@ function OverviewColumns({
           <section
             key={group}
             aria-label={group}
-            className="flex max-w-[380px] min-w-[260px] flex-1 flex-col rounded-xl bg-muted/50 p-1.5"
+            className="flex max-w-[380px] min-w-[170px] flex-1 flex-col rounded-xl bg-muted/50 p-1.5"
           >
             {head(
               group,
