@@ -207,8 +207,9 @@ test("with no watch links on the control plane yet, the Share dialog leaves them
   const owner = await machine.person(browser, TONG, { projectId, routes });
   await openChat(owner.page, "Pricing table");
   const share = async () => {
-    await owner.page.getByRole("button", { name: "Share", exact: true }).click();
-    await owner.page.getByRole("menuitem", { name: "This chat" }).click();
+    // A chat's own Share lives in its pane menu since sharing split into workspace and chat.
+    await owner.page.getByRole("button", { name: "Pane actions" }).first().click();
+    await owner.page.getByRole("menuitem", { name: "Share chat" }).click();
     return owner.page.getByRole("dialog");
   };
   let dialog = await share();
