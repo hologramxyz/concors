@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
+import { RotateCcw } from "lucide-react";
 import type { WatchLink } from "@concors/api-client";
 import { api } from "@/auth/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  WATCH_LINKS_FAILED,
+  watchLinkLoadAfter,
   watchLinkSectionShown,
-  watchLinksNotYours,
   watchLinksUnavailable,
   type WatchLinkLoad,
 } from "./watch-link-state";
@@ -41,6 +43,9 @@ export function WatchLinkSection({
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Bumped by Try again, which asks for the link once more.
+  const [attempt, setAttempt] = useState(0);
+  const [trying, setTrying] = useState(false);
   useEffect(() => {
     let current = true;
     api
@@ -50,24 +55,18 @@ export function WatchLinkSection({
         if (current) setLoad({ kind: "ready", link: links[0] ?? null });
       })
       .catch((cause: unknown) => {
-        if (watchLinksUnavailable(cause)) {
-          lastAvailable = false;
-          if (current) setLoad({ kind: "unavailable" });
-          return;
-        }
-        // Watch links exist, but this person may not manage this chat's: leave the section out.
-        if (watchLinksNotYours(cause)) {
-          if (current) setLoad({ kind: "unavailable" });
-          return;
-        }
-        if (!current) return;
-        setLoad({ kind: "ready", link: null });
-        setError(cause instanceof Error ? cause.message : "Could not load the watch link");
+        if (watchLinksUnavailable(cause)) lastAvailable = false;
+        // No watch links here (404), or not this person's to manage (403): the section stays
+        // out. Anything else (offline, a server error) says so plainly, with Try again.
+        if (current) setLoad(watchLinkLoadAfter(cause));
+      })
+      .finally(() => {
+        if (current) setTrying(false);
       });
     return () => {
       current = false;
     };
-  }, [machineId, sessionId]);
+  }, [machineId, sessionId, attempt]);
   const toggle = async (on: boolean) => {
     setBusy(true);
     setError(null);
@@ -112,7 +111,7 @@ export function WatchLinkSection({
           role="switch"
           aria-label="Watch link"
           checked={!!link}
-          disabled={busy || load.kind === "loading"}
+          disabled={busy || load.kind !== "ready"}
           onChange={(event) => void toggle(event.target.checked)}
           className="mobile-setting-toggle mt-1 size-4 shrink-0 accent-primary"
         />
@@ -127,6 +126,24 @@ export function WatchLinkSection({
           />
           <Button type="button" variant="secondary" onClick={() => void copy()}>
             {copied ? "Copied" : "Copy link"}
+          </Button>
+        </div>
+      )}
+      {load.kind === "failed" && (
+        <div role="status" className="flex flex-col items-start gap-2">
+          <p className="text-muted-foreground">{WATCH_LINKS_FAILED}</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={trying}
+            onClick={() => {
+              setTrying(true);
+              setAttempt((count) => count + 1);
+            }}
+          >
+            <RotateCcw data-icon="inline-start" aria-hidden="true" />
+            {trying ? "Trying…" : "Try again"}
           </Button>
         </div>
       )}

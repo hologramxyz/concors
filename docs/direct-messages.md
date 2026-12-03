@@ -47,8 +47,9 @@ itself.
   what both its own scope and that person's access on the machine allow: workspaces and chats
   they cannot open are refused, and not even named to it. It can make a chat act (send, start,
   stop) only where that person has Steer.
-- **It answers in a chat of its own for that conversation**, never in its own chat, which holds
-  what its owner discussed there. That chat works in an empty folder of its own, has no shell,
+- **It answers in a chat of its own for that conversation and that person**, never in its own
+  chat, which holds what its owner discussed there. Each person who tags it there gets their own
+  chat, so it never answers one person from what it read for another. That chat works in an empty folder of its own, has no shell,
   file or web tools (only `concors_control`, limited as above), and loads none of the owner's
   settings or MCP servers. Its job and memory are given to it only when the tagger may open the
   bot's home workspace, where those files are. The chat is Only me for the owner, so the owner

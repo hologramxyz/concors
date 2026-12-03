@@ -640,6 +640,11 @@ export const RetiredAgentSchema = z.object({
   id: Id,
   projectId: Id,
   name: z.string().max(200),
+  /** Who could see the chat, as on `AgentInfo`, so only they are told it was removed. */
+  createdBy: PersonSchema.optional(),
+  onlyMe: z.literal(true).optional(),
+  botId: Id.optional(),
+  supervisor: z.literal(true).optional(),
 });
 export type RetiredAgent = z.infer<typeof RetiredAgentSchema>;
 export const AgentEventSchema = z.discriminatedUnion("type", [

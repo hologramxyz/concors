@@ -97,27 +97,49 @@ export function anyRole(grants: readonly AccessGrant[]): ShareRole | null {
   return grants.reduce<ShareRole | null>((role, grant) => higherRole(role, grant.r), null);
 }
 
+/** Credentials files known by their exact name. */
+const SECRET_NAMES = new Set([
+  ".envrc",
+  ".dev.vars",
+  ".npmrc",
+  ".pypirc",
+  ".netrc",
+  ".git-credentials",
+  "credentials",
+  "credentials.json",
+  ".credentials.json",
+  "auth.json",
+  "secrets.json",
+  "service-account.json",
+  "kubeconfig",
+]);
+/** Example copies are meant to be read, and hold placeholders. */
+const EXAMPLE = /\.example$/;
+
 /**
- * Files that hold secrets: environment files, keys and credentials. Only Admins (and the owner)
- * read or write them; Watch and Steer never do, even inside a shared workspace.
+ * Files that hold secrets: environment files, keys, credentials, infrastructure state and anything
+ * in Git's own folder (its config can carry a token in a remote's address). Only Admins (and the
+ * owner) read or write them; Watch and Steer never do, even inside a shared workspace.
  */
 export function isSecretPath(path: string): boolean {
-  const name = normalizeWorkspacePath(path).split(/[\\/]/).at(-1)?.toLowerCase() ?? "";
-  if (name === ".env" || name.startsWith(".env.")) return !name.endsWith(".example");
-  if (/\.(pem|key|p12|pfx|keystore|jks)$/.test(name)) return true;
-  if (/^id_(rsa|dsa|ecdsa|ed25519)$/.test(name)) return true;
-  return [
-    ".npmrc",
-    ".pypirc",
-    ".netrc",
-    ".git-credentials",
-    "credentials",
-    "credentials.json",
-    ".credentials.json",
-    "auth.json",
-    "secrets.json",
-    "service-account.json",
-  ].includes(name);
+  const parts = normalizeWorkspacePath(path)
+    .split(/[\\/]/)
+    .map((part) => part.toLowerCase());
+  const name = parts.at(-1) ?? "";
+  const folders = parts.slice(0, -1);
+  if (folders.includes(".git")) return true;
+  if (EXAMPLE.test(name)) return false;
+  if (SECRET_NAMES.has(name)) return true;
+  if (name === ".env" || name.startsWith(".env.") || name.endsWith(".env")) return true;
+  if (name.startsWith(".dev.vars.")) return true;
+  if (/^secrets\.(?!md$|markdown$)/.test(name)) return true;
+  if (/\.(pem|key|p12|pfx|keystore|jks|tfvars|tfvars\.json|kubeconfig)$/.test(name)) return true;
+  if (/^terraform\.tfstate(\..+)?$/.test(name) || name.endsWith(".tfstate")) return true;
+  if (/^id_(rsa|dsa|ecdsa|ed25519)(_sk)?$/.test(name)) return true;
+  const parent = folders.at(-1);
+  if (parent === ".docker" && name === "config.json") return true;
+  if (parent === ".kube" && name === "config") return true;
+  return false;
 }
 
 /** Pages are Markdown and CSV files, which Steer may edit; other files need Admin. */

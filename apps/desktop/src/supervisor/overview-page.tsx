@@ -1,4 +1,4 @@
-import { useContext, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronLeft,
@@ -34,7 +34,12 @@ import { SupervisorActions } from "./actions";
 import { cardPath } from "./card-path";
 import { OverviewCard, type OverviewCardActions } from "./overview-card";
 import { OverviewDock } from "./overview-dock";
-import { setOverviewView, setSupervisorOpen, useOverviewLayout } from "./overview-layout";
+import {
+  setOverviewNarrow,
+  setOverviewView,
+  setSupervisorOpen,
+  useOverviewLayout,
+} from "./overview-layout";
 import {
   canActOn,
   currentScope,
@@ -43,6 +48,7 @@ import {
   inStage,
   nextStage,
   overviewGroups,
+  overviewNarrow,
   placeRows,
   reviewKey,
   reviewTitle,
@@ -118,6 +124,18 @@ export function OverviewPage({
   const layout = useOverviewLayout();
   const view = compact ? "list" : layout.view;
   const panel = owner && !compact;
+  // A narrow window leaves no room for the cards beside the Supervisor panel: it folds, and opens
+  // over the list.
+  const page = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = page.current;
+    if (!element || compact) return;
+    const measure = () => setOverviewNarrow(overviewNarrow(element.clientWidth));
+    const observer = new ResizeObserver(measure);
+    measure();
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [compact]);
   const { ask, canAsk, focusComposer } = useAskSupervisor(workspace, connected);
   // A card's Ask Supervisor needs its chat open, folded panel or phone alike.
   useOpenSupervisor(connected, owner);
@@ -291,7 +309,7 @@ export function OverviewPage({
     );
   return (
     <WorkspaceImageContext value={workspaceImages}>
-      <div data-testid="overview-page" className="flex h-full min-h-0 min-w-0">
+      <div ref={page} data-testid="overview-page" className="relative flex h-full min-h-0 min-w-0">
         <Popover.Root
           open={!!review.selected && !compact}
           onOpenChange={(open) => !open && review.close()}
@@ -300,7 +318,7 @@ export function OverviewPage({
             ref={listRef}
             className={cn(
               "chat-scroll min-h-0 min-w-0 flex-1",
-              view === "board" ? "overflow-auto" : "overflow-y-auto",
+              view === "board" ? "overflow-x-hidden overflow-y-auto" : "overflow-y-auto",
             )}
           >
             {body}
@@ -396,6 +414,7 @@ export function OverviewPage({
             workspace={workspace}
             connected={connected}
             open={layout.supervisorOpen}
+            narrow={layout.narrow}
             onOpenAgent={onOpenAgent}
             onOpenProject={onOpenProject}
           />
@@ -432,22 +451,63 @@ function listAnchor(trigger: HTMLElement): { getBoundingClientRect: () => DOMRec
 
 /**
  * The Supervisor chat at Overview's right, resizable as Overview is beside the Supervisor chat.
- * Folded, it leaves a slim edge to open it again, and the title bar offers "Ask Supervisor".
+ * Folded, it leaves a slim edge to open it again, and the title bar offers "Ask Supervisor". On a
+ * narrow page it covers the list while open, and folds away whole, the title bar's button being
+ * the way back.
  */
 function SupervisorPanel({
   workspace,
   connected,
   open,
+  narrow,
   onOpenAgent,
   onOpenProject,
 }: {
   workspace: WorkspaceSnapshot | null;
   connected: boolean;
   open: boolean;
+  narrow: boolean;
   onOpenAgent: (sessionId: string) => void;
   onOpenProject: (projectId: string) => void;
 }) {
   const icon = "rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground";
+  const header = (
+    <div className="flex h-9 shrink-0 items-center gap-1 px-2 select-none">
+      <h2 className="mx-1 flex min-w-0 flex-1 text-ui">
+        <SupervisorTitle live />
+      </h2>
+      <SupervisorActions workspace={workspace} />
+      <SidebarTooltip place="title-bar" content="Fold Supervisor">
+        <button
+          type="button"
+          aria-label="Fold Supervisor"
+          className={icon}
+          onClick={() => setSupervisorOpen(false)}
+        >
+          <PanelRightClose className="size-4" />
+        </button>
+      </SidebarTooltip>
+    </div>
+  );
+  const chat = (
+    <SupervisorPage
+      workspace={workspace}
+      connected={connected}
+      onOpenAgent={onOpenAgent}
+      onOpenProject={onOpenProject}
+      embedded
+    />
+  );
+  if (narrow)
+    return open ? (
+      <aside
+        aria-label="Supervisor"
+        className="absolute inset-0 z-20 flex flex-col bg-background text-ui text-foreground"
+      >
+        {header}
+        {chat}
+      </aside>
+    ) : null;
   return (
     <>
       <OverviewDock
@@ -456,32 +516,9 @@ function SupervisorPanel({
         label="Supervisor"
         widths={SUPERVISOR_PANEL_WIDTHS}
         className="bg-background text-ui text-foreground"
-        header={
-          <div className="flex h-9 shrink-0 items-center gap-1 px-2 select-none">
-            <h2 className="mx-1 flex min-w-0 flex-1 text-ui">
-              <SupervisorTitle live />
-            </h2>
-            <SupervisorActions workspace={workspace} />
-            <SidebarTooltip place="title-bar" content="Fold Supervisor">
-              <button
-                type="button"
-                aria-label="Fold Supervisor"
-                className={icon}
-                onClick={() => setSupervisorOpen(false)}
-              >
-                <PanelRightClose className="size-4" />
-              </button>
-            </SidebarTooltip>
-          </div>
-        }
+        header={header}
       >
-        <SupervisorPage
-          workspace={workspace}
-          connected={connected}
-          onOpenAgent={onOpenAgent}
-          onOpenProject={onOpenProject}
-          embedded
-        />
+        {chat}
       </OverviewDock>
       {!open && (
         <aside
@@ -717,7 +754,9 @@ function OverviewColumns({
     </div>
   );
   return (
-    <div className="flex items-start gap-3">
+    // Columns give way down to a narrow card each; past that they scroll sideways under their own
+    // scrollbar, right below them, rather than the page's at the window's foot.
+    <div data-overview-columns="" className="flex items-start gap-3 overflow-x-auto pb-2">
       {overviewGroups.map((group) => {
         const grouped = rows.filter((row) => row.group === group);
         if (group !== "Done")
@@ -725,7 +764,7 @@ function OverviewColumns({
             <section
               key={group}
               aria-label={group}
-              className="flex max-w-[380px] min-w-[260px] flex-1 flex-col rounded-xl bg-muted/50 p-1.5"
+              className="flex max-w-[380px] min-w-[170px] flex-1 flex-col rounded-xl bg-muted/50 p-1.5"
             >
               {head(group, grouped.length)}
               <ul className="space-y-2">{grouped.map(card)}</ul>
@@ -757,7 +796,7 @@ function OverviewColumns({
           <section
             key={group}
             aria-label={group}
-            className="flex max-w-[380px] min-w-[260px] flex-1 flex-col rounded-xl bg-muted/50 p-1.5"
+            className="flex max-w-[380px] min-w-[170px] flex-1 flex-col rounded-xl bg-muted/50 p-1.5"
           >
             {head(
               group,

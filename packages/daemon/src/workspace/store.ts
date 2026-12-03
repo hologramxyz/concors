@@ -974,6 +974,11 @@ export class WorkspaceStore {
           id: agent.id,
           projectId: agent.projectId,
           name: (agent.paneName ?? agent.tabName ?? agent.name).slice(0, 200),
+          // Who may still see it decides who is told it went (access/policy.ts).
+          ...(agent.createdBy ? { createdBy: agent.createdBy } : {}),
+          ...(agent.onlyMe ? { onlyMe: agent.onlyMe } : {}),
+          ...(agent.botId ? { botId: agent.botId } : {}),
+          ...(agent.supervisor ? { supervisor: agent.supervisor } : {}),
         })),
       );
     });

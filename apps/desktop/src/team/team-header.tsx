@@ -84,7 +84,8 @@ export function TeamHeader({ project }: { project: WorkspaceProject }) {
           onClick={() => setSubject(workspace)}
         >
           <UserPlus className="size-3.5" aria-hidden />
-          <span className="min-w-0 truncate">Share {project.name}</span>
+          {/* A narrow header keeps the icon, so the breadcrumb beside it stays readable. */}
+          <span className="min-w-0 truncate @max-md:sr-only">Share {project.name}</span>
         </Button>
       )}
       {subject && <ShareDialog subject={subject} onClose={() => setSubject(null)} />}

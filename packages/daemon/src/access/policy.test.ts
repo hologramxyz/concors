@@ -1312,6 +1312,30 @@ describe("watch links", () => {
     ])
       expect(authorize(viewer, message, world).allow, message.type).toBe(false);
   });
+  it("gets only its chat and its own grant: not who is on the machine, nor its load", () => {
+    const access: DaemonMessage = {
+      type: "access.state",
+      you: { id: "u-guest", name: "Guest" },
+      owner: false,
+      grants: [{ p: P1, s: S1, r: "watch" }],
+      machineOwner: TONG,
+      present: [TONG, DASHK],
+      members: [{ person: DASHK, grants: [{ p: P1, r: "steer" }] }],
+    };
+    const usage = {
+      type: "host.usage",
+      usage: { sampledAt: 1, cpuPercent: 10, memoryBytes: 1, memoryTotalBytes: 2 },
+    } as unknown as DaemonMessage;
+    expect(filterOutgoing(viewer, access, world)).toEqual({
+      ...access,
+      present: [],
+      members: [],
+    });
+    expect(filterOutgoing(viewer, usage, world)).toBeNull();
+    // A teammate's own connection still hears both.
+    expect(filterOutgoing(guest("watch"), access, world)).toBe(access);
+    expect(filterOutgoing(guest("watch"), usage, world)).toBe(usage);
+  });
   it("is sent no pages being edited and no artifacts", () => {
     const activity: DaemonMessage = {
       type: "file.activity",
@@ -1571,5 +1595,182 @@ describe("previews and the gateway's own channels", () => {
       editing: [],
       origins: [],
     });
+  });
+});
+
+describe("secret files in chats and changes", () => {
+  const changedAt = "2026-12-03T00:00:00.000Z";
+  const listed = {
+    type: "changes.result",
+    requestId: id,
+    outcome: {
+      status: "listed",
+      changes: {
+        sessionId: S1,
+        root: "/srv/site",
+        branch: "main",
+        defaultBranch: "main",
+        gitHub: false,
+        message: "Edit",
+        more: 0,
+        files: [
+          { path: "src/app.ts", status: "modified", added: 1, removed: 0, changedAt, diff: "+a" },
+          {
+            path: ".env",
+            status: "modified",
+            added: 1,
+            removed: 1,
+            changedAt,
+            diff: "-A=1\n+A=2",
+            truncated: true,
+          },
+          {
+            path: "config/settings.json",
+            from: "config/.env.local",
+            status: "renamed",
+            added: 0,
+            removed: 0,
+            changedAt,
+            diff: "+B=1",
+          },
+        ],
+      },
+    },
+  } as DaemonMessage;
+  const files = (identity: Identity) => {
+    const result = filterOutgoing(identity, listed, world);
+    return result?.type === "changes.result" && result.outcome.status === "listed"
+      ? result.outcome.changes.files
+      : [];
+  };
+
+  it("keeps secret files' diffs in changes for Admins, with path and counts for everyone", () => {
+    for (const role of ["watch", "steer"] as const) {
+      const seen = files(guest(role));
+      expect(seen.map((file) => file.path)).toEqual(["src/app.ts", ".env", "config/settings.json"]);
+      expect(seen.map((file) => file.diff)).toEqual(["+a", "", ""]);
+      expect(seen[1]).toMatchObject({ added: 1, removed: 1 });
+      expect(seen[1]).not.toHaveProperty("truncated");
+    }
+    expect(filterOutgoing(guest("admin"), listed, world)).toEqual(listed);
+    expect(filterOutgoing(owner, listed, world)).toBe(listed);
+  });
+
+  const step = {
+    id: "edit-1",
+    sessionId: S1,
+    turnId: "t1",
+    position: 1,
+    revision: 0,
+    kind: "tool" as const,
+    title: "Edit files",
+    text: "File changes",
+    detail: '{"changes":[{"path":".env","diff":"+A=2"}]}',
+    presentation: {
+      type: "files" as const,
+      fileOperation: "edit" as const,
+      output: "A=2",
+      files: [
+        { path: "/srv/site/.env", diff: "+A=2" },
+        { path: "/srv/site/src/app.ts", diff: "+a" },
+      ],
+    },
+    status: "completed" as const,
+    createdAt: changedAt,
+  };
+
+  it("keeps a chat step's secret contents for Admins and the owner", () => {
+    const message: DaemonMessage = { type: "agent.item", item: step };
+    const seen = filterOutgoing(guest("watch"), message, world);
+    expect(seen?.type === "agent.item" && seen.item).toMatchObject({
+      detail: "",
+      presentation: {
+        files: [
+          { path: "/srv/site/.env", diff: "" },
+          { path: "/srv/site/src/app.ts", diff: "+a" },
+        ],
+      },
+    });
+    expect(seen?.type === "agent.item" && seen.item.presentation).not.toHaveProperty("output");
+    expect(filterOutgoing(guest("admin"), message, world)).toBe(message);
+    expect(filterOutgoing(owner, message, world)).toBe(message);
+    const plain = {
+      ...step,
+      presentation: { ...step.presentation, files: [step.presentation.files[1]!] },
+    };
+    const ordinary: DaemonMessage = { type: "agent.item", item: plain };
+    expect(filterOutgoing(guest("watch"), ordinary, world)).toBe(ordinary);
+  });
+
+  it("does the same for a chat read back as a whole", () => {
+    const read = {
+      type: "agent.result",
+      requestId: id,
+      outcome: {
+        status: "ok",
+        conversation: { agent: AGENTS.get(S1)!, items: [step], hasMore: false },
+        childItems: [step],
+      },
+    } as DaemonMessage;
+    const seen = filterOutgoing(guest("steer"), read, world);
+    const outcome = seen?.type === "agent.result" && seen.outcome.status === "ok" && seen.outcome;
+    expect(outcome && outcome.conversation.items[0]?.presentation?.files?.[0]?.diff).toBe("");
+    expect(outcome && outcome.childItems?.[0]?.detail).toBe("");
+    expect(filterOutgoing(guest("admin"), read, world)).toEqual(read);
+  });
+});
+
+describe("removed chats", () => {
+  const removed: DaemonMessage = {
+    type: "agent.list",
+    agents: [],
+    retired: [
+      { id: S1, projectId: P1, name: "Pricing", createdBy: TONG },
+      { id: S2, projectId: P1, name: "Dashk's notes", createdBy: DASHK, onlyMe: true },
+      { id: S4, projectId: P1, name: "Tong's notes", createdBy: TONG, onlyMe: true },
+      { id: S5, projectId: P1, name: "Release bot", botId: uuid(950) },
+      { id: S3, projectId: P2, name: "Ava" },
+    ],
+  };
+  const names = (identity: Identity) => {
+    const list = filterOutgoing(identity, removed, world);
+    return list?.type === "agent.list" ? list.retired?.map((agent) => agent.name) : null;
+  };
+  it("sends retired chat names only for chats the person could see", () => {
+    expect(names(owner)).toEqual(["Pricing", "Tong's notes", "Release bot", "Ava"]);
+    expect(names(guest("watch"))).toEqual(["Pricing", "Dashk's notes", "Ava"]);
+    // A grant on one chat, or one file, in the workspace names nothing else in it.
+    const oneChat: Identity = {
+      person: DASHK,
+      owner: false,
+      grants: [{ p: P2, s: S3, r: "watch" }],
+    };
+    expect(names(oneChat)).toEqual(["Ava"]);
+    const oneFile: Identity = {
+      person: DASHK,
+      owner: false,
+      grants: [{ p: P1, f: "docs/plan.md", r: "admin" }],
+    };
+    expect(names(oneFile)).toEqual([]);
+  });
+});
+
+describe("refused requests", () => {
+  it("tells a teammate why an owner's request was refused, and sends nothing else", () => {
+    for (const type of ["resource", "supervisor", "schedule", "trigger"]) {
+      const refused = {
+        type: `${type}.result`,
+        requestId: id,
+        outcome: { status: "error", message: "Only the owner of this machine can do that." },
+      } as DaemonMessage;
+      expect(filterOutgoing(guest("watch"), refused, world), type).toBe(refused);
+    }
+    const processes = {
+      type: "resource.result",
+      requestId: id,
+      outcome: { status: "processes", snapshot: { sampledAt: 1, warnings: [], processes: [] } },
+    } as unknown as DaemonMessage;
+    expect(filterOutgoing(guest("admin"), processes, world)).toBeNull();
+    expect(filterOutgoing(owner, processes, world)).toBe(processes);
   });
 });
