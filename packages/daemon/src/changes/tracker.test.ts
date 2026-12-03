@@ -512,6 +512,51 @@ describe("SessionChangeTracker", () => {
     }
   });
 
+  it("keeps the shell baseline when a turn ends in another checkout during capture", async () => {
+    const root = gitRepo();
+    const otherRoot = gitRepo();
+    roots.push(root, otherRoot);
+    const session = { ...agent(root), status: "working", turnId: "pending:prompt" } as const;
+    const other = agent(otherRoot);
+    const fake = host([session, other]);
+    let read: () => void = () => undefined;
+    const statusRead = new Promise<void>((resolve) => (read = resolve));
+    let releaseBaseline: () => void = () => undefined;
+    const baselineGate = new Promise<void>((resolve) => (releaseBaseline = resolve));
+    let releaseRetry: () => void = () => undefined;
+    const retryGate = new Promise<void>((resolve) => (releaseRetry = resolve));
+    let scans = 0;
+    const tracker = new SessionChangeTracker(fake, async (cwd, args, options) => {
+      const result = await runGit(cwd, args, options);
+      if (cwd === root && args[0] === "status") {
+        if (++scans === 1) {
+          read();
+          await baselineGate;
+        } else {
+          await retryGate;
+        }
+      }
+      return result;
+    });
+    trackers.push(tracker);
+    const baseline = tracker.beforeTurn(session);
+    try {
+      await statusRead;
+      await turn(tracker, fake, other.id, () => undefined);
+      releaseBaseline();
+      await baseline;
+      releaseRetry();
+      writeFileSync(join(root, "app.ts"), "shell edit after the baseline\n");
+      const done = { ...session, status: "done" } as const;
+      fake.byId.set(session.id, done);
+      await tracker.observe(session, done);
+      expect(tracker.files(session.id)?.files.map(({ path }) => path)).toEqual(["app.ts"]);
+    } finally {
+      releaseBaseline();
+      releaseRetry();
+    }
+  });
+
   it.each(["fails", "stalls"])("sends the prompt when the start snapshot %s", async (outcome) => {
     const root = gitRepo();
     roots.push(root);
