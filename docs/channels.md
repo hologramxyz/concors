@@ -15,8 +15,9 @@ Someone not in a team sees nothing of this.
 - **Private** channels are their members' alone. Everyone else, the team's owners included, gets
   the same answer as for a channel that does not exist, and Browse never lists them. The sidebar
   shows them with a lock.
-- Names are lowercase words joined by `-` (the dialog shows "It will be #pricing-launch") and are
-  unique in the team.
+- Names are lowercase words joined by `-` (the dialog shows "It will be #pricing-launch"). Only
+  public channels need a unique name in the team; private ones may repeat a name, and the
+  sidebar tells them apart by the lock.
 
 The control plane enforces all of this (concors-server `modules/direct-messages/channels.*`); the
 app only shows what it is given.

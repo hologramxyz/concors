@@ -334,8 +334,16 @@ export class FakeChannels {
         private?: boolean;
         people?: string[];
       };
-      if (this.channels.some((c) => c.name === body.name)) {
-        await reply({ statusCode: 409, error: "Conflict", message: "That name is taken" }, 409);
+      // Only public channels need a unique name, as on the server.
+      if (!body.private && this.channels.some((c) => !c.private && c.name === body.name)) {
+        await reply(
+          {
+            statusCode: 409,
+            error: "Conflict",
+            message: `There is already a channel named #${body.name}.`,
+          },
+          409,
+        );
         return true;
       }
       const channel = this.create({

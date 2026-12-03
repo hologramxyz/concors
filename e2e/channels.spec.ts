@@ -624,6 +624,17 @@ test("a private channel is hidden from everyone not in it", async ({ browser, pa
   const list = dashk.page.getByRole("list", { name: "Public channels" });
   await expect(list).toContainText("launch");
   await expect(list).not.toContainText("hiring");
+  // Its name is not taken from him: he can make a public #hiring of his own.
+  await dashk.page.getByRole("main").getByRole("button", { name: "New channel" }).click();
+  const dialog = dashk.page.getByRole("dialog", { name: "New channel" });
+  await dialog.getByPlaceholder("like pricing-launch").fill("hiring");
+  await dialog.getByRole("button", { name: "Create channel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(channelLog(dashk.page, "hiring")).toContainText("This is the start of");
+  expect(channels.channels.filter((c) => c.name === "hiring").map((c) => c.private)).toEqual([
+    true,
+    false,
+  ]);
   for (const each of [tong, dashk]) await each.context.close();
 });
 
