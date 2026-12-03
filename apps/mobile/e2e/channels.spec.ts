@@ -73,6 +73,21 @@ for (const mode of ["dark", "light"] as const)
     const thread = ui.getByRole("complementary", { name: "Thread" });
     await expect(thread).toContainText("Agreed. I will fix the yearly line.");
     await expect(thread).toContainText("Holding it.");
+    // The bot's face sits on its name line, as people's faces do.
+    const faceToName = async (kind: "person" | "bot", name: string) => {
+      const row = thread.locator(`article[data-dm-message="${kind}"]`, { hasText: name }).first();
+      const face = await row
+        .locator(":scope > div")
+        .first()
+        .locator(":scope > *")
+        .first()
+        .boundingBox();
+      const label = await row.getByText(name, { exact: true }).boundingBox();
+      return (face?.y ?? 0) - (label?.y ?? 0);
+    };
+    const person = await faceToName("person", "Simone");
+    const bot = await faceToName("bot", "Growthooor");
+    expect(Math.abs(bot - person)).toBeLessThanOrEqual(3);
     const reply = thread.getByRole("textbox", { name: "Reply in thread" });
     await reply.fill("Checked it on my phone. Looks right.");
     await reply.press("Enter");

@@ -143,7 +143,7 @@ export function ChannelMessage({
       }}
     >
       {/* One fixed slot for the face or the time, so grouped rows line up with the first. */}
-      <div className="flex w-8 min-w-8 shrink-0 justify-center">{face}</div>
+      <div className="flex w-8 min-w-8 shrink-0 items-start justify-center">{face}</div>
       <div className="min-w-0 flex-1">
         {!grouped && (
           <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
