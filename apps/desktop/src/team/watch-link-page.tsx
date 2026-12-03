@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { LoaderCircle } from "lucide-react";
 import { ApiError, type WatchLinkAccess } from "@concors/api-client";
 import { machineHost } from "@concors/client-core";
@@ -56,7 +64,7 @@ export function WatchLinkPage({ id }: { id: string }) {
           <div className="flex h-dvh flex-col bg-background text-foreground">
             <StandaloneWindowBar />
             {signedIn ? (
-              <WatchLink id={id} />
+              <WatchLinkChat id={id} frame={pageFrame} />
             ) : (
               <AuthScreen
                 state={auth.state}
@@ -73,7 +81,60 @@ export function WatchLinkPage({ id }: { id: string }) {
   );
 }
 
-function WatchLink({ id }: { id: string }) {
+/**
+ * How a watched chat is framed: alone in its window, beside a conversation, or on a page of the
+ * app. `chat` is null until the chat itself shows (while opening, or when it cannot be watched);
+ * `body` is the chat, or what stands in for it.
+ */
+export type WatchFrame = (props: {
+  chat: { name: string; owner: string } | null;
+  body: ReactNode;
+}) => ReactNode;
+
+/**
+ * What to show instead of the link's read-only view, once the link says which chat it is: wait a
+ * moment longer, show something else (the chat with the person's own access), or null for the
+ * link's view.
+ */
+export type WatchLinkInstead = (
+  access: WatchLinkAccess,
+) => { kind: "wait" } | { kind: "show"; node: ReactNode } | null;
+
+/** Inside the app the notices sit under the frame's own heading; alone, they are the page's. */
+const Embedded = createContext(false);
+
+/**
+ * A chat opened from its watch link, in whatever frame the caller gives it: "Opening the chat…",
+ * then the chat live and read only, or why it cannot be watched (another team, turned off, gone,
+ * the machine offline). Used by the standalone page and by the app, which opens links in place.
+ */
+export function WatchLinkChat({
+  id,
+  frame,
+  embedded = false,
+  instead,
+}: {
+  id: string;
+  frame: WatchFrame;
+  embedded?: boolean;
+  instead?: WatchLinkInstead | undefined;
+}) {
+  return (
+    <Embedded value={embedded}>
+      <WatchLink id={id} frame={frame} instead={instead} />
+    </Embedded>
+  );
+}
+
+function WatchLink({
+  id,
+  frame,
+  instead,
+}: {
+  id: string;
+  frame: WatchFrame;
+  instead: WatchLinkInstead | undefined;
+}) {
   const [opened, setOpened] = useState<Opened>({ kind: "opening" });
   const [attempt, setAttempt] = useState(0);
   const turnedOff = useCallback(() => setOpened({ kind: "off" }), []);
@@ -97,18 +158,19 @@ function WatchLink({ id }: { id: string }) {
       current = false;
     };
   }, [id, attempt]);
-  if (opened.kind === "open")
-    return <WatchedChat id={id} access={opened.access} onTurnedOff={turnedOff} />;
-  if (opened.kind === "off") return <TurnedOff />;
-  if (opened.kind === "outside")
-    return (
+  const other = opened.kind === "open" ? instead?.(opened.access) : null;
+  if (other?.kind === "show") return other.node;
+  if (opened.kind === "open" && !other)
+    return <WatchedChat id={id} access={opened.access} onTurnedOff={turnedOff} frame={frame} />;
+  const body =
+    opened.kind === "off" ? (
+      <TurnedOff />
+    ) : opened.kind === "outside" ? (
       <Notice title="This link is for another team">
         Only members of the team this chat belongs to can watch it. Ask whoever sent the link to
         invite you.
       </Notice>
-    );
-  if (opened.kind === "failed")
-    return (
+    ) : opened.kind === "failed" ? (
       <Notice
         title="Could not open this chat"
         action={
@@ -119,18 +181,22 @@ function WatchLink({ id }: { id: string }) {
       >
         {opened.message}
       </Notice>
+    ) : (
+      <Connecting>Opening the chat…</Connecting>
     );
-  return <Connecting>Opening the chat…</Connecting>;
+  return frame({ chat: null, body });
 }
 
 function WatchedChat({
   id,
   access,
   onTurnedOff,
+  frame,
 }: {
   id: string;
   access: WatchLinkAccess;
   onTurnedOff: () => void;
+  frame: WatchFrame;
 }) {
   const [transport, setTransport] = useState<DaemonConnection | null>(null);
   const [state, setState] = useState<ConnectionState>({ status: "connecting" });
@@ -163,17 +229,22 @@ function WatchedChat({
   }, [endpoint, machine.id, id, onTurnedOff]);
   const owner = machineOf(access.link.ownerName || "Teammate");
   if (!endpoint || (state.status === "error" && !ready))
-    return (
-      <Notice title={`${owner} is offline`}>This chat shows here again when it is back on.</Notice>
-    );
+    return frame({
+      chat: null,
+      body: (
+        <Notice title={`${owner} is offline`}>
+          This chat shows here again when it is back on.
+        </Notice>
+      ),
+    });
   return (
     <WatchingByLinkContext value>
       <TerminalConnectionContext value={transport}>
         <AgentsProvider connection={transport}>
           {ready && transport ? (
-            <WatchedChatBody sessionId={access.link.sessionId} owner={owner} />
+            <WatchedChatBody sessionId={access.link.sessionId} owner={owner} frame={frame} />
           ) : (
-            <Connecting>Connecting to {owner}…</Connecting>
+            frame({ chat: null, body: <Connecting>Connecting to {owner}…</Connecting> })
           )}
         </AgentsProvider>
       </TerminalConnectionContext>
@@ -181,29 +252,51 @@ function WatchedChat({
   );
 }
 
-function WatchedChatBody({ sessionId, owner }: { sessionId: string; owner: string }) {
+function WatchedChatBody({
+  sessionId,
+  owner,
+  frame,
+}: {
+  sessionId: string;
+  owner: string;
+  frame: WatchFrame;
+}) {
   const agent = useAgents().find((item) => item.id === sessionId);
   if (!agent)
-    return (
-      <Notice title="This chat is gone">
-        It was deleted, or made private. Ask whoever sent the link.
-      </Notice>
-    );
-  return (
-    <main aria-label={`${agent.name}, watching`} className="flex min-h-0 flex-1 flex-col">
+    return frame({
+      chat: null,
+      body: (
+        <Notice title="This chat is gone">
+          It was deleted, or made private. Ask whoever sent the link.
+        </Notice>
+      ),
+    });
+  return frame({
+    chat: { name: agent.name, owner },
+    body: (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <Chat sessionId={agent.id} canEdit={false} />
+      </div>
+    ),
+  });
+}
+
+/** The standalone page's frame: the chat's name, whose machine, and the Watch badge. */
+const pageFrame: WatchFrame = ({ chat, body }) =>
+  chat ? (
+    <main aria-label={`${chat.name}, watching`} className="flex min-h-0 flex-1 flex-col">
       <header className="flex min-w-0 shrink-0 items-center gap-2 border-b px-4 py-2">
-        <h1 className="min-w-0 truncate text-ui font-medium">{agent.name}</h1>
-        <span className="min-w-0 truncate text-xs text-muted-foreground">On {owner}</span>
+        <h1 className="min-w-0 truncate text-ui font-medium">{chat.name}</h1>
+        <span className="min-w-0 truncate text-xs text-muted-foreground">On {chat.owner}</span>
         <Badge variant="secondary" aria-label="Your role: Watch">
           Watch
         </Badge>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col">
-        <Chat sessionId={agent.id} canEdit={false} />
-      </div>
+      {body}
     </main>
+  ) : (
+    body
   );
-}
 
 function TurnedOff() {
   return (
@@ -234,12 +327,13 @@ function Notice({
   action?: ReactNode;
   children: ReactNode;
 }) {
+  const Heading = useContext(Embedded) ? "h3" : "h1";
   return (
     <div
       role="status"
       className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-6 text-center"
     >
-      <h1 className="text-ui font-medium text-foreground">{title}</h1>
+      <Heading className="text-ui font-medium text-foreground">{title}</Heading>
       <p className="max-w-sm text-ui text-muted-foreground">{children}</p>
       {action}
     </div>

@@ -103,8 +103,8 @@ export function WatchLinkSection({
         <span className="min-w-0 flex-1">
           <span className="block font-medium">Watch link</span>
           <span className="block text-muted-foreground">
-            Anyone at {team} with the link can read this chat as it happens. They cannot send
-            messages, or see files, terminals or previews.
+            Anyone at {team} with the link can read this chat as it happens, in the Concors app.
+            They cannot send messages, or see files, terminals or previews.
           </span>
         </span>
         <input

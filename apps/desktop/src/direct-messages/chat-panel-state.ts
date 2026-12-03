@@ -13,24 +13,51 @@ export interface DmChatPanel {
   readonly card: OpenDmCard;
 }
 
+/** A watch link clicked in the conversation: its chat, read only, in the same place. */
+export interface DmWatchPanel {
+  readonly conversationId: string;
+  readonly watchLink: string;
+}
+
+export type DmPanel = DmChatPanel | DmWatchPanel;
+
 /** One chat, however many cards in the conversation point at it. */
 export function cardKey(card: Pick<OpenDmCard, "machineId" | "sessionId">): string {
   return `${card.machineId}:${card.sessionId}`;
 }
 
+/** What is open in the panel, as a card or link that shows it marks itself (`data-chat-key`). */
+export function panelKey(panel: DmPanel): string {
+  return "card" in panel ? cardKey(panel.card) : watchKey(panel.watchLink);
+}
+export function watchKey(id: string): string {
+  return `watch:${id}`;
+}
+
 /** A card clicked: its chat opens, or replaces the one open, or closes when it is the one open. */
 export function toggleChatPanel(
-  current: DmChatPanel | null,
+  current: DmPanel | null,
   conversationId: string,
   card: OpenDmCard,
 ): DmChatPanel | null {
-  if (current?.conversationId === conversationId && cardKey(current.card) === cardKey(card))
+  if (current?.conversationId === conversationId && panelKey(current) === cardKey(card))
     return null;
   return { conversationId, card };
 }
 
+/**
+ * A watch link clicked: its chat opens in the panel, in place of whatever was open there. Clicking
+ * it again leaves it open; a link reads as a link, not a switch, and Close is beside it.
+ */
+export function openWatchPanel(conversationId: string, watchLink: string): DmWatchPanel {
+  return { conversationId, watchLink };
+}
+
 /** The panel to show beside this conversation, if any. */
-export function panelFor(current: DmChatPanel | null, conversationId: string | null) {
+export function panelFor<Panel extends DmPanel>(
+  current: Panel | null,
+  conversationId: string | null,
+) {
   return current && current.conversationId === conversationId ? current : null;
 }
 

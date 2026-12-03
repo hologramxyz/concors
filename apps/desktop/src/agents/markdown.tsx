@@ -30,6 +30,8 @@ import { InlineImage } from "./attachment-preview";
 import { messageImageIndex } from "./message-images";
 import { quotedSource } from "./markdown-quote";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
+import { caughtWatchLink, WatchLinkOpenerContext } from "@/team/open-watch-link";
+import { WatchLinkAnchor } from "@/team/watch-link-anchor";
 const HighlightedCode = lazy(() => import("./highlighted-code"));
 
 export function CopyButton({ text, label = "Copy message" }: { text: string; label?: string }) {
@@ -192,6 +194,15 @@ function MarkdownLink({ children: content, href, node: _node, ...props }: LinkPr
       ? connection.previewUrl(preview.preview)
       : null;
   const targetSession = sessionLink(href);
+  const openWatch = useContext(WatchLinkOpenerContext);
+  // A watch link opens its chat inside the app rather than in a browser (docs/watch-links.md).
+  const watch = href && openWatch ? caughtWatchLink(href, window.location.origin) : null;
+  if (href && watch)
+    return (
+      <WatchLinkAnchor {...props} id={watch} href={href}>
+        {content}
+      </WatchLinkAnchor>
+    );
   // A chat Supervisor links in its reply keeps the plain link, led by its tab's mark: not a
   // mention, so not a mention's chip. Its notices, and the replies they quote, show no mark.
   if (targetSession && openSession && item?.kind === "assistant")

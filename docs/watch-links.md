@@ -15,15 +15,58 @@ viewer.)
 - **Share dialog, This chat**: a Watch link switch under the people list. On, it shows the address
   with Copy link. Off again: "Link turned off. Anyone watching with it loses the chat within a
   minute." Only on machines that advertise `watch-links-v1`.
-- **Opening the link** (`/watch/<id>` on the web app, or `?watch=<id>`) signs in if needed and shows
-  the chat alone: its name, whose machine it is on, a Watch badge, the timeline updating live, and
-  "You are watching through a link. Only people this chat is shared with can send messages." in
-  place of the composer. No sidebar, files, terminal, previews or changes.
+- **Opening the link**: the chat with its name, whose machine it is on, a Watch badge, the timeline
+  updating live, and "You are watching through a link. Only people this chat is shared with can
+  send messages." in place of the composer. No files, terminal, previews or changes. Where it opens
+  is below.
 - **States**: "Opening the chat…", "Connecting to Tong's machine…", "Tong's machine is offline",
   "This link is for another team" (403), "This watch link was turned off" (404, or the machine
   cutting the socket), "This chat is gone" (deleted or made Only me).
 
-## The control plane (concors-server, to build)
+## Opening a link today: inside the app
+
+The link's address is the web one (`https://concors.dev/watch/<id>` in production, from
+`WATCH_LINK_BASE_URL` on the control plane), but there is no web page behind it yet. So teammates
+open it in the Concors desktop app, which catches it wherever it shows one
+(`apps/desktop/src/team/open-watch-link.ts`). Only links on `concors.dev`, `www.concors.dev` or the
+app's own address are caught; the same shape on any other site opens in the browser as before.
+
+- **In a direct message**: a watch link in a message is a link. Clicking it opens the chat in the
+  panel beside the conversation, where a chat card's chat opens, read only. Close (or Escape)
+  closes it.
+- **In a chat's text**: a watch link an agent or Supervisor wrote opens the same way: beside the
+  conversation when it is in one, else on a page of its own in the window, with Close back to
+  where you were.
+- **Search**: a watch link pasted into Search offers "Open watch link", which opens that page.
+- **Share dialog**: the address copied is still the web one; the help text says teammates open it
+  in the Concors app.
+
+Each of these shows the same states as the web page would: "Opening the chat…", "Connecting to
+Tong's machine…", "Tong's machine is offline", "This link is for another team", "This watch link
+was turned off" and "This chat is gone". The app opens it with a link token, as the web page
+does, unless the person already sees that chat: on one of their own machines, or shared with them
+at Watch or more. Then it opens as a chat card of it would, with their own access: in the panel
+beside the conversation, or on its machine, the way "Shared with you" opens it.
+
+The phone app shows watch links in direct messages as ordinary links, which open the browser. It
+would need `openWatchLink` among the calls the phone may make, and a second, read-only connection
+beside the one machine it keeps, to open them in its chat view.
+
+The web build still opens `/watch/<id>` (or `?watch=<id>`) on its own: signed in, the chat alone,
+no sidebar. That is the page a hosted address would serve.
+
+## Later: a web address
+
+For the link to open in a browser too:
+
+- host the web build so `https://concors.dev/watch/<id>` serves that page;
+- keep `WATCH_LINK_BASE_URL=https://concors.dev` on the control plane, so links already sent keep
+  working;
+- sign in in the browser before the page opens the chat, as the app's web build already does;
+- optionally, an "Open in the Concors app" button on that page, through a `concors://watch/<id>`
+  deep link the desktop app registers.
+
+## The control plane (concors-server)
 
 Table `watch_links`:
 
@@ -55,7 +98,7 @@ ownerName }, machine: { id, name, icon, hostname, connection, status, organizati
   unknown (the same answer for each, so ids cannot be probed). Rate limit per user.
 
 `WatchLink` is `{ id, organizationId, machineId, projectId, sessionId, url, createdBy: { userId,
-name } | null, createdAt, expiresAt }`; `url` is the web app's `/watch/<id>`. Schemas:
+name } | null, createdAt, expiresAt }`; `url` is `${WATCH_LINK_BASE_URL}/watch/<id>`. Schemas:
 `packages/api-client/src/team.ts`.
 
 **The token** is a machine token like any other (same keys, same audience) with:
@@ -98,6 +141,11 @@ seconds), and at worst when its 5-minute token ends if the heartbeat is down.
   and watches the chat update live with no composer or sidebar; the machine refuses her files,
   terminal and messages; someone outside the team gets nothing; Tong turns it off and Simone's view
   is cut and stays dead after a reload.
+  Inside the app: Tong turns a link on and posts it to Simone in a direct message; she clicks it
+  and the chat opens beside the conversation, read only and live; pasted into Search it opens on a
+  page of its own; once Tong turns it off, both show "This watch link was turned off".
+- `apps/desktop/src/team/open-watch-link.test.ts`: finding watch links in text and in a paste, and
+  where one opens.
 
 Not yet: links that expire on a date in the UI (the field exists), a list of a team's live links,
 and naming who is watching through a link (they join `present` like anyone else).

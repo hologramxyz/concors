@@ -1,4 +1,4 @@
-import { Folder } from "lucide-react";
+import { Folder, MessageSquare } from "lucide-react";
 import { useContext, useMemo, useRef, useState } from "react";
 import type { WorkspaceProject } from "@concors/protocol";
 import { WEBHOOK_TRIGGERS_CAPABILITY } from "@concors/protocol";
@@ -25,6 +25,7 @@ import {
 import { ALL_NAV, type View } from "@/navigation";
 import { isMachineOwner, OWNER_ONLY_VIEWS, useTeamAccess } from "@/team/access";
 import { startSetup } from "@/setup/store";
+import { pastedWatchLink } from "@/team/open-watch-link";
 import type { ThemePreference } from "@/theme/use-theme";
 import { matchScore, searchEntries, workspaceEntries, type SearchCategory } from "./index";
 
@@ -44,6 +45,8 @@ interface WorkspaceSearchProps {
   canReconnect: boolean;
   onSetTheme(theme: ThemePreference): void;
   onSignOut(): void;
+  /** Opens a watch link pasted into search inside the app (docs/watch-links.md). */
+  onOpenWatchLink?: ((id: string) => void) | undefined;
 }
 interface Action {
   id: string;
@@ -222,6 +225,8 @@ function SearchContent({
       run: () => run(() => props.onSetTheme(item.theme), false),
     })),
   ];
+  // A watch link pasted in is not a search: it offers to open the chat it points at.
+  const watchLink = props.onOpenWatchLink ? pastedWatchLink(query, window.location.origin) : null;
   const matches =
     category === "commands" || (category === "all" && query.trim())
       ? actions
@@ -268,6 +273,18 @@ function SearchContent({
         ))}
       </div>
       <CommandList aria-label="Search results">
+        {watchLink && (
+          <CommandGroup heading="Watch link">
+            <CommandItem
+              value={`watch:${watchLink}`}
+              onSelect={() => run(() => props.onOpenWatchLink?.(watchLink))}
+              className="flex-nowrap gap-3"
+            >
+              <MessageSquare aria-hidden="true" />
+              Open watch link
+            </CommandItem>
+          </CommandGroup>
+        )}
         {results.length > 0 && (
           <CommandGroup
             heading={
@@ -353,7 +370,7 @@ function SearchContent({
             ))}
           </CommandGroup>
         )}
-        {!results.length && !matches.length && (
+        {!results.length && !matches.length && !watchLink && (
           <div role="status" className="px-3 py-8 text-center text-sm text-muted-foreground">
             {!props.projects.length && !props.canSelectProject
               ? "Connect a machine to search its workspaces and tabs."

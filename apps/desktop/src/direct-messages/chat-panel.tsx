@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { LoaderCircle, MessageSquare, X } from "lucide-react";
 import type { RemoteChat, WorkspaceSnapshot } from "@concors/protocol";
 import { Chat } from "@/agents/chat";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { ProjectFileLinks } from "@/files/provider";
@@ -13,7 +14,11 @@ import {
   RemoteNotice,
   RemoteWorkspaceName,
 } from "@/team/remote-chat";
-import { cardKey, latestCard, panelCovers, type DmChatPanel } from "./chat-panel-state";
+import { WatchLinkChat } from "@/team/watch-link-page";
+import { watchLinkCard } from "@/team/open-watch-link";
+import { useWatchLinkWay } from "@/team/use-watch-link-way";
+import { useAgents } from "@/agents/context";
+import { cardKey, latestCard, panelCovers, panelKey, type DmPanel } from "./chat-panel-state";
 import { ConversationPage } from "./conversation";
 import { cardPlace, type CardPlace, type OpenDmCard } from "./open-card";
 import { useDmSnapshot } from "./use-direct-messages";
@@ -24,7 +29,8 @@ import { useDmSnapshot } from "./use-direct-messages";
  * narrow for both it covers the conversation instead, as a sub-agent's panel covers its chat.
  * The chat is the ordinary one: from the machine this window is connected to, or through its
  * own connection to the machine it runs on (as a teammate's chat pane on the desk is), so that
- * machine still decides whether this person may watch it or also type in it.
+ * machine still decides whether this person may watch it or also type in it. A watch link clicked
+ * in the conversation opens here too, read only, through the link (docs/watch-links.md).
  */
 
 export function ConversationWithChat({
@@ -38,7 +44,7 @@ export function ConversationWithChat({
   onOpenInWorkspace,
 }: {
   conversationId: string;
-  panel: DmChatPanel | null;
+  panel: DmPanel | null;
   selectedMachineId: string;
   organizationId: string | undefined;
   /** Owner of this person's own machines, as a chat from one of them is labelled. */
@@ -60,7 +66,7 @@ export function ConversationWithChat({
     return () => observer.disconnect();
   }, []);
   const covers = !!panel && panelCovers(width);
-  const open = panel ? cardKey(panel.card) : null;
+  const open = panel ? panelKey(panel) : null;
 
   // Escape closes it, wherever focus is on the page, unless something nearer used the key first
   // (a menu, the mention list, or the chat stopping its turn).
@@ -117,7 +123,21 @@ export function ConversationWithChat({
       >
         <ConversationPage key={conversationId} conversationId={conversationId} />
       </div>
-      {panel && (
+      {panel && "watchLink" in panel && (
+        <WatchPanel
+          key={open}
+          id={panel.watchLink}
+          conversationId={conversationId}
+          covers={covers}
+          selectedMachineId={selectedMachineId}
+          organizationId={organizationId}
+          me={me}
+          here={here}
+          onClose={onClose}
+          onOpenInWorkspace={onOpenInWorkspace}
+        />
+      )}
+      {panel && "card" in panel && (
         <ChatPanel
           key={open}
           conversationId={conversationId}
@@ -195,37 +215,27 @@ function ChatPanel({
     [owner, card.machineId, card.projectId, card.sessionId, card.name],
   );
   const header = (workspaceName: ReactNode) => (
-    <header className="flex min-w-0 shrink-0 items-center gap-2.5 border-b px-3 py-2">
-      <MessageSquare className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <div className="min-w-0 flex-1">
-        <h2 className="truncate text-sm font-medium" title={card.name}>
-          {card.name}
-        </h2>
-        {workspaceName && <p className="truncate text-xs text-muted-foreground">{workspaceName}</p>}
-      </div>
-      <Button
-        size="sm"
-        variant="ghost"
-        className="shrink-0 text-muted-foreground hover:text-foreground"
-        onClick={() => onOpenInWorkspace(card)}
-      >
-        Open in workspace
-      </Button>
-      <SidebarTooltip place="title-bar" content="Close" keys="Esc">
-        <Button variant="ghost" size="icon" aria-label="Close chat" onClick={onClose}>
-          <X className="size-4" />
+    <PanelHeader
+      title={card.name}
+      sessionId={card.sessionId}
+      subtitle={workspaceName}
+      onClose={onClose}
+      actions={
+        <Button
+          size="sm"
+          variant="ghost"
+          className="shrink-0 text-muted-foreground hover:text-foreground"
+          onClick={() => onOpenInWorkspace(card)}
+        >
+          Open in workspace
         </Button>
-      </SidebarTooltip>
-    </header>
+      }
+    />
   );
   const shell = (children: ReactNode) => (
-    <aside
-      aria-label={card.name}
-      data-dm-chat-panel={covers ? "over" : "beside"}
-      className={`flex min-h-0 min-w-0 flex-col bg-background ${covers ? "absolute inset-0 z-30" : "shrink-0 basis-1/2 border-l"}`}
-    >
+    <PanelShell label={card.name} sessionId={card.sessionId} covers={covers}>
       {children}
-    </aside>
+    </PanelShell>
   );
   // A chat's keys (Escape stops its turn, the dictation shortcut) act where focus is inside its
   // pane, which the workspace marks with this attribute; so does this panel, as Supervisor does.
@@ -292,5 +302,175 @@ function ChatPanel({
         Finding this chat…
       </div>
     </>,
+  );
+}
+
+/** The panel itself: beside the conversation (half each), or over it where both do not fit. */
+function PanelShell({
+  label,
+  sessionId,
+  covers,
+  children,
+}: {
+  label: string;
+  /** Names the panel when `label` is empty (a watch link's chat): as the machine names it. */
+  sessionId?: string;
+  covers: boolean;
+  children: ReactNode;
+}) {
+  const name = useChatName(label, sessionId);
+  return (
+    <aside
+      aria-label={name}
+      data-dm-chat-panel={covers ? "over" : "beside"}
+      className={`flex min-h-0 min-w-0 flex-col bg-background ${covers ? "absolute inset-0 z-30" : "shrink-0 basis-1/2 border-l"}`}
+    >
+      {children}
+    </aside>
+  );
+}
+
+/**
+ * A chat's header in a panel: its name, a line under it, what it offers, and Close. The watch
+ * link page of the app has the same header, so a watched chat looks alike wherever it opens.
+ */
+export function PanelHeader({
+  title: given,
+  sessionId,
+  subtitle,
+  badge,
+  actions,
+  onClose,
+}: {
+  title: string;
+  /** Names the chat when `title` is empty, as `PanelShell` does. */
+  sessionId?: string;
+  subtitle?: ReactNode;
+  badge?: ReactNode;
+  actions?: ReactNode;
+  onClose: () => void;
+}) {
+  const title = useChatName(given, sessionId);
+  return (
+    <header className="flex min-w-0 shrink-0 items-center gap-2.5 border-b px-3 py-2">
+      <MessageSquare className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 className="min-w-0 truncate text-sm font-medium" title={title}>
+            {title}
+          </h2>
+          {badge}
+        </div>
+        {subtitle && <p className="truncate text-xs text-muted-foreground">{subtitle}</p>}
+      </div>
+      {actions}
+      <SidebarTooltip place="title-bar" content="Close" keys="Esc">
+        <Button variant="ghost" size="icon" aria-label="Close chat" onClick={onClose}>
+          <X className="size-4" />
+        </Button>
+      </SidebarTooltip>
+    </header>
+  );
+}
+
+/** A watch link's chat: its name once it shows, whose machine, and Watch, as everyone watching sees. */
+export function WatchHeader({
+  chat,
+  onClose,
+}: {
+  chat: { name: string; owner: string } | null;
+  onClose: () => void;
+}) {
+  return (
+    <PanelHeader
+      title={chat?.name ?? "Watch link"}
+      subtitle={chat ? `On ${chat.owner}` : null}
+      badge={
+        chat && (
+          <Badge variant="secondary" aria-label="Your role: Watch">
+            Watch
+          </Badge>
+        )
+      }
+      onClose={onClose}
+    />
+  );
+}
+
+/**
+ * A name given, or the chat's own name on the machine in reach (inside a remote chat's scope, that
+ * machine's), for a chat opened from a watch link, which does not carry one.
+ */
+function useChatName(given: string, sessionId: string | undefined): string {
+  const agents = useAgents();
+  if (given || !sessionId) return given;
+  const agent = agents.find((item) => item.id === sessionId);
+  return agent?.paneName ?? agent?.tabName ?? agent?.name ?? "Chat";
+}
+
+/**
+ * A watch link clicked in the conversation. Someone who already sees that chat (on their machine,
+ * or shared with them) gets it as a chat card would open it, with their own access; anyone else
+ * gets it through the link, read only.
+ */
+function WatchPanel({
+  id,
+  conversationId,
+  covers,
+  selectedMachineId,
+  organizationId,
+  me,
+  here,
+  onClose,
+  onOpenInWorkspace,
+}: {
+  id: string;
+  conversationId: string;
+  covers: boolean;
+  selectedMachineId: string;
+  organizationId: string | undefined;
+  me: { name: string };
+  here: { workspace: WorkspaceSnapshot | null; canEdit: boolean };
+  onClose: () => void;
+  onOpenInWorkspace: (card: OpenDmCard) => void;
+}) {
+  const way = useWatchLinkWay(organizationId);
+  return (
+    <WatchLinkChat
+      id={id}
+      embedded
+      instead={(access) => {
+        const decided = way(access);
+        if (decided === "wait") return { kind: "wait" };
+        if (decided === "link") return null;
+        return {
+          kind: "show",
+          node: (
+            <ChatPanel
+              conversationId={conversationId}
+              card={watchLinkCard(id, access)}
+              covers={covers}
+              selectedMachineId={selectedMachineId}
+              organizationId={organizationId}
+              me={me}
+              here={here}
+              onClose={onClose}
+              onOpenInWorkspace={onOpenInWorkspace}
+            />
+          ),
+        };
+      }}
+      frame={({ chat, body }) => (
+        <PanelShell label={chat ? `${chat.name}, watching` : "Watch link"} covers={covers}>
+          <WatchHeader chat={chat} onClose={onClose} />
+          <div
+            data-pane-id={`dm-chat:watch:${id}`}
+            className="flex min-h-0 min-w-0 flex-1 flex-col"
+          >
+            {body}
+          </div>
+        </PanelShell>
+      )}
+    />
   );
 }

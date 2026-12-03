@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
-import type { Browser, Page, Request } from "@playwright/test";
+import type { Browser, Page, Request, Route } from "@playwright/test";
 import { expect } from "@playwright/test";
 import type { WebSocket as WsSocket } from "ws";
 import {
@@ -178,6 +178,8 @@ export class TeamMachine {
     options: {
       projectId: string;
       routes?: ExtraRoutes;
+      /** Answers whole requests first, as a fake that needs the route itself does (direct messages). */
+      raw?: (route: Route) => Promise<boolean>;
       open?: string;
       viewport?: { width: number; height: number };
       colorScheme?: "dark" | "light";
@@ -203,6 +205,7 @@ export class TeamMachine {
         "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
       };
       if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+      if (options.raw && (await options.raw(route))) return;
       const path = new URL(request.url()).pathname;
       const reply: Reply = (json, status = 200) =>
         status === 204

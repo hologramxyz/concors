@@ -31,9 +31,16 @@ import { ShareContext } from "@/team/share-context";
 import { isMachineOwner, useConnectionAccess, viewFor } from "@/team/access";
 import { OverviewFeeds } from "@/supervisor/overview-sources";
 import type { OverviewSource } from "@/supervisor/overview-sources-store";
-import { RemoteChatsContext, useConnectionAgents } from "@/team/remote-connection";
+import {
+  RemoteChatsContext,
+  useConnectionAgents,
+  type RemoteChats,
+} from "@/team/remote-connection";
 import { MemberOpenersContext, type MemberOpeners } from "@/team/member-openers";
-import { WatchLinkPage } from "@/team/watch-link-page";
+import { WatchLinkChat, WatchLinkPage } from "@/team/watch-link-page";
+import { watchLinkCard, WatchLinkOpenerContext, watchLinkPlace } from "@/team/open-watch-link";
+import { RunOnce } from "@/team/run-once";
+import { useWatchLinkWay } from "@/team/use-watch-link-way";
 import { SharedWithYou } from "@/team/shared-with-you";
 import {
   machineOf,
@@ -54,7 +61,7 @@ import { useBackgroundTerminals } from "@/terminal/use-background-terminals";
 import { DEFAULT_TERMINAL_PROFILES, nextWorkspaceTabName } from "@concors/protocol";
 import type { DaemonEndpoint } from "@concors/daemon-client";
 import type { WorkspaceOperation } from "@concors/protocol";
-import { useCallback, useEffect, useRef, useState, useMemo } from "react";
+import { useCallback, useEffect, useRef, useState, useMemo, type ReactNode } from "react";
 
 import { api } from "@/auth/api";
 import { AuthScreen } from "@/auth/auth-screen";
@@ -78,13 +85,14 @@ import { DirectMessagesProvider } from "@/direct-messages/context";
 import { useDmSnapshot } from "@/direct-messages/use-direct-messages";
 import { ConversationHeader } from "@/direct-messages/conversation";
 import { openCardTarget, type OpenDmCard } from "@/direct-messages/open-card";
-import { ConversationWithChat } from "@/direct-messages/chat-panel";
+import { ConversationWithChat, WatchHeader } from "@/direct-messages/chat-panel";
 import {
-  cardKey,
   memberChatCard,
+  openWatchPanel,
   panelFor,
+  panelKey,
   toggleChatPanel,
-  type DmChatPanel,
+  type DmPanel,
 } from "@/direct-messages/chat-panel-state";
 import { settingsNavItemFor, type SettingsPage } from "@/settings/navigation";
 import { SettingsSidebar } from "@/settings/settings-sidebar";
@@ -170,7 +178,10 @@ function AppContent() {
   const [pullRequestsView, setPullRequestsView] = useState<PullRequestsView>(allPullRequests);
   const [conversationId, setConversationId] = useState<string | null>(null);
   // The chat a card opened beside its conversation, kept with that conversation.
-  const [chatPanel, setChatPanel] = useState<DmChatPanel | null>(null);
+  const [chatPanel, setChatPanel] = useState<DmPanel | null>(null);
+  // A watch link opened outside a conversation (a chat's text, search): its chat on a page here.
+  const [watching, setWatching] = useState<string | null>(null);
+  const watchReturnView = useRef<Exclude<View, "watch">>("overview");
   const closeChatPanel = useCallback(() => setChatPanel(null), []);
   const openConversation = useCallback((id: string) => {
     setConversationId(id);
@@ -487,6 +498,25 @@ function AppContent() {
     transportAgents,
   ]);
   const openSearch = useCallback(() => setSearchOpen(true), []);
+  /**
+   * A watch link opens inside the app (docs/watch-links.md): in a conversation, beside it as a
+   * chat card's chat does; anywhere else, on its own page, with Close back to where it was.
+   */
+  const openWatchLink = useCallback(
+    (id: string) => {
+      const place = watchLinkPlace(view, conversationId);
+      if (place.kind === "conversation")
+        return setChatPanel(openWatchPanel(place.conversationId, id));
+      if (view !== "watch") watchReturnView.current = view;
+      setWatching(id);
+      setView("watch");
+    },
+    [view, conversationId],
+  );
+  const closeWatchLink = useCallback(() => {
+    setWatching(null);
+    setView(watchReturnView.current);
+  }, []);
   const beforeLeaveFiles = useRef<(() => boolean | Promise<boolean>) | null>(null);
   const signOut = async () => {
     if ((await beforeLeaveFiles.current?.()) !== false) void auth.signOut();
@@ -807,7 +837,7 @@ function AppContent() {
               <NotificationProvider connection={connection.transport} onOpen={openAgent}>
                 <AgentsProvider connection={connection.transport} onStarted={openAgent}>
                   <ShareContext value={share}>
-                    <RemoteChatsContext value={remoteChats}>
+                    <TeamLinks remoteChats={remoteChats} openWatchLink={openWatchLink}>
                       {account && (
                         <OverviewFeeds
                           scope={hostScope}
@@ -841,7 +871,7 @@ function AppContent() {
                           }}
                           openedCard={(() => {
                             const opened = panelFor(chatPanel, conversationId);
-                            return opened ? cardKey(opened.card) : null;
+                            return opened ? panelKey(opened) : null;
                           })()}
                         >
                           <TooltipProvider>
@@ -949,7 +979,9 @@ function AppContent() {
                                         <h1 className="sr-only">
                                           {view === "settings"
                                             ? settingsNavItemFor(settingsPage).label
-                                            : navItemFor(view).label}
+                                            : view === "watch"
+                                              ? "Watch link"
+                                              : navItemFor(view).label}
                                         </h1>
                                       </>
                                     )}
@@ -1083,6 +1115,17 @@ function AppContent() {
                                       onClose={closeChatPanel}
                                       onOpenInWorkspace={(card) => {
                                         setChatPanel(null);
+                                        openCard(card);
+                                      }}
+                                    />
+                                  ) : view === "watch" && watching ? (
+                                    <WatchLinkView
+                                      key={watching}
+                                      id={watching}
+                                      organizationId={organizationId}
+                                      onClose={closeWatchLink}
+                                      onOpenAsCard={(card) => {
+                                        closeWatchLink();
                                         openCard(card);
                                       }}
                                     />
@@ -1298,11 +1341,12 @@ function AppContent() {
                               }
                               onSetTheme={theme.setPreference}
                               onSignOut={signOut}
+                              onOpenWatchLink={openWatchLink}
                             />
                           </TooltipProvider>
                         </DirectMessagesProvider>
                       </NewBotProvider>
-                    </RemoteChatsContext>
+                    </TeamLinks>
                   </ShareContext>
                 </AgentsProvider>
               </NotificationProvider>
@@ -1327,4 +1371,67 @@ function ConversationTitle({ id }: { id: string | null }) {
 function ConversationActions({ id }: { id: string | null }) {
   const conversation = useDmSnapshot().conversations.find((c) => c.id === id);
   return <ConversationHeader conversation={conversation} />;
+}
+
+/**
+ * Where this window reaches teammates' machines from, and where a watch link opens: the same for
+ * every chat, conversation and search in it.
+ */
+function TeamLinks({
+  remoteChats,
+  openWatchLink,
+  children,
+}: {
+  remoteChats: RemoteChats | null;
+  openWatchLink: (id: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <RemoteChatsContext value={remoteChats}>
+      <WatchLinkOpenerContext value={openWatchLink}>{children}</WatchLinkOpenerContext>
+    </RemoteChatsContext>
+  );
+}
+
+/**
+ * A watch link opened outside a conversation: its chat on a page of the window, read only. Someone
+ * who already sees that chat leaves for it instead, the way a chat card opens it, with their own
+ * access.
+ */
+function WatchLinkView({
+  id,
+  organizationId,
+  onClose,
+  onOpenAsCard,
+}: {
+  id: string;
+  organizationId: string | undefined;
+  onClose: () => void;
+  onOpenAsCard: (card: OpenDmCard) => void;
+}) {
+  const way = useWatchLinkWay(organizationId);
+  return (
+    <WatchLinkChat
+      id={id}
+      embedded
+      instead={(access) => {
+        const decided = way(access);
+        if (decided === "wait") return { kind: "wait" };
+        if (decided === "link") return null;
+        return {
+          kind: "show",
+          node: <RunOnce run={() => onOpenAsCard(watchLinkCard(id, access))} />,
+        };
+      }}
+      frame={({ chat, body }) => (
+        <section
+          aria-label={chat ? `${chat.name}, watching` : "Watch link"}
+          className="flex h-full min-h-0 min-w-0 flex-col"
+        >
+          <WatchHeader chat={chat} onClose={onClose} />
+          {body}
+        </section>
+      )}
+    />
+  );
 }
