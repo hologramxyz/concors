@@ -366,8 +366,8 @@ test("creating a first team in Share lets the owner invite without reloading", a
   try {
     await openChat(page, "First team chat");
     const openShare = async () => {
-      await page.getByRole("button", { name: "Share", exact: true }).click();
-      await page.getByRole("menuitem", { name: "First team project workspace" }).click();
+      // The workspace's own Share, in the header since sharing split into workspace and chat.
+      await page.getByRole("button", { name: "Share First team project" }).click();
     };
     await openShare();
     const dialog = page.getByRole("dialog", { name: "Share First team project" });
