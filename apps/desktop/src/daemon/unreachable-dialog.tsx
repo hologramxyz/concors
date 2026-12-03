@@ -8,6 +8,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import { CopyButton } from "@/agents/markdown";
 import { useMachineList } from "@/machines/use-machines";
@@ -37,65 +38,64 @@ export function UnreachableHelpButton({
     seenAgo: Number.isNaN(seen) ? null : Math.max(0, openedAt - seen),
   });
   return (
-    <>
-      <Button
-        type="button"
-        variant="ghost"
-        onClick={() => {
-          setOpenedAt(Date.now());
-          setOpen(true);
-        }}
-      >
-        What&apos;s wrong?
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Can&apos;t reach {host.label}</DialogTitle>
-            <DialogDescription>
-              Concors keeps trying to reconnect on its own. Your sessions stay on the machine.
-            </DialogDescription>
-          </DialogHeader>
-          {help.status && (
-            <p role="status" className="rounded-md border bg-muted/50 p-3 text-sm">
-              {help.status}
-            </p>
-          )}
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setOpenedAt(Date.now());
+        setOpen(next);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button type="button" variant="ghost">
+          What&apos;s wrong?
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Can&apos;t reach {host.label}</DialogTitle>
+          <DialogDescription>
+            Concors keeps trying to reconnect on its own. Your sessions stay on the machine.
+          </DialogDescription>
+        </DialogHeader>
+        {help.status && (
+          <p role="status" className="rounded-md border bg-muted/50 p-3 text-sm">
+            {help.status}
+          </p>
+        )}
+        <div className="text-sm">
+          <p className="font-medium">Common causes</p>
+          <ul className="mt-1.5 list-disc space-y-1 pl-5 text-muted-foreground">
+            {help.causes.map((cause) => (
+              <li key={cause}>{cause}</li>
+            ))}
+          </ul>
+        </div>
+        {help.commands && (
           <div className="text-sm">
-            <p className="font-medium">Common causes</p>
-            <ul className="mt-1.5 list-disc space-y-1 pl-5 text-muted-foreground">
-              {help.causes.map((cause) => (
-                <li key={cause}>{cause}</li>
-              ))}
-            </ul>
-          </div>
-          {help.commands && (
-            <div className="text-sm">
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-medium">On the server, these show what happened</p>
-                <CopyButton text={help.commands} label="Copy commands" />
-              </div>
-              <pre className="mt-1.5 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs leading-relaxed">
-                {help.commands}
-              </pre>
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-medium">On the server, these show what happened</p>
+              <CopyButton text={help.commands} label="Copy commands" />
             </div>
-          )}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-              Close
-            </Button>
-            <Button
-              type="button"
-              onClick={() => {
-                onRetry();
-                setOpen(false);
-              }}
-            >
-              Retry now
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+            <pre className="mt-1.5 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs leading-relaxed">
+              {help.commands}
+            </pre>
+          </div>
+        )}
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+            Close
+          </Button>
+          <Button
+            type="button"
+            onClick={() => {
+              onRetry();
+              setOpen(false);
+            }}
+          >
+            Retry now
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
