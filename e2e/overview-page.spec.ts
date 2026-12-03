@@ -226,3 +226,33 @@ test("Allow once answers an approval from its card", async ({ page, seeded }) =>
   await expect(needs.locator("[data-overview-card]")).toHaveCount(2);
   await expect(cardOf(needs, "Changelog page")).toHaveCount(0);
 });
+
+test("In a narrow window the Supervisor folds, and opens over the list", async ({
+  page,
+  seeded,
+}) => {
+  void seeded;
+  test.setTimeout(90_000);
+  const overview = await openOverview(page);
+  const needs = overview.getByRole("region", { name: "Needs you" });
+  await expect(needs.locator("[data-overview-card]")).toHaveCount(3);
+  await expect(page.getByTestId("supervisor-panel")).toBeVisible();
+  // Narrower, the open Supervisor folds away and the cards get the page's width.
+  await page.setViewportSize({ width: 700, height: 844 });
+  await expect(page.getByTestId("supervisor-panel")).toHaveCount(0);
+  const card = cardOf(needs, "Changelog page");
+  await expect.poll(async () => (await card.boundingBox())?.width ?? 0).toBeGreaterThan(400);
+  // Asking opens it over the list, and folding it shows the list again.
+  await page.locator("header").getByRole("button", { name: "Ask Supervisor" }).click();
+  const panel = page.getByRole("complementary", { name: "Supervisor", exact: true });
+  await expect(panel).toBeVisible();
+  await expect(page.getByTestId("supervisor-panel")).toBeVisible();
+  const [over, list] = [await panel.boundingBox(), await overview.boundingBox()];
+  expect(over?.width).toBeCloseTo(list?.width ?? 0, 0);
+  await panel.getByRole("button", { name: "Fold Supervisor" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(card).toBeVisible();
+  // Wide again, the panel is beside the list as it was left.
+  await page.setViewportSize({ width: 1360, height: 850 });
+  await expect(page.getByTestId("supervisor-panel")).toBeVisible();
+});
