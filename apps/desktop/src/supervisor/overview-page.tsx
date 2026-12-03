@@ -52,6 +52,7 @@ import { SupervisorPage } from "./page";
 import { supervisorPane } from "./pane";
 import { useAskSupervisor } from "./use-ask-supervisor";
 import { SupervisorAskButton, SupervisorFace, SupervisorTitle } from "./supervisor-face";
+import { SupervisorMark } from "./nav";
 import { useReviewSelection } from "./use-review";
 
 /** Overview's workspace filter: kept while the app is open, as pages come and go. */
@@ -379,6 +380,7 @@ function SupervisorPanel({
           >
             <SupervisorFace width={24} />
           </button>
+          <SupervisorMark workspace={workspace} />
         </aside>
       )}
     </>

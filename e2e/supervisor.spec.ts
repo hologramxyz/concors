@@ -15,7 +15,7 @@ test("Supervisor uses the unified chat and retains its selected harness after na
   test.setTimeout(60000);
   await signedIn(page, undefined, undefined, { supervisorLanding: true });
   await page.goto("/");
-  await expect(page.getByTestId("supervisor-page")).toBeVisible();
+  await expect(page.getByTestId("supervisor-panel")).toBeVisible();
   await chooseProvider(page);
   await page
     .getByRole("textbox", { name: "Message Codex", exact: true })
@@ -31,19 +31,22 @@ test("Supervisor uses the unified chat and retains its selected harness after na
     .getByRole("dialog")
     .getByRole("button", { name: "Start new conversation", exact: true })
     .click();
-  await expect(page.getByTestId("supervisor-page")).toBeVisible();
+  await expect(page.getByTestId("supervisor-panel")).toBeVisible();
   await page
     .getByRole("textbox", { name: "Message Claude Code", exact: true })
     .fill("Coordinate two projects");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(page.getByRole("log")).toContainText("Coordinate two projects");
   await page.getByRole("button", { name: "Schedules", exact: true }).click();
-  await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: /^Overview/ })
+    .click();
   await expect(
     page.getByRole("textbox", { name: "Message Claude Code", exact: true }),
   ).toBeVisible();
   await page.reload();
-  await expect(page.getByTestId("supervisor-page")).toBeVisible();
+  await expect(page.getByTestId("supervisor-panel")).toBeVisible();
   await expect(
     page.getByRole("textbox", { name: "Message Claude Code", exact: true }),
   ).toBeVisible();
@@ -76,7 +79,7 @@ test("Escape stops the Supervisor's running turn and the dictation shortcut work
   await mockDictation(page);
   await signedIn(page, undefined, undefined, { supervisorLanding: true });
   await page.goto("/");
-  const supervisor = page.getByTestId("supervisor-page");
+  const supervisor = page.getByTestId("supervisor-panel");
   await expect(supervisor).toBeVisible();
   await chooseProvider(page);
   const composer = supervisor.getByRole("textbox", { name: "Message Codex", exact: true });
@@ -136,8 +139,11 @@ test("a file the Supervisor names inside an open workspace opens in that workspa
     await signedIn(page);
     await page.goto("/");
     await seedProject(page, "Supervisor files", directory);
-    await page.getByRole("button", { name: "Supervisor", exact: true }).click();
-    const supervisor = page.getByTestId("supervisor-page");
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: /^Overview/ })
+      .click();
+    const supervisor = page.getByTestId("supervisor-panel");
     await chooseProvider(page);
     armed = true;
     const composer = supervisor.getByRole("textbox", { name: "Message Codex", exact: true });
@@ -162,7 +168,10 @@ test("a file the Supervisor names inside an open workspace opens in that workspa
       "Release plan",
     );
     // A path named in plain text opens the same way.
-    await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: /^Overview/ })
+      .click();
     await supervisor.getByRole("link", { name: `${directory}/src/main.ts:1`, exact: true }).click();
     await expect(page.getByRole("textbox", { name: "Code editor: src/main.ts" })).toBeVisible();
   } finally {
@@ -186,7 +195,7 @@ test("the sidebar marks the Supervisor while it works, waits for an answer, or h
     await control.connect();
     await signedIn(page, undefined, undefined, { supervisorLanding: true });
     await page.goto("/");
-    const supervisor = page.getByTestId("supervisor-page");
+    const supervisor = page.getByTestId("supervisor-panel");
     await expect(supervisor).toBeVisible();
     await chooseProvider(page);
     await expect(supervisor.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
@@ -198,41 +207,37 @@ test("the sidebar marks the Supervisor while it works, waits for an answer, or h
       );
       expect(result.outcome.status).toBe("ok");
     };
-    const nav = page.getByRole("button", { name: "Supervisor", exact: true });
-    const mark = nav.locator("[data-row-state]");
+    // The Supervisor's chat is beside Overview, so Overview's row carries its state while
+    // another page is open, as a chat's row would.
+    const nav = page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: /^Overview/ });
+    const mark = nav.locator("[data-supervisor-state]");
     const schedules = page.getByRole("button", { name: "Schedules", exact: true });
     await expect(mark).toHaveCount(0);
 
     await schedules.click();
     await send("hold this while I look elsewhere");
-    await expect(nav.getByRole("img", { name: "Agent status: Working" })).toHaveAttribute(
-      "data-row-state",
-      "working",
-    );
+    await expect(mark).toHaveAttribute("data-supervisor-state", "working");
+    await expect(mark).toHaveAccessibleName("Supervisor: Working");
     await nav.click();
     await supervisor.getByRole("button", { name: "Interrupt agent", exact: true }).click();
     await expect(mark).toHaveCount(0);
 
     await schedules.click();
     await send("question");
-    await expect(nav.getByRole("img", { name: "Agent status: Needs input" })).toHaveAttribute(
-      "data-row-state",
-      "attention",
-    );
+    await expect(mark).toHaveAttribute("data-supervisor-state", "attention");
     await page.screenshot({ path: test.info().outputPath("supervisor-needs-input-mark.png") });
     await nav.click();
     // A question keeps its mark while it is open, until it is answered.
-    await expect(mark).toHaveAttribute("data-row-state", "attention");
+    await expect(mark).toHaveAttribute("data-supervisor-state", "attention");
     await supervisor.getByRole("radio", { name: "Blue Use blue", exact: true }).click();
     await supervisor.getByRole("button", { name: "Submit answer", exact: true }).click();
     await expect(mark).toHaveCount(0);
 
     await schedules.click();
     await send("finish while I look elsewhere");
-    await expect(nav.getByRole("img", { name: "Agent status: Done" })).toHaveAttribute(
-      "data-row-state",
-      "done",
-    );
+    await expect(mark).toHaveAttribute("data-supervisor-state", "done");
     await nav.click();
     await expect(supervisor.getByRole("log")).toContainText("finish while I look elsewhere");
     await expect(mark).toHaveCount(0);
@@ -254,7 +259,7 @@ test("the Supervisor's MCP servers open from its title bar, as a chat's do from 
 }) => {
   await signedIn(page, undefined, undefined, { supervisorLanding: true });
   await page.goto("/");
-  await expect(page.getByTestId("supervisor-page")).toBeVisible();
+  await expect(page.getByTestId("supervisor-panel")).toBeVisible();
   await chooseProvider(page);
   await expect(page.getByRole("textbox", { name: "Message Codex", exact: true })).toBeEnabled();
   // At the narrowest window, the open menu sits inside it with its label whole.
@@ -320,7 +325,7 @@ test("a notification from the Supervisor names it as the place, and opens it", a
     await control.connect();
     await signedIn(page, undefined, undefined, { supervisorLanding: true });
     await page.goto("/");
-    const supervisor = page.getByTestId("supervisor-page");
+    const supervisor = page.getByTestId("supervisor-panel");
     await expect(supervisor).toBeVisible();
     await chooseProvider(page);
     await expect(supervisor.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
@@ -368,7 +373,7 @@ test("the Supervisor's own tool calls say what they did to which chat, never its
   try {
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
-    const supervisor = page.getByTestId("supervisor-page");
+    const supervisor = page.getByTestId("supervisor-panel");
     await expect(supervisor).toBeVisible();
     await chooseProvider(page);
     await supervisor
@@ -479,7 +484,7 @@ test("a run of one chat's Finished rows folds to the latest, under one line for 
     await expect.poll(() => control.workspace).not.toBeNull();
     await signedIn(page, undefined, undefined, { supervisorLanding: true });
     await page.goto("/");
-    const log = page.getByTestId("supervisor-page").getByRole("log");
+    const log = page.getByTestId("supervisor-panel").getByRole("log");
     const rows = log
       .getByRole("article", { name: "Release editor finished" })
       .filter({ hasText: "Release notes reviewed" });
@@ -577,7 +582,7 @@ test("result rows of several chats fold together, up to one that waits on the pe
     await expect.poll(() => control.workspace).not.toBeNull();
     await signedIn(page, undefined, undefined, { supervisorLanding: true });
     await page.goto("/");
-    const log = page.getByTestId("supervisor-page").getByRole("log");
+    const log = page.getByTestId("supervisor-panel").getByRole("log");
     const run = async (operation: Parameters<typeof control.requestAgent>[0]) => {
       const sent = await control.requestAgent(operation, crypto.randomUUID());
       expect(sent.outcome.status).toBe("ok");
@@ -651,7 +656,7 @@ test("an answered request joins the fold of results around it, once answered", a
     await expect.poll(() => control.workspace).not.toBeNull();
     await signedIn(page, undefined, undefined, { supervisorLanding: true });
     await page.goto("/");
-    const log = page.getByTestId("supervisor-page").getByRole("log");
+    const log = page.getByTestId("supervisor-panel").getByRole("log");
     const run = async (operation: Parameters<typeof control.requestAgent>[0]) => {
       const sent = await control.requestAgent(operation, crypto.randomUUID());
       expect(sent.outcome.status).toBe("ok");
@@ -710,7 +715,7 @@ test("an empty reply is not shown in the Supervisor's chat, nor its copy button"
     await expect.poll(() => control.workspace).not.toBeNull();
     await signedIn(page, undefined, undefined, { supervisorLanding: true });
     await page.goto("/");
-    const log = page.getByTestId("supervisor-page").getByRole("log");
+    const log = page.getByTestId("supervisor-panel").getByRole("log");
     const send = async (text: string) => {
       const sent = await control.requestAgent(
         { kind: "send", sessionId: cleanup.supervisor, text },
@@ -741,7 +746,7 @@ test("the Supervisor's chat column never overflows, whatever the live line says"
 }) => {
   test.setTimeout(90_000);
   const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", { delegate: false });
-  const supervisor = page.getByTestId("supervisor-page");
+  const supervisor = page.getByTestId("supervisor-panel");
   const interrupt = supervisor.getByRole("button", { name: "Interrupt agent", exact: true });
   try {
     await page.setViewportSize({ width: 1262, height: 800 });
@@ -802,7 +807,7 @@ test("a chat Supervisor asked for an approval explains it as Supervisor's instru
   try {
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
-    const supervisor = page.getByTestId("supervisor-page");
+    const supervisor = page.getByTestId("supervisor-panel");
     await expect(supervisor).toBeVisible();
     await chooseProvider(page);
     await supervisor
@@ -810,10 +815,8 @@ test("a chat Supervisor asked for an approval explains it as Supervisor's instru
       .fill("Send the explained approval");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(supervisor.getByRole("log")).toContainText("I asked Game QA to run the tests.");
-    const toggle = page.locator("#supervisor-overview-toggle");
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
     await page
-      .getByRole("complementary", { name: "Overview" })
+      .getByTestId("overview-page")
       .getByRole("region", { name: "Needs you" })
       .getByRole("button", { name: "Review Game QA" })
       .click({ position: { x: 30, y: 12 } });
@@ -837,7 +840,7 @@ test("the Needs you card titles a request by its short form and writes paths fro
   try {
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
-    const supervisor = page.getByTestId("supervisor-page");
+    const supervisor = page.getByTestId("supervisor-panel");
     await expect(supervisor).toBeVisible();
     await chooseProvider(page);
     await supervisor
@@ -845,11 +848,7 @@ test("the Needs you card titles a request by its short form and writes paths fro
       .fill("Send the approval samples");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(supervisor.getByRole("log")).toContainText("I asked Game QA, HUD polish");
-    const toggle = page.locator("#supervisor-overview-toggle");
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-    const needsYou = page
-      .getByRole("complementary", { name: "Overview" })
-      .getByRole("region", { name: "Needs you" });
+    const needsYou = page.getByTestId("overview-page").getByRole("region", { name: "Needs you" });
     const card = page.getByRole("dialog", { name: "Review Needs you item" });
     const open = async (chat: string) => {
       await needsYou
@@ -917,10 +916,8 @@ test("a paused queue's card offers Review queue, which opens the chat it was del
     expect(paused.outcome.status).toBe("ok");
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
-    const toggle = page.locator("#supervisor-overview-toggle");
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
     await page
-      .getByRole("complementary", { name: "Overview" })
+      .getByTestId("overview-page")
       .getByRole("region", { name: "Needs you" })
       .getByRole("button", { name: "Review HUD polish" })
       .click({ position: { x: 30, y: 12 } });
@@ -932,7 +929,7 @@ test("a paused queue's card offers Review queue, which opens the chat it was del
     ]);
     await card.getByRole("button", { name: "Review queue" }).click();
     await expect(card).toHaveCount(0);
-    await expect(page.getByTestId("supervisor-page")).toHaveCount(0);
+    await expect(page.getByTestId("supervisor-panel")).toHaveCount(0);
     // HUD polish's own chat, with the instruction Supervisor sent it.
     await expect(page.getByRole("log").first()).toContainText(
       "Review the HUD and hold for feedback",

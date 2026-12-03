@@ -18,11 +18,8 @@ test("Overview loads activity before showing its empty state", async ({ page }) 
   });
   await signedIn(page, undefined, undefined, { supervisorLanding: true });
   await page.goto("/");
-  await page
-    .locator("header")
-    .getByRole("button", { name: /^Overview/ })
-    .click();
-  const overview = page.getByRole("complementary", { name: "Overview" });
+  // Overview is where the app opens.
+  const overview = page.getByTestId("overview-page");
   const loading = overview.getByRole("status").filter({ hasText: "Loading Overview…" });
   await expect(loading.locator("svg")).toBeVisible();
   await expect(overview.getByText("Sessions appear here", { exact: false })).toBeHidden();
@@ -30,43 +27,47 @@ test("Overview loads activity before showing its empty state", async ({ page }) 
   await expect(loading).toBeHidden();
 });
 
-test("the Overview dock can be resized, reset and restored", async ({ page }) => {
+test("the Supervisor panel can be resized, reset, folded and restored", async ({ page }) => {
   await signedIn(page, undefined, undefined, { supervisorLanding: true });
   await page.goto("/");
-  const toggle = page.locator("header").getByRole("button", { name: /^Overview/ });
-  await toggle.click();
-  const overview = page.getByRole("complementary", { name: "Overview" });
-  const handle = overview.getByRole("separator", { name: "Resize Overview" });
-  await expect(overview).toHaveCSS("transition-property", "width");
-  await expect(overview).toHaveCSS("width", "340px");
+  const panel = page.getByRole("complementary", { name: "Supervisor", exact: true });
+  const handle = panel.getByRole("separator", { name: "Resize Supervisor" });
+  await expect(panel).toHaveCSS("transition-property", "width");
+  await expect(panel).toHaveCSS("width", "400px");
   const grip = await handle.boundingBox();
-  if (!grip) throw new Error("Missing Overview resize handle");
+  if (!grip) throw new Error("Missing Supervisor resize handle");
   await page.mouse.move(grip.x + grip.width / 2, grip.y + 100);
   await page.mouse.down();
   await page.mouse.move(grip.x + grip.width / 2 - 80, grip.y + 100, { steps: 8 });
   await page.mouse.up();
-  await expect(overview).toHaveCSS("width", "420px");
+  await expect(panel).toHaveCSS("width", "480px");
   await handle.press("ArrowLeft");
-  await expect(handle).toHaveAttribute("aria-valuenow", "436");
+  await expect(handle).toHaveAttribute("aria-valuenow", "496");
   await handle.press("Home");
-  await expect(overview).toHaveCSS("width", "240px");
+  await expect(panel).toHaveCSS("width", "320px");
   await handle.press("End");
-  await expect(overview).toHaveCSS("width", "560px");
+  await expect(panel).toHaveCSS("width", "560px");
   await handle.dblclick();
-  await expect(overview).toHaveCSS("width", "340px");
+  await expect(panel).toHaveCSS("width", "400px");
   await handle.press("ArrowLeft");
-  await expect(overview).toHaveCSS("width", "356px");
-  await overview.getByRole("button", { name: "Close overview" }).click();
-  await expect(toggle).toBeFocused();
-  await expect(overview).toBeHidden();
+  await expect(panel).toHaveCSS("width", "416px");
+  await panel.getByRole("button", { name: "Fold Supervisor" }).click();
+  await expect(panel).toBeHidden();
+  // Folded stays folded, and the width is kept for when it opens again.
   await page.reload();
-  await toggle.click();
-  await expect(overview).toHaveCSS("width", "356px");
+  await expect(page.getByTestId("overview-page")).toBeVisible();
+  await expect(panel).toBeHidden();
+  await page
+    .getByRole("complementary", { name: "Supervisor, folded" })
+    .getByRole("button", { name: "Open Supervisor" })
+    .first()
+    .click();
+  await expect(panel).toHaveCSS("width", "416px");
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(overview).not.toHaveCSS("transition-property", "width");
+  await expect(panel).not.toHaveCSS("transition-property", "width");
 });
 
-test("dragging the Overview edge across the chat selects no text", async ({ page }) => {
+test("dragging the Supervisor panel's edge across the cards selects no text", async ({ page }) => {
   test.setTimeout(90_000);
   // Supervisor's work gives the chat text for the drag to cross.
   const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws");
@@ -74,23 +75,21 @@ test("dragging the Overview edge across the chat selects no text", async ({ page
     await page.setViewportSize({ width: 1280, height: 760 });
     await signedIn(page, undefined, undefined, { supervisorLanding: true });
     await page.goto("/");
-    const log = page.getByTestId("supervisor-page").getByRole("log");
+    const log = page.getByTestId("supervisor-panel").getByRole("log");
     await expect(log).toContainText("Check the game and the release notes.");
-    const toggle = page.locator("header").getByRole("button", { name: /^Overview/ });
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-    const overview = page.getByRole("complementary", { name: "Overview" });
-    const handle = overview.getByRole("separator", { name: "Resize Overview" });
+    const overview = page.getByRole("complementary", { name: "Supervisor", exact: true });
+    const handle = overview.getByRole("separator", { name: "Resize Supervisor" });
     await handle.dblclick();
-    await expect(overview).toHaveCSS("width", "340px");
+    await expect(overview).toHaveCSS("width", "400px");
     const selected = () => page.evaluate(() => window.getSelection()?.toString() ?? "");
     const resizing = () => page.evaluate(() => document.documentElement.dataset.paneResizing);
     const grip = await handle.boundingBox();
-    if (!grip) throw new Error("Missing Overview resize handle");
+    if (!grip) throw new Error("Missing Supervisor resize handle");
     const start = { x: grip.x + grip.width / 2, y: 140 };
     const drag = async (to: number, between?: () => Promise<void>) => {
       await page.mouse.move(start.x, start.y);
       await page.mouse.down();
-      // Across the chat's text, and further than the panel can grow.
+      // Across the cards' text, and further than the panel can grow.
       await page.mouse.move(to, start.y + 60, { steps: 12 });
       await between?.();
       await page.mouse.up();
@@ -98,7 +97,7 @@ test("dragging the Overview edge across the chat selects no text", async ({ page
 
     await drag(300, async () => {
       expect(await selected()).toBe("");
-      // The resize cursor holds over the chat, not only over the edge.
+      // The resize cursor holds over the cards, not only over the edge.
       expect(
         await page.evaluate(
           ([x, y]) => getComputedStyle(document.elementFromPoint(x, y) as Element).cursor,
@@ -109,8 +108,8 @@ test("dragging the Overview edge across the chat selects no text", async ({ page
     });
     expect(await selected()).toBe("");
     expect(await resizing()).toBeUndefined();
-    await expect(overview).not.toHaveCSS("width", "340px");
-    // Back at rest at once, though the pointer is over the chat.
+    await expect(overview).not.toHaveCSS("width", "400px");
+    // Back at rest at once, though the pointer is over the cards.
     await expect(handle).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 
     // A selection made before the drag is left as it was.
@@ -131,7 +130,7 @@ test("dragging the Overview edge across the chat selects no text", async ({ page
 
     // Double-click resets the width and selects no word.
     await handle.dblclick();
-    await expect(overview).toHaveCSS("width", "340px");
+    await expect(overview).toHaveCSS("width", "400px");
     expect(await selected()).toBe("");
   } finally {
     await cleanup();
@@ -155,8 +154,7 @@ test("Overview shows each session's status, what it needs, and the gist of its o
     const dismissAnnouncement = page.getByRole("button", { name: "Dismiss iOS app announcement" });
     if (await dismissAnnouncement.isVisible()) await dismissAnnouncement.click();
 
-    await page.locator("header").getByRole("button", { name: "Overview, 1 need you" }).click();
-    const overview = page.getByRole("complementary", { name: "Overview" });
+    const overview = page.getByTestId("overview-page");
     const needsYou = overview.getByRole("region", { name: "Needs you" });
     await expect(needsYou).toContainText("Game QA");
     await expect(needsYou).toContainText("pnpm test");
@@ -200,7 +198,7 @@ test("Overview shows each session's status, what it needs, and the gist of its o
 
     // The approval is answered on its row; its result then reads in Done.
     await needsYou.getByRole("button", { name: "Allow once", exact: true }).click();
-    await expect(page.getByTestId("supervisor-page")).toBeVisible();
+    await expect(page.getByTestId("supervisor-panel")).toBeVisible();
     await expect(overview.getByRole("region", { name: "Needs you" })).toHaveCount(0);
     await expect(done).toContainText("The fixture test suite finished.");
     await page.screenshot({
@@ -210,7 +208,7 @@ test("Overview shows each session's status, what it needs, and the gist of its o
 
     // A row opens its session.
     await done.getByRole("button", { name: /Game QA/ }).click();
-    await expect(page.getByTestId("supervisor-page")).toHaveCount(0);
+    await expect(page.getByTestId("supervisor-panel")).toHaveCount(0);
   } finally {
     await cleanup();
   }
@@ -246,10 +244,7 @@ test("Needs you reviews and answers approvals and questions beside their rows", 
 
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
-    await page.locator("header").getByRole("button", { name: "Overview, 2 need you" }).click();
-    const needsYou = page
-      .getByRole("complementary", { name: "Overview" })
-      .getByRole("region", { name: "Needs you" });
+    const needsYou = page.getByTestId("overview-page").getByRole("region", { name: "Needs you" });
     const row = needsYou.locator("[data-overview-needs-row]").filter({ hasText: "Release editor" });
     const review = row.getByRole("button", { name: "Review Release editor" });
     await expect(needsYou.getByRole("group", { name: "Approvals" })).toHaveCount(0);
@@ -267,15 +262,16 @@ test("Needs you reviews and answers approvals and questions beside their rows", 
     // While its card is open, the row leaves its answers to the card, and stays level with it.
     for (const name of ["Allow once", "Decline", "Ask Supervisor"])
       await expect(row.getByRole("button", { name, exact: true })).toHaveCount(0);
-    await expect(row.locator("code")).toBeVisible();
-    const level = async () => {
+    await expect(row.locator("[data-overview-command]")).toBeVisible();
+    // Right under its card in the list.
+    const under = async () => {
       const [li, popover] = await Promise.all([
         row.locator("xpath=ancestor-or-self::li[1]").boundingBox(),
         card.boundingBox(),
       ]);
-      return Math.abs((li?.y ?? 0) - (popover?.y ?? -100));
+      return Math.abs((li ? li.y + li.height + 6 : 0) - (popover?.y ?? -100));
     };
-    await expect.poll(level).toBeLessThan(1);
+    await expect.poll(under).toBeLessThan(2);
     await page.keyboard.press("Escape");
     await expect(card).toHaveCount(0);
     await expect(review).toBeFocused();
@@ -322,7 +318,7 @@ test("Needs you reviews and answers approvals and questions beside their rows", 
     // The chat's name is the way to the chat; there is no "Open chat" button.
     await expect(card.getByRole("button", { name: "Open chat" })).toHaveCount(0);
     await card.getByRole("link", { name: "Game QA" }).click();
-    await expect(page.getByTestId("supervisor-page")).toHaveCount(0);
+    await expect(page.getByTestId("supervisor-panel")).toHaveCount(0);
     await expect(page.getByText("Which color?", { exact: true })).toBeVisible();
   } finally {
     off();
@@ -371,10 +367,8 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
 
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
-    const supervisor = page.getByTestId("supervisor-page");
-    const overview = page.getByRole("complementary", { name: "Overview" });
-    const toggle = page.locator("#supervisor-overview-toggle");
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    const supervisor = page.getByTestId("supervisor-panel");
+    const overview = page.getByTestId("overview-page");
     const needsYou = overview.getByRole("region", { name: "Needs you" });
     const row = needsYou.locator("[data-overview-needs-row]").filter({ hasText: "Game QA" });
     const target = row.getByRole("button", { name: "Review Game QA" });
@@ -421,7 +415,9 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
 
     // The card counts what the group does, and its arrows reach every row in the list's order.
     await expect(
-      page.locator("header").getByRole("button", { name: "Overview, 3 need you" }),
+      page
+        .getByRole("navigation", { name: "Primary" })
+        .getByRole("button", { name: "Overview, 3 need you" }),
     ).toBeVisible();
     await expect(needsYou.getByText("3", { exact: true })).toBeVisible();
     await expect(needsYou.locator("[data-overview-needs-row]")).toHaveCount(3);
@@ -438,11 +434,13 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     const reached: string[] = [];
     for (let i = 1; i <= 3; i++) {
       await expect(status).toHaveText(`Needs you ${i} of 3`);
-      reached.push((await card.locator("p.text-xs").first().textContent()) ?? "");
+      reached.push(
+        (await card.locator("[data-overview-review-chat] [role=link]").textContent()) ?? "",
+      );
       if (i < 3) await next.click();
     }
     await expect(next).toBeDisabled();
-    expect(reached.map((line) => `Review ${line.split(" / ").at(-1)}`)).toEqual(listed);
+    expect(reached.map((chat) => `Review ${chat}`)).toEqual(listed);
     for (let i = 2; i >= 1; i--) {
       await card.getByRole("button", { name: "Previous item" }).click();
       await expect(status).toHaveText(`Needs you ${i} of 3`);
@@ -499,7 +497,10 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     await expect(supervisor).toHaveCount(0);
 
     // The chat's name opens the chat, without the card.
-    await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: /^Overview/ })
+      .click();
     await name.click();
     await expect(supervisor).toHaveCount(0);
     await expect(card).toHaveCount(0);
@@ -566,11 +567,7 @@ test("the review card says what the agent last said, and nothing twice", async (
 
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
-    const toggle = page.locator("#supervisor-overview-toggle");
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-    const needsYou = page
-      .getByRole("complementary", { name: "Overview" })
-      .getByRole("region", { name: "Needs you" });
+    const needsYou = page.getByTestId("overview-page").getByRole("region", { name: "Needs you" });
     // A failure from before the app first ran counts as seen; this one needs the person.
     await run({ kind: "send", sessionId: cleanup.notes, text: "fail now" });
     await expect.poll(() => agent(cleanup.notes)?.status).toBe("failed");
@@ -651,28 +648,22 @@ test("the review card says what the agent last said, and nothing twice", async (
     await expect(rowActions).toHaveText(order);
     const rowBoxes = await lefts(rowActions);
     expect([...rowBoxes].sort((a, b) => a - b)).toEqual(rowBoxes);
-    // On the row too: the answers at the left under the chat's line, asking at the right edge,
-    // under the time.
+    // On the card too: the answers at the left under its lines, asking at the right edge.
     const rowSides = await ownRow.evaluate((li) => {
       const named = (name: string) =>
         [...li.querySelectorAll("button")]
           .find((button) => button.textContent?.trim() === name)
           ?.getBoundingClientRect();
-      const age = [...li.querySelectorAll("span")].find(
-        (span) => span.textContent?.trim() === "now",
-      );
-      const sentence = [...li.querySelectorAll("span")].find(
-        (span) => span.textContent?.trim() === "Approve: pnpm test",
-      );
+      const command = li.querySelector("[data-overview-command]")?.getBoundingClientRect();
+      const box = li.getBoundingClientRect();
       return {
-        timeRight: Math.round(age?.getBoundingClientRect().right ?? 0),
-        askRight: Math.round(named("Ask Supervisor")?.right ?? 0),
+        askGap: Math.round(box.right - (named("Ask Supervisor")?.right ?? 0)),
         allowLeft: Math.round(named("Allow once")?.left ?? 0),
-        lineLeft: Math.round(sentence?.getBoundingClientRect().left ?? -1),
+        commandLeft: Math.round(command?.left ?? -1),
       };
     });
-    expect(rowSides.askRight).toBe(rowSides.timeRight);
-    expect(rowSides.allowLeft).toBe(rowSides.lineLeft);
+    expect(rowSides.askGap).toBeLessThan(16);
+    expect(Math.abs(rowSides.allowLeft - rowSides.commandLeft)).toBeLessThan(16);
     await open("Game QA");
     await expect(card.getByRole("button", { name: "Open chat" })).toHaveCount(0);
     // In the title and in its box, never more.
@@ -699,7 +690,7 @@ test("the review card says what the agent last said, and nothing twice", async (
 
     // Every card can ask about its item: the chat is mentioned under the draft, nothing is sent.
     const composer = page.getByRole("textbox", { name: "Message Codex", exact: true });
-    const log = page.getByTestId("supervisor-page").getByRole("log");
+    const log = page.getByTestId("supervisor-panel").getByRole("log");
     const sent = await log.textContent();
     await card.getByRole("button", { name: "Ask Supervisor" }).click();
     await expect(card).toHaveCount(0);
@@ -757,11 +748,7 @@ test("the review card explains each waiting item in plain words, or shows the me
     );
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
-    const toggle = page.locator("#supervisor-overview-toggle");
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-    const needsYou = page
-      .getByRole("complementary", { name: "Overview" })
-      .getByRole("region", { name: "Needs you" });
+    const needsYou = page.getByTestId("overview-page").getByRole("region", { name: "Needs you" });
     const card = page.getByRole("dialog", { name: "Review Needs you item" });
     const loading = card.locator("[data-overview-review-explanation-loading]");
     const explanation = card.locator("[data-overview-review-explanation]");
@@ -946,12 +933,10 @@ test("a chat with only its automatic name is one cut line on the card, and This 
 
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
-    const toggle = page.locator("#supervisor-overview-toggle");
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
     const card = page.getByRole("dialog", { name: "Review Needs you item" });
     // On its model line: the long name fills its first line, and opens the chat.
     const review = page
-      .getByRole("complementary", { name: "Overview" })
+      .getByTestId("overview-page")
       .getByRole("region", { name: "Needs you" })
       .getByRole("button", { name: /^Review Please approve the test command/ });
     const box = await review.boundingBox();
@@ -1014,7 +999,6 @@ test("the review fits in the window without scrolling its answer controls", asyn
     await page.goto("/");
     const dismiss = page.getByRole("button", { name: "Dismiss account connection" });
     if (await dismiss.isVisible()) await dismiss.click();
-    await page.locator("header").getByRole("button", { name: "Overview, 3 need you" }).click();
     const needs = page.getByRole("region", { name: "Needs you" });
     const card = page.getByRole("dialog", { name: "Review Needs you item" });
     const short = needs.getByRole("button", { name: "Review Game QA" });
@@ -1031,17 +1015,24 @@ test("the review fits in the window without scrolling its answer controls", asyn
       const popover = await card.boundingBox();
       const window = page.viewportSize();
       if (!row || !popover || !window) throw new Error("Missing review geometry");
-      return { rowTop: row.y, top: popover.y, height: popover.height, bottom: window.height };
+      return {
+        rowTop: row.y,
+        rowBottom: row.y + row.height,
+        top: popover.y,
+        height: popover.height,
+        bottom: window.height,
+      };
     };
 
     await press(short);
     await expect(card.locator("pre")).toHaveText("pnpm test");
     // Its own words are its title; the command stays in the box.
     await expect(card.getByRole("heading")).toHaveText("Run the test suite");
+    // Under its card in the list, a little apart.
     await expect
       .poll(async () => {
         const p = await position(short);
-        return Math.abs(p.top - p.rowTop);
+        return Math.abs(p.top - (p.rowBottom + 6));
       })
       .toBeLessThan(1);
     await page.keyboard.press("Escape");
@@ -1050,18 +1041,13 @@ test("the review fits in the window without scrolling its answer controls", asyn
 
     await page.setViewportSize({ width: 1360, height: 390 });
     await press(long);
+    // Where its card leaves no room under it, it stays inside the window.
     await expect
       .poll(async () => {
         const p = await position(long);
-        return p.rowTop - p.top;
+        return p.top >= 0 && p.top + p.height <= p.bottom + 1;
       })
-      .toBeGreaterThan(1);
-    await expect
-      .poll(async () => {
-        const p = await position(long);
-        return Math.abs(p.top + p.height - p.bottom);
-      })
-      .toBeLessThan(1);
+      .toBe(true);
 
     await page.setViewportSize({ width: 1360, height: 220 });
     const commandBox = card.locator("[data-overview-review-details] .chat-scroll");
@@ -1078,30 +1064,22 @@ test("the review fits in the window without scrolling its answer controls", asyn
     await expect(card).toBeHidden();
     await expect(long).toBeFocused();
 
-    // At the narrowest window the card stays beside its row, within the chat and the window.
+    // At the narrowest window the card stays within the window.
     await page.setViewportSize({ width: 960, height: 600 });
     await press(short);
     await expect(card.locator("pre")).toHaveText("pnpm test");
-    const narrow = async () => {
-      const [popover, row, chat] = await Promise.all([
-        card.boundingBox(),
-        short.locator("xpath=ancestor::li[1]").boundingBox(),
-        page.locator("[data-pane-id]").first().boundingBox(),
-      ]);
-      if (!popover || !row || !chat) throw new Error("Missing review geometry");
-      return { popover, row, chat };
-    };
     await expect
       .poll(async () => {
-        const { popover, row, chat } = await narrow();
-        return [
-          popover.x >= chat.x,
-          popover.x + popover.width <= row.x,
-          popover.width <= chat.width,
-          popover.y >= 0 && popover.y + popover.height <= 600,
-        ];
+        const popover = await card.boundingBox();
+        if (!popover) return false;
+        return (
+          popover.x >= 0 &&
+          popover.x + popover.width <= 960 &&
+          popover.y >= 0 &&
+          popover.y + popover.height <= 600
+        );
       })
-      .toEqual([true, true, true, true]);
+      .toBe(true);
     await page.keyboard.press("Escape");
     await expect(card).toBeHidden();
 
@@ -1116,9 +1094,7 @@ test("the review fits in the window without scrolling its answer controls", asyn
   }
 });
 
-test("Overview opens as a page from the sidebar, and narrows to one workspace", async ({
-  page,
-}) => {
+test("Overview is where the app opens, and narrows to one workspace", async ({ page }) => {
   test.setTimeout(90_000);
   const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", {
     delegate: false,
@@ -1132,20 +1108,12 @@ test("Overview opens as a page from the sidebar, and narrows to one workspace", 
     const dismissAnnouncement = page.getByRole("button", { name: "Dismiss iOS app announcement" });
     if (await dismissAnnouncement.isVisible()) await dismissAnnouncement.click();
 
-    // The row under Supervisor carries the same count as the Overview button beside its chat.
+    // Overview is the sidebar's first row, where the app opens, carrying the count; the
+    // Supervisor has no row of its own, as its chat is beside Overview.
     const sidebar = page.getByRole("navigation", { name: "Primary" });
     const row = sidebar.getByRole("button", { name: "Overview, 1 need you" });
     await expect(row).toBeVisible();
-    // Right under Supervisor.
-    const next = await sidebar
-      .getByRole("button", { name: "Supervisor", exact: true })
-      .evaluate((button) => button.nextElementSibling?.getAttribute("aria-label"));
-    expect(next).toBe("Overview, 1 need you");
-
-    // Beside the Supervisor chat, the panel stays and links to the board.
-    await page.locator("header").getByRole("button", { name: "Overview, 1 need you" }).click();
-    const panel = page.getByRole("complementary", { name: "Overview" });
-    await panel.getByRole("button", { name: "Open board" }).click();
+    await expect(sidebar.getByRole("button", { name: "Supervisor", exact: true })).toHaveCount(0);
     const board = page.getByTestId("overview-page");
     await expect(board).toBeVisible();
     await expect(row).toHaveAttribute("aria-current", "page");

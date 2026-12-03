@@ -140,7 +140,7 @@ test("Artifacts lists pinned files and previews first, on every device, and open
     await page.emulateMedia({ colorScheme: null });
 
     // From another page, the file opens in its workspace's tab row.
-    await sidebar.getByRole("button", { name: "Supervisor", exact: true }).click();
+    await sidebar.getByRole("button", { name: /^Overview/ }).click();
     await plan.click();
     await expect(page.getByRole("region", { name: "File docs/launch-plan.md" })).toBeVisible();
     await expect(page.locator("[data-active-tab]").first()).toContainText("launch-plan.md");
