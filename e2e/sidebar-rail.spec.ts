@@ -131,11 +131,13 @@ test("sidebar rows open tooltips beside the sidebar and title-bar icons below th
     const expectBelow = async (control: Locator) => {
       await hoverControl(page, control);
       await expect(tooltip).toBeVisible();
-      const [box, controlBox] = await Promise.all([tooltip.boundingBox(), control.boundingBox()]);
-      if (!box || !controlBox) throw new Error("Missing tooltip bounds");
-      expect(box.y).toBeGreaterThanOrEqual(controlBox.y + controlBox.height);
-      expect(box.x).toBeLessThan(controlBox.x + controlBox.width);
-      expect(box.x + box.width).toBeGreaterThan(controlBox.x);
+      await expect(async () => {
+        const [box, controlBox] = await Promise.all([tooltip.boundingBox(), control.boundingBox()]);
+        if (!box || !controlBox) throw new Error("Missing tooltip bounds");
+        expect(box.y).toBeGreaterThanOrEqual(controlBox.y + controlBox.height);
+        expect(box.x).toBeLessThan(controlBox.x + controlBox.width);
+        expect(box.x + box.width).toBeGreaterThan(controlBox.x);
+      }).toPass({ timeout: 5_000 });
     };
 
     const workspace = sidebar.getByRole("button", { name: "Tooltip workspace", exact: true });
