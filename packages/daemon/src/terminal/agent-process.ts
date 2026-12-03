@@ -2,8 +2,10 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { agentProviderName, type TerminalInfo } from "@concors/protocol";
 import { commandLabel } from "./command-label.ts";
+import { createWindowsProcessScan } from "./windows-process-scan.ts";
 
 const execute = promisify(execFile);
+const scanWindowsProcesses = createWindowsProcessScan();
 type Agent = NonNullable<TerminalInfo["detectedAgent"]>;
 export interface TerminalProcess {
   pid: number;
@@ -86,23 +88,7 @@ export function foregroundCommand(
 export async function readTerminalProcesses(): Promise<TerminalProcess[]> {
   const maxBuffer = 4 * 1024 * 1024;
   if (process.platform === "win32") {
-    // Starting PowerShell and the first CIM query can take several seconds on a cold machine;
-    // scans are serialized by the caller, so a generous budget cannot pile up.
-    const { stdout } = await execute(
-      "powershell.exe",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        "@(Get-CimInstance -ClassName Win32_Process -Property ProcessId,ParentProcessId,CommandLine | Select-Object ProcessId,ParentProcessId,CommandLine) | ConvertTo-Json -Compress",
-      ],
-      { timeout: 15_000, maxBuffer, windowsHide: true },
-    );
-    const rows = JSON.parse(stdout) as {
-      ProcessId: number;
-      ParentProcessId: number;
-      CommandLine: string | null;
-    }[];
+    const rows = await scanWindowsProcesses();
     return rows.map((row) => ({
       pid: row.ProcessId,
       parentPid: row.ParentProcessId,
