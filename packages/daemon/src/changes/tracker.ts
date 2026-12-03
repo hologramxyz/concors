@@ -95,9 +95,16 @@ interface Turn {
   shared: boolean;
 }
 
+interface ToolEdits {
+  pending: number;
+  prints: Set<string>;
+}
+
 interface TurnEnd {
+  sessionId: string;
   sequence: number;
   later: Promise<Turn | null>[];
+  toolEdits: Map<string, ToolEdits>;
 }
 
 export class SessionChangeTracker {
@@ -198,10 +205,39 @@ export class SessionChangeTracker {
       )
     ).filter((path): path is string => !!path);
     if (!relativePaths.length || this.#closing) return;
-    for (const path of relativePaths) this.#track(sessionId, root, path, now);
+    const uniquePaths = new Set(relativePaths);
+    const recording: Promise<void>[] = [];
+    for (const path of uniquePaths) {
+      const ends = [...this.#ending].filter((end) => {
+        if (end.sessionId === sessionId) return false;
+        const record = this.#records.get(end.sessionId);
+        return (
+          record?.root === root &&
+          record.files.some((file) => file.path === path && file.pullRequest)
+        );
+      });
+      if (ends.length) {
+        const edits = ends.map((end) => {
+          const edits = end.toolEdits.get(path) ?? { pending: 0, prints: new Set<string>() };
+          end.toolEdits.set(path, edits);
+          edits.pending += 1;
+          return edits;
+        });
+        recording.push(
+          fingerprint(root, path).then(({ print }) => {
+            for (const edit of edits) {
+              edit.pending -= 1;
+              edit.prints.add(print);
+            }
+          }),
+        );
+      }
+      this.#track(sessionId, root, path, now);
+    }
     this.#save(sessionId);
-    for (const path of new Set(relativePaths)) this.#checkOverlap(sessionId, root, path);
+    for (const path of uniquePaths) this.#checkOverlap(sessionId, root, path);
     this.#schedule(root);
+    await Promise.all(recording);
   }
 
   /** Follows each session's status: a turn starting or ending. */
@@ -216,7 +252,12 @@ export class SessionChangeTracker {
     )
       work.push(this.#turnStarted(next).then(() => undefined));
     if (active(prior.status) && !active(next.status)) {
-      const end: TurnEnd = { sequence: ++this.#clock, later: [] };
+      const end: TurnEnd = {
+        sessionId: next.id,
+        sequence: ++this.#clock,
+        later: [],
+        toolEdits: new Map(),
+      };
       this.#ending.add(end);
       const baseline = this.#baselines.get(next.id);
       this.#baselines.delete(next.id);
@@ -440,7 +481,6 @@ export class SessionChangeTracker {
     if (turn?.dirty && !turn.shared && agent) {
       const status = await checkoutStatus(root, this.#run).catch(() => null);
       if (status && status.size <= MAX_SCANNED) {
-        const othersAtScan = this.#otherPaths(sessionId, root);
         const candidates = new Map<string, string>();
         for (const path of status.keys()) {
           // Changed since the start, or written after the prompt went out: the snapshot is read
@@ -459,7 +499,7 @@ export class SessionChangeTracker {
             break;
           }
         }
-        const others = this.#otherPaths(sessionId, root);
+        const others = this.#otherPaths(sessionId, root, end.sequence);
         const record = this.#records.get(sessionId);
         const published = new Set(
           record?.root === root
@@ -469,17 +509,25 @@ export class SessionChangeTracker {
         const now = new Date().toISOString();
         let changed = false;
         for (const [path, print] of candidates) {
-          // A late tool edit cannot keep an already-owned change marked as published.
-          const ownPublished = published.has(path) && !othersAtScan.has(path);
-          if (
-            (others.has(path) && !ownPublished) ||
-            (this.#touched.get(`${sessionId}\0${path}`) ?? 0) > end.sequence
-          )
-            continue;
+          if ((this.#touched.get(`${sessionId}\0${path}`) ?? 0) > end.sequence) continue;
+          const prior = turn.dirty.get(path);
+          let seen: string | undefined = print;
           if (next) {
             if (!next.dirty) continue;
-            const nextPrint = next.dirty.get(path);
-            if (nextPrint !== print && nextPrint === turn.dirty.get(path)) continue;
+            seen = next.dirty.get(path);
+            if (seen !== print && seen === prior) continue;
+          }
+          if (published.has(path)) {
+            const edits = end.toolEdits.get(path);
+            // A later tool edit is not evidence of a change in the finished turn.
+            if (others.get(path) || (others.has(path) && !edits)) continue;
+            if (
+              seen === prior ||
+              (edits && (edits.pending || (seen !== undefined && edits.prints.has(seen))))
+            )
+              continue;
+          } else if (others.has(path)) {
+            continue;
           }
           this.#track(sessionId, root, path, now);
           changed = true;
@@ -491,12 +539,16 @@ export class SessionChangeTracker {
     await this.reconcile(root);
   }
 
-  #otherPaths(sessionId: string, root: string): Set<string> {
-    return new Set(
-      [...this.#records]
-        .filter(([id, record]) => id !== sessionId && record.root === root)
-        .flatMap(([, record]) => record.files.map((file) => file.path)),
-    );
+  #otherPaths(sessionId: string, root: string, sequence: number): Map<string, boolean> {
+    const paths = new Map<string, boolean>();
+    for (const [id, record] of this.#records) {
+      if (id === sessionId || record.root !== root) continue;
+      for (const { path } of record.files) {
+        const touched = this.#touched.get(`${id}\0${path}`) ?? 0;
+        paths.set(path, paths.get(path) === true || touched <= sequence);
+      }
+    }
+    return paths;
   }
 
   #checkOverlap(sessionId: string, root: string, path: string) {
