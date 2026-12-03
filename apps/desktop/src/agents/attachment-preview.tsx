@@ -9,13 +9,26 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
-import { Check, Download, File, ImageOff, LoaderCircle, ZoomIn, ZoomOut } from "lucide-react";
+import {
+  Check,
+  Download,
+  File,
+  ImageOff,
+  Link as LinkIcon,
+  LoaderCircle,
+  MessageSquare,
+  MessagesSquare,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import type { AgentAttachment, AgentItem } from "@concors/protocol";
 import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { canSaveFiles, saveFile, type FileToSave } from "@/tauri";
 import { cachedAttachment, isPreviewableImage, loadAttachment } from "./attachment-cache";
 import { downloadName } from "./download-name";
+import { attachmentKind } from "./attachment-kind";
+import { FileTypeIcon } from "@/files/file-type-icon";
 import { MAX_ZOOM, MIN_ZOOM, stepZoom } from "@/files/zoom";
 import { ZoomableImage } from "@/files/zoomable-image";
 import { CompactLayoutContext } from "@/components/compact-layout";
@@ -311,6 +324,21 @@ function ImageThumbnail({
   );
 }
 
+/** A file's icon, or for context brought along from a channel, the thread, link or chat it is. */
+function AttachmentIcon({ attachment }: { attachment: { name: string; mime: string } }) {
+  const kind = attachmentKind(attachment.mime);
+  if (kind === "changed-file") return <FileTypeIcon path={attachment.name} className="size-4" />;
+  const Icon =
+    kind === "thread"
+      ? MessagesSquare
+      : kind === "link"
+        ? LinkIcon
+        : kind === "chat"
+          ? MessageSquare
+          : File;
+  return <Icon className="size-4 shrink-0" data-attachment-kind={kind} aria-hidden="true" />;
+}
+
 export function AttachmentPreview({
   item,
   attachment,
@@ -363,7 +391,7 @@ export function AttachmentPreview({
           onClick={() => void show()}
           className="flex max-w-full items-center gap-2 rounded-md border px-2.5 py-2 text-sm hover:bg-muted"
         >
-          <File className="size-4 shrink-0" />
+          <AttachmentIcon attachment={attachment} />
           <span className="truncate">{attachment.name}</span>
         </button>
       </DialogTrigger>

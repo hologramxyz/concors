@@ -21,6 +21,17 @@ import { linkLabel, linksIn, shortTitle, threadMarkdown } from "./model";
 
 export type BringKind = "thread" | "link" | "chat" | "file";
 
+/**
+ * A chip's kind travels with its file as Markdown's `variant` parameter (RFC 7763), so the new
+ * chat's first message shows each chip with the icon it had here (`agents/attachment-kind.ts`).
+ */
+export const BRING_MIME: Record<BringKind, string> = {
+  thread: "text/markdown; variant=concors-thread",
+  link: "text/markdown; variant=concors-link",
+  chat: "text/markdown; variant=concors-chat",
+  file: "text/markdown; variant=concors-file",
+};
+
 /** What a chat from the channel made: its changed files, or the chat itself when none are known. */
 export type MadeByChat =
   { kind: "file"; card: OpenDmCard; file: SessionChangeFile } | { kind: "chat"; card: OpenDmCard };
@@ -225,14 +236,14 @@ export async function startChat(
       input.bring.map((item) =>
         connection.upload(new Blob([item.content], { type: "text/markdown" }), {
           name: item.label.slice(0, 200),
-          mime: "text/markdown",
+          mime: BRING_MIME[item.kind],
         }),
       ),
     );
   else
     files.attachments = input.bring.slice(0, LEGACY_MESSAGE_ATTACHMENTS).map((item) => ({
       name: item.label.slice(0, 200),
-      mime: "text/markdown",
+      mime: BRING_MIME[item.kind],
       data: base64(item.content),
     }));
   const sent = await connection.requestAgent(

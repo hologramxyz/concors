@@ -81,7 +81,8 @@ From a thread's **…** menu, the thread panel, or the composer's **+**:
 **Start chat** then:
 
 1. creates the chat in that workspace and sends the request, with each chip as an attached
-   Markdown file, shown as chips on its first message;
+   Markdown file, shown as chips on its first message with the icon each had (thread, link,
+   chat or file);
 2. shares the chat with the channel at the picked role (none for No access). The share names the
    channel, not its people, so whoever joins later can watch and whoever leaves cannot
    ([Sharing](sharing.md));

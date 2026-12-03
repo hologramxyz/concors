@@ -516,6 +516,13 @@ test("start a chat from a thread: it brings the thread along, its card goes in t
     await expect(chat).toContainText("Show the monthly price");
     await expect(chat).toContainText("Thread: Hold the signup email");
     await expect(chat).toContainText("concors.dev/pricing");
+    // Each chip keeps the icon it had in Bring along.
+    await expect(
+      chat.getByRole("button", { name: "Thread: Hold the signup email" }).locator("svg"),
+    ).toHaveAttribute("data-attachment-kind", "thread");
+    await expect(
+      chat.getByRole("button", { name: "concors.dev/pricing" }).locator("svg"),
+    ).toHaveAttribute("data-attachment-kind", "link");
     await shot(page, `c04-chat-beside-channel-${theme}`);
     // Back to the thread: its card is there.
     await chat.getByRole("button", { name: "Back" }).click();
