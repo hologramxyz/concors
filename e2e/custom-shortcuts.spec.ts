@@ -248,6 +248,16 @@ test("tab-scoped sequences rename the focused tab even when another tab is selec
   await page.getByRole("menuitem", { name: "Terminal", exact: true }).click();
   const second = tab(page, 1);
   await expect(second).toHaveAttribute("aria-pressed", "true");
+  // Wait for the new terminal to take control before moving focus back to the tab bar.
+  const terminal = page.getByRole("textbox", { name: "Terminal input", exact: true });
+  await expect(terminal).toBeVisible({ timeout: 15_000 });
+  await terminal.focus();
+  await page.keyboard.type("printf 'rename-%s\\n' ready");
+  await terminal.press("Enter");
+  await expect(page.getByLabel("Terminal output").filter({ visible: true })).toContainText(
+    "rename-ready",
+    { timeout: 15_000 },
+  );
   await first.focus();
   await page.keyboard.press("F6");
   await page.keyboard.press("r");
