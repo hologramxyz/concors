@@ -13,7 +13,7 @@ export function answeredBy(
   if (item.id.startsWith("async-response:"))
     return item.title === "Question dismissed" ? `Dismissed by ${name}` : `Answered by ${name}`;
   if (!item.id.startsWith("response:")) return null;
-  if (item.title === "Questions") return `Answered by ${name}`;
+  if (item.title === "Questions") return `Answered by ${name}${item.text ? `: ${item.text}` : ""}`;
   if (item.text === "Approved") return `Allowed by ${name}`;
   if (item.text === "Dismissed") return `Declined by ${name}`;
   if (item.text === "Turn canceled") return `Turn canceled by ${name}`;

@@ -32,7 +32,8 @@ test("chat presents native forms, plan review, file content and durable attachme
     await page.getByRole("button", { name: "Submit answers", exact: true }).click();
     // The open chat has seen its finished turn, so it reads as Ready rather than Done.
     await expect(page.getByLabel("Agent status: Ready").first()).toBeVisible();
-    await expect(page.getByRole("log")).toContainText("Unit tests, Type check");
+    const answer = page.getByRole("log").getByText(/^Answered by you:/);
+    await expect(answer).toContainText("Unit tests, Type check");
     await send("primitive-plan");
     await expect(
       page.getByRole("heading", { name: "Implementation plan", exact: true }),

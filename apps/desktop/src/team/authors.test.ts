@@ -43,7 +43,12 @@ describe("answered approvals", () => {
     expect(answeredBy(response("Allow for this session"), "Tong")).toBe(
       "Allow for this session, by Tong",
     );
-    expect(answeredBy(response("Why?: Because", "Questions"), "Tong")).toBe("Answered by Tong");
+  });
+  it("keeps submitted answers alongside the person's name", () => {
+    expect(answeredBy(response("Why?: Because", "Questions"), "Tong")).toBe(
+      "Answered by Tong: Why?: Because",
+    );
+    expect(answeredBy(response("", "Questions"), "you")).toBe("Answered by you");
   });
   it("keep the daemon's words when nobody is named", () => {
     expect(answeredBy({ ...response("Approved"), by: undefined }, "Dashk")).toBeNull();
