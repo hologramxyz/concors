@@ -12,7 +12,7 @@ export type WatchLinkLoad =
   | { kind: "failed" };
 
 /** What the dialog says when watch links could not be read, whatever the cause. */
-export const WATCH_LINKS_FAILED = "Watch links aren't available right now.";
+export const WATCH_LINKS_FAILED = "Not available right now.";
 
 /**
  * Where a failed list leaves the section: out of the dialog when the control plane has no watch

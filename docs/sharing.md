@@ -159,10 +159,13 @@ the machine's shared history like any account's, so the chat continues whoever s
 
 ## In the app
 
-- **Two levels, each with its own Share** (below). Invite by email with a role (each says what it
-  allows), or everyone in the team; change or remove access; see "<name> will see" (or "People you
-  add will see") with what is and is not shared before inviting. Someone not yet in the team is
-  invited, and their share waits until they join. A chat's creator finds Only me in the chat's.
+- **Two levels, each with its own Share** (below). "Add people by email" with a role (the role
+  menu says what each allows), then **People with access** (the owner, then each person with
+  their role, "through <workspace>" for a chat reached from its workspace) and **General access**
+  (everyone in the team). Under a hairline, one row each with a switch: the chat's watch link, and
+  for its creator Only me ("Hide it from everyone else."). An Only me chat's dialog shows only the
+  invite row, "Only you can see this chat. Turn off Only me to share it." and the switch. Someone
+  not yet in the team is invited, and their share waits until they join.
 - The workspace header shows who else has the whole workspace, with a dot for who is here now.
   Clicking someone opens their **member panel** (below). Someone with one chat shows on that
   chat's pane instead.
@@ -184,8 +187,7 @@ shared as one:
 
 - **The workspace**: everyone added sees every chat in it (except Only me ones), its files and its
   previews. Its Share is **Share <workspace>** at the right of the workspace header and in the
-  workspace's sidebar menu ("…"), and its dialog says "People you add can open every chat in
-  <workspace> on this machine".
+  workspace's sidebar menu ("…").
 - **One chat**: its pane header shows that chat's own access next to its name: the faces of who
   can see it (its own shares and its workspace's, the higher role kept), or **Only me** with a
   lock. The tooltip says each one's role and where it comes from ("Simone can steer this chat",

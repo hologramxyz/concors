@@ -544,7 +544,6 @@ test("each chat's header shows its own sharing, the workspace's Share is the wor
   await pricingAccess.click();
   let dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Share Pricing page fix");
-  await expect(dialog).toContainText("People you add can follow this chat.");
   await expect(dialog.getByRole("list", { name: "People with access" })).toContainText("Simone");
   await shots(page, "02-share-chat-dialog");
   await page.keyboard.press("Escape");
@@ -562,13 +561,24 @@ test("each chat's header shows its own sharing, the workspace's Share is the wor
   await page.getByRole("menuitem", { name: "Share Concors site" }).click();
   dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Share Concors site");
-  await expect(dialog).toContainText(
-    "People you add can open every chat in Concors site on this machine.",
-  );
-  await expect(dialog.getByRole("region", { name: "People you add will see" })).toContainText(
-    "Every chat in Concors site, except ones marked Only me",
-  );
+  // A workspace has no watch link or Only me: just who has access and the team.
+  await expect(dialog.getByRole("list", { name: "People with access" })).toContainText("Owner");
+  await expect(dialog.getByRole("list", { name: "General access" })).toContainText("Everyone at");
+  await expect(dialog.getByRole("switch")).toHaveCount(0);
   await shots(page, "04-workspace-share-dialog");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  // An Only me chat's Share says only that, with its switch, under the invite row.
+  await changelogAccess.click();
+  dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Share Changelog page");
+  await expect(dialog).toContainText("Only you can see this chat. Turn off Only me to share it.");
+  await expect(dialog.getByRole("textbox", { name: "Email" })).toBeVisible();
+  await expect(dialog.getByRole("list", { name: "People with access" })).toHaveCount(0);
+  await expect(dialog.getByRole("switch", { name: "Only me" })).toBeChecked();
+  await expect(dialog.getByRole("switch", { name: "Watch link" })).toHaveCount(0);
+  await shots(page, "05-only-me-share-dialog");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 

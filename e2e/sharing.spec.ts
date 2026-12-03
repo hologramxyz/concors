@@ -537,20 +537,29 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
     .toBe(true);
   await owners.page.setViewportSize({ width: 1360, height: 850 });
 
-  // Before sharing, Tong sees exactly what someone will and will not see.
+  // Tong shares: who has access, the team, then the chat's watch link and Only me.
   // The chat's own Share is in its pane header; the workspace header shares the workspace.
   await owners.page.getByRole("button", { name: /Share Pricing page fix$/ }).click();
   const dialog = owners.page.getByRole("dialog");
   await expect(dialog).toContainText("Share Pricing page fix");
-  await dialog.getByRole("textbox", { name: "Email" }).fill("ava@hologram.test");
-  await expect(dialog.getByRole("region", { name: "Ava will see" })).toContainText(
-    "Not shared: The terminal",
+  await expect(dialog.getByRole("textbox", { name: "Email" })).toHaveAttribute(
+    "placeholder",
+    "Add people by email",
   );
-  await expect(dialog).toContainText("Dashk");
-  await expect(dialog).toContainText("Simone");
-  // This control plane does not answer for watch links: the section says so in plain words.
+  const withAccess = dialog.getByRole("list", { name: "People with access" });
+  await expect(withAccess.getByRole("listitem").first()).toContainText("Tong (you)");
+  await expect(withAccess.getByRole("listitem").first()).toContainText("Owner");
+  await expect(withAccess).toContainText("Dashk, through Concors site");
+  await expect(withAccess).toContainText("Simone, through Concors site");
+  await expect(dialog.getByRole("list", { name: "General access" })).toContainText(
+    "Everyone at Hologram",
+  );
+  await expect(dialog).not.toContainText("will see");
+  await expect(dialog.getByRole("switch", { name: "Only me" })).not.toBeChecked();
+  await expect(dialog).toContainText("Hide it from everyone else.");
+  // This control plane does not answer for watch links: the row says so in plain words.
   const watchLink = dialog.getByRole("region", { name: "Watch link" });
-  await expect(watchLink).toContainText("Watch links aren't available right now.");
+  await expect(watchLink).toContainText("Not available right now.");
   await expect(watchLink.getByRole("button", { name: "Try again" })).toBeVisible();
   await expect(watchLink.getByRole("switch", { name: "Watch link" })).toBeDisabled();
   await expect(dialog).not.toContainText("Unexpected response");
@@ -562,6 +571,16 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
   await owners.page.waitForTimeout(400);
   await owners.page.screenshot({ path: join(SHOTS, "5-share-roles.png") });
   await shots(owners.page, "5-share-roles");
+  await owners.page.keyboard.press("Escape");
+  // On a phone-wide window every row still fits: names, pickers and switches, nothing cut off.
+  await owners.page.setViewportSize({ width: 375, height: 812 });
+  await expect(dialog.getByRole("switch", { name: "Only me" })).toBeInViewport();
+  for (const row of await dialog.getByRole("listitem").all())
+    expect(await row.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(
+      true,
+    );
+  await shots(owners.page, "5-share-phone");
+  await owners.page.setViewportSize({ width: 1360, height: 850 });
 
   tong.disconnect();
   for (const each of [dashk, simone, owners]) await each.context.close();

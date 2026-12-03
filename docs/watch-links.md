@@ -12,9 +12,11 @@ viewer.)
 
 ## What people see
 
-- **Share dialog, This chat**: a Watch link switch under the people list. On, it shows the address
-  with Copy link. Off again: "Link turned off. Anyone watching with it loses the chat within a
-  minute." Only on machines that advertise `watch-links-v1`.
+- **Share dialog, This chat**: a Watch link row under the people list, with its switch. Off, it
+  says "Anyone at <team> can read along."; on, Copy link (the address in its tooltip), then
+  "Copied". Off again: "Link turned off. Anyone watching with it loses the chat within a minute."
+  When the control plane cannot be read: "Not available right now." with Try again. Not shown for
+  an Only me chat. Only on machines that advertise `watch-links-v1`.
 - **Opening the link**: the chat with its name, whose machine it is on, a Watch badge, the timeline
   updating live, and "You are watching through a link. Only people this chat is shared with can
   send messages." in place of the composer. No files, terminal, previews or changes. Where it opens
