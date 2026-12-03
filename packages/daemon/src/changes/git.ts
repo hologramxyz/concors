@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { constants } from "node:fs";
 import { open, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -157,13 +158,14 @@ export async function lineCounts(
 const NEW_FILE_READ = 1024 * 1024;
 
 async function readStart(file: string): Promise<{ text: string; binary: boolean; cut: boolean }> {
-  const handle = await open(file, "r");
+  const handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
+    const info = await handle.stat();
+    if (!info.isFile()) return { text: "", binary: false, cut: false };
     const buffer = Buffer.alloc(NEW_FILE_READ);
     const { bytesRead } = await handle.read(buffer, 0, NEW_FILE_READ, 0);
     const bytes = buffer.subarray(0, bytesRead);
-    const size = (await handle.stat()).size;
-    return { text: bytes.toString("utf8"), binary: bytes.includes(0), cut: size > bytesRead };
+    return { text: bytes.toString("utf8"), binary: bytes.includes(0), cut: info.size > bytesRead };
   } finally {
     await handle.close();
   }

@@ -1,5 +1,15 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync, unlinkSync, mkdirSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -64,6 +74,46 @@ describe("Git output", () => {
 });
 
 describe("SessionChangeTracker", () => {
+  it.skipIf(process.platform === "win32")(
+    "closes while reconciling a symlink to a FIFO",
+    async () => {
+      const root = gitRepo();
+      roots.push(root);
+      const pipe = join(root, "pipe");
+      execFileSync("mkfifo", [pipe]);
+      symlinkSync("pipe", join(root, "link"));
+      const session = agent(root);
+      let didReadDiff: () => void = () => undefined;
+      const readDiff = new Promise<void>((resolve) => (didReadDiff = resolve));
+      const tracker = new SessionChangeTracker(host([session]), async (cwd, args, options) => {
+        const output = await runGit(cwd, args, options);
+        if (args[0] === "diff") didReadDiff();
+        return output;
+      });
+      trackers.push(tracker);
+      await tracker.edited(session.id, root, ["link"]);
+      const reconciling = tracker.reconcile(root);
+      await readDiff;
+      const close = tracker.close();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise((resolve) => (timer = setTimeout(resolve, 2_000, "blocked")));
+      const result = await Promise.race([close, timeout]).finally(() => clearTimeout(timer));
+      if (result === "blocked") {
+        // Unblock a regressed reader so the failed test can still tear down.
+        try {
+          closeSync(openSync(pipe, constants.O_WRONLY | constants.O_NONBLOCK));
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENXIO") throw error;
+        }
+      }
+      expect(result).toBeUndefined();
+      await reconciling;
+      expect(tracker.files(session.id)?.files).toMatchObject([
+        { path: "link", added: 0, removed: 0 },
+      ]);
+    },
+  );
+
   it("drains a running reconciliation and does not start a queued one after close", async () => {
     const root = gitRepo();
     roots.push(root);
