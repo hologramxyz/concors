@@ -2112,6 +2112,8 @@ export class AgentManager {
           status: "completed",
         });
         await this.changes.beforeTurn(next);
+        if (this.#closed || this.#store.agent(info.id).turnId !== turnId)
+          throw new Error("The turn is no longer active");
         void this.send(info.id, op.text, op, next.settings).catch((error) =>
           this.fail(info.id, error),
         );
