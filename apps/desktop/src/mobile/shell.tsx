@@ -1,6 +1,6 @@
 import { SupervisorOverviewButton } from "@/supervisor/overview";
 import { OverviewNav, SupervisorNav } from "@/supervisor/nav";
-import { OverviewPage } from "@/supervisor/board-page";
+import { OverviewPage } from "@/supervisor/overview-page";
 import { SupervisorPage } from "@/supervisor/page";
 import { SchedulesNav } from "@/schedules/nav";
 import { SchedulesPage } from "@/schedules/page";
@@ -1090,6 +1090,8 @@ function MobileWorkspaceContent({
                                     connected={!!ready}
                                     onOpenAgent={openAgent}
                                     onOpenSupervisor={() => setPage({ kind: "supervisor" })}
+                                    onOpenProject={selectProject}
+                                    onOpenPullRequests={() => openPullRequests()}
                                   />
                                 ) : page?.kind === "schedules" ? (
                                   <div className="h-full overflow-y-auto">

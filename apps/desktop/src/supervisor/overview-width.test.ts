@@ -2,8 +2,10 @@ import { expect, test } from "vitest";
 import {
   clampOverviewWidth,
   DEFAULT_OVERVIEW_WIDTH,
+  OVERVIEW_WIDTH_KEY,
   overviewBounds,
   savedOverviewWidth,
+  SUPERVISOR_PANEL_WIDTHS,
 } from "./overview-width";
 
 test("Overview leaves room for the chat and has a desktop maximum", () => {
@@ -19,4 +21,12 @@ test("Overview restores a valid saved width and ignores an invalid preference", 
   for (const stored of [null, "", "garbage", "239", "561", "450.5"]) {
     expect(savedOverviewWidth(stored)).toBe(DEFAULT_OVERVIEW_WIDTH);
   }
+});
+
+test("the Supervisor panel beside Overview keeps its own width and limits", () => {
+  expect(savedOverviewWidth(null, SUPERVISOR_PANEL_WIDTHS)).toBe(400);
+  expect(savedOverviewWidth("319", SUPERVISOR_PANEL_WIDTHS)).toBe(400);
+  expect(savedOverviewWidth("480", SUPERVISOR_PANEL_WIDTHS)).toBe(480);
+  expect(overviewBounds(1400, SUPERVISOR_PANEL_WIDTHS)).toEqual({ min: 320, max: 560 });
+  expect(SUPERVISOR_PANEL_WIDTHS.key).not.toBe(OVERVIEW_WIDTH_KEY);
 });

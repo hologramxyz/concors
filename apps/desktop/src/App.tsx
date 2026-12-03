@@ -1,6 +1,6 @@
 import { SupervisorOverviewButton } from "@/supervisor/overview";
 import { SupervisorPage } from "@/supervisor/page";
-import { OverviewPage } from "@/supervisor/board-page";
+import { OverviewAskSupervisor, OverviewPage } from "@/supervisor/overview-page";
 import { SupervisorActions } from "@/supervisor/actions";
 import { X } from "lucide-react";
 import { SchedulesPage } from "@/schedules/page";
@@ -881,6 +881,9 @@ function AppContent() {
                                         <SupervisorActions workspace={workspace} />
                                       </>
                                     )}
+                                    {view === "overview" && (
+                                      <OverviewAskSupervisor workspace={workspace} />
+                                    )}
                                     {view === "messages" && (
                                       <MemberOpenersContext value={memberOpeners}>
                                         <ConversationActions id={conversationId} />
@@ -1019,6 +1022,16 @@ function AppContent() {
                                       }
                                       onOpenAgent={openAgent}
                                       onOpenSupervisor={() => setView("supervisor")}
+                                      onOpenProject={selectProject}
+                                      onOpenPullRequests={() => {
+                                        setPullRequestsView({
+                                          projectId: null,
+                                          repository: null,
+                                          state: "open",
+                                          pullRequest: null,
+                                        });
+                                        setView("pull-requests");
+                                      }}
                                     />
                                   ) : view === "schedules" ? (
                                     <SchedulesPage

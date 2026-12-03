@@ -20,7 +20,10 @@ import {
 import { supervisorPane } from "./pane";
 import { useAskSupervisor } from "./use-ask-supervisor";
 
-/** The ordinary unified chat, including its provider picker and native mobile composer. */
+/**
+ * The ordinary unified chat, including its provider picker and native mobile composer. `embedded`
+ * is the same chat as the panel beside Overview's list, which is itself Overview, so it has none.
+ */
 export function SupervisorPage({
   workspace,
   connected,
@@ -29,12 +32,14 @@ export function SupervisorPage({
   overviewOpen,
   onCloseOverview,
   onOpenBoard,
+  embedded = false,
 }: {
   workspace: WorkspaceSnapshot | null;
   connected: boolean;
   onOpenAgent: (id: string) => void;
   overviewOpen: boolean;
   onCloseOverview: () => void;
+  embedded?: boolean;
   /** Opens Overview as a page of its own. */
   onOpenBoard?: () => void;
   /** Brings up a workspace, where a file the Supervisor links to opens. */
@@ -103,7 +108,7 @@ export function SupervisorPage({
         <WorkspaceImageContext value={workspaceImages}>
           <div
             className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-            data-testid="supervisor-page"
+            data-testid={embedded ? "supervisor-panel" : "supervisor-page"}
           >
             {error ? (
               <div role="alert" className="p-6 text-sm text-destructive">
@@ -140,7 +145,7 @@ export function SupervisorPage({
                     </SupervisorClosedReferences>
                   </SupervisorReferences>
                 </div>
-                {compact ? (
+                {embedded ? null : compact ? (
                   overviewOpen && overview
                 ) : (
                   <OverviewDock

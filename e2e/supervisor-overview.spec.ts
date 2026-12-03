@@ -18,7 +18,10 @@ test("Overview loads activity before showing its empty state", async ({ page }) 
   });
   await signedIn(page, undefined, undefined, { supervisorLanding: true });
   await page.goto("/");
-  await page.locator("header").getByRole("button", { name: /^Overview/ }).click();
+  await page
+    .locator("header")
+    .getByRole("button", { name: /^Overview/ })
+    .click();
   const overview = page.getByRole("complementary", { name: "Overview" });
   const loading = overview.getByRole("status").filter({ hasText: "Loading Overview…" });
   await expect(loading.locator("svg")).toBeVisible();
@@ -417,7 +420,9 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     await expect(row.getByRole("button", { name: "Allow once", exact: true })).toBeFocused();
 
     // The card counts what the group does, and its arrows reach every row in the list's order.
-    await expect(page.locator("header").getByRole("button", { name: "Overview, 3 need you" })).toBeVisible();
+    await expect(
+      page.locator("header").getByRole("button", { name: "Overview, 3 need you" }),
+    ).toBeVisible();
     await expect(needsYou.getByText("3", { exact: true })).toBeVisible();
     await expect(needsYou.locator("[data-overview-needs-row]")).toHaveCount(3);
     const listed = await needsYou
@@ -1146,14 +1151,17 @@ test("Overview opens as a page from the sidebar, and narrows to one workspace", 
     await expect(row).toHaveAttribute("aria-current", "page");
     await expect(page.locator("header h1")).toHaveText("Overview");
 
+    // Each session is a card; an approval shows its command under the plain sentence.
     const needsYou = board.getByRole("region", { name: "Needs you" });
-    await expect(needsYou).toContainText("Approve: pnpm test");
+    await expect(needsYou.locator("[data-overview-command]")).toHaveText("pnpm test");
     await expect(needsYou.getByRole("button", { name: "Allow once", exact: true })).toBeVisible();
     await expect(needsYou.getByRole("button", { name: "Decline", exact: true })).toBeVisible();
     await expect(board.getByRole("region", { name: "Working" })).toContainText("HUD polish");
-    // Done has room to start open on the board.
+    // Done starts folded, and opens from its heading.
     const done = board.getByRole("region", { name: "Done" });
-    await expect(done.getByRole("button", { name: /Release editor/ })).toBeVisible();
+    await expect(done.getByRole("button", { name: "Open Release editor" })).toBeHidden();
+    await done.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(done.getByRole("button", { name: "Open Release editor" })).toBeVisible();
     // Nothing reports per-session changes here, so no session waits for review.
     await expect(board.getByRole("region", { name: "Ready for review" })).toHaveCount(0);
     await page.screenshot({
@@ -1166,7 +1174,7 @@ test("Overview opens as a page from the sidebar, and narrows to one workspace", 
     await page.getByRole("menuitemradio", { name: "Release Notes" }).click();
     await expect(board.getByRole("button", { name: "Workspace: Release Notes" })).toBeVisible();
     await expect(board.getByRole("region", { name: "Needs you" })).toHaveCount(0);
-    await expect(done.getByRole("button", { name: /Release editor/ })).toBeVisible();
+    await expect(done.getByRole("button", { name: "Open Release editor" })).toBeVisible();
     await page.screenshot({
       path: "/dev/shm/pw-ui-shots/overview-board-filtered.png",
       animations: "disabled",
@@ -1174,13 +1182,15 @@ test("Overview opens as a page from the sidebar, and narrows to one workspace", 
     await board.getByRole("button", { name: "Workspace: Release Notes" }).click();
     await page.getByRole("menuitemradio", { name: "All workspaces" }).click();
 
-    // Ask Supervisor mentions the chat in Supervisor's message and goes there to say the rest.
+    // Ask Supervisor mentions the chat in the Supervisor chat beside the cards, to say the rest.
     await board
       .getByRole("region", { name: "Needs you" })
       .getByRole("button", { name: "Ask Supervisor" })
       .click();
-    const composer = page.getByRole("textbox", { name: "Message Codex", exact: true });
-    await expect(page.getByTestId("supervisor-page")).toBeVisible();
+    const composer = page
+      .getByTestId("supervisor-panel")
+      .getByRole("textbox", { name: "Message Codex", exact: true });
+    await expect(board).toBeVisible();
     await expect(composer).toBeFocused();
     await expect(composer).toHaveValue("@Game QA ");
     await composer.fill("");
@@ -1189,7 +1199,7 @@ test("Overview opens as a page from the sidebar, and narrows to one workspace", 
     await row.click();
     await board
       .getByRole("region", { name: "Working" })
-      .getByRole("button", { name: /HUD polish/ })
+      .getByRole("button", { name: "Open HUD polish" })
       .click();
     await expect(board).toHaveCount(0);
   } finally {

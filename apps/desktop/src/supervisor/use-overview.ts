@@ -9,16 +9,27 @@ import {
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { useAgents } from "@/agents/context";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
-import { overviewChats, overviewRows, unseenDone, workspaceAgents } from "./overview-model";
+import {
+  canSeeChat,
+  earlierFold,
+  overviewChats,
+  overviewRows,
+  unseenDone,
+  workspaceAgents,
+} from "./overview-model";
+import { useListedAgents } from "@/notifications/context";
+import { isMachineOwner, useTeamAccess } from "@/team/access";
 import { supervisorPane } from "./pane";
 
 /**
  * What this Supervisor conversation has sent, newest first: the daemon's own delivery records,
  * which every Supervisor-capable daemon reports through `status`. Agent events say when a turn,
- * queue or request changed, so a burst of them is coalesced into one read.
+ * queue or request changed, so a burst of them is coalesced into one read. Supervisor is the
+ * machine owner's alone, so a teammate's device (`enabled` off) reads nothing and waits for nothing.
  */
-export function useSupervisorDeliveries(supervisorId: string | null) {
-  const connection = useContext(TerminalConnectionContext);
+export function useSupervisorDeliveries(supervisorId: string | null, enabled = true) {
+  const context = useContext(TerminalConnectionContext);
+  const connection = enabled ? context : null;
   const [loaded, setLoaded] = useState<{
     connection: typeof connection;
     supervisorId: string | null;
@@ -133,7 +144,8 @@ export function useSupervisorBriefs(sessions: readonly AgentInfo[]) {
  */
 export function useOverviewCount(workspace: WorkspaceSnapshot | null) {
   const all = useAgents();
-  const agents = workspaceAgents(all, workspace);
+  const access = useTeamAccess();
+  const agents = workspaceAgents(all, workspace).filter((agent) => canSeeChat(access, agent));
   const { deliveries } = useSupervisorDeliveries(supervisorPane(workspace)?.sessionId ?? null);
   const { shown, closed } = overviewChats(workspace, all);
   const now = useMinuteClock();
@@ -142,4 +154,44 @@ export function useOverviewCount(workspace: WorkspaceSnapshot | null) {
   const unseen = rows.some(unseenDone);
   const label = blockers ? `Overview, ${blockers} need you` : unseen ? "Overview, new" : "Overview";
   return { blockers, unseen, label };
+}
+
+/**
+ * The rows Overview lists, with each one's gist once it has been read: the sessions in the
+ * machine's workspaces, what Supervisor sent them, and their latest briefs. Folded rows need no
+ * gist until Earlier is opened.
+ */
+export function useOverviewRows(
+  workspace: WorkspaceSnapshot | null,
+  supervisorId: string | null,
+  earlierOpen: boolean,
+  /** Whether the rows are on screen; a closed panel stays mounted to slide shut. */
+  visible = true,
+) {
+  const all = useAgents();
+  const access = useTeamAccess();
+  const known = workspaceAgents(all, workspace).filter((agent) => canSeeChat(access, agent));
+  const { deliveries, warning, loading } = useSupervisorDeliveries(
+    supervisorId,
+    isMachineOwner(access),
+  );
+  const { shown, closed } = overviewChats(workspace, all);
+  const now = useMinuteClock();
+  const listed = overviewRows(known, deliveries, shown, null, now, closed);
+  const unopened = new Set(
+    earlierOpen ? [] : earlierFold(listed.filter((row) => row.group === "Done")).earlier,
+  );
+  const briefs = useSupervisorBriefs(
+    listed.filter((row) => !unopened.has(row)).map((row) => row.agent),
+  );
+  const rows = overviewRows(known, deliveries, shown, briefs, now, closed);
+  // While Overview is open, what it lists needs no card on top of it.
+  useListedAgents(visible ? rows.map((row) => row.agent.id).sort() : []);
+  return { rows, warning, loading, now };
+}
+
+/** Workspace names by ID, closed workspaces included, for a row's "Workspace / Chat" line. */
+export function workspaceNames(workspace: WorkspaceSnapshot | null) {
+  const projects = [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])];
+  return new Map(projects.map((project) => [project.id, project.name]));
 }

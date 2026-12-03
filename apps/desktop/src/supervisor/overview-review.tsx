@@ -1,6 +1,6 @@
 import { useContext, useLayoutEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, MessageCircle, X } from "lucide-react";
-import { hasChosenChatName, type AgentPending } from "@concors/protocol";
+import { ChevronDown, ChevronUp, FileDiff, MessageCircle, X } from "lucide-react";
+import { changedFilesLabel, hasChosenChatName, type AgentPending } from "@concors/protocol";
 import { cn } from "cn";
 import { approvalDetails } from "@/agents/approval-details";
 import { approvalParts, approvalSummary } from "@/agents/approval-summary";
@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { plainParagraphs, useExplanation } from "./explanation";
 import { trimClampEnd } from "./finished-notice";
-import type { OverviewRow } from "./overview-model";
+import { changedFiles, type OverviewRow } from "./overview-model";
+import { shortAge } from "@/lib/format-date";
 import { QuickApproval } from "./quick-approval";
 import { supervisorAgentName } from "./reference-context";
 
@@ -25,6 +26,10 @@ export function OverviewReview({
   onOpen,
   onAsk,
   canAsk,
+  showAsk = true,
+  canAnswer = true,
+  now,
+  onReviewChanges,
 }: {
   row: OverviewRow;
   workspace: string;
@@ -40,6 +45,16 @@ export function OverviewReview({
   /** Mentions the item's chat in the Supervisor's message, with what was selected in the card. */
   onAsk: (quote?: string) => void;
   canAsk: boolean;
+  /** Whether Ask Supervisor is offered at all: a teammate has no Supervisor. */
+  showAsk?: boolean;
+  /** Whether this person may answer the request (Steer on the chat, or the owner). */
+  canAnswer?: boolean;
+  /**
+   * Overview's page: the chat line then says how many files it changed, which opens Review
+   * changes, and how long ago it last changed, as the item's card does.
+   */
+  now?: number;
+  onReviewChanges?: () => void;
 }) {
   const { agent } = row;
   const named = hasChosenChatName(agent);
@@ -174,6 +189,21 @@ export function OverviewReview({
           >
             {supervisorAgentName(agent)}
           </button>
+          {now !== undefined && (
+            <span className="ml-4 inline-flex flex-wrap items-center gap-x-4 whitespace-nowrap">
+              {onReviewChanges && changedFiles(agent) > 0 && (
+                <button
+                  type="button"
+                  onClick={onReviewChanges}
+                  className="inline-flex items-center gap-1 rounded underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <FileDiff className="size-3.5" aria-hidden="true" />
+                  {changedFilesLabel(changedFiles(agent))}
+                </button>
+              )}
+              <span className="tabular-nums">{shortAge(agent.updatedAt, now)}</span>
+            </span>
+          )}
         </p>
       </div>
       {explanation.status === "pending" ? (
@@ -209,6 +239,7 @@ export function OverviewReview({
           pending={pending}
           title={row.needs?.text}
           actions={answers}
+          disabled={!canAnswer}
         />
       )}
       {/* The card's one row of actions, laid out as its row's: the answers from the left, and
@@ -223,11 +254,13 @@ export function OverviewReview({
             Review queue
           </Button>
         )}
-        {approval && <QuickApproval key={approval.id} agent={agent} pending={approval} />}
+        {approval && (
+          <QuickApproval key={approval.id} agent={agent} pending={approval} disabled={!canAnswer} />
+        )}
         {pending?.kind === "questions" && (
           <div ref={setAnswers} className="flex flex-wrap items-center gap-1.5" />
         )}
-        {ask}
+        {showAsk && ask}
       </div>
     </div>
   );
@@ -291,6 +324,7 @@ function QuestionAnswer({
   pending,
   title,
   actions,
+  disabled = false,
 }: {
   sessionId: string;
   pending: AgentPending;
@@ -298,6 +332,7 @@ function QuestionAnswer({
   title: string | undefined;
   /** Where its answers go, in the card's row of actions. */
   actions: HTMLElement | null;
+  disabled?: boolean;
 }) {
   const connection = useContext(TerminalConnectionContext);
   const [busy, setBusy] = useState(false);
@@ -309,7 +344,7 @@ function QuestionAnswer({
         embeddedQuestion
         embeddedTitle={title}
         embeddedActions={actions}
-        disabled={busy || connection?.state.status !== "ready"}
+        disabled={disabled || busy || connection?.state.status !== "ready"}
         onRespond={async (value) => {
           if (!connection || busy) return;
           setBusy(true);

@@ -1,8 +1,12 @@
-import type {
-  AgentInfo,
-  SupervisorBrief,
-  SupervisorDelivery,
-  WorkspaceSnapshot,
+import {
+  roleAtLeast,
+  sessionRole,
+  type AccessGrant,
+  type AgentInfo,
+  type Person,
+  type SupervisorBrief,
+  type SupervisorDelivery,
+  type WorkspaceSnapshot,
 } from "@concors/protocol";
 import { approvalDetails } from "@/agents/approval-details";
 import { approvalParts, approvalSummary, field } from "@/agents/approval-summary";
@@ -282,4 +286,129 @@ export function doneInView(rows: readonly OverviewRow[], all: boolean) {
     ? [...rows]
     : rows.filter((row, index) => index < DONE_SHOWN || unseenDone(row));
   return { shown, hidden: rows.length - shown.length };
+}
+
+/**
+ * The one line a Needs you card says in plain words: what the chat wants from the person. The
+ * daemon's written explanation when it has one (see "explain"), else the request's own words, else
+ * one put together from what waits: the question itself, the tool and its file, a command (shown
+ * in full under it), the error, or how many instructions a paused queue holds. Never empty for a
+ * row under Needs you; null for any other.
+ */
+export function needsSentence(
+  row: Pick<OverviewRow, "agent" | "group" | "needs">,
+  name: string,
+  explanation?: string | null,
+): string | null {
+  if (row.group !== "Needs you") return null;
+  const written = explanation?.replace(/\s+/g, " ").trim();
+  if (written) return written;
+  const { needs, agent } = row;
+  if (needs?.description) return needs.description;
+  const pending = agent.pending[0];
+  if (pending?.kind === "questions" && needs?.text) return needs.text;
+  if (pending?.kind === "approval" && needs) {
+    if (needs.verb) {
+      const file = needs.path ? (needs.text.split(/[\\/]/).filter(Boolean).pop() ?? "") : "";
+      return `${name} wants to ${needs.verb.toLowerCase()} ${file || needs.text}.`;
+    }
+    return `${name} wants to run a command.`;
+  }
+  if (pending) return pending.summary.trim() || `${name} is waiting for you.`;
+  if (needs?.action === "Failed")
+    return needs.text ? `${name} stopped with an error: ${needs.text}` : `${name} stopped.`;
+  if (needs?.action === "Queue paused") {
+    const count = agent.queue?.length ?? 0;
+    return `${name} has ${count === 1 ? "one message" : `${count} messages`} waiting because its queue is paused.`;
+  }
+  return `${name} is waiting for you.`;
+}
+
+/** What a Needs you card offers in its own row of buttons, from what waits. */
+export type NeedsKind = "approval" | "question" | "paused" | "failed" | "other";
+export function needsKind(row: Pick<OverviewRow, "agent" | "needs">): NeedsKind {
+  const pending = row.agent.pending[0];
+  if (pending?.kind === "approval") return "approval";
+  if (pending?.kind === "questions") return "question";
+  if (pending) return "other";
+  if (row.needs?.action === "Failed") return "failed";
+  if (row.needs?.action === "Queue paused") return "paused";
+  return "other";
+}
+
+/** Overview's two layouts on desktop: groups one under another, or a column each. */
+export type OverviewView = "list" | "board";
+export const OVERVIEW_VIEW_KEY = "concors.overview.view";
+/** The saved layout; anything unknown is the list, which is where Overview starts. */
+export function savedOverviewView(value: string | null): OverviewView {
+  return value === "board" ? "board" : "list";
+}
+/** Whether the Supervisor panel beside the list was left open; open unless it was folded. */
+export const OVERVIEW_SUPERVISOR_KEY = "concors.overview.supervisor";
+export function savedSupervisorOpen(value: string | null): boolean {
+  return value !== "folded";
+}
+/**
+ * Whether the Supervisor panel shows. The board wants the width for its columns, so it starts with
+ * the panel folded until it is opened there; the list keeps the person's own choice.
+ */
+export function supervisorShown(
+  view: OverviewView,
+  listChoice: boolean,
+  boardChoice: boolean | null,
+): boolean {
+  return view === "board" ? (boardChoice ?? false) : listChoice;
+}
+
+/** A phone's stage chips, one per group, in the list's order; Done counts Earlier too. */
+export function stageCounts(rows: readonly OverviewRow[]) {
+  return overviewGroups.map((group) => ({
+    group,
+    count: rows.filter((row) => row.group === group).length,
+  }));
+}
+/** Tapping a stage chip shows only that stage; tapping the one already chosen shows all again. */
+export function nextStage(current: OverviewGroup | null, tapped: OverviewGroup) {
+  return current === tapped ? null : tapped;
+}
+/** The rows a chosen stage leaves in view: all of them when none is chosen. */
+export function inStage(rows: readonly OverviewRow[], stage: OverviewGroup | null) {
+  return stage ? rows.filter((row) => row.group === stage) : [...rows];
+}
+
+/**
+ * Whose chat a card is: the bot it belongs to, else the person who started it (absent for chats
+ * from before sharing, which are the owner's).
+ */
+export function chatOwner(
+  agent: Pick<AgentInfo, "botId" | "createdBy">,
+): { kind: "bot"; botId: string } | { kind: "person"; person: Person | null } {
+  if (agent.botId) return { kind: "bot", botId: agent.botId };
+  return { kind: "person", person: agent.createdBy ?? null };
+}
+
+/**
+ * Whether this device may see a chat, by the machine's own rules (the daemon's access/policy.ts,
+ * which already sends a teammate nothing else): the owner sees every chat but a teammate's Only
+ * me; a teammate sees only chats shared with them, never a bot's or Supervisor's, and their own
+ * Only me. Overview applies it again so a card can never show what was not shared.
+ */
+export function canSeeChat(
+  access: {
+    owner: boolean;
+    you: { id: string };
+    grants: readonly AccessGrant[];
+  } | null,
+  agent: Pick<AgentInfo, "id" | "projectId" | "onlyMe" | "createdBy" | "botId" | "supervisor">,
+): boolean {
+  if (!access) return true;
+  if (agent.onlyMe && agent.createdBy) {
+    const mine = access.owner
+      ? agent.createdBy.owner === true || agent.createdBy.id === access.you.id
+      : agent.createdBy.id === access.you.id && !agent.createdBy.owner;
+    if (!mine) return false;
+  }
+  if (access.owner) return true;
+  if (agent.supervisor || agent.botId) return false;
+  return roleAtLeast(sessionRole(access.grants, agent.projectId, agent.id), "watch");
 }

@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Folder, ListChecks, MessageCircle } from "lucide-react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { ChevronRight, ListChecks, MessageCircle } from "lucide-react";
 import { Popover } from "radix-ui";
 import {
   agentProviderName,
@@ -8,21 +8,12 @@ import {
   type WorkspaceSnapshot,
 } from "@concors/protocol";
 import { cn } from "cn";
-import { useAgents } from "@/agents/context";
 import { AgentLoadingIcon } from "@/agents/activity";
-import { useListedAgents } from "@/notifications/context";
 import { NoticeChat, RowWorkspace } from "@/agents/timeline-item";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { Button } from "@/components/ui/button";
 import { SidebarEmpty, SidebarSection } from "@/components/sidebar-section";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -32,30 +23,27 @@ import {
 } from "@/components/ui/dialog";
 import { shortAge } from "@/lib/format-date";
 import { RowWorking, SidebarDot } from "@/workspace/sidebar-tabs";
-import { chatState, useMinuteClock } from "@/workspace/sidebar-rows";
+import { chatState } from "@/workspace/sidebar-rows";
 import { briefLine } from "./brief";
 import {
   canReview,
   doneInView,
   earlierFold,
-  overviewChats,
   overviewGroups,
-  overviewRows,
   reviewKey,
   reviewTitle,
-  workspaceAgents,
   unseenDone,
   type OverviewRow,
 } from "./overview-model";
 import { ellipsisTrim } from "./finished-notice";
 import { cardPath } from "./card-path";
 import { OverviewReview } from "./overview-review";
-import { supervisorPane } from "./pane";
+import { useReviewSelection } from "./use-review";
 import { ApprovalAction, QuickApproval } from "./quick-approval";
 import { shortPath } from "@/agents/short-path";
 import { useHomePath } from "@/workspace/home-path";
 import { supervisorAgentName } from "./reference-context";
-import { useOverviewCount, useSupervisorBriefs, useSupervisorDeliveries } from "./use-overview";
+import { useOverviewCount, useOverviewRows, workspaceNames } from "./use-overview";
 
 /**
  * Opens Overview. It counts what needs you, in the destructive colour the sidebar's dots use; a
@@ -131,42 +119,6 @@ const pinnedHeaders = (ground: "bg-sidebar" | "bg-popover" | "bg-background") =>
   );
 
 /**
- * The rows Overview lists, with each one's gist once it has been read: the sessions in the
- * machine's workspaces, what Supervisor sent them, and their latest briefs. Folded rows need no
- * gist until Earlier is opened.
- */
-function useOverviewRows(
-  workspace: WorkspaceSnapshot | null,
-  supervisorId: string | null,
-  earlierOpen: boolean,
-  /** Whether the rows are on screen; a closed panel stays mounted to slide shut. */
-  visible = true,
-) {
-  const all = useAgents();
-  const known = workspaceAgents(all, workspace);
-  const { deliveries, warning, loading } = useSupervisorDeliveries(supervisorId);
-  const { shown, closed } = overviewChats(workspace, all);
-  const now = useMinuteClock();
-  const listed = overviewRows(known, deliveries, shown, null, now, closed);
-  const unopened = new Set(
-    earlierOpen ? [] : earlierFold(listed.filter((row) => row.group === "Done")).earlier,
-  );
-  const briefs = useSupervisorBriefs(
-    listed.filter((row) => !unopened.has(row)).map((row) => row.agent),
-  );
-  const rows = overviewRows(known, deliveries, shown, briefs, now, closed);
-  // While Overview is open, what it lists needs no card on top of it.
-  useListedAgents(visible ? rows.map((row) => row.agent.id).sort() : []);
-  return { rows, warning, loading, now };
-}
-
-/** Workspace names by ID, closed workspaces included, for a row's "Workspace / Chat" line. */
-function workspaceNames(workspace: WorkspaceSnapshot | null) {
-  const projects = [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])];
-  return new Map(projects.map((project) => [project.id, project.name]));
-}
-
-/**
  * Every session at a glance, beside the Supervisor chat on desktop and in a drawer on a phone: what
  * needs you, what is working, what is ready for review and what is done, each saying what it needs
  * and what it last said, so sessions need not be opened one by one to know where they stand. It is
@@ -220,56 +172,9 @@ export function SupervisorOverview({
     (project) => (project.directory ? [project.directory] : []),
   );
   const listRef = useRef<HTMLDivElement>(null);
-  const [selected, setSelected] = useState<{
-    key: string;
-    trigger: HTMLButtonElement;
-    following: string[];
-  } | null>(null);
-  const returnFocus = useRef<HTMLButtonElement | null>(null);
-  const reviewable = rows.filter((row) => row.group === "Needs you" && canReview(row));
-  const keys = reviewable.map(reviewKey);
-  const position = selected ? keys.indexOf(selected.key) : -1;
-  const active = visible && !compact ? reviewable[position] : undefined;
-  const choose = (key: string, trigger: HTMLButtonElement, following: string[]) => {
-    returnFocus.current = trigger;
-    setSelected({ key, trigger, following });
-  };
-  const findTrigger = (key: string) =>
-    listRef.current?.querySelector<HTMLButtonElement>(
-      `[data-overview-review="${CSS.escape(key)}"]`,
-    );
-  useLayoutEffect(() => {
-    if (!selected) return;
-    let current = true;
-    queueMicrotask(() => {
-      if (!current) return;
-      if (!visible || compact) {
-        returnFocus.current = null;
-        setSelected(null);
-      } else if (position < 0) {
-        for (const [index, key] of selected.following.entries()) {
-          const trigger = findTrigger(key);
-          if (trigger) {
-            choose(key, trigger, selected.following.slice(index + 1));
-            return;
-          }
-        }
-        setSelected(null);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [compact, position, selected, visible]);
-  const move = (index: number) => {
-    const key = keys[index];
-    const trigger = key && findTrigger(key);
-    if (key && trigger) {
-      trigger.scrollIntoView({ block: "nearest" });
-      choose(key, trigger, keys.slice(index + 1));
-    }
-  };
-  const closeReview = () => setSelected(null);
+  const review = useReviewSelection(rows, visible && !compact, listRef);
+  const { selected, keys, position, active, returnFocusRef } = review;
+  const closeReview = review.close;
   // The chat's width beside the panel, which the card is never wider than.
   const [room, setRoom] = useState<number | null>(null);
   const reviewing = !!selected;
@@ -310,15 +215,7 @@ export function SupervisorOverview({
       earlierOpen={earlierOpen}
       onEarlierOpen={setEarlierOpen}
       selected={active ? reviewKey(active) : null}
-      onReview={
-        compact
-          ? undefined
-          : (row, trigger) => {
-              const key = reviewKey(row);
-              if (selected?.key === key) closeReview();
-              else choose(key, trigger, keys.slice(keys.indexOf(key) + 1));
-            }
-      }
+      onReview={compact ? undefined : review.toggle}
     />
   );
 
@@ -373,12 +270,12 @@ export function SupervisorOverview({
               event.target.closest("[data-overview-needs-row]")
             )
               event.preventDefault();
-            else returnFocus.current = null;
+            else returnFocusRef.current = null;
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            const trigger = returnFocus.current;
-            returnFocus.current = null;
+            const trigger = returnFocusRef.current;
+            returnFocusRef.current = null;
             if (trigger?.isConnected) trigger.focus();
             else if (trigger) document.getElementById("supervisor-overview-toggle")?.focus();
           }}
@@ -415,15 +312,15 @@ export function SupervisorOverview({
               short={(path) => cardPath(path, roots)}
               index={position}
               count={keys.length}
-              onMove={(offset) => move(position + offset)}
+              onMove={review.move}
               onClose={closeReview}
               onOpen={() => {
-                returnFocus.current = null;
+                returnFocusRef.current = null;
                 closeReview();
                 open(active.agent);
               }}
               onAsk={(quote) => {
-                returnFocus.current = null;
+                returnFocusRef.current = null;
                 closeReview();
                 ask(active.agent, quote);
               }}
@@ -450,103 +347,12 @@ export function OpenBoardButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-/** Overview's workspace filter on the board: kept while the app is open, as pages come and go. */
-let boardWorkspaceKept: string | null = null;
-
 /**
- * Overview as a page of its own, opened from the sidebar's Overview row or "Open board" beside the
- * Supervisor chat: the same groups and rows, with room for them, and Earlier as a group of its own
- * at the end rather than a fold inside Done. "In" narrows it to one workspace. Asking Supervisor
- * about an approval drafts the question in Supervisor's message and goes there to send it.
+ * The groups themselves, shared by the panel beside the Supervisor chat and Overview's own page,
+ * which draws each row as a card (`renderItem`). Rows stand apart by space alone, and groups
+ * further apart than rows. Done starts folded unless `doneOpen`; Earlier folds inside it.
  */
-export function OverviewBoard({
-  workspace,
-  compact,
-  onOpenAgent,
-  onAskSupervisor,
-}: {
-  workspace: WorkspaceSnapshot | null;
-  compact: boolean;
-  onOpenAgent: (sessionId: string) => void;
-  /** Mentions the chat in Supervisor's message and shows it there; absent where Supervisor is not. */
-  onAskSupervisor: ((agent: AgentInfo) => void) | null;
-}) {
-  const supervisorId = supervisorPane(workspace)?.sessionId ?? null;
-  const [earlierOpen, setEarlierOpen] = useState(false);
-  const { rows, warning, loading, now } = useOverviewRows(workspace, supervisorId, earlierOpen);
-  const names = workspaceNames(workspace);
-  const [filter, setFilterState] = useState(boardWorkspaceKept);
-  const setFilter = (next: string | null) => {
-    boardWorkspaceKept = next;
-    setFilterState(next);
-  };
-  // Only workspaces with a session listed can be picked, in the sidebar's order.
-  const listedIn = new Set(rows.map((row) => row.agent.projectId));
-  const choices = [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])].filter(
-    (project) => listedIn.has(project.id),
-  );
-  const current = filter && listedIn.has(filter) ? filter : null;
-  const shown = current ? rows.filter((row) => row.agent.projectId === current) : rows;
-  return (
-    <div data-testid="overview-page" className="flex h-full min-h-0 flex-col">
-      <div className="chat-scroll min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-3xl px-3 pt-3 pb-6">
-          <div className="mb-3 flex items-center gap-2 px-1">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  aria-label={`Workspace: ${current ? (names.get(current) ?? "") : "All workspaces"}`}
-                  disabled={!choices.length}
-                >
-                  <Folder className="size-4" aria-hidden="true" />
-                  In: {current ? names.get(current) : "All workspaces"}
-                  <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-56">
-                <DropdownMenuRadioGroup
-                  value={current ?? ""}
-                  onValueChange={(value) => setFilter(value || null)}
-                >
-                  <DropdownMenuRadioItem value="">All workspaces</DropdownMenuRadioItem>
-                  {choices.map((project) => (
-                    <DropdownMenuRadioItem key={project.id} value={project.id}>
-                      <span className="min-w-0 flex-1 truncate">{project.name}</span>
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-          <OverviewList
-            rows={shown}
-            names={names}
-            now={now}
-            compact={compact}
-            ground="bg-background"
-            warning={warning}
-            loading={loading}
-            canAsk={!!onAskSupervisor}
-            onAsk={(agent) => onAskSupervisor?.(agent)}
-            onOpen={(agent) => onOpenAgent(agent.id)}
-            earlierOpen={earlierOpen}
-            onEarlierOpen={setEarlierOpen}
-            board
-          />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/**
- * The groups themselves, shared by the panel and the board. Rows stand apart by space alone, and
- * groups further apart than rows. On the board, Earlier is a group of its own after Done; beside
- * the chat it folds inside Done, where there is less room for headers.
- */
-function OverviewList({
+export function OverviewList({
   rows,
   names,
   now,
@@ -561,7 +367,8 @@ function OverviewList({
   onEarlierOpen,
   selected = null,
   onReview,
-  board = false,
+  renderItem,
+  doneOpen = false,
 }: {
   rows: readonly OverviewRow[];
   names: ReadonlyMap<string, string>;
@@ -579,30 +386,36 @@ function OverviewList({
   selected?: string | null;
   /** Opens or closes a Needs you item's review card; absent where there is none (a phone, the board). */
   onReview?: ((row: OverviewRow, trigger: HTMLButtonElement) => void) | undefined;
-  board?: boolean;
+  /** Draws a row in place of the panel's own (Overview's page draws cards). */
+  renderItem?: ((row: OverviewRow) => React.ReactNode) | undefined;
+  /** Done starts open, as when a phone's Done chip is chosen. */
+  doneOpen?: boolean;
 }) {
   const [doneAll, setDoneAllState] = useState(doneAllKept);
   const setDoneAll = (next: boolean) => {
     doneAllKept = next;
     setDoneAllState(next);
   };
-  const item = (row: OverviewRow) => (
-    <OverviewItem
-      key={row.agent.id}
-      row={row}
-      workspace={names.get(row.agent.projectId) ?? ""}
-      now={now}
-      onOpen={() => onOpen(row.agent)}
-      selected={selected !== null && selected === reviewKey(row)}
-      onReview={
-        onReview && row.group === "Needs you" && canReview(row)
-          ? (trigger) => onReview(row, trigger)
-          : undefined
-      }
-      onAsk={row.agent.pending[0]?.kind === "approval" ? () => onAsk(row.agent) : undefined}
-      canAsk={canAsk}
-    />
-  );
+  const item = (row: OverviewRow) =>
+    renderItem ? (
+      <Fragment key={row.agent.id}>{renderItem(row)}</Fragment>
+    ) : (
+      <OverviewItem
+        key={row.agent.id}
+        row={row}
+        workspace={names.get(row.agent.projectId) ?? ""}
+        now={now}
+        onOpen={() => onOpen(row.agent)}
+        selected={selected !== null && selected === reviewKey(row)}
+        onReview={
+          onReview && row.group === "Needs you" && canReview(row)
+            ? (trigger) => onReview(row, trigger)
+            : undefined
+        }
+        onAsk={row.agent.pending[0]?.kind === "approval" ? () => onAsk(row.agent) : undefined}
+        canAsk={canAsk}
+      />
+    );
   const count = (grouped: readonly OverviewRow[], shownCount: number) => (expanded: boolean) =>
     shownCount > 0 && (
       <span className="shrink-0 pr-2 text-xs text-muted-foreground tabular-nums">
@@ -616,8 +429,6 @@ function OverviewList({
         {shownCount}
       </span>
     );
-  const doneRows = rows.filter((row) => row.group === "Done");
-  const earlierRows = board ? earlierFold(doneRows).earlier : [];
   return (
     <div className={cn("space-y-3", pinnedHeaders(ground))}>
       {warning && <SidebarEmpty tone="alert">{warning}</SidebarEmpty>}
@@ -640,17 +451,16 @@ function OverviewList({
         const folded = group === "Done" ? doneInView(recent, false) : { shown: recent, hidden: 0 };
         const more = folded.hidden > 0;
         const inView = more && doneAll ? recent : folded.shown;
-        const fold = !board && earlier.length > 0 && (!more || doneAll);
+        const fold = earlier.length > 0 && (!more || doneAll);
         return (
           grouped.length > 0 && (
             <SidebarSection
               key={group}
               title={group}
               label
-              // Done is history: beside the chat it starts folded to its header so what runs and
-              // what needs you lead, and a folded Done still shows a finish nobody has opened by
-              // the rows' dot. The board has room for it, so it starts open there.
-              defaultExpanded={board || group !== "Done"}
+              // Done is history: it starts folded to its header so what runs and what needs you
+              // lead, and a folded Done still shows a finish nobody has opened by the rows' dot.
+              defaultExpanded={doneOpen || group !== "Done"}
               action={count(grouped, recent.length)}
             >
               <ul className="space-y-2">
@@ -704,19 +514,6 @@ function OverviewList({
           )
         );
       })}
-      {earlierRows.length > 0 && (
-        // History from past days, a group of its own that starts folded; its rows' gists are read
-        // only once it is opened.
-        <SidebarSection
-          title="Earlier"
-          label
-          defaultExpanded={earlierOpen}
-          onExpandedChange={onEarlierOpen}
-          action={count(earlierRows, earlierRows.length)}
-        >
-          <ul className="space-y-2">{earlierOpen && earlierRows.map(item)}</ul>
-        </SidebarSection>
-      )}
     </div>
   );
 }

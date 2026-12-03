@@ -6,7 +6,17 @@ import type {
   SupervisorDelivery,
 } from "@concors/protocol";
 import {
+  canSeeChat,
   changedFiles,
+  chatOwner,
+  inStage,
+  needsKind,
+  needsSentence,
+  nextStage,
+  savedOverviewView,
+  savedSupervisorOpen,
+  stageCounts,
+  supervisorShown,
   DONE_LIMIT,
   DONE_SHOWN,
   doneInView,
@@ -600,4 +610,191 @@ it("shows provider wording when it is present and never substitutes the generic 
   ]);
   const blank = agent("Blank", { status: "needs_input", pending: [{ ...approval, summary: "" }] });
   expect(overviewRows([blank], [])[0]?.needs).toBeNull();
+});
+
+describe("Overview page cards", () => {
+  const question = {
+    ...approval,
+    id: id(),
+    kind: "questions",
+    title: "Question",
+    summary: "",
+    questions: [
+      {
+        id: "q1",
+        header: "Headline",
+        question: "Which headline should the launch post use?",
+        options: [],
+      },
+    ],
+  } as unknown as AgentPending;
+  const rowOf = (target: AgentInfo) => overviewRows([target], [])[0]!;
+
+  it("groups every session under the stage a person acts on", () => {
+    const asking = agent("Changelog page", { status: "needs_input", pending: [approval] });
+    const working = agent("QA Engineer", { status: "working", turnId: "t1" });
+    const review = agent("Pricing page fix", {
+      status: "done",
+      turnId: "t2",
+      changes: { files: 4, added: 1, removed: 1, updatedAt: "2026-11-18T10:00:00.000Z" },
+    });
+    const done = agent("Hiring notes", { status: "idle", turnId: "t3" });
+    const rows = overviewRows(
+      [asking, working, review, done],
+      [],
+      new Set([asking.id, working.id, review.id, done.id]),
+    );
+    expect(Object.fromEntries(rows.map((row) => [row.agent.name, row.group]))).toEqual({
+      "Changelog page": "Needs you",
+      "QA Engineer": "Working",
+      "Pricing page fix": "Ready for review",
+      "Hiring notes": "Done",
+    });
+    expect(stageCounts(rows)).toEqual([
+      { group: "Needs you", count: 1 },
+      { group: "Working", count: 1 },
+      { group: "Ready for review", count: 1 },
+      { group: "Done", count: 1 },
+    ]);
+  });
+
+  it("says in plain words what a Needs you card wants, preferring the written explanation", () => {
+    const run = rowOf(agent("Changelog page", { status: "needs_input", pending: [approval] }));
+    expect(needsKind(run)).toBe("approval");
+    expect(needsSentence(run, "Changelog page")).toBe("Changelog page wants to run a command.");
+    expect(
+      needsSentence(
+        run,
+        "Changelog page",
+        "  It wants to build the site.\n It only writes dist/. ",
+      ),
+    ).toBe("It wants to build the site. It only writes dist/.");
+    const described = rowOf(
+      agent("Game QA", {
+        status: "needs_input",
+        pending: [{ ...approval, detail: JSON.stringify({ reason: "Verify the release" }) }],
+      }),
+    );
+    expect(needsSentence(described, "Game QA")).toBe("Verify the release");
+    const edit = rowOf(
+      agent("Docs", {
+        status: "needs_input",
+        pending: [
+          { ...approval, summary: '{"file_path":"/repo/docs/guide.md"}\nEdit\nFolder: /repo' },
+        ],
+      }),
+    );
+    expect(needsSentence(edit, "Docs")).toBe("Docs wants to edit guide.md.");
+    const asks = rowOf(agent("Launch post", { status: "needs_input", pending: [question] }));
+    expect(needsKind(asks)).toBe("question");
+    expect(needsSentence(asks, "Launch post")).toBe("Which headline should the launch post use?");
+    const queued = (text: string) => ({
+      id: id(),
+      text,
+      attachments: [],
+      queuedAt: "2026-11-18T10:00:00.000Z",
+    });
+    const paused = rowOf(
+      agent("Growthooor", {
+        status: "idle",
+        queuePaused: true,
+        queue: [queued("Then draft the signup email")],
+      }),
+    );
+    expect(needsKind(paused)).toBe("paused");
+    expect(needsSentence(paused, "Growthooor")).toBe(
+      "Growthooor has one message waiting because its queue is paused.",
+    );
+    const two = rowOf(
+      agent("Growthooor", { status: "idle", queuePaused: true, queue: [queued("a"), queued("b")] }),
+    );
+    expect(needsSentence(two, "Growthooor")).toBe(
+      "Growthooor has 2 messages waiting because its queue is paused.",
+    );
+    const failed = rowOf(
+      agent("Build", { status: "failed", error: "Command not found: pnpm\nmore" }),
+    );
+    expect(needsKind(failed)).toBe("failed");
+    expect(needsSentence(failed, "Build")).toBe(
+      "Build stopped with an error: Command not found: pnpm",
+    );
+    // Only Needs you says what it needs.
+    expect(needsSentence({ ...run, group: "Done" }, "Changelog page")).toBeNull();
+  });
+
+  it("starts on the list, remembers the board, and folds Supervisor on the board until opened", () => {
+    expect(savedOverviewView(null)).toBe("list");
+    expect(savedOverviewView("board")).toBe("board");
+    expect(savedOverviewView("kanban")).toBe("list");
+    expect(savedSupervisorOpen(null)).toBe(true);
+    expect(savedSupervisorOpen("folded")).toBe(false);
+    expect(supervisorShown("list", true, null)).toBe(true);
+    expect(supervisorShown("list", false, true)).toBe(false);
+    expect(supervisorShown("board", true, null)).toBe(false);
+    expect(supervisorShown("board", false, true)).toBe(true);
+  });
+
+  it("narrows a phone's list to the chip tapped, and shows all when it is tapped again", () => {
+    const asking = agent("Changelog page", { status: "needs_input", pending: [approval] });
+    const working = agent("QA Engineer", { status: "working", turnId: "t1" });
+    const rows = overviewRows([asking, working], [], new Set([asking.id, working.id]));
+    const picked = nextStage(null, "Needs you");
+    expect(picked).toBe("Needs you");
+    expect(inStage(rows, picked).map((row) => row.agent.name)).toEqual(["Changelog page"]);
+    expect(nextStage(picked, "Working")).toBe("Working");
+    const again = nextStage(picked, "Needs you");
+    expect(again).toBeNull();
+    expect(inStage(rows, again)).toHaveLength(2);
+  });
+
+  it("says whose chat a card is: its bot, else who started it", () => {
+    const botId = id();
+    expect(chatOwner({ botId })).toEqual({ kind: "bot", botId });
+    expect(chatOwner({ createdBy: { id: "u-simone", name: "Simone" } })).toEqual({
+      kind: "person",
+      person: { id: "u-simone", name: "Simone" },
+    });
+    expect(chatOwner({})).toEqual({ kind: "person", person: null });
+  });
+
+  it("shows a teammate only the chats shared with them", () => {
+    const projectId = "00000000-0000-4000-8000-0000000000aa";
+    const other = "00000000-0000-4000-8000-0000000000bb";
+    const shared = agent("Pricing page fix", { projectId });
+    const elsewhere = agent("Salary notes", { projectId: other });
+    const single = agent("Launch post", { projectId: other });
+    const bot = agent("Growthooor", { projectId, botId: id() });
+    const mine = agent("Simone's draft", {
+      projectId,
+      onlyMe: true,
+      createdBy: { id: "u-simone", name: "Simone" },
+    });
+    const tongs = agent("Tong's notes", {
+      projectId,
+      onlyMe: true,
+      createdBy: { id: "u-tong", name: "Tong", owner: true },
+    });
+    const simone = {
+      owner: false,
+      you: { id: "u-simone", name: "Simone" },
+      grants: [
+        { p: projectId, r: "watch" as const },
+        { p: other, s: single.id, r: "steer" as const },
+      ],
+    };
+    const visible = [shared, elsewhere, single, bot, mine, tongs].filter((chat) =>
+      canSeeChat(simone, chat),
+    );
+    expect(visible.map((chat) => chat.name)).toEqual([
+      "Pricing page fix",
+      "Launch post",
+      "Simone's draft",
+    ]);
+    // The owner sees all but a teammate's Only me; a machine that predates sharing, everything.
+    const tong = { owner: true, you: { id: "u-tong", name: "Tong", owner: true }, grants: [] };
+    expect(
+      [shared, elsewhere, bot, mine, tongs].filter((chat) => canSeeChat(tong, chat)).length,
+    ).toBe(4);
+    expect(canSeeChat(null, mine)).toBe(true);
+  });
 });

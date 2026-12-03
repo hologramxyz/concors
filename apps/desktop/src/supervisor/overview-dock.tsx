@@ -2,24 +2,40 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { Button } from "@/components/ui/button";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { X } from "lucide-react";
+import { cn } from "cn";
 import {
   clampOverviewWidth,
-  DEFAULT_OVERVIEW_WIDTH,
   overviewBounds,
-  OVERVIEW_WIDTH_KEY,
+  OVERVIEW_WIDTHS,
   savedOverviewWidth,
+  type PanelWidths,
 } from "./overview-width";
 
+/**
+ * A resizable panel at the right of a page that slides open and shut: Overview beside the
+ * Supervisor chat, and the Supervisor chat beside Overview's list. Its width is remembered.
+ */
 export function OverviewDock({
   open,
   onClose,
   start,
+  label = "Overview",
+  widths = OVERVIEW_WIDTHS,
+  header,
+  className,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   /** What sits at the start of the panel's top line, across from its close button. */
   start?: ReactNode;
+  /** The panel's name, which its resize handle is named after. */
+  label?: string;
+  widths?: PanelWidths;
+  /** A top line of the panel's own, in place of `start` and the close button. */
+  header?: ReactNode;
+  /** The panel's ground and type, the sidebar's by default. */
+  className?: string;
   children: ReactNode;
 }) {
   const shell = useRef<HTMLElement>(null);
@@ -32,9 +48,9 @@ export function OverviewDock({
   const [available, setAvailable] = useState(1000);
   const [preferred, setPreferred] = useState(() => {
     try {
-      return savedOverviewWidth(localStorage.getItem(OVERVIEW_WIDTH_KEY));
+      return savedOverviewWidth(localStorage.getItem(widths.key), widths);
     } catch {
-      return DEFAULT_OVERVIEW_WIDTH;
+      return widths.initial;
     }
   });
   useLayoutEffect(() => {
@@ -52,12 +68,12 @@ export function OverviewDock({
     const timer = setTimeout(() => setPresent(false), 220);
     return () => clearTimeout(timer);
   }, [open, present]);
-  const bounds = overviewBounds(available);
+  const bounds = overviewBounds(available, widths);
   const width = clampOverviewWidth(preferred, bounds);
   const remember = (next: number) => {
     setPreferred(next);
     try {
-      localStorage.setItem(OVERVIEW_WIDTH_KEY, String(next));
+      localStorage.setItem(widths.key, String(next));
     } catch {
       // The current panel still resizes when storage is unavailable.
     }
@@ -92,7 +108,7 @@ export function OverviewDock({
   return (
     <aside
       ref={shell}
-      aria-label="Overview"
+      aria-label={label}
       aria-hidden={!open}
       inert={!open}
       style={{ width: open ? width : 0 }}
@@ -105,11 +121,14 @@ export function OverviewDock({
       {(open || present) && (
         <div
           style={{ width }}
-          className="absolute inset-y-0 right-0 flex flex-col border-l bg-sidebar text-ui text-sidebar-foreground"
+          className={cn(
+            "absolute inset-y-0 right-0 flex flex-col border-l",
+            className ?? "bg-sidebar text-ui text-sidebar-foreground",
+          )}
         >
           <div
             role="separator"
-            aria-label="Resize Overview"
+            aria-label={`Resize ${label}`}
             aria-orientation="vertical"
             aria-valuemin={bounds.min}
             aria-valuemax={bounds.max}
@@ -143,7 +162,7 @@ export function OverviewDock({
             }}
             onLostPointerCapture={stop}
             onPointerCancel={stop}
-            onDoubleClick={() => remember(DEFAULT_OVERVIEW_WIDTH)}
+            onDoubleClick={() => remember(widths.initial)}
             onKeyDown={(event) => {
               const next =
                 event.key === "ArrowLeft"
@@ -161,22 +180,24 @@ export function OverviewDock({
               resize(next);
             }}
           />
-          <div className="mx-2 mt-2 flex h-7 shrink-0 items-center justify-between px-1 select-none">
-            {start ?? <span />}
-            <SidebarTooltip place="title-bar" content="Close overview">
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label="Close overview"
-                onClick={() => {
-                  document.getElementById("supervisor-overview-toggle")?.focus();
-                  onClose();
-                }}
-              >
-                <X className="size-4" />
-              </Button>
-            </SidebarTooltip>
-          </div>
+          {header ?? (
+            <div className="mx-2 mt-2 flex h-7 shrink-0 items-center justify-between px-1 select-none">
+              {start ?? <span />}
+              <SidebarTooltip place="title-bar" content="Close overview">
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="Close overview"
+                  onClick={() => {
+                    document.getElementById("supervisor-overview-toggle")?.focus();
+                    onClose();
+                  }}
+                >
+                  <X className="size-4" />
+                </Button>
+              </SidebarTooltip>
+            </div>
+          )}
           {children}
         </div>
       )}

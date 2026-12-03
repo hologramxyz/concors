@@ -11,10 +11,13 @@ export function QuickApproval({
   agent,
   pending,
   className,
+  disabled = false,
 }: {
   agent: AgentInfo;
   pending: AgentPending;
   className?: string;
+  /** Shown but not answerable here, as for a teammate who may only watch the chat. */
+  disabled?: boolean;
 }) {
   const connection = useContext(TerminalConnectionContext);
   // Answered stays answered: the buttons stay off until the request's row or message goes.
@@ -50,7 +53,7 @@ export function QuickApproval({
     <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
       <Button
         size="xs"
-        disabled={busy || answered || !ready}
+        disabled={disabled || busy || answered || !ready}
         onClick={() => void respond(choices.allow)}
       >
         {choices.allow.label}
@@ -58,7 +61,7 @@ export function QuickApproval({
       <Button
         size="xs"
         variant="outline"
-        disabled={busy || answered || !ready}
+        disabled={disabled || busy || answered || !ready}
         onClick={() => void respond(choices.decline)}
       >
         {choices.decline.label}
