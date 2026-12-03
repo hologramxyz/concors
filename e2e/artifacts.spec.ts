@@ -160,6 +160,7 @@ test("Artifacts lists pinned files and previews first, on every device, and open
 
     // Unpinning takes them out everywhere.
     await artifacts.getByRole("button", { name: "Unpin launch-plan.md" }).click();
+    await expect(artifacts.getByRole("button", { name: "Unpin launch-plan.md" })).toHaveCount(0);
     await artifacts.getByRole("button", { name: "Unpin Pricing page" }).click();
     await expect(elsewhere.getByRole("button", { name: "Open file: launch-plan.md" })).toHaveCount(
       0,
