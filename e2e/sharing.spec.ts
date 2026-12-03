@@ -514,6 +514,13 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
   );
   await expect(dialog).toContainText("Dashk");
   await expect(dialog).toContainText("Simone");
+  // This control plane does not answer for watch links: the section says so in plain words.
+  const watchLink = dialog.getByRole("region", { name: "Watch link" });
+  await expect(watchLink).toContainText("Watch links aren't available right now.");
+  await expect(watchLink.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(watchLink.getByRole("switch", { name: "Watch link" })).toBeDisabled();
+  await expect(dialog).not.toContainText("Unexpected response");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
   await shots(owners.page, "4-share-dialog");
   await dialog.getByRole("button", { name: "Role" }).first().click();
   await owners.page.screenshot({ path: join(SHOTS, "5-share-roles.png") });
