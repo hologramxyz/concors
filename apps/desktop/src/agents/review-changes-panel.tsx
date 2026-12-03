@@ -26,7 +26,13 @@ import { openExternal } from "@/tauri";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { chatName } from "./chat-actions";
 import { DiffLines } from "./pending-input";
-import { firstLine, lineStat, onDefaultBranch, pullRequestBranch } from "./review-changes";
+import {
+  diffKeptForAdmins,
+  firstLine,
+  lineStat,
+  onDefaultBranch,
+  pullRequestBranch,
+} from "./review-changes";
 import { FilePathLink } from "./timeline-item";
 
 type Done =
@@ -425,6 +431,8 @@ function FileRow({
             <p className="text-muted-foreground">A binary file. Its changes cannot be shown.</p>
           ) : file.diff ? (
             <DiffLines diff={file.diff} />
+          ) : diffKeptForAdmins(file) ? (
+            <p className="text-muted-foreground">Only Admins can see changes to secret files.</p>
           ) : (
             <p className="text-muted-foreground">No line changes.</p>
           )}

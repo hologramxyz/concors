@@ -1573,3 +1573,125 @@ describe("previews and the gateway's own channels", () => {
     });
   });
 });
+
+describe("secret files in chats and changes", () => {
+  const changedAt = "2026-12-03T00:00:00.000Z";
+  const listed = {
+    type: "changes.result",
+    requestId: id,
+    outcome: {
+      status: "listed",
+      changes: {
+        sessionId: S1,
+        root: "/srv/site",
+        branch: "main",
+        defaultBranch: "main",
+        gitHub: false,
+        message: "Edit",
+        more: 0,
+        files: [
+          { path: "src/app.ts", status: "modified", added: 1, removed: 0, changedAt, diff: "+a" },
+          {
+            path: ".env",
+            status: "modified",
+            added: 1,
+            removed: 1,
+            changedAt,
+            diff: "-A=1\n+A=2",
+            truncated: true,
+          },
+          {
+            path: "config/settings.json",
+            from: "config/.env.local",
+            status: "renamed",
+            added: 0,
+            removed: 0,
+            changedAt,
+            diff: "+B=1",
+          },
+        ],
+      },
+    },
+  } as DaemonMessage;
+  const files = (identity: Identity) => {
+    const result = filterOutgoing(identity, listed, world);
+    return result?.type === "changes.result" && result.outcome.status === "listed"
+      ? result.outcome.changes.files
+      : [];
+  };
+
+  it("keeps secret files' diffs in changes for Admins, with path and counts for everyone", () => {
+    for (const role of ["watch", "steer"] as const) {
+      const seen = files(guest(role));
+      expect(seen.map((file) => file.path)).toEqual(["src/app.ts", ".env", "config/settings.json"]);
+      expect(seen.map((file) => file.diff)).toEqual(["+a", "", ""]);
+      expect(seen[1]).toMatchObject({ added: 1, removed: 1 });
+      expect(seen[1]).not.toHaveProperty("truncated");
+    }
+    expect(filterOutgoing(guest("admin"), listed, world)).toEqual(listed);
+    expect(filterOutgoing(owner, listed, world)).toBe(listed);
+  });
+
+  const step = {
+    id: "edit-1",
+    sessionId: S1,
+    turnId: "t1",
+    position: 1,
+    revision: 0,
+    kind: "tool" as const,
+    title: "Edit files",
+    text: "File changes",
+    detail: '{"changes":[{"path":".env","diff":"+A=2"}]}',
+    presentation: {
+      type: "files" as const,
+      fileOperation: "edit" as const,
+      output: "A=2",
+      files: [
+        { path: "/srv/site/.env", diff: "+A=2" },
+        { path: "/srv/site/src/app.ts", diff: "+a" },
+      ],
+    },
+    status: "completed" as const,
+    createdAt: changedAt,
+  };
+
+  it("keeps a chat step's secret contents for Admins and the owner", () => {
+    const message: DaemonMessage = { type: "agent.item", item: step };
+    const seen = filterOutgoing(guest("watch"), message, world);
+    expect(seen?.type === "agent.item" && seen.item).toMatchObject({
+      detail: "",
+      presentation: {
+        files: [
+          { path: "/srv/site/.env", diff: "" },
+          { path: "/srv/site/src/app.ts", diff: "+a" },
+        ],
+      },
+    });
+    expect(seen?.type === "agent.item" && seen.item.presentation).not.toHaveProperty("output");
+    expect(filterOutgoing(guest("admin"), message, world)).toBe(message);
+    expect(filterOutgoing(owner, message, world)).toBe(message);
+    const plain = {
+      ...step,
+      presentation: { ...step.presentation, files: [step.presentation.files[1]!] },
+    };
+    const ordinary: DaemonMessage = { type: "agent.item", item: plain };
+    expect(filterOutgoing(guest("watch"), ordinary, world)).toBe(ordinary);
+  });
+
+  it("does the same for a chat read back as a whole", () => {
+    const read = {
+      type: "agent.result",
+      requestId: id,
+      outcome: {
+        status: "ok",
+        conversation: { agent: AGENTS.get(S1)!, items: [step], hasMore: false },
+        childItems: [step],
+      },
+    } as DaemonMessage;
+    const seen = filterOutgoing(guest("steer"), read, world);
+    const outcome = seen?.type === "agent.result" && seen.outcome.status === "ok" && seen.outcome;
+    expect(outcome && outcome.conversation.items[0]?.presentation?.files?.[0]?.diff).toBe("");
+    expect(outcome && outcome.childItems?.[0]?.detail).toBe("");
+    expect(filterOutgoing(guest("admin"), read, world)).toEqual(read);
+  });
+});
