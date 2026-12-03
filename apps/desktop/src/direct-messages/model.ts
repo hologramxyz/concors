@@ -86,6 +86,20 @@ export function keptMentions<T extends { name: string }>(text: string, picked: r
   );
 }
 
+/**
+ * The chats in view that are this person's to post as cards: the ones they started, and on a
+ * machine they own also the ones from before sharing, which have no `createdBy`. A teammate's chat
+ * they may only watch is not theirs to share.
+ */
+export function ownChats<T extends { createdBy?: { id: string } | undefined }>(
+  chats: readonly T[],
+  meId: string | undefined,
+  ownsMachine: boolean,
+): T[] {
+  if (!meId) return [];
+  return chats.filter((chat) => (chat.createdBy ? chat.createdBy.id === meId : ownsMachine));
+}
+
 /** How far a tagged bot got, in words for under the message; null once it answered. */
 export function tagStatusLabel(name: string, status: string): string | null {
   if (status === "pending") return `Waiting for ${name}`;
