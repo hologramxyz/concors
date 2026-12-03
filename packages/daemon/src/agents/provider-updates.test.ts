@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { WorkspaceStore } from "../workspace/store.ts";
+import * as repositories from "../projects/repositories.ts";
 import { AgentManager } from "./manager.ts";
 import { ProviderRegistry } from "./providers/registry.ts";
 import { TestAgentProvider } from "./testing/provider.ts";
@@ -81,4 +82,32 @@ it("counts a provider as in use only while one of its chats is mid-turn", async 
   });
   expect(f.agents.usingProvider("claude")).toBe(true);
   expect(f.agents.usingProvider("codex")).toBe(false);
+});
+
+it("waits for a turn's Git directory probe before closing", async () => {
+  const f = await setup();
+  const info = await f.agents.startScheduled(randomUUID(), f.projectId, "claude", "fixture-claude");
+  let reject: (error: Error) => void = () => undefined;
+  const probe = new Promise<string | null>((_resolve, fail) => (reject = fail));
+  const root = vi.spyOn(repositories, "workTreeRoot").mockReturnValue(probe);
+  try {
+    await f.agents.request({
+      type: "agent.request",
+      requestId: randomUUID(),
+      operation: { kind: "send", sessionId: info.id, text: "hold" },
+    });
+    expect(root).toHaveBeenCalledExactlyOnceWith(info.directory);
+
+    const close = f.agents.close();
+    expect(f.agents.close()).toBe(close);
+    const pending = Symbol();
+    const nextTick = new Promise((resolve) => setImmediate(resolve, pending));
+    expect(await Promise.race([close, nextTick])).toBe(pending);
+    await expect(f.agents.changes.root(info.directory)).resolves.toBeNull();
+    expect(root).toHaveBeenCalledTimes(1);
+    reject(new Error("Git could not read the directory"));
+    await expect(close).resolves.toBeUndefined();
+  } finally {
+    reject(new Error("Test finished"));
+  }
 });

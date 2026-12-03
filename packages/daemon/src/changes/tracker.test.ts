@@ -12,8 +12,8 @@ import { diffBody, parseNumstat, parseStatus } from "./git.ts";
 
 const roots: string[] = [];
 const trackers: SessionChangeTracker[] = [];
-afterEach(() => {
-  for (const tracker of trackers.splice(0)) tracker.close();
+afterEach(async () => {
+  for (const tracker of trackers.splice(0)) await tracker.close();
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 function setup(count = 1) {
@@ -64,6 +64,45 @@ describe("Git output", () => {
 });
 
 describe("SessionChangeTracker", () => {
+  it("drains a running reconciliation and does not start a queued one after close", async () => {
+    const root = gitRepo();
+    roots.push(root);
+    const session = agent(root);
+    const fake = host([session]);
+    let didStart: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => (didStart = resolve));
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let scans = 0;
+    const tracker = new SessionChangeTracker(fake, async (cwd, args, options) => {
+      if (args[0] === "status") {
+        scans++;
+        didStart();
+        await gate;
+      }
+      return runGit(cwd, args, options);
+    });
+    trackers.push(tracker);
+    try {
+      writeFileSync(join(root, "app.ts"), "changed\n");
+      await tracker.edited(session.id, root, ["app.ts"]);
+      const running = tracker.reconcile(root);
+      await started;
+      const queued = tracker.reconcile(root);
+      const close = tracker.close();
+      const pending = Symbol();
+      const nextTick = new Promise((resolve) => setImmediate(resolve, pending));
+      expect(await Promise.race([close, nextTick])).toBe(pending);
+      release();
+      await close;
+      await Promise.all([running, queued]);
+      await tracker.reconcile(root);
+      expect(scans).toBe(1);
+    } finally {
+      release();
+    }
+  });
+
   it("records files the agent's tools edited, with Git's line counts", async () => {
     const { root, sessions, fake, tracker } = setup();
     const id = sessions[0]!.id;
@@ -166,7 +205,7 @@ describe("SessionChangeTracker", () => {
     writeFileSync(join(root, "app.ts"), "changed\n");
     await tracker.edited(id, root, ["app.ts"]);
     await tracker.reconcile(root);
-    tracker.close();
+    await tracker.close();
     const again = new SessionChangeTracker(host([...fake.byId.values()], fake.saved));
     trackers.push(again);
     expect(again.files(id)?.files.map((file) => file.path)).toEqual(["app.ts"]);

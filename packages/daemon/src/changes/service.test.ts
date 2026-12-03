@@ -12,9 +12,9 @@ import { SessionChangesService } from "./service.ts";
 import { SessionChangeTracker } from "./tracker.ts";
 import { agent, gitRepo, host } from "./testing.ts";
 
-const cleanup: (() => void)[] = [];
-afterEach(() => {
-  for (const step of cleanup.splice(0)) step();
+const cleanup: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const step of cleanup.splice(0)) await step();
 });
 
 function setup(options: { remote?: boolean } = {}) {
@@ -50,8 +50,8 @@ function setup(options: { remote?: boolean } = {}) {
     new GitHubCredentials(async () => "token"),
     creator,
   );
-  cleanup.push(() => {
-    tracker.close();
+  cleanup.push(async () => {
+    await tracker.close();
     rmSync(root, { recursive: true, force: true });
     if (bare) rmSync(bare, { recursive: true, force: true });
   });

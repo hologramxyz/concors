@@ -92,7 +92,7 @@ async function setup() {
     await agents.close();
     registry.close();
     store.close();
-    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await rm(directory, { recursive: true, force: true });
   });
   return {
     directory,
