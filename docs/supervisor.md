@@ -1,6 +1,6 @@
 # Supervisor
 
-Supervisor opens by default on desktop and mobile and sits above Schedules in the sidebar. Explicit session links still open their chat; `?view=workspaces` opens the last workspace. It uses the existing unified agent chat,
+Supervisor lives in **Overview**, which opens by default on desktop and mobile and sits above Schedules in the sidebar; there is no separate Supervisor row. Explicit session links still open their chat; `?view=workspaces` opens the last workspace. It uses the existing unified agent chat,
 provider/model picker, permissions, attachments, and mobile voice composer. Its conversation
 belongs to the selected machine and spans that machine's open and saved workspaces. Switching
 machines selects that machine's Supervisor. Switching harnesses preserves the existing
@@ -38,17 +38,18 @@ OpenCode or other configured harness and sign-in; Supervisor does not create ano
    their results, send dependent follow-ups, and have another agent review the final work. New
    agents open in named tabs without changing your focus. Its event-driven wait can continue after
    you resolve a target approval. Ask it to stop watching a chat when you no longer need updates.
-8. Open **Overview** from its row right under Supervisor in the sidebar, or from the button in
-   the Supervisor header, to triage your sessions without opening each one. Both carry the number
-   of sessions that need you. The header button keeps Overview beside the chat, with **Open board**
-   leading to the page; the row opens the page itself.
+8. Open **Overview** from the sidebar to triage your sessions without opening each one. Its row
+   carries the number of cards you can act on, and the Supervisor's own state (working, waiting on
+   you, or news). Anything that pointed at the Supervisor (a notification, a session link, **Go to
+   Supervisor** in search, **Ask Supervisor**) opens Overview with the Supervisor panel unfolded.
    The page lists every session as a card, grouped as **Needs you**, **Working**, **Ready for
    review** and **Done**, with the Supervisor chat in a panel at its right. A card shows
    "Workspace / Chat" (the chat's name opens the chat), then what the session needs in plain words
    under Needs you, with the command in monospace for an approval or the first waiting instruction
    for a paused queue. Its state line follows: files changed opens Review changes, **In a pull
    request** opens Pull requests, then how long ago. Last come its model and, on a machine shared
-   with teammates, whose chat it is (a bot's face or a person's initial). Under Needs you, a card
+   with teammates or when Overview lists other machines, whose chat it is (a bot's face or a
+   person's initial). Under Needs you, a card
    answers in place: **Allow once** and **Decline** for an approval, **Pick answer** for a question,
    **Review queue** for a paused queue, and **Ask Supervisor** at its right, which mentions the chat
    in the panel's message. The plain words are the Supervisor's written explanation when there is
@@ -68,18 +69,33 @@ OpenCode or other configured harness and sign-in; Supervisor does not create ano
    remembers the layout, List by default. Fold the Supervisor panel to give the cards the room;
    while it is folded, **Ask Supervisor** in the title bar opens it again. It starts folded on the
    board, and open on the list unless you folded it there. Drag the panel's left edge, or focus
-   **Resize Supervisor** and use the arrow keys, to change its width.
+   **Resize Supervisor** and use the arrow keys, to change its width. The panel's header shows the
+   Supervisor's yellow face and the **Bot** label; folded, its edge shows the face and its state.
    While activity is first being fetched, Overview shows a loading indicator. While Overview is
-   open in a window in front, the sessions it lists raise no banner. Beside the Supervisor chat,
-   drag Overview's left edge, or focus **Resize Overview** and use the arrow keys to change its
-   width. Home and End set the limits; double-click resets it. Concors remembers both widths.
-   On a phone, Overview has no columns: a row of stage chips that scrolls sideways shows one
-   group at a time, and tapping the chosen chip again shows them all. A card opens its chat, and
-   **Ask Supervisor** goes to the Supervisor's page with the chat mentioned. Beside the Supervisor
-   chat, a phone opens Overview in a drawer without a review card.
+   open in a window in front, the sessions it lists raise no banner. Home and End set the panel's
+   limits; double-click resets it. Concors remembers its width.
+   On a phone, Overview is where the app opens. It has no columns: a row of stage chips that
+   scrolls sideways shows one group at a time, and tapping the chosen chip again shows them all.
+   A card opens its chat, and **Ask Supervisor** (on a card, or in the header) goes to the
+   Supervisor's page, with the chat mentioned; **Overview** at that page's top right comes back.
+   **Everything you can see.** On desktop, Overview also lists the chats on teammates' machines
+   shared with you (a whole workspace, or one chat) and on your own other machines, each reached
+   as a shared chat's pane reaches it, so each machine decides what it sends. The **In** menu then
+   starts at **Everything**, followed by **My machine**, **Shared with me**, and each workspace
+   under the machine it is on ("Tong box (yours)", "Dashk's machine"). Where a card goes follows
+   what you may do on its machine: answering an approval or question, or resuming a paused queue,
+   needs Steer on the chat (the owner may do anything; only the owner runs a bot's chat). A card
+   you cannot act on shows under Working instead, saying whom it waits on ("Waiting on Dashk to
+   allow npm run build"), with no buttons, and is not counted. A card from another machine opens
+   beside what is in view, as **Shared with you** opens it, and its answers go to that machine.
+   When a machine stops answering, its cards stay where they were last seen this session, faded,
+   saying "Dashk's machine is offline", and do nothing; a machine not seen this session shows
+   nothing. Supervisor still reads this machine only: asked about a chat on another machine, it
+   says it can only read chats on this machine for now. A phone reaches one machine at a time and
+   lists the machine in view. A teammate's own Overview follows the same rules.
    Overview shows a teammate only the chats shared with them, never a bot's, the Supervisor's or
-   anyone's Only me chat but their own; the Supervisor panel and **Ask Supervisor** are the
-   machine owner's alone. Saved-turn context needs a daemon with `supervisor-briefs-v1`. A chat
+   anyone's Only me chat but their own, and what they cannot act on waits on the owner under
+   Working; the Supervisor panel and **Ask Supervisor** are the machine owner's alone. Saved-turn context needs a daemon with `supervisor-briefs-v1`. A chat
    you closed (no open pane shows it) stays out of Working and Done, and of the button's count and
    dot, unless Supervisor sent it work; it still shows under Needs you while it waits on you.
 9. Type **@** in the message to mention an agent or workspace, as **/** lists commands, the
