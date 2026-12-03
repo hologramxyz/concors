@@ -259,12 +259,21 @@ it("appends history across shared checkouts, retries errors, and keeps earlier r
   );
   expect(app()?.pullRequests.map((item) => item.number)).toEqual([3, 2, 1]);
 
-  store.invalidate();
+  vi.spyOn(Date, "now").mockReturnValue(future + 60_001);
   connection.requestPullRequests.mockResolvedValueOnce(
     listed([listing([{ ...first, pullRequests: [row(4), row(3)] }])]),
   );
   store.refresh(layout);
-  await vi.waitFor(() => expect(app()?.pullRequests.map((item) => item.number)).toEqual([4, 3]));
+  await vi.waitFor(() =>
+    expect(app()?.pullRequests.map((item) => item.number)).toEqual([4, 3, 2, 1]),
+  );
+
+  store.invalidate();
+  connection.requestPullRequests.mockResolvedValueOnce(
+    listed([listing([{ ...first, pullRequests: [row(5), row(4)] }])]),
+  );
+  store.refresh(layout);
+  await vi.waitFor(() => expect(app()?.pullRequests.map((item) => item.number)).toEqual([5, 4]));
 });
 
 it("gives a newly opened checkout the expanded stream before it loads another page", async () => {

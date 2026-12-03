@@ -63,6 +63,14 @@ const LISTED_TTL_MS = 60_000;
 /** Signing in or a GitHub outage should clear soon after it is fixed. */
 const RETRY_TTL_MS = 20_000;
 
+function joinPages(
+  first: PullRequestRepository["pullRequests"],
+  rest: PullRequestRepository["pullRequests"],
+) {
+  const seen = new Set(first.map((item) => item.number));
+  return [...first, ...rest.filter((item) => !seen.has(item.number))];
+}
+
 export class PullRequestStore {
   #connection: Pick<DaemonConnection, "state" | "workspace" | "requestPullRequests">;
   #state: PullRequestState = unavailablePullRequests;
@@ -106,14 +114,19 @@ export class PullRequestStore {
       for (const repository of listing.repositories)
         if (this.#expanded.has(repository)) expanded.set(repository.name.toLowerCase(), repository);
     if (!expanded.size) return workspaces;
+    const refreshed = new Map<string, PullRequestRepository["pullRequests"]>();
     return workspaces.map((listing) => ({
       ...listing,
       repositories: listing.repositories.map((repository) => {
-        const previous = expanded.get(repository.name.toLowerCase());
+        const name = repository.name.toLowerCase();
+        const previous = expanded.get(name);
         if (!previous || repository.error) return repository;
+        const pullRequests =
+          refreshed.get(name) ?? joinPages(repository.pullRequests, previous.pullRequests);
+        refreshed.set(name, pullRequests);
         const current = {
           ...repository,
-          pullRequests: previous.pullRequests,
+          pullRequests,
           nextCursor: previous.nextCursor,
         };
         this.#expanded.add(current);
@@ -260,11 +273,7 @@ export class PullRequestStore {
         );
 
       // An update can move a PR between pages while GitHub is paging by last activity.
-      const seen = new Set(current.pullRequests.map((item) => item.number));
-      const pullRequests = [
-        ...current.pullRequests,
-        ...page.pullRequests.filter((item) => !seen.has(item.number)),
-      ];
+      const pullRequests = joinPages(current.pullRequests, page.pullRequests);
       const workspaces = new Map(this.#state.workspaces);
       for (const [workspaceKey, listing] of workspaces) {
         const index = listing.repositories.findIndex((item) => item.name.toLowerCase() === name);
