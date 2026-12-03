@@ -79,9 +79,10 @@ test("Codex and Claude panes reconnect to the same processes, then recover lost 
     const panes = ["Codex", "Claude Code"].map((profile) =>
       page.getByRole("region", { name: `${profile} pane`, exact: true }),
     );
+    // The split starts a second Codex pane until the profile change is applied.
+    await Promise.all(panes.map((pane) => expect(pane).toHaveCount(1)));
     const sessions = await Promise.all(
       panes.map(async (pane) => {
-        // A split initially copies the Codex profile. Wait for the configured profile's output.
         const pid = pane.getByLabel("Terminal output").getByText(/^SESSION_PID:\d+$/);
         await expect(pid).toBeVisible();
         return { pane, pid: await pid.innerText() };
