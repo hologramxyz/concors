@@ -244,6 +244,26 @@ test("an open file shows an agent's edit by itself while nothing is typed in it"
   }
 });
 
+test("a clean file refresh does not expand the editor selection", async ({ page }) => {
+  const root = await project(page);
+  try {
+    await openSource(page);
+    const code = page.getByRole("textbox", { name: "Code editor: src/main.ts" });
+    await code.press("Control+Home");
+    await code.press("ArrowRight");
+    await code.press("Shift+ArrowRight");
+    writeFileSync(join(root, "src/main.ts"), "export const answer = 43;\nconsole.log(answer);\n");
+    await expect(code).toContainText("export const answer = 43;", { timeout: 10_000 });
+    await page.keyboard.insertText("X");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect
+      .poll(() => readFileSync(join(root, "src/main.ts"), "utf8"))
+      .toBe("eXport const answer = 43;\nconsole.log(answer);\n");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("agent edits produce a conflict and Vim saves use the file service", async ({ page }) => {
   const root = await project(page);
   try {

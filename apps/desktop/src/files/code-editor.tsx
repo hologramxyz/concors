@@ -1,7 +1,13 @@
 // CodeMirror integration informed by Paseo a7a708b file-pane/editor (Apache-2.0).
 // See docs/project-files.md and third-party/paseo-LICENSE.
 import { useEffect, useRef } from "react";
-import { Annotation, Compartment, EditorState, Transaction } from "@codemirror/state";
+import {
+  Annotation,
+  Compartment,
+  EditorSelection,
+  EditorState,
+  Transaction,
+} from "@codemirror/state";
 import {
   EditorView,
   drawSelection,
@@ -176,10 +182,18 @@ export default function CodeEditor({
   useEffect(() => {
     const editor = view.current;
     if (!editor) return;
-    const doc = editor.state.toText(content);
-    if (editor.state.doc.eq(doc)) return;
+    const state = editor.state;
+    const doc = state.toText(content);
+    if (state.doc.eq(doc)) return;
+    const clamp = (position: number) => Math.min(position, doc.length);
     editor.dispatch({
-      changes: { from: 0, to: editor.state.doc.length, insert: doc },
+      changes: { from: 0, to: state.doc.length, insert: doc },
+      selection: EditorSelection.create(
+        state.selection.ranges.map(({ anchor, head }) =>
+          EditorSelection.range(clamp(anchor), clamp(head)),
+        ),
+        state.selection.mainIndex,
+      ),
       annotations: [diskUpdate.of(true), Transaction.addToHistory.of(false)],
     });
   }, [content]);
