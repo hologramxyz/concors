@@ -146,6 +146,9 @@ test("pages and tables: written by a chat, edited one person at a time, and Watc
     "You can read this page. Ask Tong for Steer to edit it.",
   );
   await shoot(dashk.page, SHOTS, "pages-5-watch-reads");
+  await dashkTable.getByRole("button", { name: "View source" }).click();
+  await expect(dashkTable.locator(".cm-content")).toHaveAttribute("contenteditable", "false");
+  await expect(dashkTable.getByText(/to save/)).toHaveCount(0);
 
   // And the machine refuses Dashk whatever the app shows: no claim, no save.
   const dashkSocket = await machine.connect(

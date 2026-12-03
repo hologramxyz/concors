@@ -447,7 +447,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
       <div className="shrink-0 border-t px-3 py-1 font-mono text-xs text-muted-foreground">
         {dirty ? "Unsaved changes" : state.base ? "Saved on machine" : "File preview"}.{" "}
         {/* A phone saves with the Save button; it has no keyboard for these. */}
-        {!compact && (vimEnabled ? "Vim: :w to save" : "⌘/Ctrl+S to save")}
+        {!compact && !pageLocked && (vimEnabled ? "Vim: :w to save" : "⌘/Ctrl+S to save")}
       </div>
     </section>
   );
