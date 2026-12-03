@@ -109,6 +109,7 @@ test("composer tooltips share Plan mode styling and show the available shortcuts
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     expect(await hover("Interrupt agent", /^Stop agent/, "Esc")).toEqual(planStyle);
     expect(await hover("Queue message", /^Queue message/, "Enter")).toEqual(planStyle);
+    await expect(composer).toBeEditable();
     await composer.press("Control+d");
     await expect(page.getByRole("group", { name: "Dictation" })).toBeFocused();
     await hover("Cancel dictation", /^Cancel dictation/, "Esc");
