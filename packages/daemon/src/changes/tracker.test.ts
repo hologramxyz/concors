@@ -13,10 +13,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentInfo } from "@concors/protocol";
 import { SessionChangeTracker } from "./tracker.ts";
 import { runGit } from "./git.ts";
+import * as git from "./git.ts";
 import { agent, gitRepo, host } from "./testing.ts";
 import { diffBody, parseNumstat, parseStatus } from "./git.ts";
 
@@ -317,6 +318,50 @@ describe("SessionChangeTracker", () => {
     } finally {
       release();
     }
+  });
+
+  it("clears a published change when another chat reports a tool edit during the final scan", async () => {
+    const { root, sessions, fake, tracker } = setup(2);
+    const [first, second] = sessions as [AgentInfo, AgentInfo];
+    const path = "app.ts";
+    const file = join(root, path);
+    writeFileSync(file, "published\n");
+    await tracker.edited(first.id, root, [path]);
+    const pull = { number: 1, url: "https://github.com/example/repo/pull/1", branch: "feature" };
+    tracker.sentInPullRequest(first.id, [path], pull);
+    expect(tracker.files(first.id)?.files[0]?.pullRequest).toEqual(pull);
+
+    const working = { ...first, status: "working", turnId: "first" } as const;
+    fake.byId.set(first.id, working);
+    await tracker.observe(first, working);
+    writeFileSync(file, "first chat changed it by shell\n");
+
+    let scanned: () => void = () => undefined;
+    const scanning = new Promise<void>((resolve) => (scanned = resolve));
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const fingerprint = git.fingerprint;
+    const scan = vi.spyOn(git, "fingerprint").mockImplementationOnce(async (cwd, name) => {
+      const result = await fingerprint(cwd, name);
+      scanned();
+      await gate;
+      return result;
+    });
+    const done = { ...working, status: "done" } as const;
+    fake.byId.set(first.id, done);
+    const ended = tracker.observe(working, done);
+    try {
+      await scanning;
+      writeFileSync(file, "second chat changed it with a tool\n");
+      await tracker.edited(second.id, root, [path]);
+    } finally {
+      release();
+      await ended;
+      scan.mockRestore();
+    }
+    expect(tracker.files(first.id)?.files).toMatchObject([{ path }]);
+    expect(tracker.files(first.id)?.files[0]?.pullRequest).toBeUndefined();
+    expect(tracker.files(second.id)?.files).toMatchObject([{ path }]);
   });
 
   it("credits no command changes when another session worked at the same time", async () => {

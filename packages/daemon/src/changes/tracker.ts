@@ -440,6 +440,7 @@ export class SessionChangeTracker {
     if (turn?.dirty && !turn.shared && agent) {
       const status = await checkoutStatus(root, this.#run).catch(() => null);
       if (status && status.size <= MAX_SCANNED) {
+        const othersAtScan = this.#otherPaths(sessionId, root);
         const candidates = new Map<string, string>();
         for (const path of status.keys()) {
           // Changed since the start, or written after the prompt went out: the snapshot is read
@@ -458,15 +459,22 @@ export class SessionChangeTracker {
             break;
           }
         }
-        const others = new Set(
-          [...this.#records]
-            .filter(([id, record]) => id !== sessionId && record.root === root)
-            .flatMap(([, record]) => record.files.map((file) => file.path)),
+        const others = this.#otherPaths(sessionId, root);
+        const record = this.#records.get(sessionId);
+        const published = new Set(
+          record?.root === root
+            ? record.files.filter((file) => file.pullRequest).map((file) => file.path)
+            : [],
         );
         const now = new Date().toISOString();
         let changed = false;
         for (const [path, print] of candidates) {
-          if (others.has(path) || (this.#touched.get(`${sessionId}\0${path}`) ?? 0) > end.sequence)
+          // A late tool edit cannot keep an already-owned change marked as published.
+          const ownPublished = published.has(path) && !othersAtScan.has(path);
+          if (
+            (others.has(path) && !ownPublished) ||
+            (this.#touched.get(`${sessionId}\0${path}`) ?? 0) > end.sequence
+          )
             continue;
           if (next) {
             if (!next.dirty) continue;
@@ -481,6 +489,14 @@ export class SessionChangeTracker {
     }
     this.#ending.delete(end);
     await this.reconcile(root);
+  }
+
+  #otherPaths(sessionId: string, root: string): Set<string> {
+    return new Set(
+      [...this.#records]
+        .filter(([id, record]) => id !== sessionId && record.root === root)
+        .flatMap(([, record]) => record.files.map((file) => file.path)),
+    );
   }
 
   #checkOverlap(sessionId: string, root: string, path: string) {
