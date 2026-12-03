@@ -17,6 +17,7 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { WorkspacePullRequestCount } from "@/pull-requests/workspace-count";
 import { useAgents } from "@/agents/context";
 import { useTerminalSessions } from "@/terminal/use-terminal-sessions";
+import { canAdminWorkspace, useTeamAccess } from "@/team/access";
 import { useHomePath } from "./home-path";
 import {
   AGENT_DOT_COLOR,
@@ -77,6 +78,7 @@ export function WorkspaceSidebarItem({
 }) {
   const mobile = useContext(CompactLayoutContext);
   const connection = useContext(TerminalConnectionContext);
+  const access = useTeamAccess();
   const summed = workspaceAttention(project, useAgents(), useTerminalSessions());
   const attention = expanded
     ? { ...summed, kind: null, needsInput: 0, failed: 0, done: 0, working: 0 }
@@ -84,6 +86,7 @@ export function WorkspaceSidebarItem({
   // Older daemons reject `project.rename` outright, so the menu item stays disabled for them.
   const canRename =
     canEdit &&
+    canAdminWorkspace(access, project.id) &&
     connection?.state.status === "ready" &&
     !!connection.state.daemon.capabilities?.includes(PROJECT_RENAME_CAPABILITY);
   // Mirrors the agent rename: the ref stops blur after Enter/Escape from committing a second time.
