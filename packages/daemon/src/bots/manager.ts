@@ -35,7 +35,11 @@ import { canSeeSession, projectVisible } from "../access/policy.ts";
 const RUNS_KEPT = 20;
 /** How long a bot may take to answer a direct message tag. */
 const TAG_ANSWER_MS = 10 * 60 * 1000;
-/** Bots' chats for direct messages, by bot and conversation (`dm-thread:<botId>:<conversationId>`). */
+/**
+ * Bots' chats for direct messages, by bot, conversation and the person who tagged it:
+ * `dm-thread:<botId>:<conversationId>` for the machine's owner, with `:<person id>` after it for
+ * anyone else.
+ */
 const THREAD_KEY = "dm-thread:";
 
 export interface BotManagerOptions {
@@ -619,7 +623,7 @@ export class BotManager implements ControlBots, AgentBotHooks {
         });
       }
     }
-    const thread = await this.thread({ ...bot, projectId: bot.projectId }, op);
+    const thread = await this.thread({ ...bot, projectId: bot.projectId }, op, identity);
     const previous = this.threadQueue.get(thread) ?? Promise.resolve();
     const turn = previous
       .catch(() => undefined)
@@ -632,9 +636,21 @@ export class BotManager implements ControlBots, AgentBotHooks {
     }
   }
 
-  /** The bot's chat for this conversation, made the first time it is tagged there. */
-  private async thread(bot: Bot & { projectId: string }, op: BotTagOperation): Promise<string> {
-    const key = `${THREAD_KEY}${bot.id}:${op.conversationId}`;
+  /**
+   * The bot's chat for this conversation and the person who tagged it, made the first time they
+   * tag it there. Each person gets their own, so what the bot read for one (whose access may be
+   * wider) is never in the context it answers another from. The owner keeps the chat made before
+   * threads were per person.
+   */
+  private async thread(
+    bot: Bot & { projectId: string },
+    op: BotTagOperation,
+    identity: Identity,
+  ): Promise<string> {
+    const person = identity.owner
+      ? null
+      : createHash("sha256").update(identity.person.id).digest("hex").slice(0, 16);
+    const key = `${THREAD_KEY}${bot.id}:${op.conversationId}${identity.owner ? "" : `:${identity.person.id}`}`;
     const saved = this.store.supervisorRecord(key) as string | undefined;
     if (saved && this.store.agents().some((a) => a.id === saved && a.botId === bot.id))
       return saved;
@@ -642,7 +658,7 @@ export class BotManager implements ControlBots, AgentBotHooks {
     const directory = join(
       this.options.dmDirectory ?? join(tmpdir(), "concors-dm"),
       bot.id,
-      op.conversationId,
+      person ? `${op.conversationId}-${person}` : op.conversationId,
     );
     await mkdir(directory, { recursive: true, mode: 0o700 });
     await this.agents.startScheduled(
@@ -650,7 +666,10 @@ export class BotManager implements ControlBots, AgentBotHooks {
       bot.projectId,
       bot.provider,
       bot.model,
-      `${bot.name} in ${op.conversationName}`.slice(0, 120),
+      `${bot.name} in ${op.conversationName}${identity.owner ? "" : `, for ${identity.person.name}`}`.slice(
+        0,
+        120,
+      ),
       {
         botId: bot.id,
         dmThread: { conversationId: op.conversationId, conversationName: op.conversationName },
