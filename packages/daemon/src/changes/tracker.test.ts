@@ -364,6 +364,54 @@ describe("SessionChangeTracker", () => {
     expect(tracker.files(second.id)?.files).toMatchObject([{ path }]);
   });
 
+  it.each(["before", "after"])(
+    "keeps a PR marker when only the later chat edits %s its baseline",
+    async (order) => {
+      const { root, sessions, fake, tracker } = setup(2);
+      const [first, second] = sessions as [AgentInfo, AgentInfo];
+      const path = "app.ts";
+      const file = join(root, path);
+      writeFileSync(file, "published\n");
+      await tracker.edited(first.id, root, [path]);
+      const pull = { number: 1, url: "https://github.com/example/repo/pull/1", branch: "feature" };
+      tracker.sentInPullRequest(first.id, [path], pull);
+
+      const working = { ...first, status: "working", turnId: "first" } as const;
+      fake.byId.set(first.id, working);
+      await tracker.observe(first, working);
+
+      let started: () => void = () => undefined;
+      const scanning = new Promise<void>((resolve) => (started = resolve));
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const fingerprint = git.fingerprint;
+      const scan = vi.spyOn(git, "fingerprint").mockImplementationOnce(async (cwd, name) => {
+        started();
+        await gate;
+        return fingerprint(cwd, name);
+      });
+      const done = { ...working, status: "done" } as const;
+      fake.byId.set(first.id, done);
+      const ended = tracker.observe(working, done);
+      try {
+        await scanning;
+        const secondWorking = { ...second, status: "working", turnId: "second" } as const;
+        fake.byId.set(second.id, secondWorking);
+        const baseline = tracker.observe(second, secondWorking);
+        if (order === "after") await baseline;
+        writeFileSync(file, "second chat changed it with a tool\n");
+        await tracker.edited(second.id, root, [path]);
+        await baseline;
+      } finally {
+        release();
+        await ended;
+        scan.mockRestore();
+      }
+      expect(tracker.files(first.id)?.files[0]?.pullRequest).toEqual(pull);
+      expect(tracker.files(second.id)?.files).toMatchObject([{ path }]);
+    },
+  );
+
   it("credits no command changes when another session worked at the same time", async () => {
     const { root, sessions, fake, tracker } = setup(2);
     const [first, second] = sessions as [AgentInfo, AgentInfo];
