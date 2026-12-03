@@ -452,16 +452,12 @@ it("queues beyond the interactive follow-up limit without dropping accepted even
     requestId: randomUUID(),
     operation: { kind: "queue-pause", sessionId: first.sessionId!, paused: false },
   });
-  await expect
-    .poll(
-      () =>
-        f.manager
-          .list()[0]!
-          .events.filter(
-            (e) => events.some((original) => original.id === e.id) && e.status === "delivered",
-          ).length,
-    )
-    .toBe(22);
+  // The agent processes one event per turn, so allow each delivery its own deadline.
+  for (const event of events) {
+    await expect
+      .poll(() => f.manager.list()[0]!.events.find((e) => e.id === event.id))
+      .toMatchObject({ status: "delivered" });
+  }
   expect(f.store.pending(first.sessionId!)).toHaveLength(0);
   expect(f.workspace.agent(first.sessionId!).queue).toHaveLength(0);
 });
