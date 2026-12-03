@@ -1,10 +1,13 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { AgentRequestSchema } from "../packages/protocol/src/index.ts";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
-import { chooseProvider } from "./support/agents.ts";
 import { tab } from "./support/tabs.ts";
+
+test.use({ reducedMotion: "reduce" });
+
 for (const [provider, label] of [
   ["claude", "Claude Code"],
   ["opencode", "OpenCode"],
@@ -17,12 +20,27 @@ for (const [provider, label] of [
     test.setTimeout(60_000);
     const directory = await mkdtemp(join(tmpdir(), "concors-provider-ui-"));
     try {
+      // Start in Codex, rather than switching away from an earlier test's last-used provider
+      // and leaving a conversation that this test expects to create for the first time.
+      await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
+        const server = socket.connectToServer();
+        socket.onMessage((raw) => {
+          const request = AgentRequestSchema.safeParse(JSON.parse(String(raw)));
+          server.send(
+            request.success && request.data.operation.kind === "start"
+              ? JSON.stringify({
+                  ...request.data,
+                  operation: { ...request.data.operation, provider: "codex" },
+                })
+              : raw,
+          );
+        });
+      });
       await signedIn(page);
       await page.goto("/");
       await seedProject(page, "Provider picker", directory);
       await page.getByRole("button", { name: "New tab options", exact: true }).click();
       await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
-      await chooseProvider(page);
       const original = page.getByRole("textbox", { name: "Message Codex" });
       await expect(original).toBeEnabled();
       await expect(page.getByLabel("Agent and model", { exact: true })).toHaveText("Fixture model");
