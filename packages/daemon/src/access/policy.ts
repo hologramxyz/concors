@@ -69,7 +69,10 @@ function needs(role: ShareRole | null, minimum: ShareRole): Decision {
 }
 
 /** Whether a chat is visible: shared with them, and not someone else's "Only me". */
-export function canSeeSession(identity: Identity, agent: AgentInfo): boolean {
+export function canSeeSession(
+  identity: Identity,
+  agent: Pick<AgentInfo, "id" | "projectId" | "onlyMe" | "createdBy" | "supervisor" | "botId">,
+): boolean {
   if (agent.onlyMe && agent.createdBy) {
     const mine = identity.owner
       ? agent.createdBy.owner === true || agent.createdBy.id === identity.person.id
@@ -710,7 +713,7 @@ export function filterOutgoing(
   switch (message.type) {
     case "agent.list": {
       const agents = message.agents.filter((agent) => canSeeSession(identity, agent));
-      const retired = message.retired?.filter((agent) => projectVisible(identity, agent.projectId));
+      const retired = message.retired?.filter((agent) => canSeeSession(identity, agent));
       return { ...message, agents, ...(retired ? { retired } : {}) };
     }
     case "agent.state":

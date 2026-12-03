@@ -1695,3 +1695,38 @@ describe("secret files in chats and changes", () => {
     expect(filterOutgoing(guest("admin"), read, world)).toEqual(read);
   });
 });
+
+describe("removed chats", () => {
+  const removed: DaemonMessage = {
+    type: "agent.list",
+    agents: [],
+    retired: [
+      { id: S1, projectId: P1, name: "Pricing", createdBy: TONG },
+      { id: S2, projectId: P1, name: "Dashk's notes", createdBy: DASHK, onlyMe: true },
+      { id: S4, projectId: P1, name: "Tong's notes", createdBy: TONG, onlyMe: true },
+      { id: S5, projectId: P1, name: "Release bot", botId: uuid(950) },
+      { id: S3, projectId: P2, name: "Ava" },
+    ],
+  };
+  const names = (identity: Identity) => {
+    const list = filterOutgoing(identity, removed, world);
+    return list?.type === "agent.list" ? list.retired?.map((agent) => agent.name) : null;
+  };
+  it("sends retired chat names only for chats the person could see", () => {
+    expect(names(owner)).toEqual(["Pricing", "Tong's notes", "Release bot", "Ava"]);
+    expect(names(guest("watch"))).toEqual(["Pricing", "Dashk's notes", "Ava"]);
+    // A grant on one chat, or one file, in the workspace names nothing else in it.
+    const oneChat: Identity = {
+      person: DASHK,
+      owner: false,
+      grants: [{ p: P2, s: S3, r: "watch" }],
+    };
+    expect(names(oneChat)).toEqual(["Ava"]);
+    const oneFile: Identity = {
+      person: DASHK,
+      owner: false,
+      grants: [{ p: P1, f: "docs/plan.md", r: "admin" }],
+    };
+    expect(names(oneFile)).toEqual([]);
+  });
+});
