@@ -285,6 +285,48 @@ test("a clean file refresh adopts changed line endings", async ({ page }) => {
   }
 });
 
+test("a clean file refresh keeps a selection on text shifted by an external insertion", async ({
+  page,
+}) => {
+  const root = await project(page);
+  const file = join(root, "src/main.ts");
+  try {
+    await openSource(page);
+    const code = page.getByRole("textbox", { name: "Code editor: src/main.ts" });
+    await code.press("Control+Home");
+    await code.press("ArrowRight");
+    await code.press("Shift+ArrowRight");
+    const prefix = "// Added externally\n";
+    writeFileSync(file, prefix + readFileSync(file, "utf8"));
+    await expect(code).toContainText("// Added externally", { timeout: 10_000 });
+    await page.keyboard.insertText("X");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect
+      .poll(() => readFileSync(file, "utf8"))
+      .toBe(prefix + "eXport const answer = 42;\nconsole.log(answer);\n");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a clean file refresh still recognizes every line in mixed endings", async ({ page }) => {
+  const root = await project(page);
+  const file = join(root, "src/main.ts");
+  try {
+    await openSource(page);
+    const code = page.getByRole("textbox", { name: "Code editor: src/main.ts" });
+    writeFileSync(file, "first\r\nsecond\nthird\n");
+    await expect(code.locator(".cm-line").nth(2)).toHaveText("third", { timeout: 10_000 });
+    await code.press("Control+Home");
+    await code.press("ArrowDown");
+    await page.keyboard.insertText("new ");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect.poll(() => readFileSync(file, "utf8")).toBe("first\nnew second\nthird\n");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("agent edits produce a conflict and Vim saves use the file service", async ({ page }) => {
   const root = await project(page);
   try {

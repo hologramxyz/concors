@@ -25,8 +25,24 @@ import type { FileLocation } from "./links";
 import { SYNTAX_COLORS } from "../theme/syntax-palette";
 
 const diskUpdate = Annotation.define<boolean>();
-const lineSeparator = (text: string) =>
-  text.includes("\r\n") ? "\r\n" : text.includes("\r") ? "\r" : "\n";
+const lineBreak = /\r\n?|\n/;
+const lineSeparator = (text: string, fallback = "\n") => {
+  const endings = text.match(/\r\n?|\n/g);
+  const first = endings?.[0];
+  return first && endings.every((ending) => ending === first) ? first : fallback;
+};
+
+function changedSpan(before: string, after: string) {
+  let from = 0;
+  let to = before.length;
+  let end = after.length;
+  while (from < to && from < end && before[from] === after[from]) from++;
+  while (to > from && end > from && before[to - 1] === after[end - 1]) {
+    to--;
+    end--;
+  }
+  return { from, to, end };
+}
 const saves = new WeakMap<object, () => void>();
 Vim.defineEx("write", "w", (cm) => saves.get(cm)?.());
 
@@ -71,7 +87,7 @@ export default function CodeEditor({
     const editor = new EditorView({
       parent: host.current,
       state: EditorState.create({
-        doc: text,
+        doc: Text.of(text.split(lineBreak)),
         extensions: [
           lineEndings.current.of(EditorState.lineSeparator.of(lineSeparator(text))),
           lineNumbers(),
@@ -187,14 +203,17 @@ export default function CodeEditor({
     if (!editor) return;
     const state = editor.state;
     if (state.sliceDoc() === content) return;
-    const separator = lineSeparator(content);
-    const doc = Text.of(content.split(separator));
-    const clamp = (position: number) => Math.min(position, doc.length);
+    const separator = lineSeparator(content, state.lineBreak);
+    const doc = Text.of(content.split(lineBreak));
+    const { from, to, end } = changedSpan(state.doc.toString(), doc.toString());
+    const changes = state.changes({ from, to, insert: doc.slice(from, end) });
     editor.dispatch({
-      ...(state.doc.eq(doc) ? {} : { changes: { from: 0, to: state.doc.length, insert: doc } }),
+      changes,
       selection: EditorSelection.create(
-        state.selection.ranges.map(({ anchor, head }) =>
-          EditorSelection.range(clamp(anchor), clamp(head)),
+        state.selection.ranges.map((range) =>
+          range.from < to && range.to > from
+            ? EditorSelection.cursor(changes.mapPos(range.head, 1))
+            : range.map(changes, 1),
         ),
         state.selection.mainIndex,
       ),
