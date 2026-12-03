@@ -27,6 +27,7 @@ export function Collapse({
   className?: string;
   children: ReactNode;
 }) {
+  const [initiallyOpen] = useState(open);
   const [seen, setSeen] = useState(open);
   if (open && !seen) setSeen(true);
   const panel = useRef<HTMLDivElement>(null);
@@ -82,13 +83,13 @@ export function Collapse({
   }, [open, seen]);
   if (!seen) return null;
   return (
-    // The attribute and height are only the starting state: the effect owns them from then on,
-    // and React leaves props that never change alone.
+    // A restored disclosure starts at full height so chat can measure its anchor on mount.
+    // The effect owns height and visibility after that first render.
     <div
       ref={panel}
-      data-collapsed=""
+      data-collapsed={initiallyOpen ? undefined : ""}
       data-collapse-panel=""
-      style={{ height: 0 }}
+      style={initiallyOpen ? undefined : { height: 0 }}
       className={`flex flex-col justify-end overflow-hidden data-[collapsed]:invisible ${className}`}
     >
       <div ref={content} className="flex min-h-0 flex-col">

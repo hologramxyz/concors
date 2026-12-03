@@ -4,9 +4,14 @@ import { BrailleSpinner, Elapsed } from "./activity";
 import { Collapse } from "./collapse";
 import { activityFailureLabel, isActivityStep } from "./step-groups";
 import type { TimelineEntry } from "./thinking";
+import type { ConversationHistory } from "./conversation-history";
+
+// Retain disclosure for as long as the chat retains its reading position and message window.
+const openActivities = new WeakMap<ConversationHistory, Set<string>>();
 
 export function TurnActivity({
   item,
+  history,
   rows,
   duration,
   working,
@@ -15,6 +20,7 @@ export function TurnActivity({
   renderRow,
 }: {
   item: TimelineEntry;
+  history: ConversationHistory;
   rows: TimelineEntry[];
   duration: string | undefined;
   working: boolean;
@@ -22,7 +28,14 @@ export function TurnActivity({
   waiting: string | undefined;
   renderRow: (row: TimelineEntry) => ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => openActivities.get(history)?.has(item.id) ?? false);
+  const toggle = () => {
+    let remembered = openActivities.get(history);
+    if (!remembered) openActivities.set(history, (remembered = new Set()));
+    if (open) remembered.delete(item.id);
+    else remembered.add(item.id);
+    setOpen(!open);
+  };
   const failure = activityFailureLabel(rows);
   const sections: { folded: boolean; rows: TimelineEntry[] }[] = [];
   for (const row of rows) {
@@ -38,7 +51,7 @@ export function TurnActivity({
           type="button"
           data-live-line={working ? "" : undefined}
           aria-expanded={open}
-          onClick={() => setOpen((value) => !value)}
+          onClick={toggle}
           className="mobile-tap-target flex max-w-full items-center gap-2 py-0.5 pr-2 text-left text-muted-foreground hover:text-foreground"
         >
           {working && <BrailleSpinner />}

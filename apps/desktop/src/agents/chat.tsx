@@ -787,6 +787,7 @@ export function Chat({
                     <TurnActivity
                       key={item.id}
                       item={item}
+                      history={conversation.history}
                       rows={item.activity}
                       duration={footers.durations.get(item.id)}
                       working={item.id === liveActivity}

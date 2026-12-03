@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,7 +7,7 @@ import { seedProject } from "./support/projects.ts";
 import { mockChatHistory } from "./support/chat-history.ts";
 import { chooseProvider } from "./support/agents.ts";
 
-test("switching workspaces opens each chat at its own reading position", async ({ page }) => {
+async function checkReadingPosition(page: Page, expandedActivity: boolean) {
   const directory = await mkdtemp(join(tmpdir(), "concors-chat-switch-"));
   const notes = "Release notes";
   const design = "Design review";
@@ -29,7 +30,18 @@ test("switching workspaces opens each chat at its own reading position", async (
 
   try {
     await page.clock.install();
-    await mockChatHistory(page);
+    await mockChatHistory(page, undefined, (item) =>
+      expandedActivity && item.position >= 580 && item.position <= 630
+        ? {
+            ...item,
+            turnId: "activity-turn",
+            kind: "tool",
+            title: "Run command",
+            text: `echo step ${item.position}`,
+            presentation: { type: "shell", command: `echo step ${item.position}` },
+          }
+        : item,
+    );
     await signedIn(page);
     await page.goto("/");
     const first = await mkdtemp(join(directory, "first-"));
@@ -37,7 +49,23 @@ test("switching workspaces opens each chat at its own reading position", async (
     await seedProject(page, notes, first);
     await newChat();
     await timeline.hover();
-    await page.mouse.wheel(0, -1200);
+    if (expandedActivity) {
+      await timeline.getByRole("button", { name: "Activity", exact: true }).click();
+      const row = timeline.locator('[data-message-id="history-0-607"]');
+      await expect(row).toBeVisible();
+      await expect
+        .poll(() =>
+          row.evaluate((el) => (el.closest("[data-collapse-panel]") as HTMLElement).style.height),
+        )
+        .toBe("");
+      const top = (await timeline.boundingBox())!.y;
+      const offset = (await row.boundingBox())!.y - top;
+      await timeline.hover();
+      await page.mouse.wheel(0, offset + 4);
+      await expect.poll(async () => (await row.boundingBox())!.y - top).toBeLessThanOrEqual(1);
+    } else {
+      await page.mouse.wheel(0, -1200);
+    }
     await expect(latest).toBeVisible();
     const reading = await timeline.evaluate((viewport) => {
       const top = viewport.getBoundingClientRect().top;
@@ -50,6 +78,7 @@ test("switching workspaces opens each chat at its own reading position", async (
         offset: row.getBoundingClientRect().top - top,
       };
     });
+    if (expandedActivity) expect(reading.id).toBe("history-0-607");
     const firstPane = await timeline.evaluate((el) =>
       el.closest("[data-pane-id]")?.getAttribute("data-pane-id"),
     );
@@ -103,4 +132,14 @@ test("switching workspaces opens each chat at its own reading position", async (
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+}
+
+test("switching workspaces restores the reading position on a message", async ({ page }) => {
+  await checkReadingPosition(page, false);
+});
+
+test("switching workspaces restores the reading position inside an expanded activity", async ({
+  page,
+}) => {
+  await checkReadingPosition(page, true);
 });
