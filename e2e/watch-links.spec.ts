@@ -15,6 +15,7 @@ import {
   say,
   type ExtraRoutes,
 } from "./support/team-machine.ts";
+import { FakeDirectMessages } from "./support/direct-messages.ts";
 
 /*
  * A chat's watch link (docs/watch-links.md). The control plane is faked here as the spec in that
@@ -232,4 +233,223 @@ test("with no watch links on the control plane yet, the Share dialog leaves them
 
   tong.disconnect();
   await owner.context.close();
+});
+
+test("inside the app, a watch link posted in a direct message or pasted into search opens its chat read only", async ({
+  browser,
+  page: _cleanup,
+}) => {
+  test.setTimeout(240_000);
+  const shots = process.env["CONCORS_WATCH_DESKTOP_SHOTS"] ?? join(SHOTS, "watch-desktop");
+  await mkdir(shots, { recursive: true });
+  const tong = await machine.connect();
+  const folder = join(machine.directory, "watch-desk");
+  await mkdir(folder, { recursive: true });
+  const projectId = await addProject(tong, folder, "Launch site");
+  const chat = await chatIn(tong, projectId, "Launch post");
+  await say(tong, chat, "Draft the launch post");
+
+  // The control plane: links as the doc has them, at the address production gives them.
+  const url = `https://concors.dev/watch/${LINK}`;
+  let on = false;
+  const link = () => ({
+    id: LINK,
+    organizationId: "team",
+    machineId: SHARED_MACHINE.id,
+    projectId,
+    sessionId: chat,
+    url,
+    createdBy: { userId: "u-tong", name: "Tong" },
+    createdAt: new Date().toISOString(),
+    expiresAt: null,
+  });
+  const me =
+    (who: { id: string; name: string }): ExtraRoutes =>
+    async (path, _request, reply) => {
+      if (path !== "/api/v1/me") return false;
+      await reply({
+        user: {
+          id: who.id,
+          name: who.name,
+          email: `${who.name.toLowerCase()}@hologram.test`,
+          emailVerified: true,
+          image: null,
+          createdAt: "2026-09-07T00:00:00.000Z",
+          updatedAt: "2026-09-07T00:00:00.000Z",
+        },
+        session: {
+          id: "e2e-session",
+          expiresAt: "2036-01-01T00:00:00.000Z",
+          activeOrganizationId: "team",
+        },
+      });
+      return true;
+    };
+  const owner: ExtraRoutes = async (path, request, reply) => {
+    if (path === "/api/v1/machines/team-machine/watch-links") {
+      if (request.method() === "POST") {
+        on = true;
+        await reply({ link: link() }, 201);
+      } else await reply({ links: on ? [link()] : [] });
+      return true;
+    }
+    if (path === `/api/v1/machines/team-machine/watch-links/${LINK}`) {
+      on = false;
+      await reply(null, 204);
+      return true;
+    }
+    return me({ id: "u-tong", name: "Tong" })(path, request, reply);
+  };
+  // Simone has nothing shared with her: the link alone lets her read the chat.
+  const viewerRoutes: ExtraRoutes = async (path, request, reply) => {
+    if (path === `/api/v1/watch-links/${LINK}/token`) {
+      if (!on) await reply({ error: { message: "Watch link not found" } }, 404);
+      else
+        await reply({
+          token: "link-token",
+          link: { id: LINK, projectId, sessionId: chat, ownerName: "Tong" },
+          machine: SHARED_MACHINE,
+        });
+      return true;
+    }
+    if (path === "/api/v1/shares") {
+      await reply({ machines: [] });
+      return true;
+    }
+    return me({ id: "u-simone", name: "Simone" })(path, request, reply);
+  };
+  const viewer: Identity = {
+    person: { id: "u-simone", name: "Simone" },
+    owner: false,
+    grants: [{ p: projectId, s: chat, r: "watch" }],
+    channel: "link",
+  };
+  const TONG_P = { id: "u-tong", name: "Tong" };
+  const SIMONE_P = { id: "u-simone", name: "Simone" };
+  const dms = new FakeDirectMessages([TONG_P, SIMONE_P], () => true);
+  const direct = {
+    id: crypto.randomUUID(),
+    title: null,
+    createdByUserId: TONG_P.id,
+    members: [TONG_P, SIMONE_P].map((who) => ({
+      id: crypto.randomUUID(),
+      kind: "person" as const,
+      userId: who.id,
+      name: who.name,
+      image: null,
+    })),
+    messages: [],
+    version: 0,
+    reads: new Map<string, number>(),
+    createdAt: new Date().toISOString(),
+  };
+  dms.conversations.push(direct);
+  dms.post(
+    direct,
+    { kind: "person", userId: SIMONE_P.id, name: SIMONE_P.name, image: null },
+    "Can I see the launch post?",
+  );
+
+  // Tong turns the link on, and posts it to Simone.
+  const tongPage = await machine.person(browser, TONG, {
+    projectId,
+    routes: owner,
+    raw: (route) => dms.handle(route, TONG_P),
+  });
+  await openChat(tongPage.page, "Launch post");
+  await tongPage.page.getByRole("button", { name: /Share Launch post$/ }).click();
+  const dialog = tongPage.page.getByRole("dialog");
+  const toggle = dialog.getByRole("switch", { name: "Watch link" });
+  await toggle.click();
+  await expect(dialog.getByRole("textbox", { name: "Watch link address" })).toHaveValue(url);
+  await expect(dialog.getByRole("region", { name: "Watch link" })).toContainText(
+    "in the Concors app",
+  );
+  await shoot(tongPage.page, shots, "1-share-dialog");
+  await tongPage.page.keyboard.press("Escape");
+  const tongNav = tongPage.page.getByRole("navigation", { name: "Primary" });
+  await tongNav.getByRole("button", { name: /^Simone/ }).click();
+  const composer = tongPage.page.getByRole("textbox", { name: "Message Simone" });
+  await composer.fill(`Watch the launch post here: ${url}`);
+  await composer.press("Enter");
+  await expect(
+    tongPage.page.getByRole("log", { name: "Conversation" }).getByRole("link", { name: url }),
+  ).toBeVisible();
+
+  // Simone clicks it in the conversation: the chat opens beside it, read only, in the app.
+  const simone = await machine.person(browser, viewer, {
+    projectId,
+    routes: viewerRoutes,
+    raw: (route) => dms.handle(route, SIMONE_P),
+    open: "/",
+  });
+  const page = simone.page;
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  await nav.getByRole("button", { name: /^Tong/ }).click();
+  const conversation = page.getByRole("log", { name: "Conversation" });
+  const posted = conversation.getByRole("link", { name: url });
+  await expect(posted).toBeVisible();
+  await shoot(page, shots, "2-link-in-dm");
+  await posted.click();
+  const panel = page.getByRole("complementary", { name: "Launch post, watching" });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Launch post" })).toBeVisible();
+  await expect(panel.getByText("On Tong's machine")).toBeVisible();
+  await expect(panel.getByLabel("Your role: Watch")).toBeVisible();
+  await expect(panel.getByRole("log", { name: "Chat timeline" })).toContainText(
+    "Draft the launch post",
+  );
+  await expect(panel.getByText("You are watching through a link.", { exact: false })).toBeVisible();
+  await expect(panel.getByRole("textbox")).toHaveCount(0);
+  // Still in the app: the conversation is beside it, and it updates live.
+  await expect(conversation).toBeVisible();
+  expect(page.url()).not.toContain("/watch/");
+  await say(tong, chat, "Add the pricing table");
+  await expect(panel.getByRole("log", { name: "Chat timeline" })).toContainText(
+    "Add the pricing table",
+  );
+  await shoot(page, shots, "3-opened-in-panel");
+  await panel.getByRole("button", { name: "Close chat" }).click();
+  await expect(panel).toHaveCount(0);
+
+  // Pasted into search, away from the conversation, it opens on a page of its own.
+  await nav.getByRole("button", { name: /^Overview/ }).click();
+  await page.keyboard.press("ControlOrMeta+k");
+  const search = page.getByRole("dialog", { name: "Search", exact: true });
+  await search.getByRole("combobox").fill(url);
+  const open = search.getByRole("option", { name: "Open watch link" });
+  await expect(open).toBeVisible();
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: join(shots, `4-search-paste-${scheme}.png`) });
+  }
+  await page.emulateMedia({ colorScheme: null });
+  await open.click();
+  const watched = page.getByRole("region", { name: "Launch post, watching" });
+  await expect(watched.getByRole("log", { name: "Chat timeline" })).toContainText(
+    "Add the pricing table",
+  );
+  await expect(watched.getByRole("textbox")).toHaveCount(0);
+  await shoot(page, shots, "5-opened-from-search");
+
+  // Tong turns it off: the open chat is cut, and the link in the message opens to that.
+  await openChat(tongPage.page, "Launch post");
+  await tongPage.page.getByRole("button", { name: /Share Launch post$/ }).click();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  simone.sockets.cut(4401, "Watch link turned off");
+  await expect(page.getByText("This watch link was turned off")).toBeVisible();
+  await expect(page.getByText("Add the pricing table")).toHaveCount(0);
+  await shoot(page, shots, "6-turned-off-page");
+  await page.getByRole("button", { name: "Close chat" }).click();
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await nav.getByRole("button", { name: /^Tong/ }).click();
+  await posted.click();
+  const off = page.getByRole("complementary", { name: "Watch link" });
+  await expect(off.getByText("This watch link was turned off")).toBeVisible();
+  await shoot(page, shots, "7-turned-off-panel");
+
+  tong.disconnect();
+  for (const each of [tongPage, simone]) await each.context.close();
 });
