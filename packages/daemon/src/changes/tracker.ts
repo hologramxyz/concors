@@ -104,7 +104,7 @@ interface TurnEnd {
 
 interface PendingEdit {
   directory: string;
-  paths: Set<string>;
+  paths: Map<string, boolean>;
 }
 
 export class SessionChangeTracker {
@@ -204,10 +204,10 @@ export class SessionChangeTracker {
     if (this.#closing || !paths.length) return Promise.resolve();
     let pending = this.#pendingEdits.get(sessionId);
     if (pending?.directory !== directory) {
-      pending = { directory, paths: new Set() };
+      pending = { directory, paths: new Map() };
       this.#pendingEdits.set(sessionId, pending);
     }
-    for (const path of paths) pending.paths.add(path);
+    for (const path of paths) pending.paths.set(path, false);
     return this.#flushEdit(sessionId);
   }
 
@@ -227,7 +227,16 @@ export class SessionChangeTracker {
     try {
       root = await this.#probeRoot(directory);
     } catch {
+      for (const path of paths.keys()) paths.set(path, true);
       return;
+    }
+    let status: Map<string, GitStatus> | undefined;
+    if (root && [...paths.values()].some(Boolean)) {
+      try {
+        status = await checkoutStatus(root, this.#run);
+      } catch {
+        return;
+      }
     }
     if (this.#pendingEdits.get(sessionId) !== pending) return;
     this.#pendingEdits.delete(sessionId);
@@ -235,7 +244,10 @@ export class SessionChangeTracker {
     const now = new Date().toISOString();
     const relativePaths = (
       await Promise.all(
-        [...paths].map((path) => inside(root, isAbsolute(path) ? path : join(directory, path))),
+        [...paths].map(async ([path, retry]) => {
+          const relativePath = await inside(root, isAbsolute(path) ? path : join(directory, path));
+          return relativePath && (!retry || status?.has(relativePath)) ? relativePath : null;
+        }),
       )
     ).filter((path): path is string => !!path);
     if (!relativePaths.length || this.#closing) return;

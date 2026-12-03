@@ -202,6 +202,23 @@ describe("SessionChangeTracker", () => {
     }
   });
 
+  it("does not credit a pending edit that was committed before the retry", async () => {
+    const { root, sessions, tracker } = setup();
+    const id = sessions[0]!.id;
+    writeFileSync(join(root, "app.ts"), "agent edit\n");
+    const probe = vi.spyOn(repositories, "workTreeRoot").mockRejectedValueOnce(new Error("timeout"));
+    try {
+      await tracker.edited(id, root, ["app.ts"]);
+      execFileSync("git", ["-C", root, "commit", "-qm", "Commit agent edit", "--", "app.ts"]);
+      await tracker.edited(id, root, ["style.css"]);
+      writeFileSync(join(root, "app.ts"), "later terminal edit\n");
+      await tracker.reconcile(root);
+      expect(tracker.files(id)?.files.map(({ path }) => path) ?? []).not.toContain("app.ts");
+    } finally {
+      probe.mockRestore();
+    }
+  });
+
   it("drops files that are committed, reverted or ignored", async () => {
     const { root, sessions, fake, tracker } = setup();
     const id = sessions[0]!.id;
