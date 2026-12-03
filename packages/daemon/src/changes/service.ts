@@ -156,11 +156,12 @@ export class SessionChangesService {
         base,
       });
       if (!inPlace)
-        this.#tracker.sentInPullRequest(agent.id, paths, {
-          number: pull.number,
-          url: pull.url,
-          branch,
-        });
+        this.#tracker.sentInPullRequest(
+          agent.id,
+          paths,
+          { number: pull.number, url: pull.url, branch },
+          sha,
+        );
       return {
         status: "pull-request",
         sha,
