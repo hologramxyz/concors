@@ -784,6 +784,13 @@ export function filterOutgoing(
       return { ...message, setups: [] };
     case "changes.result":
       return changesFor(identity, message, world);
+    case "resource.result":
+    case "supervisor.result":
+    case "schedule.result":
+    case "trigger.result":
+      // These requests are the owner's. Whoever else asked hears the plain refusal at once instead
+      // of waiting for an answer that never comes; anything the owner would be sent stays theirs.
+      return message.outcome.status === "error" ? message : null;
     case "agent.result": {
       if (message.outcome.status !== "ok") return message;
       const { conversation, childItems } = message.outcome;

@@ -1754,3 +1754,23 @@ describe("removed chats", () => {
     expect(names(oneFile)).toEqual([]);
   });
 });
+
+describe("refused requests", () => {
+  it("tells a teammate why an owner's request was refused, and sends nothing else", () => {
+    for (const type of ["resource", "supervisor", "schedule", "trigger"]) {
+      const refused = {
+        type: `${type}.result`,
+        requestId: id,
+        outcome: { status: "error", message: "Only the owner of this machine can do that." },
+      } as DaemonMessage;
+      expect(filterOutgoing(guest("watch"), refused, world), type).toBe(refused);
+    }
+    const processes = {
+      type: "resource.result",
+      requestId: id,
+      outcome: { status: "processes", snapshot: { sampledAt: 1, warnings: [], processes: [] } },
+    } as unknown as DaemonMessage;
+    expect(filterOutgoing(guest("admin"), processes, world)).toBeNull();
+    expect(filterOutgoing(owner, processes, world)).toBe(processes);
+  });
+});

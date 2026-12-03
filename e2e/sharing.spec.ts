@@ -434,6 +434,14 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
   for (const name of ["Supervisor", "Schedules", "Webhooks"])
     await expect(dashkSidebar.getByRole("button", { name, exact: true })).toHaveCount(0);
   await expect(dashkSidebar.getByRole("button", { name: /Overview/ })).toBeVisible();
+  // Previews come from Tong's processes: Dashk's Artifacts settles on its empty state and stays.
+  await expect(
+    dashkSidebar.getByText("No previews from your chats, and nothing pinned."),
+  ).toBeVisible();
+  for (let i = 0; i < 3; i++) {
+    await dashk.page.waitForTimeout(1_000);
+    await expect(dashkSidebar.getByText("Discovering previews…")).toHaveCount(0);
+  }
   // Only Tong adds workspaces to his machine: Dashk has no "+" (the machine refuses him anyway).
   await expect(dashkSidebar.getByRole("button", { name: "Open workspace menu" })).toHaveCount(0);
   await expect(
