@@ -20,11 +20,14 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { canSteerChat, isMachineOwner, useTeamAccess } from "@/team/access";
+import { isMachineOwner, useTeamAccess } from "@/team/access";
+import { machineOf } from "@/team/shared";
 import { WorkspaceImageContext, useWorkspaceImages } from "@/workspace/use-project-icons";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { SupervisorActions } from "./actions";
@@ -33,20 +36,32 @@ import { OverviewCard, type OverviewCardActions } from "./overview-card";
 import { OverviewDock } from "./overview-dock";
 import { setOverviewView, setSupervisorOpen, useOverviewLayout } from "./overview-layout";
 import {
+  canActOn,
+  currentScope,
   earlierFold,
+  inScope,
   inStage,
   nextStage,
   overviewGroups,
+  placeRows,
   reviewKey,
   reviewTitle,
+  roleOn,
+  scopeChoices,
+  scopeKey,
+  scopeLabel,
   stageCounts,
   unseenDone,
   type OverviewGroup,
-  type OverviewRow,
+  type OverviewScope,
+  type PlacedRow,
+  type ScopeChoices,
 } from "./overview-model";
+import { SourceScope } from "./overview-sources";
+import { useOverviewSources, type OverviewSource } from "./overview-sources-store";
 import { OverviewReview } from "./overview-review";
 import { OverviewList } from "./overview";
-import { useOverviewRows, workspaceNames } from "./use-overview";
+import { sourceRows, useOverviewRows, workspaceNames } from "./use-overview";
 import { SUPERVISOR_PANEL_WIDTHS } from "./overview-width";
 import { SupervisorPage } from "./page";
 import { supervisorPane } from "./pane";
@@ -56,8 +71,8 @@ import { SupervisorAskButton, SupervisorFace, SupervisorTitle } from "./supervis
 import { SupervisorMark } from "./nav";
 import { useReviewSelection } from "./use-review";
 
-/** Overview's workspace filter: kept while the app is open, as pages come and go. */
-let workspaceKept: string | null = null;
+/** Overview's filter: kept while the app is open, as pages come and go. */
+let scopeKept: OverviewScope = { kind: "all" };
 /** Whether the board's Done column is open: kept while the app is open. */
 let boardDoneKept = false;
 
@@ -76,10 +91,19 @@ export function OverviewPage({
   onOpenSupervisor,
   onOpenProject,
   onOpenPullRequests,
+  machineName,
+  accountName,
+  onOpenElsewhere,
 }: {
   workspace: WorkspaceSnapshot | null;
   connected: boolean;
   onOpenAgent: (sessionId: string) => void;
+  /** The machine in view, as the machine switcher names it. */
+  machineName?: string | undefined;
+  /** The signed-in person: whose chats this machine's are when it names no owner. */
+  accountName?: string | undefined;
+  /** Opens a chat listed from another machine (see `OverviewFeeds`), as "Shared with you" does. */
+  onOpenElsewhere?: ((source: OverviewSource, agent: AgentInfo) => void) | undefined;
   /** Supervisor's own page, where a phone asks. */
   onOpenSupervisor: () => void;
   /** Brings up a workspace, where a file the Supervisor links to opens. */
@@ -99,23 +123,74 @@ export function OverviewPage({
   useOpenSupervisor(connected, owner);
   const supervisorId = supervisorPane(workspace)?.sessionId ?? null;
   const [earlierOpen, setEarlierOpen] = useState(false);
-  const { rows, warning, loading, now } = useOverviewRows(workspace, supervisorId, earlierOpen);
-  const names = workspaceNames(workspace);
-  const roots = [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])].flatMap(
-    (project) => (project.directory ? [project.directory] : []),
-  );
-  const [filter, setFilterState] = useState(workspaceKept);
-  const setFilter = (next: string | null) => {
-    workspaceKept = next;
-    setFilterState(next);
+  const {
+    rows: here,
+    warning,
+    loading,
+    now,
+  } = useOverviewRows(workspace, supervisorId, earlierOpen);
+  // This machine's cards, then every other machine's that Overview lists (desktop only).
+  const others = useOverviewSources();
+  const thisMachine = {
+    machineId: workspace?.machineId ?? "",
+    machine: owner
+      ? machineName || "This machine"
+      : machineOf(access?.machineOwner?.name || "Teammate"),
+    mine: owner,
+    offline: false,
   };
-  const listedIn = new Set(rows.map((row) => row.agent.projectId));
-  const current = filter && listedIn.has(filter) ? filter : null;
-  const inWorkspace = current ? rows.filter((row) => row.agent.projectId === current) : rows;
+  const rows: PlacedRow[] = [
+    ...placeRows(here, thisMachine, access),
+    ...others.flatMap((source) => sourceRows(source, now)),
+  ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const sourceOf = (row: PlacedRow) =>
+    row.place.machineId === thisMachine.machineId
+      ? undefined
+      : others.find((source) => source.machineId === row.place.machineId);
+  const names = new Map([
+    ...workspaceNames(workspace),
+    ...others.flatMap((source) => [...workspaceNames(source.workspace)]),
+  ]);
+  const roots = [workspace, ...others.map((source) => source.workspace)].flatMap((snapshot) =>
+    [...(snapshot?.projects ?? []), ...(snapshot?.closedProjects ?? [])].flatMap((project) =>
+      project.directory ? [project.directory] : [],
+    ),
+  );
+  const yours = (label: string, mine: boolean) => (mine ? `${label} (yours)` : label);
+  const choices = scopeChoices(rows, [
+    {
+      machineId: thisMachine.machineId,
+      label: yours(thisMachine.machine, owner),
+      workspaces: [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])],
+    },
+    ...others.map((source) => ({
+      machineId: source.machineId,
+      label: yours(source.label, source.mine),
+      workspaces: [...source.workspace.projects, ...(source.workspace.closedProjects ?? [])],
+    })),
+  ]);
+  // Several machines: each card says whose it is, even where its machine names nobody.
+  const ownerOf = (row: PlacedRow) =>
+    !choices.everything
+      ? undefined
+      : row.place.mine
+        ? accountName
+        : (sourceOf(row)?.access?.machineOwner?.name ?? undefined);
+  const [kept, setKept] = useState(scopeKept);
+  const setScope = (next: OverviewScope) => {
+    scopeKept = next;
+    setKept(next);
+  };
+  const scope = currentScope(kept, choices);
+  const inWorkspace = inScope(rows, scope);
   const [stage, setStage] = useState<OverviewGroup | null>(null);
   const shown = compact ? inStage(inWorkspace, stage) : inWorkspace;
   const listRef = useRef<HTMLDivElement>(null);
-  const review = useReviewSelection(shown, !compact, listRef);
+  const review = useReviewSelection(
+    shown.filter((row) => !row.place.offline),
+    !compact,
+    listRef,
+  );
   const { active, returnFocusRef } = review;
   // Supervisor's chat mounts over the next frames once unfolded; its message takes focus once it
   // is there, and a phone focuses its native field itself.
@@ -127,44 +202,54 @@ export function OverviewPage({
     };
     requestAnimationFrame(focus);
   };
-  const askAbout = (agent: AgentInfo, quote?: string) => {
-    ask(agent, quote);
+  const askAbout = (row: PlacedRow, quote?: string) => {
+    const elsewhere = sourceOf(row);
+    ask(
+      row.agent,
+      quote,
+      elsewhere
+        ? { workspace: names.get(row.agent.projectId) ?? "", machine: elsewhere.label }
+        : undefined,
+    );
     if (compact) onOpenSupervisor();
     else setSupervisorOpen(true);
     focusSoon();
   };
-  const actions: OverviewCardActions = {
-    onOpen: (agent) => onOpenAgent(agent.id),
-    onReviewChanges: (agent) => {
-      setReviewOpen(agent.id, true);
-      onOpenAgent(agent.id);
-    },
-    onPullRequests: onOpenPullRequests,
-    onReview: compact ? undefined : review.toggle,
-    onAsk: owner ? (agent) => askAbout(agent) : undefined,
-    canAsk,
-    canAnswer: (agent) => canSteerChat(access, agent),
+  // A card from another machine opens there, as "Shared with you" opens it, and is answered there.
+  const actionsFor = (row: PlacedRow): OverviewCardActions => {
+    const elsewhere = sourceOf(row);
+    const open = (agent: AgentInfo) =>
+      elsewhere ? onOpenElsewhere?.(elsewhere, agent) : onOpenAgent(agent.id);
+    return {
+      onOpen: open,
+      onReviewChanges: (agent) => {
+        if (elsewhere) return open(agent);
+        setReviewOpen(agent.id, true);
+        onOpenAgent(agent.id);
+      },
+      onPullRequests: elsewhere ? () => open(row.agent) : onOpenPullRequests,
+      onReview: compact ? undefined : review.toggle,
+      onAsk: owner ? () => askAbout(row) : undefined,
+      canAsk,
+      canAnswer: () => canActOn(row, roleOn(elsewhere ? elsewhere.access : access, row.agent)),
+    };
   };
-  const card = (row: OverviewRow, small = false) => (
-    <OverviewCard
-      key={row.agent.id}
-      row={row}
-      workspace={names.get(row.agent.projectId) ?? ""}
-      now={now}
-      selected={!!active && reviewKey(active) === reviewKey(row)}
-      compact={small}
-      actions={actions}
-    />
+  const card = (row: PlacedRow, small = false) => (
+    <SourceScope key={row.agent.id} source={sourceOf(row)}>
+      <OverviewCard
+        row={row}
+        workspace={names.get(row.agent.projectId) ?? ""}
+        now={now}
+        selected={!!active && reviewKey(active) === reviewKey(row)}
+        compact={small}
+        actions={actionsFor(row)}
+        owner={ownerOf(row)}
+      />
+    </SourceScope>
   );
   const top = (
     <div className="mb-3 flex flex-wrap items-center gap-2 px-1">
-      <WorkspaceFilter
-        workspace={workspace}
-        listed={listedIn}
-        current={current}
-        names={names}
-        onChange={setFilter}
-      />
+      <ScopeFilter choices={choices} scope={scope} onChange={setScope} />
       {!compact && <ViewSwitch view={view} />}
     </div>
   );
@@ -259,47 +344,49 @@ export function OverviewPage({
               className="z-50 flex max-h-[calc(100dvh-1rem)] w-[480px] max-w-[calc(100vw-2rem)] flex-col overflow-y-auto rounded-xl border bg-popover p-5 text-popover-foreground shadow-lg outline-none"
             >
               {active && (
-                <OverviewReview
-                  row={active}
-                  workspace={names.get(active.agent.projectId) ?? ""}
-                  sentence={(() => {
-                    const short = reviewTitle(active, roots);
-                    return short ? (
-                      <span className="line-clamp-2">{short}</span>
-                    ) : active.needs?.action === "Queue paused" ? (
-                      "Queue paused"
-                    ) : active.needs?.action === "Failed" ? (
-                      // Its whole error, which the card then says nowhere else.
-                      `Failed: ${active.agent.error?.trim() || active.needs.text}`
-                    ) : (
-                      active.needs?.text || active.needs?.action
-                    );
-                  })()}
-                  short={(path) => cardPath(path, roots)}
-                  index={review.position}
-                  count={review.keys.length}
-                  onMove={review.move}
-                  onClose={review.close}
-                  onOpen={() => {
-                    returnFocusRef.current = null;
-                    review.close();
-                    onOpenAgent(active.agent.id);
-                  }}
-                  onAsk={(quote) => {
-                    returnFocusRef.current = null;
-                    review.close();
-                    askAbout(active.agent, quote);
-                  }}
-                  canAsk={owner && canAsk}
-                  showAsk={owner}
-                  canAnswer={canSteerChat(access, active.agent)}
-                  now={now}
-                  onReviewChanges={() => {
-                    returnFocusRef.current = null;
-                    review.close();
-                    actions.onReviewChanges(active.agent);
-                  }}
-                />
+                <SourceScope source={sourceOf(active)}>
+                  <OverviewReview
+                    row={active}
+                    workspace={names.get(active.agent.projectId) ?? ""}
+                    sentence={(() => {
+                      const short = reviewTitle(active, roots);
+                      return short ? (
+                        <span className="line-clamp-2">{short}</span>
+                      ) : active.needs?.action === "Queue paused" ? (
+                        "Queue paused"
+                      ) : active.needs?.action === "Failed" ? (
+                        // Its whole error, which the card then says nowhere else.
+                        `Failed: ${active.agent.error?.trim() || active.needs.text}`
+                      ) : (
+                        active.needs?.text || active.needs?.action
+                      );
+                    })()}
+                    short={(path) => cardPath(path, roots)}
+                    index={review.position}
+                    count={review.keys.length}
+                    onMove={review.move}
+                    onClose={review.close}
+                    onOpen={() => {
+                      returnFocusRef.current = null;
+                      review.close();
+                      actionsFor(active).onOpen(active.agent);
+                    }}
+                    onAsk={(quote) => {
+                      returnFocusRef.current = null;
+                      review.close();
+                      askAbout(active, quote);
+                    }}
+                    canAsk={owner && canAsk}
+                    showAsk={owner}
+                    canAnswer={actionsFor(active).canAnswer(active.agent)}
+                    now={now}
+                    onReviewChanges={() => {
+                      returnFocusRef.current = null;
+                      review.close();
+                      actionsFor(active).onReviewChanges(active.agent);
+                    }}
+                  />
+                </SourceScope>
               )}
             </Popover.Content>
           </Popover.Portal>
@@ -442,25 +529,47 @@ export function OverviewAskSupervisor({ workspace }: { workspace: WorkspaceSnaps
   );
 }
 
-/** "In: All workspaces": narrows Overview to one workspace with a session listed. */
-function WorkspaceFilter({
-  workspace,
-  listed,
-  current,
-  names,
+/**
+ * "In: All workspaces": narrows Overview to one workspace with a session listed. With other
+ * machines listed too it starts at "Everything", then "My machine" and "Shared with me", then each
+ * workspace under the machine it is on.
+ */
+function ScopeFilter({
+  choices,
+  scope,
   onChange,
 }: {
-  workspace: WorkspaceSnapshot | null;
-  listed: ReadonlySet<string>;
-  current: string | null;
-  names: ReadonlyMap<string, string>;
-  onChange: (projectId: string | null) => void;
+  choices: ScopeChoices;
+  scope: OverviewScope;
+  onChange: (scope: OverviewScope) => void;
 }) {
-  // Only workspaces with a session listed can be picked, in the sidebar's order.
-  const choices = [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])].filter(
-    (project) => listed.has(project.id),
+  const label = scopeLabel(scope, choices);
+  const options = new Map<string, OverviewScope>([
+    ["all", { kind: "all" }],
+    ["mine", { kind: "mine" }],
+    ["shared", { kind: "shared" }],
+  ]);
+  for (const machine of choices.machines)
+    for (const item of machine.workspaces) {
+      const value: OverviewScope = {
+        kind: "workspace",
+        machineId: machine.machineId,
+        projectId: item.id,
+      };
+      options.set(scopeKey(value), value);
+    }
+  const item = (value: OverviewScope, name: string) => (
+    <DropdownMenuRadioItem key={scopeKey(value)} value={scopeKey(value)}>
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+    </DropdownMenuRadioItem>
   );
-  const label = current ? (names.get(current) ?? "") : "All workspaces";
+  const workspaces = (machine: ScopeChoices["machines"][number]) =>
+    machine.workspaces.map((project) =>
+      item(
+        { kind: "workspace", machineId: machine.machineId, projectId: project.id },
+        project.name,
+      ),
+    );
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -468,7 +577,7 @@ function WorkspaceFilter({
           size="sm"
           variant="outline"
           aria-label={`Workspace: ${label}`}
-          disabled={!choices.length}
+          disabled={!choices.machines.length}
           className="max-w-full min-w-0"
         >
           <Folder className="size-4" aria-hidden="true" />
@@ -476,17 +585,30 @@ function WorkspaceFilter({
           <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-56">
+      <DropdownMenuContent align="start" className={choices.everything ? "w-60" : "w-56"}>
         <DropdownMenuRadioGroup
-          value={current ?? ""}
-          onValueChange={(value) => onChange(value || null)}
+          value={scopeKey(scope)}
+          onValueChange={(value) => onChange(options.get(value) ?? { kind: "all" })}
         >
-          <DropdownMenuRadioItem value="">All workspaces</DropdownMenuRadioItem>
-          {choices.map((project) => (
-            <DropdownMenuRadioItem key={project.id} value={project.id}>
-              <span className="min-w-0 flex-1 truncate">{project.name}</span>
-            </DropdownMenuRadioItem>
-          ))}
+          {choices.everything ? (
+            <>
+              {item({ kind: "all" }, "Everything")}
+              {item({ kind: "mine" }, "My machine")}
+              {item({ kind: "shared" }, "Shared with me")}
+              {choices.machines.map((machine) => (
+                <div key={machine.machineId} role="group" aria-label={machine.label}>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel>{machine.label}</DropdownMenuLabel>
+                  {workspaces(machine)}
+                </div>
+              ))}
+            </>
+          ) : (
+            <>
+              {item({ kind: "all" }, "All workspaces")}
+              {choices.machines.flatMap(workspaces)}
+            </>
+          )}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -536,7 +658,7 @@ function StageChips({
   stage,
   onPick,
 }: {
-  rows: readonly OverviewRow[];
+  rows: readonly PlacedRow[];
   stage: OverviewGroup | null;
   onPick: (group: OverviewGroup) => void;
 }) {
@@ -577,8 +699,8 @@ function OverviewColumns({
   earlierOpen,
   onEarlierOpen,
 }: {
-  rows: readonly OverviewRow[];
-  card: (row: OverviewRow) => React.ReactNode;
+  rows: readonly PlacedRow[];
+  card: (row: PlacedRow) => React.ReactNode;
   earlierOpen: boolean;
   onEarlierOpen: (open: boolean) => void;
 }) {

@@ -7,8 +7,8 @@ import { canReview, reviewKey, type OverviewRow } from "./overview-model";
  * and leaves the list, the card moves on to the next one still listed, or closes. `enabled` is off
  * where there is no card (a phone, or the list out of view), which closes an open one.
  */
-export function useReviewSelection(
-  rows: readonly OverviewRow[],
+export function useReviewSelection<Row extends OverviewRow>(
+  rows: readonly Row[],
   enabled: boolean,
   list: RefObject<HTMLElement | null>,
 ) {

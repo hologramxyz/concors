@@ -29,6 +29,8 @@ import {
 import { NotificationProvider } from "@/notifications/provider";
 import { ShareContext } from "@/team/share-context";
 import { isMachineOwner, useConnectionAccess, viewFor } from "@/team/access";
+import { OverviewFeeds } from "@/supervisor/overview-sources";
+import type { OverviewSource } from "@/supervisor/overview-sources-store";
 import { RemoteChatsContext, useConnectionAgents } from "@/team/remote-connection";
 import { MemberOpenersContext, type MemberOpeners } from "@/team/member-openers";
 import { WatchLinkPage } from "@/team/watch-link-page";
@@ -732,6 +734,20 @@ function AppContent() {
       },
       onError: setError,
     });
+  // Overview's cards from other machines: a teammate's chat as "Shared with you" opens it, one of
+  // yours on that machine.
+  const openElsewhere = (source: OverviewSource, agent: AgentInfo) => {
+    if (source.open.kind === "shared")
+      return openSharedChat(source.open.entry, agent.projectId, agent);
+    const machine = source.open.machine;
+    setSharedTarget({ machineId: machine.id, projectId: agent.projectId, sessionId: agent.id });
+    selectMachine(
+      machineHost(
+        machine,
+        loadHosts(hostScope).find((host) => host.machineId === machine.id),
+      ),
+    );
+  };
   // A teammate's panel opens their chats here, or on their own machine (docs/sharing.md).
   const memberOpeners: MemberOpeners = {
     openLocal: (agent) => openAgent(agent.id),
@@ -788,6 +804,14 @@ function AppContent() {
                 <AgentsProvider connection={connection.transport} onStarted={openAgent}>
                   <ShareContext value={share}>
                     <RemoteChatsContext value={remoteChats}>
+                      {account && (
+                        <OverviewFeeds
+                          scope={hostScope}
+                          organizationId={organizationId}
+                          userId={account.user.id}
+                          currentMachineId={selectedMachineId}
+                        />
+                      )}
                       <NewBotProvider onOpen={openAgent}>
                         <DirectMessagesProvider
                           account={
@@ -1078,6 +1102,9 @@ function AppContent() {
                                         });
                                         setView("pull-requests");
                                       }}
+                                      machineName={selectedHost.label}
+                                      accountName={account?.user.name}
+                                      onOpenElsewhere={openElsewhere}
                                     />
                                   ) : view === "schedules" ? (
                                     <SchedulesPage

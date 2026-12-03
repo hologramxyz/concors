@@ -23,6 +23,7 @@ import {
   reviewKey,
   unseenDone,
   type OverviewRow,
+  type PlacedRow,
 } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
 import { supervisorAgentName } from "./reference-context";
@@ -61,37 +62,50 @@ export function OverviewCard({
   selected,
   compact = false,
   actions,
+  owner,
 }: {
-  row: OverviewRow;
+  row: OverviewRow & Partial<Pick<PlacedRow, "place" | "waiting">>;
   workspace: string;
   now: number;
   selected: boolean;
   compact?: boolean;
   actions: OverviewCardActions;
+  /** Whose chat it is when the machine names nobody: set when Overview lists several machines. */
+  owner?: string | undefined;
 }) {
   const { agent } = row;
   const name = supervisorAgentName(agent);
   const needs = row.group === "Needs you";
   const kind = needsKind(row);
   const state = chatState(agent);
-  const review = needs ? actions.onReview : undefined;
+  // An offline machine's card is its last word: it shows where it was and does nothing.
+  const offline = row.place?.offline ? row.place.machine : null;
+  const review = needs && !offline ? actions.onReview : undefined;
   const control = "pointer-events-auto";
-  // The board's card leaves the latest update to the chat, so a column stays short to scan.
+  // The board's card leaves the latest update to the chat, so a column stays short to scan. A
+  // card waiting on someone else says whom, on either.
   const said =
-    needs || compact ? "" : row.update || (row.group === "Done" ? "" : briefLine(row.task));
-  const answers = !compact && needs && !selected && (
+    row.waiting ||
+    (needs || compact ? "" : row.update || (row.group === "Done" ? "" : briefLine(row.task)));
+  const answers = !compact && needs && !selected && !offline && (
     <CardAnswers row={row} kind={kind} control={control} actions={actions} />
   );
   return (
     <li
       data-overview-card={row.group}
       data-overview-needs-row={needs ? "" : undefined}
+      data-overview-offline={offline ? "" : undefined}
+      data-overview-waiting={row.waiting ? "" : undefined}
       className={cn(
         "relative rounded-lg border",
-        selected ? "border-ring/50 bg-muted" : "bg-background hover:bg-muted/50",
+        offline
+          ? "bg-background opacity-60"
+          : selected
+            ? "border-ring/50 bg-muted"
+            : "bg-background hover:bg-muted/50",
       )}
     >
-      {review ? (
+      {offline ? null : review ? (
         <button
           type="button"
           onClick={(event) => review(row, event.currentTarget)}
@@ -123,10 +137,10 @@ export function OverviewCard({
               title
               chat={{ workspace, label: name }}
               sessionId={agent.id}
-              onOpen={() => actions.onOpen(agent)}
+              onOpen={offline ? undefined : () => actions.onOpen(agent)}
               className="flex-1"
             />
-            {state === "working" ? (
+            {offline ? null : state === "working" ? (
               <span className="ml-auto flex shrink-0">
                 <RowWorking />
               </span>
@@ -149,7 +163,11 @@ export function OverviewCard({
               {said}
             </p>
           )}
-          <StateLine agent={agent} now={now} control={control} actions={actions} />
+          {offline ? (
+            <p className="mt-1.5 text-xs text-muted-foreground">{offline} is offline</p>
+          ) : (
+            <StateLine agent={agent} now={now} control={control} actions={actions} />
+          )}
           {answers}
           <div
             className={cn(
@@ -165,7 +183,7 @@ export function OverviewCard({
                 ? modelName(agent.model)
                 : (agent.providerLabel ?? agentProviderName(agent.provider))}
             </span>
-            <ChatOwnerMark agent={agent} />
+            <ChatOwnerMark agent={agent} fallback={owner} />
           </div>
         </div>
       </div>
@@ -356,7 +374,7 @@ function CardAnswers({
  * Whose chat it is, at the model line's right: the bot's tile, or the round initial of the person
  * who started it, as the Share dialog and direct messages draw people.
  */
-function ChatOwnerMark({ agent }: { agent: AgentInfo }) {
+function ChatOwnerMark({ agent, fallback }: { agent: AgentInfo; fallback?: string | undefined }) {
   const access = useTeamAccess();
   const owner = chatOwner(agent);
   const bot = useBotOf(owner.kind === "bot" ? owner.botId : undefined);
@@ -366,10 +384,13 @@ function ChatOwnerMark({ agent }: { agent: AgentInfo }) {
         <BotAvatar bot={bot} size={16} badge={false} />
       </span>
     ) : null;
-  // A machine nobody else is on has only its owner's chats: there is no one to tell apart.
-  // With no team on the machine (no named owner), every chat is the one person's.
-  if (!access?.machineOwner) return null;
-  const name = owner.person ? personName(owner.person, access) : access.machineOwner.name;
+  // A machine nobody else is on has only its owner's chats: there is no one to tell apart, unless
+  // Overview lists other machines too, where it says whose each is (`fallback`).
+  if (!access?.machineOwner && !fallback) return null;
+  const name =
+    owner.person && access?.machineOwner
+      ? personName(owner.person, access)
+      : (access?.machineOwner?.name ?? fallback);
   if (!name) return null;
   return (
     <span className="ml-auto flex shrink-0" title={name} aria-label={`${name}'s chat`}>

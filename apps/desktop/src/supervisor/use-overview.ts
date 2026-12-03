@@ -10,7 +10,11 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { useAgents } from "@/agents/context";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
 import {
+  actionableCount,
   canSeeChat,
+  placeRows,
+  type PlacedRow,
+  type RowPlace,
   earlierFold,
   overviewChats,
   overviewRows,
@@ -20,6 +24,7 @@ import {
 import { useListedAgents } from "@/notifications/context";
 import { isMachineOwner, useTeamAccess } from "@/team/access";
 import { supervisorPane } from "./pane";
+import { useOverviewSources, type OverviewSource } from "./overview-sources-store";
 
 /**
  * What this Supervisor conversation has sent, newest first: the daemon's own delivery records,
@@ -138,9 +143,10 @@ export function useSupervisorBriefs(sessions: readonly AgentInfo[]) {
 }
 
 /**
- * What Overview's button and its sidebar row count: the sessions under Needs you, and whether a
- * finish nobody has opened waits under Done. Both come from the rows Overview lists, so a closed
- * chat it leaves out raises neither.
+ * What Overview's button and its sidebar row count: the cards under Needs you this person can act
+ * on, here and on the other machines Overview lists, and whether a finish nobody has opened waits
+ * under Done. Both come from the rows Overview lists, so a closed chat it leaves out raises
+ * neither, and nor does a card waiting on someone else or on a machine that is offline.
  */
 export function useOverviewCount(workspace: WorkspaceSnapshot | null) {
   const all = useAgents();
@@ -149,11 +155,38 @@ export function useOverviewCount(workspace: WorkspaceSnapshot | null) {
   const { deliveries } = useSupervisorDeliveries(supervisorPane(workspace)?.sessionId ?? null);
   const { shown, closed } = overviewChats(workspace, all);
   const now = useMinuteClock();
-  const rows = overviewRows(agents, deliveries, shown, null, now, closed);
-  const blockers = rows.filter((row) => row.group === "Needs you").length;
-  const unseen = rows.some(unseenDone);
+  const others = useOverviewSources();
+  const rows = [
+    ...placeRows(overviewRows(agents, deliveries, shown, null, now, closed), HERE, access),
+    ...others.flatMap((source) => sourceRows(source, now)),
+  ];
+  const blockers = actionableCount(rows);
+  const unseen = rows.some((row) => unseenDone(row) && !row.place.offline);
   const label = blockers ? `Overview, ${blockers} need you` : unseen ? "Overview, new" : "Overview";
   return { blockers, unseen, label };
+}
+/** The machine in view, for counting; Overview itself names it. */
+const HERE: RowPlace = { machineId: "", machine: "", mine: true, offline: false };
+
+/** Another machine's rows, placed by what this person may do there (see `placeRows`). */
+export function sourceRows(source: OverviewSource, now: number): PlacedRow[] {
+  const known = workspaceAgents(source.agents, source.workspace).filter((agent) =>
+    canSeeChat(source.access, agent),
+  );
+  const open = overviewChats(source.workspace, source.agents);
+  // A chat shared on its own lists as an open one does, wherever its owner has it.
+  const shown = new Set([...open.shown, ...source.sessionIds]);
+  const closed = new Set([...open.closed].filter((id) => !source.sessionIds.has(id)));
+  return placeRows(
+    overviewRows(known, [], shown, null, now, closed),
+    {
+      machineId: source.machineId,
+      machine: source.label,
+      mine: source.mine,
+      offline: source.offline,
+    },
+    source.access,
+  );
 }
 
 /**

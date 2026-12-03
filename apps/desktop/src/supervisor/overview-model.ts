@@ -1,9 +1,12 @@
 import {
+  approversOf,
   finishedStage,
   roleAtLeast,
   sessionRole,
   WORK_STAGES,
   type AccessGrant,
+  type AccessStateMessage,
+  type ShareRole,
   type AgentInfo,
   type Person,
   type SupervisorBrief,
@@ -260,7 +263,7 @@ export function overviewRows(
  * apart from today's finishes; with none from today there is nothing to keep them from, so the
  * group lists them itself rather than show its header over a lone fold.
  */
-export function earlierFold(rows: readonly OverviewRow[]) {
+export function earlierFold<Row extends OverviewRow>(rows: readonly Row[]) {
   const listed = rows.filter((row) => !row.earlier);
   const earlier = rows.filter((row) => row.earlier);
   return listed.length ? { listed, earlier } : { listed: earlier, earlier: [] };
@@ -277,7 +280,7 @@ export const unseenDone = (row: OverviewRow) =>
  * The Done rows in view, in the order given: the most recent few until `all` is asked for, plus
  * every finish nobody has opened, however far down, since those are news. `hidden` counts the rest.
  */
-export function doneInView(rows: readonly OverviewRow[], all: boolean) {
+export function doneInView<Row extends OverviewRow>(rows: readonly Row[], all: boolean) {
   const shown = all
     ? [...rows]
     : rows.filter((row, index) => index < DONE_SHOWN || unseenDone(row));
@@ -368,7 +371,10 @@ export function nextStage(current: OverviewGroup | null, tapped: OverviewGroup) 
   return current === tapped ? null : tapped;
 }
 /** The rows a chosen stage leaves in view: all of them when none is chosen. */
-export function inStage(rows: readonly OverviewRow[], stage: OverviewGroup | null) {
+export function inStage<Row extends OverviewRow>(
+  rows: readonly Row[],
+  stage: OverviewGroup | null,
+) {
   return stage ? rows.filter((row) => row.group === stage) : [...rows];
 }
 
@@ -407,4 +413,170 @@ export function canSeeChat(
   if (access.owner) return true;
   if (agent.supervisor || agent.botId) return false;
   return roleAtLeast(sessionRole(access.grants, agent.projectId, agent.id), "watch");
+}
+
+/*
+ * Everything you can see: Overview lists this machine's chats and those on teammates' machines
+ * shared with you (and your own other machines), each machine deciding what it sends. Where a card
+ * goes then depends on what you may do there, by the machines' own rule (the daemon's
+ * access/policy.ts, and `approversOf`): answering an approval or question, or resuming a paused
+ * queue, needs Steer on the chat; the machine's owner may do anything, and nobody but the owner
+ * runs a bot's chat. A card waiting on someone else is not yours to act on, so it shows under
+ * Working, saying whom it waits on, and is not counted.
+ */
+
+/** What this person is on a chat's machine: its owner, or the role the chat's grants give. */
+export type ChatRole = "owner" | ShareRole | null;
+export function roleOn(
+  access: Pick<AccessStateMessage, "owner" | "grants"> | null,
+  agent: Pick<AgentInfo, "id" | "projectId">,
+): ChatRole {
+  if (!access || access.owner) return "owner";
+  return sessionRole(access.grants, agent.projectId, agent.id);
+}
+/** The least role that answers what a chat waits on: Steer for each, as `respond` needs. */
+export const ACT_ROLE: ShareRole = "steer";
+/** Whether a Needs you card is this person's to act on. */
+export function canActOn(row: Pick<OverviewRow, "agent">, role: ChatRole): boolean {
+  if (role === "owner") return true;
+  if (row.agent.botId) return false;
+  return roleAtLeast(role, ACT_ROLE);
+}
+
+/**
+ * The line on a card that waits on someone else: who may act (the machine's owner and teammates
+ * with Steer on the chat, as the chat itself names them) and on what.
+ */
+export function waitingLine(row: Pick<OverviewRow, "agent" | "needs">, who: string): string {
+  const kind = needsKind(row);
+  const on = who || "the owner";
+  if (kind === "approval" && row.needs) {
+    const what = row.needs.verb ? `${row.needs.verb} ${row.needs.text}` : row.needs.text;
+    return `Waiting on ${on} to allow ${what}`;
+  }
+  if (kind === "question")
+    return row.needs?.text
+      ? `Waiting on ${on} to answer: ${row.needs.text}`
+      : `Waiting on ${on} to answer`;
+  if (kind === "paused") return `Waiting on ${on} to resume the queue`;
+  return `Waiting on ${on}`;
+}
+
+/** Where a listed chat is: its machine, and whether that machine answers now. */
+export interface RowPlace {
+  machineId: string;
+  /** "Tong box" for one of yours, "Dashk's machine" for a teammate's. */
+  machine: string;
+  /** Yours: "My machine" in the filter. */
+  mine: boolean;
+  /** Off, or not answering: its card is the last one seen, faded, and does nothing. */
+  offline: boolean;
+}
+export interface PlacedRow extends OverviewRow {
+  place: RowPlace;
+  /** Set on a card that waits on someone else, which then shows under Working. */
+  waiting?: string;
+}
+
+/**
+ * A machine's rows placed by what this person may do there. An offline machine's cards keep the
+ * stage they were last seen in, since nothing there can change while nobody can reach it.
+ */
+export function placeRows(
+  rows: readonly OverviewRow[],
+  place: RowPlace,
+  access: Pick<AccessStateMessage, "owner" | "grants" | "machineOwner" | "members"> | null,
+): PlacedRow[] {
+  return rows.map((row) => {
+    if (row.group !== "Needs you" || canActOn(row, roleOn(access, row.agent)))
+      return { ...row, place };
+    const who = namesOfPeople(approversOf(access, row.agent));
+    return { ...row, group: "Working", place, waiting: waitingLine(row, who) };
+  });
+}
+const namesOfPeople = (people: readonly Person[]) => {
+  const names = [...new Set(people.map((person) => person.name).filter(Boolean))];
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
+};
+
+/** What Overview's sidebar row counts: the cards this person can act on, on machines answering. */
+export function actionableCount(rows: readonly PlacedRow[]): number {
+  return rows.filter((row) => row.group === "Needs you" && !row.place.offline).length;
+}
+
+/** "Everything", "My machine", "Shared with me", or one workspace on one machine. */
+export type OverviewScope =
+  | { kind: "all" }
+  | { kind: "mine" }
+  | { kind: "shared" }
+  | { kind: "workspace"; machineId: string; projectId: string };
+export const scopeKey = (scope: OverviewScope) =>
+  scope.kind === "workspace" ? `${scope.machineId}/${scope.projectId}` : scope.kind;
+
+export interface ScopeChoices {
+  /** More than one machine listed: the menu offers Everything, My machine and Shared with me. */
+  everything: boolean;
+  /** Each machine with something listed, in order (this one first), with its workspaces. */
+  machines: { machineId: string; label: string; workspaces: { id: string; name: string }[] }[];
+}
+/**
+ * The filter's choices from what is listed: a workspace is offered only with a chat listed in it,
+ * under the machine it is on ("Tong box (yours)", "Dashk's machine"); with one machine, just its
+ * workspaces, as before.
+ */
+export function scopeChoices(
+  rows: readonly PlacedRow[],
+  order: readonly {
+    machineId: string;
+    label: string;
+    workspaces: readonly { id: string; name: string }[];
+  }[],
+): ScopeChoices {
+  const machines = order.flatMap((machine) => {
+    const listed = new Set(
+      rows.filter((row) => row.place.machineId === machine.machineId).map((r) => r.agent.projectId),
+    );
+    const workspaces = machine.workspaces.filter((w) => listed.has(w.id));
+    return workspaces.length
+      ? [{ machineId: machine.machineId, label: machine.label, workspaces }]
+      : [];
+  });
+  return { everything: machines.length > 1, machines };
+}
+/** The rows a scope leaves in view. */
+export function inScope(rows: readonly PlacedRow[], scope: OverviewScope): PlacedRow[] {
+  switch (scope.kind) {
+    case "all":
+      return [...rows];
+    case "mine":
+      return rows.filter((row) => row.place.mine);
+    case "shared":
+      return rows.filter((row) => !row.place.mine);
+    case "workspace":
+      return rows.filter(
+        (row) => row.place.machineId === scope.machineId && row.agent.projectId === scope.projectId,
+      );
+  }
+}
+/** A scope still offered, else Everything: a kept choice may name a workspace no longer listed. */
+export function currentScope(scope: OverviewScope, choices: ScopeChoices): OverviewScope {
+  if (scope.kind === "workspace")
+    return choices.machines.some(
+      (m) => m.machineId === scope.machineId && m.workspaces.some((w) => w.id === scope.projectId),
+    )
+      ? scope
+      : { kind: "all" };
+  return choices.everything ? scope : { kind: "all" };
+}
+/** The filter button's words. */
+export function scopeLabel(scope: OverviewScope, choices: ScopeChoices): string {
+  if (scope.kind === "all") return choices.everything ? "Everything" : "All workspaces";
+  if (scope.kind === "mine") return "My machine";
+  if (scope.kind === "shared") return "Shared with me";
+  return (
+    choices.machines
+      .find((m) => m.machineId === scope.machineId)
+      ?.workspaces.find((w) => w.id === scope.projectId)?.name ?? ""
+  );
 }

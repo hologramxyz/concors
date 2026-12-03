@@ -38,7 +38,7 @@ const pinnedHeaders = (ground: "bg-sidebar" | "bg-popover" | "bg-background") =>
  * Overview's groups (Needs you, Working, Ready for review, Done), each row drawn by `renderItem`. Rows stand apart by space alone, and groups
  * further apart than rows. Done starts folded unless `doneOpen`; Earlier folds inside it.
  */
-export function OverviewList({
+export function OverviewList<Row extends OverviewRow>({
   rows,
   compact,
   ground,
@@ -49,7 +49,7 @@ export function OverviewList({
   renderItem,
   doneOpen = false,
 }: {
-  rows: readonly OverviewRow[];
+  rows: readonly Row[];
   compact: boolean;
   ground: "bg-sidebar" | "bg-popover" | "bg-background";
   warning: string | null;
@@ -57,7 +57,7 @@ export function OverviewList({
   earlierOpen: boolean;
   onEarlierOpen: (open: boolean) => void;
   /** Draws a row: Overview's page draws each as a card. */
-  renderItem: (row: OverviewRow) => React.ReactNode;
+  renderItem: (row: Row) => React.ReactNode;
   /** Done starts open, as when a phone's Done chip is chosen. */
   doneOpen?: boolean;
 }) {
@@ -66,8 +66,8 @@ export function OverviewList({
     doneAllKept = next;
     setDoneAllState(next);
   };
-  const item = (row: OverviewRow) => <Fragment key={row.agent.id}>{renderItem(row)}</Fragment>;
-  const count = (grouped: readonly OverviewRow[], shownCount: number) => (expanded: boolean) =>
+  const item = (row: Row) => <Fragment key={row.agent.id}>{renderItem(row)}</Fragment>;
+  const count = (grouped: readonly Row[], shownCount: number) => (expanded: boolean) =>
     shownCount > 0 && (
       <span className="shrink-0 pr-2 text-xs text-muted-foreground tabular-nums">
         {/* Beside the count as a row's sits beside its time, centred on the digits'

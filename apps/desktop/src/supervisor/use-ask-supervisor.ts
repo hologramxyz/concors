@@ -9,7 +9,16 @@ import { supervisorPane } from "./pane";
 import { askDraft } from "./ask-question";
 
 /** A question asked before the Supervisor's chat started; its chat writes it once started. */
-let waiting: { worker: AgentInfo; quote: string | undefined } | null = null;
+let waiting: {
+  worker: AgentInfo;
+  quote: string | undefined;
+  elsewhere: Elsewhere | undefined;
+} | null = null;
+/** A chat on another machine: its workspace's name there, and the machine's. */
+export interface Elsewhere {
+  workspace: string;
+  machine: string;
+}
 
 /**
  * Asking Supervisor about a session: its chat is mentioned in Supervisor's message, as an `@`
@@ -34,13 +43,15 @@ export function useAskSupervisor(workspace: WorkspaceSnapshot | null, connected:
   // The Supervisor's session starts with its chat. Until then (a phone that has not opened its
   // page yet, or a new Supervisor whose panel is folded) a question waits for it.
   const canAsk = ready || (!agent && connected && !!pane);
-  const write = (worker: AgentInfo, quote?: string) => {
+  const write = (worker: AgentInfo, quote?: string, elsewhere?: Elsewhere) => {
     const label = referenceLabel(supervisorAgentName(worker));
     const reference = {
       id: worker.id,
       kind: "Agent" as const,
       label,
-      workspace: names.get(worker.projectId) ?? "",
+      workspace: elsewhere?.workspace ?? names.get(worker.projectId) ?? "",
+      // A chat on another machine says so: Supervisor reads this machine's chats only, for now.
+      ...(elsewhere ? { machine: elsewhere.machine } : {}),
     };
     draft.setReferences((refs) => [
       ...refs
@@ -50,16 +61,16 @@ export function useAskSupervisor(workspace: WorkspaceSnapshot | null, connected:
     ]);
     draft.setDraft((text) => askDraft(text, label, quote));
   };
-  const ask = (worker: AgentInfo, quote?: string) => {
-    if (ready) write(worker, quote);
-    else waiting = { worker, quote };
+  const ask = (worker: AgentInfo, quote?: string, elsewhere?: Elsewhere) => {
+    if (ready) write(worker, quote, elsewhere);
+    else waiting = { worker, quote, elsewhere };
   };
   // Run where the chat is shown: once it has started, it is mentioned the question that waited.
   useEffect(() => {
     if (!ready || !waiting) return;
-    const { worker, quote } = waiting;
+    const { worker, quote, elsewhere } = waiting;
     waiting = null;
-    write(worker, quote);
+    write(worker, quote, elsewhere);
   });
   // The phone app's native field has no textarea here; it is focused natively.
   const focusComposer = () => {
