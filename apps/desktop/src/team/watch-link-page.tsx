@@ -91,6 +91,15 @@ export type WatchFrame = (props: {
   body: ReactNode;
 }) => ReactNode;
 
+/**
+ * What to show instead of the link's read-only view, once the link says which chat it is: wait a
+ * moment longer, show something else (the chat with the person's own access), or null for the
+ * link's view.
+ */
+export type WatchLinkInstead = (
+  access: WatchLinkAccess,
+) => { kind: "wait" } | { kind: "show"; node: ReactNode } | null;
+
 /** Inside the app the notices sit under the frame's own heading; alone, they are the page's. */
 const Embedded = createContext(false);
 
@@ -103,19 +112,29 @@ export function WatchLinkChat({
   id,
   frame,
   embedded = false,
+  instead,
 }: {
   id: string;
   frame: WatchFrame;
   embedded?: boolean;
+  instead?: WatchLinkInstead | undefined;
 }) {
   return (
     <Embedded value={embedded}>
-      <WatchLink id={id} frame={frame} />
+      <WatchLink id={id} frame={frame} instead={instead} />
     </Embedded>
   );
 }
 
-function WatchLink({ id, frame }: { id: string; frame: WatchFrame }) {
+function WatchLink({
+  id,
+  frame,
+  instead,
+}: {
+  id: string;
+  frame: WatchFrame;
+  instead: WatchLinkInstead | undefined;
+}) {
   const [opened, setOpened] = useState<Opened>({ kind: "opening" });
   const [attempt, setAttempt] = useState(0);
   const turnedOff = useCallback(() => setOpened({ kind: "off" }), []);
@@ -139,7 +158,9 @@ function WatchLink({ id, frame }: { id: string; frame: WatchFrame }) {
       current = false;
     };
   }, [id, attempt]);
-  if (opened.kind === "open")
+  const other = opened.kind === "open" ? instead?.(opened.access) : null;
+  if (other?.kind === "show") return other.node;
+  if (opened.kind === "open" && !other)
     return <WatchedChat id={id} access={opened.access} onTurnedOff={turnedOff} frame={frame} />;
   const body =
     opened.kind === "off" ? (

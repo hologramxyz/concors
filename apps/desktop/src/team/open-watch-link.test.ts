@@ -3,7 +3,9 @@ import {
   caughtWatchLink,
   pastedWatchLink,
   splitWatchLinks,
+  watchLinkCard,
   watchLinkPlace,
+  watchLinkWay,
 } from "./open-watch-link";
 
 const ID = "wl_e2e0123456789abcd";
@@ -102,5 +104,55 @@ describe("where a watch link opens", () => {
     expect(watchLinkPlace("projects", "c1")).toEqual({ kind: "page" });
     expect(watchLinkPlace("overview", null)).toEqual({ kind: "page" });
     expect(watchLinkPlace("messages", null)).toEqual({ kind: "page" });
+  });
+});
+
+describe("whether a link's chat opens with the person's own access", () => {
+  const chat = { machineId: "box", projectId: "site", sessionId: "launch" };
+  const entry = (grants: { p: string; s?: string; r: "watch" | "steer" | "admin" }[]) => ({
+    machine: { id: "box" } as never,
+    grants,
+  });
+
+  it("yes on one of their own machines", () => {
+    expect(watchLinkWay(chat, [], [{ id: "box" }])).toBe("normal");
+  });
+
+  it("yes when the chat, or its workspace, is shared with them at Watch or more", () => {
+    expect(watchLinkWay(chat, [entry([{ p: "site", s: "launch", r: "watch" }])], [])).toBe(
+      "normal",
+    );
+    expect(watchLinkWay(chat, [entry([{ p: "site", r: "steer" }])], [])).toBe("normal");
+  });
+
+  it("no when only other chats or workspaces of that machine are shared, or nothing is", () => {
+    expect(watchLinkWay(chat, [entry([{ p: "site", s: "other", r: "admin" }])], [])).toBe("link");
+    expect(watchLinkWay(chat, [entry([{ p: "elsewhere", r: "admin" }])], [])).toBe("link");
+    expect(watchLinkWay(chat, [], [])).toBe("link");
+  });
+
+  it("waits for both lists before choosing the link", () => {
+    expect(watchLinkWay(chat, undefined, [])).toBe("wait");
+    expect(watchLinkWay(chat, [], undefined)).toBe("wait");
+    // Either list alone can already say yes.
+    expect(watchLinkWay(chat, undefined, [{ id: "box" }])).toBe("normal");
+  });
+
+  it("opens it as a card of that chat would, named once it shows", () => {
+    const card = watchLinkCard(ID, {
+      token: "t",
+      link: { id: ID, projectId: "site", sessionId: "launch", ownerName: "Tong" },
+      machine: {
+        id: "box",
+        name: "Team machine",
+        icon: null,
+        hostname: "team.example",
+        connection: "direct",
+        status: "running",
+        organizationId: "team",
+      },
+    });
+    expect(card).toMatchObject({ machineId: "box", projectId: "site", sessionId: "launch" });
+    expect(card.name).toBe("");
   });
 });

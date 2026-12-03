@@ -44,7 +44,9 @@ app's own address are caught; the same shape on any other site opens in the brow
 Each of these shows the same states as the web page would: "Opening the chat…", "Connecting to
 Tong's machine…", "Tong's machine is offline", "This link is for another team", "This watch link
 was turned off" and "This chat is gone". The app opens it with a link token, as the web page
-does.
+does, unless the person already sees that chat: on one of their own machines, or shared with them
+at Watch or more. Then it opens as a chat card of it would, with their own access: in the panel
+beside the conversation, or on its machine, the way "Shared with you" opens it.
 
 The phone app shows watch links in direct messages as ordinary links, which open the browser. It
 would need `openWatchLink` among the calls the phone may make, and a second, read-only connection

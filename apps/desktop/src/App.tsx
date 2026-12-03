@@ -38,7 +38,9 @@ import {
 } from "@/team/remote-connection";
 import { MemberOpenersContext, type MemberOpeners } from "@/team/member-openers";
 import { WatchLinkChat, WatchLinkPage } from "@/team/watch-link-page";
-import { WatchLinkOpenerContext, watchLinkPlace } from "@/team/open-watch-link";
+import { watchLinkCard, WatchLinkOpenerContext, watchLinkPlace } from "@/team/open-watch-link";
+import { RunOnce } from "@/team/run-once";
+import { useWatchLinkWay } from "@/team/use-watch-link-way";
 import { SharedWithYou } from "@/team/shared-with-you";
 import {
   machineOf,
@@ -1117,21 +1119,15 @@ function AppContent() {
                                       }}
                                     />
                                   ) : view === "watch" && watching ? (
-                                    <WatchLinkChat
+                                    <WatchLinkView
                                       key={watching}
                                       id={watching}
-                                      embedded
-                                      frame={({ chat, body }) => (
-                                        <section
-                                          aria-label={
-                                            chat ? `${chat.name}, watching` : "Watch link"
-                                          }
-                                          className="flex h-full min-h-0 min-w-0 flex-col"
-                                        >
-                                          <WatchHeader chat={chat} onClose={closeWatchLink} />
-                                          {body}
-                                        </section>
-                                      )}
+                                      organizationId={organizationId}
+                                      onClose={closeWatchLink}
+                                      onOpenAsCard={(card) => {
+                                        closeWatchLink();
+                                        openCard(card);
+                                      }}
                                     />
                                   ) : view === "overview" ? (
                                     <OverviewPage
@@ -1394,5 +1390,48 @@ function TeamLinks({
     <RemoteChatsContext value={remoteChats}>
       <WatchLinkOpenerContext value={openWatchLink}>{children}</WatchLinkOpenerContext>
     </RemoteChatsContext>
+  );
+}
+
+/**
+ * A watch link opened outside a conversation: its chat on a page of the window, read only. Someone
+ * who already sees that chat leaves for it instead, the way a chat card opens it, with their own
+ * access.
+ */
+function WatchLinkView({
+  id,
+  organizationId,
+  onClose,
+  onOpenAsCard,
+}: {
+  id: string;
+  organizationId: string | undefined;
+  onClose: () => void;
+  onOpenAsCard: (card: OpenDmCard) => void;
+}) {
+  const way = useWatchLinkWay(organizationId);
+  return (
+    <WatchLinkChat
+      id={id}
+      embedded
+      instead={(access) => {
+        const decided = way(access);
+        if (decided === "wait") return { kind: "wait" };
+        if (decided === "link") return null;
+        return {
+          kind: "show",
+          node: <RunOnce run={() => onOpenAsCard(watchLinkCard(id, access))} />,
+        };
+      }}
+      frame={({ chat, body }) => (
+        <section
+          aria-label={chat ? `${chat.name}, watching` : "Watch link"}
+          className="flex h-full min-h-0 min-w-0 flex-col"
+        >
+          <WatchHeader chat={chat} onClose={onClose} />
+          {body}
+        </section>
+      )}
+    />
   );
 }

@@ -1,5 +1,7 @@
 import { createContext } from "react";
-import { watchLinkId } from "@concors/protocol";
+import type { Machine, SharedMachine, WatchLinkAccess } from "@concors/api-client";
+import { sessionRole, watchLinkId } from "@concors/protocol";
+import type { OpenDmCard } from "@/direct-messages/open-card";
 
 /*
  * Watch links opened inside the app (docs/watch-links.md). A link's address is the web one
@@ -75,4 +77,40 @@ export function watchLinkPlace(view: string, conversationId: string | null): Wat
   return view === "messages" && conversationId
     ? { kind: "conversation", conversationId }
     : { kind: "page" };
+}
+
+/**
+ * How to open the chat a link points at, once the link says which chat it is: with this person's
+ * own access when they already have it (one of their machines, or the chat shared with them at
+ * Watch or more), so they see it as they always do; through the link, read only, otherwise;
+ * or wait while the lists of their machines and what is shared with them still load.
+ */
+export type WatchLinkWay = "normal" | "link" | "wait";
+export function watchLinkWay(
+  chat: { machineId: string; projectId: string; sessionId: string },
+  shared: readonly Pick<SharedMachine, "machine" | "grants">[] | undefined,
+  mine: readonly Pick<Machine, "id">[] | undefined,
+): WatchLinkWay {
+  if (mine?.some((machine) => machine.id === chat.machineId)) return "normal";
+  const entry = shared?.find((item) => item.machine.id === chat.machineId);
+  if (entry && sessionRole(entry.grants, chat.projectId, chat.sessionId)) return "normal";
+  return shared === undefined || mine === undefined ? "wait" : "link";
+}
+
+/**
+ * The chat a link points at, as a chat card in a message would be, so it opens the way a card's
+ * does. The link does not carry its name; an empty name is filled in from the machine once shown.
+ */
+export function watchLinkCard(id: string, access: WatchLinkAccess): OpenDmCard {
+  return {
+    id: `watch:${id}`,
+    access: "open",
+    machineId: access.machine.id,
+    projectId: access.link.projectId,
+    sessionId: access.link.sessionId,
+    name: "",
+    status: "done",
+    filesChanged: 0,
+    updatedAt: new Date(0).toISOString(),
+  };
 }

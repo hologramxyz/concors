@@ -15,6 +15,9 @@ import {
   RemoteWorkspaceName,
 } from "@/team/remote-chat";
 import { WatchLinkChat } from "@/team/watch-link-page";
+import { watchLinkCard } from "@/team/open-watch-link";
+import { useWatchLinkWay } from "@/team/use-watch-link-way";
+import { useAgents } from "@/agents/context";
 import { cardKey, latestCard, panelCovers, panelKey, type DmPanel } from "./chat-panel-state";
 import { ConversationPage } from "./conversation";
 import { cardPlace, type CardPlace, type OpenDmCard } from "./open-card";
@@ -121,7 +124,18 @@ export function ConversationWithChat({
         <ConversationPage key={conversationId} conversationId={conversationId} />
       </div>
       {panel && "watchLink" in panel && (
-        <WatchPanel key={open} id={panel.watchLink} covers={covers} onClose={onClose} />
+        <WatchPanel
+          key={open}
+          id={panel.watchLink}
+          conversationId={conversationId}
+          covers={covers}
+          selectedMachineId={selectedMachineId}
+          organizationId={organizationId}
+          me={me}
+          here={here}
+          onClose={onClose}
+          onOpenInWorkspace={onOpenInWorkspace}
+        />
       )}
       {panel && "card" in panel && (
         <ChatPanel
@@ -203,6 +217,7 @@ function ChatPanel({
   const header = (workspaceName: ReactNode) => (
     <PanelHeader
       title={card.name}
+      sessionId={card.sessionId}
       subtitle={workspaceName}
       onClose={onClose}
       actions={
@@ -218,7 +233,7 @@ function ChatPanel({
     />
   );
   const shell = (children: ReactNode) => (
-    <PanelShell label={card.name} covers={covers}>
+    <PanelShell label={card.name} sessionId={card.sessionId} covers={covers}>
       {children}
     </PanelShell>
   );
@@ -293,16 +308,20 @@ function ChatPanel({
 /** The panel itself: beside the conversation (half each), or over it where both do not fit. */
 function PanelShell({
   label,
+  sessionId,
   covers,
   children,
 }: {
   label: string;
+  /** Names the panel when `label` is empty (a watch link's chat): as the machine names it. */
+  sessionId?: string;
   covers: boolean;
   children: ReactNode;
 }) {
+  const name = useChatName(label, sessionId);
   return (
     <aside
-      aria-label={label}
+      aria-label={name}
       data-dm-chat-panel={covers ? "over" : "beside"}
       className={`flex min-h-0 min-w-0 flex-col bg-background ${covers ? "absolute inset-0 z-30" : "shrink-0 basis-1/2 border-l"}`}
     >
@@ -316,18 +335,22 @@ function PanelShell({
  * link page of the app has the same header, so a watched chat looks alike wherever it opens.
  */
 export function PanelHeader({
-  title,
+  title: given,
+  sessionId,
   subtitle,
   badge,
   actions,
   onClose,
 }: {
   title: string;
+  /** Names the chat when `title` is empty, as `PanelShell` does. */
+  sessionId?: string;
   subtitle?: ReactNode;
   badge?: ReactNode;
   actions?: ReactNode;
   onClose: () => void;
 }) {
+  const title = useChatName(given, sessionId);
   return (
     <header className="flex min-w-0 shrink-0 items-center gap-2.5 border-b px-3 py-2">
       <MessageSquare className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -374,12 +397,69 @@ export function WatchHeader({
   );
 }
 
-/** A watch link clicked in the conversation: the chat, read only, in the panel. */
-function WatchPanel({ id, covers, onClose }: { id: string; covers: boolean; onClose: () => void }) {
+/**
+ * A name given, or the chat's own name on the machine in reach (inside a remote chat's scope, that
+ * machine's), for a chat opened from a watch link, which does not carry one.
+ */
+function useChatName(given: string, sessionId: string | undefined): string {
+  const agents = useAgents();
+  if (given || !sessionId) return given;
+  const agent = agents.find((item) => item.id === sessionId);
+  return agent?.paneName ?? agent?.tabName ?? agent?.name ?? "Chat";
+}
+
+/**
+ * A watch link clicked in the conversation. Someone who already sees that chat (on their machine,
+ * or shared with them) gets it as a chat card would open it, with their own access; anyone else
+ * gets it through the link, read only.
+ */
+function WatchPanel({
+  id,
+  conversationId,
+  covers,
+  selectedMachineId,
+  organizationId,
+  me,
+  here,
+  onClose,
+  onOpenInWorkspace,
+}: {
+  id: string;
+  conversationId: string;
+  covers: boolean;
+  selectedMachineId: string;
+  organizationId: string | undefined;
+  me: { name: string };
+  here: { workspace: WorkspaceSnapshot | null; canEdit: boolean };
+  onClose: () => void;
+  onOpenInWorkspace: (card: OpenDmCard) => void;
+}) {
+  const way = useWatchLinkWay(organizationId);
   return (
     <WatchLinkChat
       id={id}
       embedded
+      instead={(access) => {
+        const decided = way(access);
+        if (decided === "wait") return { kind: "wait" };
+        if (decided === "link") return null;
+        return {
+          kind: "show",
+          node: (
+            <ChatPanel
+              conversationId={conversationId}
+              card={watchLinkCard(id, access)}
+              covers={covers}
+              selectedMachineId={selectedMachineId}
+              organizationId={organizationId}
+              me={me}
+              here={here}
+              onClose={onClose}
+              onOpenInWorkspace={onOpenInWorkspace}
+            />
+          ),
+        };
+      }}
       frame={({ chat, body }) => (
         <PanelShell label={chat ? `${chat.name}, watching` : "Watch link"} covers={covers}>
           <WatchHeader chat={chat} onClose={onClose} />

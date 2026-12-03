@@ -6,6 +6,7 @@ import { test, expect } from "./signed-in.ts";
 import {
   SHARED_MACHINE,
   TeamMachine,
+  guest,
   TONG,
   act,
   addProject,
@@ -458,4 +459,121 @@ test("inside the app, a watch link posted in a direct message or pasted into sea
 
   tong.disconnect();
   for (const each of [tongPage, simone]) await each.context.close();
+});
+
+test("someone the chat is already shared with opens a watch link with their own access, not the link's", async ({
+  browser,
+  page: _cleanup,
+}) => {
+  test.setTimeout(180_000);
+  const shots = process.env["CONCORS_WATCH_DESKTOP_SHOTS"] ?? join(SHOTS, "watch-desktop");
+  await mkdir(shots, { recursive: true });
+  const tong = await machine.connect();
+  const folder = join(machine.directory, "watch-shared");
+  await mkdir(folder, { recursive: true });
+  const projectId = await addProject(tong, folder, "Docs site");
+  const chat = await chatIn(tong, projectId, "Docs refresh");
+  await say(tong, chat, "Refresh the docs");
+
+  // The link is on; Dashk is in the team and has the workspace shared with him at Watch.
+  const url = `https://concors.dev/watch/${LINK}`;
+  let minted = 0;
+  const dashkWho = { id: "u-dashk", name: "Dashk" };
+  const routes: ExtraRoutes = async (path, _request, reply) => {
+    if (path === `/api/v1/watch-links/${LINK}/token`) {
+      minted++;
+      await reply({
+        token: "link-token",
+        link: { id: LINK, projectId, sessionId: chat, ownerName: "Tong" },
+        machine: SHARED_MACHINE,
+      });
+      return true;
+    }
+    if (path !== "/api/v1/me") return false;
+    await reply({
+      user: {
+        id: dashkWho.id,
+        name: dashkWho.name,
+        email: "dashk@hologram.test",
+        emailVerified: true,
+        image: null,
+        createdAt: "2026-09-07T00:00:00.000Z",
+        updatedAt: "2026-09-07T00:00:00.000Z",
+      },
+      session: {
+        id: "e2e-session",
+        expiresAt: "2036-01-01T00:00:00.000Z",
+        activeOrganizationId: "team",
+      },
+    });
+    return true;
+  };
+  const tongWho = { id: "u-tong", name: "Tong" };
+  const dms = new FakeDirectMessages([tongWho, dashkWho], () => true);
+  const direct = {
+    id: crypto.randomUUID(),
+    title: null,
+    createdByUserId: tongWho.id,
+    members: [tongWho, dashkWho].map((who) => ({
+      id: crypto.randomUUID(),
+      kind: "person" as const,
+      userId: who.id,
+      name: who.name,
+      image: null,
+    })),
+    messages: [],
+    version: 0,
+    reads: new Map<string, number>(),
+    createdAt: new Date().toISOString(),
+  };
+  dms.conversations.push(direct);
+  dms.post(
+    direct,
+    { kind: "person", userId: tongWho.id, name: tongWho.name, image: null },
+    `Docs here: ${url}`,
+  );
+
+  const dashk = await machine.person(
+    browser,
+    guest("u-dashk", "Dashk", [{ p: projectId, r: "watch" }]),
+    {
+      projectId,
+      routes,
+      raw: (route) => dms.handle(route, dashkWho),
+      open: "/",
+    },
+  );
+  const page = dashk.page;
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  await nav.getByRole("button", { name: /^Tong/ }).click();
+  await page.getByRole("log", { name: "Conversation" }).getByRole("link", { name: url }).click();
+
+  // The chat a card of it would open: its name, its workspace, Open in workspace; not the link's.
+  const panel = page.getByRole("complementary", { name: "Docs refresh" });
+  await expect(panel.getByRole("log", { name: "Chat timeline" })).toContainText("Refresh the docs");
+  await expect(panel.getByRole("heading", { name: "Docs refresh" })).toBeVisible();
+  await expect(panel.getByText("Docs site", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Open in workspace" })).toBeVisible();
+  await expect(page.getByText("You are watching through a link.", { exact: false })).toHaveCount(0);
+  expect(minted).toBeGreaterThan(0);
+  await shoot(page, shots, "8-shared-opens-normally");
+  await panel.getByRole("button", { name: "Close chat" }).click();
+
+  // Pasted into Search elsewhere, it opens the way a shared chat does: on Tong's machine.
+  await nav.getByRole("button", { name: /^Overview/ }).click();
+  await page.keyboard.press("ControlOrMeta+k");
+  const search = page.getByRole("dialog", { name: "Search", exact: true });
+  await search.getByRole("combobox").fill(url);
+  await search.getByRole("option", { name: "Open watch link" }).click();
+  await expect(page.getByRole("button", { name: "Switch machine", exact: true })).toContainText(
+    "Team machine",
+  );
+  await expect(page.getByRole("log", { name: "Chat timeline" }).first()).toContainText(
+    "Refresh the docs",
+  );
+  await expect(page.getByRole("region", { name: /watching$/ })).toHaveCount(0);
+  await expect(page.getByText("You are watching through a link.", { exact: false })).toHaveCount(0);
+
+  tong.disconnect();
+  await dashk.context.close();
 });
