@@ -251,8 +251,10 @@ function NeedsLines({
         </p>
       )}
       {!compact && queued && (
-        <p className="mt-0.5 truncate pl-3 text-xs leading-5 text-muted-foreground">
-          Queued <span className="text-sidebar-foreground">{queued}</span>
+        // The label stands apart from the message, which ends where the card does.
+        <p data-overview-queued="" className="mt-0.5 flex min-w-0 gap-1 pl-3 text-xs leading-5">
+          <span className="shrink-0 text-muted-foreground">Queued:</span>
+          <span className="min-w-0 truncate text-sidebar-foreground">{queued}</span>
         </p>
       )}
     </>

@@ -301,3 +301,31 @@ test("Board columns fit a 900 pixel window beside the folded Supervisor", async 
     await expect(columns.getByRole("region", { name })).toBeInViewport({ ratio: 1 });
   await expect(columns.getByRole("button", { name: /^Open Done/ })).toBeInViewport({ ratio: 1 });
 });
+
+test("A paused queue's card keeps its label apart, and its message ends at the card's edge", async ({
+  page,
+  seeded,
+}) => {
+  void seeded;
+  test.setTimeout(90_000);
+  const overview = await openOverview(page);
+  const needs = overview.getByRole("region", { name: "Needs you" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const growth = cardOf(needs, "Growthooor");
+  const queued = growth.locator("[data-overview-queued]");
+  await expect(queued.locator("span").first()).toHaveText("Queued:");
+  await expect(queued.locator("span").last()).toHaveText(/^Then draft the signup email/);
+  await expect
+    .poll(async () => {
+      const [line, box] = [await queued.boundingBox(), await growth.boundingBox()];
+      return !!line && !!box && line.x + line.width <= box.x + box.width;
+    })
+    .toBe(true);
+  // Too long for the card: it ends early instead of running past it.
+  expect(
+    await queued
+      .locator("span")
+      .last()
+      .evaluate((el) => el.scrollWidth > el.clientWidth),
+  ).toBe(true);
+});
