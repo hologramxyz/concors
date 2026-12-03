@@ -953,7 +953,7 @@ function AppContent() {
                                         : undefined
                                     }
                                     className={cn(
-                                      "title-bar-row flex shrink-0 items-center gap-2 border-b select-none",
+                                      "title-bar-row @container flex shrink-0 items-center gap-2 border-b select-none",
                                       view === "overview" || view === "messages"
                                         ? "px-2"
                                         : "border-transparent pr-2 pl-4",

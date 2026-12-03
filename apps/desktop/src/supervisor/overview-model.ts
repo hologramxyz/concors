@@ -348,14 +348,26 @@ export function savedSupervisorOpen(value: string | null): boolean {
   return value !== "folded";
 }
 /**
+ * Below this width, Overview's page has no room for its cards beside the Supervisor panel: the
+ * panel starts folded there, and opening it covers the list instead of squeezing it.
+ */
+export const OVERVIEW_NARROW_WIDTH = 560;
+export const overviewNarrow = (pageWidth: number) =>
+  pageWidth > 0 && pageWidth < OVERVIEW_NARROW_WIDTH;
+
+/**
  * Whether the Supervisor panel shows. The board wants the width for its columns, so it starts with
- * the panel folded until it is opened there; the list keeps the person's own choice.
+ * the panel folded until it is opened there; the list keeps the person's own choice. A narrow page
+ * starts folded too, whatever the layout, until it is opened there (`narrowChoice`, which is
+ * `undefined` while the page is wide enough).
  */
 export function supervisorShown(
   view: OverviewView,
   listChoice: boolean,
   boardChoice: boolean | null,
+  narrowChoice?: boolean | null,
 ): boolean {
+  if (narrowChoice !== undefined) return narrowChoice ?? false;
   return view === "board" ? (boardChoice ?? false) : listChoice;
 }
 
