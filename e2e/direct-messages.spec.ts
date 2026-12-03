@@ -448,6 +448,7 @@ test("a group with people and a bot: live session cards, a tagged bot answers, p
     );
     // A second card, for a chat Dashk cannot open.
     await composer.pressSequentially(" @Sal");
+    await expect(composer).toHaveValue("Both fixes are running  @Sal");
     await mention.getByRole("option", { name: /Salary notes/ }).click();
     await composer.press("Enter");
     const log = page.getByRole("log", { name: "Conversation" });
