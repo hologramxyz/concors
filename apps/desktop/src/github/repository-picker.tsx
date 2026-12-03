@@ -1,11 +1,27 @@
 import { GitHubIcon } from "./icon";
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
-import { Check, Lock, Search, RefreshCw, Plus, LoaderCircle, BookMarked } from "lucide-react";
+import {
+  BookMarked,
+  Check,
+  ChevronDown,
+  LoaderCircle,
+  Lock,
+  Plus,
+  RefreshCw,
+  Search,
+} from "lucide-react";
 import { ApiError, type GitHubRepository } from "@concors/api-client";
 import { apiCache } from "@/data/api-resource";
 import { api } from "@/auth/api";
 import { Button } from "@/components/ui/button";
 import { AccountAvatar } from "@/components/account-avatar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { useGitHub } from "./use-github";
@@ -15,6 +31,28 @@ interface PickerProps {
   readonly selected: string;
   readonly disabled: boolean;
 }
+
+function GitHubAccountLabel({ login, personal }: { login: string; personal: boolean }) {
+  return (
+    <>
+      <AccountAvatar
+        className="size-6"
+        user={{
+          name: login,
+          email: "",
+          image: `https://github.com/${encodeURIComponent(login)}.png?size=96`,
+        }}
+      />
+      <span className="min-w-0 flex-1 text-left">
+        <span className="block truncate text-xs leading-tight font-medium">{login}</span>
+        <span className="block truncate text-[10px] leading-tight opacity-75">
+          {personal ? "Personal account" : "Repository owner"}
+        </span>
+      </span>
+    </>
+  );
+}
+
 export function GitHubRepositoryPicker(props: PickerProps) {
   const github = useGitHub();
   return (
@@ -83,6 +121,7 @@ export function GitHubRepositoryPicker(props: PickerProps) {
           connection={github.status.updatedAt}
           generation={github.generation}
           accounts={github.accounts ?? []}
+          personalLogin={github.status.login}
           accountsLoading={github.accounts === null && !github.error}
         />
       ) : !github.status && !github.error ? (
@@ -122,9 +161,9 @@ export function GitHubRepositoryPicker(props: PickerProps) {
               </a>
             )}
           </p>
-        ) : (
-          <p>Missing a repository? Add an account or organization on GitHub.</p>
-        )}
+        ) : github.status?.connected ? (
+          <p>Only repositories that both you and the Concors GitHub App can access appear here.</p>
+        ) : null}
       </div>
     </div>
   );
@@ -160,17 +199,19 @@ function Repositories({
   generation,
   connection,
   accounts,
+  personalLogin,
   accountsLoading,
 }: PickerProps & {
   generation: number;
   connection: string | null;
   accounts: { id: number; login: string }[];
+  personalLogin: string | null;
   accountsLoading: boolean;
 }) {
   const [selectedInstallation, setInstallation] = useState<number | null>(null);
-  const installation = accounts.some((account) => account.id === selectedInstallation)
-    ? selectedInstallation
-    : (accounts[0]?.id ?? null);
+  const account = accounts.find((account) => account.id === selectedInstallation) ?? accounts[0];
+  const installation = account?.id ?? null;
+  const isPersonal = (login: string) => login.toLowerCase() === personalLogin?.toLowerCase();
   const [query, setQuery] = useState("");
   const [pagination, setPagination] = useState({ generation, page: 1 });
   const page = pagination.generation === generation ? pagination.page : 1;
@@ -214,28 +255,23 @@ function Repositories({
           }));
       })
       .catch((cause: unknown) => {
-        if (!cancelled && cause instanceof ApiError && [401, 403].includes(cause.status))
-          clearSelection();
-        if (!cancelled)
-          setResult((current) => ({
-            key,
-            installation,
-            generation,
-            repos:
-              cause instanceof ApiError && [401, 403].includes(cause.status)
-                ? []
-                : current.installation === installation
-                  ? current.repos
-                  : [],
-            nextPage: null,
-            error: cause instanceof Error ? cause.message : "Could not list repositories",
-          }));
+        if (cancelled) return;
+        const accessDenied = cause instanceof ApiError && [401, 403].includes(cause.status);
+        if (accessDenied) clearSelection();
+        setResult((current) => ({
+          key,
+          installation,
+          generation,
+          repos: !accessDenied && current.installation === installation ? current.repos : [],
+          nextPage: !accessDenied && page > 1 ? page : null,
+          error: cause instanceof Error ? cause.message : "Could not list repositories",
+        }));
       });
     return () => {
       cancelled = true;
     };
   }, [installation, page, generation, key, resource, snapshot.revision]);
-  const loading = result.key !== key && !cached;
+  const loading = snapshot.pending || (result.key !== key && !cached);
   // Keep the current rows (and their scroll container) mounted during background refresh.
   const repos = result.installation === installation ? result.repos : (cached?.repositories ?? []);
   const nextPage = loading
@@ -243,33 +279,51 @@ function Repositories({
     : result.key === key
       ? result.nextPage
       : (cached?.nextPage ?? null);
-  const error = loading ? null : result.error;
+  const error = loading || result.key !== key ? null : result.error;
   const visible = repos.filter((repo) => repo.fullName.toLowerCase().includes(query.toLowerCase()));
   if (accountsLoading) return <RepositorySkeleton />;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <>
-        {accounts.length > 0 ? (
+        {account ? (
           <>
             <div className="flex h-9 shrink-0 gap-2">
-              <select
-                aria-label="GitHub account"
-                className="h-9 w-40 max-w-[45%] min-w-0 rounded-lg border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                disabled={disabled}
-                value={installation ?? ""}
-                onChange={(event) => {
-                  setInstallation(Number(event.target.value));
-                  onSelect("");
-                  setPagination({ generation, page: 1 });
-                  setQuery("");
-                }}
-              >
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.login}
-                  </option>
-                ))}
-              </select>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    aria-label={`GitHub account: ${account.login}`}
+                    className="h-9 w-48 max-w-[48%] min-w-0 justify-start px-2"
+                    disabled={disabled}
+                  >
+                    <GitHubAccountLabel
+                      login={account.login}
+                      personal={isPersonal(account.login)}
+                    />
+                    <ChevronDown aria-hidden="true" className="text-muted-foreground" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent className="w-max max-w-[min(18rem,calc(100vw-1rem))] min-w-48">
+                  <DropdownMenuRadioGroup
+                    value={String(account.id)}
+                    onValueChange={(value) => {
+                      const id = Number(value);
+                      if (id === account.id) return;
+                      setInstallation(id);
+                      onSelect("");
+                      setPagination({ generation, page: 1 });
+                      setQuery("");
+                    }}
+                  >
+                    {accounts.map(({ id, login }) => (
+                      <DropdownMenuRadioItem key={id} value={String(id)}>
+                        <GitHubAccountLabel login={login} personal={isPersonal(login)} />
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
               <div className="relative min-w-0 flex-1">
                 <Search
                   className="absolute top-2.5 left-3 size-4 text-muted-foreground"
@@ -285,6 +339,7 @@ function Repositories({
               </div>
             </div>
             <div
+              key={installation}
               aria-label="GitHub repositories"
               aria-busy={loading}
               className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto rounded-[calc(var(--radius-lg)+(0.375rem+1px)*var(--concentric))] border bg-background/30 p-1.5"
@@ -361,6 +416,8 @@ function Repositories({
                     <LoaderCircle className="size-3 animate-spin" />
                     {repos.length ? "Refreshing repositories…" : "Loading repositories…"}
                   </span>
+                ) : query ? (
+                  `${visible.length} ${visible.length === 1 ? "match" : "matches"} · ${repos.length} loaded`
                 ) : (
                   `${repos.length} ${repos.length === 1 ? "repository" : "repositories"} loaded`
                 )}
@@ -371,9 +428,12 @@ function Repositories({
                   variant="ghost"
                   size="sm"
                   disabled={loading}
-                  onClick={() => setPagination({ generation, page: nextPage })}
+                  onClick={() => {
+                    if (error) resource.invalidate();
+                    else setPagination({ generation, page: nextPage });
+                  }}
                 >
-                  Load more repositories
+                  {error ? "Retry page" : "Load more repositories"}
                 </Button>
               )}
             </div>
