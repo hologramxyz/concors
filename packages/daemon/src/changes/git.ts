@@ -73,6 +73,7 @@ export function parseStatus(output: string): Map<string, GitStatus> {
     const code = entry.slice(0, 2);
     const path = entry.slice(3);
     if (code === "!!") continue;
+    if (code === "??" && result.has(path)) continue;
     result.set(
       path,
       code === "??" || code.includes("A") ? "added" : code.includes("D") ? "deleted" : "modified",
@@ -151,9 +152,11 @@ export async function lineCounts(
     for (const path of chunk) {
       const prior = blobs.get(path);
       if (prior === undefined) continue;
-      let current = await worktreeBytes(join(root, path), prior !== null);
+      const status = paths.get(path);
+      let current =
+        status === "deleted" ? null : await worktreeBytes(join(root, path), prior !== null);
       if (current === undefined) continue;
-      if (prior === null && current === null && paths.get(path) !== "added") continue;
+      if (prior === null && current === null && status !== "added") continue;
       if (prior !== null && current?.includes("\r\n") && !isBinary(current)) {
         normalize ??= lineEndings(root, chunk, run);
         current = (await normalize)(path, prior, current);

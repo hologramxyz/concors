@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   openSync,
+  readFileSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -223,6 +224,21 @@ describe("working-tree line counts", () => {
         ["style.css", { added: 1, removed: 1, binary: false }],
       ]),
     );
+  });
+
+  it("counts a staged removal even when the untracked worktree copy still exists", async () => {
+    const root = gitRepo();
+    roots.push(root);
+    const path = "app.ts";
+    await runGit(root, ["rm", "--cached", "--", path]);
+    expect(readFileSync(join(root, path), "utf8")).toContain("three");
+    const status = await checkoutStatus(root);
+    expect(status.get(path)).toBe("deleted");
+    const expected = parseNumstat(
+      await runGit(root, ["diff", "HEAD", "--numstat", "-z", "--no-renames", "--no-ext-diff"]),
+    );
+    expect(expected.get(path)).toEqual({ added: 0, removed: 3, binary: false });
+    expect(await lineCounts(root, status)).toEqual(expected);
   });
 });
 
