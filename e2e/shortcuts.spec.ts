@@ -175,11 +175,15 @@ test("workspace shortcuts create, search, split and close the active pane withou
         .getByRole("navigation", { name: "Primary" })
         .getByRole("button", { name: /Open in terminal.*Codex/ }),
     ).toHaveCount(1); // Three panes, one split tab: the sidebar lists the tab once.
+    await expect(
+      panes.getByLabel("Terminal output").filter({ hasText: "CODEX_TERMINAL_READY" }),
+    ).toHaveCount(3);
     // The daemon is shared by acceptance tests; stop our fixture before detaching its pane.
     for (const pane of await panes.all()) {
-      await pane.locator("textarea").focus();
+      const input = pane.locator("textarea");
+      await input.focus();
       await page.keyboard.type("exit");
-      await page.keyboard.press("Enter");
+      await input.press("Enter");
       await expect(pane.getByRole("button", { name: "Start new session" })).toBeVisible();
     }
     await expect(
