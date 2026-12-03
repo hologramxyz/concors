@@ -497,17 +497,17 @@ export function AgentComposer({
       sendingRef.current = false;
     }
   };
-  // A message whose delivery was unknown when the connection dropped goes again once it is back.
-  // The machine keeps a receipt for its request ID, so a message that did arrive is not sent twice.
-  const wasConnected = useRef(connected);
+  // Retry with the original receipt ID after the machine reconnects. Changing tabs also changes
+  // whether the composer can submit, but the reader should still be able to choose how to recover.
+  const wasReachable = useRef(reachable);
   useEffect(() => {
-    const reconnected = connected && !wasConnected.current;
-    wasConnected.current = connected;
+    const reconnected = reachable && !wasReachable.current;
+    wasReachable.current = reachable;
     const attempt = attemptRef.current;
-    if (reconnected && uncertain && attempt)
+    if (reconnected && connected && uncertain && attempt)
       void submit(attempt.draft, queue.includes(attempt.draft));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected]);
+  }, [connected, reachable]);
   /**
    * Sends a message the way the Follow-ups setting says, or the other way when `alternate`
    * (⌘/Ctrl+Enter): into the running turn, or onto the queue. Messages that cannot steer queue.
