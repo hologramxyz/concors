@@ -408,10 +408,23 @@ describe("SessionChangeTracker", () => {
     expect(tracker.files(session.id)?.files[0]?.pullRequest).toEqual(pull);
 
     writeFileSync(file, "unpublished\n");
+    await tracker.reconcile(root);
+    expect(tracker.files(session.id)?.files[0]?.pullRequest).toBeUndefined();
+  });
+
+  it("retries a failed comparison before clearing a PR marker", async () => {
+    const { root, sessions, tracker } = setup();
+    const [session] = sessions as [AgentInfo];
+    const path = "app.ts";
+    const file = join(root, path);
+    writeFileSync(file, "published\n");
+    await tracker.edited(session.id, root, [path]);
     const compare = vi
       .spyOn(git, "changesSincePublication")
-      .mockRejectedValueOnce(new Error("Git busy"));
+      .mockRejectedValue(new Error("Git busy"));
     try {
+      const pull = await publish(tracker, session.id, root, path);
+      writeFileSync(file, "unpublished\n");
       await tracker.reconcile(root);
       expect(tracker.files(session.id)?.files[0]?.pullRequest).toEqual(pull);
     } finally {
