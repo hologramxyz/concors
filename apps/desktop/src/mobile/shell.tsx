@@ -1,5 +1,5 @@
-import { SupervisorOverviewButton } from "@/supervisor/overview";
-import { OverviewNav, SupervisorNav } from "@/supervisor/nav";
+import { OverviewNav } from "@/supervisor/nav";
+import { SupervisorAskButton, SupervisorTitle } from "@/supervisor/supervisor-face";
 import { OverviewPage } from "@/supervisor/overview-page";
 import { SupervisorPage } from "@/supervisor/page";
 import { SchedulesNav } from "@/schedules/nav";
@@ -169,7 +169,6 @@ function MobileWorkspaceContent({
   const files = useFiles();
   // Supervisor, schedules, webhooks and the machine's processes are its owner's alone.
   const owner = isMachineOwner(useConnectionAccess(connection));
-  const [supervisorOverview, setSupervisorOverview] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** A full-height page over the workspace; Pull requests may show one workspace. */
@@ -191,11 +190,16 @@ function MobileWorkspaceContent({
           host.target.paneId ||
           host.target.sessionId
         ? null
-        : { kind: "supervisor" },
+        : { kind: "overview" },
   );
   const [resourcesOpen, setResourcesOpen] = useState(false);
   // A teammate lands on the workspaces instead of a page only the machine's owner can use.
-  if (!owner && page && OWNER_ONLY_VIEWS.has(page.kind)) setPage(null);
+  if (
+    !owner &&
+    page &&
+    (page.kind === "supervisor" || (page.kind !== "messages" && OWNER_ONLY_VIEWS.has(page.kind)))
+  )
+    setPage({ kind: "overview" });
   if (!owner && resourcesOpen) setResourcesOpen(false);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>("account");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -794,16 +798,6 @@ function MobileWorkspaceContent({
                         </div>
                         <nav aria-label="Primary" className="mobile-sidebar-content">
                           <div className="space-y-0.5">
-                            {owner && (
-                              <SupervisorNav
-                                workspace={workspace}
-                                selected={page?.kind === "supervisor"}
-                                onClick={() => {
-                                  setPage({ kind: "supervisor" });
-                                  setSidebarOpen(false);
-                                }}
-                              />
-                            )}
                             <OverviewNav
                               workspace={workspace}
                               selected={page?.kind === "overview"}
@@ -965,6 +959,16 @@ function MobileWorkspaceContent({
                                 >
                                   <ArrowLeft />
                                 </NativeHeaderButton>
+                              ) : page?.kind === "supervisor" ? (
+                                // The Supervisor's chat is reached from Overview, and goes back there.
+                                <NativeHeaderButton
+                                  icon="back"
+                                  className="mobile-icon mobile-glass"
+                                  aria-label="Back to Overview"
+                                  onClick={() => setPage({ kind: "overview" })}
+                                >
+                                  <ArrowLeft />
+                                </NativeHeaderButton>
                               ) : (
                                 <NativeHeaderButton
                                   icon="menu"
@@ -990,7 +994,7 @@ function MobileWorkspaceContent({
                                       <ConversationName id={page.id} />
                                     )
                                   ) : page.kind === "supervisor" ? (
-                                    "Supervisor"
+                                    <SupervisorTitle />
                                   ) : page.kind === "overview" ? (
                                     "Overview"
                                   ) : page.kind === "schedules" ? (
@@ -1014,13 +1018,10 @@ function MobileWorkspaceContent({
                                   Workspace
                                 </h1>
                               )}
-                              {page?.kind === "supervisor" && (
+                              {page?.kind === "overview" && owner && (
                                 <div className="pointer-events-auto relative z-30">
-                                  <SupervisorOverviewButton
-                                    workspace={workspace}
-                                    compact
-                                    open={supervisorOverview}
-                                    onClick={() => setSupervisorOverview(!supervisorOverview)}
+                                  <SupervisorAskButton
+                                    onClick={() => setPage({ kind: "supervisor" })}
                                   />
                                 </div>
                               )}
@@ -1139,9 +1140,6 @@ function MobileWorkspaceContent({
                                     workspace={workspace}
                                     connected={!!ready}
                                     onOpenAgent={openAgent}
-                                    overviewOpen={supervisorOverview}
-                                    onCloseOverview={() => setSupervisorOverview(false)}
-                                    onOpenBoard={() => setPage({ kind: "overview" })}
                                     onOpenProject={selectProject}
                                   />
                                 ) : page?.kind === "overview" ? (
@@ -1386,12 +1384,13 @@ function MobileWorkspaceContent({
                       onSelectPane={select}
                       open={searchOpen}
                       onOpenChange={setSearchOpen}
+                      onOpenSupervisor={() => {
+                        setPage({ kind: "supervisor" });
+                        setSidebarOpen(false);
+                      }}
                       onNavigate={(view) => {
                         if (view === "settings") openSettings();
-                        else if (view === "supervisor") {
-                          setPage({ kind: "supervisor" });
-                          setSidebarOpen(false);
-                        } else if (view === "overview") {
+                        else if (view === "overview") {
                           setPage({ kind: "overview" });
                           setSidebarOpen(false);
                         } else if (view === "schedules") {

@@ -87,7 +87,7 @@ describe("the machine owner's pages", () => {
     expect(isMachineOwner(null)).toBe(true);
     expect(isMachineOwner(access({ owner: true }))).toBe(true);
     expect(isMachineOwner(access())).toBe(false);
-    for (const view of ["supervisor", "schedules", "webhooks", "resources"] as const) {
+    for (const view of ["schedules", "webhooks", "resources"] as const) {
       expect(viewFor(view, access())).toBe("projects");
       expect(viewFor(view, access({ owner: true }))).toBe(view);
       expect(viewFor(view, null)).toBe(view);

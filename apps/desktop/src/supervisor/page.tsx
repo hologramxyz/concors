@@ -9,8 +9,6 @@ import { WorkspaceFileLinks } from "@/files/provider";
 import { WorkspaceImageContext, useWorkspaceImages } from "@/workspace/use-project-icons";
 import { SessionLinkContext } from "./session-link";
 import { useAgents } from "@/agents/context";
-import { OpenBoardButton, SupervisorOverview } from "./overview";
-import { OverviewDock } from "./overview-dock";
 import { closedChatIds } from "@/agents/closed-chats";
 import {
   SupervisorClosedReferences,
@@ -18,30 +16,23 @@ import {
   supervisorReferences,
 } from "./reference-context";
 import { supervisorPane } from "./pane";
-import { useAskSupervisor } from "./use-ask-supervisor";
 
 /**
- * The ordinary unified chat, including its provider picker and native mobile composer. `embedded`
- * is the same chat as the panel beside Overview's list, which is itself Overview, so it has none.
+ * The Supervisor's chat: the ordinary unified chat, including its provider picker and native
+ * mobile composer. On desktop it is the panel at Overview's right (`embedded`); a phone opens it
+ * as a page of its own from Overview.
  */
 export function SupervisorPage({
   workspace,
   connected,
   onOpenAgent,
   onOpenProject,
-  overviewOpen,
-  onCloseOverview,
-  onOpenBoard,
   embedded = false,
 }: {
   workspace: WorkspaceSnapshot | null;
   connected: boolean;
   onOpenAgent: (id: string) => void;
-  overviewOpen: boolean;
-  onCloseOverview: () => void;
   embedded?: boolean;
-  /** Opens Overview as a page of its own. */
-  onOpenBoard?: () => void;
   /** Brings up a workspace, where a file the Supervisor links to opens. */
   onOpenProject: (projectId: string) => void;
 }) {
@@ -86,22 +77,6 @@ export function SupervisorPage({
   const project = workspace?.supervisor,
     tab = project?.tabs[0],
     pane = supervisorPane(workspace);
-  const supervisorId = pane?.sessionId ?? null;
-  const { ask, canAsk, focusComposer } = useAskSupervisor(workspace, connected);
-  const overview = (
-    <SupervisorOverview
-      workspace={workspace}
-      supervisorId={supervisorId}
-      canAsk={canAsk}
-      onAsk={ask}
-      focusComposer={focusComposer}
-      compact={compact}
-      open={overviewOpen}
-      onClose={onCloseOverview}
-      onOpenAgent={onOpenAgent}
-      onOpenBoard={onOpenBoard}
-    />
-  );
   return (
     <AgentStartedContext value={undefined}>
       <SessionLinkContext value={onOpenAgent}>
@@ -145,17 +120,6 @@ export function SupervisorPage({
                     </SupervisorClosedReferences>
                   </SupervisorReferences>
                 </div>
-                {embedded ? null : compact ? (
-                  overviewOpen && overview
-                ) : (
-                  <OverviewDock
-                    open={overviewOpen}
-                    onClose={onCloseOverview}
-                    start={onOpenBoard && <OpenBoardButton onClick={onOpenBoard} />}
-                  >
-                    {overview}
-                  </OverviewDock>
-                )}
               </div>
             ) : (
               <p role="status" className="p-6 text-sm text-muted-foreground">

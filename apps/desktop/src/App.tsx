@@ -1,7 +1,5 @@
-import { SupervisorOverviewButton } from "@/supervisor/overview";
-import { SupervisorPage } from "@/supervisor/page";
+import { setSupervisorOpen } from "@/supervisor/overview-layout";
 import { OverviewAskSupervisor, OverviewPage } from "@/supervisor/overview-page";
-import { SupervisorActions } from "@/supervisor/actions";
 import { X } from "lucide-react";
 import { SchedulesPage } from "@/schedules/page";
 import { WebhooksPage } from "@/webhooks/page";
@@ -146,7 +144,6 @@ export function App() {
 }
 function AppContent() {
   const windowChrome = useWindowChrome();
-  const [supervisorOverview, setSupervisorOverview] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const toggleSidebar = (collapsed: boolean) => {
     setSidebarCollapsed(collapsed);
@@ -166,7 +163,7 @@ function AppContent() {
       ? "settings"
       : new URLSearchParams(window.location.search).get("view") === "workspaces"
         ? "projects"
-        : "supervisor",
+        : "overview",
   );
   const [pullRequestsView, setPullRequestsView] = useState<PullRequestsView>(allPullRequests);
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -181,7 +178,7 @@ function AppContent() {
   const [settingsPage, setSettingsPage] = useState<SettingsPage>(() =>
     window.location.pathname === "/settings/billing" ? "billing" : "account",
   );
-  const settingsReturnView = useRef<Exclude<View, "settings">>("supervisor");
+  const settingsReturnView = useRef<Exclude<View, "settings">>("overview");
   const [searchOpen, setSearchOpen] = useState(false);
   const [startedEndpoint, setLocalEndpoint] = useState<{
     readonly user: string;
@@ -422,10 +419,15 @@ function AppContent() {
     },
     [transport, memoryKey],
   );
+  // The Supervisor's chat is the panel at Overview's right, so it opens there, unfolded.
+  const openSupervisor = useCallback(() => {
+    setSupervisorOpen(true);
+    setView("overview");
+  }, []);
   const openAgent = useCallback(
     (id: string) => {
       if (transport?.agents.some((a) => a.id === id && a.supervisor)) {
-        setView("supervisor");
+        openSupervisor();
         return;
       }
       const target = findSessionPane(transport?.workspace ?? null, id);
@@ -442,7 +444,7 @@ function AppContent() {
             setError(cause instanceof Error ? cause.message : "Could not open agent"),
           );
     },
-    [transport, openPane],
+    [transport, openPane, openSupervisor],
   );
   const transportAgents = useConnectionAgents(transport);
   // A teammate's machine opened from "Shared with you", and what to show once it is up.
@@ -837,7 +839,6 @@ function AppContent() {
                                   onSelectTab={selectTab}
                                   view={view}
                                   onOpenSettings={() => openSettings("account")}
-                                  onOpenSupervisor={() => setView("supervisor")}
                                   onOpenOverview={() => setView("overview")}
                                   onOpenFile={openArtifactFile}
                                   onOpenBeside={(sessionId, projectId, path) => {
@@ -895,18 +896,16 @@ function AppContent() {
                                     }
                                     className={cn(
                                       "title-bar-row flex shrink-0 items-center gap-2 border-b select-none",
-                                      view === "supervisor" ||
-                                        view === "overview" ||
-                                        view === "messages"
+                                      view === "overview" || view === "messages"
                                         ? "px-2"
                                         : "border-transparent pr-2 pl-4",
                                       windowChrome.inset ? "h-11" : "min-h-9 py-1",
                                     )}
                                   >
                                     {titleBarToggle}
-                                    {view === "supervisor" || view === "overview" ? (
+                                    {view === "overview" ? (
                                       <h1 className="min-w-0 truncate border border-transparent px-2 py-0.5 text-ui">
-                                        {view === "supervisor" ? "Supervisor" : "Overview"}
+                                        Overview
                                       </h1>
                                     ) : view === "messages" ? (
                                       <ConversationTitle id={conversationId} />
@@ -927,16 +926,6 @@ function AppContent() {
                                       </>
                                     )}
                                     <span className="flex-1" aria-hidden="true" />
-                                    {view === "supervisor" && (
-                                      <>
-                                        <SupervisorOverviewButton
-                                          workspace={workspace}
-                                          open={supervisorOverview}
-                                          onClick={() => setSupervisorOverview(!supervisorOverview)}
-                                        />
-                                        <SupervisorActions workspace={workspace} />
-                                      </>
-                                    )}
                                     {view === "overview" && (
                                       <OverviewAskSupervisor workspace={workspace} />
                                     )}
@@ -1069,20 +1058,6 @@ function AppContent() {
                                         openCard(card);
                                       }}
                                     />
-                                  ) : view === "supervisor" ? (
-                                    <SupervisorPage
-                                      key={workspace?.machineId ?? endpoint?.url}
-                                      workspace={workspace}
-                                      connected={
-                                        connection.workspaceReady &&
-                                        connection.state.status === "ready"
-                                      }
-                                      onOpenAgent={openAgent}
-                                      overviewOpen={supervisorOverview}
-                                      onCloseOverview={() => setSupervisorOverview(false)}
-                                      onOpenBoard={() => setView("overview")}
-                                      onOpenProject={selectProject}
-                                    />
                                   ) : view === "overview" ? (
                                     <OverviewPage
                                       key={workspace?.machineId ?? endpoint?.url}
@@ -1092,7 +1067,7 @@ function AppContent() {
                                         connection.state.status === "ready"
                                       }
                                       onOpenAgent={openAgent}
-                                      onOpenSupervisor={() => setView("supervisor")}
+                                      onOpenSupervisor={openSupervisor}
                                       onOpenProject={selectProject}
                                       onOpenPullRequests={() => {
                                         setPullRequestsView({
@@ -1283,6 +1258,7 @@ function AppContent() {
                               open={searchOpen}
                               onOpenChange={setSearchOpen}
                               onNavigate={setView}
+                              onOpenSupervisor={openSupervisor}
                               onManageMachines={manageMachines}
                               onReconnect={connection.reconnectNow}
                               canReconnect={

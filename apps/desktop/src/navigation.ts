@@ -1,6 +1,5 @@
 import {
   Activity,
-  Network,
   Clock,
   Webhook,
   FolderKanban,
@@ -11,7 +10,6 @@ import {
 } from "lucide-react";
 
 export type View =
-  | "supervisor"
   | "overview"
   | "projects"
   | "resources"
@@ -31,7 +29,6 @@ export interface NavItem {
 }
 
 export const PRIMARY_NAV: readonly NavItem[] = [
-  { view: "supervisor", label: "Supervisor", icon: Network },
   { view: "overview", label: "Overview", icon: ListChecks },
   { view: "schedules", label: "Schedules", icon: Clock },
   { view: "webhooks", label: "Webhooks", icon: Webhook },

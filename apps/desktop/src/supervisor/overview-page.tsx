@@ -6,7 +6,6 @@ import {
   Columns3,
   Folder,
   List,
-  Network,
   PanelRightClose,
   PanelRightOpen,
 } from "lucide-react";
@@ -52,6 +51,7 @@ import { SUPERVISOR_PANEL_WIDTHS } from "./overview-width";
 import { SupervisorPage } from "./page";
 import { supervisorPane } from "./pane";
 import { useAskSupervisor } from "./use-ask-supervisor";
+import { SupervisorAskButton, SupervisorFace, SupervisorTitle } from "./supervisor-face";
 import { useReviewSelection } from "./use-review";
 
 /** Overview's workspace filter: kept while the app is open, as pages come and go. */
@@ -189,15 +189,10 @@ export function OverviewPage({
           // A chosen chip's group opens, Done included, so the narrowed list is never folded away.
           key={stage ?? "all"}
           rows={shown}
-          names={names}
-          now={now}
           compact={compact}
           ground="bg-background"
           warning={warning}
           loading={loading}
-          canAsk={canAsk}
-          onAsk={(agent) => askAbout(agent)}
-          onOpen={(agent) => onOpenAgent(agent.id)}
           earlierOpen={earlierOpen}
           onEarlierOpen={setEarlierOpen}
           renderItem={(row) => card(row)}
@@ -336,8 +331,9 @@ function SupervisorPanel({
         className="bg-background text-ui text-foreground"
         header={
           <div className="flex h-9 shrink-0 items-center gap-1 px-2 select-none">
-            <Network className="mx-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <h2 className="min-w-0 flex-1 truncate text-ui">Supervisor</h2>
+            <h2 className="mx-1 flex min-w-0 flex-1 text-ui">
+              <SupervisorTitle live />
+            </h2>
             <SupervisorActions workspace={workspace} />
             <SidebarTooltip place="title-bar" content="Fold Supervisor">
               <button
@@ -357,8 +353,6 @@ function SupervisorPanel({
           connected={connected}
           onOpenAgent={onOpenAgent}
           onOpenProject={onOpenProject}
-          overviewOpen={false}
-          onCloseOverview={() => undefined}
           embedded
         />
       </OverviewDock>
@@ -377,6 +371,14 @@ function SupervisorPanel({
               <PanelRightOpen className="size-4" />
             </button>
           </SidebarTooltip>
+          <button
+            type="button"
+            aria-label="Open Supervisor"
+            className="rounded-md p-1 hover:bg-muted"
+            onClick={() => setSupervisorOpen(true)}
+          >
+            <SupervisorFace width={24} />
+          </button>
         </aside>
       )}
     </>
@@ -391,9 +393,7 @@ export function OverviewAskSupervisor({ workspace }: { workspace: WorkspaceSnaps
   const { focusComposer } = useAskSupervisor(workspace, true);
   if (!owner || compact || supervisorOpen) return null;
   return (
-    <Button
-      variant="outline"
-      size="sm"
+    <SupervisorAskButton
       onClick={() => {
         setSupervisorOpen(true);
         let frames = 0;
@@ -402,10 +402,7 @@ export function OverviewAskSupervisor({ workspace }: { workspace: WorkspaceSnaps
         };
         requestAnimationFrame(focus);
       }}
-    >
-      <Network className="size-4" aria-hidden="true" />
-      Ask Supervisor
-    </Button>
+    />
   );
 }
 
