@@ -531,18 +531,28 @@ test("a teammate's Overview shows only the chats shared with them", async ({
   // Dashk watches Concors site: its shared chats only, never Tong's Only me chat or Hiring.
   const theirs = await openOverview(dashk.page);
   const cards = theirs.locator("[data-overview-card]");
-  await expect(theirs.getByRole("button", { name: "Review Changelog page" })).toBeVisible();
   await expect(theirs.getByRole("region", { name: "Done" })).toBeVisible();
   await expect(cards).toHaveCount(2);
   for (const name of ["Payroll notes", "Offer letters"])
     await expect(theirs.getByText(name, { exact: true })).toHaveCount(0);
-  // The approval is shown, not answerable by a Watcher; the Supervisor is Tong's alone.
-  const needs = theirs.getByRole("region", { name: "Needs you" });
-  await expect(needs.getByRole("button", { name: "Allow once", exact: true })).toBeDisabled();
+  // A Watcher cannot answer the approval: it waits on Tong, under Working, with nothing to press,
+  // and Dashk's Overview counts nothing. The Supervisor is Tong's alone.
+  await expect(theirs.getByRole("region", { name: "Needs you" })).toHaveCount(0);
+  const waiting = theirs
+    .getByRole("region", { name: "Working" })
+    .locator("[data-overview-waiting]");
+  await expect(waiting).toContainText("Changelog page");
+  await expect(waiting).toContainText("Waiting on Tong to allow");
+  await expect(waiting.getByRole("button", { name: /Allow once|Decline/ })).toHaveCount(0);
+  await expect(
+    dashk.page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: /need you/ }),
+  ).toHaveCount(0);
   await expect(dashk.page.getByTestId("supervisor-panel")).toHaveCount(0);
   await expect(dashk.page.getByRole("button", { name: "Ask Supervisor" })).toHaveCount(0);
   // Whose chat each card is: Tong's. Nothing waits on the Supervisor's records, which are his.
-  await expect(needs.getByLabel("Tong's chat")).toBeVisible();
+  await expect(waiting.getByLabel("Tong's chat")).toBeVisible();
   await expect(theirs.getByText("Loading Overview")).toHaveCount(0);
   const folder = process.env["CONCORS_OVERVIEW_SHOTS"];
   if (folder)

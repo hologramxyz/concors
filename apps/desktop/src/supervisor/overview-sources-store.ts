@@ -22,7 +22,7 @@ export interface OverviewSource {
 
 let sources: ReadonlyMap<string, OverviewSource> = new Map();
 /** Each machine's last word while it answered, for when it stops. Kept for the session. */
-export const lastSeen = new Map<string, OverviewSource>();
+const lastSeen = new Map<string, OverviewSource>();
 const listeners = new Set<() => void>();
 const emit = () => {
   for (const listener of listeners) listener();
@@ -55,4 +55,22 @@ export function resetOverviewSources() {
   sources = new Map();
   lastSeen.clear();
   emit();
+}
+
+/**
+ * What a machine says now: its live word while it answers, which is kept as its last, else that
+ * last word marked offline, else nothing (never seen this session).
+ */
+export function feedWord(
+  machineId: string,
+  live: Omit<OverviewSource, "offline" | "workspace"> & { workspace: WorkspaceSnapshot | null },
+  answering: boolean,
+): OverviewSource | null {
+  if (answering && live.workspace) {
+    const source = { ...live, workspace: live.workspace, offline: false };
+    lastSeen.set(machineId, source);
+    return source;
+  }
+  const last = lastSeen.get(machineId);
+  return last ? { ...last, offline: true, connection: null } : null;
 }

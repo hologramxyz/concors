@@ -14,7 +14,7 @@ import {
 } from "@/team/remote-connection";
 import { machineOf, sharedHost } from "@/team/shared";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import { lastSeen, publish, type OverviewSource } from "./overview-sources-store";
+import { feedWord, publish, type OverviewSource } from "./overview-sources-store";
 
 /*
  * The other machines Overview lists, besides the one in view: teammates' machines that share
@@ -35,22 +35,14 @@ function useFeed(
   live: Omit<OverviewSource, "offline" | "workspace"> & { workspace: WorkspaceSnapshot | null },
   answering: boolean,
 ) {
-  const { workspace } = live;
   useEffect(() => {
-    if (answering && workspace) {
-      const source = { ...live, workspace, offline: false };
-      lastSeen.set(machineId, source);
-      publish(machineId, source);
-      return;
-    }
-    const last = lastSeen.get(machineId);
-    publish(machineId, last ? { ...last, offline: true, connection: null } : null);
+    publish(machineId, feedWord(machineId, live, answering));
     // What the machine says is what matters; the objects around it are rebuilt every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     machineId,
     answering,
-    workspace,
+    live.workspace,
     live.agents,
     live.access,
     live.connection,
