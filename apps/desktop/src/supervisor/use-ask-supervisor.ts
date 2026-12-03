@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { useContext, useEffect } from "react";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { AgentDraftScopeContext, useAgentDraft } from "@/agents/draft";
@@ -7,6 +7,9 @@ import { MAX_SUPERVISOR_REFERENCES, referenceLabel } from "./reference-text";
 import { supervisorAgentName } from "./reference-context";
 import { supervisorPane } from "./pane";
 import { askDraft } from "./ask-question";
+
+/** A question asked before the Supervisor's chat started; its chat writes it once started. */
+let waiting: { worker: AgentInfo; quote: string | undefined } | null = null;
 
 /**
  * Asking Supervisor about a session: its chat is mentioned in Supervisor's message, as an `@`
@@ -27,8 +30,11 @@ export function useAskSupervisor(workspace: WorkspaceSnapshot | null, connected:
     supervisorId ?? "",
     workspace?.machineId,
   );
-  const canAsk = !!agent?.threadId && connected && !draft.busy && !draft.uncertain;
-  const ask = (worker: AgentInfo, quote?: string) => {
+  const ready = !!agent && connected && !draft.busy && !draft.uncertain;
+  // The Supervisor's session starts with its chat. Until then (a phone that has not opened its
+  // page yet, or a new Supervisor whose panel is folded) a question waits for it.
+  const canAsk = ready || (!agent && connected && !!pane);
+  const write = (worker: AgentInfo, quote?: string) => {
     const label = referenceLabel(supervisorAgentName(worker));
     const reference = {
       id: worker.id,
@@ -44,6 +50,17 @@ export function useAskSupervisor(workspace: WorkspaceSnapshot | null, connected:
     ]);
     draft.setDraft((text) => askDraft(text, label, quote));
   };
+  const ask = (worker: AgentInfo, quote?: string) => {
+    if (ready) write(worker, quote);
+    else waiting = { worker, quote };
+  };
+  // Run where the chat is shown: once it has started, it is mentioned the question that waited.
+  useEffect(() => {
+    if (!ready || !waiting) return;
+    const { worker, quote } = waiting;
+    waiting = null;
+    write(worker, quote);
+  });
   // The phone app's native field has no textarea here; it is focused natively.
   const focusComposer = () => {
     const field = document.querySelector<HTMLTextAreaElement>(

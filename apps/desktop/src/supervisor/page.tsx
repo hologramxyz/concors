@@ -1,6 +1,5 @@
-import { useContext, useEffect, useMemo, useState } from "react";
-import { SUPERVISOR_CAPABILITY, type WorkspaceSnapshot } from "@concors/protocol";
-import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { useContext, useMemo } from "react";
+import type { WorkspaceSnapshot } from "@concors/protocol";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { ChatPane } from "@/agents/chat";
 import { AgentStartedContext } from "@/agents/context";
@@ -16,6 +15,8 @@ import {
   supervisorReferences,
 } from "./reference-context";
 import { supervisorPane } from "./pane";
+import { useOpenSupervisor } from "./use-open-supervisor";
+import { useAskSupervisor } from "./use-ask-supervisor";
 
 /**
  * The Supervisor's chat: the ordinary unified chat, including its provider picker and native
@@ -50,30 +51,10 @@ export function SupervisorPage({
     () => closedChatIds({ projects: projectList ?? [] }, agents),
     [projectList, agents],
   );
-  const connection = useContext(TerminalConnectionContext);
   const compact = useContext(CompactLayoutContext);
-  const [error, setError] = useState<string | null>(null);
-  const [retry, setRetry] = useState(0);
-  const supported =
-    connection?.state.status === "ready" &&
-    connection.state.daemon.capabilities?.includes(SUPERVISOR_CAPABILITY);
-  useEffect(() => {
-    if (!connection || !connected || !supported) return;
-    let current = true;
-    void connection
-      .requestSupervisor({ kind: "open" }, crypto.randomUUID())
-      .then((result) => {
-        if (!current) return;
-        if (result.outcome.status === "error") throw new Error(result.outcome.message);
-        setError(null);
-      })
-      .catch((cause: unknown) => {
-        if (current) setError(cause instanceof Error ? cause.message : "Could not open Supervisor");
-      });
-    return () => {
-      current = false;
-    };
-  }, [connection, connected, supported, retry]);
+  const { error, supported, retry } = useOpenSupervisor(connected);
+  // Writes a question asked from Overview before this chat had started.
+  useAskSupervisor(workspace, connected);
   const project = workspace?.supervisor,
     tab = project?.tabs[0],
     pane = supervisorPane(workspace);
@@ -88,7 +69,7 @@ export function SupervisorPage({
             {error ? (
               <div role="alert" className="p-6 text-sm text-destructive">
                 {error}
-                <Button variant="outline" className="ml-3" onClick={() => setRetry((n) => n + 1)}>
+                <Button variant="outline" className="ml-3" onClick={retry}>
                   Retry
                 </Button>
               </div>

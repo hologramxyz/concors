@@ -441,11 +441,10 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
   await expect(simone.page.getByText("Allowed once by you")).toBeVisible();
 
   // Tong sees who wrote it and who allowed it, and his own Only me chat.
-  for (const name of ["Supervisor", "Schedules"])
+  // Overview holds his Supervisor; Schedules are his.
+  for (const name of [/^Overview/, /^Schedules$/])
     await expect(
-      owners.page
-        .getByRole("navigation", { name: "Primary" })
-        .getByRole("button", { name, exact: true }),
+      owners.page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name }),
     ).toBeVisible();
   await openChat(owners.page, "Pricing page fix");
   await expect(owners.page.getByText("Allowed once by Simone")).toBeVisible();

@@ -51,6 +51,7 @@ import { SUPERVISOR_PANEL_WIDTHS } from "./overview-width";
 import { SupervisorPage } from "./page";
 import { supervisorPane } from "./pane";
 import { useAskSupervisor } from "./use-ask-supervisor";
+import { useOpenSupervisor } from "./use-open-supervisor";
 import { SupervisorAskButton, SupervisorFace, SupervisorTitle } from "./supervisor-face";
 import { SupervisorMark } from "./nav";
 import { useReviewSelection } from "./use-review";
@@ -94,6 +95,8 @@ export function OverviewPage({
   const view = compact ? "list" : layout.view;
   const panel = owner && !compact;
   const { ask, canAsk, focusComposer } = useAskSupervisor(workspace, connected);
+  // A card's Ask Supervisor needs its chat open, folded panel or phone alike.
+  useOpenSupervisor(connected, owner);
   const supervisorId = supervisorPane(workspace)?.sessionId ?? null;
   const [earlierOpen, setEarlierOpen] = useState(false);
   const { rows, warning, loading, now } = useOverviewRows(workspace, supervisorId, earlierOpen);

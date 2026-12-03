@@ -35,7 +35,10 @@ test("the phone opens on Overview and mentions an agent with @ in the Supervisor
       path: test.info().outputPath("mobile-overview.png"),
       animations: "disabled",
     });
-    await ui.getByRole("button", { name: "Ask Supervisor", exact: true }).click();
+    await ui
+      .getByRole("banner")
+      .getByRole("button", { name: "Ask Supervisor", exact: true })
+      .click();
     const composer = ui.getByRole("textbox", { name: "Message Codex", exact: true });
     await composer.fill("Ask @ga");
     await expect(ui.getByRole("listbox", { name: "Mention" })).toContainText("Game QA");

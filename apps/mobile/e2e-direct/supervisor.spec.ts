@@ -9,7 +9,7 @@ test("mobile Supervisor uses the shared chat and composer through the native rel
   const ui = page.frameLocator('iframe[title="Concors workspace"]');
   // The phone opens on Overview; the Supervisor's chat is a page reached from its header.
   await expect(ui.getByTestId("overview-page")).toBeVisible();
-  await ui.getByRole("button", { name: "Ask Supervisor", exact: true }).click();
+  await ui.getByRole("banner").getByRole("button", { name: "Ask Supervisor", exact: true }).click();
   await expect(ui.getByTestId("supervisor-page")).toBeVisible();
   const composer = ui.getByRole("textbox", { name: /Message / });
   await expect(composer).toBeVisible();
@@ -35,12 +35,12 @@ test("mobile Supervisor uses the shared chat and composer through the native rel
     .getByRole("navigation", { name: "Primary" })
     .getByRole("button", { name: /^Overview/ })
     .click();
-  await ui.getByRole("button", { name: "Ask Supervisor", exact: true }).click();
+  await ui.getByRole("banner").getByRole("button", { name: "Ask Supervisor", exact: true }).click();
   await expect(ui.getByRole("log")).toContainText("Find the chat about our mobile release");
   // Back goes to Overview.
   await ui.getByRole("button", { name: "Back to Overview", exact: true }).click();
   await expect(ui.getByTestId("overview-page")).toBeVisible();
-  await ui.getByRole("button", { name: "Ask Supervisor", exact: true }).click();
+  await ui.getByRole("banner").getByRole("button", { name: "Ask Supervisor", exact: true }).click();
   await expect(composer).toBeVisible();
 });
 
@@ -99,7 +99,7 @@ test("Supervisor exposes its composer to the native mobile host", async ({ page 
     .getByRole("navigation", { name: "Primary" })
     .getByRole("button", { name: /^Overview/ })
     .click();
-  await ui.getByRole("button", { name: "Ask Supervisor", exact: true }).click();
+  await ui.getByRole("banner").getByRole("button", { name: "Ask Supervisor", exact: true }).click();
   await expect
     .poll(async () =>
       (await snapshot())?.surfaces.some((s) => s.content.kind === "composer" && s.content.editable),
