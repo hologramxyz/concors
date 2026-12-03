@@ -74,6 +74,10 @@ export function parseStatus(output: string): Map<string, GitStatus> {
     const path = entry.slice(3);
     if (code === "!!") continue;
     if (code === "??" && result.has(path)) continue;
+    if (code === "UD" || code === "DU") {
+      result.set(path, "modified");
+      continue;
+    }
     result.set(
       path,
       code === "??" || code.includes("A") ? "added" : code.includes("D") ? "deleted" : "modified",

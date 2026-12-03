@@ -256,6 +256,41 @@ describe("working-tree line counts", () => {
     expect(expected.get(path)).toEqual({ added: 0, removed: 3, binary: false });
     expect(await lineCounts(root, status)).toEqual(expected);
   });
+
+  it.each(["UD", "DU"] as const)("counts the working copy in a %s conflict", async (code) => {
+    const root = gitRepo();
+    roots.push(root);
+    const path = "app.ts";
+    const file = join(root, path);
+    const commitSide = async (deletes: boolean) => {
+      if (deletes) await runGit(root, ["rm", "--", path]);
+      else {
+        writeFileSync(file, "one\ntheirs or ours\nthree\n");
+        await runGit(root, ["add", "--", path]);
+      }
+      await runGit(root, ["commit", "-qm", deletes ? "Delete file" : "Modify file"]);
+    };
+    await runGit(root, ["switch", "-c", "other"]);
+    await commitSide(code === "UD");
+    await runGit(root, ["switch", "main"]);
+    await commitSide(code === "DU");
+    const base = (await runGit(root, ["rev-parse", "HEAD"])).trim();
+    await expect(runGit(root, ["merge", "--no-edit", "other"])).rejects.toThrow();
+    expect(await runGit(root, ["status", "--porcelain=v1", "-z"])).toContain(`${code} ${path}\0`);
+
+    writeFileSync(file, "one\nresolution\nthree\n");
+    const status = await checkoutStatus(root);
+    expect(status.get(path)).toBe("modified");
+    const expected = parseNumstat(
+      await runGit(root, ["diff", base, "--numstat", "-z", "--no-renames", "--no-ext-diff"]),
+    );
+    expect(expected.get(path)).toEqual(
+      code === "UD"
+        ? { added: 1, removed: 1, binary: false }
+        : { added: 3, removed: 0, binary: false },
+    );
+    expect(await lineCounts(root, status)).toEqual(expected);
+  });
 });
 
 describe("SessionChangeTracker", () => {
