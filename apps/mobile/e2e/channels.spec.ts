@@ -48,6 +48,9 @@ for (const mode of ["dark", "light"] as const)
     await expect(log).toContainText("Hold the signup email");
     await expect(log.getByRole("separator", { name: "New messages" })).toBeVisible();
     await expect(log.getByRole("button", { name: "2 replies" })).toBeVisible();
+    // Under the Yesterday line a message shows only its time.
+    const yesterday = log.locator("article", { hasText: "Plan for Thursday" });
+    await expect(yesterday.locator("time").first()).toHaveText(/^\d{1,2}:\d{2}\s?[AP]M$/);
     await expect(log.getByRole("button", { name: /^👍 2/ })).toHaveAttribute(
       "aria-pressed",
       "true",

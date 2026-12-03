@@ -19,7 +19,14 @@ import { SessionCard } from "@/direct-messages/session-card";
 import { cardKey } from "@/direct-messages/chat-panel-state";
 import { splitWatchLinks } from "@/team/open-watch-link";
 import { WatchLinkAnchor } from "@/team/watch-link-anchor";
-import { messageTime, REACTION_EMOJI, reactionNames, repliesLabel, shortTime } from "./model";
+import {
+  messageTime,
+  REACTION_EMOJI,
+  reactionNames,
+  repliesLabel,
+  rowTime,
+  shortTime,
+} from "./model";
 
 /*
  * One row of a channel or a thread, as Slack draws them: full width, the face and name on the
@@ -150,7 +157,7 @@ export function ChannelMessage({
             <span className="font-medium">{author.name}</span>
             {author.kind === "bot" && <BotLabel />}
             <time className="text-xs text-muted-foreground" dateTime={message.createdAt}>
-              {messageTime(message.createdAt)}
+              {rowTime(message.createdAt, !inThread)}
             </time>
           </p>
         )}

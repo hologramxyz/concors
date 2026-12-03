@@ -107,6 +107,16 @@ export function messageTime(at: string, now = new Date()): string {
       });
 }
 
+/**
+ * A message's time on its row: only the time under a day line, which already says the day; the
+ * date too where no day line shows (a thread).
+ */
+export function rowTime(at: string, underDayLine: boolean, now = new Date()): string {
+  return underDayLine
+    ? new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+    : messageTime(at, now);
+}
+
 /** "4:52", for a grouped row's time on hover. */
 export function shortTime(at: string): string {
   return new Date(at)

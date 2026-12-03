@@ -4,6 +4,7 @@ import {
   byDay,
   channelName,
   dayLabel,
+  rowTime,
   grouped,
   linkLabel,
   linksIn,
@@ -60,6 +61,14 @@ describe("channels model", () => {
       message(3, person("a"), "2026-12-03T10:00:00"),
     ]);
     expect(days.map((d) => d.messages.length)).toEqual([1, 2]);
+  });
+
+  it("shows only the time under a day line, and the date too in a thread", () => {
+    const now = new Date("2026-12-03T18:00:00");
+    const yesterday = "2026-12-02T21:41:00";
+    expect(rowTime(yesterday, true, now)).not.toMatch(/Dec/);
+    expect(rowTime(yesterday, true, now)).toMatch(/9:41/);
+    expect(rowTime(yesterday, false, now)).toMatch(/Dec 2/);
   });
 
   it("toggles one's reaction at once, and drops an emoji nobody has left", () => {
