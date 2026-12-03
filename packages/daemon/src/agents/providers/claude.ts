@@ -24,6 +24,7 @@ import { claudeStore, TranscriptTooLargeError } from "./claude-store.ts";
 import { claudeHistory, claudeThinkingItems } from "./history.ts";
 import { launch } from "./launch.ts";
 import { AGENT_INSTRUCTIONS } from "../instructions.ts";
+import { claudeToolTouchesSecret } from "../admin-approvals.ts";
 import { resolveProfile } from "../../terminal/profiles.ts";
 import { killTree } from "../../host/kill-tree.ts";
 import {
@@ -139,6 +140,13 @@ export class ClaudeProvider extends EventProvider {
   private stderr = "";
   private readonly createQuery: typeof query;
   private readonly lockdown: boolean;
+  /**
+   * The turn was sent by a teammate below Admin: reading or changing a secret file asks first,
+   * even where Claude Code would not (reads, allowed commands, any permission mode), so the
+   * request reaches someone who may allow it (agents/admin-approvals.ts). Kept until the next turn
+   * says otherwise, so a turn Claude Code starts by itself keeps the last one's.
+   */
+  private secretGuard = false;
   constructor(
     cwd: string,
     onInput: InputHandler,
@@ -225,6 +233,27 @@ export class ClaudeProvider extends EventProvider {
       // Only makes the mode available to pick; each session still starts in "default".
       ...(bypassable ? { allowDangerouslySkipPermissions: true } : {}),
       hooks: {
+        PreToolUse: [
+          {
+            hooks: [
+              async (input) => {
+                const call = object(input);
+                if (
+                  !this.secretGuard ||
+                  !claudeToolTouchesSecret(string(call["tool_name"]), call["tool_input"])
+                )
+                  return {};
+                return {
+                  hookSpecificOutput: {
+                    hookEventName: "PreToolUse" as const,
+                    permissionDecision: "ask" as const,
+                    permissionDecisionReason: "Secret files need an Admin to approve.",
+                  },
+                };
+              },
+            ],
+          },
+        ],
         PostCompact: [
           {
             hooks: [
@@ -607,6 +636,7 @@ export class ClaudeProvider extends EventProvider {
     }
     if (method !== "turn/start" && method !== "command/execute")
       throw new Error(`Unsupported Claude operation: ${method}`);
+    this.secretGuard = p["secretGuard"] === true;
     if (method === "command/execute") {
       if (!this.controls.commands.some((c) => c.name === p["name"]))
         throw new Error("Unknown Claude command");

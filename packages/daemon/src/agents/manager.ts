@@ -17,6 +17,7 @@ import { generatedImage, readMessageImages, type MessageImage } from "./images.t
 import type { AgentAttachment, AgentUpload, Person } from "@concors/protocol";
 import { AGENT_USAGE_TTL_MS, unsupportedPlanUsage, type AgentPlanUsage } from "@concors/protocol";
 import { normalizeCommandExecutionCommand } from "./codex/command-display.ts";
+import { adminOnlyApproval } from "./admin-approvals.ts";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { stat } from "node:fs/promises";
@@ -431,6 +432,19 @@ export class AgentManager {
       detail: "",
       status: "completed",
     });
+  }
+  /**
+   * Whether a teammate may open this chat's secret files, by their role now (Admin and up). Set by
+   * the protocol endpoint, which knows each person's grants; unset, nobody but the owner may.
+   */
+  secretsAllowed?: (person: Person, info: AgentInfo) => boolean;
+  /**
+   * A turn on a teammate's login who is below Admin: the harness must ask before it reads or
+   * changes a secret file, so that request reaches an Admin (docs/sharing.md). The owner's turns,
+   * and Supervisor's, schedules' and bots' on the owner's login, are left as they were.
+   */
+  private guardsSecrets(info: AgentInfo): boolean {
+    return !!info.runAs && !this.secretsAllowed?.(info.runAs, info);
   }
   /** The author of what a request writes into a chat, when a person sent it. */
   private author(requestId: string): { by?: Person } {
@@ -2493,6 +2507,7 @@ export class AgentManager {
         input: [...(prompt ? [{ type: "text", text: inputText }] : []), ...uploaded],
         ...(command ?? {}),
         ...turnControls({ ...info, settings: settings ?? defaultSettings }),
+        ...(this.guardsSecrets(info) ? { secretGuard: true } : {}),
       }),
     );
     // Given once: from here on the new session has it in its own transcript.
@@ -3039,6 +3054,18 @@ export class AgentManager {
         .parse(params["decisionLabels"]);
     if (questions && !pending.decisionLabels?.decline)
       pending.decisionLabels = { ...pending.decisionLabels, decline: "Dismiss" };
+    if (pending.kind === "approval") {
+      // A Codex file change names its files only in the item it is about.
+      const item =
+        typeof params["itemId"] === "string" ? this.#store.agentItem(id, params["itemId"]) : null;
+      const adminOnly = adminOnlyApproval({
+        engine: info.engine ?? info.provider,
+        method,
+        params,
+        paths: item?.presentation?.files?.map((file) => file.path) ?? [],
+      });
+      if (adminOnly) pending.adminOnly = adminOnly;
+    }
     const choices = pending.kind === "approval" ? approvalActions(params) : undefined;
     if (choices) {
       pending.actions = choices.actions.map((action) => ({
