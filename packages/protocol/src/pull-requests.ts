@@ -161,6 +161,8 @@ export const PullRequestOperationSchema = z.discriminatedUnion("kind", [
     refresh: z.boolean().optional(),
     /** Open when absent. Merged and closed need PULL_REQUEST_STATES_CAPABILITY. */
     state: PullRequestStateSchema.optional(),
+    /** Opt into smaller first pages; clients without Load more get the legacy history limit. */
+    paginate: z.boolean().optional(),
     /** Continue one repository's merged or closed history, scoped to a single project. */
     page: z.object({ repository: GitHubRepositoryName, after: PullRequestCursor }).optional(),
   }),

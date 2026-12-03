@@ -32,13 +32,14 @@ export interface PullRequestListing {
   readonly repositories: RepositoryPullRequests[];
 }
 const BATCH_SIZE = 30;
-const pageSize = (state: PullRequestState) =>
-  state === "open" ? MAX_PULL_REQUESTS_PER_REPOSITORY : PULL_REQUEST_HISTORY_PAGE_SIZE;
+const pageSize = (paginate: boolean) =>
+  paginate ? PULL_REQUEST_HISTORY_PAGE_SIZE : MAX_PULL_REQUESTS_PER_REPOSITORY;
 
 export function pullRequestsQuery(
   repositories: readonly GitHubRepository[],
   state: PullRequestState = "open",
   after?: string,
+  paginate = after !== undefined,
 ) {
   const variables: Record<string, string> = {};
   const parameters: string[] = [];
@@ -55,8 +56,8 @@ export function pullRequestsQuery(
   const query = `query(${parameters.join(", ")}) { viewer { login } ${fields.join(" ")} }
 fragment PullRequestPage on Repository {
   nameWithOwner url viewerPermission
-  pullRequests(states: ${state.toUpperCase()}, first: ${pageSize(state)}${after === undefined ? "" : ", after: $after"}, orderBy: {field: UPDATED_AT, direction: DESC}) {
-    totalCount${state === "open" ? "" : "\n    pageInfo { hasNextPage endCursor }"}
+  pullRequests(states: ${state.toUpperCase()}, first: ${pageSize(paginate)}${after === undefined ? "" : ", after: $after"}, orderBy: {field: UPDATED_AT, direction: DESC}) {
+    totalCount${paginate ? "\n    pageInfo { hasNextPage endCursor }" : ""}
     nodes {
       number title url state isDraft createdAt updatedAt headRefName viewerDidAuthor
       author { login }${
@@ -165,7 +166,7 @@ function readPullRequest(node: z.infer<typeof PullRequestNode>): PullRequest | n
 export function readPullRequests(
   repositories: readonly GitHubRepository[],
   body: unknown,
-  state: PullRequestState = "open",
+  paginate = false,
 ): PullRequestListing {
   const response = Response.parse(body);
   if (!response.data) throw new Error(clip(response.errors?.[0]?.message ?? "GitHub error", 500));
@@ -192,7 +193,9 @@ export function readPullRequests(
       }
       const pageInfo = node.data.pullRequests.pageInfo;
       return {
-        ...(pageInfo?.hasNextPage && pageInfo.endCursor ? { nextCursor: pageInfo.endCursor } : {}),
+        ...(paginate && pageInfo?.hasNextPage && pageInfo.endCursor
+          ? { nextCursor: pageInfo.endCursor }
+          : {}),
         name: clip(node.data.nameWithOwner, 200),
         url: isGitHubUrl(node.data.url) ? clip(node.data.url, 2048) : fallback.url,
         openCount: node.data.pullRequests.totalCount,
@@ -200,7 +203,7 @@ export function readPullRequests(
         pullRequests: (node.data.pullRequests.nodes ?? [])
           .flatMap((item) => (item ? [readPullRequest(item)] : []))
           .filter((item): item is PullRequest => !!item)
-          .slice(0, pageSize(state)),
+          .slice(0, pageSize(paginate)),
         error: null,
       };
     }),
@@ -213,16 +216,17 @@ export async function fetchPullRequests(
   request: typeof fetch = fetch,
   state: PullRequestState = "open",
   after?: string,
+  paginate = after !== undefined,
 ): Promise<PullRequestListing> {
   let viewer: string | null = null;
   const results: RepositoryPullRequests[] = [];
   for (let start = 0; start < repositories.length; start += BATCH_SIZE) {
     const batch = repositories.slice(start, start + BATCH_SIZE);
-    const { query, variables } = pullRequestsQuery(batch, state, after);
+    const { query, variables } = pullRequestsQuery(batch, state, after, paginate);
     const listing = readPullRequests(
       batch,
       await gitHubGraphQL(token, query, variables, request),
-      state,
+      paginate,
     );
     viewer ??= listing.viewer;
     results.push(...listing.repositories);

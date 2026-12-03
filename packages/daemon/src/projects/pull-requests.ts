@@ -67,6 +67,7 @@ type Fetcher = (
   repositories: readonly GitHubRepository[],
   state: PullRequestState,
   after?: string,
+  paginate?: boolean,
 ) => Promise<PullRequestListing>;
 /** One pull request on GitHub: read it, merge, close or comment by node ID. */
 export interface PullRequestApi {
@@ -114,8 +115,8 @@ export class WorkspacePullRequests {
   constructor(
     workspace: WorkspaceStore,
     credentials = new GitHubCredentials(),
-    fetcher: Fetcher = (token, repositories, state, after) =>
-      fetchPullRequests(token, repositories, fetch, state, after),
+    fetcher: Fetcher = (token, repositories, state, after, paginate) =>
+      fetchPullRequests(token, repositories, fetch, state, after, paginate),
     api: PullRequestApi = gitHubPullRequests,
   ) {
     this.#workspace = workspace;
@@ -186,7 +187,7 @@ export class WorkspacePullRequests {
       action = "commented";
     }
     // Counts change at once rather than after the minute-long cache expires.
-    for (const state of ["open", "merged", "closed"])
+    for (const state of ["open", "merged", "closed", "merged:page", "closed:page"])
       this.#cache.delete(`${state}:${repositoryKey(repository)}`);
     // The change already happened on GitHub; a failed re-read must not report it as failed, or a
     // retry would post a closing comment twice. Fall back to what the change implies.
@@ -202,7 +203,7 @@ export class WorkspacePullRequests {
   }
 
   async #list(
-    { projects, refresh = false, state = "open", page }: List,
+    { projects, refresh = false, state = "open", paginate = false, page }: List,
     token: string,
   ): Promise<Outcome> {
     if (page && (state === "open" || projects.length !== 1))
@@ -239,6 +240,7 @@ export class WorkspacePullRequests {
       token,
       refresh,
       state,
+      state !== "open" && (paginate || !!page),
       page?.after,
     );
     const pageError = target && results.get(target)?.error;
@@ -280,10 +282,12 @@ export class WorkspacePullRequests {
     token: string,
     refresh: boolean,
     state: PullRequestState,
+    paginate: boolean,
     after?: string,
   ) {
+    const prefix = paginate ? `${state}:page:` : `${state}:`;
     const repositories = listed.map(
-      ([key, repository]) => [`${state}:${key}`, repository] as [string, GitHubRepository],
+      ([key, repository]) => [prefix + key, repository] as [string, GitHubRepository],
     );
     const now = Date.now();
     for (const [key, entry] of this.#cache)
@@ -302,6 +306,7 @@ export class WorkspacePullRequests {
         stale.map(([, repository]) => repository),
         state,
         after,
+        paginate,
       );
       stale.forEach(([key], index) => {
         const entry = {
@@ -324,7 +329,7 @@ export class WorkspacePullRequests {
     return new Map(
       await Promise.all(
         [...results].map(
-          async ([key, result]) => [key.slice(state.length + 1), await result] as const,
+          async ([key, result]) => [key.slice(prefix.length), await result] as const,
         ),
       ),
     );

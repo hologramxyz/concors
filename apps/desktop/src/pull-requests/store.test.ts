@@ -154,7 +154,10 @@ it("lists merged pull requests separately, only from daemons that support them",
   const merged = new PullRequestStore(connection, "merged");
   merged.refresh(workspace);
   await vi.waitFor(() => expect(merged.getSnapshot().status).toBe("listed"));
-  expect(connection.requestPullRequests.mock.calls[0]?.[0]).toMatchObject({ state: "merged" });
+  expect(connection.requestPullRequests.mock.calls[0]?.[0]).toMatchObject({
+    state: "merged",
+    paginate: true,
+  });
   const older = setup();
   const history = new PullRequestStore(older.connection, "closed");
   history.refresh(workspace);

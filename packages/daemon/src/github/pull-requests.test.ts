@@ -198,7 +198,29 @@ it("requests a bounded history page with a cursor and without open-row metadata"
         },
       },
     },
-    "merged",
+    true,
   );
   expect(last.repositories[0]?.nextCursor).toBeUndefined();
+});
+
+it("returns the legacy 25-row history to clients that do not opt into pagination", async () => {
+  const request = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+    const { query } = JSON.parse(String(init?.body));
+    expect(query).toContain("states: CLOSED, first: 25");
+    expect(query).not.toContain("pageInfo");
+    return Response.json({
+      data: {
+        r0: {
+          ...repository([]),
+          pullRequests: {
+            totalCount: 42,
+            nodes: Array.from({ length: 25 }, (_, index) => node(index + 1, { state: "CLOSED" })),
+          },
+        },
+      },
+    });
+  });
+  const result = await fetchPullRequests("token", [concors], request, "closed");
+  expect(result.repositories[0]?.pullRequests).toHaveLength(25);
+  expect(result.repositories[0]?.nextCursor).toBeUndefined();
 });

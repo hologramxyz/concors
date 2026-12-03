@@ -1,4 +1,7 @@
-import { PULL_REQUEST_HISTORY_PAGE_SIZE } from "../../packages/protocol/src/index.ts";
+import {
+  MAX_PULL_REQUESTS_PER_REPOSITORY,
+  PULL_REQUEST_HISTORY_PAGE_SIZE,
+} from "../../packages/protocol/src/index.ts";
 import type {
   PullRequest,
   PullRequestDetail,
@@ -141,7 +144,7 @@ const created = new Map<string, number>();
 
 export const fixtureGitHub: GitHubSource = {
   token: async () => "e2e-token",
-  fetch: async (_token, repositories, state = "open", after) => ({
+  fetch: async (_token, repositories, state = "open", after, paginate) => ({
     viewer: "e2e-user",
     repositories: repositories.map(({ owner, name }) => {
       const remote = `${owner}/${name}`;
@@ -150,13 +153,14 @@ export const fixtureGitHub: GitHubSource = {
         .filter((item) => stateOf(repository, item.number) === state)
         .map((item) => ({ ...item, state }));
       const start = Number(after ?? 0);
-      const end = start + PULL_REQUEST_HISTORY_PAGE_SIZE;
+      const end =
+        start + (paginate ? PULL_REQUEST_HISTORY_PAGE_SIZE : MAX_PULL_REQUESTS_PER_REPOSITORY);
       return {
         name: repository,
         url: `https://github.com/${repository}`,
         openCount: pullRequests.length,
-        pullRequests: state === "open" ? pullRequests : pullRequests.slice(start, end),
-        ...(state !== "open" && end < pullRequests.length ? { nextCursor: String(end) } : {}),
+        pullRequests: pullRequests.slice(start, end),
+        ...(paginate && end < pullRequests.length ? { nextCursor: String(end) } : {}),
         error: null,
         permission: "write" as const,
       };

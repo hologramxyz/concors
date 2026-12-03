@@ -402,11 +402,12 @@ it("continues just the requested repository and preserves the cached first page"
       repositories: readonly GitHubRepository[],
       _state: string,
       after?: string,
+      paginate?: boolean,
     ) => ({
       ...listing(repositories),
       repositories: listing(repositories).repositories.map((item) => ({
         ...item,
-        ...(after ? {} : { nextCursor: "first-page" }),
+        ...(paginate && !after ? { nextCursor: "first-page" } : {}),
       })),
     }),
   );
@@ -415,7 +416,7 @@ it("continues just the requested repository and preserves the cached first page"
     new GitHubCredentials(async () => "token"),
     fetcher,
   );
-  const request = async (page?: { repository: string; after: string }) => {
+  const request = async (page?: { repository: string; after: string }, paginate = true) => {
     const result = await service.request({
       type: "pull-request.request",
       requestId: randomUUID(),
@@ -425,6 +426,7 @@ it("continues just the requested repository and preserves the cached first page"
         projects: [{ projectId }],
         state: "merged",
         page,
+        ...(paginate ? { paginate: true } : {}),
       },
     });
     expect(PullRequestResultSchema.safeParse(result).success).toBe(true);
@@ -435,10 +437,21 @@ it("continues just the requested repository and preserves the cached first page"
   expect(first.workspaces[0]?.repositories).toHaveLength(2);
   const next = listed(await request({ repository: "Hologram/App", after: "first-page" }));
   expect(next.workspaces[0]?.repositories).toMatchObject([{ name: "hologram/app" }]);
-  expect(fetcher).toHaveBeenLastCalledWith("token", [app], "merged", "first-page");
+  expect(fetcher).toHaveBeenLastCalledWith("token", [app], "merged", "first-page", true);
   expect(listed(await request()).workspaces).toEqual(first.workspaces);
   expect(await request({ repository: "external/repo", after: "first-page" })).toMatchObject({
     status: "error",
   });
   expect(fetcher).toHaveBeenCalledTimes(2);
+  const legacy = listed(await request(undefined, false));
+  expect(legacy.workspaces[0]?.repositories[0]?.nextCursor).toBeUndefined();
+  expect(fetcher).toHaveBeenLastCalledWith(
+    "token",
+    [app, { owner: "hologram", name: "site" }],
+    "merged",
+    undefined,
+    false,
+  );
+  expect(listed(await request()).workspaces).toEqual(first.workspaces);
+  expect(fetcher).toHaveBeenCalledTimes(3);
 });

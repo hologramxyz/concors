@@ -153,7 +153,7 @@ export class PullRequestStore {
             directory: project.directory,
           })),
           ...(force ? { refresh: true } : {}),
-          ...(this.state === "open" ? {} : { state: this.state }),
+          ...(this.state === "open" ? {} : { state: this.state, paginate: true }),
         },
         crypto.randomUUID(),
       )
