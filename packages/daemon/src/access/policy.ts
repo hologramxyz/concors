@@ -798,11 +798,16 @@ export function filterOutgoing(
         },
       };
     }
+    case "access.state":
+      // A watch link shows its one conversation. Its connection still learns its own read-only
+      // grant (the app shows the chat as watch-only from it), but not who else is on the machine.
+      return identity.channel === "link" ? { ...message, present: [], members: [] } : message;
+    case "host.usage":
+      // Nor the machine's load.
+      return identity.channel === "link" ? null : message;
     case "daemon.ready":
     case "daemon.heartbeat":
     case "auth.refreshed":
-    case "access.state":
-    case "host.usage":
     case "error":
     case "workspace.result":
     case "project.result":

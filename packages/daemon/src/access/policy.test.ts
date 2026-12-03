@@ -1312,6 +1312,30 @@ describe("watch links", () => {
     ])
       expect(authorize(viewer, message, world).allow, message.type).toBe(false);
   });
+  it("gets only its chat and its own grant: not who is on the machine, nor its load", () => {
+    const access: DaemonMessage = {
+      type: "access.state",
+      you: { id: "u-guest", name: "Guest" },
+      owner: false,
+      grants: [{ p: P1, s: S1, r: "watch" }],
+      machineOwner: TONG,
+      present: [TONG, DASHK],
+      members: [{ person: DASHK, grants: [{ p: P1, r: "steer" }] }],
+    };
+    const usage = {
+      type: "host.usage",
+      usage: { sampledAt: 1, cpuPercent: 10, memoryBytes: 1, memoryTotalBytes: 2 },
+    } as unknown as DaemonMessage;
+    expect(filterOutgoing(viewer, access, world)).toEqual({
+      ...access,
+      present: [],
+      members: [],
+    });
+    expect(filterOutgoing(viewer, usage, world)).toBeNull();
+    // A teammate's own connection still hears both.
+    expect(filterOutgoing(guest("watch"), access, world)).toBe(access);
+    expect(filterOutgoing(guest("watch"), usage, world)).toBe(usage);
+  });
   it("is sent no pages being edited and no artifacts", () => {
     const activity: DaemonMessage = {
       type: "file.activity",
