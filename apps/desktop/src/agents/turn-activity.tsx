@@ -37,12 +37,12 @@ export function TurnActivity({
     setOpen(!open);
   };
   const failure = activityFailureLabel(rows);
-  const sections: { folded: boolean; rows: TimelineEntry[] }[] = [];
+  const sections: { id: string; folded: boolean; rows: TimelineEntry[] }[] = [];
   for (const row of rows) {
     const folded = isActivityStep(row);
     const last = sections.at(-1);
     if (last?.folded === folded) last.rows.push(row);
-    else sections.push({ folded, rows: [row] });
+    else sections.push({ id: row.id, folded, rows: [row] });
   }
   return (
     <article aria-label="Turn activity" className="text-sm">
@@ -65,15 +65,15 @@ export function TurnActivity({
           />
         </button>
       </div>
-      {sections.map(({ folded, rows: section }) =>
+      {sections.map(({ id, folded, rows: section }) =>
         folded ? (
-          <Collapse key={section[0]!.id} open={open}>
+          <Collapse key={id} open={open}>
             <div data-collapse-rows className="mt-1 ml-[7px] space-y-1 border-l pl-4">
               {section.map(renderRow)}
             </div>
           </Collapse>
         ) : (
-          <div key={section[0]!.id} className="my-5 space-y-5">
+          <div key={id} className="my-5 space-y-5">
             {section.map(renderRow)}
           </div>
         ),

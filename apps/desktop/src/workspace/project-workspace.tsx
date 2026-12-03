@@ -132,6 +132,7 @@ export function ProjectWorkspace({
   // mirrors the state so blur after Enter/Escape cannot commit twice or resurrect a cancelled edit.
   const [renaming, setRenaming] = useState<{ tabId: string; value: string } | null>(null);
   const renameRef = useRef<{ tabId: string; value: string } | null>(null);
+  const menuRenameTabId = useRef<string | null>(null);
   const setRename = (next: { tabId: string; value: string } | null) => {
     renameRef.current = next;
     setRenaming(next);
@@ -509,13 +510,18 @@ export function ProjectWorkspace({
                     <ContextMenu.Content
                       className="z-50 min-w-40 rounded-[calc(var(--radius)+(0.25rem+1px)*var(--concentric))] border bg-popover p-1 text-ui text-popover-foreground shadow-md"
                       onCloseAutoFocus={(event) => {
-                        // Keep focus on the rename input instead of returning it to the tab.
-                        if (renameRef.current?.tabId === tab.id) event.preventDefault();
+                        if (menuRenameTabId.current !== tab.id) return;
+                        menuRenameTabId.current = null;
+                        event.preventDefault();
+                        // Mount the editor after the menu releases its focus trap.
+                        startRename(tab);
                       }}
                     >
                       <ContextMenu.Item
                         disabled={!connected}
-                        onSelect={() => startRename(tab)}
+                        onSelect={() => {
+                          menuRenameTabId.current = tab.id;
+                        }}
                         className="flex items-center gap-2 rounded px-2 py-1.5 outline-none focus:bg-accent data-disabled:opacity-40"
                       >
                         <Pencil className="size-4" /> Rename tab

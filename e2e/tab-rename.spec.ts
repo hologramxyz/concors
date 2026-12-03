@@ -6,6 +6,39 @@ import { seedProject } from "./support/projects.ts";
 import { chooseProvider } from "./support/agents.ts";
 import { tab } from "./support/tabs.ts";
 
+test("Rename tab from the tab bar selects the title and saves the replacement on Enter", async ({
+  page,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-tab-menu-rename-"));
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Rename from tab menu", directory);
+    const tabs = page.getByLabel("Project tabs", { exact: true });
+    const editor = tabs.getByRole("textbox", { name: "Tab name", exact: true });
+
+    await tab(page, 0).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Rename tab", exact: true }).click();
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveValue("Terminal");
+    await expect
+      .poll(() =>
+        editor.evaluate((input: HTMLInputElement) => [input.selectionStart, input.selectionEnd]),
+      )
+      .toEqual([0, "Terminal".length]);
+
+    await page.keyboard.type("Build logs");
+    await page.keyboard.press("Enter");
+    await expect(editor).toHaveCount(0);
+    const renamed = tabs.getByRole("button", { name: "Build logs", exact: true });
+    await expect(renamed).toBeVisible();
+    await page.reload();
+    await expect(renamed).toBeVisible();
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("double-clicking a tab renames it inline, and the name persists and syncs", async ({
   page,
   browser,

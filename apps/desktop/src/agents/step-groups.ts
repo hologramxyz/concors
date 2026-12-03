@@ -150,24 +150,26 @@ export function isActivityStep(item: TimelineEntry): boolean {
 export function groupTurnActivity(rows: readonly TimelineEntry[]): TimelineEntry[] {
   const view: TimelineEntry[] = [];
   let start = 0;
-  while (start < rows.length) {
-    const turnId = rows[start]!.turnId;
+  for (let head = rows[start]; head; head = rows[start]) {
+    const turnId = head.turnId;
     let end = start;
     let first = -1;
+    let anchor: TimelineEntry | undefined;
     let last = -1;
-    while (end < rows.length) {
-      const row = rows[end]!;
+    for (let row: TimelineEntry | undefined = head; row; row = rows[end]) {
       // Supervisor watches can post a system notice under their own turn while this turn runs.
       if (row.turnId !== turnId && (first === -1 || row.kind !== "system")) break;
       if (isActivityStep(row)) {
-        if (first === -1) first = end;
+        if (!anchor) {
+          first = end;
+          anchor = row;
+        }
         last = end;
       }
       end += 1;
     }
-    if (first === -1) view.push(...rows.slice(start, end));
+    if (!anchor) view.push(...rows.slice(start, end));
     else {
-      const anchor = rows[first]!;
       view.push(
         ...rows.slice(start, first),
         { ...anchor, id: `activity:${anchor.id}`, activity: rows.slice(first, last + 1) },
