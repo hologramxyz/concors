@@ -50,7 +50,7 @@ async function setup() {
   cleanups.push(async () => {
     registry.close();
     workspace.close();
-    await rm(directory, { recursive: true, force: true });
+    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
   return { directory, workspace, registry, id: info.id };
 }
