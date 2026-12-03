@@ -256,3 +256,26 @@ test("In a narrow window the Supervisor folds, and opens over the list", async (
   await page.setViewportSize({ width: 1360, height: 850 });
   await expect(page.getByTestId("supervisor-panel")).toBeVisible();
 });
+
+test("Overview's title row keeps one height, Supervisor open, folded or on the board", async ({
+  page,
+  seeded,
+}) => {
+  void seeded;
+  test.setTimeout(90_000);
+  const overview = await openOverview(page);
+  await expect(page.getByTestId("supervisor-panel")).toBeVisible();
+  const titleRow = page.locator("header").filter({ hasText: "Overview" }).first();
+  const height = async () => (await titleRow.boundingBox())?.height ?? 0;
+  const open = await height();
+  // Folded, the title row gains Ask Supervisor and keeps its height; so it does on the board.
+  await page.getByRole("button", { name: "Fold Supervisor" }).click();
+  await expect(titleRow.getByRole("button", { name: "Ask Supervisor" })).toBeVisible();
+  expect(await height()).toBeCloseTo(open, 0);
+  await overview
+    .getByRole("tablist", { name: "Overview layout" })
+    .getByRole("tab", { name: "Board" })
+    .click();
+  await expect(overview.locator("[data-overview-board]")).toBeVisible();
+  expect(await height()).toBeCloseTo(open, 0);
+});
