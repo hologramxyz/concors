@@ -1,13 +1,15 @@
+import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { WebSocket } from "ws";
-import { PROTOCOL_VERSION } from "@concors/protocol";
+import { AgentInfoSchema, PROTOCOL_VERSION } from "@concors/protocol";
 
 import { loadDaemonConfig } from "../config.ts";
 import { createDaemonServer, type DaemonServer } from "../server.ts";
 import { encodeIdentity, IDENTITY_HEADER } from "../access/identity.ts";
+import { WorkspaceStore } from "../workspace/store.ts";
 import { createLogger } from "./log.ts";
 import { createDirectMessages } from "./direct-messages.ts";
 
@@ -24,10 +26,42 @@ afterEach(async () => {
   if (directory) await rm(directory, { recursive: true, force: true });
 });
 
-it("carries a tag to the session host's bots as the person who tagged", async () => {
+const roles = ["owner", "teammate"] as const;
+it.each(roles)("%s tags reach the session host's bots with a visible chat", async (role) => {
   directory = await mkdtemp(join(tmpdir(), "concors-dm-host-"));
+  const workspacePath = join(directory, "state.db");
+  const projectId = randomUUID();
+  const store = new WorkspaceStore(workspacePath);
+  store.execute({
+    type: "workspace.command",
+    commandId: randomUUID(),
+    epoch: store.snapshot().epoch,
+    operation: { kind: "project.add", projectId, name: "Launch", directory },
+  });
+  const now = new Date().toISOString();
+  store.createBackgroundAgent(
+    AgentInfoSchema.parse({
+      id: randomUUID(),
+      projectId,
+      provider: "claude",
+      name: "Existing chat",
+      directory,
+      model: null,
+      threadId: null,
+      turnId: null,
+      status: "idle",
+      error: null,
+      startedAt: now,
+      turnStartedAt: null,
+      updatedAt: now,
+      revision: 0,
+      pending: [],
+      attention: null,
+    }),
+  );
+  store.close();
   server = createDaemonServer(loadDaemonConfig({ port: 0, logLevel: "silent" }, {}), {
-    workspacePath: join(directory, "state.db"),
+    workspacePath,
     internalToken: SECRET,
   });
   const port = Number(new URL(await server.listen()).port);
@@ -43,7 +77,10 @@ it("carries a tag to the session host's bots as the person who tagged", async ()
         sessionId: "control-plane:dm-tag",
         organizationId: "org",
         expiresAt: Date.now() + 60_000,
-        access: { kind: "guest", grants: [] },
+        access:
+          role === "owner"
+            ? { kind: "owner" }
+            : { kind: "guest", grants: [{ p: projectId, r: "admin" }] },
         name: "Dashk",
       }),
     },
@@ -124,7 +161,7 @@ it("carries a tag to the session host's bots as the person who tagged", async ()
     socket.send(
       JSON.stringify({
         type: "client.hello",
-        capabilities: ["bots-v1"],
+        capabilities: ["bots-v1", "agent-providers-v2"],
         protocolVersion: PROTOCOL_VERSION,
         client: { kind: "test", name: "device", version: "0.0.0" },
       }),

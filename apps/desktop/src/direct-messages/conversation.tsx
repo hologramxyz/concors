@@ -11,7 +11,7 @@ import {
 import { Popover } from "radix-ui";
 import { ArrowUp, AtSign, LoaderCircle, MessageSquare, MoreHorizontal, X } from "lucide-react";
 import type { DmCardInput, DmConversation, DmMember, DmMessage } from "@concors/api-client";
-import { dmCardStatus, dmCardStatusLabel, type AgentInfo } from "@concors/protocol";
+import { dmCardStage, dmCardStatus, type AgentInfo } from "@concors/protocol";
 import { AgentMarkdown } from "@/agents/markdown";
 import { AgentLoadingIcon } from "@/agents/activity";
 import { useAgents } from "@/agents/context";
@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { MemberAvatar } from "./avatars";
+import { BotLabel } from "@/bots/bot-label";
 import { useTeamAccess } from "@/team/access";
 import { memberRoleOnMachine } from "@/team/member-chats";
 import { MemberMenu } from "@/team/member-panel";
@@ -33,6 +34,7 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { useDirectMessages, useDmSnapshot } from "./use-direct-messages";
 import { keptMentions, matchNames, membersSummary, mentionQuery, tagStatusLabel } from "./model";
 import { SessionCard } from "./session-card";
+import { cardKey } from "./chat-panel-state";
 
 /*
  * One conversation: its messages, with who wrote each (people round, bots square), session cards
@@ -73,7 +75,12 @@ export function ConversationHeader({
                     }}
                     role={memberRoleOnMachine(access, projects, member.userId)}
                     here={!!access?.present.some((person) => person.id === member.userId)}
-                    shared={shared?.find((entry) => entry.owner.userId === member.userId)}
+                    // Not the machine in view: its chats are listed already, once.
+                    shared={shared?.find(
+                      (entry) =>
+                        entry.owner.userId === member.userId &&
+                        entry.machine.id !== context.machineId,
+                    )}
                     tooltip={memberLabel(member)}
                   >
                     <button
@@ -264,7 +271,12 @@ function Message({
   const cards = message.cards.length > 0 && (
     <div className="mt-2 flex flex-col gap-2">
       {message.cards.map((card) => (
-        <SessionCard key={card.id} card={card} onOpen={(open) => context?.onOpenCard(open)} />
+        <SessionCard
+          key={card.id}
+          card={card}
+          open={card.access === "open" && context?.openedCard === cardKey(card)}
+          onOpen={(open) => context?.onOpenCard(open)}
+        />
       ))}
     </div>
   );
@@ -295,19 +307,29 @@ function Message({
   const author = message.author;
   return (
     <article data-dm-message={author.kind} className="flex gap-3">
-      <MemberAvatar
-        member={{
-          kind: author.kind,
-          name: author.name,
-          color: author.kind === "bot" ? author.color : null,
-        }}
-        size={24}
-        className="mt-0.5"
-      />
+      {author.kind === "bot" ? (
+        <MemberAvatar
+          member={{
+            kind: "bot",
+            name: author.name,
+            color: author.color,
+            botId: author.memberId ? members.get(author.memberId)?.botId : undefined,
+          }}
+          size={26}
+          live
+          className="mt-1 w-8 justify-center"
+        />
+      ) : (
+        <MemberAvatar
+          member={{ kind: author.kind, name: author.name, color: null }}
+          size={24}
+          className="mt-0.5"
+        />
+      )}
       <div className="min-w-0 flex-1">
         <p className="mb-1 flex flex-wrap items-baseline gap-x-2 text-sm">
           <span className="font-medium">{author.name}</span>
-          {author.kind === "bot" && <span className="text-xs text-muted-foreground">Bot</span>}
+          {author.kind === "bot" && <BotLabel />}
           <time className="text-xs text-muted-foreground" dateTime={message.createdAt}>
             {when(message.createdAt)}
           </time>
@@ -639,5 +661,5 @@ function Composer({ conversation }: { conversation: DmConversation }) {
 }
 
 function dmCardLabel(agent: AgentInfo): string {
-  return dmCardStatusLabel(dmCardStatus(agent));
+  return dmCardStage({ status: dmCardStatus(agent), filesChanged: agent.changes?.files ?? 0 });
 }

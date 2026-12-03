@@ -1,12 +1,15 @@
 import {
+  finishedStage,
   roleAtLeast,
   sessionRole,
+  WORK_STAGES,
   type AccessGrant,
   type AgentInfo,
   type Person,
   type SupervisorBrief,
   type SupervisorDelivery,
   type WorkspaceSnapshot,
+  type WorkStage,
 } from "@concors/protocol";
 import { approvalDetails } from "@/agents/approval-details";
 import { approvalParts, approvalSummary, field } from "@/agents/approval-summary";
@@ -27,13 +30,8 @@ import { waitingWords } from "./paused-notice";
  * work: someone who closed a chat is done with it, but an agent waiting on a person must not be
  * left stuck where nobody looks.
  */
-export type OverviewGroup = "Needs you" | "Working" | "Ready for review" | "Done";
-export const overviewGroups: readonly OverviewGroup[] = [
-  "Needs you",
-  "Working",
-  "Ready for review",
-  "Done",
-];
+export type OverviewGroup = WorkStage;
+export const overviewGroups: readonly OverviewGroup[] = WORK_STAGES;
 /** Done is history: the most recent rows are what is worth a glance beside the chat. */
 export const DONE_LIMIT = 20;
 /**
@@ -228,9 +226,7 @@ export function overviewRows(
         : state === "working" || queued
           ? "Working"
           : delivery || state === "done" || (shown.has(agent.id) && agent.turnId)
-            ? changedFiles(agent)
-              ? "Ready for review"
-              : "Done"
+            ? finishedStage(changedFiles(agent))
             : null;
     if (!group) return [];
     // A brief describes one turn; an earlier turn's says nothing about the current one.

@@ -1,6 +1,11 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { MachineProcess } from "@concors/protocol";
-import { discoveredPreviews, previewUsage } from "./discovered-previews";
+import {
+  chatPreviews,
+  discoveredPreviews,
+  previewUsage,
+  withChatNames,
+} from "./discovered-previews";
 
 const process: MachineProcess = {
   id: "10:20",
@@ -99,4 +104,72 @@ it("flags a preview left running for days or holding a lot of memory, and says w
       now,
     ).warning,
   ).toBe("Running for 22 days and holding 2.0 GiB of memory. Stop it if you no longer need it.");
+});
+
+describe("the previews Artifacts lists unpinned", () => {
+  const PRICING = "11111111-1111-4111-8111-111111111111";
+  const DOCS = "22222222-2222-4222-8222-222222222222";
+  const HIDDEN = "33333333-3333-4333-8333-333333333333";
+  const SUPERVISOR = "44444444-4444-4444-8444-444444444444";
+  const listener = (id: string, name: string, previews: MachineProcess["previews"]) => ({
+    ...process,
+    id,
+    name,
+    ports: previews.map((preview) => preview.port),
+    previews,
+  });
+  const items = discoveredPreviews(
+    [
+      listener("1:1", "node", [{ port: 3000, protocol: "http", sessionId: PRICING }]),
+      listener("2:1", "node", [
+        { port: 4000, protocol: "http", sessionId: DOCS, name: "Docs site" },
+        { port: 4001, protocol: "http", sessionId: DOCS },
+      ]),
+      // Run by hand, or by another app on the computer: no chat to tie it to.
+      listener("3:1", "python3", [{ port: 8000, protocol: "http" }]),
+      listener("4:1", "postgres-ui", [{ port: 9000, protocol: "http" }]),
+      // Started by a chat this person cannot see, or by the supervisor.
+      listener("5:1", "node", [{ port: 5000, protocol: "http", sessionId: HIDDEN }]),
+      listener("6:1", "node", [{ port: 6000, protocol: "http", sessionId: SUPERVISOR }]),
+    ],
+    { previewUrl: (preview) => `http://127.0.0.1:${preview.port}/` },
+  );
+  const chats = [
+    { id: PRICING, projectId: "site", name: "claude", paneName: "Pricing page" },
+    { id: DOCS, projectId: "docs", name: "Docs", tabName: "Docs chat" },
+    { id: SUPERVISOR, projectId: "site", name: "Supervisor", supervisor: true as const },
+  ];
+
+  it("lists only servers a visible chat started, named by the agent or else by the chat", () => {
+    expect(
+      chatPreviews(withChatNames(items, chats), chats).map((item) => [item.port, item.name]),
+    ).toEqual([
+      [3000, "Pricing page"],
+      [4000, "Docs site"],
+      [4001, "Docs chat"],
+    ]);
+  });
+
+  it("adds the port only when one chat runs several unnamed previews", () => {
+    const two = discoveredPreviews(
+      [
+        listener("7:1", "node", [
+          { port: 3000, protocol: "http", sessionId: PRICING },
+          { port: 3001, protocol: "http", sessionId: PRICING },
+        ]),
+      ],
+      { previewUrl: (preview) => `http://127.0.0.1:${preview.port}/` },
+    );
+    expect(withChatNames(two, chats).map((item) => item.name)).toEqual([
+      "Pricing page :3000",
+      "Pricing page :3001",
+    ]);
+    // Others keep their process's name, wherever they are listed.
+    expect(withChatNames(items, chats).find((item) => item.port === 8000)?.name).toBe("python3");
+  });
+
+  it("on a workspace page, lists only that workspace's chats' servers", () => {
+    expect(chatPreviews(items, chats, "docs").map((item) => item.port)).toEqual([4000, 4001]);
+    expect(chatPreviews(items, chats, "elsewhere")).toEqual([]);
+  });
 });

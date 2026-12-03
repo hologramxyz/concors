@@ -17,6 +17,10 @@ export {
   NotificationDeduplicator,
   NotificationTargetSchema,
   type NotificationTarget,
+  DmNotificationTargetSchema,
+  dmNotificationTarget,
+  conversationHref,
+  type DmNotificationTarget,
 } from "./notifications.ts";
 
 export * from "./hosts.ts";

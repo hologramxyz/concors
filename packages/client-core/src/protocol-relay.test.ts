@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createProtocolRelay, type RelayConnection } from "./protocol-relay.ts";
-import type { DaemonMessage } from "@concors/protocol";
+import type { AccessStateMessage, DaemonMessage } from "@concors/protocol";
 
 const id = "11111111-1111-4111-8111-111111111111";
 const hello = {
@@ -30,6 +30,7 @@ function setup(beforeSend?: Parameters<typeof createProtocolRelay>[2]) {
     onSchedules: vi.fn(() => off),
     onTriggers: vi.fn(() => off),
     onBots: vi.fn(() => off),
+    subscribeAccess: vi.fn(() => off),
     requestBot: vi.fn<RelayConnection["requestBot"]>(async (_, requestId) => ({
       type: "bot.result",
       requestId,
@@ -249,7 +250,7 @@ describe("offline UI protocol relay", () => {
     expect(off).toHaveBeenCalledOnce();
     await relay.receive({ type: "host.subscribe", enabled: true });
     relay.dispose();
-    expect(off).toHaveBeenCalledTimes(11);
+    expect(off).toHaveBeenCalledTimes(12);
     const count = messages.length;
     listener(null);
     expect(messages).toHaveLength(count);
@@ -304,7 +305,7 @@ describe("offline UI protocol relay", () => {
     expect(connection.sendTerminalInput).toHaveBeenCalledOnce();
     relay.dispose();
     relay.dispose();
-    expect(off).toHaveBeenCalledTimes(9);
+    expect(off).toHaveBeenCalledTimes(10);
     expect(connection.requestTerminal).toHaveBeenLastCalledWith(
       { kind: "detach", sessionId: id },
       expect.any(String),
@@ -409,6 +410,26 @@ it("relays the bot list and bot changes, so the phone can make and set up bots",
   await relay.receive({ type: "bot.request", requestId: id, operation: { kind: "list" } });
   expect(connection.requestBot).toHaveBeenCalledWith({ kind: "list" }, id);
   expect(messages.at(-1)).toMatchObject({ type: "bot.result", requestId: id });
+});
+
+it("relays who this device is on the machine, once it is known", async () => {
+  const { connection, relay, messages } = setup();
+  await relay.receive(hello);
+  const listener = vi.mocked(connection.subscribeAccess).mock.calls[0]?.[0];
+  const count = messages.length;
+  listener?.(null);
+  expect(messages).toHaveLength(count);
+  const access: AccessStateMessage = {
+    type: "access.state",
+    you: { id: "u-tong", name: "Tong", owner: true },
+    owner: true,
+    grants: [],
+    machineOwner: { id: "u-tong", name: "Tong", owner: true },
+    present: [],
+    members: [{ person: { id: "u-dashk", name: "Dashk" }, grants: [{ p: id, s: id, r: "watch" }] }],
+  };
+  listener?.(access);
+  expect(messages.at(-1)).toEqual(access);
 });
 
 it("relays schedule updates and mutations through the native connection", async () => {

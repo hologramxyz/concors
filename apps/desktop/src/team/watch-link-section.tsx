@@ -1,14 +1,25 @@
 import { useEffect, useState } from "react";
-import { ApiError, type WatchLink } from "@concors/api-client";
+import type { WatchLink } from "@concors/api-client";
 import { api } from "@/auth/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  watchLinkSectionShown,
+  watchLinksUnavailable,
+  type WatchLinkLoad,
+} from "./watch-link-state";
 
 /*
  * A chat's watch link, in its Share dialog (docs/watch-links.md): off until its owner or an Admin
  * turns it on; then a link anyone in the team can open to read the chat live, and nothing else.
  * Turning it off kills that link for good. The control plane keeps links; the machine enforces them.
+ * A control plane without watch links yet answers 404: then the section is not shown at all, and
+ * it is asked again each time the dialog opens, so the section comes back by itself.
  */
+
+/** Whether the last answer, in this window, had watch links; null before any. */
+let lastAvailable: boolean | null = null;
+
 export function WatchLinkSection({
   machineId,
   organizationId,
@@ -22,8 +33,9 @@ export function WatchLinkSection({
   projectId: string;
   sessionId: string;
 }) {
-  // undefined while loading; null when off.
-  const [link, setLink] = useState<WatchLink | null | undefined>(undefined);
+  const [load, setLoad] = useState<WatchLinkLoad>({ kind: "loading" });
+  const link = load.kind === "ready" ? load.link : null;
+  const setLink = (next: WatchLink | null) => setLoad({ kind: "ready", link: next });
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,13 +44,19 @@ export function WatchLinkSection({
     let current = true;
     api
       .listWatchLinks(machineId, sessionId)
-      .then((links) => current && setLink(links[0] ?? null))
+      .then((links) => {
+        lastAvailable = true;
+        if (current) setLoad({ kind: "ready", link: links[0] ?? null });
+      })
       .catch((cause: unknown) => {
+        if (watchLinksUnavailable(cause)) {
+          lastAvailable = false;
+          if (current) setLoad({ kind: "unavailable" });
+          return;
+        }
         if (!current) return;
-        setLink(null);
-        // A control plane without watch links yet answers 404: the switch just starts off.
-        if (!(cause instanceof ApiError && cause.status === 404))
-          setError(cause instanceof Error ? cause.message : "Could not load the watch link");
+        setLoad({ kind: "ready", link: null });
+        setError(cause instanceof Error ? cause.message : "Could not load the watch link");
       });
     return () => {
       current = false;
@@ -72,6 +90,7 @@ export function WatchLinkSection({
       setError("Could not copy. Select the link and copy it yourself.");
     }
   };
+  if (!watchLinkSectionShown(load, lastAvailable)) return null;
   return (
     <section aria-label="Watch link" className="flex flex-col gap-2 border-t pt-3 text-sm">
       <label className="flex items-start gap-3">
@@ -87,7 +106,7 @@ export function WatchLinkSection({
           role="switch"
           aria-label="Watch link"
           checked={!!link}
-          disabled={busy || link === undefined}
+          disabled={busy || load.kind === "loading"}
           onChange={(event) => void toggle(event.target.checked)}
           className="mobile-setting-toggle mt-1 size-4 shrink-0 accent-primary"
         />

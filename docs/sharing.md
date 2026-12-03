@@ -95,7 +95,9 @@ teammate's Only me chat, and a bot is never woken by a mention in one, nor by a 
 anywhere (only its owner's). The owner's own Only me chats stay visible to the owner's tools. The
 gateway that keeps session cards live listens on its own `cards` channel, which may only subscribe;
 it reports an Only me chat's card as private from the start, so the control plane shows it only to
-its creator. Pushed attention notices skip teammates' Only me chats too.
+its creator. A teammate's Only me chat that finishes or needs input pushes to that teammate's
+phone alone, and the owner's own Only me chats to the owner alone
+([mobile backend](mobile-backend.md)).
 
 ## Authors and approvals
 
@@ -127,12 +129,13 @@ the machine's shared history like any account's, so the chat continues whoever s
 
 ## In the app
 
-- **Share** in the workspace header: this chat or the whole workspace. Invite by email with a role
-  (each says what it allows), or everyone in the team; change or remove access; see "<name> will
-  see" with what is and is not shared before inviting. Someone not yet in the team is invited, and
-  their share waits until they join. A chat's creator finds Only me there.
-- The header shows who else is on the workspace, with a dot for who is here now. Clicking someone
-  opens their **member panel** (below).
+- **Two levels, each with its own Share** (below). Invite by email with a role (each says what it
+  allows), or everyone in the team; change or remove access; see "<name> will see" (or "People you
+  add will see") with what is and is not shared before inviting. Someone not yet in the team is
+  invited, and their share waits until they join. A chat's creator finds Only me in the chat's.
+- The workspace header shows who else has the whole workspace, with a dot for who is here now.
+  Clicking someone opens their **member panel** (below). Someone with one chat shows on that
+  chat's pane instead.
 - A chat's Share dialog also has its **watch link**: a read-only link to that chat for anyone in
   the team ([Watch links](watch-links.md)).
 - Someone who can only watch reads the chat with a note in place of the composer, and cannot answer
@@ -143,6 +146,34 @@ the machine's shared history like any account's, so the chat continues whoever s
   (`isMachineOwner` and `viewFor` in `team/access.ts`, on desktop and phone).
 - Machines shared with you are in the machine menu and under Shared with you (below); team
   invitations wait in Settings, Account.
+
+## Two levels
+
+Sharing happens at two levels, and the app keeps them apart so a desk of several chats never looks
+shared as one:
+
+- **The workspace**: everyone added sees every chat in it (except Only me ones), its files and its
+  previews. Its Share is **Share <workspace>** at the right of the workspace header and in the
+  workspace's sidebar menu ("…"), and its dialog says "People you add can open every chat in
+  <workspace> on this machine".
+- **One chat**: its pane header shows that chat's own access next to its name: the faces of who
+  can see it (its own shares and its workspace's, the higher role kept), or **Only me** with a
+  lock. The tooltip says each one's role and where it comes from ("Simone can steer this chat",
+  "Dashk can watch all of Concors site", "Tong owns this machine"). Whoever may share opens the
+  chat's Share dialog from there or from the pane's menu (**Share chat**); a chat nobody else can
+  see shows a plain Share button instead of faces. Two chats side by side each show their own.
+  Bots, Supervisor and a teammate's chat on another machine show none: they are never shared
+  from here.
+
+Where the faces come from: someone who may share reads the control plane's list of the machine's
+shares (`team/machine-shares.ts`, once for every pane, again after any change in a Share dialog and
+every minute); anyone else reads the people the machine reported (`access.state` members, the
+machine's owner first). It only shows what the device was already told, and decides nothing: the
+machine still checks every request (`access/policy.ts`), and a tab still shows only when every pane
+in it is visible to that person. On the phone, the chat in view shows the same faces in its tab,
+from what the machine reported (the app's relay passes `access.state` on to the phone's screens).
+Code: `team/chat-access.ts` (tested in `chat-access.test.ts`),
+`team/chat-access-badge.tsx`; e2e in `e2e/share-split.spec.ts`.
 
 ## Member panel
 
@@ -250,6 +281,12 @@ Pages, artifacts from chats, member panels and watch links have their own tests 
   opens both as panes beside his own chat, sends in one, is refused in the other, reloads, sees
   Dashk's machine go offline (Shared with you keeps the names) and come back, and then sees Dashk
   stop sharing. A narrow pane keeps the initial and the role, with the machine in the tooltip.
+- `e2e/share-split.spec.ts`: the two levels. Tong's desk has two chats side by side, one shared
+  with Simone (Steer) and Dashk (Watch), one Only me, and each pane header says so; Share in the
+  workspace header and the workspace's menu shares the workspace; Dashk, with Watch on one chat,
+  sees that chat's header (Tong and Simone), no Share, and nothing of the Only me chat.
+- `team/chat-access.test.ts`: who a pane header lists, from shares or from what the machine
+  reported, roles kept from the higher grant, Only me, and no sharing for bots or Supervisor.
 - `apps/mobile/e2e/shared.spec.ts`: the phone's Shared with you, and none when nothing is shared.
 - `team/shared.test.ts` (kept names), `managed/direct-messages.test.ts` (reporting renames),
   `access/policy.test.ts` (remote panes, previews, the `cards` channel), `agents/sessions.test.ts` (no

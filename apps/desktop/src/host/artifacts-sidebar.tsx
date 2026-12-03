@@ -10,7 +10,13 @@ import {
 import { SidebarEmpty, SidebarSection } from "@/components/sidebar-section";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { openPreview } from "@/tauri/open-external";
-import { discoveredPreviews, previewUsage, type DiscoveredPreview } from "./discovered-previews";
+import {
+  chatPreviews,
+  discoveredPreviews,
+  withChatNames,
+  previewUsage,
+  type DiscoveredPreview,
+} from "./discovered-previews";
 import { StopProcessDialog } from "./stop-process-dialog";
 import { useProcesses } from "./use-processes";
 import { FileTypeIcon } from "@/files/file-type-icon";
@@ -24,8 +30,8 @@ const RECENT_ARTIFACTS = 5;
 
 /**
  * Artifacts: what agents and people made, at hand from the sidebar. Pinned items lead, files and
- * previews alike, from every open workspace; then the previews running now (recent work), a few
- * at a time. A pinned file opens as a file tab of its workspace; a preview opens in the browser.
+ * previews alike, from every open workspace; then the previews this workspace's chats run now
+ * (recent work), a few at a time, never other servers on the computer (chatPreviews). A pinned file opens as a file tab of its workspace; a preview opens in the browser.
  * Pins live in the daemon's workspace metadata, so every device lists the same ones; a pinned
  * preview whose server has stopped stays listed, quieter, until it runs again or is unpinned.
  */
@@ -67,15 +73,17 @@ export function ArtifactsSidebar({
     connection?.state.status === "ready" ? connection.state.daemon.capabilities : [];
   const supported = !!capabilities?.includes(RESOURCES_CAPABILITY);
   const renamable = !!capabilities?.includes(PREVIEW_NAMES_CAPABILITY);
-  const items = connection ? discoveredPreviews(snapshot?.processes ?? [], connection) : [];
+  const items = withChatNames(
+    connection ? discoveredPreviews(snapshot?.processes ?? [], connection) : [],
+    agents,
+  );
   const pinned = pinnedArtifacts(pins.workspace).filter(
     ({ project }) => !projectId || project.id === projectId,
   );
   const running = new Map(items.map((preview) => [preview.port, preview]));
-  const recent = items.filter(
-    (preview) =>
-      !previewPin(pins.workspace, preview.port) &&
-      (!projectId || preview.process.projectId === projectId),
+  // Not pinned: only the previews this workspace's chats started.
+  const recent = chatPreviews(items, agents, projectId).filter(
+    (preview) => !previewPin(pins.workspace, preview.port),
   );
   const recentShown = allRecent ? recent : recent.slice(0, RECENT_ARTIFACTS);
   const pinAction = (action: Promise<void>, failure: string) => {
@@ -106,7 +114,7 @@ export function ArtifactsSidebar({
     const name = current.value.trim();
     if (!connection || name === preview.name) return;
     setError(null);
-    // A blank name returns the preview to the agent's name, or the process's.
+    // A blank name returns the preview to its chat's name, or its process's.
     void connection
       .requestResource(
         { kind: "rename-preview", id: preview.process.id, port: preview.port, name },
@@ -365,7 +373,7 @@ export function ArtifactsSidebar({
       {empty ? null : list}
       {empty && (
         <SidebarEmpty>
-          {loading ? "Discovering previews…" : "No previews running and nothing pinned."}
+          {loading ? "Discovering previews…" : "No previews from your chats, and nothing pinned."}
         </SidebarEmpty>
       )}
       {error && <SidebarEmpty tone="alert">{error}</SidebarEmpty>}

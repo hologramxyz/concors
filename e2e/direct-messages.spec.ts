@@ -341,7 +341,8 @@ async function chatIn(connection: DaemonConnection, projectId: string, name: str
 
 async function addProject(connection: DaemonConnection, name: string) {
   const projectId = crypto.randomUUID();
-  const folder = join(directory, name.replaceAll(" ", "-"));
+  // Its own folder each time: tests share this daemon, which keeps one workspace per folder.
+  const folder = join(directory, `${name.replaceAll(" ", "-")}-${projectId.slice(0, 8)}`);
   await mkdir(folder, { recursive: true });
   await connection.executeWorkspace({
     type: "workspace.command",
@@ -583,4 +584,516 @@ test("Direct messages and Shared with you sit together in the sidebar", async ({
   simoneOwner.disconnect();
   await simoneBox.close();
   await rm(simoneDirectory, { recursive: true, force: true });
+});
+
+/** A conversation Tong already shared two chats in, as cards. */
+function crewWithCards(
+  dms: FakeDirectMessages,
+  cards: {
+    machineId: string;
+    projectId: string;
+    sessionId: string;
+    name: string;
+    filesChanged?: number;
+  }[],
+) {
+  const crew = {
+    id: crypto.randomUUID(),
+    title: "Launch crew",
+    createdByUserId: TONG.id,
+    members: [TONG, DASHK, SIMONE].map((who) => ({
+      id: crypto.randomUUID(),
+      kind: "person" as const,
+      userId: who.id,
+      name: who.name,
+      image: null,
+    })),
+    messages: [],
+    version: 0,
+    reads: new Map<string, number>(),
+    createdAt: new Date().toISOString(),
+  };
+  dms.conversations.push(crew);
+  dms.post(
+    crew,
+    { kind: "person", userId: TONG.id, name: TONG.name, image: null },
+    "Both fixes are running.",
+    {
+      cards: cards.map((card) => ({
+        ...card,
+        id: crypto.randomUUID(),
+        status: "done" as const,
+        filesChanged: card.filesChanged ?? 0,
+        updatedAt: new Date().toISOString(),
+      })),
+    },
+  );
+  dms.post(
+    crew,
+    { kind: "person", userId: DASHK.id, name: DASHK.name, image: null },
+    "Looking now.",
+  );
+  return crew;
+}
+
+const PANEL_SHOTS = process.env["CONCORS_DM_PANEL_SHOTS"] ?? join(SHOTS, "dm-panel");
+const CONSISTENCY_SHOTS = process.env["CONCORS_CONSISTENCY_SHOTS"] ?? join(SHOTS, "consistency");
+
+test("a card opens its chat beside the conversation: swap, close, Escape, Open in workspace, Watch", async ({
+  browser,
+  page: _cleanup,
+}) => {
+  test.setTimeout(240_000);
+  await mkdir(PANEL_SHOTS, { recursive: true });
+  const tong = await owner();
+  const site = await addProject(tong, "Concors site");
+  const studio = await addProject(tong, "Ava Studio");
+  const pricing = await chatIn(tong, site, "Pricing page fix");
+  const signup = await chatIn(tong, studio, "Signup bug");
+  const dashkIdentity: Identity = {
+    person: { id: DASHK.id, name: DASHK.name },
+    owner: false,
+    grants: [{ p: site, r: "watch" }],
+  };
+  // As the machine decides: Dashk may open only what is in the workspace he may watch.
+  const dms = new FakeDirectMessages(
+    [TONG, DASHK, SIMONE],
+    (userId, card) => userId === TONG.id || card.projectId === site,
+  );
+  crewWithCards(dms, [
+    { machineId: MACHINE.id, projectId: site, sessionId: pricing, name: "Pricing page fix" },
+    // Finished with changes not yet committed: Overview's "Ready for review", on the card too.
+    {
+      machineId: MACHINE.id,
+      projectId: studio,
+      sessionId: signup,
+      name: "Signup bug",
+      filesChanged: 2,
+    },
+  ]);
+
+  for (const dark of [true, false]) {
+    const theme = dark ? "dark" : "light";
+    const tongPage = await person(browser, TONG, tongIdentity, dms, { dark });
+    const page = tongPage.page;
+    await sidebar(page)
+      .getByRole("button", { name: /^Launch crew/ })
+      .click();
+    const log = page.getByRole("log", { name: "Conversation" });
+    const pricingCard = log.getByRole("button", { name: /^Pricing page fix, Done/ });
+    const signupCard = log.getByRole("button", { name: /^Signup bug, Ready for review/ });
+    await expect(signupCard).toBeVisible();
+    await mkdir(CONSISTENCY_SHOTS, { recursive: true });
+    await page.screenshot({ path: join(CONSISTENCY_SHOTS, `1-stage-words-card-${theme}.png`) });
+
+    // The chat opens on the right; the conversation stays on the left, and still takes messages.
+    await pricingCard.click();
+    const panel = page.getByRole("complementary", { name: "Pricing page fix" });
+    await expect(panel).toBeVisible();
+    await expect(panel).toHaveAttribute("data-dm-chat-panel", "beside");
+    await expect(panel.getByRole("heading", { name: "Pricing page fix" })).toBeVisible();
+    await expect(signupCard).toContainText("Ready for review");
+    await expect(signupCard).toContainText("2 files changed");
+    await expect(panel.getByText("Concors site", { exact: true })).toBeVisible();
+    await expect(panel.getByRole("log", { name: "Chat timeline" })).toContainText(
+      "Pricing page fix",
+    );
+    await expect(panel.getByRole("textbox", { name: /^Message / })).toBeVisible();
+    await expect(pricingCard).toHaveAttribute("aria-expanded", "true");
+    await expect(log).toBeVisible();
+    const panelBox = await panel.boundingBox();
+    const logBox = await log.boundingBox();
+    expect(panelBox && logBox && panelBox.x >= logBox.x + logBox.width - 1).toBe(true);
+    const composer = page.getByRole("textbox", { name: "Message Launch crew" });
+    await composer.fill("Watching it here");
+    await composer.press("Enter");
+    await expect(log).toContainText("Watching it here");
+    await expect(panel).toBeVisible();
+    await page.screenshot({ path: join(PANEL_SHOTS, `desktop-owner-${theme}.png`) });
+
+    // Another card swaps the chat; the same card again closes it.
+    await signupCard.click();
+    const signupPanel = page.getByRole("complementary", { name: "Signup bug" });
+    await expect(signupPanel).toBeVisible();
+    await expect(panel).toHaveCount(0);
+    await expect(signupPanel.getByRole("log", { name: "Chat timeline" })).toContainText(
+      "Signup bug",
+    );
+    await expect(signupPanel.getByText("Ava Studio", { exact: true })).toBeVisible();
+    await page.screenshot({ path: join(PANEL_SHOTS, `desktop-swapped-${theme}.png`) });
+    await signupCard.click();
+    await expect(signupPanel).toHaveCount(0);
+
+    // The X, and Escape, close it.
+    await pricingCard.click();
+    await panel.getByRole("button", { name: "Close chat" }).click();
+    await expect(panel).toHaveCount(0);
+    await pricingCard.click();
+    await expect(panel).toBeVisible();
+    await log.click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+
+    // Too narrow for both: the chat covers the conversation, and closing shows it again.
+    await page.setViewportSize({ width: 900, height: 850 });
+    await pricingCard.click();
+    await expect(panel).toHaveAttribute("data-dm-chat-panel", "over");
+    // Behind it, the conversation is hidden from the keyboard and screen readers until it closes.
+    await expect(log).toHaveCount(0);
+    await page.screenshot({ path: join(PANEL_SHOTS, `desktop-narrow-${theme}.png`) });
+    await panel.getByRole("button", { name: "Close chat" }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(composer).toBeVisible();
+    await page.setViewportSize({ width: 1360, height: 850 });
+
+    // Open in workspace does what the card did before: the chat on the desk.
+    await pricingCard.click();
+    await panel.getByRole("button", { name: "Open in workspace" }).click();
+    await expect(log).toHaveCount(0);
+    await expect(
+      page.locator("[data-pane-id]").getByRole("log", { name: "Chat timeline" }),
+    ).toContainText("Pricing page fix");
+
+    // Dashk may only watch: the chat shows, its composer does not.
+    const dashk = await person(browser, DASHK, dashkIdentity, dms, { dark });
+    await sidebar(dashk.page)
+      .getByRole("button", { name: /^Launch crew/ })
+      .click();
+    await dashk.page
+      .getByRole("log", { name: "Conversation" })
+      .getByRole("button", { name: /^Pricing page fix/ })
+      .click();
+    const watched = dashk.page.getByRole("complementary", { name: "Pricing page fix" });
+    await expect(watched.getByRole("log", { name: "Chat timeline" })).toContainText(
+      "Pricing page fix",
+    );
+    await expect(watched.getByText("You can watch this chat.", { exact: false })).toBeVisible();
+    await expect(watched.getByRole("textbox", { name: /^Message / })).toHaveCount(0);
+    await expect(
+      dashk.page
+        .getByRole("log", { name: "Conversation" })
+        .locator('[data-session-card="private"]'),
+    ).toContainText("Private chat");
+    await expect(dashk.page.getByRole("textbox", { name: "Message Launch crew" })).toBeVisible();
+    await dashk.page.screenshot({ path: join(PANEL_SHOTS, `desktop-teammate-watch-${theme}.png`) });
+
+    // From Tong's avatar in the header, his chat opens in the same panel: the conversation stays.
+    await watched.getByRole("button", { name: "Close chat" }).click();
+    await expect(watched).toHaveCount(0);
+    await dashk.page.locator('[data-member="u-tong"]').click();
+    const tongsChats = dashk.page.getByRole("menu", { name: "Tong" });
+    // Listed once: the machine in view is Tong's, so its chats are not repeated under it.
+    await expect(tongsChats.locator("[data-member-chat]")).toHaveCount(1);
+    await expect(tongsChats.getByRole("menuitem", { name: /Pricing page fix/ })).toBeVisible();
+    await dashk.page.screenshot({
+      path: join(CONSISTENCY_SHOTS, `2-member-panel-menu-${theme}.png`),
+    });
+    await tongsChats.getByRole("menuitem", { name: /Pricing page fix/ }).click();
+    await expect(watched.getByRole("log", { name: "Chat timeline" })).toContainText(
+      "Pricing page fix",
+    );
+    await expect(watched).toHaveAttribute("data-dm-chat-panel", "beside");
+    await expect(dashk.page.getByRole("log", { name: "Conversation" })).toBeVisible();
+    await expect(dashk.page.getByRole("textbox", { name: "Message Launch crew" })).toBeVisible();
+    await dashk.page.screenshot({
+      path: join(CONSISTENCY_SHOTS, `2-member-panel-beside-${theme}.png`),
+    });
+    for (const each of [tongPage, dashk]) await each.context.close();
+  }
+  tong.disconnect();
+});
+
+test("a card from a teammate's shared machine opens beside the conversation without switching", async ({
+  browser,
+  page: _cleanup,
+}) => {
+  test.setTimeout(180_000);
+  await mkdir(PANEL_SHOTS, { recursive: true });
+  // Simone's own machine, with a workspace she shares with Tong (Steer).
+  const simoneDirectory = await mkdtemp(join(tmpdir(), "concors-dm-simone-"));
+  const simoneBox = createDaemonServer(loadDaemonConfig({ port: 0, logLevel: "warn" }, {}), {
+    workspacePath: join(simoneDirectory, "workspace.sqlite"),
+    internalToken: SECRET,
+    accountBackendFactory: (info) => new TestAccountBackend(info),
+    agentProviderFactory: (cwd, handler, provider, tools) => {
+      const agent = new TestAgentProvider(handler, provider, tools);
+      agent.cwd = cwd;
+      return agent;
+    },
+  });
+  simoneBox.app.addHook("onRequest", async (request) => {
+    if (request.headers.origin) request.headers.origin = "http://localhost:1420";
+  });
+  const simoneUrl = (await simoneBox.listen()).replace("http", "ws") + "/ws";
+  const simoneOwner = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(simoneUrl),
+    client: { kind: "test", name: "dm setup", version: "0.0.0" },
+    webSocketFactory: (url, protocols) =>
+      new NodeSocket(url, protocols, {
+        headers: {
+          authorization: `Bearer ${SECRET}`,
+          [IDENTITY_HEADER]: encodeIdentity({
+            person: { id: SIMONE.id, name: SIMONE.name, owner: true },
+            owner: true,
+            grants: [],
+          }),
+        },
+      }) as never,
+  });
+  simoneOwner.subscribeWorkspace(() => undefined);
+  await simoneOwner.connect();
+  await expect.poll(() => simoneOwner.workspace).not.toBeNull();
+  const shared = crypto.randomUUID();
+  const folder = join(simoneDirectory, "ava");
+  await mkdir(folder, { recursive: true });
+  await simoneOwner.executeWorkspace({
+    type: "workspace.command",
+    commandId: crypto.randomUUID(),
+    epoch: simoneOwner.workspace?.epoch ?? "",
+    operation: { kind: "project.add", projectId: shared, name: "Ava Studio", directory: folder },
+  });
+  const bug = await chatIn(simoneOwner, shared, "Signup email bug");
+
+  const dms = new FakeDirectMessages([TONG, DASHK, SIMONE], () => true);
+  crewWithCards(dms, [
+    { machineId: "simone-machine", projectId: shared, sessionId: bug, name: "Signup email bug" },
+  ]);
+  for (const dark of [true, false]) {
+    const tongPage = await person(browser, TONG, tongIdentity, dms, {
+      dark,
+      fromSimone: { url: simoneUrl, grants: [{ p: shared, r: "steer" }] },
+    });
+    const page = tongPage.page;
+    await sidebar(page)
+      .getByRole("button", { name: /^Launch crew/ })
+      .click();
+    await page
+      .getByRole("log", { name: "Conversation" })
+      .getByRole("button", { name: /^Signup email bug/ })
+      .click();
+    const panel = page.getByRole("complementary", { name: "Signup email bug" });
+    await expect(panel.getByRole("log", { name: "Chat timeline" })).toContainText(
+      "Signup email bug",
+    );
+    await expect(panel.getByText("Ava Studio", { exact: true })).toBeVisible();
+    // Steer on Simone's machine: Tong can type in her chat from here.
+    await expect(panel.getByRole("textbox", { name: /^Message / })).toBeVisible();
+    // Still on his own machine: nothing switched.
+    await expect(page.getByRole("button", { name: "Switch machine", exact: true })).toContainText(
+      "Hologram box",
+    );
+    await expect(page.getByRole("log", { name: "Conversation" })).toBeVisible();
+    await page.screenshot({
+      path: join(PANEL_SHOTS, `desktop-teammate-machine-${dark ? "dark" : "light"}.png`),
+    });
+
+    // Simone's avatar lists her chats on her machine; one opens in the same panel, not a desk.
+    await panel.getByRole("button", { name: "Close chat" }).click();
+    await expect(panel).toHaveCount(0);
+    await page.locator('[data-member="u-simone"]').click();
+    const simonesChats = page.getByRole("menu", { name: "Simone" });
+    await simonesChats.getByRole("menuitem", { name: /Signup email bug/ }).click();
+    await expect(panel.getByRole("log", { name: "Chat timeline" })).toContainText(
+      "Signup email bug",
+    );
+    await expect(page.getByRole("log", { name: "Conversation" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Switch machine", exact: true })).toContainText(
+      "Hologram box",
+    );
+    await tongPage.context.close();
+  }
+  simoneOwner.disconnect();
+  await simoneBox.close();
+  await rm(simoneDirectory, { recursive: true, force: true });
+});
+
+/** "Launch crew": Tong, Dashk and Tong's bot, with one message Dashk has not read. */
+function launchCrew(dms: FakeDirectMessages) {
+  const member = (who: FakePerson) => ({
+    id: crypto.randomUUID(),
+    kind: "person" as const,
+    userId: who.id,
+    name: who.name,
+    image: null,
+  });
+  const bot = {
+    id: crypto.randomUUID(),
+    kind: "bot" as const,
+    userId: TONG.id,
+    name: "Growthooor",
+    image: null,
+    machineId: MACHINE.id,
+    botId: crypto.randomUUID(),
+    color: "green",
+    ownerName: TONG.name,
+  };
+  const crew = {
+    id: crypto.randomUUID(),
+    title: "Launch crew",
+    createdByUserId: TONG.id,
+    members: [member(TONG), member(DASHK), bot],
+    messages: [],
+    version: 0,
+    reads: new Map<string, number>(),
+    createdAt: new Date().toISOString(),
+  };
+  dms.conversations.push(crew);
+  const from = (who: FakePerson) =>
+    ({ kind: "person", userId: who.id, name: who.name, image: null }) as const;
+  dms.post(crew, from(TONG), "Ready when you are.");
+  return {
+    crew,
+    tong: (body: string) => dms.post(crew, from(TONG), body),
+    dashk: (body: string) => dms.post(crew, from(DASHK), body),
+    bot: (body: string) =>
+      dms.post(crew, { kind: "bot", memberId: bot.id, name: bot.name, color: "green" }, body),
+  };
+}
+
+/**
+ * Records desktop notifications instead of showing them, turns them on (Settings → Notifications;
+ * a browser starts with them off) with sound off, and says whether the window is in front.
+ */
+async function recordNotices(page: Page, inFront: boolean) {
+  await page.evaluate((front) => {
+    const target = window as unknown as {
+      notices: { title: string; body: string; click: () => void }[];
+    };
+    target.notices = [];
+    class Recorded {
+      static permission = "granted";
+      static requestPermission = async () => "granted";
+      onclick: (() => void) | null = null;
+      constructor(title: string, options: { body: string }) {
+        target.notices.push({ title, body: options.body, click: () => this.onclick?.() });
+      }
+      close = () => undefined;
+    }
+    Object.assign(window, { Notification: Recorded });
+    document.hasFocus = () => front;
+    localStorage.setItem(
+      "concors.notifications.v2",
+      JSON.stringify({ sound: false, desktop: true, sounds: {}, customNames: {}, volume: 1 }),
+    );
+    window.dispatchEvent(new StorageEvent("storage", { key: "concors.notifications.v2" }));
+  }, inFront);
+}
+const notices = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as { notices: { title: string; body: string }[] }).notices.map(
+      ({ title, body }) => ({ title, body }),
+    ),
+  );
+
+test("new messages and a bot's answer alert the other members, never the author or the one reading", async ({
+  browser,
+  page: _cleanup,
+}) => {
+  test.setTimeout(120_000);
+  const dms = new FakeDirectMessages([TONG, DASHK], () => true);
+  const say = launchCrew(dms);
+  const dashkIdentity: Identity = {
+    person: { id: DASHK.id, name: DASHK.name },
+    owner: false,
+    grants: [],
+  };
+  const dashk = await person(browser, DASHK, dashkIdentity, dms);
+  const row = (unread: number) =>
+    sidebar(dashk.page).getByRole("button", { name: `Launch crew, ${unread} unread` });
+  // What was there when the app opened is not news.
+  await expect(row(1)).toBeVisible();
+  await recordNotices(dashk.page, false);
+
+  // Window behind: Tong writes, and Dashk is told who wrote, not what.
+  say.tong("The launch date is a secret.");
+  await expect
+    .poll(() => notices(dashk.page), { timeout: 15_000 })
+    .toEqual([{ title: "Launch crew", body: "New message from Tong." }]);
+  // A burst rings once; his own message does not ring at all.
+  say.tong("Friday, 9am.");
+  await expect(row(3)).toBeVisible({ timeout: 15_000 });
+  say.dashk("Got it.");
+  await dashk.page.waitForTimeout(5_000);
+  expect(await notices(dashk.page)).toHaveLength(1);
+
+  // A click opens the conversation, which reads it.
+  await dashk.page.evaluate(() =>
+    (window as unknown as { notices: { click: () => void }[] }).notices[0]?.click(),
+  );
+  await expect(dashk.page.getByRole("heading", { name: "Launch crew" })).toBeVisible();
+  await expect(sidebar(dashk.page).getByRole("button", { name: "Launch crew" })).toBeVisible();
+
+  // Reading it, in front: nothing.
+  await recordNotices(dashk.page, true);
+  say.tong("See you there.");
+  const log = dashk.page.getByRole("log", { name: "Conversation" });
+  await expect(log).toContainText("See you there.", { timeout: 15_000 });
+  expect(await notices(dashk.page)).toEqual([]);
+
+  // The same conversation with the window behind: a bot's answer is told, as a reply.
+  await recordNotices(dashk.page, false);
+  say.bot("Two things are left.");
+  await expect
+    .poll(() => notices(dashk.page), { timeout: 15_000 })
+    .toEqual([{ title: "Launch crew", body: "Growthooor replied." }]);
+
+  // Desktop notifications off in Settings: none.
+  await dashk.page.evaluate(() => {
+    localStorage.setItem(
+      "concors.notifications.v2",
+      JSON.stringify({ sound: false, desktop: false, sounds: {}, customNames: {}, volume: 1 }),
+    );
+    window.dispatchEvent(new StorageEvent("storage", { key: "concors.notifications.v2" }));
+    (window as unknown as { notices: unknown[] }).notices = [];
+  });
+  say.tong("One more thing.");
+  await expect(log).toContainText("One more thing.", { timeout: 15_000 });
+  await dashk.page.waitForTimeout(1_000);
+  expect(await notices(dashk.page)).toEqual([]);
+  await dashk.context.close();
+});
+
+test("says plainly when messages do not load, and tries again", async ({
+  browser,
+  page: _cleanup,
+}) => {
+  test.setTimeout(120_000);
+  const dms = new FakeDirectMessages([TONG, DASHK], () => true);
+  launchCrew(dms);
+  let failing = true;
+  const flaky = {
+    handle: async (route: Parameters<FakeDirectMessages["handle"]>[0], who: FakePerson) => {
+      if (!failing || !new URL(route.request().url()).pathname.startsWith("/api/v1/dms"))
+        return dms.handle(route, who);
+      await route.fulfill({
+        status: 503,
+        headers: { "access-control-allow-origin": route.request().headers()["origin"] ?? "*" },
+        json: { statusCode: 503, message: "Service Unavailable" },
+      });
+      return true;
+    },
+  } as unknown as FakeDirectMessages;
+  for (const dark of [true, false])
+    for (const width of [1360, 375]) {
+      failing = true;
+      const theme = dark ? "dark" : "light";
+      const tong = await person(browser, TONG, tongIdentity, flaky, { dark, width });
+      const nav = sidebar(tong.page);
+      if (width < 500 && !(await nav.isVisible()))
+        await tong.page
+          .getByRole("button", { name: /sidebar/i })
+          .first()
+          .click();
+      const messages = nav.getByRole("region", { name: "Direct messages" });
+      await expect(messages).toContainText("Messages are not loading right now.");
+      await expect(messages.getByRole("alert")).toHaveCount(0);
+      await tong.page.screenshot({
+        path: join(SHOTS, `dm-not-loading-${width < 500 ? "phone" : "desktop"}-${theme}.png`),
+      });
+      failing = false;
+      await messages.getByRole("button", { name: "Try again" }).click();
+      await expect(messages.getByRole("button", { name: /^Launch crew/ })).toBeVisible();
+      await expect(messages).not.toContainText("not loading");
+      await tong.context.close();
+    }
 });

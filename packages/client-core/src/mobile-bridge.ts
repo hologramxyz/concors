@@ -149,6 +149,9 @@ export const MobileTargetSchema = z.object({
   tabId: id.optional(),
   paneId: id.optional(),
   sessionId: id.optional(),
+  /** A direct message conversation (a push about a new message), in its team. */
+  organizationId: id.optional(),
+  conversationId: id.optional(),
 });
 export type MobileTarget = z.infer<typeof MobileTargetSchema>;
 export const MobilePreferencesSchema = z.object({

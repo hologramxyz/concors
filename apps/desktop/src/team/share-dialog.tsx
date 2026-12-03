@@ -32,6 +32,7 @@ import { useAgents } from "@/agents/context";
 import { initial, isMe, useTeamAccess } from "./access";
 import { shareTeam, useShareContext } from "./share-context";
 import { sharePreview } from "./share-preview";
+import { refreshMachineShares } from "./machine-shares";
 import { WatchLinkSection } from "./watch-link-section";
 
 /**
@@ -113,6 +114,8 @@ export function ShareDialog({ subject, onClose }: { subject: ShareSubject; onClo
     try {
       await work();
       setVersion((value) => value + 1);
+      // Pane headers show who can see each chat; they follow at once.
+      if (machineId) refreshMachineShares(machineId);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not share");
     } finally {
@@ -156,7 +159,9 @@ export function ShareDialog({ subject, onClose }: { subject: ShareSubject; onClo
     ? (members.find((member) => member.email.toLowerCase() === email.trim().toLowerCase())?.name ??
       capitalize(email.split("@")[0] ?? email))
     : null;
-  const previewName = typedName ?? (team ? `Everyone at ${team.name}` : "They");
+  // Before anyone is typed: the whole team when it has access, else whoever is added.
+  const previewName =
+    typedName ?? (everyone && team ? `Everyone at ${team.name}` : "People you add");
   const preview = useMemo(
     () =>
       sharePreview(
@@ -189,7 +194,7 @@ export function ShareDialog({ subject, onClose }: { subject: ShareSubject; onClo
           <DialogDescription id="share-description">
             {subject.kind === "session"
               ? "People you add can follow this chat. Pick what each of them can do."
-              : `People you add can open ${subject.workspace} on this machine. Pick what each of them can do.`}
+              : `People you add can open every chat in ${subject.workspace} on this machine. Pick what each of them can do.`}
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="flex flex-col gap-4">

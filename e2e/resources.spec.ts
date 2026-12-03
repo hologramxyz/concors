@@ -1,6 +1,22 @@
 import { test, expect, signedIn } from "./signed-in.ts";
 import type { Page } from "@playwright/test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { MachineProcess, ResourceOperation } from "@concors/protocol";
+import { seedChats } from "./support/projects.ts";
+
+// Artifacts lists only the previews a chat started: these servers come from this chat.
+let chats: Awaited<ReturnType<typeof seedChats>> | undefined;
+let folder = "";
+test.beforeAll(async () => {
+  folder = mkdtempSync(join(tmpdir(), "concors-resources-"));
+  chats = await seedChats("Resources site", folder, ["Site work"]);
+});
+test.afterAll(async () => {
+  await chats?.cleanup();
+  rmSync(folder, { recursive: true, force: true });
+});
 
 async function resources(page: Page, supported = true) {
   await signedIn(page);
@@ -31,7 +47,9 @@ async function resources(page: Page, supported = true) {
       cpuPercent: 2,
       state: "sleeping",
       ports: [5173],
-      previews: [{ port: 5173, protocol: "http" }],
+      previews: [
+        { port: 5173, protocol: "http", name: "Vite preview", sessionId: chats?.sessions[0] },
+      ],
       startedAt: Date.now() - 2 * 3_600_000,
       swapBytes: 0,
     },
@@ -46,7 +64,9 @@ async function resources(page: Page, supported = true) {
       cpuPercent: 0,
       state: "sleeping",
       ports: [3000],
-      previews: [{ port: 3000, protocol: "http" }],
+      previews: [
+        { port: 3000, protocol: "http", name: "next-server", sessionId: chats?.sessions[0] },
+      ],
       startedAt: Date.now() - 22 * 86_400_000,
       swapBytes: Math.round(2.3 * 1024 ** 3),
     },

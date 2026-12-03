@@ -1,0 +1,25 @@
+import { ApiError, type WatchLink } from "@concors/api-client";
+
+/**
+ * What the Share dialog knows of a chat's watch link: still asking, no watch links on this
+ * control plane yet (it answers 404), or the link (null while off).
+ */
+export type WatchLinkLoad =
+  { kind: "loading" } | { kind: "unavailable" } | { kind: "ready"; link: WatchLink | null };
+
+/** A control plane without watch links yet answers 404 to the list. */
+export function watchLinksUnavailable(cause: unknown): boolean {
+  return cause instanceof ApiError && cause.status === 404;
+}
+
+/**
+ * Whether the dialog shows the Watch link section. Hidden while the control plane has no watch
+ * links, so there is no switch that cannot work; it shows again by itself once the control plane
+ * answers. While asking, it keeps the place only when the last answer had watch links, so the
+ * dialog neither flashes a switch nor jumps.
+ */
+export function watchLinkSectionShown(load: WatchLinkLoad, lastAvailable: boolean | null): boolean {
+  if (load.kind === "unavailable") return false;
+  if (load.kind === "loading") return lastAvailable === true;
+  return true;
+}

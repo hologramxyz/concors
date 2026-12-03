@@ -32,7 +32,7 @@ import { NotificationProvider } from "@/notifications/provider";
 import { ShareContext } from "@/team/share-context";
 import { isMachineOwner, useConnectionAccess, viewFor } from "@/team/access";
 import { RemoteChatsContext, useConnectionAgents } from "@/team/remote-connection";
-import { MemberOpenersContext } from "@/team/member-openers";
+import { MemberOpenersContext, type MemberOpeners } from "@/team/member-openers";
 import { WatchLinkPage } from "@/team/watch-link-page";
 import { SharedWithYou } from "@/team/shared-with-you";
 import {
@@ -76,8 +76,16 @@ import { cn } from "@/lib/utils";
 import { navItemFor, type View } from "@/navigation";
 import { DirectMessagesProvider } from "@/direct-messages/context";
 import { useDmSnapshot } from "@/direct-messages/use-direct-messages";
-import { ConversationHeader, ConversationPage } from "@/direct-messages/conversation";
-import { openCardTarget } from "@/direct-messages/open-card";
+import { ConversationHeader } from "@/direct-messages/conversation";
+import { openCardTarget, type OpenDmCard } from "@/direct-messages/open-card";
+import { ConversationWithChat } from "@/direct-messages/chat-panel";
+import {
+  cardKey,
+  memberChatCard,
+  panelFor,
+  toggleChatPanel,
+  type DmChatPanel,
+} from "@/direct-messages/chat-panel-state";
 import { settingsNavItemFor, type SettingsPage } from "@/settings/navigation";
 import { SettingsSidebar } from "@/settings/settings-sidebar";
 import { useBillingStatus } from "@/billing/use-billing";
@@ -98,7 +106,11 @@ import {
 } from "@/workspace/machines";
 import { ProjectWorkspace } from "@/workspace/project-workspace";
 import { FirstRunSetup } from "@/setup/setup";
-import { machineListResource, SETTLING_POLL_MS } from "@/machines/use-machines";
+import {
+  machineListResource,
+  SETTLING_POLL_MS,
+  sharedMachineListResource,
+} from "@/machines/use-machines";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 
 export function App() {
@@ -158,6 +170,9 @@ function AppContent() {
   );
   const [pullRequestsView, setPullRequestsView] = useState<PullRequestsView>(allPullRequests);
   const [conversationId, setConversationId] = useState<string | null>(null);
+  // The chat a card opened beside its conversation, kept with that conversation.
+  const [chatPanel, setChatPanel] = useState<DmChatPanel | null>(null);
+  const closeChatPanel = useCallback(() => setChatPanel(null), []);
   const openConversation = useCallback((id: string) => {
     setConversationId(id);
     setView("messages");
@@ -172,7 +187,11 @@ function AppContent() {
     readonly user: string;
     readonly endpoint: DaemonEndpoint;
   } | null>(null);
-  const [selectionHost, setSelectionHost] = useState<{ scope: string; host: Host } | null>(null);
+  const [selectionHost, setSelectionHost] = useState<{
+    scope: string;
+    host: Host;
+    restoredShared?: boolean;
+  } | null>(null);
   const [addingProject, setAddingProject] = useState<"open" | "clone" | null>(null);
   const projectDialogTrigger = useRef<HTMLElement | null>(null);
   const openProjectDialog = (mode: "open" | "clone", trigger?: HTMLElement | null) => {
@@ -330,23 +349,34 @@ function AppContent() {
     let cancelled = false;
     const restore = async () => {
       let host = LOCAL_HOST;
+      let restoredShared = false;
       if (organizationId && machineId && machineId !== "local") {
         try {
           // Through the shared cache, so the machine switcher starts with this list.
           const list = machineListResource(organizationId);
           await list.load(SETTLING_POLL_MS);
+          if (cancelled) return;
           const { data, fetchedAt } = list.getSnapshot();
           const machine = data?.find((m) => m.id === machineId);
-          if (machine && machineAvailability(machine, fetchedAt ?? Date.now()) === "connectable")
-            host = machineHost(
-              machine,
-              loadHosts(hostScope).find((h) => h.machineId === machineId),
-            );
+          const saved = loadHosts(hostScope).find((h) => h.machineId === machineId);
+          if (machine && machineAvailability(machine, fetchedAt ?? Date.now()) === "connectable") {
+            host = machineHost(machine, saved);
+          } else if (!machine) {
+            const shared = sharedMachineListResource();
+            await shared.load(SETTLING_POLL_MS);
+            const entry = shared
+              .getSnapshot()
+              .data?.find(({ machine }) => machine.id === machineId);
+            if (entry?.machine.hostname && entry.machine.status === "running") {
+              host = machineHost(entry.machine, saved);
+              restoredShared = true;
+            }
+          }
         } catch {
           /* Fall back to this computer when the saved machine cannot be restored. */
         }
       }
-      if (!cancelled) setSelectionHost({ scope: hostScope, host });
+      if (!cancelled) setSelectionHost({ scope: hostScope, host, restoredShared });
     };
     void restore();
     return () => {
@@ -473,7 +503,11 @@ function AppContent() {
   if (signingIn && signedIn) setSigningIn(false);
   const [openedScope, setOpenedScope] = useState<string | null>(null);
   if (!usable && openedScope !== null) setOpenedScope(null);
-  else if (workspace && connection.workspaceReady && openedScope !== hostScope)
+  else if (
+    openedScope !== hostScope &&
+    ((workspace && connection.workspaceReady) ||
+      (hostRestored && selectionHost.restoredShared && connection.failed))
+  )
     setOpenedScope(hostScope);
   const starting =
     auth.state.status === "restoring" ||
@@ -678,8 +712,8 @@ function AppContent() {
         setError(cause instanceof Error ? cause.message : "Could not open the chat"),
       );
   };
-  // A session card in a direct message: here, or on a machine shared with you, or one of yours.
-  const openCard = (card: Parameters<typeof openCardTarget>[0]) =>
+  // A session card's chat in its workspace: here, or on a machine shared with you, or one of yours.
+  const openCard = (card: OpenDmCard) =>
     openCardTarget(card, {
       selectedMachineId,
       organizationId,
@@ -697,7 +731,19 @@ function AppContent() {
       onError: setError,
     });
   // A teammate's panel opens their chats here, or on their own machine (docs/sharing.md).
-  const memberOpeners = { openLocal: openAgent, openShared: openSharedChat };
+  const memberOpeners: MemberOpeners = {
+    openLocal: (agent) => openAgent(agent.id),
+    openShared: openSharedChat,
+  };
+  // In a direct message's header, a teammate's chat opens beside the conversation, as a card's.
+  const besideConversation = (card: OpenDmCard) => {
+    if (conversationId) setChatPanel({ conversationId, card });
+  };
+  const conversationOpeners: MemberOpeners = {
+    openLocal: (agent) => besideConversation(memberChatCard(agent, selectedMachineId)),
+    openShared: (entry, _projectId, agent) =>
+      besideConversation(memberChatCard(agent, entry.machine.id)),
+  };
   const sharedWithYou = account && (
     <SharedWithYou
       enabled
@@ -754,9 +800,19 @@ function AppContent() {
                           machineId={
                             selectedHost.machineId !== "local" ? selectedHost.machineId : null
                           }
-                          selectedId={conversationId}
+                          selectedId={view === "messages" ? conversationId : null}
                           onSelect={openConversation}
-                          onOpenCard={openCard}
+                          // A card opens its chat beside the conversation; again, it closes it.
+                          onOpenCard={(card) => {
+                            if (conversationId)
+                              setChatPanel((current) =>
+                                toggleChatPanel(current, conversationId, card),
+                              );
+                          }}
+                          openedCard={(() => {
+                            const opened = panelFor(chatPanel, conversationId);
+                            return opened ? cardKey(opened.card) : null;
+                          })()}
                         >
                           <TooltipProvider>
                             <div
@@ -885,7 +941,7 @@ function AppContent() {
                                       <OverviewAskSupervisor workspace={workspace} />
                                     )}
                                     {view === "messages" && (
-                                      <MemberOpenersContext value={memberOpeners}>
+                                      <MemberOpenersContext value={conversationOpeners}>
                                         <ConversationActions id={conversationId} />
                                       </MemberOpenersContext>
                                     )}
@@ -994,9 +1050,24 @@ function AppContent() {
                                       }}
                                     />
                                   ) : view === "messages" && conversationId ? (
-                                    <ConversationPage
+                                    <ConversationWithChat
                                       key={conversationId}
                                       conversationId={conversationId}
+                                      panel={panelFor(chatPanel, conversationId)}
+                                      selectedMachineId={selectedMachineId}
+                                      organizationId={organizationId}
+                                      me={{ name: account?.user.name ?? "" }}
+                                      here={{
+                                        workspace,
+                                        canEdit:
+                                          connection.state.status === "ready" &&
+                                          connection.workspaceReady,
+                                      }}
+                                      onClose={closeChatPanel}
+                                      onOpenInWorkspace={(card) => {
+                                        setChatPanel(null);
+                                        openCard(card);
+                                      }}
                                     />
                                   ) : view === "supervisor" ? (
                                     <SupervisorPage

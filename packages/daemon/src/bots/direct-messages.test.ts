@@ -370,14 +370,33 @@ it("answers the same tag once, however often it is delivered", async () => {
   expect(f.store.agentPrompts(f.thread())).toHaveLength(1);
 });
 
+it("refuses whatever its harness asks about at once: nobody approves for a bot", async () => {
+  const f = await setup();
+  const dashk = guest([{ p: f.site.projectId, r: "steer" }]);
+  // The stand-in harness asks to run a command when told to approve one.
+  await f.answer(dashk, "@Growthooor please approve the deploy");
+  const thread = f.store.agent(f.thread());
+  expect(thread.pending).toEqual([]);
+  expect(thread.status).not.toBe("needs_input");
+  const items = f.store.agentTurnItems(thread.id, thread.turnId!);
+  const command = items.find((item) => item.kind === "tool");
+  expect(JSON.stringify(command)).toContain("decline");
+  // The same for a question.
+  await f.answer(dashk, "@Growthooor one question for you");
+  expect(f.store.agent(f.thread()).pending).toEqual([]);
+});
+
 it("refuses tags for a harness that cannot run without its own tools", async () => {
   const f = await setup({ answersTags: false });
   const answer = await f.answer(OWNER, "@Growthooor hi");
   expect(answer.status).toBe("failed");
-  expect(answer.text).toContain("Only Claude Code bots can");
+  expect(answer.text).toContain("Claude Code, Codex and OpenCode bots can");
   expect(f.thread()).toBe("");
   expect(supportsLockdown({ engine: "claude" })).toBe(true);
-  expect(supportsLockdown({ engine: "codex" })).toBe(false);
+  expect(supportsLockdown({ engine: "codex" })).toBe(true);
+  expect(supportsLockdown({ engine: "opencode" })).toBe(true);
+  expect(supportsLockdown({ engine: "pi" })).toBe(false);
+  expect(supportsLockdown({ engine: "acp" })).toBe(false);
 });
 
 it("lets only the gateway's direct message connection ask a bot to answer, and nothing more", async () => {

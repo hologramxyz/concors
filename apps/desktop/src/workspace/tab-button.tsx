@@ -1,4 +1,10 @@
-import { useEffect, type ComponentProps, type ReactElement, type RefObject } from "react";
+import {
+  useEffect,
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import type { AgentInfo, PaneProfile, WorkspaceTab } from "@concors/protocol";
 import { Terminal } from "lucide-react";
 import { AgentStatusIcon, StartingChatIcon } from "@/agents/activity";
@@ -11,6 +17,9 @@ import {
 } from "@/agents/agent-status";
 import { useAgents } from "@/agents/context";
 import { useTerminalSessions } from "@/terminal/use-terminal-sessions";
+import { useBots } from "@/bots/use-bots";
+import { botLook } from "@/bots/character";
+import { BotLabel } from "@/bots/bot-label";
 import { useFocusedPane } from "./focused-panes";
 import { mainPane, tabTitle } from "./tab-title";
 import type { PaneNode } from "./tab-panes";
@@ -31,12 +40,15 @@ export function TabButton({
   selected,
   pane: only,
   label,
+  trailing,
   ...props
 }: {
   tab: WorkspaceTab;
   selected: boolean;
   pane?: PaneNode | undefined;
   label?: string | undefined;
+  /** Shown after the name, as the phone's chat in view shows who can see it. */
+  trailing?: ReactNode;
 } & ComponentProps<"button">) {
   const sessions = useAgents();
   const terminals = useTerminalSessions();
@@ -53,6 +65,9 @@ export function TabButton({
     ) ??
     mainPane(tab);
   const status = pane ? paneAgentStatus(pane, sessions, terminals) : null;
+  // A bot's chat shows the bot, and says it is one, as its pane does.
+  const botId = sessions.find((agent) => pane && agent.id === pane.sessionId)?.botId;
+  const bot = useBots().find((item) => botId && item.id === botId);
   const paneCount = only ? 1 : tab.nodes.filter((node) => node.kind === "pane").length;
   return (
     <button
@@ -77,12 +92,15 @@ export function TabButton({
             agent={status}
             label={`${status.providerName}: ${status.status}`}
             surface={selected ? "tab-badge-surface" : "bg-sidebar ring-sidebar"}
+            look={bot ? botLook(bot) : undefined}
           />
         ) : (
           <PaneMark profile={pane?.profile} />
         )}
       </span>
       <span className="max-w-44 truncate">{label ?? tabTitle(tab, sessions, terminals)}</span>
+      {bot && <BotLabel />}
+      {trailing}
       {paneCount > 1 && (
         <span aria-hidden="true" className="shrink-0 text-xs text-muted-foreground tabular-nums">
           {paneCount}

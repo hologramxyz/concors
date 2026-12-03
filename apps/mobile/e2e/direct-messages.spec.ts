@@ -93,3 +93,52 @@ for (const mode of ["dark", "light"] as const)
       animations: "disabled",
     });
   });
+
+const PANEL_SHOTS = process.env["CONCORS_DM_PANEL_SHOTS"] ?? `${SHOTS}/dm-panel`;
+
+for (const mode of ["dark", "light"] as const)
+  test(`a card's chat opens full screen and Back returns to the conversation, ${mode}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: mode, reducedMotion: "reduce" });
+    const ui = await open(page, `&${DIRECT_MESSAGES_FLAG}`);
+    await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+    await ui
+      .getByRole("region", { name: "Direct messages" })
+      .getByRole("button", { name: /^Launch crew/ })
+      .click();
+    const log = ui.getByRole("log", { name: "Conversation" });
+    const card = log.getByRole("button", { name: /Pricing page fix, Working/ });
+    await expect(card).toBeVisible();
+    // Somewhere other than the bottom, so Back can be seen to keep the place.
+    await log.evaluate((element) => {
+      element.scrollTop = Math.max(0, (element.scrollHeight - element.clientHeight) / 2);
+    });
+    const before = await log.evaluate((element) => element.scrollTop);
+    await page.screenshot({
+      path: `${PANEL_SHOTS}/phone-1-dm-${mode}.png`,
+      animations: "disabled",
+    });
+
+    await card.click();
+    await expect(ui.getByRole("heading", { name: "Pricing page fix" })).toBeVisible();
+    await expect(ui.getByRole("log", { name: "Chat timeline" })).toBeVisible();
+    await expect(ui.getByRole("textbox", { name: /^Message / })).toBeVisible();
+    await expect(log).toHaveCount(0);
+    const back = ui.getByRole("button", { name: "Back to conversation" });
+    await expect(back).toBeVisible();
+    await page.screenshot({
+      path: `${PANEL_SHOTS}/phone-2-chat-${mode}.png`,
+      animations: "disabled",
+    });
+
+    await back.click();
+    await expect(ui.getByRole("heading", { name: "Launch crew" })).toBeVisible();
+    await expect(log).toBeVisible();
+    expect(await log.evaluate((element) => element.scrollTop)).toBe(before);
+    await expect(ui.getByRole("button", { name: "Open sidebar", exact: true })).toBeVisible();
+    await page.screenshot({
+      path: `${PANEL_SHOTS}/phone-3-back-${mode}.png`,
+      animations: "disabled",
+    });
+  });

@@ -145,6 +145,24 @@ it("makes a bot: writes its job and memory files, starts its chat and sends what
   expect(again.color).not.toBe(made.color);
 });
 
+it("saves the character picked in New bot with the bot", async () => {
+  const f = await setup();
+  const look = { color: "olive", texture: "fuzzy", face: "plate" } as const;
+  const { bot: made } = await f.bot({
+    kind: "create",
+    name: "Growthooor",
+    job: "",
+    projectId: f.home.projectId,
+    provider: "codex",
+    model: null,
+    look,
+  });
+  expect(made?.look).toEqual(look);
+  expect(f.store.bots().find((item) => item.id === made?.id)?.look).toEqual(look);
+  // Made without one (an older app), it has none, and the app picks one from its id.
+  expect((await f.create()).look).toBeUndefined();
+});
+
 it("keeps an existing job file when a bot is made again", async () => {
   const f = await setup();
   await mkdir(join(f.home.folder, "bots"));

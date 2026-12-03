@@ -109,7 +109,7 @@ test("a bot is made in one step, sets itself up in its chat, and lives under its
     await expect(tabs.getByRole("tab")).toHaveText(["Chat", "Job", "Memory", "Runs"]);
     // The sidebar lists it under its home workspace, with its picture.
     const row = page.locator("[data-sidebar-row]", { hasText: "Search Guy" });
-    await expect(row.locator("[data-bot-tile]")).toBeVisible();
+    await expect(row.locator("[data-bot-character]")).toBeVisible();
     await expect(page.getByRole("list", { name: "Marketing tabs" })).toContainText("Search Guy");
     await shot(page, "5e-bot-setup");
 

@@ -518,6 +518,37 @@
 .braille-frames {
   animation: braille-frames 0.9s steps(10) infinite;
 }
+/* `BotCharacter`: a live one's eyes ease toward the pointer and blink every few seconds. Small
+   characters stay still, so a sidebar of bots repaints nothing. */
+.bot-character .bot-eyes-move {
+  transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+@keyframes bot-blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  95.5% {
+    transform: scaleY(0.08);
+  }
+}
+.bot-character[data-live-eyes] .bot-eyes-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bot-blink var(--blink-period, 5s) var(--blink-delay, 0s) infinite;
+}
+.bot-character[data-live-eyes] .bot-eyes-blink-top {
+  transform-origin: top;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bot-character .bot-eyes-move {
+    transition: none;
+  }
+  .bot-character[data-live-eyes] .bot-eyes-blink {
+    animation: none;
+  }
+}
 .pane-resize-handle {
   position: relative;
   outline: none;

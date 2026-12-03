@@ -4,7 +4,7 @@ import { cn } from "cn";
 import { NoticeChat, RowWorkspace } from "@/agents/timeline-item";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { shortPath } from "@/agents/short-path";
-import { BotTile } from "@/bots/bot-tile";
+import { BotAvatar } from "@/bots/bot-character";
 import { useBotOf } from "@/bots/use-bots";
 import { MemberAvatar } from "@/direct-messages/avatars";
 import { Button } from "@/components/ui/button";
@@ -362,7 +362,7 @@ function ChatOwnerMark({ agent }: { agent: AgentInfo }) {
   if (owner.kind === "bot")
     return bot ? (
       <span className="ml-auto flex shrink-0" title={bot.name} aria-label={`${bot.name}'s chat`}>
-        <BotTile bot={bot} size={16} badge={false} />
+        <BotAvatar bot={bot} size={16} badge={false} />
       </span>
     ) : null;
   // A machine nobody else is on has only its owner's chats: there is no one to tell apart.

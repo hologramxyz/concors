@@ -1,5 +1,5 @@
 import { useContext, useState } from "react";
-import { Bot, Ellipsis, FolderX, Pencil, Plus, Trash2 } from "lucide-react";
+import { Bot, Ellipsis, FolderX, Pencil, Plus, Trash2, UserPlus } from "lucide-react";
 import { useNewBot } from "@/bots/new-bot-context";
 import { cn } from "cn";
 import {
@@ -27,6 +27,9 @@ import { Button } from "@/components/ui/button";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { RowMenuItem, RowMenuSheet } from "@/components/row-menu-sheet";
+import { canAdminWorkspace, useTeamAccess } from "@/team/access";
+import { useShareContext } from "@/team/share-context";
+import { ShareDialog } from "@/team/share-dialog";
 
 export function ProjectActions({
   project,
@@ -49,6 +52,11 @@ export function ProjectActions({
   onCloseAutoFocus: (event: Event) => void;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  // The whole workspace, every chat in it: a chat's own sharing is in its pane header.
+  const shareContext = useShareContext();
+  const teamAccess = useTeamAccess();
+  const canShare = !!shareContext && canAdminWorkspace(teamAccess, project.id);
   const newBot = useNewBot()(project.id);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +97,11 @@ export function ProjectActions({
               New tab
             </RowMenuItem>
           )}
+          {canShare && (
+            <RowMenuItem icon={<UserPlus />} onSelect={() => setSharing(true)}>
+              Share {project.name}
+            </RowMenuItem>
+          )}
           {newBot && (
             <RowMenuItem icon={<Bot />} disabled={!canEdit} onSelect={newBot}>
               New bot…
@@ -117,6 +130,11 @@ export function ProjectActions({
             </DropdownMenuTrigger>
           </SidebarTooltip>
           <DropdownMenuContent align="start" className="w-56" onCloseAutoFocus={onCloseAutoFocus}>
+            {canShare && (
+              <DropdownMenuItem onSelect={() => setSharing(true)}>
+                <UserPlus /> <span className="min-w-0 truncate">Share {project.name}</span>
+              </DropdownMenuItem>
+            )}
             {newBot && (
               <DropdownMenuItem disabled={!canEdit} onSelect={newBot}>
                 <Bot /> New bot…
@@ -134,6 +152,12 @@ export function ProjectActions({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+      )}
+      {sharing && (
+        <ShareDialog
+          subject={{ kind: "workspace", projectId: project.id, workspace: project.name }}
+          onClose={() => setSharing(false)}
+        />
       )}
       <Dialog
         open={confirming}

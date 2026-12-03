@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { useBots } from "@/bots/use-bots";
 import { useTeamAccess } from "@/team/access";
 import { MemberAvatar } from "./avatars";
+import { botLook, lookKey } from "@/bots/character";
 import { useDirectMessages } from "./use-direct-messages";
 
 /**
@@ -76,7 +77,15 @@ export function NewMessageDialog({ onClose }: { onClose: () => void }) {
         bots: bots.flatMap((id) => {
           const bot = myBots.find((b) => b.id === id);
           return bot && context.machineId
-            ? [{ machineId: context.machineId, botId: bot.id, name: bot.name, color: bot.color }]
+            ? [
+                {
+                  machineId: context.machineId,
+                  botId: bot.id,
+                  name: bot.name,
+                  // Its character, so everyone in the conversation sees it as its owner does.
+                  color: lookKey(botLook(bot)),
+                },
+              ]
             : [];
         }),
         ...(count > 1 && title.trim() ? { title: title.trim() } : {}),
@@ -134,7 +143,9 @@ export function NewMessageDialog({ onClose }: { onClose: () => void }) {
                     picked={bots.includes(bot.id)}
                     onToggle={() => toggle(bots, setBots, bot.id)}
                     avatar={
-                      <MemberAvatar member={{ kind: "bot", name: bot.name, color: bot.color }} />
+                      <MemberAvatar
+                        member={{ kind: "bot", name: bot.name, color: null, botId: bot.id }}
+                      />
                     }
                     name={bot.name}
                   />
