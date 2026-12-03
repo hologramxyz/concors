@@ -4,7 +4,10 @@ import { skipSetup } from "./support/setup.ts";
 
 // Specs share isolated daemons. Clear previous projects as well as live PTYs so a failed
 // test cannot leave agent panes in the next test's sidebar, and forget the agent provider and
-// settings remembered for new chats so each spec's first chat opens in Codex.
+// settings remembered for new chats so each spec's first chat opens in Codex. Agents still at work
+// or waiting are stopped (the daemon runs only eight at once), old chats deleted, schedules and
+// webhooks removed, and Supervisor's conversation cleared, so a whole run in one go starts every
+// test as a lone one does.
 export const test = base.extend({
   page: async ({ page }, use) => {
     for (const port of [7429, 7430]) {
@@ -20,6 +23,9 @@ export const test = base.extend({
       try {
         await connection.connect();
         await expect.poll(() => connection.workspace).not.toBeNull();
+        await stopAgents(connection);
+        await clearSchedules(connection);
+        await clearSupervisor(connection);
         const result = await connection.requestTerminal({ kind: "list" }, crypto.randomUUID());
         if (result.outcome.status === "error") throw new Error(result.outcome.message);
         for (const session of result.outcome.sessions) {
@@ -45,6 +51,7 @@ export const test = base.extend({
           });
           expect(removed.outcome.status).toBe("accepted");
         }
+        await deleteOldChats(connection);
       } finally {
         unsubscribe();
         connection.disconnect();
@@ -54,6 +61,84 @@ export const test = base.extend({
   },
 });
 export { expect };
+
+const ACTIVE = ["starting", "working", "needs_input"];
+
+/** Stops every agent still at work or waiting on someone, and waits until none is. */
+async function stopAgents(connection: DaemonConnection) {
+  const active = () =>
+    connection.agents.filter((agent) => agent.turnId && ACTIVE.includes(agent.status));
+  for (const agent of active()) {
+    const stopped = await connection.requestAgent(
+      { kind: "interrupt", sessionId: agent.id, turnId: agent.turnId ?? "" },
+      crypto.randomUUID(),
+    );
+    // A turn that ended meanwhile has nothing left to stop.
+    if (stopped.outcome.status === "error" && active().some((item) => item.id === agent.id))
+      throw new Error(`Could not stop ${agent.name}: ${stopped.outcome.message}`);
+  }
+  await expect
+    .poll(() => active().map((agent) => `${agent.name}: ${agent.status}`), { timeout: 15_000 })
+    .toEqual([]);
+}
+
+/** Removes every schedule and webhook an earlier test made. */
+async function clearSchedules(connection: DaemonConnection) {
+  const schedules = await connection.requestSchedule({ kind: "list" }, crypto.randomUUID());
+  if (schedules.outcome.status === "error") throw new Error(schedules.outcome.message);
+  for (const schedule of schedules.outcome.schedules) {
+    const removed = await connection.requestSchedule(
+      { kind: "delete", id: schedule.id, expectedRevision: schedule.revision },
+      crypto.randomUUID(),
+    );
+    expect(removed.outcome.status).toBe("ok");
+  }
+  const triggers = await connection.requestTrigger({ kind: "list" }, crypto.randomUUID());
+  if (triggers.outcome.status === "error") throw new Error(triggers.outcome.message);
+  for (const trigger of triggers.outcome.triggers) {
+    const removed = await connection.requestTrigger(
+      { kind: "delete", id: trigger.id, expectedRevision: trigger.revision },
+      crypto.randomUUID(),
+    );
+    expect(removed.outcome.status).toBe("ok");
+  }
+}
+
+const KEPT_CHATS = 20;
+
+/**
+ * Deletes all but the newest chats earlier tests left, which no pane shows once their workspaces
+ * are gone, so a whole run never nears the machine's chat limit and its "Close to the chat limit"
+ * notice. The newest stay for a spec that seeds chats once for all its tests (resources.spec.ts);
+ * Supervisor's own conversations stay too, and a chat something still keeps is left as it is.
+ */
+async function deleteOldChats(connection: DaemonConnection) {
+  const old = connection.agents
+    .filter((agent) => !agent.supervisor)
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+    .slice(KEPT_CHATS);
+  for (const agent of old)
+    await connection.requestAgent({ kind: "delete", sessionId: agent.id }, crypto.randomUUID());
+}
+
+/**
+ * Starts Supervisor's conversation afresh (its /clear), when an earlier test talked to it, so no
+ * test finds another's history there.
+ */
+async function clearSupervisor(connection: DaemonConnection) {
+  const pane = connection.workspace?.supervisor?.tabs
+    .flatMap((tab) => tab.nodes)
+    .find((node) => node.kind === "pane" && node.sessionId);
+  const sessionId = pane?.kind === "pane" ? pane.sessionId : null;
+  const agent = sessionId ? connection.agents.find((item) => item.id === sessionId) : undefined;
+  if (!agent?.turnId || !agent.controls?.commands.some((command) => command.name === "clear"))
+    return;
+  const cleared = await connection.requestAgent(
+    { kind: "send", sessionId: agent.id, text: "/clear" },
+    crypto.randomUUID(),
+  );
+  if (cleared.outcome.status === "error") throw new Error(cleared.outcome.message);
+}
 
 const TOKEN_KEY = "concors.auth.session-token.v1";
 

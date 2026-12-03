@@ -214,8 +214,11 @@ export class TeamMachine {
       if (options.routes && (await options.routes(path, request, reply))) return;
       if (path === "/api/v1/machines/team-machine/token")
         return reply({ token: "machine-token", expiresAt: new Date(Date.now() + 600_000) }, 201);
-      if (path === "/api/v1/machines") return reply({ machines: owner ? [MACHINE] : [] });
-      if (path === "/api/v1/machines/team-machine") return reply({ machine: MACHINE });
+      // Seen just now: a machine last seen when this module loaded, many specs earlier in one
+      // run, would read as offline.
+      const machine = { ...MACHINE, agentSeenAt: new Date().toISOString() };
+      if (path === "/api/v1/machines") return reply({ machines: owner ? [machine] : [] });
+      if (path === "/api/v1/machines/team-machine") return reply({ machine });
       if (path === "/api/v1/shares")
         return reply({
           machines: owner
