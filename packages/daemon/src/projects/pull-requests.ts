@@ -264,6 +264,9 @@ export class WorkspacePullRequests {
           error: result ? result.error : "Not loaded: too many repositories in open workspaces.",
           permission: result?.permission ?? null,
           nextCursor: result?.nextCursor,
+          ...(result?.nextCursor && result.name.toLowerCase() !== key
+            ? { nextPageRepository: key }
+            : {}),
         });
       }
       return { projectId, directory, repositories: [...repositories.values()] };

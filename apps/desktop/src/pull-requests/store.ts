@@ -192,9 +192,10 @@ export class PullRequestStore {
     if (this.#pending || this.state === "open") return;
     const key = pullRequestKey(workspace.epoch, project);
     const name = repository.toLowerCase();
-    const after = this.#state.workspaces
+    const current = this.#state.workspaces
       .get(key)
-      ?.repositories.find((item) => item.name.toLowerCase() === name)?.nextCursor;
+      ?.repositories.find((item) => item.name.toLowerCase() === name);
+    const after = current?.nextCursor;
     if (!after) return;
     const request = {
       keys: JSON.stringify(workspace.projects.map((item) => pullRequestKey(workspace.epoch, item))),
@@ -208,7 +209,7 @@ export class PullRequestStore {
           epoch: workspace.epoch,
           projects: [{ projectId: project.id, directory: project.directory }],
           state: this.state,
-          page: { repository, after },
+          page: { repository: current.nextPageRepository ?? repository, after },
         },
         crypto.randomUUID(),
       );

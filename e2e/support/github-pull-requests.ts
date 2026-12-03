@@ -144,7 +144,8 @@ export const fixtureGitHub: GitHubSource = {
   fetch: async (_token, repositories, state = "open", after) => ({
     viewer: "e2e-user",
     repositories: repositories.map(({ owner, name }) => {
-      const repository = `${owner}/${name}`;
+      const remote = `${owner}/${name}`;
+      const repository = remote === "hologram/old-history" ? history : remote;
       const pullRequests = (fixturePullRequests[repository] ?? [])
         .filter((item) => stateOf(repository, item.number) === state)
         .map((item) => ({ ...item, state }));

@@ -51,6 +51,8 @@ export const PullRequestRepositorySchema = z.object({
   pullRequests: z.array(PullRequestSchema).max(MAX_PULL_REQUESTS_PER_REPOSITORY),
   /** Returned for merged or closed history when GitHub has another page. */
   nextCursor: PullRequestCursor.optional(),
+  /** Checkout's remote name when it differs from the name GitHub now reports. */
+  nextPageRepository: GitHubRepositoryName.optional(),
   error: z.string().max(500).nullable(),
   /** The machine's GitHub access, which decides whether rows offer Merge and Close. */
   permission: z.enum(["admin", "maintain", "write", "triage", "read"]).nullable().optional(),

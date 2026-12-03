@@ -409,3 +409,27 @@ test("merged and closed history loads in pages on demand", async ({ page }) => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("history loads more when the checkout still uses a repository's old name", async ({
+  page,
+}) => {
+  const root = await mkdtemp(join(tmpdir(), "concors-pull-request-renamed-"));
+  try {
+    repository(join(root, "history"), "https://github.com/hologram/old-history.git");
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Renamed history", root);
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: "Pull requests", exact: true })
+      .click();
+    await page.getByRole("tab", { name: /^Merged/ }).click();
+    const card = page.getByRole("article", { name: "hologram/history" });
+    const rows = card.locator("[data-pull-request]");
+    await expect(rows).toHaveCount(10);
+    await card.getByRole("button", { name: "Load more" }).click();
+    await expect(rows).toHaveCount(20);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
