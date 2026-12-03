@@ -156,6 +156,10 @@ export async function lineCounts(
       let current =
         status === "deleted" ? null : await worktreeBytes(join(root, path), prior !== null);
       if (current === undefined) continue;
+      if (current === UNCOUNTED_WORKTREE) {
+        counts.set(path, { added: 0, removed: 0, binary: true });
+        continue;
+      }
       if (prior === null && current === null && status !== "added") continue;
       if (prior !== null && current?.includes("\r\n") && !isBinary(current)) {
         normalize ??= lineEndings(root, chunk, run);
@@ -241,16 +245,20 @@ async function readBlobBatch(
 }
 
 const BINARY_PROBE_BYTES = 8_000;
+const UNCOUNTED_WORKTREE = Symbol("uncounted worktree file");
 
-async function worktreeBytes(file: string, tracked: boolean): Promise<string | null | undefined> {
+async function worktreeBytes(
+  file: string,
+  tracked: boolean,
+): Promise<string | null | undefined | typeof UNCOUNTED_WORKTREE> {
   try {
     if (tracked && (await lstat(file)).isSymbolicLink())
       return (await readlink(file, { encoding: "buffer" })).toString("latin1");
     return await withRegularFile(file, async (handle, size) => {
       if (size > NEW_FILE_READ) {
+        if (tracked) return UNCOUNTED_WORKTREE;
         const probe = await readPrefix(handle, BINARY_PROBE_BYTES);
         if (probe.includes(0)) return probe.toString("latin1");
-        if (tracked) return undefined;
       }
       return (await readPrefix(handle, Math.min(size, NEW_FILE_READ))).toString("latin1");
     });

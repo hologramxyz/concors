@@ -219,11 +219,27 @@ describe("working-tree line counts", () => {
 
     expect(await lineCounts(root, await checkoutStatus(root))).toEqual(
       new Map([
+        ["app.ts", { added: 0, removed: 0, binary: true }],
         ["large.bin", { added: 0, removed: 0, binary: true }],
         ["new.txt", { added: 2, removed: 0, binary: false }],
         ["style.css", { added: 1, removed: 1, binary: false }],
       ]),
     );
+  });
+
+  it("replaces stale line counts when tracked text exceeds the read cap", async () => {
+    const { root, sessions, tracker } = setup();
+    const [session] = sessions as [AgentInfo];
+    const path = "app.ts";
+    const file = join(root, path);
+    writeFileSync(file, "one\nedited\nthree\n");
+    await tracker.edited(session.id, root, [path]);
+    await tracker.reconcile(root);
+    expect(tracker.files(session.id)?.files).toMatchObject([{ path, added: 1, removed: 1 }]);
+
+    writeFileSync(file, "x".repeat(1024 * 1024 + 1));
+    await tracker.reconcile(root);
+    expect(tracker.files(session.id)?.files).toMatchObject([{ path, added: 0, removed: 0 }]);
   });
 
   it("counts a staged removal even when the untracked worktree copy still exists", async () => {
