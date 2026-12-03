@@ -145,4 +145,12 @@ export {
   type DmMember,
   type DmMessage,
   type DmMessageList,
+  type DmReaction,
+  ChannelSchema,
+  type BrowseChannel,
+  type Channel,
+  type ChannelAlerts,
+  type ChannelFiles,
+  type ChannelList,
+  type ChannelThread,
 } from "./direct-messages.ts";

@@ -171,6 +171,9 @@ the machine's shared history like any account's, so the chat continues whoever s
   chat's pane instead.
 - A chat's Share dialog also has its **watch link**: a read-only link to that chat for anyone in
   the team ([Watch links](watch-links.md)).
+- A chat started from a channel is shared **with the channel** at the role picked there: every
+  member holds it, whoever joins later gets it and whoever leaves loses it
+  ([Channels](channels.md#start-a-chat)).
 - Someone who can only watch reads the chat with a note in place of the composer, and cannot answer
   approvals.
 - Someone the machine is shared with sees no Supervisor, Schedules or Webhooks rows, no Resources,

@@ -34,6 +34,7 @@ import { WatchLinkAnchor } from "@/team/watch-link-anchor";
 import { knownWorkspace } from "@/files/context";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { useDirectMessages, useDmSnapshot } from "./use-direct-messages";
+import { withMentions } from "./mentions";
 import { keptMentions, matchNames, membersSummary, mentionQuery, tagStatusLabel } from "./model";
 import { SessionCard } from "./session-card";
 import { cardKey } from "./chat-panel-state";
@@ -228,27 +229,6 @@ function when(at: string): string {
       });
 }
 
-/** A message's text with each `@Name` of a member as a chip, as sent mentions look in chats. */
-function withMentions(body: string, names: readonly string[]): ReactNode[] {
-  if (!names.length) return [body];
-  const sorted = [...names].sort((a, b) => b.length - a.length).map(escape);
-  const pattern = new RegExp(`(@(?:${sorted.join("|")}))(?![\\p{L}\\p{N}_])`, "gu");
-  return body.split(pattern).map((part, index) =>
-    index % 2 ? (
-      <span
-        key={index}
-        data-mention={part.slice(1)}
-        className="inline-flex h-[20px] items-center rounded-sm bg-muted px-[4px] font-medium whitespace-nowrap"
-      >
-        {part}
-      </span>
-    ) : (
-      <Fragment key={index}>{part}</Fragment>
-    ),
-  );
-}
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 /**
  * A person's message: their words as typed, with mentions marked and watch links made links, so
  * a teammate opens the chat from the message (docs/watch-links.md). Other addresses stay text.
@@ -375,6 +355,47 @@ type Choice =
 
 function Composer({ conversation }: { conversation: DmConversation }) {
   const context = useDirectMessages();
+  if (!context) return null;
+  return (
+    <MessageComposer
+      label={`Message ${conversation.name}`}
+      members={conversation.members}
+      onSend={(input) => context.store.send(conversation.id, input)}
+    />
+  );
+}
+
+/**
+ * The composer of direct messages and channels: its @ names people, the conversation's bots (which
+ * tags them) and the chats of the machine this window is connected to (which posts them as cards).
+ */
+export function MessageComposer({
+  label,
+  placeholder = label,
+  members,
+  onSend,
+  leading,
+  tagButton = true,
+  frame = "shrink-0 px-4 pb-4",
+  wide = false,
+  focusKey,
+}: {
+  label: string;
+  placeholder?: string;
+  members: readonly DmMember[];
+  onSend: (input: { body: string; mentions: string[]; cards?: DmCardInput[] }) => Promise<unknown>;
+  /** Before the @ button: a channel's "+" menu, a thread's Start a chat. */
+  leading?: ReactNode;
+  /** The "People, bots and chats" button; typing @ works without it. */
+  tagButton?: boolean;
+  /** Classes of the space around the box. */
+  frame?: string;
+  /** Full width, as a channel's rows are; a conversation keeps its reading width. */
+  wide?: boolean;
+  /** Changing it puts the caret in the box (an @ asked for from outside, for one). */
+  focusKey?: number;
+}) {
+  const context = useDirectMessages();
   const agents = useAgents();
   const [draft, setDraft] = useState("");
   const [caret, setCaret] = useState(0);
@@ -407,10 +428,10 @@ function Composer({ conversation }: { conversation: DmConversation }) {
   );
   const groups = useMemo(() => {
     if (!query) return [];
-    const people = conversation.members
+    const people = members
       .filter((m) => m.kind === "person" && m.userId !== meId)
       .map((member) => ({ kind: "person" as const, id: member.id, name: member.name, member }));
-    const bots = conversation.members
+    const bots = members
       .filter((m) => m.kind === "bot")
       .map((member) => ({ kind: "bot" as const, id: member.id, name: member.name, member }));
     const sessions = chats.map((agent) => ({
@@ -424,8 +445,28 @@ function Composer({ conversation }: { conversation: DmConversation }) {
       { label: "People", items: matchNames(people, query.query) as Choice[] },
       { label: "Bots", items: matchNames(bots, query.query) as Choice[] },
     ].filter((group) => group.items.length);
-  }, [query, conversation.members, chats, meId]);
+  }, [query, members, chats, meId]);
   const flat = groups.flatMap((group) => group.items);
+  // An @ at the caret, which opens the list of who and what it can name.
+  const startMention = () => {
+    const element = field.current;
+    const at = element?.selectionStart ?? draft.length;
+    const prefix = at > 0 && !/\s$/.test(draft.slice(0, at)) ? " @" : "@";
+    setDraft(draft.slice(0, at) + prefix + draft.slice(at));
+    setCaret(at + prefix.length);
+    setDismissed(null);
+    requestAnimationFrame(() => {
+      element?.focus();
+      element?.setSelectionRange(at + prefix.length, at + prefix.length);
+    });
+  };
+  const mentionFrom = useRef(startMention);
+  useEffect(() => {
+    mentionFrom.current = startMention;
+  });
+  useEffect(() => {
+    if (focusKey) mentionFrom.current();
+  }, [focusKey]);
   if (!context) return null;
 
   const choose = (pick: Choice) => {
@@ -461,7 +502,7 @@ function Composer({ conversation }: { conversation: DmConversation }) {
     setError(null);
     const machineId = context.machineId;
     try {
-      await context.store.send(conversation.id, {
+      await onSend({
         body,
         mentions: keptMentions(body, mentions).map((m) => m.id),
         ...(cards.length && machineId
@@ -490,14 +531,14 @@ function Composer({ conversation }: { conversation: DmConversation }) {
   };
 
   return (
-    <div className="shrink-0 px-4 pb-4">
+    <div className={frame}>
       <form
         ref={form}
         onSubmit={(event) => {
           event.preventDefault();
           void send();
         }}
-        className="relative mx-auto w-full max-w-3xl rounded-2xl border bg-background p-2 shadow-sm focus-within:border-primary/40"
+        className={`relative w-full rounded-2xl border bg-background p-2 shadow-sm focus-within:border-primary/40 ${wide ? "" : "mx-auto max-w-3xl"}`}
       >
         {cards.length > 0 && (
           <ul aria-label="Chats to share" className="flex flex-wrap gap-1.5 px-2 pt-1 pb-2">
@@ -595,8 +636,8 @@ function Composer({ conversation }: { conversation: DmConversation }) {
         </Popover.Root>
         <textarea
           ref={field}
-          aria-label={`Message ${conversation.name}`}
-          placeholder={`Message ${conversation.name}`}
+          aria-label={label}
+          placeholder={placeholder}
           value={draft}
           rows={1}
           maxLength={8000}
@@ -634,26 +675,18 @@ function Composer({ conversation }: { conversation: DmConversation }) {
           }}
           className="block max-h-[200px] w-full resize-none bg-transparent px-2 py-1.5 text-ui outline-none placeholder:text-muted-foreground"
         />
-        <div className="flex items-center gap-2 pt-1">
-          <button
-            type="button"
-            onClick={() => {
-              const element = field.current;
-              const at = element?.selectionStart ?? draft.length;
-              const prefix = at > 0 && !/\s$/.test(draft.slice(0, at)) ? " @" : "@";
-              setDraft(draft.slice(0, at) + prefix + draft.slice(at));
-              setCaret(at + prefix.length);
-              setDismissed(null);
-              requestAnimationFrame(() => {
-                element?.focus();
-                element?.setSelectionRange(at + prefix.length, at + prefix.length);
-              });
-            }}
-            className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            <AtSign className="size-3.5" aria-hidden="true" />
-            {context.machineId ? "People, bots and chats" : "People and bots"}
-          </button>
+        <div className={`flex items-center pt-1 ${leading ? "gap-1" : "gap-2"}`}>
+          {leading}
+          {tagButton && (
+            <button
+              type="button"
+              onClick={startMention}
+              className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <AtSign className="size-3.5" aria-hidden="true" />
+              {context.machineId ? "People, bots and chats" : "People and bots"}
+            </button>
+          )}
           {error && (
             <p role="alert" className="min-w-0 flex-1 truncate text-xs text-destructive">
               {error}

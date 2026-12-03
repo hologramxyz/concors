@@ -8,9 +8,9 @@ import { ids } from "./fixtures";
  */
 export const DIRECT_MESSAGES_FLAG = "demo-direct-messages";
 
-const ME = { id: "demo-user", name: "Alex Morgan" };
-const DASHK = { id: "demo-dashk", name: "Dashk" };
-const SIMONE = { id: "demo-simone", name: "Simone" };
+export const ME = { id: "demo-user", name: "Alex Morgan" };
+export const DASHK = { id: "demo-dashk", name: "Dashk" };
+export const SIMONE = { id: "demo-simone", name: "Simone" };
 const minutes = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
 
 interface Message {
