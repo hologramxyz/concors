@@ -2,6 +2,7 @@ import type { DaemonConnection } from "@concors/daemon-client";
 import {
   PULL_REQUESTS_CAPABILITY,
   PULL_REQUEST_STATES_CAPABILITY,
+  type PullRequestRepository,
   type PullRequestState as ListedState,
   type WorkspacePullRequests,
   type WorkspaceProject,
@@ -68,6 +69,7 @@ export class PullRequestStore {
   #listeners = new Set<() => void>();
   #pending: { keys: string } | null = null;
   #settled: { keys: string; expires: number } | null = null;
+  #expanded = new WeakSet<PullRequestRepository>();
   readonly state: ListedState;
   constructor(
     connection: Pick<DaemonConnection, "state" | "workspace" | "requestPullRequests">,
@@ -164,13 +166,28 @@ export class PullRequestStore {
               viewer: outcome.viewer,
               fetchedAt: outcome.fetchedAt,
               workspaces: new Map(
-                outcome.workspaces.map((listing) => [
-                  pullRequestKey(workspace.epoch, {
+                outcome.workspaces.map((listing) => {
+                  const key = pullRequestKey(workspace.epoch, {
                     id: listing.projectId,
                     directory: listing.directory,
-                  }),
-                  listing,
-                ]),
+                  });
+                  const previous = force ? undefined : retained.get(key);
+                  if (!previous) return [key, listing];
+                  const expanded = new Map(
+                    previous.repositories
+                      .filter((repository) => this.#expanded.has(repository))
+                      .map((repository) => [repository.name.toLowerCase(), repository]),
+                  );
+                  return [
+                    key,
+                    {
+                      ...listing,
+                      repositories: listing.repositories.map(
+                        (repository) => expanded.get(repository.name.toLowerCase()) ?? repository,
+                      ),
+                    },
+                  ];
+                }),
               ),
             },
             LISTED_TTL_MS,
@@ -245,10 +262,10 @@ export class PullRequestStore {
           ],
           nextCursor: page.nextCursor,
         };
+        // Only the expanded repository keeps its pages during background refreshes.
+        this.#expanded.add(repositories[index]);
         workspaces.set(workspaceKey, { ...listing, repositories });
       }
-      // Background first-page refreshes would collapse the history someone just expanded.
-      this.#settled = { keys: request.keys, expires: Infinity };
       this.#pending = null;
       this.#publish({ ...this.#state, workspaces, pagination: null });
     } catch (cause) {

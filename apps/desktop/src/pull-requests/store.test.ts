@@ -241,4 +241,18 @@ it("appends history across shared checkouts, retries errors, and keeps earlier r
   expect(
     store.getSnapshot().workspaces.get(pullRequestKey(workspace.epoch, other))?.repositories[0],
   ).toMatchObject({ folders: [""], pullRequests: [row(3), row(2), row(1)] });
+
+  const future = Date.now() + 60_001;
+  vi.spyOn(Date, "now").mockReturnValue(future);
+  connection.requestPullRequests.mockResolvedValueOnce(
+    listed([listing([first, repository("hologram/site", 2)])]),
+  );
+  store.refresh(layout);
+  await vi.waitFor(() =>
+    expect(
+      store.getSnapshot().workspaces.get(pullRequestKey(workspace.epoch, project))?.repositories[1]
+        ?.openCount,
+    ).toBe(2),
+  );
+  expect(app()?.pullRequests.map((item) => item.number)).toEqual([3, 2, 1]);
 });
