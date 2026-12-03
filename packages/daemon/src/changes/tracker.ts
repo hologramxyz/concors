@@ -207,7 +207,14 @@ export class SessionChangeTracker {
       pending = { directory, paths: new Map() };
       this.#pendingEdits.set(sessionId, pending);
     }
-    for (const path of paths) pending.paths.set(path, false);
+    for (const path of paths) {
+      pending.paths.delete(path);
+      pending.paths.set(path, false);
+    }
+    for (const path of pending.paths.keys()) {
+      if (pending.paths.size <= MAX_SESSION_CHANGE_FILES) break;
+      pending.paths.delete(path);
+    }
     return this.#flushEdit(sessionId);
   }
 

@@ -39,7 +39,8 @@ export async function workTreeRoot(directory: string): Promise<string | null> {
   try {
     inside = await git(directory, ["rev-parse", "--is-inside-work-tree"], undefined, env);
   } catch (cause) {
-    const error = cause as { code?: number; killed?: boolean; stderr?: string };
+    const error = cause as { code?: number | string; killed?: boolean; stderr?: string };
+    if (error?.code === "ENOENT") return null;
     if (
       error?.code === 128 &&
       !error.killed &&

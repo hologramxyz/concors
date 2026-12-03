@@ -242,6 +242,26 @@ describe("SessionChangeTracker", () => {
     }
   });
 
+  it("does not keep edits pending when Git is not installed", async () => {
+    const { root, sessions, tracker } = setup();
+    const id = sessions[0]!.id;
+    writeFileSync(join(root, "app.ts"), "agent edit\n");
+    const emptyPath = mkdtempSync(join(tmpdir(), "concors-empty-path-"));
+    roots.push(emptyPath);
+    const probe = vi.spyOn(repositories, "workTreeRoot");
+    try {
+      vi.stubEnv("PATH", emptyPath);
+      await tracker.edited(id, root, ["app.ts"]);
+      vi.unstubAllEnvs();
+      await tracker.refreshAll();
+      expect(probe).toHaveBeenCalledTimes(1);
+      expect(tracker.files(id)).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+      probe.mockRestore();
+    }
+  });
+
   it("drops files that are committed, reverted or ignored", async () => {
     const { root, sessions, fake, tracker } = setup();
     const id = sessions[0]!.id;
