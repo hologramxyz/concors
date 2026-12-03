@@ -213,6 +213,12 @@ test("rearranging panes keeps the tab's name, and the name is the oldest pane's"
     await expect(panes).toHaveCount(2);
     await dragOnto(0.1, 0.5);
     await expect(panes.first()).toHaveAttribute("data-pane-id", oldestId ?? "");
+    // Reload to check the persisted ratio, not the optimistic preview of the drop's resize.
+    await page.reload();
+    await expect(page.getByRole("separator", { name: "Resize split" })).toHaveAttribute(
+      "aria-valuenow",
+      "25",
+    );
     await expect(tab(page, 1).locator("span.truncate")).toHaveText("Oldest");
     await dragOnto(0.9, 0.5);
     await expect(panes.last()).toHaveAttribute("data-pane-id", oldestId ?? "");
