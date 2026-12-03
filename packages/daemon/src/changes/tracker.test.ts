@@ -291,6 +291,61 @@ describe("working-tree line counts", () => {
     );
     expect(await lineCounts(root, status)).toEqual(expected);
   });
+
+  it.skipIf(process.platform === "win32")(
+    "counts new and retargeted symlinks without reading their targets",
+    async () => {
+      const root = gitRepo();
+      roots.push(root);
+      const path = "retargeted";
+      const added = "new-link";
+      symlinkSync("style.css", join(root, path));
+      await runGit(root, ["add", "--", path]);
+      await runGit(root, ["commit", "-qm", "Add link"]);
+      unlinkSync(join(root, path));
+      symlinkSync("app.ts", join(root, path));
+      symlinkSync("app.ts", join(root, added));
+
+      const counts = await lineCounts(root, await checkoutStatus(root));
+      await runGit(root, ["add", "--", added]);
+      const expected = parseNumstat(
+        await runGit(root, ["diff", "HEAD", "--numstat", "-z", "--no-renames", "--no-ext-diff"]),
+      );
+      expect(expected.get(added)).toEqual({ added: 1, removed: 0, binary: false });
+      expect(expected.get(path)).toEqual({ added: 1, removed: 1, binary: false });
+      expect(counts).toEqual(expected);
+      expect(await lineCounts(root, await checkoutStatus(root))).toEqual(expected);
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "counts the retained symlink in a delete/modify conflict",
+    async () => {
+      const root = gitRepo();
+      roots.push(root);
+      const path = "link";
+      const file = join(root, path);
+      symlinkSync("style.css", file);
+      await runGit(root, ["add", "--", path]);
+      await runGit(root, ["commit", "-qm", "Add link"]);
+      await runGit(root, ["switch", "-c", "other"]);
+      unlinkSync(file);
+      symlinkSync("app.ts", file);
+      await runGit(root, ["add", "--", path]);
+      await runGit(root, ["commit", "-qm", "Retarget link"]);
+      await runGit(root, ["switch", "main"]);
+      await runGit(root, ["rm", "--", path]);
+      await runGit(root, ["commit", "-qm", "Delete link"]);
+      await expect(runGit(root, ["merge", "--no-edit", "other"])).rejects.toThrow();
+      expect(await runGit(root, ["status", "--porcelain=v1", "-z"])).toContain(`DU ${path}\0`);
+
+      const expected = parseNumstat(
+        await runGit(root, ["diff", "HEAD", "--numstat", "-z", "--no-renames", "--no-ext-diff"]),
+      );
+      expect(expected.get(path)).toEqual({ added: 1, removed: 0, binary: false });
+      expect(await lineCounts(root, await checkoutStatus(root))).toEqual(expected);
+    },
+  );
 });
 
 describe("SessionChangeTracker", () => {
@@ -329,7 +384,7 @@ describe("SessionChangeTracker", () => {
       expect(result).toBeUndefined();
       await reconciling;
       expect(tracker.files(session.id)?.files).toMatchObject([
-        { path: "link", added: 0, removed: 0 },
+        { path: "link", added: 1, removed: 0 },
       ]);
     },
   );

@@ -256,7 +256,7 @@ async function worktreeBytes(
   tracked: boolean,
 ): Promise<string | null | undefined | typeof UNCOUNTED_WORKTREE> {
   try {
-    if (tracked && (await lstat(file)).isSymbolicLink())
+    if ((await lstat(file)).isSymbolicLink())
       return (await readlink(file, { encoding: "buffer" })).toString("latin1");
     return await withRegularFile(file, async (handle, size) => {
       if (size > NEW_FILE_READ) {
