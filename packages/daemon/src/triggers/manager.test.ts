@@ -370,8 +370,7 @@ it("queues a busy session and retains bodies larger than normal client messages"
     operation: { kind: "queue-pause", sessionId: info.id, paused: false },
   });
   await expect.poll(() => f.workspace.agent(info.id).queue).toHaveLength(0);
-  f.manager.observe(f.workspace.agent(info.id));
-  expect(f.manager.list()[0]!.events[0]!.status).toBe("delivered");
+  await expect.poll(() => f.manager.list()[0]!.events[0]!.status).toBe("delivered");
   const current = f.workspace.agent(info.id);
   expect(
     f.workspace.agentTurnItems(info.id, current.turnId!).find((i) => i.kind === "user")?.trigger

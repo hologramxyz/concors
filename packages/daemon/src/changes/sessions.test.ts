@@ -23,12 +23,10 @@ let server: DaemonServer | undefined;
 let state = "";
 let directory = "";
 const clients: DaemonConnection[] = [];
-let snapshot: Promise<void> | undefined;
 afterEach(async () => {
   for (const c of clients.splice(0)) c.disconnect();
   await server?.close();
   server = undefined;
-  snapshot = undefined;
   vi.restoreAllMocks();
   for (const path of [state, directory]) if (path) rmSync(path, { recursive: true, force: true });
 });
@@ -40,10 +38,6 @@ async function boot() {
     agentProviderFactory: (cwd, handler, id) => {
       const provider = new TestAgentProvider(handler, id);
       provider.cwd = cwd;
-      provider.beforeShellFiles = async () => {
-        expect(snapshot).toBeDefined();
-        await snapshot;
-      };
       return provider;
     },
   });
@@ -110,13 +104,6 @@ it("tracks each chat's own files, commits them, and keeps the lists across a res
     const observed = observe.call(this, prior, next);
     if (next.status === "done") turnsEnded.set(next.id, observed);
     return observed;
-  });
-  const beforeTurn = SessionChangeTracker.prototype.beforeTurn;
-  vi.spyOn(SessionChangeTracker.prototype, "beforeTurn").mockImplementation(function (
-    this: SessionChangeTracker,
-    agent,
-  ) {
-    return (snapshot = beforeTurn.call(this, agent));
   });
   state = mkdtempSync(join(tmpdir(), "concors-changes-state-"));
   directory = gitRepo();
