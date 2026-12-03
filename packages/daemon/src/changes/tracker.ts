@@ -82,16 +82,17 @@ const ACTIVE = ["starting", "working", "needs_input"];
 const active = (status: string) => ACTIVE.includes(status);
 /** Past this many changed files, a checkout is too busy for turn-end comparisons to mean much. */
 const MAX_SCANNED = 2000;
+const PROMPT_BASELINE_MS = 500;
 /** How often lists are checked against Git while nothing else prompts it (commits in a terminal). */
 const REFRESH_MS = 60_000;
 /** Folders found not to be checkouts are asked again after this, in case of `git init`. */
 const NOT_CHECKOUT_TTL_MS = 30_000;
 
 interface Turn {
-  root: string;
-  /** When its prompt was sent, in milliseconds. */
+  root: string | null;
+  /** When the start snapshot was requested, in milliseconds. */
   since: number;
-  /** Each changed file's fingerprint at the start; null when too many to compare. */
+  /** Each changed file's fingerprint at the start; null when the snapshot is unavailable. */
   dirty: Map<string, string> | null;
   /** Another session in the checkout worked during this turn. */
   shared: boolean;
@@ -210,7 +211,7 @@ export class SessionChangeTracker {
   observe(prior: AgentInfo, next: AgentInfo): Promise<void> {
     if (this.#closing) return Promise.resolve();
     const work: Promise<void>[] = [];
-    // A prompt's turn was read before it was sent (beforeTurn); its real id arriving changes nothing.
+    // A prompt already requested a baseline; its real id arriving changes nothing.
     if (
       next.status === "working" &&
       (!active(prior.status) || prior.turnId !== next.turnId) &&
@@ -237,9 +238,8 @@ export class SessionChangeTracker {
    * A prompt is being sent: note when, and what the checkout looks like, so that whatever its
    * commands change is told apart from what was there before.
    */
-  beforeTurn(agent: AgentInfo): Promise<void> {
-    if (this.#closing) return Promise.resolve();
-    return this.#turnStarted(agent).then(() => undefined);
+  async beforeTurn(agent: AgentInfo): Promise<void> {
+    if (!this.#closing) await this.#turnStarted(agent, PROMPT_BASELINE_MS);
   }
 
   /**
@@ -432,30 +432,51 @@ export class SessionChangeTracker {
     this.#cleanOverlaps(root);
   }
 
-  #turnStarted(agent: AgentInfo): Promise<Turn | null> {
-    const baseline = this.#trackWork(this.#snapshot(agent, Date.now()).catch(() => null));
+  #turnStarted(agent: AgentInfo, timeout?: number): Promise<Turn | null> {
+    const turn: Turn = { root: null, since: Date.now(), dirty: null, shared: false };
+    const cancelled = timeout === undefined ? undefined : new AbortController();
+    const snapshot = this.#trackWork(
+      this.#snapshot(agent, turn, cancelled?.signal).catch(() => turn),
+    );
+    let baseline = snapshot;
+    if (cancelled && timeout !== undefined) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const deadline = new Promise<Turn>((resolve) => {
+        timer = setTimeout(() => {
+          cancelled.abort();
+          resolve(turn);
+        }, timeout);
+      });
+      baseline = Promise.race([snapshot, deadline]).finally(() => clearTimeout(timer));
+    }
     this.#baselines.set(agent.id, baseline);
     for (const end of this.#ending) end.later.push(baseline);
     return baseline;
   }
 
-  async #snapshot(agent: AgentInfo, since: number): Promise<Turn | null> {
+  async #snapshot(agent: AgentInfo, turn: Turn, cancelled?: AbortSignal): Promise<Turn | null> {
     const root = await this.root(agent.directory);
-    if (!root || this.#closing) return null;
-    let shared = false;
-    for (const [id, turn] of this.#turns)
+    if (!root || this.#closing || cancelled?.aborted) return null;
+    turn.root = root;
+    for (const [id, other] of this.#turns)
       // A turn whose end is still being processed is over: it no longer shares this one.
-      if (id !== agent.id && turn.root === root && active(this.#host.agent(id)?.status ?? "idle")) {
+      if (
+        id !== agent.id &&
+        other.root === root &&
+        active(this.#host.agent(id)?.status ?? "idle")
+      ) {
+        other.shared = true;
         turn.shared = true;
-        shared = true;
       }
-    const turn: Turn = { root, since, dirty: null, shared };
     this.#turns.set(agent.id, turn);
     const status = await checkoutStatus(root, this.#run).catch(() => null);
     if (!status || status.size > MAX_SCANNED) return turn;
     const dirty = new Map<string, string>();
-    for (const path of status.keys()) dirty.set(path, (await fingerprint(root, path)).print);
-    turn.dirty = dirty;
+    for (const path of status.keys()) {
+      if (cancelled?.aborted) return turn;
+      dirty.set(path, (await fingerprint(root, path)).print);
+    }
+    if (!cancelled?.aborted) turn.dirty = dirty;
     return turn;
   }
 
@@ -478,10 +499,10 @@ export class SessionChangeTracker {
         }
         let next: Turn | undefined;
         if (candidates.size) {
-          // The next baseline bounds what a late scan can attribute to the finished turn.
+          // An unresolved checkout may be this one, but cannot bound the earlier scan.
           for (const pending of end.later.slice()) {
             const later = await pending;
-            if (later?.root !== root) continue;
+            if (!later || (later.root !== null && later.root !== root)) continue;
             next = later;
             break;
           }
