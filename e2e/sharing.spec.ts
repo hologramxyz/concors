@@ -468,7 +468,8 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
   await expect(dashk.page.getByRole("button", { name: /^Share/ })).toHaveCount(0);
   await dashk.page.screenshot({ path: join(SHOTS, "1-watcher.png") });
 
-  // Simone steers: she sends on her own login, and the approval names who can answer it.
+  // Simone steers: she sends on her own login. Commands need an Admin to approve, so in place of
+  // the buttons she reads whom it waits on, and the approval names only Tong.
   await openChat(simone.page, "Pricing page fix");
   await expect(simone.page.getByText("Salary notes")).toHaveCount(0);
   const composer = simone.page.getByRole("textbox").last();
@@ -476,25 +477,45 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
   await composer.press("Enter");
   const approval = simone.page.locator("[data-pending-input]");
   await expect(approval).toBeVisible();
-  await expect(approval).toContainText("Needs approval from Tong or you");
+  await expect(approval).toContainText("Needs approval from Tong");
+  await expect(approval).not.toContainText("Tong or you");
+  await expect(approval.locator("[data-pending-waiting]")).toHaveText(
+    "Waiting on an Admin to allow this command.",
+  );
+  await expect(approval.getByRole("button")).toHaveCount(0);
   await simone.page.screenshot({ path: join(SHOTS, "2-steerer-approval.png") });
+  await shots(simone.page, "2-steerer-command");
 
   // Dashk sees the same approval but cannot answer it.
   const dashkApproval = dashk.page.locator("[data-pending-input]");
-  await expect(dashkApproval).toContainText("Needs approval from Tong or Simone");
+  await expect(dashkApproval).toContainText("Needs approval from Tong");
   await expect(dashkApproval.getByRole("button", { name: "Allow once" })).toBeDisabled();
 
-  await approval.getByRole("button", { name: "Allow once", exact: true }).click();
-  await expect(simone.page.getByText("Allowed once by you")).toBeVisible();
-
-  // Tong sees who wrote it and who allowed it, and his own Only me chat.
+  // Tong may allow it: he sees the buttons, and Simone sees who allowed it.
   // Overview holds his Supervisor; Schedules are his.
   for (const name of [/^Overview/, /^Schedules$/])
     await expect(
       owners.page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name }),
     ).toBeVisible();
   await openChat(owners.page, "Pricing page fix");
-  await expect(owners.page.getByText("Allowed once by Simone")).toBeVisible();
+  const ownersApproval = owners.page.locator("[data-pending-input]");
+  await expect(
+    ownersApproval.getByRole("button", { name: "Allow once", exact: true }),
+  ).toBeEnabled();
+  await expect(ownersApproval.locator("[data-pending-waiting]")).toHaveCount(0);
+  await shots(owners.page, "2-admin-command");
+  await ownersApproval.getByRole("button", { name: "Allow once", exact: true }).click();
+  await expect(simone.page.getByText("Allowed once by Tong")).toBeVisible();
+
+  // An ordinary step, such as a plan, Simone approves herself.
+  await expect(composer).toBeEnabled();
+  await composer.fill("primitive-plan");
+  await composer.press("Enter");
+  await approval.getByRole("button", { name: "Approve plan" }).click();
+  await expect(approval).toHaveCount(0);
+
+  // Tong sees who wrote it and who allowed it, and his own Only me chat.
+  await expect(owners.page.getByText("Allowed once by you")).toBeVisible();
   await expect(
     owners.page.locator(".mobile-user-bubble").filter({ hasText: "approve command" }),
   ).toContainText("Simone");
@@ -516,27 +537,50 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
     .toBe(true);
   await owners.page.setViewportSize({ width: 1360, height: 850 });
 
-  // Before sharing, Tong sees exactly what someone will and will not see.
+  // Tong shares: who has access, the team, then the chat's watch link and Only me.
   // The chat's own Share is in its pane header; the workspace header shares the workspace.
   await owners.page.getByRole("button", { name: /Share Pricing page fix$/ }).click();
   const dialog = owners.page.getByRole("dialog");
   await expect(dialog).toContainText("Share Pricing page fix");
-  await dialog.getByRole("textbox", { name: "Email" }).fill("ava@hologram.test");
-  await expect(dialog.getByRole("region", { name: "Ava will see" })).toContainText(
-    "Not shared: The terminal",
+  await expect(dialog.getByRole("textbox", { name: "Email" })).toHaveAttribute(
+    "placeholder",
+    "Add people by email",
   );
-  await expect(dialog).toContainText("Dashk");
-  await expect(dialog).toContainText("Simone");
-  // This control plane does not answer for watch links: the section says so in plain words.
+  const withAccess = dialog.getByRole("list", { name: "People with access" });
+  await expect(withAccess.getByRole("listitem").first()).toContainText("Tong (you)");
+  await expect(withAccess.getByRole("listitem").first()).toContainText("Owner");
+  await expect(withAccess).toContainText("Dashk, through Concors site");
+  await expect(withAccess).toContainText("Simone, through Concors site");
+  await expect(dialog.getByRole("list", { name: "General access" })).toContainText(
+    "Everyone at Hologram",
+  );
+  await expect(dialog).not.toContainText("will see");
+  await expect(dialog.getByRole("switch", { name: "Only me" })).not.toBeChecked();
+  await expect(dialog).toContainText("Hide it from everyone else.");
+  // This control plane does not answer for watch links: the row says so in plain words.
   const watchLink = dialog.getByRole("region", { name: "Watch link" });
-  await expect(watchLink).toContainText("Watch links aren't available right now.");
+  await expect(watchLink).toContainText("Not available right now.");
   await expect(watchLink.getByRole("button", { name: "Try again" })).toBeVisible();
   await expect(watchLink.getByRole("switch", { name: "Watch link" })).toBeDisabled();
   await expect(dialog).not.toContainText("Unexpected response");
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   await shots(owners.page, "4-share-dialog");
   await dialog.getByRole("button", { name: "Role" }).first().click();
+  // Each role says what it allows: Steer that commands and secret files need an Admin.
+  await expect(owners.page.getByText("Commands and secret files need an Admin")).toBeVisible();
+  await owners.page.waitForTimeout(400);
   await owners.page.screenshot({ path: join(SHOTS, "5-share-roles.png") });
+  await shots(owners.page, "5-share-roles");
+  await owners.page.keyboard.press("Escape");
+  // On a phone-wide window every row still fits: names, pickers and switches, nothing cut off.
+  await owners.page.setViewportSize({ width: 375, height: 812 });
+  await expect(dialog.getByRole("switch", { name: "Only me" })).toBeInViewport();
+  for (const row of await dialog.getByRole("listitem").all())
+    expect(await row.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(
+      true,
+    );
+  await shots(owners.page, "5-share-phone");
+  await owners.page.setViewportSize({ width: 1360, height: 850 });
 
   tong.disconnect();
   for (const each of [dashk, simone, owners]) await each.context.close();
@@ -584,6 +628,11 @@ test("a teammate's Overview shows only the chats shared with them", async ({
     guest("u-dashk", "Dashk", [{ p: projectId, r: "watch" }]),
     projectId,
   );
+  const simone = await person(
+    browser,
+    guest("u-simone", "Simone", [{ p: projectId, r: "steer" }]),
+    projectId,
+  );
   const owners = await person(browser, TONG, projectId);
   const openOverview = async (page: Page) => {
     await page
@@ -629,13 +678,31 @@ test("a teammate's Overview shows only the chats shared with them", async ({
       await dashk.page.screenshot({ path: join(folder, `t01-teammate-${scheme}.png`) });
     }
 
+  // Simone steers Concors site, but commands need an Admin to approve: the card waits on Tong under
+  // Working, and her Needs you holds nothing.
+  const steerers = await openOverview(simone.page);
+  await expect(steerers.getByRole("region", { name: "Needs you" })).toHaveCount(0);
+  const steerWaiting = steerers
+    .getByRole("region", { name: "Working" })
+    .locator("[data-overview-waiting]");
+  await expect(steerWaiting).toContainText("Changelog page");
+  await expect(steerWaiting).toContainText("Waiting on Tong to allow");
+  await expect(steerWaiting.getByRole("button", { name: /Allow once|Decline/ })).toHaveCount(0);
+  await expect(
+    simone.page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: /need you/ }),
+  ).toHaveCount(0);
+  await shots(simone.page, "6-steerer-overview");
+
   // Tong's own Overview lists every chat, his Only me one too, beside the Supervisor.
   const his = await openOverview(owners.page);
   await expect(his.getByRole("button", { name: "Review Changelog page" })).toBeVisible();
+  await shots(owners.page, "6-admin-overview");
   await his.getByRole("region", { name: "Done" }).getByRole("button", { name: "Done" }).click();
   for (const name of ["Payroll notes", "Offer letters", "Launch plan"])
     await expect(his.getByRole("button", { name: `Open ${name}` })).toBeVisible();
 
   tong.disconnect();
-  for (const each of [dashk, owners]) await each.context.close();
+  for (const each of [dashk, simone, owners]) await each.context.close();
 });

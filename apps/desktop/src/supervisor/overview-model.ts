@@ -1,4 +1,5 @@
 import {
+  answerRole,
   approversOf,
   finishedStage,
   roleAtLeast,
@@ -432,7 +433,7 @@ export function canSeeChat(
  * shared with you (and your own other machines), each machine deciding what it sends. Where a card
  * goes then depends on what you may do there, by the machines' own rule (the daemon's
  * access/policy.ts, and `approversOf`): answering an approval or question, or resuming a paused
- * queue, needs Steer on the chat; the machine's owner may do anything, and nobody but the owner
+ * queue, needs Steer on the chat, and allowing a command or a secret file needs Admin; the machine's owner may do anything, and nobody but the owner
  * runs a bot's chat. A card waiting on someone else is not yours to act on, so it shows under
  * Working, saying whom it waits on, and is not counted.
  */
@@ -448,11 +449,15 @@ export function roleOn(
 }
 /** The least role that answers what a chat waits on: Steer for each, as `respond` needs. */
 export const ACT_ROLE: ShareRole = "steer";
-/** Whether a Needs you card is this person's to act on. */
+/**
+ * Whether a Needs you card is this person's to act on. Commands and secret files need an Admin
+ * to approve (`answerRole`); anything else, Steer.
+ */
 export function canActOn(row: Pick<OverviewRow, "agent">, role: ChatRole): boolean {
   if (role === "owner") return true;
   if (row.agent.botId) return false;
-  return roleAtLeast(role, ACT_ROLE);
+  const pending = row.agent.pending[0];
+  return roleAtLeast(role, pending ? answerRole(pending) : ACT_ROLE);
 }
 
 /**
@@ -502,7 +507,7 @@ export function placeRows(
   return rows.map((row) => {
     if (row.group !== "Needs you" || canActOn(row, roleOn(access, row.agent)))
       return { ...row, place };
-    const who = namesOfPeople(approversOf(access, row.agent));
+    const who = namesOfPeople(approversOf(access, row.agent, row.agent.pending[0]));
     return { ...row, group: "Working", place, waiting: waitingLine(row, who) };
   });
 }

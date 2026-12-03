@@ -73,6 +73,36 @@ export function dispatchMobileApi(api: ApiClient, call: MobileApiCall) {
       return api.addConversationMembers(...call.args);
     case "removeConversationMember":
       return api.removeConversationMember(...call.args);
+    case "listChannels":
+      return api.listChannels(...call.args);
+    case "browseChannels":
+      return api.browseChannels(...call.args);
+    case "createChannel":
+      return api.createChannel(...call.args);
+    case "getChannel":
+      return api.getChannel(...call.args);
+    case "joinChannel":
+      return api.joinChannel(...call.args);
+    case "leaveChannel":
+      return api.leaveChannel(...call.args);
+    case "inviteToChannel":
+      return api.inviteToChannel(...call.args);
+    case "listChannelMessages":
+      return api.listChannelMessages(...call.args);
+    case "postChannelMessage":
+      return api.postChannelMessage(...call.args);
+    case "getChannelThread":
+      return api.getChannelThread(...call.args);
+    case "reactToChannelMessage":
+      return api.reactToChannelMessage(...call.args);
+    case "markChannelRead":
+      return api.markChannelRead(...call.args);
+    case "setChannelAlerts":
+      return api.setChannelAlerts(...call.args);
+    case "channelFiles":
+      return api.channelFiles(...call.args);
+    case "share":
+      return api.share(...call.args);
   }
 }
 
@@ -105,6 +135,21 @@ export function assertCompanionApiAllowed(call: MobileApiCall) {
       "leaveConversation",
       "addConversationMembers",
       "removeConversationMember",
+      "listChannels",
+      "browseChannels",
+      "createChannel",
+      "getChannel",
+      "joinChannel",
+      "leaveChannel",
+      "inviteToChannel",
+      "listChannelMessages",
+      "postChannelMessage",
+      "getChannelThread",
+      "reactToChannelMessage",
+      "markChannelRead",
+      "setChannelAlerts",
+      "channelFiles",
+      "share",
     ].includes(call.method)
   )
     throw new Error(

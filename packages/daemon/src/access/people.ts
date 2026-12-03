@@ -1,9 +1,11 @@
-import type {
-  AccessGrant,
-  AgentInfo,
-  DaemonMessage,
-  Person,
-  WorkspaceSnapshot,
+import {
+  roleAtLeast,
+  sessionRole,
+  type AccessGrant,
+  type AgentInfo,
+  type DaemonMessage,
+  type Person,
+  type WorkspaceSnapshot,
 } from "@concors/protocol";
 
 import type { Identity } from "./identity.ts";
@@ -68,6 +70,15 @@ export class People {
       if (grants.length) members.push({ person: member.person, grants });
     }
     return members;
+  }
+
+  /**
+   * Whether a teammate may open a chat's secret files: Admin on it by the grants of the latest
+   * token they connected with. Someone not seen since the daemon started may not.
+   */
+  mayOpenSecrets(personId: string, agent: Pick<AgentInfo, "id" | "projectId">): boolean {
+    const member = this.known.get(personId);
+    return !!member && roleAtLeast(sessionRole(member.grants, agent.projectId, agent.id), "admin");
   }
 
   select(personId: string, selection: NonNullable<WorkspaceSnapshot["selection"]>) {

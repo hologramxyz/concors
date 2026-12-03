@@ -6,9 +6,12 @@ else, the team's owners included, gets the same answer as for a conversation tha
 
 Someone not in a team sees nothing of this: no sidebar section, no switch on their bots.
 
+[Channels](channels.md) are named conversations of a team built on the same parts (members,
+cards, tagging bots), with threads, reactions and public channels anyone in the team can find.
+
 ## In the app
 
-- **Direct messages** in the sidebar, under Pull requests, lists the team's conversations with an
+- **Direct messages** in the sidebar, under Channels, lists the team's conversations with an
   unread count. **+** opens **New message**: people of the team, and your own bots on the cloud
   machine this window is connected to (only a bot's owner can bring it in). One person opens the
   conversation the two of you already have; more make a group, which can have a name.
@@ -166,7 +169,8 @@ A new message, or a bot's answer to a tag, alerts the conversation's other membe
 - **Once per burst.** Told of an unread message in a conversation, you are not told again for two
   minutes while it stays unread. Each message is claimed once per computer, so two windows do
   not both ring.
-- There is no per-conversation mute yet.
+- There is no per-conversation mute yet (channels have per-person Alerts, see
+  [Channels](channels.md#alerts)).
 
 ## Real-time
 

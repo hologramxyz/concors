@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isSecretPath } from "./access.ts";
+import { adminOnlyWaiting, answerRole, isSecretPath } from "./access.ts";
 
 describe("secret files", () => {
   it.each([
@@ -68,5 +68,24 @@ describe("secret files", () => {
     "monkey",
   ])("reads %s as an ordinary file", (path) => {
     expect(isSecretPath(path)).toBe(false);
+  });
+});
+
+describe("who answers a request", () => {
+  it("needs an Admin for a command or a secret file, and Steer for anything else", () => {
+    expect(answerRole({ adminOnly: "command" })).toBe("admin");
+    expect(answerRole({ adminOnly: "secret" })).toBe("admin");
+    expect(answerRole({})).toBe("steer");
+    expect(answerRole(undefined)).toBe("steer");
+  });
+
+  it("says plainly what a Steer teammate waits on", () => {
+    expect(adminOnlyWaiting({ adminOnly: "command" })).toBe(
+      "Waiting on an Admin to allow this command.",
+    );
+    expect(adminOnlyWaiting({ adminOnly: "secret" })).toBe(
+      "Waiting on an Admin to allow this secret file.",
+    );
+    expect(adminOnlyWaiting({})).toBeNull();
   });
 });

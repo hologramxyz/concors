@@ -181,7 +181,7 @@ export function NewMessageDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function PickList({ label, children }: { label: string; children: React.ReactNode }) {
+export function PickList({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <section aria-label={label} className="flex flex-col gap-0.5">
       <h3 className="px-2 text-xs font-medium text-muted-foreground">{label}</h3>
@@ -190,29 +190,39 @@ function PickList({ label, children }: { label: string; children: React.ReactNod
   );
 }
 
-function PickRow({
+export function PickRow({
   picked,
   onToggle,
   avatar,
   name,
+  note,
 }: {
   picked: boolean;
   onToggle: () => void;
   avatar: React.ReactNode;
   name: string;
+  /** Already in (a channel's member): shown, and not picked again. */
+  note?: string | undefined;
 }) {
   return (
     <button
       type="button"
       aria-pressed={picked}
+      disabled={!!note}
       onClick={onToggle}
-      className="flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-accent/60"
+      className="flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-accent/60 disabled:pointer-events-none"
     >
       {avatar}
-      <span className="min-w-0 flex-1 truncate">{name}</span>
-      <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
-        {picked && <Check className="size-4 text-primary" />}
+      <span className={`min-w-0 flex-1 truncate ${note ? "text-muted-foreground" : ""}`}>
+        {name}
       </span>
+      {note ? (
+        <span className="shrink-0 text-xs text-muted-foreground">{note}</span>
+      ) : (
+        <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
+          {picked && <Check className="size-4 text-primary" />}
+        </span>
+      )}
     </button>
   );
 }
