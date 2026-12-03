@@ -58,11 +58,17 @@ async function checkReadingPosition(page: Page, expandedActivity: boolean) {
           row.evaluate((el) => (el.closest("[data-collapse-panel]") as HTMLElement).style.height),
         )
         .toBe("");
-      const top = (await timeline.boundingBox())!.y;
-      const offset = (await row.boundingBox())!.y - top;
+      const timelineBounds = await timeline.boundingBox();
+      const rowBounds = await row.boundingBox();
+      if (!timelineBounds || !rowBounds)
+        throw new Error("Expected visible timeline and activity row");
+      const top = timelineBounds.y;
+      const offset = rowBounds.y - top;
       await timeline.hover();
       await page.mouse.wheel(0, offset + 4);
-      await expect.poll(async () => (await row.boundingBox())!.y - top).toBeLessThanOrEqual(1);
+      await expect
+        .poll(async () => ((await row.boundingBox())?.y ?? Infinity) - top)
+        .toBeLessThanOrEqual(1);
     } else {
       await page.mouse.wheel(0, -1200);
     }
