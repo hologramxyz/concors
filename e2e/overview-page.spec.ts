@@ -19,7 +19,7 @@ async function shots(page: Page, name: string) {
   await page.emulateMedia({ colorScheme: null });
 }
 
-/** Overview from the sidebar; the app opens on the Supervisor after a reload. */
+/** Overview from the sidebar, where the app also opens. */
 async function toOverview(page: Page) {
   await page
     .getByRole("navigation", { name: "Primary" })
