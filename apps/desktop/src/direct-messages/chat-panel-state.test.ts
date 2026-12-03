@@ -5,7 +5,9 @@ import {
   latestCard,
   memberChatCard,
   panelCovers,
+  openWatchPanel,
   panelFor,
+  panelKey,
   toggleChatPanel,
   type DmChatPanel,
 } from "./chat-panel-state";
@@ -47,6 +49,17 @@ describe("the chat panel beside a conversation", () => {
     expect(panelFor(null, "crew")).toBeNull();
     // A card in another conversation opens there rather than closing this one.
     expect(toggleChatPanel(opened, "simone", card("pricing"))?.conversationId).toBe("simone");
+  });
+
+  it("opens a watch link in the same place, over a card's chat, and a card again over it", () => {
+    const watching = openWatchPanel("crew", "wl_e2e0123456789abcd");
+    expect(panelFor(watching, "crew")).toBe(watching);
+    expect(panelFor(watching, "simone")).toBeNull();
+    expect(panelKey(watching)).toBe("watch:wl_e2e0123456789abcd");
+    // A link is not a chat card: its key never matches a card's, so a card opens over it.
+    const opened = toggleChatPanel(watching, "crew", card("pricing"));
+    expect(opened?.card.sessionId).toBe("pricing");
+    expect(opened && panelKey(opened)).toBe(cardKey(card("pricing")));
   });
 
   it("names the chat by its newest card", () => {
