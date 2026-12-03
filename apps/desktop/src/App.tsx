@@ -123,6 +123,7 @@ function AppContent() {
         : "supervisor",
   );
   const [pullRequestsView, setPullRequestsView] = useState<PullRequestsView>(allPullRequests);
+  const mainScroll = useRef<HTMLElement>(null);
   const [focusedCloudMachineId, setFocusedCloudMachineId] = useState<string | null>(null);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>(() =>
     window.location.pathname === "/settings/billing" ? "billing" : "account",
@@ -686,7 +687,7 @@ function AppContent() {
                             </Button>
                           </div>
                         )}
-                        <main className="min-h-0 flex-1 overflow-auto">
+                        <main ref={mainScroll} className="min-h-0 flex-1 overflow-auto">
                           {view === "settings" ? (
                             <SettingsView
                               key={workspace?.machineId ?? endpoint?.url}
@@ -758,6 +759,7 @@ function AppContent() {
                               canOpenFolder={canEdit && !newWorkspace.busy}
                               onOpenFolder={openProjectDialog}
                               view={pullRequestsView}
+                              scrollContainer={mainScroll}
                               onNavigate={setPullRequestsView}
                             />
                           ) : view === "projects" ? (
