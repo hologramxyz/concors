@@ -6,6 +6,7 @@ import {
   Compartment,
   EditorSelection,
   EditorState,
+  Text,
   Transaction,
 } from "@codemirror/state";
 import {
@@ -24,6 +25,8 @@ import type { FileLocation } from "./links";
 import { SYNTAX_COLORS } from "../theme/syntax-palette";
 
 const diskUpdate = Annotation.define<boolean>();
+const lineSeparator = (text: string) =>
+  text.includes("\r\n") ? "\r\n" : text.includes("\r") ? "\r" : "\n";
 const saves = new WeakMap<object, () => void>();
 Vim.defineEx("write", "w", (cm) => saves.get(cm)?.());
 
@@ -56,6 +59,7 @@ export default function CodeEditor({
   const view = useRef<EditorView | null>(null);
   const settings = useRef(new Compartment());
   const colorMode = useRef(new Compartment());
+  const lineEndings = useRef(new Compartment());
   const callbacks = useRef({ onChange, onSave });
   useEffect(() => {
     callbacks.current = { onChange, onSave };
@@ -64,13 +68,12 @@ export default function CodeEditor({
   useEffect(() => {
     if (!host.current) return;
     const { content: text, path: filename } = initial.current;
-    const separator = text.includes("\r\n") ? "\r\n" : text.includes("\r") ? "\r" : "\n";
     const editor = new EditorView({
       parent: host.current,
       state: EditorState.create({
         doc: text,
         extensions: [
-          EditorState.lineSeparator.of(separator),
+          lineEndings.current.of(EditorState.lineSeparator.of(lineSeparator(text))),
           lineNumbers(),
           history(),
           drawSelection(),
@@ -102,7 +105,7 @@ export default function CodeEditor({
           ]),
           EditorView.updateListener.of((update) => {
             if (update.docChanged && !update.transactions.some((tr) => tr.annotation(diskUpdate)))
-              callbacks.current.onChange(update.state.doc.sliceString(0, undefined, separator));
+              callbacks.current.onChange(update.state.sliceDoc());
           }),
           EditorView.theme({
             "&": {
@@ -183,17 +186,19 @@ export default function CodeEditor({
     const editor = view.current;
     if (!editor) return;
     const state = editor.state;
-    const doc = state.toText(content);
-    if (state.doc.eq(doc)) return;
+    if (state.sliceDoc() === content) return;
+    const separator = lineSeparator(content);
+    const doc = Text.of(content.split(separator));
     const clamp = (position: number) => Math.min(position, doc.length);
     editor.dispatch({
-      changes: { from: 0, to: state.doc.length, insert: doc },
+      ...(state.doc.eq(doc) ? {} : { changes: { from: 0, to: state.doc.length, insert: doc } }),
       selection: EditorSelection.create(
         state.selection.ranges.map(({ anchor, head }) =>
           EditorSelection.range(clamp(anchor), clamp(head)),
         ),
         state.selection.mainIndex,
       ),
+      effects: lineEndings.current.reconfigure(EditorState.lineSeparator.of(separator)),
       annotations: [diskUpdate.of(true), Transaction.addToHistory.of(false)],
     });
   }, [content]);

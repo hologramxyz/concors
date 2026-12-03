@@ -264,6 +264,27 @@ test("a clean file refresh does not expand the editor selection", async ({ page 
   }
 });
 
+test("a clean file refresh adopts changed line endings", async ({ page }) => {
+  const root = await project(page);
+  const file = join(root, "src/main.ts");
+  try {
+    writeFileSync(file, "first\r\nsecond\r\n");
+    await openSource(page);
+    const code = page.getByRole("textbox", { name: "Code editor: src/main.ts" });
+    const lines = code.locator(".cm-line");
+    await expect(lines.nth(1)).toHaveText("second");
+    writeFileSync(file, "first\nupdated\n");
+    await expect(lines.nth(1)).toHaveText("updated", { timeout: 10_000 });
+    await code.press("Control+End");
+    await page.keyboard.insertText("third");
+    await code.press("Enter");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect.poll(() => readFileSync(file, "utf8")).toBe("first\nupdated\nthird\n");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("agent edits produce a conflict and Vim saves use the file service", async ({ page }) => {
   const root = await project(page);
   try {
