@@ -1,4 +1,12 @@
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import {
   ChevronDown,
   CircleCheck,
@@ -84,6 +92,7 @@ export function PullRequestsPage({
   canOpenFolder,
   onOpenFolder,
   view,
+  scrollContainer,
   onNavigate,
 }: {
   workspace: WorkspaceSnapshot | null;
@@ -92,6 +101,7 @@ export function PullRequestsPage({
   canOpenFolder: boolean;
   onOpenFolder: (mode: "open" | "clone", trigger?: HTMLElement | null) => void;
   view: PullRequestsView;
+  scrollContainer: RefObject<HTMLElement | null>;
   onNavigate: (view: PullRequestsView) => void;
 }) {
   const connection = useContext(TerminalConnectionContext);
@@ -104,6 +114,17 @@ export function PullRequestsPage({
     action: "merge" | "close";
   } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const listScrollTop = useRef(0);
+  const restoreListScroll = useRef(false);
+  const target = view.pullRequest;
+  useLayoutEffect(() => {
+    const container = scrollContainer.current;
+    if (!container) return;
+    // Detail replaces the list in the same scroll container, which can clamp the offset.
+    if (target || restoreListScroll.current)
+      container.scrollTo({ top: target ? 0 : listScrollTop.current, behavior: "instant" });
+    restoreListScroll.current = false;
+  }, [scrollContainer, target]);
   const capabilities =
     connection?.state.status === "ready" ? connection.state.daemon.capabilities : undefined;
   /** A daemon that only lists pull requests cannot merge or close them. */
@@ -134,13 +155,16 @@ export function PullRequestsPage({
   );
   const filter = (projectId: string | null, repository: string | null = null) =>
     onNavigate({ ...view, projectId, repository, pullRequest: null });
-  if (view.pullRequest)
+  if (target)
     return (
       <PullRequestView
-        key={JSON.stringify(view.pullRequest)}
+        key={JSON.stringify(target)}
         workspace={workspace}
-        target={view.pullRequest}
-        onBack={() => onNavigate({ ...view, pullRequest: null })}
+        target={target}
+        onBack={() => {
+          restoreListScroll.current = true;
+          onNavigate({ ...view, pullRequest: null });
+        }}
         onChanged={changed}
       />
     );
@@ -382,12 +406,13 @@ export function PullRequestsPage({
                           : null
                       }
                       paginationBusy={paginationBusy}
-                      onOpen={(number) =>
+                      onOpen={(number) => {
+                        listScrollTop.current = scrollContainer.current?.scrollTop ?? 0;
                         onNavigate({
                           ...view,
                           pullRequest: { projectId: project.id, repository: item.name, number },
-                        })
-                      }
+                        });
+                      }}
                       onAction={(number, action) => {
                         setNotice(null);
                         setQuick({
