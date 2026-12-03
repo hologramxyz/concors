@@ -362,7 +362,7 @@ export class SessionChangeTracker {
   }
 
   async refreshAll(): Promise<void> {
-    await Promise.all([...this.#pendingEdits.keys()].map((id) => this.#flushEdit(id)));
+    await Promise.allSettled([...this.#pendingEdits.keys()].map((id) => this.#flushEdit(id)));
     await Promise.all(
       [...new Set([...this.#records.values()].map((r) => r.root))].map((root) =>
         this.reconcile(root),
@@ -514,7 +514,7 @@ export class SessionChangeTracker {
 
   async #turnEnded(sessionId: string, turn: Turn | null | undefined, end: TurnEnd) {
     if (this.#closing) return;
-    if (this.#pendingEdits.has(sessionId)) await this.#flushEdit(sessionId);
+    if (this.#pendingEdits.has(sessionId)) await this.#flushEdit(sessionId).catch(() => undefined);
     if (this.#closing) return;
     if (turn && this.#turns.get(sessionId) === turn) this.#turns.delete(sessionId);
     const agent = this.#host.agent(sessionId);

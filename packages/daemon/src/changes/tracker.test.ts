@@ -219,6 +219,29 @@ describe("SessionChangeTracker", () => {
     }
   });
 
+  it("keeps refreshing other edits when a recovered edit fails to save", async () => {
+    const { root, sessions, fake, tracker } = setup(2);
+    const [first, second] = sessions as [AgentInfo, AgentInfo];
+    writeFileSync(join(root, "app.ts"), "agent edit\n");
+    writeFileSync(join(root, "style.css"), "body { color: red }\n");
+    const probe = vi.spyOn(repositories, "workTreeRoot").mockRejectedValueOnce(new Error("timeout"));
+    try {
+      await Promise.all([
+        tracker.edited(first.id, root, ["app.ts"]),
+        tracker.edited(second.id, root, ["style.css"]),
+      ]);
+      const save = fake.save;
+      fake.save = (id, record) => {
+        if (id === first.id) throw new Error("SQLite save failed");
+        save(id, record);
+      };
+      await expect(tracker.refreshAll()).resolves.toBeUndefined();
+      expect(fake.byId.get(second.id)?.changes?.files).toBe(1);
+    } finally {
+      probe.mockRestore();
+    }
+  });
+
   it("drops files that are committed, reverted or ignored", async () => {
     const { root, sessions, fake, tracker } = setup();
     const id = sessions[0]!.id;
