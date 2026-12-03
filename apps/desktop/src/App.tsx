@@ -566,6 +566,10 @@ function AppContent() {
           user: account.user,
           organizations: account.organizations,
           activeOrganizationId: account.session.activeOrganizationId ?? null,
+          createTeam: async (name: string) => {
+            await api.createTeam(name);
+            await auth.refresh();
+          },
         }
       : null;
   const setupOrganization = accountOrganization

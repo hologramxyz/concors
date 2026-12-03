@@ -41,7 +41,7 @@ let daemon: DaemonServer;
 let daemonUrl = "";
 let directory = "";
 
-test.beforeAll(async () => {
+test.beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "concors-sharing-"));
   daemon = createDaemonServer(loadDaemonConfig({ port: 0, logLevel: "warn" }, {}), {
     workspacePath: join(directory, "workspace.sqlite"),
@@ -61,7 +61,7 @@ test.beforeAll(async () => {
   await mkdir(SHOTS, { recursive: true });
 });
 
-test.afterAll(async () => {
+test.afterEach(async () => {
   await daemon?.close();
   if (directory) await rm(directory, { recursive: true, force: true });
 });
@@ -139,11 +139,20 @@ const DMS = new FakeDirectMessages(
 }
 
 /** One person's browser: signed in, the control plane mocked, the machine reached as them. */
-async function person(browser: Browser, identity: Identity, projectId: string) {
+async function person(browser: Browser, identity: Identity, projectId: string, hasTeam = true) {
   const context = await browser.newContext({ viewport: { width: 1360, height: 850 } });
   const page = await context.newPage();
   await signedIn(page, identity.person.name);
   const owner = identity.owner;
+  const team = {
+    id: "team",
+    name: "Hologram",
+    slug: "hologram",
+    logo: null,
+    isPersonal: false,
+    role: owner ? "owner" : "member",
+    createdAt: "2026-12-01T00:00:00.000Z",
+  };
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
     const headers = {
@@ -180,6 +189,10 @@ async function person(browser: Browser, identity: Identity, projectId: string) {
               },
             ],
       });
+    if (path === "/api/v1/organizations" && request.method() === "POST") {
+      hasTeam = true;
+      return reply({ organization: team }, 201);
+    }
     if (path === "/api/v1/organizations")
       return reply({
         organizations: [
@@ -192,15 +205,7 @@ async function person(browser: Browser, identity: Identity, projectId: string) {
             role: "owner",
             createdAt: "2026-09-07T00:00:00.000Z",
           },
-          {
-            id: "team",
-            name: "Hologram",
-            slug: "hologram",
-            logo: null,
-            isPersonal: false,
-            role: owner ? "owner" : "member",
-            createdAt: "2026-12-01T00:00:00.000Z",
-          },
+          ...(hasTeam ? [team] : []),
         ],
       });
     if (path === "/api/v1/organizations/team/members")
@@ -343,6 +348,40 @@ async function openChat(page: Page, name: string) {
   await sidebar.getByText(name, { exact: true }).first().click();
   await expect(page.getByRole("log", { name: "Chat timeline" }).first()).toBeVisible();
 }
+
+test("creating a first team in Share lets the owner invite without reloading", async ({
+  browser,
+  page: _cleanup,
+}) => {
+  const tong = await owner();
+  const projectId = crypto.randomUUID();
+  await tong.executeWorkspace({
+    type: "workspace.command",
+    commandId: crypto.randomUUID(),
+    epoch: tong.workspace?.epoch ?? "",
+    operation: { kind: "project.add", projectId, name: "First team project", directory },
+  });
+  await chatIn(tong, projectId, "First team chat");
+  const { page, context } = await person(browser, TONG, projectId, false);
+  try {
+    await openChat(page, "First team chat");
+    const openShare = async () => {
+      await page.getByRole("button", { name: "Share", exact: true }).click();
+      await page.getByRole("menuitem", { name: "First team project workspace" }).click();
+    };
+    await openShare();
+    const dialog = page.getByRole("dialog", { name: "Share First team project" });
+    await dialog.getByRole("textbox", { name: "Team name" }).fill("Hologram");
+    await dialog.getByRole("button", { name: "Make team" }).click();
+    await expect(dialog.getByRole("textbox", { name: "Email" })).toBeVisible();
+    await dialog.press("Escape");
+    await openShare();
+    await expect(dialog.getByRole("textbox", { name: "Email" })).toBeVisible();
+  } finally {
+    await context.close();
+    tong.disconnect();
+  }
+});
 
 /** The screen as it is, light and then dark (the default); the fade between them is waited out. */
 async function shots(page: Page, name: string) {

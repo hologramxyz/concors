@@ -208,9 +208,8 @@ export function ShareDialog({ subject, onClose }: { subject: ShareSubject; onClo
               onSubmit={(event) => {
                 event.preventDefault();
                 void act(async () => {
-                  await api.createTeam(teamName.trim());
-                  // The organizations list comes with the session; a reload of the app picks it up.
-                  setNotice("Team made. Close and open Share again to add people.");
+                  await context.createTeam(teamName.trim());
+                  setNotice("Team made.");
                 });
               }}
             >
