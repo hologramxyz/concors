@@ -451,8 +451,9 @@ it.each(["codex", "claude"] as const)(
         .toContain(agent === "codex" ? "CODEX_TERMINAL_READY" : "Cooked for 52s");
     };
     await launchAgent();
-    // An in-flight Windows CIM scan may have sampled the shell before the CLI started.
-    const scanTimeout = process.platform === "win32" ? 32_000 : 10_000;
+    // Budget for a stale Windows CIM snapshot, a timed-out query, and the next fresh snapshot
+    // (up to 15 seconds each, with one-second polling between them).
+    const scanTimeout = process.platform === "win32" ? 50_000 : 10_000;
     await expect
       .poll(() => observer.connection.terminals.find((s) => s.id === id), { timeout: scanTimeout })
       .toMatchObject({ profile: "shell", detectedAgent: agent, status: "running" });
@@ -488,5 +489,5 @@ it.each(["codex", "claude"] as const)(
       })
       .toBe(agent);
   },
-  process.platform === "win32" ? 60_000 : 45_000,
+  process.platform === "win32" ? 210_000 : 45_000,
 );
