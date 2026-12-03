@@ -1,6 +1,6 @@
 import { installTestCodexProfile, installTestClaudeProfile } from "./testing/profile.ts";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -423,24 +423,38 @@ it.each(["codex", "claude"] as const)(
     const id = session!.id;
     await request(first.connection, { kind: "attach", sessionId: id });
     await request(first.connection, { kind: "claim", sessionId: id, cols: 80, rows: 24 });
-    // Type once the prompt is up, as a person would. PowerShell, Windows' default shell, takes a
-    // few seconds to start on a cold CI runner and can miss what is typed before it reads input.
-    if (process.platform === "win32")
+    const launchAgent = async () => {
+      // A rendered PowerShell prompt does not acknowledge that the shell has accepted input.
+      // Retry a harmless command until it actually ran, both at startup and after the CLI exits.
+      const ready = `shell-ready-${randomUUID()}`;
+      await expect
+        .poll(
+          () => {
+            if (existsSync(join(directory, ready))) return true;
+            first.connection.sendTerminalInput(id, `echo ready > ${ready}\r`);
+            return false;
+          },
+          { interval: 1_000, timeout: 20_000, message: "the shell accepts commands" },
+        )
+        .toBe(true);
+      const outputStart = first.events.length;
+      first.connection.sendTerminalInput(id, `${agent}\r`);
       await expect
         .poll(
           () =>
             first.events
-              .filter((e) => e.type === "terminal.output" || e.type === "terminal.snapshot")
-              .map((e) => e.data)
+              .slice(outputStart)
+              .flatMap((event) => (event.type === "terminal.output" ? [event.data] : []))
               .join(""),
-          { timeout: 20000 },
+          { message: `the ${agent} CLI started in the shell` },
         )
-        .toMatch(/[A-Za-z]:\\[^\r\n]*>/);
-    first.connection.sendTerminalInput(id, `${agent}\r`);
-    // Detection depends on a process-list scan; on Windows CI the first PowerShell/CIM query
-    // alone can take most of ten seconds.
+        .toContain(agent === "codex" ? "CODEX_TERMINAL_READY" : "Cooked for 52s");
+    };
+    await launchAgent();
+    // An in-flight Windows CIM scan may have sampled the shell before the CLI started.
+    const scanTimeout = process.platform === "win32" ? 32_000 : 10_000;
     await expect
-      .poll(() => observer.connection.terminals.find((s) => s.id === id), { timeout: 20000 })
+      .poll(() => observer.connection.terminals.find((s) => s.id === id), { timeout: scanTimeout })
       .toMatchObject({ profile: "shell", detectedAgent: agent, status: "running" });
     for (const [command, activity] of [
       ["test-working", "working"],
@@ -465,14 +479,14 @@ it.each(["codex", "claude"] as const)(
       .toMatchObject({ agentActivity: "idle", agentTurnCompleted: true });
     first.connection.sendTerminalInput(id, "exit\r");
     await expect
-      .poll(() => observer.connection.terminals.find((s) => s.id === id), { timeout: 10000 })
+      .poll(() => observer.connection.terminals.find((s) => s.id === id), { timeout: scanTimeout })
       .toMatchObject({ detectedAgent: null, status: "running", agentTurnCompleted: false });
-    first.connection.sendTerminalInput(id, `${agent}\r`);
+    await launchAgent();
     await expect
       .poll(() => observer.connection.terminals.find((s) => s.id === id)?.detectedAgent, {
-        timeout: 10000,
+        timeout: scanTimeout,
       })
       .toBe(agent);
   },
-  45000,
+  process.platform === "win32" ? 60_000 : 45_000,
 );

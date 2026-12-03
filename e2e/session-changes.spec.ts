@@ -56,6 +56,7 @@ async function newChat(page: Page, first: string) {
   await composer.fill(first);
   await composer.press("Enter");
   await expect(page.getByRole("log", { name: "Chat timeline" })).toContainText("Hello from Codex");
+  await expect(page.getByRole("button", { name: "Interrupt agent" })).toBeHidden();
   return composer;
 }
 
@@ -164,6 +165,8 @@ test("Two chats changing one file both get the same-file warning, and one can wa
     // QA Engineer edits PlanCard.astro and keeps working.
     await qa.fill("edit-file src/PlanCard.astro hold");
     await qa.press("Enter");
+    const qaHeader = page.locator("[data-pane-id] > header").filter({ hasText: "QA Engineer" });
+    await expect(qaHeader).toContainText("1 file changed");
     await expect(page.getByRole("button", { name: "Interrupt agent" })).toBeEnabled();
     const pricing = await newChat(page, "Pricing page fix");
     await pricing.fill("edit-file src/PlanCard.astro");
