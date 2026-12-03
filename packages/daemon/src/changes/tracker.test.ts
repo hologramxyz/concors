@@ -182,7 +182,7 @@ describe("working-tree line counts", () => {
     );
   });
 
-  it("skips oversized committed blobs and splits batches without losing other counts", async () => {
+  it("does not fetch oversized committed blobs and splits batches without losing other counts", async () => {
     const root = gitRepo();
     roots.push(root);
     const large = "large";
@@ -198,7 +198,10 @@ describe("working-tree line counts", () => {
 
     const counts = await lineCounts(root, await checkoutStatus(root), run);
     expect(counts).toEqual(
-      new Map(names.map((path) => [path, { added: 0, removed: 1, binary: false }])),
+      new Map([
+        [large, { added: 0, removed: 0, binary: true }],
+        ...names.map((path) => [path, { added: 0, removed: 1, binary: false }] as const),
+      ]),
     );
     const batches = run.mock.calls.filter(([, args]) => args[1]?.startsWith("--batch="));
     expect(batches.length).toBeGreaterThan(1);
@@ -238,6 +241,25 @@ describe("working-tree line counts", () => {
     expect(tracker.files(session.id)?.files).toMatchObject([{ path, added: 1, removed: 1 }]);
 
     writeFileSync(file, "x".repeat(1024 * 1024 + 1));
+    await tracker.reconcile(root);
+    expect(tracker.files(session.id)?.files).toMatchObject([{ path, added: 0, removed: 0 }]);
+  });
+
+  it("replaces stale line counts when the committed blob exceeds the read cap", async () => {
+    const { root, sessions, tracker } = setup();
+    const [session] = sessions as [AgentInfo];
+    const path = "app.ts";
+    const file = join(root, path);
+    const head = (await runGit(root, ["rev-parse", "HEAD"])).trim();
+    writeFileSync(file, "x".repeat(1024 * 1024 + 1));
+    const large = await git.commitBehind(root, [path], "Commit oversized text", head);
+    writeFileSync(file, "one\nedited\nthree\n");
+    await tracker.edited(session.id, root, [path]);
+    await tracker.reconcile(root);
+    expect(tracker.files(session.id)?.files).toMatchObject([{ path, added: 1, removed: 1 }]);
+
+    await runGit(root, ["update-ref", "HEAD", large, head]);
+    writeFileSync(file, "one\nedited again\nthree\n");
     await tracker.reconcile(root);
     expect(tracker.files(session.id)?.files).toMatchObject([{ path, added: 0, removed: 0 }]);
   });

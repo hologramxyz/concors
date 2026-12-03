@@ -156,11 +156,15 @@ export async function lineCounts(
     for (const path of chunk) {
       const prior = blobs.get(path);
       if (prior === undefined) continue;
+      if (prior === UNCOUNTED_CONTENT) {
+        counts.set(path, { added: 0, removed: 0, binary: true });
+        continue;
+      }
       const status = paths.get(path);
       let current =
         status === "deleted" ? null : await worktreeBytes(join(root, path), prior !== null);
       if (current === undefined) continue;
-      if (current === UNCOUNTED_WORKTREE) {
+      if (current === UNCOUNTED_CONTENT) {
         counts.set(path, { added: 0, removed: 0, binary: true });
         continue;
       }
@@ -181,8 +185,8 @@ async function committedBlobs(
   base: string,
   paths: readonly string[],
   run: GitRun,
-): Promise<Map<string, string | null>> {
-  const blobs = new Map<string, string | null>();
+): Promise<Map<string, string | null | typeof UNCOUNTED_CONTENT>> {
+  const blobs = new Map<string, string | null | typeof UNCOUNTED_CONTENT>();
   if (base === EMPTY_TREE) return new Map(paths.map((path) => [path, null]));
   const entries = await readBlobBatch(root, base, paths, run, false);
   let batch: string[] = [];
@@ -192,7 +196,10 @@ async function committedBlobs(
       blobs.set(path, null);
       continue;
     }
-    if (entry.size > NEW_FILE_READ) continue;
+    if (entry.size > NEW_FILE_READ) {
+      blobs.set(path, UNCOUNTED_CONTENT);
+      continue;
+    }
     if (size + entry.size > 6 * NEW_FILE_READ) {
       for (const [name, blob] of await readBlobBatch(root, base, batch, run, true))
         blobs.set(name, blob?.bytes ?? null);
@@ -249,18 +256,18 @@ async function readBlobBatch(
 }
 
 const BINARY_PROBE_BYTES = 8_000;
-const UNCOUNTED_WORKTREE = Symbol("uncounted worktree file");
+const UNCOUNTED_CONTENT = Symbol("uncounted file content");
 
 async function worktreeBytes(
   file: string,
   tracked: boolean,
-): Promise<string | null | undefined | typeof UNCOUNTED_WORKTREE> {
+): Promise<string | null | undefined | typeof UNCOUNTED_CONTENT> {
   try {
     if ((await lstat(file)).isSymbolicLink())
       return (await readlink(file, { encoding: "buffer" })).toString("latin1");
     return await withRegularFile(file, async (handle, size) => {
       if (size > NEW_FILE_READ) {
-        if (tracked) return UNCOUNTED_WORKTREE;
+        if (tracked) return UNCOUNTED_CONTENT;
         const probe = await readPrefix(handle, BINARY_PROBE_BYTES);
         if (probe.includes(0)) return probe.toString("latin1");
       }
