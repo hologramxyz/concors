@@ -468,7 +468,11 @@ export class SessionChangeTracker {
         for (const [path, print] of candidates) {
           if (others.has(path) || (this.#touched.get(`${sessionId}\0${path}`) ?? 0) > end.sequence)
             continue;
-          if (next && next.dirty?.get(path) !== print) continue;
+          if (next) {
+            if (!next.dirty) continue;
+            const nextPrint = next.dirty.get(path);
+            if (nextPrint !== print && nextPrint === turn.dirty.get(path)) continue;
+          }
           this.#track(sessionId, root, path, now);
           changed = true;
         }

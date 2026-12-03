@@ -268,6 +268,57 @@ describe("SessionChangeTracker", () => {
     }
   });
 
+  it("clears a published change when both chats edit the file before the delayed scan", async () => {
+    const root = gitRepo();
+    roots.push(root);
+    const first = agent(root);
+    const second = agent(root);
+    const fake = host([first, second]);
+    let didStart: () => void = () => undefined;
+    const scanning = new Promise<void>((resolve) => (didStart = resolve));
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let hold = false;
+    const tracker = new SessionChangeTracker(fake, async (cwd, args, options) => {
+      if (args[0] === "status" && hold) {
+        hold = false;
+        didStart();
+        await gate;
+      }
+      return runGit(cwd, args, options);
+    });
+    trackers.push(tracker);
+    const file = join(root, "app.ts");
+    writeFileSync(file, "published\n");
+    await tracker.edited(first.id, root, ["app.ts"]);
+    tracker.sentInPullRequest(first.id, ["app.ts"], {
+      number: 1,
+      url: "https://github.com/example/repo/pull/1",
+      branch: "feature",
+    });
+    expect(tracker.files(first.id)?.files[0]?.pullRequest?.number).toBe(1);
+    const working = { ...first, status: "working", turnId: "first" } as const;
+    fake.byId.set(first.id, working);
+    await tracker.observe(first, working);
+    writeFileSync(file, "first chat's shell edit\n");
+    const done = { ...working, status: "done" } as const;
+    fake.byId.set(first.id, done);
+    hold = true;
+    const firstEnded = tracker.observe(working, done);
+    try {
+      await scanning;
+      await turn(tracker, fake, second.id, async () => {
+        writeFileSync(file, "a different shell edit from the second chat\n");
+        release();
+        await firstEnded;
+      });
+      expect(tracker.files(first.id)?.files[0]?.pullRequest).toBeUndefined();
+      expect(tracker.files(second.id)).toBeNull();
+    } finally {
+      release();
+    }
+  });
+
   it("credits no command changes when another session worked at the same time", async () => {
     const { root, sessions, fake, tracker } = setup(2);
     const [first, second] = sessions as [AgentInfo, AgentInfo];
