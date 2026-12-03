@@ -205,16 +205,27 @@ export default function CodeEditor({
     if (state.sliceDoc() === content) return;
     const separator = lineSeparator(content, state.lineBreak);
     const doc = Text.of(content.split(lineBreak));
-    const { from, to, end } = changedSpan(state.doc.toString(), doc.toString());
+    const before = state.doc.toString();
+    const after = doc.toString();
+    const { from, to, end } = changedSpan(before, after);
+    const replacement = after.slice(from, end);
     const changes = state.changes({ from, to, insert: doc.slice(from, end) });
     editor.dispatch({
       changes,
       selection: EditorSelection.create(
-        state.selection.ranges.map((range) =>
-          range.from < to && range.to > from
-            ? EditorSelection.cursor(changes.mapPos(range.head, 1))
-            : range.map(changes, 1),
-        ),
+        state.selection.ranges.map((range) => {
+          if (range.from >= to || range.to <= from) return range.map(changes, 1);
+          const selected = before.slice(range.from, range.to);
+          const match = selected ? replacement.indexOf(selected) : -1;
+          if (match >= 0 && match === replacement.lastIndexOf(selected)) {
+            const start = from + match;
+            const finish = start + selected.length;
+            return range.anchor < range.head
+              ? EditorSelection.range(start, finish)
+              : EditorSelection.range(finish, start);
+          }
+          return EditorSelection.cursor(changes.mapPos(range.head, 1));
+        }),
         state.selection.mainIndex,
       ),
       effects: lineEndings.current.reconfigure(EditorState.lineSeparator.of(separator)),
