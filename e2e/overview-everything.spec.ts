@@ -318,12 +318,15 @@ test("Overview lists what is shared with you, where your role on each chat puts 
   await waitingChat(tong, desk, "Changelog page", "Please approve the test command");
   const ava = await workspaceWith(dashk, "Ava Studio", dashkBox.directory);
   const signup = await waitingChat(dashk, ava, "Signup bug", "Please approve the test command");
-  const docs = await waitingChat(dashk, ava, "Docs typo", "Please approve the build");
+  // Steer approves ordinary steps, such as a plan; a command needs an Admin.
+  const docs = await waitingChat(dashk, ava, "Docs typo", "primitive-plan");
+  const deploy = await waitingChat(dashk, ava, "Deploy", "Please approve the build");
   const notes = await waitingChat(dashk, ava, "Release notes", "Please approve the build");
   const world: World = {
     grants: [
       { p: ava, s: signup, r: "admin" },
       { p: ava, s: docs, r: "steer" },
+      { p: ava, s: deploy, r: "steer" },
       { p: ava, s: notes, r: "watch" },
     ],
     names: {
@@ -331,6 +334,7 @@ test("Overview lists what is shared with you, where your role on each chat puts 
       chats: [
         { projectId: ava, sessionId: signup, name: "Signup bug" },
         { projectId: ava, sessionId: docs, name: "Docs typo" },
+        { projectId: ava, sessionId: deploy, name: "Deploy" },
         { projectId: ava, sessionId: notes, name: "Release notes" },
       ],
     },
@@ -366,6 +370,10 @@ test("Overview lists what is shared with you, where your role on each chat puts 
   await expect(
     waiting.getByRole("button", { name: /Allow once|Decline|Ask Supervisor/ }),
   ).toHaveCount(0);
+  // Commands need an Admin to approve: Tong's Steer chat with one waits on Dashk too.
+  const command = card(working, "Deploy");
+  await expect(command).toContainText("Waiting on Dashk to allow echo test");
+  await expect(command.getByRole("button", { name: /Allow once|Decline/ })).toHaveCount(0);
   // The sidebar counts only what Tong can act on.
   await expect(sidebar.getByRole("button", { name: "Overview, 3 need you" })).toBeVisible();
   await page.mouse.move(0, 0);

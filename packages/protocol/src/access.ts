@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { AgentPending } from "./agents.ts";
 
 /*
  * Sharing: who someone is to a machine, and what their role lets them do.
@@ -152,13 +153,29 @@ export const ROLE_DESCRIPTIONS: Record<ShareRole, { label: string; allows: strin
   watch: { label: "Watch", allows: "See chats, live sessions, previews and pages, and comment" },
   steer: {
     label: "Steer",
-    allows: "Also message agents, start sessions, approve actions and edit pages",
+    allows:
+      "Also message agents, start sessions, edit pages and approve ordinary steps. Commands and secret files need an Admin",
   },
   admin: {
     label: "Admin",
-    allows: "Also the terminal, files, settings and secrets, and adding people",
+    allows: "Also the terminal, files, settings and secrets, adding people, and approving commands",
   },
 };
+
+/**
+ * The least role that may answer a pending request: Admin for a shell command or a secret file
+ * (`adminOnly`), Steer for anything else. The machine's owner answers every one.
+ */
+export function answerRole(pending: Pick<AgentPending, "adminOnly"> | undefined): ShareRole {
+  return pending?.adminOnly ? "admin" : "steer";
+}
+
+/** What a teammate who may not answer it reads in place of an approval's buttons. */
+export function adminOnlyWaiting(pending: Pick<AgentPending, "adminOnly">): string | null {
+  if (pending.adminOnly === "command") return "Waiting on an Admin to allow this command.";
+  if (pending.adminOnly === "secret") return "Waiting on an Admin to allow this secret file.";
+  return null;
+}
 
 /**
  * Sent to clients with `TEAM_ACCESS_CAPABILITY` after they subscribe, and again when it changes:
@@ -185,15 +202,17 @@ export type AccessStateMessage = z.infer<typeof AccessStateMessageSchema>;
 
 /**
  * Who can answer a chat's approvals, as far as this connection knows: the machine's owner and
- * every teammate with Steer on the chat.
+ * every teammate with Steer on the chat, or with Admin for one only an Admin may answer.
  */
 export function approversOf(
   access: Pick<AccessStateMessage, "machineOwner" | "members"> | null,
   agent: { id: string; projectId: string },
+  pending?: Pick<AgentPending, "adminOnly">,
 ): Person[] {
+  const minimum = answerRole(pending);
   const people: Person[] = access?.machineOwner ? [access.machineOwner] : [];
   for (const member of access?.members ?? [])
-    if (roleAtLeast(sessionRole(member.grants, agent.projectId, agent.id), "steer"))
+    if (roleAtLeast(sessionRole(member.grants, agent.projectId, agent.id), minimum))
       people.push(member.person);
   return people;
 }

@@ -364,6 +364,8 @@ export function registerProtocolEndpoint(
       };
     },
   );
+  // A teammate below Admin sends turns that ask before reaching a secret file.
+  agents.secretsAllowed = (person, info) => people.mayOpenSecrets(person.id, info);
   const sessionChanges = new SessionChangesService(
     options.workspace,
     agents.changes,

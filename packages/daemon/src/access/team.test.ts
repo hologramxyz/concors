@@ -28,6 +28,8 @@ let server: DaemonServer | undefined;
 let directory = "";
 const clients: DaemonConnection[] = [];
 const created: { person: string | undefined }[] = [];
+/** Each turn the harness was asked to start: on whose login, and whether secrets ask first. */
+const turns: { person: string | undefined; secretGuard: boolean }[] = [];
 
 afterEach(async () => {
   for (const client of clients.splice(0)) client.disconnect();
@@ -35,6 +37,7 @@ afterEach(async () => {
   server = undefined;
   if (directory) await rm(directory, { recursive: true, force: true });
   created.length = 0;
+  turns.length = 0;
 });
 
 async function boot() {
@@ -47,6 +50,15 @@ async function boot() {
       const provider = new TestAgentProvider(handler, id, tools);
       provider.cwd = cwd;
       created.push({ person: tools?.person });
+      const request = provider.request.bind(provider);
+      provider.request = (method, params) => {
+        if (method === "turn/start")
+          turns.push({
+            person: tools?.person,
+            secretGuard: (params as { secretGuard?: unknown }).secretGuard === true,
+          });
+        return request(method, params);
+      };
       return provider;
     },
   });
@@ -263,12 +275,18 @@ it("settles an approval once: the first answer wins and the second hears who ans
   const { owner, simone, shared } = await setup();
   await signIn("u-simone");
   expect(
-    (await act(simone, { kind: "send", sessionId: shared.id, text: "approve command" })).outcome
+    (await act(simone, { kind: "send", sessionId: shared.id, text: "primitive-plan" })).outcome
       .status,
   ).toBe("ok");
   await expect.poll(() => owner.agents.find((a) => a.id === shared.id)?.pending.length).toBe(1);
   const pendingId = owner.agents.find((a) => a.id === shared.id)!.pending[0]!.id;
-  const answer = { kind: "respond", sessionId: shared.id, pendingId, decision: "accept" } as const;
+  const answer = {
+    kind: "respond",
+    sessionId: shared.id,
+    pendingId,
+    decision: "accept",
+    actionId: "implement",
+  } as const;
   const [first, second] = await Promise.all([act(simone, answer), act(owner, answer)]);
   const outcomes = [first.outcome, second.outcome];
   expect(outcomes.filter((outcome) => outcome.status === "ok")).toHaveLength(1);
@@ -282,6 +300,53 @@ it("settles an approval once: the first answer wins and the second hears who ans
       ? history.outcome.conversation.items.find((item) => item.id === `response:${pendingId}`)
       : undefined;
   expect(response?.by).toEqual({ id: "u-simone", name: "Simone" });
+});
+
+it("needs an Admin to allow a command; Steer still approves ordinary steps", async () => {
+  const { url, owner, simone, shared, projectId } = await setup();
+  const ana = await connect(url, person("u-ana", "Ana", [{ p: projectId, r: "admin" }]));
+  await signIn("u-simone");
+  await signIn("u-ana");
+  expect(
+    (await act(simone, { kind: "send", sessionId: shared.id, text: "approve command" })).outcome
+      .status,
+  ).toBe("ok");
+  await expect.poll(() => simone.agents.find((a) => a.id === shared.id)?.pending.length).toBe(1);
+  const pending = simone.agents.find((a) => a.id === shared.id)!.pending[0]!;
+  expect(pending.adminOnly).toBe("command");
+  // Only the owner and Admins are named; Simone's answer is refused in plain words.
+  await expect
+    .poll(() =>
+      approversOf(simone.access, { id: shared.id, projectId }, pending).map((p) => p.name),
+    )
+    .toEqual(["Tong", "Ana"]);
+  const answer = {
+    kind: "respond",
+    sessionId: shared.id,
+    pendingId: pending.id,
+    decision: "accept",
+  } as const;
+  expect((await act(simone, answer)).outcome).toEqual({
+    status: "error",
+    message: "Only an Admin can allow commands in this chat.",
+  });
+  expect(owner.agents.find((a) => a.id === shared.id)?.pending).toHaveLength(1);
+  expect((await act(ana, answer)).outcome.status).toBe("ok");
+  await expect.poll(() => owner.agents.find((a) => a.id === shared.id)?.status).toBe("done");
+  // Simone's turn asked the harness to ask before secrets; Ana's and Tong's turns did not.
+  expect(
+    (await act(ana, { kind: "send", sessionId: shared.id, text: "hello" })).outcome.status,
+  ).toBe("ok");
+  await expect.poll(() => owner.agents.find((a) => a.id === shared.id)?.status).toBe("done");
+  expect(
+    (await act(owner, { kind: "send", sessionId: shared.id, text: "hello" })).outcome.status,
+  ).toBe("ok");
+  await expect.poll(() => turns.length).toBe(3);
+  expect(turns).toEqual([
+    { person: "u-simone", secretGuard: true },
+    { person: "u-ana", secretGuard: false },
+    { person: undefined, secretGuard: false },
+  ]);
 });
 
 it("hides a teammate's Only me chat from the owner and the rest of the team", async () => {

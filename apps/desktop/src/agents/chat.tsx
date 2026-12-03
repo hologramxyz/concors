@@ -1,6 +1,12 @@
-import { sessionProjects } from "@concors/protocol";
+import { adminOnlyWaiting, sessionProjects } from "@concors/protocol";
 import { PendingInput } from "./pending-input";
-import { approverNames, canSteerChat, namesList, useTeamAccess } from "@/team/access";
+import {
+  approverNames,
+  canAnswerPending,
+  canSteerChat,
+  namesList,
+  useTeamAccess,
+} from "@/team/access";
 import { WatchingByLinkContext } from "@/team/watching-by-link";
 import { approvalItemId } from "./approval-details";
 import { AgentAccountPrompt } from "./account-prompt";
@@ -581,8 +587,6 @@ export function Chat({
   // Someone who may only watch reads along; the machine refuses anything more anyway.
   const steer = !agent || canSteerChat(access, agent);
   const connected = canEdit && steer && connection?.state.status === "ready";
-  // In a shared chat, an approval says who can answer it.
-  const approvers = access && agent ? approverNames(access, agent) : [];
   const canResume =
     agent &&
     conversation.ready &&
@@ -654,19 +658,26 @@ export function Chat({
     window.addEventListener("keydown", keydown, true);
     return () => window.removeEventListener("keydown", keydown, true);
   });
-  const pendingInputs = agent?.pending.map((pending) => (
-    <PendingInput
-      key={pending.id}
-      pending={pending}
-      item={conversation.items.find((item) => item.id === approvalItemId(pending))}
-      disabled={!connected || busy}
-      approvers={approvers.length > 1 || !steer ? namesList(approvers) : undefined}
-      reveal={atBottom}
-      onRespond={(value) =>
-        run(() => perform({ kind: "respond", sessionId, pendingId: pending.id, ...value }))
-      }
-    />
-  ));
+  const pendingInputs = agent?.pending.map((pending) => {
+    // In a shared chat, an approval says who can answer it. Commands and secret files need an
+    // Admin: Steer reads who it waits on in place of the buttons.
+    const approvers = access ? approverNames(access, agent, pending) : [];
+    const answer = canAnswerPending(access, agent, pending);
+    return (
+      <PendingInput
+        key={pending.id}
+        pending={pending}
+        item={conversation.items.find((item) => item.id === approvalItemId(pending))}
+        disabled={!connected || busy}
+        approvers={approvers.length > 1 || !answer ? namesList(approvers) : undefined}
+        waiting={steer && !answer ? (adminOnlyWaiting(pending) ?? undefined) : undefined}
+        reveal={atBottom}
+        onRespond={(value) =>
+          run(() => perform({ kind: "respond", sessionId, pendingId: pending.id, ...value }))
+        }
+      />
+    );
+  });
   // A chat that could not start without its CLI is explained by the install prompt instead.
   const problem = error ?? (installPrompt ? null : agent?.error);
   const feedback = (
