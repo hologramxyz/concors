@@ -117,6 +117,7 @@ export class SessionChangeTracker {
   #timer: ReturnType<typeof setInterval> | undefined;
   /** Orders recording a file against asking Git, which a timestamp's millisecond cannot. */
   #clock = 0;
+  #lastTurnEnd = 0;
   readonly #touched = new Map<string, number>();
   #closing: Promise<void> | undefined;
 
@@ -220,6 +221,7 @@ export class SessionChangeTracker {
       work.push(this.#turnStarted(next).then(() => undefined));
     if (active(prior.status) && !active(next.status)) {
       const end: TurnEnd = { sequence: ++this.#clock, later: [] };
+      this.#lastTurnEnd = end.sequence;
       this.#ending.add(end);
       const baseline = this.#baselines.get(next.id);
       this.#baselines.delete(next.id);
@@ -240,12 +242,24 @@ export class SessionChangeTracker {
    */
   async beforeTurn(agent: AgentInfo): Promise<void> {
     if (this.#closing) return;
-    const turn = await this.#captureBaseline(agent, PROMPT_BASELINE_MS);
-    const current = this.#host.agent(agent.id);
-    if (this.#closing || !current || current.turnId !== agent.turnId || !active(current.status))
+    const deadline = performance.now() + PROMPT_BASELINE_MS;
+    let remaining = PROMPT_BASELINE_MS;
+    for (;;) {
+      const lastEnd = this.#lastTurnEnd;
+      const turn = await this.#captureBaseline(agent, remaining);
+      const current = this.#host.agent(agent.id);
+      if (this.#closing || !current || current.turnId !== agent.turnId || !active(current.status))
+        return;
+      // A turn that finished during capture may have written after Git read the checkout.
+      if (turn?.dirty && lastEnd !== this.#lastTurnEnd) {
+        remaining = deadline - performance.now();
+        if (remaining > 0) continue;
+        turn.dirty = null;
+      }
+      if (turn) this.#activateTurn(agent.id, turn);
+      this.#rememberBaseline(agent.id, Promise.resolve(turn));
       return;
-    if (turn) this.#activateTurn(agent.id, turn);
-    this.#rememberBaseline(agent.id, Promise.resolve(turn));
+    }
   }
 
   /**

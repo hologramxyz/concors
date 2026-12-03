@@ -376,6 +376,59 @@ describe("SessionChangeTracker", () => {
     }
   });
 
+  it("credits a shell edit made after the next chat reads Git status but before it starts", async () => {
+    const root = gitRepo();
+    roots.push(root);
+    const first = agent(root);
+    const second = agent(root);
+    const fake = host([first, second]);
+    let read: () => void = () => undefined;
+    const statusRead = new Promise<void>((resolve) => (read = resolve));
+    let releaseBaseline: () => void = () => undefined;
+    const baselineGate = new Promise<void>((resolve) => (releaseBaseline = resolve));
+    let releaseEnd: () => void = () => undefined;
+    const endGate = new Promise<void>((resolve) => (releaseEnd = resolve));
+    let scans = 0;
+    const tracker = new SessionChangeTracker(fake, async (cwd, args, options) => {
+      const scan = args[0] === "status" ? ++scans : 0;
+      const result = await runGit(cwd, args, options);
+      if (scan === 2) {
+        read();
+        await baselineGate;
+      }
+      if (scan === 3) await endGate;
+      return result;
+    });
+    trackers.push(tracker);
+    const firstWorking = { ...first, status: "working", turnId: "pending:first" } as const;
+    const secondWorking = { ...second, status: "working", turnId: "pending:second" } as const;
+    fake.byId.set(first.id, firstWorking);
+    await tracker.beforeTurn(firstWorking);
+    fake.byId.set(second.id, secondWorking);
+    const secondBaseline = tracker.beforeTurn(secondWorking);
+    try {
+      await statusRead;
+      writeFileSync(join(root, "first.ts"), "first shell edit\n");
+      const firstDone = { ...firstWorking, status: "done" } as const;
+      fake.byId.set(first.id, firstDone);
+      const firstEnded = tracker.observe(firstWorking, firstDone);
+      releaseBaseline();
+      await secondBaseline;
+      releaseEnd();
+      await firstEnded;
+      const secondDone = { ...secondWorking, status: "done" } as const;
+      fake.byId.set(second.id, secondDone);
+      await tracker.observe(secondWorking, secondDone);
+      expect({
+        first: tracker.files(first.id)?.files.map(({ path }) => path) ?? null,
+        second: tracker.files(second.id)?.files.map(({ path }) => path) ?? null,
+      }).toEqual({ first: ["first.ts"], second: null });
+    } finally {
+      releaseBaseline();
+      releaseEnd();
+    }
+  });
+
   it.each(["fails", "stalls"])("sends the prompt when the start snapshot %s", async (outcome) => {
     const root = gitRepo();
     roots.push(root);
