@@ -365,6 +365,86 @@ describe("SessionChangeTracker", () => {
     }
   });
 
+  it("does not claim a later chat's shell edit that beats its start snapshot", async () => {
+    const root = gitRepo();
+    roots.push(root);
+    const first = agent(root);
+    const second = agent(root);
+    const fake = host([first, second]);
+    let didStart: () => void = () => undefined;
+    const scanning = new Promise<void>((resolve) => (didStart = resolve));
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let scans = 0;
+    const tracker = new SessionChangeTracker(fake, async (cwd, args, options) => {
+      if (args[0] === "status" && ++scans === 2) {
+        didStart();
+        await gate;
+      }
+      return runGit(cwd, args, options);
+    });
+    trackers.push(tracker);
+    const firstWorking = { ...first, status: "working", turnId: "first" } as const;
+    fake.byId.set(first.id, firstWorking);
+    await tracker.observe(first, firstWorking);
+    writeFileSync(join(root, "first.ts"), "first shell edit\n");
+    const firstDone = { ...firstWorking, status: "done" } as const;
+    fake.byId.set(first.id, firstDone);
+    const firstEnded = tracker.observe(firstWorking, firstDone);
+    try {
+      await scanning;
+      const secondWorking = { ...second, status: "working", turnId: "pending:second" } as const;
+      fake.byId.set(second.id, secondWorking);
+      await tracker.beforeTurn(secondWorking);
+      writeFileSync(join(root, "app.ts"), "second shell edit\n");
+      release();
+      await firstEnded;
+      const secondDone = { ...secondWorking, status: "done" } as const;
+      fake.byId.set(second.id, secondDone);
+      await tracker.observe(secondWorking, secondDone);
+      expect({
+        first: tracker
+          .files(first.id)
+          ?.files.map((file) => file.path)
+          .sort(),
+        second: tracker.files(second.id)?.files.map((file) => file.path) ?? null,
+      }).toEqual({ first: ["first.ts"], second: ["app.ts"] });
+    } finally {
+      release();
+    }
+  });
+
+  it.each(["fails", "stalls"])("sends the prompt when the start snapshot %s", async (outcome) => {
+    const root = gitRepo();
+    roots.push(root);
+    const session = agent(root);
+    const working = { ...session, status: "working", turnId: "pending:prompt" } as const;
+    const fake = host([working]);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let snapshotStarted = false;
+    const tracker = new SessionChangeTracker(fake, async (cwd, args, options) => {
+      if (args[0] === "status" && !snapshotStarted) {
+        snapshotStarted = true;
+        if (outcome === "fails") throw new Error("Git unavailable");
+        await gate;
+      }
+      return runGit(cwd, args, options);
+    });
+    trackers.push(tracker);
+    try {
+      await tracker.beforeTurn(working);
+      expect(snapshotStarted).toBe(true);
+      writeFileSync(join(root, "app.ts"), "shell edit without a baseline\n");
+      const done = { ...working, status: "done" } as const;
+      fake.byId.set(session.id, done);
+      await tracker.observe(working, done);
+      expect(tracker.files(session.id)).toBeNull();
+    } finally {
+      release();
+    }
+  });
+
   it("clears a published change when both chats edit the file before the delayed scan", async () => {
     const root = gitRepo();
     roots.push(root);
