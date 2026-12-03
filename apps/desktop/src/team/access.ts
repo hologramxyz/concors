@@ -2,12 +2,14 @@ import { createContext, useContext, useEffect, useState } from "react";
 import type { DaemonConnection } from "@concors/daemon-client";
 import type { View } from "@/navigation";
 import {
+  answerRole,
   approversOf,
   roleAtLeast,
   sessionRole,
   workspaceRole,
   type AccessStateMessage,
   type AgentInfo,
+  type AgentPending,
   type Person,
   type ShareRole,
 } from "@concors/protocol";
@@ -108,14 +110,32 @@ export function canSteerWorkspace(access: AccessStateMessage | null, projectId: 
   return roleAtLeast(workspaceRole(access.grants, projectId), "steer");
 }
 
-/** Who may answer this chat's approvals, named, with "you" when that includes this device. */
+/**
+ * Whether this person may answer one of a chat's requests: Steer for most, Admin to allow a
+ * command or a secret file (the machine refuses anyone else).
+ */
+export function canAnswerPending(
+  access: AccessStateMessage | null,
+  agent: Pick<AgentInfo, "id" | "projectId" | "botId">,
+  pending: Pick<AgentPending, "adminOnly">,
+): boolean {
+  if (!access || access.owner) return true;
+  if (agent.botId) return false;
+  return roleAtLeast(chatRole(access, agent), answerRole(pending));
+}
+
+/**
+ * Who may answer this chat's approvals (or the one given), named, with "you" when that includes
+ * this device.
+ */
 export function approverNames(
   access: AccessStateMessage | null,
   agent: Pick<AgentInfo, "id" | "projectId">,
+  pending?: Pick<AgentPending, "adminOnly">,
 ): string[] {
   const seen = new Set<string>();
   const names: string[] = [];
-  for (const person of approversOf(access, agent)) {
+  for (const person of approversOf(access, agent, pending)) {
     if (seen.has(person.id)) continue;
     seen.add(person.id);
     names.push(isMe(person, access) ? "you" : personName(person, access));

@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { Link, RotateCcw } from "lucide-react";
 import type { WatchLink } from "@concors/api-client";
 import { api } from "@/auth/api";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   WATCH_LINKS_FAILED,
   watchLinkLoadAfter,
@@ -13,8 +12,9 @@ import {
 } from "./watch-link-state";
 
 /*
- * A chat's watch link, in its Share dialog (docs/watch-links.md): off until its owner or an Admin
- * turns it on; then a link anyone in the team can open to read the chat live, and nothing else.
+ * A chat's watch link, one row of its Share dialog (docs/watch-links.md): off until its owner or an
+ * Admin turns it on; then a link anyone in the team can open to read the chat live, and nothing
+ * else, which Copy link copies.
  * Turning it off kills that link for good. The control plane keeps links; the machine enforces them.
  * A control plane without watch links yet answers 404: then the section is not shown at all, and
  * it is asked again each time the dialog opens, so the section comes back by itself.
@@ -97,14 +97,47 @@ export function WatchLinkSection({
   };
   if (!watchLinkSectionShown(load, lastAvailable)) return null;
   return (
-    <section aria-label="Watch link" className="flex flex-col gap-2 border-t pt-3 text-sm">
-      <label className="flex items-start gap-3">
-        <span className="min-w-0 flex-1">
-          <span className="block font-medium">Watch link</span>
-          <span className="block text-muted-foreground">
-            Anyone at {team} with the link can read this chat as it happens, in the Concors app.
-            They cannot send messages, or see files, terminals or previews.
-          </span>
+    <section aria-label="Watch link" className="flex flex-col gap-1 text-sm">
+      <div className="flex min-h-9 items-center gap-3">
+        <Link className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <span className="shrink-0 font-medium">Watch link</span>
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          {link ? (
+            <>
+              {/* The address is the button's tooltip, so who copies it can see what they copy. */}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                title={link.url}
+                data-watch-link={link.url}
+                onClick={() => void copy()}
+              >
+                <Link data-icon="inline-start" aria-hidden="true" />
+                Copy link
+              </Button>
+              {copied && <span className="text-muted-foreground">Copied</span>}
+            </>
+          ) : load.kind === "failed" ? (
+            <>
+              <span className="text-muted-foreground">{WATCH_LINKS_FAILED}</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={trying}
+                onClick={() => {
+                  setTrying(true);
+                  setAttempt((count) => count + 1);
+                }}
+              >
+                <RotateCcw data-icon="inline-start" aria-hidden="true" />
+                {trying ? "Trying…" : "Try again"}
+              </Button>
+            </>
+          ) : (
+            <span className="text-muted-foreground">Anyone at {team} can read along.</span>
+          )}
         </span>
         <input
           type="checkbox"
@@ -113,40 +146,9 @@ export function WatchLinkSection({
           checked={!!link}
           disabled={busy || load.kind !== "ready"}
           onChange={(event) => void toggle(event.target.checked)}
-          className="mobile-setting-toggle mt-1 size-4 shrink-0 accent-primary"
+          className="mobile-setting-toggle size-4 shrink-0 accent-primary"
         />
-      </label>
-      {link && (
-        <div className="flex gap-2">
-          <Input
-            aria-label="Watch link address"
-            readOnly
-            value={link.url}
-            onFocus={(event) => event.currentTarget.select()}
-          />
-          <Button type="button" variant="secondary" onClick={() => void copy()}>
-            {copied ? "Copied" : "Copy link"}
-          </Button>
-        </div>
-      )}
-      {load.kind === "failed" && (
-        <div role="status" className="flex flex-col items-start gap-2">
-          <p className="text-muted-foreground">{WATCH_LINKS_FAILED}</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={trying}
-            onClick={() => {
-              setTrying(true);
-              setAttempt((count) => count + 1);
-            }}
-          >
-            <RotateCcw data-icon="inline-start" aria-hidden="true" />
-            {trying ? "Trying…" : "Try again"}
-          </Button>
-        </div>
-      )}
+      </div>
       {notice && (
         <p role="status" className="text-muted-foreground">
           {notice}

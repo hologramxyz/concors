@@ -63,7 +63,11 @@ export const ShareResourceSchema = z.discriminatedUnion("kind", [
 export type ShareResource = z.infer<typeof ShareResourceSchema>;
 
 export type ShareGrantee =
-  { kind: "user"; userId: string } | { kind: "email"; email: string } | { kind: "organization" };
+  | { kind: "user"; userId: string }
+  | { kind: "email"; email: string }
+  | { kind: "organization" }
+  /** Everyone in a channel of the team, while they are in it (docs/channels.md). */
+  | { kind: "channel"; conversationId: string };
 
 export const ShareSchema = z.object({
   id: z.string(),
@@ -88,6 +92,7 @@ export const ShareSchema = z.object({
     }),
     z.object({ kind: z.literal("email"), email: z.string() }),
     z.object({ kind: z.literal("organization"), organizationId: z.string(), name: z.string() }),
+    z.object({ kind: z.literal("channel"), conversationId: z.string(), name: z.string() }),
   ]),
   role: ShareRoleSchema,
   createdBy: z.object({ userId: z.string(), name: z.string() }).nullable(),

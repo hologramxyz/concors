@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, FileDiff, MessageCircle, X } from "lucide-react";
 import { changedFilesLabel, hasChosenChatName, type AgentPending } from "@concors/protocol";
 import { cn } from "cn";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { plainParagraphs, useExplanation } from "./explanation";
 import { trimClampEnd } from "./finished-notice";
+import { stepKeysBusy } from "./step-keys";
 import { changedFiles, type OverviewRow } from "./overview-model";
 import { shortAge } from "@/lib/format-date";
 import { QuickApproval } from "./quick-approval";
@@ -98,6 +99,37 @@ export function OverviewReview({
   // The brief carries a reply's start; a longer one shows where it was cut.
   const message = said && !repeats ? (said.length >= REPLY_LIMIT ? `${said}…` : said) : "";
   const root = useRef<HTMLDivElement>(null);
+  // The keyboard's up and down arrows step through the items as the buttons do, unless someone is
+  // typing (an answer, a note) or a menu has the arrows.
+  const move = useRef({ index, count, onMove });
+  useLayoutEffect(() => {
+    move.current = { index, count, onMove };
+  });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      if (
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey
+      )
+        return;
+      if (stepKeysBusy(event.target)) return;
+      // Another dialog open over Overview, such as Share, keeps its own keys.
+      const target = event.target as Partial<Pick<Element, "closest">> | null;
+      const dialog = target?.closest?.("[role='dialog']");
+      if (dialog && dialog !== root.current?.closest("[role='dialog']")) return;
+      const { index, count, onMove } = move.current;
+      const direction = event.key === "ArrowUp" ? -1 : 1;
+      if (index + direction < 0 || index + direction > count - 1) return;
+      event.preventDefault();
+      onMove(direction);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   // The words selected in the card when "Ask Supervisor" is pressed, taken as it is pressed, before
   // anything can clear the selection.
   const quote = useRef<string | undefined>(undefined);

@@ -399,6 +399,16 @@ export function authorizeAgentOperation(
   if (agent.botId && RUNS_AGENT.has(operation.kind))
     return deny("Only the owner of this machine can message its bots for now.");
   const role = sessionRole(identity.grants, agent.projectId, agent.id);
+  if (operation.kind === "respond") {
+    // Commands and secret files need an Admin to approve; Steer answers everything else.
+    const pending = agent.pending.find((each) => each.id === operation.pendingId);
+    if (pending?.adminOnly && roleAtLeast(role, "steer") && !roleAtLeast(role, "admin"))
+      return deny(
+        pending.adminOnly === "command"
+          ? "Only an Admin can allow commands in this chat."
+          : "Only an Admin can allow secret files in this chat.",
+      );
+  }
   if (WATCH_AGENT.has(operation.kind)) return needs(role, "watch");
   if (STEER_AGENT.has(operation.kind)) return needs(role, "steer");
   if (ADMIN_AGENT.has(operation.kind)) return needs(role, "admin");

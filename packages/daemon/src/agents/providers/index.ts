@@ -2,6 +2,7 @@ import { ProviderRegistry } from "./registry.ts";
 import { AcpProvider } from "./acp.ts";
 import type { AgentProviderId, McpServer, ProviderConfig } from "@concors/protocol";
 import { CodexAppServer } from "../codex/app-server.ts";
+import { teammateCodexArgs } from "../codex/teammate-permissions.ts";
 import { ClaudeProvider } from "./claude.ts";
 import { OpenCodeProvider } from "./opencode.ts";
 import { PiProvider } from "./pi.ts";
@@ -127,13 +128,29 @@ export function providerFactory(registry: ProviderRegistry): AgentProviderFactor
         });
       case "acp":
         return new AcpProvider(cwd, onInput, config, launch);
-      case "codex":
+      case "codex": {
+        // On a teammate's login, turns from someone below Admin run with secret files hidden
+        // (codex/teammate-permissions.ts), everyone's own AI login on this machine included.
+        // Windows passes these arguments through a shell shim, so it runs as before there.
+        const teammate = !!tools.person && !tools.lockdown && process.platform !== "win32";
         return new CodexAppServer(
-          launch("codex", ["app-server", "--listen", "stdio://"], cwd),
+          launch(
+            "codex",
+            [
+              "app-server",
+              ...(teammate
+                ? teammateCodexArgs([join(dirname(registry.directory), "accounts")])
+                : []),
+              "--listen",
+              "stdio://",
+            ],
+            cwd,
+          ),
           onInput,
           config.params?.mcpServers,
-          { lockdown: !!tools.lockdown },
+          { lockdown: !!tools.lockdown, teammate },
         );
+      }
     }
   };
 }

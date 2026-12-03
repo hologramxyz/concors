@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { LoaderCircle, MessageSquare, X } from "lucide-react";
+import { ArrowLeft, LoaderCircle, MessageSquare, X } from "lucide-react";
+import type { DmMessage } from "@concors/api-client";
 import type { RemoteChat, WorkspaceSnapshot } from "@concors/protocol";
 import { Chat } from "@/agents/chat";
 import { Badge } from "@/components/ui/badge";
@@ -172,7 +173,7 @@ function useCardPlace(
   );
 }
 
-function ChatPanel({
+export function ChatPanel({
   conversationId,
   card: clicked,
   covers,
@@ -182,6 +183,9 @@ function ChatPanel({
   here,
   onClose,
   onOpenInWorkspace,
+  messages,
+  onBack,
+  besideClassName,
 }: {
   conversationId: string;
   card: OpenDmCard;
@@ -192,9 +196,14 @@ function ChatPanel({
   here: { workspace: WorkspaceSnapshot | null; canEdit: boolean };
   onClose: () => void;
   onOpenInWorkspace: (card: OpenDmCard) => void;
+  /** Where the card's newest copy is: a channel's messages and its open thread. */
+  messages?: readonly Pick<DmMessage, "cards">[] | undefined;
+  /** Back to what was open in the panel before (a channel's thread). */
+  onBack?: (() => void) | undefined;
+  besideClassName?: string | undefined;
 }) {
   const thread = useDmSnapshot().threads.get(conversationId);
-  const card = latestCard(clicked, thread?.messages ?? []);
+  const card = latestCard(clicked, messages ?? thread?.messages ?? []);
   const place = useCardPlace(card, selectedMachineId, organizationId);
   // Whose machine it runs on: a teammate's shared with this person, or one of their own.
   const owner =
@@ -220,6 +229,7 @@ function ChatPanel({
       sessionId={card.sessionId}
       subtitle={workspaceName}
       onClose={onClose}
+      onBack={onBack}
       actions={
         <Button
           size="sm"
@@ -233,7 +243,12 @@ function ChatPanel({
     />
   );
   const shell = (children: ReactNode) => (
-    <PanelShell label={card.name} sessionId={card.sessionId} covers={covers}>
+    <PanelShell
+      label={card.name}
+      sessionId={card.sessionId}
+      covers={covers}
+      besideClassName={besideClassName}
+    >
       {children}
     </PanelShell>
   );
@@ -306,16 +321,19 @@ function ChatPanel({
 }
 
 /** The panel itself: beside the conversation (half each), or over it where both do not fit. */
-function PanelShell({
+export function PanelShell({
   label,
   sessionId,
   covers,
+  besideClassName = "basis-1/2",
   children,
 }: {
   label: string;
   /** Names the panel when `label` is empty (a watch link's chat): as the machine names it. */
   sessionId?: string;
   covers: boolean;
+  /** Its size beside: half of a conversation, a fixed width beside a channel. */
+  besideClassName?: string | undefined;
   children: ReactNode;
 }) {
   const name = useChatName(label, sessionId);
@@ -323,7 +341,7 @@ function PanelShell({
     <aside
       aria-label={name}
       data-dm-chat-panel={covers ? "over" : "beside"}
-      className={`flex min-h-0 min-w-0 flex-col bg-background ${covers ? "absolute inset-0 z-30" : "shrink-0 basis-1/2 border-l"}`}
+      className={`flex min-h-0 min-w-0 flex-col bg-background ${covers ? "absolute inset-0 z-30" : `shrink-0 border-l ${besideClassName}`}`}
     >
       {children}
     </aside>
@@ -341,6 +359,9 @@ export function PanelHeader({
   badge,
   actions,
   onClose,
+  onBack,
+  icon,
+  closeLabel = "Close chat",
 }: {
   title: string;
   /** Names the chat when `title` is empty, as `PanelShell` does. */
@@ -349,11 +370,24 @@ export function PanelHeader({
   badge?: ReactNode;
   actions?: ReactNode;
   onClose: () => void;
+  /** Back to what the panel showed before. */
+  onBack?: (() => void) | undefined;
+  icon?: ReactNode;
+  closeLabel?: string;
 }) {
   const title = useChatName(given, sessionId);
   return (
     <header className="flex min-w-0 shrink-0 items-center gap-2.5 border-b px-3 py-2">
-      <MessageSquare className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      {onBack && (
+        <SidebarTooltip place="title-bar" content="Back">
+          <Button variant="ghost" size="icon" aria-label="Back" onClick={onBack} className="-mr-1">
+            <ArrowLeft className="size-4" />
+          </Button>
+        </SidebarTooltip>
+      )}
+      {icon ?? (
+        <MessageSquare className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      )}
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
           <h2 className="min-w-0 truncate text-sm font-medium" title={title}>
@@ -365,7 +399,7 @@ export function PanelHeader({
       </div>
       {actions}
       <SidebarTooltip place="title-bar" content="Close" keys="Esc">
-        <Button variant="ghost" size="icon" aria-label="Close chat" onClick={onClose}>
+        <Button variant="ghost" size="icon" aria-label={closeLabel} onClick={onClose}>
           <X className="size-4" />
         </Button>
       </SidebarTooltip>

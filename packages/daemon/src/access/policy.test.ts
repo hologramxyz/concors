@@ -1774,3 +1774,74 @@ describe("refused requests", () => {
     expect(filterOutgoing(owner, processes, world)).toBe(processes);
   });
 });
+
+describe("commands and secret files need an Admin to approve", () => {
+  const pending = (n: number, adminOnly?: "command" | "secret") => ({
+    id: uuid(n),
+    turnId: "turn-1",
+    kind: "approval" as const,
+    title: "Allow?",
+    summary: "",
+    detail: "",
+    decisions: ["accept" as const, "decline" as const],
+    questions: [],
+    ...(adminOnly ? { adminOnly } : {}),
+  });
+  const ORDINARY = uuid(801),
+    COMMAND = uuid(802),
+    SECRET = uuid(803);
+  const asking = agent(S1, P1, {
+    createdBy: TONG,
+    status: "needs_input",
+    pending: [pending(801), pending(802, "command"), pending(803, "secret")],
+  });
+  const here: AccessWorld = { ...world, agent: (id) => (id === S1 ? asking : world.agent(id)) };
+  const respond = (pendingId: string) =>
+    ClientMessageSchema.parse(
+      agentOp({ kind: "respond", sessionId: S1, pendingId, decision: "accept" }),
+    );
+
+  it("lets Steer approve ordinary steps", () => {
+    expect(authorize(guest("steer"), respond(ORDINARY), here).allow).toBe(true);
+  });
+
+  it("refuses Steer a command, in plain words", () => {
+    expect(authorize(guest("steer"), respond(COMMAND), here)).toEqual({
+      allow: false,
+      reason: "Only an Admin can allow commands in this chat.",
+    });
+  });
+
+  it("refuses Steer a secret file, in plain words", () => {
+    expect(authorize(guest("steer"), respond(SECRET), here)).toEqual({
+      allow: false,
+      reason: "Only an Admin can allow secret files in this chat.",
+    });
+  });
+
+  it("lets an Admin and the owner approve every one", () => {
+    for (const identity of [guest("admin"), owner])
+      for (const pendingId of [ORDINARY, COMMAND, SECRET])
+        expect(authorize(identity, respond(pendingId), here).allow).toBe(true);
+  });
+
+  it("keeps Watch from answering any, as before", () => {
+    for (const pendingId of [ORDINARY, COMMAND, SECRET])
+      expect(authorize(guest("watch"), respond(pendingId), here)).toMatchObject({
+        allow: false,
+        reason: "You can watch here. Ask for Steer to do that.",
+      });
+  });
+
+  it("gives Admin on one chat the same say as Admin on its workspace", () => {
+    const chatAdmin: Identity = {
+      person: DASHK,
+      owner: false,
+      grants: [
+        { p: P1, r: "steer" },
+        { p: P1, s: S1, r: "admin" },
+      ],
+    };
+    expect(authorize(chatAdmin, respond(COMMAND), here).allow).toBe(true);
+  });
+});

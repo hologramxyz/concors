@@ -9,6 +9,7 @@ import { codexMcp } from "../providers/mcp.ts";
 import type { McpServer } from "@concors/protocol";
 import { AgentControlsSchema, MAX_AGENT_MODELS } from "@concors/protocol";
 import { CODEX_LOCKDOWN_APPROVAL, codexLockdownThreadConfig } from "../providers/lockdown.ts";
+import { teammateProfile } from "./teammate-permissions.ts";
 
 const Frame = z.object({
   id: z.union([z.string(), z.number()]).optional(),
@@ -45,6 +46,12 @@ export class CodexAppServer {
    * nobody, whatever the chat's settings say (providers/lockdown.ts has the home it runs from).
    */
   readonly #lockdown: boolean;
+  /**
+   * Runs on a teammate's own login, started with the profiles that hide secret files
+   * (teammate-permissions.ts `teammateCodexArgs`): a turn sent by someone below Admin runs in one.
+   * Unset on the owner's runtime, whose turns are left as they were.
+   */
+  readonly #teammate: boolean;
   readonly #child: ChildProcessWithoutNullStreams;
   readonly #pending = new Map<number, Pending>();
   readonly #notifications = new Set<(method: string, params: unknown) => void>();
@@ -69,11 +76,12 @@ export class CodexAppServer {
     child: ChildProcessWithoutNullStreams,
     onRequest?: RequestHandler,
     mcp: McpServer[] = [],
-    options: { lockdown?: boolean } = {},
+    options: { lockdown?: boolean; teammate?: boolean } = {},
   ) {
     this.#child = child;
     this.mcp = mcp;
     this.#lockdown = !!options.lockdown;
+    this.#teammate = !options.lockdown && !!options.teammate;
     this.#requestHandler = onRequest;
     this.#exit = new Promise((resolve) => {
       this.#resolveExit = resolve;
@@ -132,6 +140,17 @@ export class CodexAppServer {
     if (this.#lockdown && ["thread/start", "thread/resume", "session/fork"].includes(method)) {
       const { sandbox: _sandbox, ...rest } = params as Record<string, unknown>;
       params = rest;
+    }
+    if (method === "turn/start") {
+      // Below Admin, a turn on a teammate's login runs with secret files hidden from its commands.
+      const { secretGuard, ...rest } = params as Record<string, unknown>;
+      params =
+        secretGuard === true && this.#teammate
+          ? (({ sandboxPolicy, ...turn }) => ({
+              ...turn,
+              permissions: teammateProfile(sandboxPolicy),
+            }))(rest)
+          : rest;
     }
     if (method === "turn/start" && this.#lockdown) {
       const { sandboxPolicy: _sandboxPolicy, ...rest } = params as Record<string, unknown>;

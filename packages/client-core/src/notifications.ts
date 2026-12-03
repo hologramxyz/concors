@@ -18,14 +18,19 @@ export function sessionHref(
 ): string {
   return `/session?${new URLSearchParams({ machineId: target.machineId, projectId: target.projectId, sessionId: target.sessionId })}`;
 }
-/** A new direct message or a bot's answer (concors-server `push/direct-messages.ts`). */
+/**
+ * A new direct message or a bot's answer, or a channel message that alerts the person
+ * (concors-server `push/direct-messages.ts`).
+ */
 export const DmNotificationTargetSchema = z.object({
   version: z.literal(1),
-  kind: z.literal("dm"),
+  kind: z.enum(["dm", "channel"]),
   eventId: z.string().min(1).max(128),
   userId: z.string().min(1).max(128),
   organizationId: z.string().min(1).max(128),
   conversationId: z.string().min(1).max(128),
+  /** A reply in a channel's thread: the message that started it. */
+  threadId: z.string().min(1).max(128).optional(),
 });
 export type DmNotificationTarget = z.infer<typeof DmNotificationTargetSchema>;
 /** Accept structured IDs only, and only for the person signed in. */
@@ -34,9 +39,13 @@ export function dmNotificationTarget(data: unknown, userId: string): DmNotificat
   return parsed.success && parsed.data.userId === userId ? parsed.data : null;
 }
 export function conversationHref(
-  target: Pick<DmNotificationTarget, "organizationId" | "conversationId">,
+  target: Pick<DmNotificationTarget, "organizationId" | "conversationId"> & {
+    kind?: DmNotificationTarget["kind"];
+  },
 ): string {
-  return `/session?${new URLSearchParams({ organizationId: target.organizationId, conversationId: target.conversationId })}`;
+  const params = new URLSearchParams({ organizationId: target.organizationId });
+  params.set(target.kind === "channel" ? "channelId" : "conversationId", target.conversationId);
+  return `/session?${params}`;
 }
 export class NotificationDeduplicator {
   private readonly ids = new Set<string>();

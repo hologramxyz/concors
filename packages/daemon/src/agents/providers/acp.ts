@@ -278,6 +278,12 @@ export class AcpProvider extends EventProvider {
             turnId: this.turnId,
             reason: p.toolCall.title ?? "Allow agent tool?",
             command: JSON.stringify(p.toolCall.rawInput ?? p.toolCall.content),
+            // What kind of tool it is and the files it acts on: commands and secret files need
+            // an Admin to approve (agents/admin-approvals.ts).
+            ...(p.toolCall.kind ? { toolKind: p.toolCall.kind } : {}),
+            ...(p.toolCall.locations?.length
+              ? { paths: p.toolCall.locations.map((location) => location.path) }
+              : {}),
             actions: [
               ...p.options.map((option) => ({
                 id: option.optionId,

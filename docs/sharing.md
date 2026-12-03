@@ -42,7 +42,8 @@ not exist.
 | --------------------------------------------------------------------- | ----- | ----- | ----- | ----- |
 | See the workspace, its chats, live progress, changed files            | yes   | yes   | yes   | yes   |
 | Read files, except secrets (`.env` files, keys, credentials, `.git/`) | yes   | yes   | yes   | yes   |
-| Send, queue, steer, stop; approve or decline; answer questions        |       | yes   | yes   | yes   |
+| Send, queue, steer, stop; answer questions; approve ordinary steps    |       | yes   | yes   | yes   |
+| Approve commands and secret files (see below)                         |       |       | yes   | yes   |
 | Start chats, make and arrange their own tabs, pin artifacts           |       | yes   | yes   | yes   |
 | Edit pages (Markdown and CSV files)                                   |       | yes   | yes   | yes   |
 | Terminal, every file and secrets, any file edit                       |       |       | yes   | yes   |
@@ -105,7 +106,36 @@ phone alone, and the owner's own Only me chats to the owner alone
   show their name; answered approvals read "Allowed once by Simone" or "Declined by you".
 - Chats record who started them (`createdBy`).
 - An approval names who can answer it ("Needs approval from Tong or Dashk"): the owner and everyone
-  with Steer on the chat that this machine has seen connect (`access.state.members`).
+  with Steer on the chat (Admin, for a command or a secret file) that this machine has seen
+  connect (`access.state.members`).
+- **Commands and secret files need an Admin to approve.** Steer answers questions and approves
+  ordinary steps (plans, file changes, MCP tools), but only an Admin or the owner may allow
+  running a shell command (Claude Code's Bash, every Codex command approval, OpenCode's and Pi's
+  bash, an ACP agent's execute) or reading or changing a secret file (any path `isSecretPath`
+  matches, in the tool's path or the command's words). The daemon marks such a request when it
+  arrives (`adminOnly` on the pending request, `agents/admin-approvals.ts`) and refuses an answer
+  to it from anyone below Admin ("Only an Admin can allow commands in this chat."). A Steer
+  teammate sees "Waiting on an Admin to allow this command." in place of the buttons, the approval
+  names only Admins and the owner, and Overview keeps the card out of their Needs you, under
+  Working with whom it waits on.
+- **A turn from someone below Admin asks before it reaches a secret.** When a teammate below Admin
+  sends (or queues, or steers), the turn runs so that a secret file is not read without asking:
+  - Claude Code asks first, through a `PreToolUse` hook, for any tool whose path is a secret and
+    any Bash command that names one, in every permission mode (`claude.ts`, `secretGuard`). The
+    request is then a secret-file approval.
+  - Codex runs the turn in a permission profile like the chat's sandbox, with secret files hidden
+    from its commands (`codex/teammate-permissions.ts`): globs for secrets under the workspace's
+    folders, the home folder's keys and sign-ins, and this machine's per-person AI logins. A
+    command that needs one fails in the sandbox and asks to run outside it, a command approval.
+    Two limits: `.env.example` is hidden with the other `.env.*` files, and `.git/` is not hidden
+    (every git command reads it). It relies on Codex's own sandbox (bubblewrap on Linux, Seatbelt
+    on macOS) and on a Codex that knows permission profiles; an older one, or Windows for now,
+    runs the chat's usual sandbox.
+  - OpenCode, Pi and ACP agents run only on the owner's login, so a teammate never sends a turn to
+    one; their command and secret-file approvals still need an Admin.
+  - What neither covers: a command Claude Code or the project's settings allow without asking
+    that reaches a secret without naming it, and an Admin's or the owner's turns, which are
+    unchanged.
 - **First answer wins.** Settling an approval checks and resolves it without a pause, so a second
   answer gets "Already allowed by Simone."
 
@@ -129,15 +159,21 @@ the machine's shared history like any account's, so the chat continues whoever s
 
 ## In the app
 
-- **Two levels, each with its own Share** (below). Invite by email with a role (each says what it
-  allows), or everyone in the team; change or remove access; see "<name> will see" (or "People you
-  add will see") with what is and is not shared before inviting. Someone not yet in the team is
-  invited, and their share waits until they join. A chat's creator finds Only me in the chat's.
+- **Two levels, each with its own Share** (below). "Add people by email" with a role (the role
+  menu says what each allows), then **People with access** (the owner, then each person with
+  their role, "through <workspace>" for a chat reached from its workspace) and **General access**
+  (everyone in the team). Under a hairline, one row each with a switch: the chat's watch link, and
+  for its creator Only me ("Hide it from everyone else."). An Only me chat's dialog shows only the
+  invite row, "Only you can see this chat. Turn off Only me to share it." and the switch. Someone
+  not yet in the team is invited, and their share waits until they join.
 - The workspace header shows who else has the whole workspace, with a dot for who is here now.
   Clicking someone opens their **member panel** (below). Someone with one chat shows on that
   chat's pane instead.
 - A chat's Share dialog also has its **watch link**: a read-only link to that chat for anyone in
   the team ([Watch links](watch-links.md)).
+- A chat started from a channel is shared **with the channel** at the role picked there: every
+  member holds it, whoever joins later gets it and whoever leaves loses it
+  ([Channels](channels.md#start-a-chat)).
 - Someone who can only watch reads the chat with a note in place of the composer, and cannot answer
   approvals.
 - Someone the machine is shared with sees no Supervisor, Schedules or Webhooks rows, no Resources,
@@ -154,8 +190,7 @@ shared as one:
 
 - **The workspace**: everyone added sees every chat in it (except Only me ones), its files and its
   previews. Its Share is **Share <workspace>** at the right of the workspace header and in the
-  workspace's sidebar menu ("…"), and its dialog says "People you add can open every chat in
-  <workspace> on this machine".
+  workspace's sidebar menu ("…").
 - **One chat**: its pane header shows that chat's own access next to its name: the faces of who
   can see it (its own shares and its workspace's, the higher role kept), or **Only me** with a
   lock. The tooltip says each one's role and where it comes from ("Simone can steer this chat",
@@ -267,7 +302,11 @@ Pages, artifacts from chats, member panels and watch links have their own tests 
 
 - `packages/daemon/src/access/policy.test.ts`: every request kind against Watch, Steer, Admin, the
   owner and an outsider (and fails when a new kind is left unclassified), snapshot filtering, Only
-  me, desks, file grants.
+  me, desks, file grants, and answers to command and secret-file approvals.
+- `packages/daemon/src/agents/admin-approvals.test.ts`: which requests need an Admin, per harness;
+  `codex/teammate-permissions.test.ts`: the hidden files follow `isSecretPath`;
+  `access/team.test.ts` and `providers/adapters.test.ts`: a turn from someone below Admin asks
+  before a secret.
 - `packages/daemon/src/access/team.test.ts`: three people on one daemon over real sockets: what each
   sees, Watch refusals, per-person login, first-answer approvals, Only me, per-person selection.
 - `packages/daemon/src/hosting/gateway.managed.test.ts`: identity from the token only, owner and

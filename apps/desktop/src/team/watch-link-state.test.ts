@@ -44,7 +44,7 @@ describe("a watch link list that could not be read", () => {
     ])
       expect(watchLinkLoadAfter(cause)).toEqual({ kind: "failed" });
     expect(watchLinkSectionShown({ kind: "failed" }, null)).toBe(true);
-    expect(WATCH_LINKS_FAILED).toBe("Watch links aren't available right now.");
+    expect(WATCH_LINKS_FAILED).toBe("Not available right now.");
   });
 
   it("still leaves the section out for 404 and 403", () => {
