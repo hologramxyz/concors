@@ -309,25 +309,25 @@ test("a clean file refresh keeps a selection on text shifted by an external inse
   }
 });
 
-test("a clean file refresh preserves unique selected text between external edits", async ({
+test("a clean file refresh collapses selection rather than selecting similar text", async ({
   page,
 }) => {
   const root = await project(page);
   const file = join(root, "src/main.ts");
   try {
-    writeFileSync(file, "before\nselected text\nafter\n");
+    writeFileSync(file, "before\ncat\nafter\n");
     await openSource(page);
     const code = page.getByRole("textbox", { name: "Code editor: src/main.ts" });
     await code.press("Control+Home");
     await code.press("ArrowDown");
     await code.press("Shift+End");
-    writeFileSync(file, "revised first line\nselected text\nrevised last line\n");
+    writeFileSync(file, "revised first line\nbobcat\nrevised last line\n");
     await expect(code).toContainText("revised last line", { timeout: 10_000 });
-    await page.keyboard.insertText("replacement");
+    await page.keyboard.insertText("!");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect
       .poll(() => readFileSync(file, "utf8"))
-      .toBe("revised first line\nreplacement\nrevised last line\n");
+      .toBe("revised! first line\nbobcat\nrevised last line\n");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
