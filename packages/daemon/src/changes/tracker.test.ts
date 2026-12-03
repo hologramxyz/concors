@@ -331,6 +331,49 @@ describe("SessionChangeTracker", () => {
     }
   });
 
+  it("does not count a baseline in progress as an overlapping prompt", async () => {
+    const root = gitRepo();
+    roots.push(root);
+    const first = agent(root);
+    const second = agent(root);
+    const fake = host([first, second]);
+    const { promise: started, resolve: start } = Promise.withResolvers<void>();
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+    let scans = 0;
+    const tracker = new SessionChangeTracker(fake, async (cwd, args, options) => {
+      if (args[0] === "status" && ++scans === 2) {
+        start();
+        await gate;
+      }
+      return runGit(cwd, args, options);
+    });
+    trackers.push(tracker);
+    const firstWorking = { ...first, status: "working", turnId: "pending:first" } as const;
+    fake.byId.set(first.id, firstWorking);
+    await tracker.beforeTurn(firstWorking);
+    writeFileSync(join(root, "first.ts"), "first shell edit\n");
+    const secondWorking = { ...second, status: "working", turnId: "pending:second" } as const;
+    fake.byId.set(second.id, secondWorking);
+    const secondBaseline = tracker.beforeTurn(secondWorking);
+    try {
+      await started;
+      const firstDone = { ...firstWorking, status: "done" } as const;
+      fake.byId.set(first.id, firstDone);
+      const firstEnded = tracker.observe(firstWorking, firstDone);
+      release();
+      await secondBaseline;
+      writeFileSync(join(root, "app.ts"), "second shell edit\n");
+      await firstEnded;
+      const secondDone = { ...secondWorking, status: "done" } as const;
+      fake.byId.set(second.id, secondDone);
+      await tracker.observe(secondWorking, secondDone);
+      expect(tracker.files(first.id)?.files.map(({ path }) => path)).toEqual(["first.ts"]);
+      expect(tracker.files(second.id)?.files.map(({ path }) => path)).toEqual(["app.ts"]);
+    } finally {
+      release();
+    }
+  });
+
   it.each(["fails", "stalls"])("sends the prompt when the start snapshot %s", async (outcome) => {
     const root = gitRepo();
     roots.push(root);
