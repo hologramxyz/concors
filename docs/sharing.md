@@ -38,20 +38,20 @@ The daemon checks every request kind against the sender's grants (`access/policy
 default) and filters everything it sends. A chat or workspace that is not shared answers as if it did
 not exist.
 
-| Can                                                            | Watch | Steer | Admin | Owner |
-| -------------------------------------------------------------- | ----- | ----- | ----- | ----- |
-| See the workspace, its chats, live progress, changed files     | yes   | yes   | yes   | yes   |
-| Read files, except secrets (`.env`, keys, credentials)         | yes   | yes   | yes   | yes   |
-| Send, queue, steer, stop; approve or decline; answer questions |       | yes   | yes   | yes   |
-| Start chats, make and arrange their own tabs, pin artifacts    |       | yes   | yes   | yes   |
-| Edit pages (Markdown and CSV files)                            |       | yes   | yes   | yes   |
-| Terminal, every file and secrets, any file edit                |       |       | yes   | yes   |
-| Change a chat's permission mode, rewind files, delete, import  |       |       | yes   | yes   |
-| Commit, open or merge pull requests (owner's Git and GitHub)   |       |       | yes   | yes   |
-| Rename or close the workspace; share inside it                 |       |       | yes   | yes   |
-| Open previews (dev servers) running in what is shared          | yes   | yes   | yes   | yes   |
-| Add workspaces, providers, MCP, schedules, webhooks, bots      |       |       |       | yes   |
-| Supervisor, machine processes, terminal profiles               |       |       |       | yes   |
+| Can                                                                   | Watch | Steer | Admin | Owner |
+| --------------------------------------------------------------------- | ----- | ----- | ----- | ----- |
+| See the workspace, its chats, live progress, changed files            | yes   | yes   | yes   | yes   |
+| Read files, except secrets (`.env` files, keys, credentials, `.git/`) | yes   | yes   | yes   | yes   |
+| Send, queue, steer, stop; approve or decline; answer questions        |       | yes   | yes   | yes   |
+| Start chats, make and arrange their own tabs, pin artifacts           |       | yes   | yes   | yes   |
+| Edit pages (Markdown and CSV files)                                   |       | yes   | yes   | yes   |
+| Terminal, every file and secrets, any file edit                       |       |       | yes   | yes   |
+| Change a chat's permission mode, rewind files, delete, import         |       |       | yes   | yes   |
+| Commit, open or merge pull requests (owner's Git and GitHub)          |       |       | yes   | yes   |
+| Rename or close the workspace; share inside it                        |       |       | yes   | yes   |
+| Open previews (dev servers) running in what is shared                 | yes   | yes   | yes   | yes   |
+| Add workspaces, providers, MCP, schedules, webhooks, bots             |       |       |       | yes   |
+| Supervisor, machine processes, terminal profiles                      |       |       |       | yes   |
 
 - A **session** grant gives its role on that chat only; a **file** grant opens that one file (exact
   path from the workspace folder).

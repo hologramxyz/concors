@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@concors/api-client";
 import {
+  WATCH_LINKS_FAILED,
+  watchLinkLoadAfter,
   watchLinkSectionShown,
   watchLinksNotYours,
   watchLinksUnavailable,
@@ -28,5 +30,25 @@ describe("the Watch link section in the Share dialog", () => {
     expect(watchLinksNotYours(new ApiError(403, "Forbidden"))).toBe(true);
     expect(watchLinksNotYours(new ApiError(404, "Not found"))).toBe(false);
     expect(watchLinkSectionShown({ kind: "unavailable" }, true)).toBe(false);
+  });
+});
+
+describe("a watch link list that could not be read", () => {
+  it("says so plainly for any failure but 404 and 403, and keeps the section", () => {
+    for (const cause of [
+      new ApiError(500, "Request failed with HTTP 500"),
+      new ApiError(503, "Down"),
+      new Error("Unexpected response from GET /api/v1/machines/m/watch-links?sessionId=s"),
+      new Error("Could not reach the Concors API at http://localhost:3000"),
+      "offline",
+    ])
+      expect(watchLinkLoadAfter(cause)).toEqual({ kind: "failed" });
+    expect(watchLinkSectionShown({ kind: "failed" }, null)).toBe(true);
+    expect(WATCH_LINKS_FAILED).toBe("Watch links aren't available right now.");
+  });
+
+  it("still leaves the section out for 404 and 403", () => {
+    expect(watchLinkLoadAfter(new ApiError(404, "Not found"))).toEqual({ kind: "unavailable" });
+    expect(watchLinkLoadAfter(new ApiError(403, "Forbidden"))).toEqual({ kind: "unavailable" });
   });
 });

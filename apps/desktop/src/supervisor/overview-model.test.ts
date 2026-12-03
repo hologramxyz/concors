@@ -17,6 +17,8 @@ import {
   savedSupervisorOpen,
   stageCounts,
   supervisorShown,
+  overviewNarrow,
+  OVERVIEW_NARROW_WIDTH,
   DONE_LIMIT,
   DONE_SHOWN,
   doneInView,
@@ -732,6 +734,17 @@ describe("Overview page cards", () => {
     expect(supervisorShown("list", false, true)).toBe(false);
     expect(supervisorShown("board", true, null)).toBe(false);
     expect(supervisorShown("board", false, true)).toBe(true);
+  });
+
+  it("folds Supervisor on a narrow page until it is opened there, whatever the layout", () => {
+    expect(overviewNarrow(OVERVIEW_NARROW_WIDTH - 1)).toBe(true);
+    expect(overviewNarrow(OVERVIEW_NARROW_WIDTH)).toBe(false);
+    // Not laid out yet: no width to go by.
+    expect(overviewNarrow(0)).toBe(false);
+    expect(supervisorShown("list", true, null, null)).toBe(false);
+    expect(supervisorShown("board", false, true, null)).toBe(false);
+    expect(supervisorShown("list", false, null, true)).toBe(true);
+    expect(supervisorShown("list", true, null, false)).toBe(false);
   });
 
   it("narrows a phone's list to the chip tapped, and shows all when it is tapped again", () => {

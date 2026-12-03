@@ -254,6 +254,38 @@ it("answers a tag in a chat of its own for the conversation, and posts its reply
   expect(f.store.agents().filter((a) => a.dmThread)).toHaveLength(1);
 });
 
+it("keeps one bot thread per person who tags it in a conversation", async () => {
+  const f = await setup();
+  const dashk = guest([{ p: f.site.projectId, r: "watch" }]);
+  const simone: Identity = { ...dashk, person: { id: "u-simone", name: "Simone" } };
+  const threads = () => f.store.agents().filter((a) => a.botId === f.scoped.id && a.dmThread);
+  await f.answer(OWNER, "@Growthooor what changed in Marketing?");
+  await f.answer(dashk, "@Growthooor and for us?");
+  await f.answer(simone, "@Growthooor and me?");
+  expect(threads()).toHaveLength(3);
+  // Each person's tags run in their own chat, with only their own prompts in it.
+  const promptsOf = (name: string) =>
+    threads()
+      .map((thread) => f.store.agentPrompts(thread.id).map((item) => item.text))
+      .filter((prompts) => prompts.some((text) => text.startsWith(`${name} tagged you`)));
+  for (const name of ["Tong", "Dashk", "Simone"]) {
+    const [prompts, ...others] = promptsOf(name);
+    expect(others, name).toHaveLength(0);
+    expect(
+      prompts?.every((text) => text.startsWith(`${name} tagged you`)),
+      name,
+    ).toBe(true);
+  }
+  expect(threads().map((thread) => thread.name)).toContain("Growthooor in Launch crew, for Dashk");
+  // Their folders are apart too.
+  expect(new Set(threads().map((thread) => thread.directory)).size).toBe(3);
+  // The same person tagging again stays in their chat.
+  await f.answer(dashk, "@Growthooor one more");
+  expect(threads()).toHaveLength(3);
+  expect(promptsOf("Dashk")).toHaveLength(1);
+  expect(promptsOf("Dashk")[0]).toHaveLength(2);
+});
+
 it("never reaches past what the person who tagged may open", async () => {
   const f = await setup();
   const dashk = guest([{ p: f.site.projectId, r: "watch" }]);

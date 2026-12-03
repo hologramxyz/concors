@@ -220,6 +220,22 @@ it("lets a Watcher read but not send, approve, open a terminal or read secrets",
   expect(file.outcome).toMatchObject({ status: "error" });
 });
 
+it("answers a teammate's request for the owner's things with a refusal, not silence", async () => {
+  const { dashk } = await setup();
+  const refused = { status: "error", message: "Only the owner of this machine can do that." };
+  const started = Date.now();
+  expect((await dashk.requestResource({ kind: "processes" }, randomUUID())).outcome).toEqual(
+    refused,
+  );
+  expect((await dashk.requestSupervisor({ kind: "status" }, randomUUID())).outcome).toEqual(
+    refused,
+  );
+  expect((await dashk.requestSchedule({ kind: "list" }, randomUUID())).outcome).toEqual(refused);
+  expect((await dashk.requestTrigger({ kind: "list" }, randomUUID())).outcome).toEqual(refused);
+  // Well inside any request's time limit.
+  expect(Date.now() - started).toBeLessThan(5_000);
+});
+
 it("runs a teammate's prompt on their own login, and asks them to connect one first", async () => {
   const { simone, shared } = await setup();
   const refused = await act(simone, { kind: "send", sessionId: shared.id, text: "hello" });

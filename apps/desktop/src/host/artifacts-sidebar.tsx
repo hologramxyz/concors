@@ -24,6 +24,7 @@ import { pinnedArtifacts, previewPin, useArtifactPins } from "./artifact-pins";
 import { artifactOrigin } from "@concors/protocol";
 import { useAgents } from "@/agents/context";
 import { useFileActivity } from "@/files/page-activity";
+import { isMachineOwner, useTeamAccess } from "@/team/access";
 
 /** How many running previews nobody pinned show before "Show all". */
 const RECENT_ARTIFACTS = 5;
@@ -52,7 +53,10 @@ export function ArtifactsSidebar({
    */
   onOpenBeside?: (sessionId: string, projectId: string, path: string) => void;
 }) {
-  const { connection, snapshot, loading, refresh } = useProcesses();
+  const access = useTeamAccess();
+  // Previews come from the machine's processes, which only its owner may list; teammates see the
+  // pins of what is shared with them.
+  const { connection, snapshot, loading, refresh } = useProcesses(isMachineOwner(access));
   const pins = useArtifactPins();
   const activity = useFileActivity();
   const agents = useAgents();

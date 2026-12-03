@@ -434,6 +434,14 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
   for (const name of ["Supervisor", "Schedules", "Webhooks"])
     await expect(dashkSidebar.getByRole("button", { name, exact: true })).toHaveCount(0);
   await expect(dashkSidebar.getByRole("button", { name: /Overview/ })).toBeVisible();
+  // Previews come from Tong's processes: Dashk's Artifacts settles on its empty state and stays.
+  await expect(
+    dashkSidebar.getByText("No previews from your chats, and nothing pinned."),
+  ).toBeVisible();
+  for (let i = 0; i < 3; i++) {
+    await dashk.page.waitForTimeout(1_000);
+    await expect(dashkSidebar.getByText("Discovering previews…")).toHaveCount(0);
+  }
   // Only Tong adds workspaces to his machine: Dashk has no "+" (the machine refuses him anyway).
   await expect(dashkSidebar.getByRole("button", { name: "Open workspace menu" })).toHaveCount(0);
   await expect(
@@ -495,6 +503,19 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
   ).toBeVisible();
   await owners.page.screenshot({ path: join(SHOTS, "3-owner-authors.png") });
 
+  // In a phone-wide window the workspace's Share keeps its icon, clear of the breadcrumb.
+  await owners.page.setViewportSize({ width: 375, height: 812 });
+  const share = owners.page.getByRole("button", { name: "Share Concors site", exact: true });
+  const crumb = owners.page.getByRole("button", { name: "Concors site workspace page" });
+  await expect(share).toBeVisible();
+  await expect
+    .poll(async () => {
+      const [a, b] = [await crumb.boundingBox(), await share.boundingBox()];
+      return !!a && !!b && a.x + a.width <= b.x;
+    })
+    .toBe(true);
+  await owners.page.setViewportSize({ width: 1360, height: 850 });
+
   // Before sharing, Tong sees exactly what someone will and will not see.
   // The chat's own Share is in its pane header; the workspace header shares the workspace.
   await owners.page.getByRole("button", { name: /Share Pricing page fix$/ }).click();
@@ -506,6 +527,13 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
   );
   await expect(dialog).toContainText("Dashk");
   await expect(dialog).toContainText("Simone");
+  // This control plane does not answer for watch links: the section says so in plain words.
+  const watchLink = dialog.getByRole("region", { name: "Watch link" });
+  await expect(watchLink).toContainText("Watch links aren't available right now.");
+  await expect(watchLink.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(watchLink.getByRole("switch", { name: "Watch link" })).toBeDisabled();
+  await expect(dialog).not.toContainText("Unexpected response");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
   await shots(owners.page, "4-share-dialog");
   await dialog.getByRole("button", { name: "Role" }).first().click();
   await owners.page.screenshot({ path: join(SHOTS, "5-share-roles.png") });
