@@ -6,9 +6,11 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { DaemonConnection, describeDaemonEndpoint } from "@concors/daemon-client";
 import type { TerminalEvent, TerminalOperation, WorkspaceOperation } from "@concors/protocol";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { loadDaemonConfig } from "../config.ts";
 import { createDaemonServer, type DaemonServer } from "../server.ts";
+import * as agentProcess from "./agent-process.ts";
+import { TerminalRuntime } from "./runtime.ts";
 
 let server: DaemonServer | undefined;
 const connections: DaemonConnection[] = [];
@@ -51,6 +53,96 @@ async function request(
   if (result.outcome.status === "error") throw new Error(result.outcome.message);
   return result.outcome.sessions;
 }
+
+function traceWindowsAgentDetection() {
+  const started = performance.now();
+  const queries: {
+    started: number;
+    ended?: number;
+    outcome: "pending" | "success" | "timeout" | "error";
+    errorCode?: string | number;
+    parents?: Map<number, number>;
+  }[] = [];
+  let shellPid: number | undefined;
+  let lastDetectorResult: Parameters<TerminalRuntime["detectAgent"]>[0] | "not run" = "not run";
+  const { readTerminalProcesses } = agentProcess;
+  const { attach, detectAgent } = TerminalRuntime.prototype;
+  const read = vi.spyOn(agentProcess, "readTerminalProcesses").mockImplementation(async () => {
+    const query: (typeof queries)[number] = { started: performance.now(), outcome: "pending" };
+    queries.push(query);
+    try {
+      const rows = await readTerminalProcesses();
+      query.outcome = "success";
+      // Command lines can contain credentials; retain only the process relationships.
+      query.parents = new Map(rows.map(({ pid, parentPid }) => [pid, parentPid]));
+      return rows;
+    } catch (cause) {
+      const error = cause as { code?: string | number | null; killed?: boolean; signal?: string };
+      if (error?.code !== undefined && error.code !== null) query.errorCode = error.code;
+      query.outcome =
+        error?.code === "ETIMEDOUT" ||
+        (error?.code === null && error.killed && error.signal === "SIGTERM")
+          ? "timeout"
+          : "error";
+      throw cause;
+    } finally {
+      query.ended = performance.now();
+    }
+  });
+  const attached = vi.spyOn(TerminalRuntime.prototype, "attach").mockImplementation(function (
+    this: TerminalRuntime,
+    viewer,
+  ) {
+    if (this.info.profile === "shell") shellPid = this.pid;
+    return attach.call(this, viewer);
+  });
+  const detected = vi.spyOn(TerminalRuntime.prototype, "detectAgent").mockImplementation(function (
+    this: TerminalRuntime,
+    agent,
+  ) {
+    if (this.info.profile === "shell") {
+      shellPid = this.pid;
+      lastDetectorResult = agent ?? null;
+    }
+    detectAgent.call(this, agent);
+  });
+  onTestFinished(() => {
+    read.mockRestore();
+    attached.mockRestore();
+    detected.mockRestore();
+  });
+  return (phase: string, fixturePid: number | undefined) => {
+    const now = performance.now();
+    console.error(
+      "Windows terminal detection timeout:",
+      JSON.stringify({
+        phase,
+        fixturePid: fixturePid ?? null,
+        shellPid: shellPid ?? null,
+        lastDetectorResult,
+        queries: queries.map(({ started: queried, ended, outcome, errorCode, parents }) => {
+          const ancestry: number[] = [];
+          if (parents && fixturePid !== undefined && parents.has(fixturePid)) {
+            let pid: number | undefined = fixturePid;
+            while (pid && !ancestry.includes(pid)) {
+              ancestry.push(pid);
+              if (pid === shellPid) break;
+              pid = parents.get(pid);
+            }
+          }
+          return {
+            startedAfterMs: Math.round(queried - started),
+            durationMs: Math.round((ended ?? now) - queried),
+            outcome,
+            errorCode,
+            fixtureAncestry: parents ? ancestry : undefined,
+          };
+        }),
+      }),
+    );
+  };
+}
+
 it("shares a real PTY, transfers control, replays its screen, rebinds and records interrupted sessions", async () => {
   const directory = mkdtempSync(join(tmpdir(), "concors-terminal-"));
   directories.push(directory);
@@ -382,6 +474,7 @@ it("broadcasts Codex profile lifecycle to unattached clients and restores it on 
 it.each(["codex", "claude"] as const)(
   "discovers %s inside a shell, broadcasts activity, and clears it on return",
   async (agent) => {
+    const dumpDetection = process.platform === "win32" ? traceWindowsAgentDetection() : undefined;
     const directory = mkdtempSync(join(tmpdir(), "concors-shell-agent-"));
     directories.push(directory);
     vi.stubEnv(
@@ -423,6 +516,20 @@ it.each(["codex", "claude"] as const)(
     const id = session!.id;
     await request(first.connection, { kind: "attach", sessionId: id });
     await request(first.connection, { kind: "claim", sessionId: id, cols: 80, rows: 24 });
+    const diagnose = async (phase: string, wait: PromiseLike<unknown>) => {
+      try {
+        await wait;
+      } catch (error) {
+        if (dumpDetection) {
+          const output = first.events
+            .flatMap((event) => (event.type === "terminal.output" ? [event.data] : []))
+            .join("");
+          const pid = [...output.matchAll(/SESSION_PID:(\d+)/g)].at(-1)?.[1];
+          dumpDetection(phase, pid === undefined ? undefined : Number(pid));
+        }
+        throw error;
+      }
+    };
     const launchAgent = async () => {
       // A rendered PowerShell prompt does not acknowledge that the shell has accepted input.
       // Retry a harmless command until it actually ran, both at startup and after the CLI exits.
@@ -454,9 +561,14 @@ it.each(["codex", "claude"] as const)(
     // Budget for a stale Windows CIM snapshot, a timed-out query, and the next fresh snapshot
     // (up to 15 seconds each, with one-second polling between them).
     const scanTimeout = process.platform === "win32" ? 50_000 : 10_000;
-    await expect
-      .poll(() => observer.connection.terminals.find((s) => s.id === id), { timeout: scanTimeout })
-      .toMatchObject({ profile: "shell", detectedAgent: agent, status: "running" });
+    await diagnose(
+      "initial detection",
+      expect
+        .poll(() => observer.connection.terminals.find((s) => s.id === id), {
+          timeout: scanTimeout,
+        })
+        .toMatchObject({ profile: "shell", detectedAgent: agent, status: "running" }),
+    );
     for (const [command, activity] of [
       ["test-working", "working"],
       ["test-approval", "needs_input"],
@@ -472,22 +584,33 @@ it.each(["codex", "claude"] as const)(
     }
     observer.connection.disconnect();
     await observer.connection.connect();
-    await expect
-      .poll(() => observer.connection.terminals.find((s) => s.id === id)?.detectedAgent)
-      .toBe(agent);
+    await diagnose(
+      "observer reconnect",
+      expect
+        .poll(() => observer.connection.terminals.find((s) => s.id === id)?.detectedAgent)
+        .toBe(agent),
+    );
     await expect
       .poll(() => observer.connection.terminals.find((s) => s.id === id))
       .toMatchObject({ agentActivity: "idle", agentTurnCompleted: true });
     first.connection.sendTerminalInput(id, "exit\r");
-    await expect
-      .poll(() => observer.connection.terminals.find((s) => s.id === id), { timeout: scanTimeout })
-      .toMatchObject({ detectedAgent: null, status: "running", agentTurnCompleted: false });
+    await diagnose(
+      "agent exit",
+      expect
+        .poll(() => observer.connection.terminals.find((s) => s.id === id), {
+          timeout: scanTimeout,
+        })
+        .toMatchObject({ detectedAgent: null, status: "running", agentTurnCompleted: false }),
+    );
     await launchAgent();
-    await expect
-      .poll(() => observer.connection.terminals.find((s) => s.id === id)?.detectedAgent, {
-        timeout: scanTimeout,
-      })
-      .toBe(agent);
+    await diagnose(
+      "agent relaunch",
+      expect
+        .poll(() => observer.connection.terminals.find((s) => s.id === id)?.detectedAgent, {
+          timeout: scanTimeout,
+        })
+        .toBe(agent),
+    );
   },
   process.platform === "win32" ? 210_000 : 45_000,
 );
