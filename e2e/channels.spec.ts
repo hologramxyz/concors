@@ -428,6 +428,22 @@ test("make, browse and join channels; post, reply in a thread, react; the New li
     await section.getByRole("button", { name: /^launch(,|$)/ }).click();
     const newLine = log.getByRole("separator", { name: "New messages" });
     await expect(newLine).toBeVisible();
+    // Its rule is the same red as its label, in both themes.
+    const [rule, label] = await newLine.evaluate((line) => [
+      getComputedStyle(line.firstElementChild ?? line).backgroundColor,
+      getComputedStyle(line).color,
+    ]);
+    expect(rule).toBe(label);
+    expect(rule).toBe(
+      await page.evaluate(() => {
+        const probe = document.createElement("span");
+        probe.style.color = "var(--destructive)";
+        document.body.append(probe);
+        const color = getComputedStyle(probe).color;
+        probe.remove();
+        return color;
+      }),
+    );
     // Grouped: Simone's second message drops her face and name.
     await expect(log.locator("article", { hasText: "pricing copy is ready" })).not.toContainText(
       "Simone",
