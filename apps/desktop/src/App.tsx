@@ -33,7 +33,8 @@ import { OverviewFeeds } from "@/supervisor/overview-sources";
 import type { OverviewSource } from "@/supervisor/overview-sources-store";
 import { RemoteChatsContext, useConnectionAgents } from "@/team/remote-connection";
 import { MemberOpenersContext, type MemberOpeners } from "@/team/member-openers";
-import { WatchLinkPage } from "@/team/watch-link-page";
+import { WatchLinkChat, WatchLinkPage } from "@/team/watch-link-page";
+import { WatchLinkOpenerContext, watchLinkPlace } from "@/team/open-watch-link";
 import { SharedWithYou } from "@/team/shared-with-you";
 import {
   machineOf,
@@ -78,13 +79,14 @@ import { DirectMessagesProvider } from "@/direct-messages/context";
 import { useDmSnapshot } from "@/direct-messages/use-direct-messages";
 import { ConversationHeader } from "@/direct-messages/conversation";
 import { openCardTarget, type OpenDmCard } from "@/direct-messages/open-card";
-import { ConversationWithChat } from "@/direct-messages/chat-panel";
+import { ConversationWithChat, WatchHeader } from "@/direct-messages/chat-panel";
 import {
-  cardKey,
   memberChatCard,
+  openWatchPanel,
   panelFor,
+  panelKey,
   toggleChatPanel,
-  type DmChatPanel,
+  type DmPanel,
 } from "@/direct-messages/chat-panel-state";
 import { settingsNavItemFor, type SettingsPage } from "@/settings/navigation";
 import { SettingsSidebar } from "@/settings/settings-sidebar";
@@ -170,7 +172,10 @@ function AppContent() {
   const [pullRequestsView, setPullRequestsView] = useState<PullRequestsView>(allPullRequests);
   const [conversationId, setConversationId] = useState<string | null>(null);
   // The chat a card opened beside its conversation, kept with that conversation.
-  const [chatPanel, setChatPanel] = useState<DmChatPanel | null>(null);
+  const [chatPanel, setChatPanel] = useState<DmPanel | null>(null);
+  // A watch link opened outside a conversation (a chat's text, search): its chat on a page here.
+  const [watching, setWatching] = useState<string | null>(null);
+  const watchReturnView = useRef<Exclude<View, "watch">>("overview");
   const closeChatPanel = useCallback(() => setChatPanel(null), []);
   const openConversation = useCallback((id: string) => {
     setConversationId(id);
@@ -487,6 +492,25 @@ function AppContent() {
     transportAgents,
   ]);
   const openSearch = useCallback(() => setSearchOpen(true), []);
+  /**
+   * A watch link opens inside the app (docs/watch-links.md): in a conversation, beside it as a
+   * chat card's chat does; anywhere else, on its own page, with Close back to where it was.
+   */
+  const openWatchLink = useCallback(
+    (id: string) => {
+      const place = watchLinkPlace(view, conversationId);
+      if (place.kind === "conversation")
+        return setChatPanel(openWatchPanel(place.conversationId, id));
+      if (view !== "watch") watchReturnView.current = view;
+      setWatching(id);
+      setView("watch");
+    },
+    [view, conversationId],
+  );
+  const closeWatchLink = useCallback(() => {
+    setWatching(null);
+    setView(watchReturnView.current);
+  }, []);
   const beforeLeaveFiles = useRef<(() => boolean | Promise<boolean>) | null>(null);
   const signOut = async () => {
     if ((await beforeLeaveFiles.current?.()) !== false) void auth.signOut();
@@ -808,500 +832,527 @@ function AppContent() {
                 <AgentsProvider connection={connection.transport} onStarted={openAgent}>
                   <ShareContext value={share}>
                     <RemoteChatsContext value={remoteChats}>
-                      {account && (
-                        <OverviewFeeds
-                          scope={hostScope}
-                          organizationId={organizationId}
-                          userId={account.user.id}
-                          currentMachineId={selectedMachineId}
-                        />
-                      )}
-                      <NewBotProvider onOpen={openAgent}>
-                        <DirectMessagesProvider
-                          account={
-                            account
-                              ? {
-                                  user: account.user,
-                                  organizations: account.organizations,
-                                  activeOrganizationId: account.session.activeOrganizationId,
-                                }
-                              : null
-                          }
-                          machineId={
-                            selectedHost.machineId !== "local" ? selectedHost.machineId : null
-                          }
-                          selectedId={view === "messages" ? conversationId : null}
-                          onSelect={openConversation}
-                          // A card opens its chat beside the conversation; again, it closes it.
-                          onOpenCard={(card) => {
-                            if (conversationId)
-                              setChatPanel((current) =>
-                                toggleChatPanel(current, conversationId, card),
-                              );
-                          }}
-                          openedCard={(() => {
-                            const opened = panelFor(chatPanel, conversationId);
-                            return opened ? cardKey(opened.card) : null;
-                          })()}
-                        >
-                          <TooltipProvider>
-                            <div
-                              // The gaps around the content card are part of the macOS title bar too.
-                              data-tauri-drag-region={windowChrome.inset ? "true" : undefined}
-                              className="app-frame flex h-dvh w-full overflow-hidden bg-sidebar"
-                            >
-                              {view === "settings" ? (
-                                <SettingsSidebar
-                                  page={settingsPage}
-                                  onBack={() => setView(settingsReturnView.current)}
-                                  onNavigate={setSettingsPage}
-                                  hidden={hiddenSettings}
-                                />
-                              ) : (
-                                <AppSidebar
-                                  collapsed={sidebarCollapsed}
-                                  onCollapse={() => toggleSidebar(!sidebarCollapsed)}
-                                  execute={execute}
-                                  onCommand={command}
-                                  onSelectAgent={openAgent}
-                                  onSelectTab={selectTab}
-                                  view={view}
-                                  onOpenSettings={() => openSettings("account")}
-                                  onOpenOverview={() => setView("overview")}
-                                  onOpenFile={openArtifactFile}
-                                  onOpenBeside={(sessionId, projectId, path) => {
-                                    openArtifactBeside(sessionId, { projectId, path });
-                                    openAgent(sessionId);
-                                  }}
-                                  onOpenSchedules={() => {
-                                    setView("schedules");
-                                  }}
-                                  onOpenWebhooks={() => setView("webhooks")}
-                                  onOpenPullRequests={(projectId, repository) => {
-                                    setPullRequestsView({
-                                      projectId: projectId ?? null,
-                                      repository: repository ?? null,
-                                      state: "open",
-                                      pullRequest: null,
-                                    });
-                                    setView("pull-requests");
-                                  }}
-                                  onOpenSearch={openSearch}
-                                  onOpenResources={() => setView("resources")}
-                                  workspace={workspace}
-                                  canEdit={canEdit && !newWorkspace.busy}
-                                  onSelectProject={selectProject}
-                                  onAddProject={startWorkspace}
-                                  onOpenFolder={openProjectDialog}
-                                  hostScope={hostScope}
-                                  selectedHost={selectedHost}
-                                  machineConnected={connection.link === "connected"}
-                                  onSelectMachine={selectMachine}
-                                  onViewCloud={manageMachines}
-                                  auth={account}
-                                  guest={guest}
-                                  canSetup={connection.workspaceReady && !!workspace}
-                                  onSignOut={signOut}
-                                  onSignIn={signIn}
-                                  shared={sharedWithYou}
-                                />
-                              )}
-                              {windowChrome.inset && collapsedToggle && (
-                                <div
-                                  data-tauri-drag-region
-                                  className="title-bar-start fixed top-0 left-0 z-20 box-content flex h-11 items-center pt-2"
-                                >
-                                  {collapsedToggle}
-                                </div>
-                              )}
-                              <div className="workspace-surface my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background shadow-xs">
-                                {!(view === "projects" && activeProject) && (
-                                  <header
-                                    data-tauri-drag-region={
-                                      windowChrome.enabled || windowChrome.inset
-                                        ? "deep"
-                                        : undefined
-                                    }
-                                    className={cn(
-                                      "title-bar-row flex shrink-0 items-center gap-2 border-b select-none",
-                                      view === "overview" || view === "messages"
-                                        ? "px-2"
-                                        : "border-transparent pr-2 pl-4",
-                                      windowChrome.inset ? "h-11" : "min-h-9 py-1",
-                                    )}
-                                  >
-                                    {titleBarToggle}
-                                    {view === "overview" ? (
-                                      <h1 className="min-w-0 truncate border border-transparent px-2 py-0.5 text-ui">
-                                        Overview
-                                      </h1>
-                                    ) : view === "messages" ? (
-                                      <ConversationTitle id={conversationId} />
-                                    ) : (
-                                      <>
-                                        {/* Match the tab bar's height on pages that title themselves. */}
-                                        <span
-                                          aria-hidden="true"
-                                          className="invisible border py-0.5 text-ui"
-                                        >
-                                          &nbsp;
-                                        </span>
-                                        <h1 className="sr-only">
-                                          {view === "settings"
-                                            ? settingsNavItemFor(settingsPage).label
-                                            : navItemFor(view).label}
-                                        </h1>
-                                      </>
-                                    )}
-                                    <span className="flex-1" aria-hidden="true" />
-                                    {view === "overview" && (
-                                      <OverviewAskSupervisor workspace={workspace} />
-                                    )}
-                                    {view === "messages" && (
-                                      <MemberOpenersContext value={conversationOpeners}>
-                                        <ConversationActions id={conversationId} />
-                                      </MemberOpenersContext>
-                                    )}
-                                    <WindowControls />
-                                  </header>
+                      <WatchLinkOpenerContext value={openWatchLink}>
+                        {account && (
+                          <OverviewFeeds
+                            scope={hostScope}
+                            organizationId={organizationId}
+                            userId={account.user.id}
+                            currentMachineId={selectedMachineId}
+                          />
+                        )}
+                        <NewBotProvider onOpen={openAgent}>
+                          <DirectMessagesProvider
+                            account={
+                              account
+                                ? {
+                                    user: account.user,
+                                    organizations: account.organizations,
+                                    activeOrganizationId: account.session.activeOrganizationId,
+                                  }
+                                : null
+                            }
+                            machineId={
+                              selectedHost.machineId !== "local" ? selectedHost.machineId : null
+                            }
+                            selectedId={view === "messages" ? conversationId : null}
+                            onSelect={openConversation}
+                            // A card opens its chat beside the conversation; again, it closes it.
+                            onOpenCard={(card) => {
+                              if (conversationId)
+                                setChatPanel((current) =>
+                                  toggleChatPanel(current, conversationId, card),
+                                );
+                            }}
+                            openedCard={(() => {
+                              const opened = panelFor(chatPanel, conversationId);
+                              return opened ? panelKey(opened) : null;
+                            })()}
+                          >
+                            <TooltipProvider>
+                              <div
+                                // The gaps around the content card are part of the macOS title bar too.
+                                data-tauri-drag-region={windowChrome.inset ? "true" : undefined}
+                                className="app-frame flex h-dvh w-full overflow-hidden bg-sidebar"
+                              >
+                                {view === "settings" ? (
+                                  <SettingsSidebar
+                                    page={settingsPage}
+                                    onBack={() => setView(settingsReturnView.current)}
+                                    onNavigate={setSettingsPage}
+                                    hidden={hiddenSettings}
+                                  />
+                                ) : (
+                                  <AppSidebar
+                                    collapsed={sidebarCollapsed}
+                                    onCollapse={() => toggleSidebar(!sidebarCollapsed)}
+                                    execute={execute}
+                                    onCommand={command}
+                                    onSelectAgent={openAgent}
+                                    onSelectTab={selectTab}
+                                    view={view}
+                                    onOpenSettings={() => openSettings("account")}
+                                    onOpenOverview={() => setView("overview")}
+                                    onOpenFile={openArtifactFile}
+                                    onOpenBeside={(sessionId, projectId, path) => {
+                                      openArtifactBeside(sessionId, { projectId, path });
+                                      openAgent(sessionId);
+                                    }}
+                                    onOpenSchedules={() => {
+                                      setView("schedules");
+                                    }}
+                                    onOpenWebhooks={() => setView("webhooks")}
+                                    onOpenPullRequests={(projectId, repository) => {
+                                      setPullRequestsView({
+                                        projectId: projectId ?? null,
+                                        repository: repository ?? null,
+                                        state: "open",
+                                        pullRequest: null,
+                                      });
+                                      setView("pull-requests");
+                                    }}
+                                    onOpenSearch={openSearch}
+                                    onOpenResources={() => setView("resources")}
+                                    workspace={workspace}
+                                    canEdit={canEdit && !newWorkspace.busy}
+                                    onSelectProject={selectProject}
+                                    onAddProject={startWorkspace}
+                                    onOpenFolder={openProjectDialog}
+                                    hostScope={hostScope}
+                                    selectedHost={selectedHost}
+                                    machineConnected={connection.link === "connected"}
+                                    onSelectMachine={selectMachine}
+                                    onViewCloud={manageMachines}
+                                    auth={account}
+                                    guest={guest}
+                                    canSetup={connection.workspaceReady && !!workspace}
+                                    onSignOut={signOut}
+                                    onSignIn={signIn}
+                                    shared={sharedWithYou}
+                                  />
                                 )}
-                                {(error || localStartupError) && (
+                                {windowChrome.inset && collapsedToggle && (
                                   <div
-                                    role="alert"
-                                    className="flex items-center justify-between gap-3 border-b bg-destructive/5 px-4 py-2 text-xs text-destructive"
+                                    data-tauri-drag-region
+                                    className="title-bar-start fixed top-0 left-0 z-20 box-content flex h-11 items-center pt-2"
                                   >
-                                    <span>{error ?? localStartupError}</span>
-                                    <Button
-                                      variant="ghost"
-                                      type="button"
-                                      onClick={() => {
-                                        setError(null);
-                                        setLocalStartupError(null);
-                                      }}
-                                    >
-                                      Dismiss
-                                    </Button>
+                                    {collapsedToggle}
                                   </div>
                                 )}
-                                {connection.error && (
-                                  <div
-                                    role="alert"
-                                    className="flex items-center justify-between gap-3 border-b bg-destructive/5 px-4 py-2 text-xs text-destructive"
-                                  >
-                                    <span className="min-w-0 flex-1">
-                                      {connection.error === "Access revoked"
-                                        ? connection.error
-                                        : `Can't reach ${selectedHost.label}. Concors keeps retrying.`}
-                                    </span>
-                                    {connection.error !== "Access revoked" && (
+                                <div className="workspace-surface my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background shadow-xs">
+                                  {!(view === "projects" && activeProject) && (
+                                    <header
+                                      data-tauri-drag-region={
+                                        windowChrome.enabled || windowChrome.inset
+                                          ? "deep"
+                                          : undefined
+                                      }
+                                      className={cn(
+                                        "title-bar-row flex shrink-0 items-center gap-2 border-b select-none",
+                                        view === "overview" || view === "messages"
+                                          ? "px-2"
+                                          : "border-transparent pr-2 pl-4",
+                                        windowChrome.inset ? "h-11" : "min-h-9 py-1",
+                                      )}
+                                    >
+                                      {titleBarToggle}
+                                      {view === "overview" ? (
+                                        <h1 className="min-w-0 truncate border border-transparent px-2 py-0.5 text-ui">
+                                          Overview
+                                        </h1>
+                                      ) : view === "messages" ? (
+                                        <ConversationTitle id={conversationId} />
+                                      ) : (
+                                        <>
+                                          {/* Match the tab bar's height on pages that title themselves. */}
+                                          <span
+                                            aria-hidden="true"
+                                            className="invisible border py-0.5 text-ui"
+                                          >
+                                            &nbsp;
+                                          </span>
+                                          <h1 className="sr-only">
+                                            {view === "settings"
+                                              ? settingsNavItemFor(settingsPage).label
+                                              : view === "watch"
+                                                ? "Watch link"
+                                                : navItemFor(view).label}
+                                          </h1>
+                                        </>
+                                      )}
+                                      <span className="flex-1" aria-hidden="true" />
+                                      {view === "overview" && (
+                                        <OverviewAskSupervisor workspace={workspace} />
+                                      )}
+                                      {view === "messages" && (
+                                        <MemberOpenersContext value={conversationOpeners}>
+                                          <ConversationActions id={conversationId} />
+                                        </MemberOpenersContext>
+                                      )}
+                                      <WindowControls />
+                                    </header>
+                                  )}
+                                  {(error || localStartupError) && (
+                                    <div
+                                      role="alert"
+                                      className="flex items-center justify-between gap-3 border-b bg-destructive/5 px-4 py-2 text-xs text-destructive"
+                                    >
+                                      <span>{error ?? localStartupError}</span>
+                                      <Button
+                                        variant="ghost"
+                                        type="button"
+                                        onClick={() => {
+                                          setError(null);
+                                          setLocalStartupError(null);
+                                        }}
+                                      >
+                                        Dismiss
+                                      </Button>
+                                    </div>
+                                  )}
+                                  {connection.error && (
+                                    <div
+                                      role="alert"
+                                      className="flex items-center justify-between gap-3 border-b bg-destructive/5 px-4 py-2 text-xs text-destructive"
+                                    >
+                                      <span className="min-w-0 flex-1">
+                                        {connection.error === "Access revoked"
+                                          ? connection.error
+                                          : `Can't reach ${selectedHost.label}. Concors keeps retrying.`}
+                                      </span>
+                                      {connection.error !== "Access revoked" && (
+                                        <UnreachableHelpButton
+                                          host={selectedHost}
+                                          organizationId={organizationId}
+                                          onRetry={connection.reconnectNow}
+                                        />
+                                      )}
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={connection.reconnectNow}
+                                      >
+                                        Retry connection
+                                      </Button>
+                                    </div>
+                                  )}
+                                  {connection.link === "reconnecting" && (
+                                    <div
+                                      role="status"
+                                      className="flex items-center gap-2 border-b bg-muted px-4 py-1 text-xs text-muted-foreground"
+                                    >
+                                      <span
+                                        aria-hidden="true"
+                                        className="size-[5px] shrink-0 animate-pulse rounded-full bg-warning"
+                                      />
+                                      <span className="min-w-0 flex-1 truncate">
+                                        Reconnecting to {selectedHost.label}…
+                                      </span>
                                       <UnreachableHelpButton
                                         host={selectedHost}
                                         organizationId={organizationId}
                                         onRetry={connection.reconnectNow}
                                       />
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        onClick={connection.reconnectNow}
+                                      >
+                                        Retry now
+                                      </Button>
+                                    </div>
+                                  )}
+                                  <main className="min-h-0 flex-1 overflow-auto">
+                                    {view === "settings" ? (
+                                      <SettingsView
+                                        key={workspace?.machineId ?? endpoint?.url}
+                                        page={settingsPage}
+                                        machines={{
+                                          onSelectLocal: () => selectMachine(LOCAL_HOST),
+                                          localSelected: selectedHost.machineId === "local",
+                                          focusedMachineId: focusedCloudMachineId,
+                                          selectedMachineId,
+                                          connection: { endpoint, state: connection.state },
+                                        }}
+                                        subscriptions={{
+                                          localEndpoint,
+                                          hostScope,
+                                        }}
+                                        theme={theme.preference}
+                                        onSetTheme={theme.setPreference}
+                                        cornerStyle={corners.preference}
+                                        onSetCornerStyle={corners.setPreference}
+                                        auth={account}
+                                        onSignIn={signIn}
+                                        onSetActiveOrganization={(organizationId) => {
+                                          setError(null);
+                                          void auth
+                                            .setActiveOrganization(organizationId)
+                                            .catch((cause: unknown) =>
+                                              setError(describeAuthError(cause)),
+                                            );
+                                        }}
+                                      />
+                                    ) : view === "messages" && conversationId ? (
+                                      <ConversationWithChat
+                                        key={conversationId}
+                                        conversationId={conversationId}
+                                        panel={panelFor(chatPanel, conversationId)}
+                                        selectedMachineId={selectedMachineId}
+                                        organizationId={organizationId}
+                                        me={{ name: account?.user.name ?? "" }}
+                                        here={{
+                                          workspace,
+                                          canEdit:
+                                            connection.state.status === "ready" &&
+                                            connection.workspaceReady,
+                                        }}
+                                        onClose={closeChatPanel}
+                                        onOpenInWorkspace={(card) => {
+                                          setChatPanel(null);
+                                          openCard(card);
+                                        }}
+                                      />
+                                    ) : view === "watch" && watching ? (
+                                      <WatchLinkChat
+                                        key={watching}
+                                        id={watching}
+                                        embedded
+                                        frame={({ chat, body }) => (
+                                          <section
+                                            aria-label={
+                                              chat ? `${chat.name}, watching` : "Watch link"
+                                            }
+                                            className="flex h-full min-h-0 min-w-0 flex-col"
+                                          >
+                                            <WatchHeader chat={chat} onClose={closeWatchLink} />
+                                            {body}
+                                          </section>
+                                        )}
+                                      />
+                                    ) : view === "overview" ? (
+                                      <OverviewPage
+                                        key={workspace?.machineId ?? endpoint?.url}
+                                        workspace={workspace}
+                                        connected={
+                                          connection.workspaceReady &&
+                                          connection.state.status === "ready"
+                                        }
+                                        onOpenAgent={openAgent}
+                                        onOpenSupervisor={openSupervisor}
+                                        onOpenProject={selectProject}
+                                        onOpenPullRequests={() => {
+                                          setPullRequestsView({
+                                            projectId: null,
+                                            repository: null,
+                                            state: "open",
+                                            pullRequest: null,
+                                          });
+                                          setView("pull-requests");
+                                        }}
+                                        machineName={selectedHost.label}
+                                        accountName={account?.user.name}
+                                        onOpenElsewhere={openElsewhere}
+                                      />
+                                    ) : view === "schedules" ? (
+                                      <SchedulesPage
+                                        key={workspace?.machineId ?? endpoint?.url}
+                                        workspace={workspace}
+                                        connected={
+                                          connection.workspaceReady &&
+                                          connection.state.status === "ready"
+                                        }
+                                        connectionFailed={connection.failed}
+                                        onOpenAgent={openAgent}
+                                      />
+                                    ) : view === "webhooks" ? (
+                                      <WebhooksPage
+                                        key={selectedMachineId}
+                                        workspace={workspace}
+                                        connected={
+                                          connection.workspaceReady &&
+                                          connection.state.status === "ready"
+                                        }
+                                        hostname={webhookHostname(selectedHost)}
+                                        onOpenAgent={openAgent}
+                                      />
+                                    ) : view === "pull-requests" ? (
+                                      <PullRequestsPage
+                                        key={workspace?.machineId ?? endpoint?.url}
+                                        workspace={workspace}
+                                        connected={
+                                          connection.workspaceReady &&
+                                          connection.state.status === "ready"
+                                        }
+                                        connectionFailed={connection.failed}
+                                        canOpenFolder={canEdit && !newWorkspace.busy}
+                                        addsWorkspaces={isMachineOwner(access)}
+                                        onOpenFolder={openProjectDialog}
+                                        view={pullRequestsView}
+                                        onNavigate={setPullRequestsView}
+                                      />
+                                    ) : view === "projects" ? (
+                                      workspace ? (
+                                        <MemberOpenersContext value={memberOpeners}>
+                                          <ProjectWorkspace
+                                            onPaneFocus={(paneId) => {
+                                              if (selection?.tabId)
+                                                lastPanes.current.set(
+                                                  `${memoryKey}:${selection.tabId}`,
+                                                  paneId,
+                                                );
+                                            }}
+                                            focusRequest={paneFocus}
+                                            fileReveal={fileReveal}
+                                            onFileRevealed={(requestId) =>
+                                              setFileReveal((current) =>
+                                                current?.requestId === requestId ? null : current,
+                                              )
+                                            }
+                                            workspace={workspace}
+                                            connected={
+                                              connection.state.status === "ready" &&
+                                              connection.workspaceReady
+                                            }
+                                            canEdit={canEdit && !newWorkspace.busy}
+                                            onCommand={command}
+                                            execute={execute}
+                                            onAddProject={startWorkspace}
+                                            onOpenFolder={openProjectDialog}
+                                            sidebarToggle={titleBarToggle}
+                                          />
+                                        </MemberOpenersContext>
+                                      ) : (
+                                        <StartupScreen
+                                          embedded
+                                          onOpenSettings={connectionSettings}
+                                        />
+                                      )
+                                    ) : (
+                                      <ResourcesView />
                                     )}
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      onClick={connection.reconnectNow}
-                                    >
-                                      Retry connection
-                                    </Button>
-                                  </div>
-                                )}
-                                {connection.link === "reconnecting" && (
-                                  <div
-                                    role="status"
-                                    className="flex items-center gap-2 border-b bg-muted px-4 py-1 text-xs text-muted-foreground"
-                                  >
-                                    <span
-                                      aria-hidden="true"
-                                      className="size-[5px] shrink-0 animate-pulse rounded-full bg-warning"
+                                  </main>
+                                  {view !== "settings" && (
+                                    <ResourceStatus
+                                      connection={connection.transport}
+                                      state={connection.state}
+                                      reconnecting={connection.link === "reconnecting"}
+                                      machine={selectedHost.label}
+                                      {...(isMachineOwner(access)
+                                        ? { onOpenResources: () => setView("resources") }
+                                        : {})}
                                     />
-                                    <span className="min-w-0 flex-1 truncate">
-                                      Reconnecting to {selectedHost.label}…
-                                    </span>
-                                    <UnreachableHelpButton
-                                      host={selectedHost}
-                                      organizationId={organizationId}
-                                      onRetry={connection.reconnectNow}
-                                    />
+                                  )}
+                                </div>
+                                <FilesSidebar
+                                  project={view === "projects" ? activeProject : undefined}
+                                />
+                              </div>
+                              {newWorkspace.error && (
+                                <div
+                                  role="alert"
+                                  className="fixed top-14 left-1/2 z-50 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-md border bg-popover p-3 text-ui shadow-md duration-200 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2"
+                                >
+                                  <span>{newWorkspace.error}</span>
+                                  <SidebarTooltip place="title-bar" content="Dismiss">
                                     <Button
                                       type="button"
                                       variant="ghost"
-                                      onClick={connection.reconnectNow}
+                                      size="icon-sm"
+                                      aria-label="Dismiss"
+                                      className="text-muted-foreground"
+                                      onClick={newWorkspace.dismiss}
                                     >
-                                      Retry now
+                                      <X />
                                     </Button>
-                                  </div>
-                                )}
-                                <main className="min-h-0 flex-1 overflow-auto">
-                                  {view === "settings" ? (
-                                    <SettingsView
-                                      key={workspace?.machineId ?? endpoint?.url}
-                                      page={settingsPage}
-                                      machines={{
-                                        onSelectLocal: () => selectMachine(LOCAL_HOST),
-                                        localSelected: selectedHost.machineId === "local",
-                                        focusedMachineId: focusedCloudMachineId,
-                                        selectedMachineId,
-                                        connection: { endpoint, state: connection.state },
-                                      }}
-                                      subscriptions={{
-                                        localEndpoint,
-                                        hostScope,
-                                      }}
-                                      theme={theme.preference}
-                                      onSetTheme={theme.setPreference}
-                                      cornerStyle={corners.preference}
-                                      onSetCornerStyle={corners.setPreference}
-                                      auth={account}
-                                      onSignIn={signIn}
-                                      onSetActiveOrganization={(organizationId) => {
-                                        setError(null);
-                                        void auth
-                                          .setActiveOrganization(organizationId)
-                                          .catch((cause: unknown) =>
-                                            setError(describeAuthError(cause)),
-                                          );
-                                      }}
-                                    />
-                                  ) : view === "messages" && conversationId ? (
-                                    <ConversationWithChat
-                                      key={conversationId}
-                                      conversationId={conversationId}
-                                      panel={panelFor(chatPanel, conversationId)}
-                                      selectedMachineId={selectedMachineId}
-                                      organizationId={organizationId}
-                                      me={{ name: account?.user.name ?? "" }}
-                                      here={{
-                                        workspace,
-                                        canEdit:
-                                          connection.state.status === "ready" &&
-                                          connection.workspaceReady,
-                                      }}
-                                      onClose={closeChatPanel}
-                                      onOpenInWorkspace={(card) => {
-                                        setChatPanel(null);
-                                        openCard(card);
-                                      }}
-                                    />
-                                  ) : view === "overview" ? (
-                                    <OverviewPage
-                                      key={workspace?.machineId ?? endpoint?.url}
-                                      workspace={workspace}
-                                      connected={
-                                        connection.workspaceReady &&
-                                        connection.state.status === "ready"
-                                      }
-                                      onOpenAgent={openAgent}
-                                      onOpenSupervisor={openSupervisor}
-                                      onOpenProject={selectProject}
-                                      onOpenPullRequests={() => {
-                                        setPullRequestsView({
-                                          projectId: null,
-                                          repository: null,
-                                          state: "open",
-                                          pullRequest: null,
-                                        });
-                                        setView("pull-requests");
-                                      }}
-                                      machineName={selectedHost.label}
-                                      accountName={account?.user.name}
-                                      onOpenElsewhere={openElsewhere}
-                                    />
-                                  ) : view === "schedules" ? (
-                                    <SchedulesPage
-                                      key={workspace?.machineId ?? endpoint?.url}
-                                      workspace={workspace}
-                                      connected={
-                                        connection.workspaceReady &&
-                                        connection.state.status === "ready"
-                                      }
-                                      connectionFailed={connection.failed}
-                                      onOpenAgent={openAgent}
-                                    />
-                                  ) : view === "webhooks" ? (
-                                    <WebhooksPage
-                                      key={selectedMachineId}
-                                      workspace={workspace}
-                                      connected={
-                                        connection.workspaceReady &&
-                                        connection.state.status === "ready"
-                                      }
-                                      hostname={webhookHostname(selectedHost)}
-                                      onOpenAgent={openAgent}
-                                    />
-                                  ) : view === "pull-requests" ? (
-                                    <PullRequestsPage
-                                      key={workspace?.machineId ?? endpoint?.url}
-                                      workspace={workspace}
-                                      connected={
-                                        connection.workspaceReady &&
-                                        connection.state.status === "ready"
-                                      }
-                                      connectionFailed={connection.failed}
-                                      canOpenFolder={canEdit && !newWorkspace.busy}
-                                      addsWorkspaces={isMachineOwner(access)}
-                                      onOpenFolder={openProjectDialog}
-                                      view={pullRequestsView}
-                                      onNavigate={setPullRequestsView}
-                                    />
-                                  ) : view === "projects" ? (
-                                    workspace ? (
-                                      <MemberOpenersContext value={memberOpeners}>
-                                        <ProjectWorkspace
-                                          onPaneFocus={(paneId) => {
-                                            if (selection?.tabId)
-                                              lastPanes.current.set(
-                                                `${memoryKey}:${selection.tabId}`,
-                                                paneId,
-                                              );
-                                          }}
-                                          focusRequest={paneFocus}
-                                          fileReveal={fileReveal}
-                                          onFileRevealed={(requestId) =>
-                                            setFileReveal((current) =>
-                                              current?.requestId === requestId ? null : current,
-                                            )
-                                          }
-                                          workspace={workspace}
-                                          connected={
-                                            connection.state.status === "ready" &&
-                                            connection.workspaceReady
-                                          }
-                                          canEdit={canEdit && !newWorkspace.busy}
-                                          onCommand={command}
-                                          execute={execute}
-                                          onAddProject={startWorkspace}
-                                          onOpenFolder={openProjectDialog}
-                                          sidebarToggle={titleBarToggle}
-                                        />
-                                      </MemberOpenersContext>
-                                    ) : (
-                                      <StartupScreen embedded onOpenSettings={connectionSettings} />
-                                    )
-                                  ) : (
-                                    <ResourcesView />
-                                  )}
-                                </main>
-                                {view !== "settings" && (
-                                  <ResourceStatus
-                                    connection={connection.transport}
-                                    state={connection.state}
-                                    reconnecting={connection.link === "reconnecting"}
-                                    machine={selectedHost.label}
-                                    {...(isMachineOwner(access)
-                                      ? { onOpenResources: () => setView("resources") }
-                                      : {})}
-                                  />
-                                )}
-                              </div>
-                              <FilesSidebar
-                                project={view === "projects" ? activeProject : undefined}
-                              />
-                            </div>
-                            {newWorkspace.error && (
-                              <div
-                                role="alert"
-                                className="fixed top-14 left-1/2 z-50 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-md border bg-popover p-3 text-ui shadow-md duration-200 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2"
-                              >
-                                <span>{newWorkspace.error}</span>
-                                <SidebarTooltip place="title-bar" content="Dismiss">
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    aria-label="Dismiss"
-                                    className="text-muted-foreground"
-                                    onClick={newWorkspace.dismiss}
-                                  >
-                                    <X />
-                                  </Button>
-                                </SidebarTooltip>
-                              </div>
-                            )}
-                            {background.closed && (
-                              <ClosedTerminalNotice
-                                key={background.closed.id}
-                                terminal={background.closed}
+                                  </SidebarTooltip>
+                                </div>
+                              )}
+                              {background.closed && (
+                                <ClosedTerminalNotice
+                                  key={background.closed.id}
+                                  terminal={background.closed}
+                                  workspace={workspace}
+                                  onDismiss={background.dismissClosed}
+                                />
+                              )}
+                              <RetiredChatsNotice workspace={workspace} />
+                              <ManageTerminalsDialog
+                                open={background.managing}
+                                onOpenChange={background.setManaging}
                                 workspace={workspace}
-                                onDismiss={background.dismissClosed}
                               />
-                            )}
-                            <RetiredChatsNotice workspace={workspace} />
-                            <ManageTerminalsDialog
-                              open={background.managing}
-                              onOpenChange={background.setManaging}
-                              workspace={workspace}
-                            />
-                            {addingProject && (
-                              <ProjectSetupDialog
-                                // Connecting GitHub belongs to an account; without one, clone by URL.
-                                githubEnabled={!!account}
-                                machineId={selectedMachineId}
-                                mode={addingProject}
-                                onClose={cancelProjectDialog}
-                                onAdded={() => {
-                                  setAddingProject(null);
-                                  setView("projects");
+                              {addingProject && (
+                                <ProjectSetupDialog
+                                  // Connecting GitHub belongs to an account; without one, clone by URL.
+                                  githubEnabled={!!account}
+                                  machineId={selectedMachineId}
+                                  mode={addingProject}
+                                  onClose={cancelProjectDialog}
+                                  onAdded={() => {
+                                    setAddingProject(null);
+                                    setView("projects");
+                                  }}
+                                />
+                              )}
+                              <FirstRunSetup
+                                ready={connection.workspaceReady && !!workspace}
+                                hasWorkspace={!!workspace?.projects.length}
+                                organization={setupOrganization}
+                                selectedHost={selectedHost}
+                                onSelectMachine={selectMachine}
+                                onSignIn={signIn}
+                                onOpenFolder={() => openProjectDialog("open")}
+                                onClone={() => openProjectDialog("clone")}
+                                onNewWorkspace={startWorkspace}
+                                newWorkspaceBusy={newWorkspace.busy}
+                                onSelectProject={selectProject}
+                                onNewChat={async (projectId) => {
+                                  const project = workspace?.projects.find(
+                                    (p) => p.id === projectId,
+                                  );
+                                  if (!project) return;
+                                  const tabId = crypto.randomUUID();
+                                  await execute({
+                                    kind: "tab.create",
+                                    projectId,
+                                    expectedVersion: project.version,
+                                    tabId,
+                                    paneId: crypto.randomUUID(),
+                                    name: nextWorkspaceTabName(project.tabs),
+                                    profile: "chat",
+                                  });
+                                  selectTab(projectId, tabId);
+                                }}
+                                onShowChat={(projectId, tabId) => {
+                                  if (projectId && tabId) selectTab(projectId, tabId);
                                 }}
                               />
-                            )}
-                            <FirstRunSetup
-                              ready={connection.workspaceReady && !!workspace}
-                              hasWorkspace={!!workspace?.projects.length}
-                              organization={setupOrganization}
-                              selectedHost={selectedHost}
-                              onSelectMachine={selectMachine}
-                              onSignIn={signIn}
-                              onOpenFolder={() => openProjectDialog("open")}
-                              onClone={() => openProjectDialog("clone")}
-                              onNewWorkspace={startWorkspace}
-                              newWorkspaceBusy={newWorkspace.busy}
-                              onSelectProject={selectProject}
-                              onNewChat={async (projectId) => {
-                                const project = workspace?.projects.find((p) => p.id === projectId);
-                                if (!project) return;
-                                const tabId = crypto.randomUUID();
-                                await execute({
-                                  kind: "tab.create",
-                                  projectId,
-                                  expectedVersion: project.version,
-                                  tabId,
-                                  paneId: crypto.randomUUID(),
-                                  name: nextWorkspaceTabName(project.tabs),
-                                  profile: "chat",
-                                });
-                                selectTab(projectId, tabId);
-                              }}
-                              onShowChat={(projectId, tabId) => {
-                                if (projectId && tabId) selectTab(projectId, tabId);
-                              }}
-                            />
-                            <WorkspaceSearch
-                              key={`${hostScope}:${memoryKey}`}
-                              activeProjectId={selection?.projectId}
-                              canSelectProject={canEdit}
-                              projects={workspace?.projects ?? []}
-                              onSelectProject={selectProject}
-                              onSelectPane={openPane}
-                              open={searchOpen}
-                              onOpenChange={setSearchOpen}
-                              onNavigate={setView}
-                              onOpenSupervisor={openSupervisor}
-                              onManageMachines={manageMachines}
-                              onReconnect={connection.reconnectNow}
-                              canReconnect={
-                                connection.state.status === "disconnected" ||
-                                connection.state.status === "error"
-                              }
-                              onSetTheme={theme.setPreference}
-                              onSignOut={signOut}
-                            />
-                          </TooltipProvider>
-                        </DirectMessagesProvider>
-                      </NewBotProvider>
+                              <WorkspaceSearch
+                                key={`${hostScope}:${memoryKey}`}
+                                activeProjectId={selection?.projectId}
+                                canSelectProject={canEdit}
+                                projects={workspace?.projects ?? []}
+                                onSelectProject={selectProject}
+                                onSelectPane={openPane}
+                                open={searchOpen}
+                                onOpenChange={setSearchOpen}
+                                onNavigate={setView}
+                                onOpenSupervisor={openSupervisor}
+                                onManageMachines={manageMachines}
+                                onReconnect={connection.reconnectNow}
+                                canReconnect={
+                                  connection.state.status === "disconnected" ||
+                                  connection.state.status === "error"
+                                }
+                                onSetTheme={theme.setPreference}
+                                onSignOut={signOut}
+                                onOpenWatchLink={openWatchLink}
+                              />
+                            </TooltipProvider>
+                          </DirectMessagesProvider>
+                        </NewBotProvider>
+                      </WatchLinkOpenerContext>
                     </RemoteChatsContext>
                   </ShareContext>
                 </AgentsProvider>

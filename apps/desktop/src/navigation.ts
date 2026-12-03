@@ -18,7 +18,9 @@ export type View =
   | "pull-requests"
   | "settings"
   /** A direct message conversation (direct-messages/), reached from its sidebar section. */
-  | "messages";
+  | "messages"
+  /** A chat opened from its watch link (team/open-watch-link.ts), outside a conversation. */
+  | "watch";
 
 export interface NavItem {
   readonly view: View;

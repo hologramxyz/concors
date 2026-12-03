@@ -29,6 +29,8 @@ import { useTeamAccess } from "@/team/access";
 import { memberRoleOnMachine } from "@/team/member-chats";
 import { MemberMenu } from "@/team/member-panel";
 import { RemoteChatsContext, useSharedWithMe } from "@/team/remote-connection";
+import { splitWatchLinks } from "@/team/open-watch-link";
+import { WatchLinkAnchor } from "@/team/watch-link-anchor";
 import { knownWorkspace } from "@/files/context";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { useDirectMessages, useDmSnapshot } from "./use-direct-messages";
@@ -247,6 +249,22 @@ function withMentions(body: string, names: readonly string[]): ReactNode[] {
 }
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/**
+ * A person's message: their words as typed, with mentions marked and watch links made links, so
+ * a teammate opens the chat from the message (docs/watch-links.md). Other addresses stay text.
+ */
+function messageBody(body: string, names: readonly string[]): ReactNode[] {
+  return splitWatchLinks(body).map((part, index) =>
+    part.kind === "watch" ? (
+      <WatchLinkAnchor key={index} id={part.id} href={part.url}>
+        {part.url}
+      </WatchLinkAnchor>
+    ) : (
+      <Fragment key={index}>{withMentions(part.text, names)}</Fragment>
+    ),
+  );
+}
+
 function Message({
   message,
   mine,
@@ -296,7 +314,7 @@ function Message({
         {message.body && (
           <div className="mobile-user-bubble rounded-2xl bg-raised-fill px-4 py-3">
             <div className="chat-markdown break-words">
-              <p className="whitespace-pre-wrap">{withMentions(message.body, names)}</p>
+              <p className="whitespace-pre-wrap">{messageBody(message.body, names)}</p>
             </div>
           </div>
         )}
@@ -339,7 +357,7 @@ function Message({
         ) : (
           message.body && (
             <div className="chat-markdown break-words">
-              <p className="whitespace-pre-wrap">{withMentions(message.body, names)}</p>
+              <p className="whitespace-pre-wrap">{messageBody(message.body, names)}</p>
             </div>
           )
         )}
