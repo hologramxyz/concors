@@ -75,6 +75,10 @@ for (const mode of ["dark", "light"] as const)
     await log.getByRole("button", { name: "2 replies" }).click();
     const thread = ui.getByRole("complementary", { name: "Thread" });
     await expect(thread).toContainText("Agreed. I will fix the yearly line.");
+    // "Thread #launch" on one line.
+    const heading = await thread.getByRole("heading", { name: "Thread" }).boundingBox();
+    const where = await thread.locator("[data-thread-channel]").boundingBox();
+    expect(Math.abs((where?.y ?? 0) - (heading?.y ?? 0))).toBeLessThan(4);
     await expect(thread).toContainText("Holding it.");
     // The bot's face sits on its name line, as people's faces do.
     const faceToName = async (kind: "person" | "bot", name: string) => {

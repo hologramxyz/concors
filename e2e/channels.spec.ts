@@ -393,6 +393,10 @@ test("make, browse and join channels; post, reply in a thread, react; the New li
     await hold.getByRole("button", { name: "Reply in thread" }).click();
     const thread = page.getByRole("complementary", { name: "Thread" });
     await expect(thread).toContainText("Agreed. The Team plan shows the same thing.");
+    // "Thread #launch" on one line.
+    const heading = await thread.getByRole("heading", { name: "Thread" }).boundingBox();
+    const where = await thread.locator("[data-thread-channel]").boundingBox();
+    expect(Math.abs((where?.y ?? 0) - (heading?.y ?? 0))).toBeLessThan(4);
     await expect(thread).toContainText("2 replies");
     const reply = thread.getByRole("textbox", { name: "Reply in thread" });
     await reply.fill("Monthly price goes under each plan.");

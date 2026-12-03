@@ -735,7 +735,11 @@ function ThreadPanel({
     <PanelShell label="Thread" covers={covers} besideClassName="w-[min(420px,45%)]">
       <PanelHeader
         title="Thread"
-        subtitle={`#${channel.name}`}
+        badge={
+          <span data-thread-channel className="min-w-0 truncate text-sm text-muted-foreground">
+            #{channel.name}
+          </span>
+        }
         icon={
           <MessagesSquare className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         }
