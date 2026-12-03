@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   watchLinkSectionShown,
+  watchLinksNotYours,
   watchLinksUnavailable,
   type WatchLinkLoad,
 } from "./watch-link-state";
@@ -51,6 +52,11 @@ export function WatchLinkSection({
       .catch((cause: unknown) => {
         if (watchLinksUnavailable(cause)) {
           lastAvailable = false;
+          if (current) setLoad({ kind: "unavailable" });
+          return;
+        }
+        // Watch links exist, but this person may not manage this chat's: leave the section out.
+        if (watchLinksNotYours(cause)) {
           if (current) setLoad({ kind: "unavailable" });
           return;
         }

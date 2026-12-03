@@ -12,6 +12,11 @@ export function watchLinksUnavailable(cause: unknown): boolean {
   return cause instanceof ApiError && cause.status === 404;
 }
 
+/** Someone who may not manage this chat's link (no Admin on it) is answered 403: no section. */
+export function watchLinksNotYours(cause: unknown): boolean {
+  return cause instanceof ApiError && cause.status === 403;
+}
+
 /**
  * Whether the dialog shows the Watch link section. Hidden while the control plane has no watch
  * links, so there is no switch that cannot work; it shows again by itself once the control plane
