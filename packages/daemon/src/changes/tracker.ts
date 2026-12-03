@@ -297,7 +297,13 @@ export class SessionChangeTracker {
    * commands change is told apart from what was there before.
    */
   async beforeTurn(agent: AgentInfo): Promise<void> {
-    if (!this.#closing) await this.#turnStarted(agent, PROMPT_BASELINE_MS);
+    if (this.#closing) return;
+    const turn = await this.#captureBaseline(agent, PROMPT_BASELINE_MS);
+    const current = this.#host.agent(agent.id);
+    if (this.#closing || !current || current.turnId !== agent.turnId || !active(current.status))
+      return;
+    if (turn) this.#activateTurn(agent.id, turn);
+    this.#rememberBaseline(agent.id, Promise.resolve(turn));
   }
 
   /**
@@ -492,7 +498,18 @@ export class SessionChangeTracker {
     this.#cleanOverlaps(root);
   }
 
-  #turnStarted(agent: AgentInfo, timeout?: number): Promise<Turn | null> {
+  #turnStarted(agent: AgentInfo): Promise<Turn | null> {
+    const baseline = this.#captureBaseline(agent);
+    this.#rememberBaseline(agent.id, baseline);
+    return baseline;
+  }
+
+  #rememberBaseline(id: string, baseline: Promise<Turn | null>) {
+    this.#baselines.set(id, baseline);
+    for (const end of this.#ending) end.later.push(baseline);
+  }
+
+  #captureBaseline(agent: AgentInfo, timeout?: number): Promise<Turn | null> {
     const turn: Turn = { root: null, since: Date.now(), dirty: null, shared: false };
     const cancelled = timeout === undefined ? undefined : new AbortController();
     const snapshot = this.#trackWork(
@@ -509,8 +526,6 @@ export class SessionChangeTracker {
       });
       baseline = Promise.race([snapshot, deadline]).finally(() => clearTimeout(timer));
     }
-    this.#baselines.set(agent.id, baseline);
-    for (const end of this.#ending) end.later.push(baseline);
     return baseline;
   }
 
@@ -518,17 +533,7 @@ export class SessionChangeTracker {
     const root = await this.root(agent.directory);
     if (!root || this.#closing || cancelled?.aborted) return null;
     turn.root = root;
-    for (const [id, other] of this.#turns)
-      // A turn whose end is still being processed is over: it no longer shares this one.
-      if (
-        id !== agent.id &&
-        other.root === root &&
-        active(this.#host.agent(id)?.status ?? "idle")
-      ) {
-        other.shared = true;
-        turn.shared = true;
-      }
-    this.#turns.set(agent.id, turn);
+    if (!cancelled) this.#activateTurn(agent.id, turn);
     const status = await checkoutStatus(root, this.#run).catch(() => null);
     if (!status || status.size > MAX_SCANNED) return turn;
     const dirty = new Map<string, string>();
@@ -538,6 +543,21 @@ export class SessionChangeTracker {
     }
     if (!cancelled?.aborted) turn.dirty = dirty;
     return turn;
+  }
+
+  #activateTurn(sessionId: string, turn: Turn) {
+    if (!turn.root) return;
+    for (const [id, other] of this.#turns)
+      // A turn whose end is still being processed is over: it no longer shares this one.
+      if (
+        id !== sessionId &&
+        other.root === turn.root &&
+        active(this.#host.agent(id)?.status ?? "idle")
+      ) {
+        other.shared = true;
+        turn.shared = true;
+      }
+    this.#turns.set(sessionId, turn);
   }
 
   async #turnEnded(sessionId: string, turn: Turn | null | undefined, end: TurnEnd) {
