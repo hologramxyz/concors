@@ -337,8 +337,10 @@ describe("SessionChangeTracker", () => {
     const first = agent(root);
     const second = agent(root);
     const fake = host([first, second]);
-    const { promise: started, resolve: start } = Promise.withResolvers<void>();
-    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+    let start: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => (start = resolve));
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
     let scans = 0;
     const tracker = new SessionChangeTracker(fake, async (cwd, args, options) => {
       if (args[0] === "status" && ++scans === 2) {

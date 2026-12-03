@@ -125,8 +125,10 @@ async function setup(resumeError?: string) {
 }
 it("does not dispatch a prompt if its chat is deleted while taking the baseline", async () => {
   const { a, b, id, projectId, tabId, paneId } = await setup();
-  const { promise: entered, resolve: enter } = Promise.withResolvers<void>();
-  const { promise: baseline, resolve: release } = Promise.withResolvers<void>();
+  let enter: () => void = () => undefined;
+  const entered = new Promise<void>((resolve) => (enter = resolve));
+  let release: () => void = () => undefined;
+  const baseline = new Promise<void>((resolve) => (release = resolve));
   vi.spyOn(SessionChangeTracker.prototype, "beforeTurn").mockImplementation(() => {
     enter();
     return baseline;
