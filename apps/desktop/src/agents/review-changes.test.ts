@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { branchFromTitle, firstLine, lineStat, pullRequestBranch } from "./review-changes";
+import {
+  branchFromTitle,
+  diffKeptForAdmins,
+  firstLine,
+  lineStat,
+  pullRequestBranch,
+} from "./review-changes";
 
 describe("Review changes", () => {
   it("names a branch after the title", () => {
@@ -46,5 +52,16 @@ describe("Review changes", () => {
 
   it("titles the pull request with the commit's first line", () => {
     expect(firstLine("  Fix the header\n\nMore detail")).toBe("Fix the header");
+  });
+});
+
+describe("secret files in Review changes", () => {
+  const file = { path: ".env", diff: "", added: 1, removed: 1 };
+  it("says the lines are kept for Admins only when a secret file comes without its diff", () => {
+    expect(diffKeptForAdmins(file)).toBe(true);
+    expect(diffKeptForAdmins({ ...file, diff: "+A=1" })).toBe(false);
+    expect(diffKeptForAdmins({ ...file, path: "src/app.ts" })).toBe(false);
+    expect(diffKeptForAdmins({ ...file, added: 0, removed: 0 })).toBe(false);
+    expect(diffKeptForAdmins({ ...file, binary: true })).toBe(false);
   });
 });

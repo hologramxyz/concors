@@ -7,11 +7,13 @@ import {
   sessionRole,
   workspaceRole,
   type AgentInfo,
+  type AgentItem,
   type AgentRequest,
   type ClientMessage,
   type DaemonMessage,
   type FileRequest,
   type LayoutNode,
+  type SessionChangesResult,
   type ShareRole,
   type WorkspaceOperation,
   type WorkspaceProject,
@@ -67,7 +69,10 @@ function needs(role: ShareRole | null, minimum: ShareRole): Decision {
 }
 
 /** Whether a chat is visible: shared with them, and not someone else's "Only me". */
-export function canSeeSession(identity: Identity, agent: AgentInfo): boolean {
+export function canSeeSession(
+  identity: Identity,
+  agent: Pick<AgentInfo, "id" | "projectId" | "onlyMe" | "createdBy" | "supervisor" | "botId">,
+): boolean {
   if (agent.onlyMe && agent.createdBy) {
     const mine = identity.owner
       ? agent.createdBy.owner === true || agent.createdBy.id === identity.person.id
@@ -603,6 +608,69 @@ function authorizeWatchLink(
   }
 }
 
+/** Whether someone below Admin on a file that holds secrets would see its contents. */
+const secretHidden = (identity: Identity, projectId: string | undefined, path: string) =>
+  !identity.owner &&
+  isSecretPath(path) &&
+  !(projectId && roleAtLeast(fileRole(identity.grants, projectId, path), "admin"));
+
+/**
+ * A chat's file step as someone may see it: when it read or edited a secret file they may not
+ * open, the file's diff, and the step's raw input and output (which hold the same contents), are
+ * left out. The path stays, so the step still says what the agent touched.
+ */
+export function withoutSecretContents(
+  identity: Identity,
+  projectId: string,
+  item: AgentItem,
+): AgentItem {
+  const files = item.presentation?.files;
+  if (!files?.some((file) => secretHidden(identity, projectId, file.path))) return item;
+  const { input: _input, output: _output, ...presentation } = item.presentation ?? {};
+  return {
+    ...item,
+    detail: "",
+    presentation: {
+      ...presentation,
+      type: item.presentation?.type ?? "files",
+      files: files.map((file) =>
+        secretHidden(identity, projectId, file.path) ? { ...file, diff: "" } : file,
+      ),
+    },
+  };
+}
+
+/**
+ * A session's changed files as someone may see them: secret files keep their path and line counts,
+ * and their diff only for Admins, as opening them is.
+ */
+function changesFor(
+  identity: Identity,
+  message: SessionChangesResult,
+  world: AccessWorld,
+): SessionChangesResult {
+  if (message.outcome.status !== "listed") return message;
+  const changes = message.outcome.changes;
+  const projectId = world.agent(changes.sessionId)?.projectId;
+  const hidden = (path: string | undefined) =>
+    path !== undefined && secretHidden(identity, projectId, path);
+  if (!changes.files.some((file) => hidden(file.path) || hidden(file.from))) return message;
+  return {
+    ...message,
+    outcome: {
+      ...message.outcome,
+      changes: {
+        ...changes,
+        files: changes.files.map((file) => {
+          if (!hidden(file.path) && !hidden(file.from)) return file;
+          const { truncated: _truncated, ...rest } = file;
+          return { ...rest, diff: "" };
+        }),
+      },
+    },
+  };
+}
+
 /**
  * What a connection receives of a message the daemon sends: the message, a narrowed copy, or
  * nothing. Broadcasts the person may not see are dropped; anything unclassified is dropped too.
@@ -645,14 +713,16 @@ export function filterOutgoing(
   switch (message.type) {
     case "agent.list": {
       const agents = message.agents.filter((agent) => canSeeSession(identity, agent));
-      const retired = message.retired?.filter((agent) => projectVisible(identity, agent.projectId));
+      const retired = message.retired?.filter((agent) => canSeeSession(identity, agent));
       return { ...message, agents, ...(retired ? { retired } : {}) };
     }
     case "agent.state":
       return canSeeSession(identity, message.agent) ? message : null;
     case "agent.item": {
       const agent = world.agent(message.item.sessionId);
-      return agent && canSeeSession(identity, agent) ? message : null;
+      if (!agent || !canSeeSession(identity, agent)) return null;
+      const item = withoutSecretContents(identity, agent.projectId, message.item);
+      return item === message.item ? message : { ...message, item };
     }
     case "file.activity": {
       // A watch link shows the conversation only; everyone else sees edits and origins of files
@@ -712,11 +782,39 @@ export function filterOutgoing(
         : message;
     case "project.setups":
       return { ...message, setups: [] };
+    case "changes.result":
+      return changesFor(identity, message, world);
+    case "resource.result":
+    case "supervisor.result":
+    case "schedule.result":
+    case "trigger.result":
+      // These requests are the owner's. Whoever else asked hears the plain refusal at once instead
+      // of waiting for an answer that never comes; anything the owner would be sent stays theirs.
+      return message.outcome.status === "error" ? message : null;
+    case "agent.result": {
+      if (message.outcome.status !== "ok") return message;
+      const { conversation, childItems } = message.outcome;
+      const projectId = conversation.agent.projectId;
+      const clean = (item: AgentItem) => withoutSecretContents(identity, projectId, item);
+      return {
+        ...message,
+        outcome: {
+          ...message.outcome,
+          conversation: { ...conversation, items: conversation.items.map(clean) },
+          ...(childItems ? { childItems: childItems.map(clean) } : {}),
+        },
+      };
+    }
+    case "access.state":
+      // A watch link shows its one conversation. Its connection still learns its own read-only
+      // grant (the app shows the chat as watch-only from it), but not who else is on the machine.
+      return identity.channel === "link" ? { ...message, present: [], members: [] } : message;
+    case "host.usage":
+      // Nor the machine's load.
+      return identity.channel === "link" ? null : message;
     case "daemon.ready":
     case "daemon.heartbeat":
     case "auth.refreshed":
-    case "access.state":
-    case "host.usage":
     case "error":
     case "workspace.result":
     case "project.result":
@@ -724,8 +822,6 @@ export function filterOutgoing(
     case "provider.result":
     case "theme.result":
     case "pull-request.result":
-    case "changes.result":
-    case "agent.result":
     case "bot.result":
     case "dictation.result":
     case "dictation.model":

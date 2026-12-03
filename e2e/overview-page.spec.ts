@@ -226,3 +226,112 @@ test("Allow once answers an approval from its card", async ({ page, seeded }) =>
   await expect(needs.locator("[data-overview-card]")).toHaveCount(2);
   await expect(cardOf(needs, "Changelog page")).toHaveCount(0);
 });
+
+test("In a narrow window the Supervisor folds, and opens over the list", async ({
+  page,
+  seeded,
+}) => {
+  void seeded;
+  test.setTimeout(90_000);
+  const overview = await openOverview(page);
+  const needs = overview.getByRole("region", { name: "Needs you" });
+  await expect(needs.locator("[data-overview-card]")).toHaveCount(3);
+  await expect(page.getByTestId("supervisor-panel")).toBeVisible();
+  // Narrower, the open Supervisor folds away and the cards get the page's width.
+  await page.setViewportSize({ width: 700, height: 844 });
+  await expect(page.getByTestId("supervisor-panel")).toHaveCount(0);
+  const card = cardOf(needs, "Changelog page");
+  await expect.poll(async () => (await card.boundingBox())?.width ?? 0).toBeGreaterThan(400);
+  // Asking opens it over the list, and folding it shows the list again.
+  await page.locator("header").getByRole("button", { name: "Ask Supervisor" }).click();
+  const panel = page.getByRole("complementary", { name: "Supervisor", exact: true });
+  await expect(panel).toBeVisible();
+  await expect(page.getByTestId("supervisor-panel")).toBeVisible();
+  const [over, list] = [await panel.boundingBox(), await overview.boundingBox()];
+  expect(over?.width).toBeCloseTo(list?.width ?? 0, 0);
+  await panel.getByRole("button", { name: "Fold Supervisor" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(card).toBeVisible();
+  // Wide again, the panel is beside the list as it was left.
+  await page.setViewportSize({ width: 1360, height: 850 });
+  await expect(page.getByTestId("supervisor-panel")).toBeVisible();
+});
+
+test("Overview's title row keeps one height, Supervisor open, folded or on the board", async ({
+  page,
+  seeded,
+}) => {
+  void seeded;
+  test.setTimeout(90_000);
+  const overview = await openOverview(page);
+  await expect(page.getByTestId("supervisor-panel")).toBeVisible();
+  const titleRow = page.locator("header").filter({ hasText: "Overview" }).first();
+  const height = async () => (await titleRow.boundingBox())?.height ?? 0;
+  const open = await height();
+  // Folded, the title row gains Ask Supervisor and keeps its height; so it does on the board.
+  await page.getByRole("button", { name: "Fold Supervisor" }).click();
+  await expect(titleRow.getByRole("button", { name: "Ask Supervisor" })).toBeVisible();
+  expect(await height()).toBeCloseTo(open, 0);
+  await overview
+    .getByRole("tablist", { name: "Overview layout" })
+    .getByRole("tab", { name: "Board" })
+    .click();
+  await expect(overview.locator("[data-overview-board]")).toBeVisible();
+  expect(await height()).toBeCloseTo(open, 0);
+});
+
+test("Board columns fit a 900 pixel window beside the folded Supervisor", async ({
+  page,
+  seeded,
+}) => {
+  void seeded;
+  test.setTimeout(90_000);
+  const overview = await openOverview(page);
+  await overview
+    .getByRole("tablist", { name: "Overview layout" })
+    .getByRole("tab", { name: "Board" })
+    .click();
+  await page.setViewportSize({ width: 900, height: 850 });
+  const columns = overview.locator("[data-overview-columns]");
+  await expect(columns).toBeVisible();
+  await expect
+    .poll(() => columns.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeLessThanOrEqual(1);
+  for (const name of ["Needs you", "Working", "Ready for review"])
+    await expect(columns.getByRole("region", { name })).toBeInViewport({ ratio: 1 });
+  await expect(columns.getByRole("button", { name: /^Open Done/ })).toBeInViewport({ ratio: 1 });
+});
+
+test("A paused queue's card keeps its label apart, and its message ends at the card's edge", async ({
+  page,
+  seeded,
+}) => {
+  void seeded;
+  test.setTimeout(90_000);
+  const overview = await openOverview(page);
+  const needs = overview.getByRole("region", { name: "Needs you" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  // The title bar keeps Ask Supervisor's face only, so "Overview" beside it is not cut off.
+  const title = page.locator("header").getByRole("heading", { name: "Overview" });
+  await expect.poll(() => title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(
+    page.locator("header").getByRole("button", { name: "Ask Supervisor" }),
+  ).toBeVisible();
+  const growth = cardOf(needs, "Growthooor");
+  const queued = growth.locator("[data-overview-queued]");
+  await expect(queued.locator("span").first()).toHaveText("Queued:");
+  await expect(queued.locator("span").last()).toHaveText(/^Then draft the signup email/);
+  await expect
+    .poll(async () => {
+      const [line, box] = [await queued.boundingBox(), await growth.boundingBox()];
+      return !!line && !!box && line.x + line.width <= box.x + box.width;
+    })
+    .toBe(true);
+  // Too long for the card: it ends early instead of running past it.
+  expect(
+    await queued
+      .locator("span")
+      .last()
+      .evaluate((el) => el.scrollWidth > el.clientWidth),
+  ).toBe(true);
+});

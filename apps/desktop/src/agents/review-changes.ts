@@ -1,4 +1,4 @@
-import type { SessionChangeFile, SessionChanges } from "@concors/protocol";
+import { isSecretPath, type SessionChangeFile, type SessionChanges } from "@concors/protocol";
 
 /**
  * Plain decisions behind the Review changes pane, kept apart from React so they are tested alone.
@@ -57,3 +57,18 @@ export function lineStat(added: number, removed: number): { added?: string; remo
 
 /** The commit's first line, which also titles the pull request. */
 export const firstLine = (message: string) => message.trim().split("\n")[0]?.trim() ?? "";
+
+/**
+ * Whether a file's lines are kept from this person: a secret file with line changes but no diff,
+ * which only Admins are sent.
+ */
+export function diffKeptForAdmins(
+  file: Pick<SessionChangeFile, "path" | "from" | "diff" | "added" | "removed" | "binary">,
+): boolean {
+  return (
+    !file.binary &&
+    !file.diff &&
+    file.added + file.removed > 0 &&
+    (isSecretPath(file.path) || (!!file.from && isSecretPath(file.from)))
+  );
+}
