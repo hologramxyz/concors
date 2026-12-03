@@ -225,9 +225,9 @@ export class SessionChangeTracker {
    * A prompt is being sent: note when, and what the checkout looks like, so that whatever its
    * commands change is told apart from what was there before.
    */
-  beforeTurn(agent: AgentInfo): void {
-    if (this.#closing) return;
-    void this.#turnStarted(agent).catch(() => undefined);
+  beforeTurn(agent: AgentInfo): Promise<void> {
+    if (this.#closing) return Promise.resolve();
+    return this.#turnStarted(agent).catch(() => undefined);
   }
 
   /**
