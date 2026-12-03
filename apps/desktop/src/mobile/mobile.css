@@ -1899,6 +1899,41 @@ body {
   }
 }
 
+/* A keyboard in landscape can leave less room than the composer and its prompts need.
+   Let the prompts scroll in the remaining space and reserve room for the primary action. */
+@media (max-height: 320px) {
+  .mobile-pane [data-chat-footer]:has(textarea[data-agent-composer]) {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 1;
+    max-height: 100%;
+    min-height: 0;
+  }
+  .mobile-pane
+    [data-chat-footer]:has(textarea[data-agent-composer])
+    > div
+    > :has(textarea[data-agent-composer]) {
+    flex-shrink: 0;
+  }
+  .mobile-pane .mobile-composer[data-expanded="true"] [data-agent-composer] {
+    min-height: 44px;
+    /* Keep a full tap target and leave room for the toolbar and footer padding. */
+    max-height: clamp(44px, calc(100dvh - 108px), 80px);
+  }
+}
+
+/* In a keyboard-height landscape pane, the reading-position shortcut would take the
+   last row the field and primary action need. It returns once editing has room again. */
+@media (max-height: 220px) {
+  .mobile-pane
+    [aria-label="Agent conversation"]:has(
+      .mobile-composer[data-expanded="true"] textarea[data-agent-composer]
+    )
+    > [data-chat-latest] {
+    display: none;
+  }
+}
+
 /* Keep message navigation below the floating header, with room for touch targets. */
 .mobile-pane .message-list-trigger {
   top: calc(var(--mobile-header-height) + var(--mobile-strip-height));

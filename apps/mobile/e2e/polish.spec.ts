@@ -232,6 +232,69 @@ test("idle primary action records, text and attachments send, and active turns s
   await expect(primary).toBeEnabled();
 });
 
+test("a long draft and the primary action stay reachable when the keyboard viewport rotates", async ({
+  page,
+}) => {
+  const ui = await enter(page);
+  const input = ui.getByRole("textbox", { name: "Message Codex" });
+  const stop = ui.getByRole("button", { name: "Interrupt agent", exact: true });
+  const send = ui.getByRole("button", { name: "Send message", exact: true });
+  const latest = ui.getByRole("button", { name: "Latest", exact: true });
+  const resize = (width: number, height: number) => page.setViewportSize({ width, height });
+  const reachable = (target: Locator) =>
+    expect
+      .poll(() =>
+        target.evaluate((element) => {
+          const { top, bottom, left, right } = element.getBoundingClientRect();
+          const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+          return (
+            top >= 0 &&
+            bottom <= innerHeight &&
+            left >= 0 &&
+            right <= innerWidth &&
+            hit !== null &&
+            element.contains(hit)
+          );
+        }),
+      )
+      .toBe(true);
+
+  // The demo opens on a running turn. Rotate with an empty focused field, then stop that turn.
+  await input.focus();
+  await resize(393, 430);
+  await resize(844, 144);
+  await reachable(stop);
+  await stop.click();
+  await expect(stop).toHaveCount(0);
+
+  await resize(393, 851);
+  await input.focus();
+  await resize(393, 430);
+  const text = Array.from(
+    { length: 32 },
+    (_, i) => `Line ${i + 1}: Check the mobile composer.`,
+  ).join("\n");
+  await input.fill(text);
+  await scrollTimelineUp(page, ui.getByRole("log", { name: "Chat timeline" }), 220);
+  await expect(latest).toBeVisible();
+  for (const [width, height] of [
+    [844, 176],
+    [844, 144],
+    [393, 430],
+  ] as const) {
+    await resize(width, height);
+    await reachable(input);
+    await reachable(send);
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue(text);
+    await expect.poll(() => input.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  }
+  await resize(844, 144);
+  await reachable(send);
+  await send.click();
+  await expect(input).toHaveValue("");
+});
+
 test("Latest stays above the entire native composer footer at phone and keyboard heights", async ({
   page,
 }) => {
