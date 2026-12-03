@@ -503,6 +503,19 @@ test("a Watcher and a Steerer see only what is shared, and act only as their rol
   ).toBeVisible();
   await owners.page.screenshot({ path: join(SHOTS, "3-owner-authors.png") });
 
+  // In a phone-wide window the workspace's Share keeps its icon, clear of the breadcrumb.
+  await owners.page.setViewportSize({ width: 375, height: 812 });
+  const share = owners.page.getByRole("button", { name: "Share Concors site", exact: true });
+  const crumb = owners.page.getByRole("button", { name: "Concors site workspace page" });
+  await expect(share).toBeVisible();
+  await expect
+    .poll(async () => {
+      const [a, b] = [await crumb.boundingBox(), await share.boundingBox()];
+      return !!a && !!b && a.x + a.width <= b.x;
+    })
+    .toBe(true);
+  await owners.page.setViewportSize({ width: 1360, height: 850 });
+
   // Before sharing, Tong sees exactly what someone will and will not see.
   // The chat's own Share is in its pane header; the workspace header shares the workspace.
   await owners.page.getByRole("button", { name: /Share Pricing page fix$/ }).click();

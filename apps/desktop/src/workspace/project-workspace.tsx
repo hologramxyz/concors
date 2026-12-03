@@ -379,7 +379,8 @@ export function ProjectWorkspace({
           data-workspace-tab-row
           data-tauri-drag-region={titleBar ? "true" : undefined}
           className={cn(
-            "flex shrink-0 items-center gap-2 border-b px-2 select-none",
+            // A container, so a narrow window's Share keeps only its icon (TeamHeader).
+            "@container flex shrink-0 items-center gap-2 border-b px-2 select-none",
             windowChrome.inset ? "title-bar-row h-11" : "min-h-9 py-1",
           )}
         >
@@ -428,7 +429,7 @@ export function ProjectWorkspace({
                   setPageFor(workspacePage ? null : project.id);
                 }}
                 className={cn(
-                  "max-w-40 shrink-0 truncate rounded-md px-1.5 py-0.5 text-ui hover:bg-raised-fill hover:text-foreground",
+                  "max-w-40 min-w-0 shrink truncate rounded-md px-1.5 py-0.5 text-ui hover:bg-raised-fill hover:text-foreground",
                   workspacePage ? "bg-raised-fill text-foreground" : "text-muted-foreground",
                 )}
               >
