@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentInfo } from "@concors/protocol";
+import * as repositories from "../projects/repositories.ts";
 import { SessionChangeTracker } from "./tracker.ts";
 import { runGit } from "./git.ts";
 import * as git from "./git.ts";
@@ -181,6 +182,24 @@ describe("SessionChangeTracker", () => {
         ["new.ts", "added"],
       ]),
     );
+  });
+
+  it("records an edit on the next scan after a worktree probe times out", async () => {
+    const { root, sessions, tracker } = setup();
+    const id = sessions[0]!.id;
+    writeFileSync(join(root, "app.ts"), "changed\n");
+    const probe = vi
+      .spyOn(repositories, "workTreeRoot")
+      .mockRejectedValueOnce(Object.assign(new Error("Git timed out"), { killed: true }));
+    try {
+      await tracker.edited(id, root, ["app.ts"]);
+      expect(tracker.files(id)).toBeNull();
+      await tracker.refreshAll();
+      expect(tracker.files(id)?.files.map(({ path }) => path)).toEqual(["app.ts"]);
+      expect(probe).toHaveBeenCalledTimes(2);
+    } finally {
+      probe.mockRestore();
+    }
   });
 
   it("drops files that are committed, reverted or ignored", async () => {

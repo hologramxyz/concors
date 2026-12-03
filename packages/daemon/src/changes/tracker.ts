@@ -102,6 +102,11 @@ interface TurnEnd {
   later: Promise<Turn | null>[];
 }
 
+interface PendingEdit {
+  directory: string;
+  paths: Set<string>;
+}
+
 export class SessionChangeTracker {
   readonly #host: ChangeTrackerHost;
   readonly #run: GitRun;
@@ -110,6 +115,7 @@ export class SessionChangeTracker {
   readonly #baselines = new Map<string, Promise<Turn | null>>();
   readonly #ending = new Set<TurnEnd>();
   readonly #roots = new Map<string, { at: number; root: Promise<string | null> }>();
+  readonly #pendingEdits = new Map<string, PendingEdit>();
   readonly #reconciling = new Map<string, Promise<void>>();
   readonly #pending = new Map<string, ReturnType<typeof setTimeout>>();
   readonly #inFlight = new Set<Promise<unknown>>();
@@ -172,31 +178,64 @@ export class SessionChangeTracker {
 
   /** The checkout a session's folder is in, or null. */
   root(directory: string): Promise<string | null> {
+    return this.#probeRoot(directory).catch(() => null);
+  }
+
+  #probeRoot(directory: string): Promise<string | null> {
     if (this.#closing) return Promise.resolve(null);
     const cached = this.#roots.get(directory);
     if (cached && Date.now() - cached.at < NOT_CHECKOUT_TTL_MS) return cached.root;
-    const root = this.#trackWork(workTreeRoot(directory).catch(() => null));
+    const root = this.#trackWork(workTreeRoot(directory));
     this.#roots.set(directory, { at: Date.now(), root });
     // A checkout stays one; only a missing one is asked again.
-    void root.then((top) => {
-      if (top) this.#roots.set(directory, { at: Number.POSITIVE_INFINITY, root });
-    });
+    void root.then(
+      (top) => {
+        if (top) this.#roots.set(directory, { at: Number.POSITIVE_INFINITY, root });
+      },
+      () => {
+        if (this.#roots.get(directory)?.root === root) this.#roots.delete(directory);
+      },
+    );
     return root;
   }
 
   /** The agent's own tools reported writing these files. */
   edited(sessionId: string, directory: string, paths: readonly string[]): Promise<void> {
-    if (this.#closing) return Promise.resolve();
-    return this.#trackWork(this.#edited(sessionId, directory, paths));
+    if (this.#closing || !paths.length) return Promise.resolve();
+    let pending = this.#pendingEdits.get(sessionId);
+    if (pending?.directory !== directory) {
+      pending = { directory, paths: new Set() };
+      this.#pendingEdits.set(sessionId, pending);
+    }
+    for (const path of paths) pending.paths.add(path);
+    return this.#flushEdit(sessionId);
   }
 
-  async #edited(sessionId: string, directory: string, paths: readonly string[]): Promise<void> {
-    const root = await this.root(directory);
+  #flushEdit(sessionId: string): Promise<void> {
+    const pending = this.#pendingEdits.get(sessionId);
+    if (!pending || this.#closing) return Promise.resolve();
+    if (this.#host.agent(sessionId)?.directory !== pending.directory) {
+      this.#pendingEdits.delete(sessionId);
+      return Promise.resolve();
+    }
+    return this.#trackWork(this.#recordEdit(sessionId, pending));
+  }
+
+  async #recordEdit(sessionId: string, pending: PendingEdit): Promise<void> {
+    const { directory, paths } = pending;
+    let root: string | null;
+    try {
+      root = await this.#probeRoot(directory);
+    } catch {
+      return;
+    }
+    if (this.#pendingEdits.get(sessionId) !== pending) return;
+    this.#pendingEdits.delete(sessionId);
     if (!root || this.#closing) return;
     const now = new Date().toISOString();
     const relativePaths = (
       await Promise.all(
-        paths.map((path) => inside(root, isAbsolute(path) ? path : join(directory, path))),
+        [...paths].map((path) => inside(root, isAbsolute(path) ? path : join(directory, path))),
       )
     ).filter((path): path is string => !!path);
     if (!relativePaths.length || this.#closing) return;
@@ -266,6 +305,7 @@ export class SessionChangeTracker {
 
   /** Stops tracking `paths` (or all) for a session; the files are left as they are. */
   forget(sessionId: string, paths?: readonly string[]): void {
+    if (!paths) this.#pendingEdits.delete(sessionId);
     const record = this.#records.get(sessionId);
     if (!record) return;
     const drop = paths ? new Set(paths) : null;
@@ -310,6 +350,7 @@ export class SessionChangeTracker {
   }
 
   async refreshAll(): Promise<void> {
+    await Promise.all([...this.#pendingEdits.keys()].map((id) => this.#flushEdit(id)));
     await Promise.all(
       [...new Set([...this.#records.values()].map((r) => r.root))].map((root) =>
         this.reconcile(root),
@@ -460,6 +501,8 @@ export class SessionChangeTracker {
   }
 
   async #turnEnded(sessionId: string, turn: Turn | null | undefined, end: TurnEnd) {
+    if (this.#closing) return;
+    if (this.#pendingEdits.has(sessionId)) await this.#flushEdit(sessionId);
     if (this.#closing) return;
     if (turn && this.#turns.get(sessionId) === turn) this.#turns.delete(sessionId);
     const agent = this.#host.agent(sessionId);
