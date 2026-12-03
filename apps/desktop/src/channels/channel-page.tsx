@@ -22,7 +22,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import type { Channel, ChannelFiles, DmMessage } from "@concors/api-client";
-import type { WorkspaceSnapshot } from "@concors/protocol";
+import type { SessionChangeFile, WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
 import { api } from "@/auth/api";
 import { Button } from "@/components/ui/button";
@@ -57,7 +57,7 @@ import {
   repliesLabel,
   shortTitle,
 } from "./model";
-import { bringOptions, defaultBring, startChat } from "./start-chat";
+import { bringOptions, defaultBring, madeByChats, startChat } from "./start-chat";
 import { StartChatDialog, type StartChoice } from "./start-chat-dialog";
 import { useStartPlaces } from "./use-start-places";
 
@@ -171,6 +171,9 @@ export function ChannelView({
   const [panel, setPanel] = useState<PanelEntry[]>([]);
   const [starting, setStarting] = useState<{ threadId: string | null } | null>(null);
   const [startFiles, setStartFiles] = useState<ChannelFiles | null>(null);
+  const [startChanges, setStartChanges] = useState<{ card: OpenDmCard; file: SessionChangeFile }[]>(
+    [],
+  );
   const [notice, setNotice] = useState<string | null>(null);
   const [mentionKey, setMentionKey] = useState(0);
   const root = useRef<HTMLDivElement>(null);
@@ -229,8 +232,13 @@ export function ChannelView({
     setStarting({ threadId });
     void api
       .channelFiles(channel.id)
-      .then(setStartFiles)
-      .catch(() => setStartFiles({ links: [], chats: [] }));
+      .catch((): ChannelFiles => ({ links: [], chats: [] }))
+      .then(async (files) => {
+        // The files chats here changed on this machine can come along too.
+        const made = await madeByChats(connection, context.machineId, files.chats);
+        setStartChanges(made.flatMap((item) => (item.kind === "file" ? [item] : [])));
+        setStartFiles(files);
+      });
   };
   const threadOf = (threadId: string | null): DmMessage[] | null => {
     if (!threadId) return null;
@@ -297,7 +305,9 @@ export function ChannelView({
   const covers = !!top && panelCovers(width);
   const pad = compact ? "12px" : "20px";
   const startThread = starting ? threadOf(starting.threadId) : null;
-  const options = starting ? bringOptions({ channel, thread: startThread, files: startFiles }) : [];
+  const options = starting
+    ? bringOptions({ channel, thread: startThread, files: startFiles, changes: startChanges })
+    : [];
   const panelMessages = [...messages, ...[...snapshot.threads.values()].flatMap((t) => t.replies)];
   return (
     <div ref={root} className="relative flex h-full min-h-0 min-w-0">

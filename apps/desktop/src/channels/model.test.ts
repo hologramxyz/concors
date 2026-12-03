@@ -169,6 +169,35 @@ describe("start a chat: what it brings along", () => {
     ]);
   });
 
+  it("offers the files chats here changed, by name, with their change", () => {
+    const card = files.chats[0]!.card;
+    const options = bringOptions({
+      channel: { name: "launch" },
+      thread: [parent],
+      files,
+      changes: [
+        {
+          card,
+          file: {
+            path: "site/pricing/page.tsx",
+            status: "modified",
+            added: 3,
+            removed: 1,
+            changedAt: "2026-12-03T16:50:00.000Z",
+            diff: "-Billed yearly\n+$9 a month, billed yearly",
+          },
+        },
+      ],
+    });
+    const file = options.find((o) => o.kind === "file");
+    expect(file).toMatchObject({ key: "file:box:s:site/pricing/page.tsx", label: "page.tsx" });
+    expect(file?.content).toContain("# File: site/pricing/page.tsx");
+    expect(file?.content).toContain('Changed by the chat "Launch post", shown in #launch');
+    expect(file?.content).toContain("+$9 a month, billed yearly");
+    // Not brought along until picked.
+    expect(defaultBring(options, [parent]).some((o) => o.kind === "file")).toBe(false);
+  });
+
   it("writes a thread out for an agent without Concors's own notes", () => {
     const text = threadMarkdown({ name: "launch" }, [
       parent,

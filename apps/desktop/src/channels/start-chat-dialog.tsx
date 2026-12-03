@@ -34,6 +34,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { MemberAvatar } from "@/direct-messages/avatars";
+import { FileTypeIcon } from "@/files/file-type-icon";
 import type { BringItem } from "./start-chat";
 import { useStartPlaces } from "./use-start-places";
 import { useChannels } from "./use-channels";
@@ -70,7 +71,12 @@ const ROLES: { role: ChannelRole; label: string; detail: (workspace: string) => 
   },
 ];
 
-const BRING_ICON = { thread: MessagesSquare, link: LinkIcon, chat: MessageSquare } as const;
+/** A chip's icon: the thread, a link, a chat, or a file by its type, as in Files & links. */
+function BringIcon({ item, className }: { item: BringItem; className: string }) {
+  if (item.kind === "file") return <FileTypeIcon path={item.label} className={className} />;
+  const Icon = { thread: MessagesSquare, link: LinkIcon, chat: MessageSquare }[item.kind];
+  return <Icon className={className} aria-hidden="true" />;
+}
 
 export function StartChatDialog({
   channel,
@@ -233,13 +239,12 @@ export function StartChatDialog({
               </span>
               <ul aria-labelledby="start-chat-bring" className="flex flex-wrap gap-1.5">
                 {bring.map((item) => {
-                  const Icon = BRING_ICON[item.kind];
                   return (
                     <li
                       key={item.key}
                       className="flex h-7 max-w-full items-center gap-1.5 rounded-md bg-muted pr-1 pl-2 text-xs"
                     >
-                      <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                      <BringIcon item={item} className="size-3.5 shrink-0" />
                       <span className="min-w-0 truncate">{item.label}</span>
                       <button
                         type="button"
@@ -252,33 +257,30 @@ export function StartChatDialog({
                     </li>
                   );
                 })}
-                {more.length > 0 && (
-                  <li>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger className="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted">
-                        <Plus className="size-3.5" aria-hidden="true" />
-                        Add
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start" className="w-64">
-                        {more.map((item) => {
-                          const Icon = BRING_ICON[item.kind];
-                          return (
-                            <DropdownMenuItem
-                              key={item.key}
-                              onSelect={() => setBring((list) => [...list, item])}
-                            >
-                              <Icon aria-hidden="true" />
-                              <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                            </DropdownMenuItem>
-                          );
-                        })}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </li>
-                )}
-                {!bring.length && !more.length && (
-                  <li className="text-muted-foreground">Nothing to bring yet.</li>
-                )}
+                <li>
+                  {/* Always here, as in the mockup; it waits while nothing more is left to add. */}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      disabled={!more.length}
+                      title={more.length ? undefined : "Everything here is already brought along"}
+                      className="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 aria-expanded:bg-muted"
+                    >
+                      <Plus className="size-3.5" aria-hidden="true" />
+                      Add
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="w-64">
+                      {more.map((item) => (
+                        <DropdownMenuItem
+                          key={item.key}
+                          onSelect={() => setBring((list) => [...list, item])}
+                        >
+                          <BringIcon item={item} className="size-4 shrink-0" />
+                          <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </li>
               </ul>
             </div>
             <div className="flex min-h-8 flex-wrap items-center gap-2 border-t pt-3">

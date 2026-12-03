@@ -1,13 +1,14 @@
 import { useContext, useEffect, useState } from "react";
 import { ArrowUpRight, Link as LinkIcon, MessageSquare } from "lucide-react";
 import type { Channel, ChannelFiles } from "@concors/api-client";
-import { changedFilesLabel, type SessionChangeFile } from "@concors/protocol";
+import { changedFilesLabel } from "@concors/protocol";
 import { api } from "@/auth/api";
 import { FileTypeIcon } from "@/files/file-type-icon";
 import { openExternal } from "@/tauri";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import type { OpenDmCard } from "@/direct-messages/open-card";
 import { linkLabel, messageTime } from "./model";
+import { madeByChats, type MadeByChat } from "./start-chat";
 
 /*
  * Files & links: what chats from this channel made, and the links posted in it. The server lists
@@ -15,10 +16,6 @@ import { linkLabel, messageTime } from "./model";
  * from the machine it runs on, which is asked only for chats on the machine this window is
  * connected to (a chat elsewhere shows how many files it changed).
  */
-
-type Made =
-  | { kind: "file"; card: OpenDmCard; file: Pick<SessionChangeFile, "path" | "added" | "removed"> }
-  | { kind: "chat"; card: OpenDmCard };
 
 export function FilesTab({
   channel,
@@ -33,7 +30,7 @@ export function FilesTab({
 }) {
   const connection = useContext(TerminalConnectionContext);
   const [files, setFiles] = useState<ChannelFiles | null>(null);
-  const [made, setMade] = useState<Made[] | null>(null);
+  const [made, setMade] = useState<MadeByChat[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
@@ -50,22 +47,7 @@ export function FilesTab({
   useEffect(() => {
     if (!files) return;
     let current = true;
-    void Promise.all(
-      files.chats.map(async ({ card }): Promise<Made[]> => {
-        if (!connection || card.machineId !== machineId) return [{ kind: "chat", card }];
-        try {
-          const result = await connection.requestChanges(
-            { kind: "list", sessionId: card.sessionId },
-            crypto.randomUUID(),
-          );
-          if (result.outcome.status !== "listed" || !result.outcome.changes.files.length)
-            return [{ kind: "chat", card }];
-          return result.outcome.changes.files.map((file) => ({ kind: "file", card, file }));
-        } catch {
-          return [{ kind: "chat", card }];
-        }
-      }),
-    ).then((lists) => current && setMade(lists.flat()));
+    void madeByChats(connection, machineId, files.chats).then((list) => current && setMade(list));
     return () => {
       current = false;
     };

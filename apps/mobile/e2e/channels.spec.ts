@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CHANNELS_FLAG } from "../src/demo/channels";
+import { SESSION_CHANGES_FLAG } from "../src/demo/changes";
 
 /**
  * Channels on a phone (docs/channels.md): the sidebar section above Direct messages, a channel
@@ -29,7 +30,8 @@ test("someone with no team sees no channels on the phone", async ({ page }) => {
 for (const mode of ["dark", "light"] as const)
   test(`channels on a phone, ${mode}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: mode, reducedMotion: "reduce" });
-    const ui = await open(page, `&${CHANNELS_FLAG}`);
+    // With the demo chat's changes, so its files can come along to a new chat.
+    const ui = await open(page, `&${CHANNELS_FLAG}&${SESSION_CHANGES_FLAG}`);
     await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
     const section = ui.getByRole("region", { name: "Channels" });
     await expect(section.getByRole("button", { name: /^launch, / })).toBeVisible();
@@ -91,6 +93,11 @@ for (const mode of ["dark", "light"] as const)
     await sheet
       .getByRole("textbox", { name: "What should it do?" })
       .fill("Fix the yearly line on the pricing page.");
+    // Add: a file the chat in this channel changed.
+    await sheet.getByRole("button", { name: "Add", exact: true }).click();
+    await ui.getByRole("menuitem", { name: "checklist.ts" }).click();
+    await expect(sheet.getByRole("list", { name: "Bring along" })).toContainText("checklist.ts");
+    await expect(sheet.getByRole("button", { name: "Add", exact: true })).toBeVisible();
     await page.screenshot({
       path: `${SHOTS}/phone-5-start-chat-${mode}.png`,
       animations: "disabled",

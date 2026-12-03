@@ -504,6 +504,8 @@ test("start a chat from a thread: it brings the thread along, its card goes in t
     await expect(dialog.getByRole("list", { name: "Bring along" })).toContainText(
       "concors.dev/pricing",
     );
+    // Add stays, and waits while nothing more is left to bring.
+    await expect(dialog.getByRole("button", { name: "Add", exact: true })).toBeDisabled();
     await shot(page, `c03-start-chat-dialog-${theme}`);
     await dialog.getByRole("button", { name: "Start chat" }).click();
     await expect(dialog).toHaveCount(0, { timeout: 30_000 });

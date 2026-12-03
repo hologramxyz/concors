@@ -72,8 +72,9 @@ From a thread's **…** menu, the thread panel, or the composer's **+**:
 - **Agent**: the harnesses installed there (Codex, Claude Code, OpenCode).
 - **What should it do?**
 - **Bring along**: chips of what the agent gets. From a thread it starts with the thread (who
-  said what) and the links in it; **Add** offers the other links posted in the channel and the
-  chats in it you may open. Only what you can see is offered, and the agent gets only the chips
+  said what) and the links in it; **Add** (always there; it waits once everything is brought
+  along) offers the other links posted in the channel, the chats in it you may open, and the
+  files those chats changed on this machine, each with its change. Only what you can see is offered, and the agent gets only the chips
   left in place.
 - **People in #channel**: **Can watch** (the default), **Can steer** or **No access**.
 
