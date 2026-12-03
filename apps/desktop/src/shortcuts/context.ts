@@ -19,7 +19,7 @@ export function createCommands() {
     available = [...handlers.keys()];
     for (const listener of listeners) listener();
   };
-  const getAction = (id: CommandId) =>
+  const resolve = (id: CommandId) =>
     [...(handlers.get(id) ?? [])].findLast((entry) => entry.scope())?.handler;
   return {
     subscribe: (listener: () => void) => {
@@ -29,8 +29,11 @@ export function createCommands() {
       };
     },
     snapshot: () => available,
-    run: (id: CommandId, originPaneId?: string) => getAction(id)?.(originPaneId),
-    getAction,
+    run: (id: CommandId, originPaneId?: string) => resolve(id)?.(originPaneId),
+    getAction: (id: CommandId) => {
+      const action = resolve(id);
+      return action && (() => action());
+    },
     register: (id: CommandId, handler: CommandHandler, scope = () => true) => {
       const entries = handlers.get(id) ?? new Set();
       const entry = { handler, scope };

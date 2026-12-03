@@ -412,6 +412,11 @@ test("menus, Search and the sequence panel draw shortcuts as key chips", async (
   await page.waitForTimeout(800);
   await expect(page.getByRole("tooltip")).toHaveCount(0);
   await expect(tab(page, 0)).not.toHaveAttribute("title");
+
+  await page.keyboard.press("Control+Shift+k");
+  await page.getByPlaceholder("Search workspaces and tabs…").fill("New pane to the right");
+  await page.getByRole("option", { name: /^New pane to the right/ }).click();
+  await expect(page.locator(".concors-terminal .xterm").filter({ visible: true })).toHaveCount(2);
 });
 
 test("each app teaches its own main shortcut, and Settings lists the rest beside it", async ({
