@@ -43,7 +43,13 @@ describe("answered approvals", () => {
     expect(answeredBy(response("Allow for this session"), "Tong")).toBe(
       "Allow for this session, by Tong",
     );
-    expect(answeredBy(response("Why?: Because", "Questions"), "Tong")).toBe("Answered by Tong");
+    expect(answeredBy(response("Why?: Because", "Questions"), "Tong")).toBe(
+      "Why?: Because\nAnswered by Tong",
+    );
+    expect(
+      answeredBy(response("Which checks?: Unit tests, Type check", "Questions"), "Simone"),
+    ).toBe("Which checks?: Unit tests, Type check\nAnswered by Simone");
+    expect(answeredBy(response("", "Questions"), "Tong")).toBe("Answered by Tong");
   });
   it("keep the daemon's words when nobody is named", () => {
     expect(answeredBy({ ...response("Approved"), by: undefined }, "Dashk")).toBeNull();
