@@ -375,6 +375,10 @@ test("inside the app, a watch link posted in a direct message or pasted into sea
   await expect(
     tongPage.page.getByRole("log", { name: "Conversation" }).getByRole("link", { name: url }),
   ).toBeVisible();
+  // The same shape on another site is that site's: it stays as typed, for the browser.
+  const elsewhere = `https://example.com/watch/${LINK}`;
+  await composer.fill(`Not this one: ${elsewhere}`);
+  await composer.press("Enter");
 
   // Simone clicks it in the conversation: the chat opens beside it, read only, in the app.
   const simone = await machine.person(browser, viewer, {
@@ -389,6 +393,8 @@ test("inside the app, a watch link posted in a direct message or pasted into sea
   const conversation = page.getByRole("log", { name: "Conversation" });
   const posted = conversation.getByRole("link", { name: url });
   await expect(posted).toBeVisible();
+  await expect(conversation.getByText(`Not this one: ${elsewhere}`)).toBeVisible();
+  await expect(conversation.getByRole("link", { name: elsewhere })).toHaveCount(0);
   await shoot(page, shots, "2-link-in-dm");
   await posted.click();
   const panel = page.getByRole("complementary", { name: "Launch post, watching" });

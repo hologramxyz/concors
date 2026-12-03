@@ -5,8 +5,9 @@ import { watchLinkId } from "@concors/protocol";
  * Watch links opened inside the app (docs/watch-links.md). A link's address is the web one
  * (`https://concors.dev/watch/<id>`), but there is no web page behind it yet, so the app catches
  * the link wherever it shows one (a direct message, a chat's text, a paste into search) and opens
- * the chat itself, read only. Pure, so finding links and choosing where they open is tested
- * without a window.
+ * the chat itself, read only. Only links on concors.dev or on the app's own address are caught; a
+ * link of the same shape on any other site is that site's, and opens in the browser as before.
+ * Pure, so finding links and choosing where they open is tested without a window.
  */
 
 /**
@@ -14,6 +15,24 @@ import { watchLinkId } from "@concors/protocol";
  * standalone watch page); a link there opens in the browser as any other.
  */
 export const WatchLinkOpenerContext = createContext<((id: string) => void) | null>(null);
+
+/** Where watch links live: the web address the control plane gives them, and the app's own. */
+const WATCH_LINK_ORIGINS = ["https://concors.dev", "https://www.concors.dev"];
+
+/**
+ * The link id of an address the app should open itself: a watch link on concors.dev or on
+ * `appOrigin` (the window's own origin, which a relative `/watch/<id>` is on too); else null.
+ */
+export function caughtWatchLink(href: string, appOrigin: string): string | null {
+  let origin: string;
+  try {
+    origin = new URL(href, appOrigin || undefined).origin;
+  } catch {
+    return null;
+  }
+  if (!WATCH_LINK_ORIGINS.includes(origin) && origin !== appOrigin) return null;
+  return watchLinkId(href);
+}
 
 export type TextPart = { kind: "text"; text: string } | { kind: "watch"; url: string; id: string };
 
@@ -23,12 +42,12 @@ const ADDRESS = /https?:\/\/[^\s<>"'`]+/gi;
 const TRAILING = /[.,;:!?)\]}]+$/;
 
 /** Plain text split around the watch links in it; every other address stays text. */
-export function splitWatchLinks(text: string): TextPart[] {
+export function splitWatchLinks(text: string, appOrigin: string): TextPart[] {
   const parts: TextPart[] = [];
   let rest = 0;
   for (const match of text.matchAll(ADDRESS)) {
     const url = match[0].replace(TRAILING, "");
-    const id = watchLinkId(url);
+    const id = caughtWatchLink(url, appOrigin);
     if (!id) continue;
     const start = match.index;
     if (start > rest) parts.push({ kind: "text", text: text.slice(rest, start) });
@@ -40,10 +59,11 @@ export function splitWatchLinks(text: string): TextPart[] {
 }
 
 /** A search query that is a watch link and nothing else, as a paste leaves it; its id or null. */
-export function pastedWatchLink(query: string): string | null {
+export function pastedWatchLink(query: string, appOrigin: string): string | null {
   const value = query.trim();
-  if (!value || /\s/.test(value)) return null;
-  return watchLinkId(value);
+  // A paste is a whole address; a bare `/watch/<id>` is not one.
+  if (!value || /\s/.test(value) || !/^https?:\/\//i.test(value)) return null;
+  return caughtWatchLink(value, appOrigin);
 }
 
 /**

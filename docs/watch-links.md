@@ -28,7 +28,8 @@ viewer.)
 The link's address is the web one (`https://concors.dev/watch/<id>` in production, from
 `WATCH_LINK_BASE_URL` on the control plane), but there is no web page behind it yet. So teammates
 open it in the Concors desktop app, which catches it wherever it shows one
-(`apps/desktop/src/team/open-watch-link.ts`):
+(`apps/desktop/src/team/open-watch-link.ts`). Only links on `concors.dev`, `www.concors.dev` or the
+app's own address are caught; the same shape on any other site opens in the browser as before.
 
 - **In a direct message**: a watch link in a message is a link. Clicking it opens the chat in the
   panel beside the conversation, where a chat card's chat opens, read only. Close (or Escape)

@@ -254,7 +254,7 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * a teammate opens the chat from the message (docs/watch-links.md). Other addresses stay text.
  */
 function messageBody(body: string, names: readonly string[]): ReactNode[] {
-  return splitWatchLinks(body).map((part, index) =>
+  return splitWatchLinks(body, window.location.origin).map((part, index) =>
     part.kind === "watch" ? (
       <WatchLinkAnchor key={index} id={part.id} href={part.url}>
         {part.url}

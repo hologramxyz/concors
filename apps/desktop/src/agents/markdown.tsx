@@ -16,7 +16,7 @@ import {
 import Markdown, { defaultUrlTransform, type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Check, Copy, ImageOff } from "lucide-react";
-import { watchLinkId, type AgentItem } from "@concors/protocol";
+import type { AgentItem } from "@concors/protocol";
 import { downloadProjectFile } from "@/files/download";
 import { locateFileTarget } from "@/files/locate";
 import { copyText } from "@/lib/clipboard";
@@ -30,7 +30,7 @@ import { InlineImage } from "./attachment-preview";
 import { messageImageIndex } from "./message-images";
 import { quotedSource } from "./markdown-quote";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
-import { WatchLinkOpenerContext } from "@/team/open-watch-link";
+import { caughtWatchLink, WatchLinkOpenerContext } from "@/team/open-watch-link";
 import { WatchLinkAnchor } from "@/team/watch-link-anchor";
 const HighlightedCode = lazy(() => import("./highlighted-code"));
 
@@ -196,7 +196,7 @@ function MarkdownLink({ children: content, href, node: _node, ...props }: LinkPr
   const targetSession = sessionLink(href);
   const openWatch = useContext(WatchLinkOpenerContext);
   // A watch link opens its chat inside the app rather than in a browser (docs/watch-links.md).
-  const watch = href && openWatch ? watchLinkId(href) : null;
+  const watch = href && openWatch ? caughtWatchLink(href, window.location.origin) : null;
   if (href && watch)
     return (
       <WatchLinkAnchor {...props} id={watch} href={href}>

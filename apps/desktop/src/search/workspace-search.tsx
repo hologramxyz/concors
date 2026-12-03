@@ -226,7 +226,7 @@ function SearchContent({
     })),
   ];
   // A watch link pasted in is not a search: it offers to open the chat it points at.
-  const watchLink = props.onOpenWatchLink ? pastedWatchLink(query) : null;
+  const watchLink = props.onOpenWatchLink ? pastedWatchLink(query, window.location.origin) : null;
   const matches =
     category === "commands" || (category === "all" && query.trim())
       ? actions
