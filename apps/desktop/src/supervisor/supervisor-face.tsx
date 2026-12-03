@@ -26,9 +26,17 @@ export function SupervisorTitle({ live = false }: { live?: boolean }) {
  */
 export function SupervisorAskButton({ onClick }: { onClick: () => void }) {
   return (
-    <Button variant="outline" size="sm" className="h-7 min-h-0 shrink-0 py-0" onClick={onClick}>
+    <Button
+      variant="outline"
+      size="sm"
+      className="h-7 min-h-0 shrink-0 py-0"
+      aria-label="Ask Supervisor"
+      title="Ask Supervisor"
+      onClick={onClick}
+    >
       <SupervisorFace width={18} />
-      Ask Supervisor
+      {/* A narrow title bar keeps the face, so the page's title beside it stays readable. */}
+      <span className="@max-md:sr-only">Ask Supervisor</span>
     </Button>
   );
 }

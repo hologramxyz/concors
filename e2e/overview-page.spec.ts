@@ -311,6 +311,12 @@ test("A paused queue's card keeps its label apart, and its message ends at the c
   const overview = await openOverview(page);
   const needs = overview.getByRole("region", { name: "Needs you" });
   await page.setViewportSize({ width: 390, height: 844 });
+  // The title bar keeps Ask Supervisor's face only, so "Overview" beside it is not cut off.
+  const title = page.locator("header").getByRole("heading", { name: "Overview" });
+  await expect.poll(() => title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(
+    page.locator("header").getByRole("button", { name: "Ask Supervisor" }),
+  ).toBeVisible();
   const growth = cardOf(needs, "Growthooor");
   const queued = growth.locator("[data-overview-queued]");
   await expect(queued.locator("span").first()).toHaveText("Queued:");
