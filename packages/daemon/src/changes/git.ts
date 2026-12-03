@@ -148,8 +148,9 @@ export async function lineCounts(
     // On Windows, Git's mmap of a worktree file can prevent an editor from truncating it.
     const blobs = await committedBlobs(root, base, chunk, run);
     let normalize: Promise<(path: string, prior: string, current: string) => string> | undefined;
-    for (const [index, path] of chunk.entries()) {
-      const prior = blobs[index] ?? null;
+    for (const path of chunk) {
+      const prior = blobs.get(path);
+      if (prior === undefined) continue;
       let current = await worktreeBytes(join(root, path), prior !== null);
       if (prior === null && current === null && paths.get(path) !== "added") continue;
       if (prior !== null && current?.includes("\r\n") && !isBinary(current)) {
@@ -168,19 +169,53 @@ async function committedBlobs(
   base: string,
   paths: readonly string[],
   run: GitRun,
-): Promise<(string | null)[]> {
-  if (base === EMPTY_TREE) return paths.map(() => null);
-  const objects = paths.map((path) => `${base}:${path}`);
-  const output = await run(root, ["cat-file", "--batch=%(objecttype) %(objectsize)", "-z"], {
-    input: objects.join("\0") + "\0",
+): Promise<Map<string, string | null>> {
+  const blobs = new Map<string, string | null>();
+  if (base === EMPTY_TREE) return new Map(paths.map((path) => [path, null]));
+  const entries = await readBlobBatch(root, base, paths, run, false);
+  let batch: string[] = [];
+  let size = 0;
+  for (const [path, entry] of entries) {
+    if (!entry) {
+      blobs.set(path, null);
+      continue;
+    }
+    if (entry.size > NEW_FILE_READ) continue;
+    if (size + entry.size > 6 * NEW_FILE_READ) {
+      for (const [name, blob] of await readBlobBatch(root, base, batch, run, true))
+        blobs.set(name, blob?.bytes ?? null);
+      batch = [];
+      size = 0;
+    }
+    batch.push(path);
+    size += entry.size;
+  }
+  if (batch.length)
+    for (const [name, blob] of await readBlobBatch(root, base, batch, run, true))
+      blobs.set(name, blob?.bytes ?? null);
+  return blobs;
+}
+
+async function readBlobBatch(
+  root: string,
+  base: string,
+  paths: readonly string[],
+  run: GitRun,
+  contents: boolean,
+) {
+  const batch = contents ? "--batch" : "--batch-check";
+  const output = await run(root, ["cat-file", `${batch}=%(objecttype) %(objectsize)`, "-z"], {
+    input: paths.map((path) => `${base}:${path}\0`).join(""),
     encoding: "latin1",
   });
   let offset = 0;
-  return objects.map((object) => {
-    const missing = Buffer.from(`${object} missing\n`).toString("latin1");
+  const entries = new Map<string, { size: number; bytes?: string } | null>();
+  for (const path of paths) {
+    const missing = Buffer.from(`${base}:${path} missing\n`).toString("latin1");
     if (output.startsWith(missing, offset)) {
       offset += missing.length;
-      return null;
+      entries.set(path, null);
+      continue;
     }
     const end = output.indexOf("\n", offset);
     if (end === -1) throw new Error("Incomplete Git object header");
@@ -188,12 +223,17 @@ async function committedBlobs(
     offset = end + 1;
     const match = /^(\w+) (\d+)$/.exec(header);
     const size = Number(match?.[2]);
-    if (!Number.isSafeInteger(size) || output[offset + size] !== "\n")
+    if (!Number.isSafeInteger(size) || (contents && output[offset + size] !== "\n"))
       throw new Error("Incomplete Git object");
-    const bytes = match?.[1] === "blob" ? output.slice(offset, offset + size) : null;
-    offset += size + 1;
-    return bytes;
-  });
+    if (match?.[1] === "blob") {
+      entries.set(path, {
+        size,
+        ...(contents ? { bytes: output.slice(offset, offset + size) } : {}),
+      });
+    } else entries.set(path, null);
+    if (contents) offset += size + 1;
+  }
+  return entries;
 }
 
 async function worktreeBytes(file: string, tracked: boolean): Promise<string | null> {

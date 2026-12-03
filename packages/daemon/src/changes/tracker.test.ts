@@ -171,11 +171,36 @@ describe("working-tree line counts", () => {
   });
 
   it("rejects a truncated Git blob instead of reporting it as a deletion", async () => {
-    const run: git.GitRun = async (_cwd, args) =>
-      args[0] === "rev-parse" ? "HEAD\n" : "blob 10\nabc\n";
+    const run: git.GitRun = async (_cwd, args) => {
+      if (args[0] === "rev-parse") return "HEAD\n";
+      return args[1]?.startsWith("--batch-check=") ? "blob 10\n" : "blob 10\nabc\n";
+    };
     await expect(lineCounts("", new Map([["app.ts", "modified"]]), run)).rejects.toThrow(
       "Incomplete Git object",
     );
+  });
+
+  it("skips oversized committed blobs and splits batches without losing other counts", async () => {
+    const root = gitRepo();
+    roots.push(root);
+    const large = "large";
+    const names = Array.from({ length: 9 }, (_, index) => `blob-${index}`);
+    const mib = 1024 * 1024;
+    const bytes = Buffer.alloc(mib, "x");
+    writeFileSync(join(root, large), Buffer.alloc(mib + 1, "x"));
+    for (const path of names) writeFileSync(join(root, path), bytes);
+    await runGit(root, ["add", "--", large, ...names]);
+    await runGit(root, ["commit", "-qm", "Add large blobs"]);
+    for (const path of [large, ...names]) unlinkSync(join(root, path));
+    const run = vi.fn(runGit);
+
+    const counts = await lineCounts(root, await checkoutStatus(root), run);
+    expect(counts).toEqual(
+      new Map(names.map((path) => [path, { added: 0, removed: 1, binary: false }])),
+    );
+    const batches = run.mock.calls.filter(([, args]) => args[1]?.startsWith("--batch="));
+    expect(batches.length).toBeGreaterThan(1);
+    expect(batches.every(([, , options]) => !options?.input?.includes(`:${large}\0`))).toBe(true);
   });
 });
 
