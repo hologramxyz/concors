@@ -52,6 +52,19 @@ const turn = async (
   await tracker.observe(working, done);
 };
 
+async function publish(
+  tracker: SessionChangeTracker,
+  sessionId: string,
+  root: string,
+  path: string,
+) {
+  const head = (await runGit(root, ["rev-parse", "HEAD"])).trim();
+  const revision = await git.commitBehind(root, [path], "Published", head);
+  const pull = { number: 1, url: "https://github.com/example/repo/pull/1", branch: "feature" };
+  tracker.sentInPullRequest(sessionId, [path], pull, revision);
+  return pull;
+}
+
 describe("Git output", () => {
   it("reads status with untracked, deleted and staged files", () => {
     const status = parseStatus(" M app.ts\0?? new file.ts\0 D gone.ts\0A  staged.ts\0");
@@ -292,11 +305,7 @@ describe("SessionChangeTracker", () => {
     const file = join(root, "app.ts");
     writeFileSync(file, "published\n");
     await tracker.edited(first.id, root, ["app.ts"]);
-    tracker.sentInPullRequest(first.id, ["app.ts"], {
-      number: 1,
-      url: "https://github.com/example/repo/pull/1",
-      branch: "feature",
-    });
+    await publish(tracker, first.id, root, "app.ts");
     expect(tracker.files(first.id)?.files[0]?.pullRequest?.number).toBe(1);
     const working = { ...first, status: "working", turnId: "first" } as const;
     fake.byId.set(first.id, working);
@@ -327,8 +336,7 @@ describe("SessionChangeTracker", () => {
     const file = join(root, path);
     writeFileSync(file, "published\n");
     await tracker.edited(first.id, root, [path]);
-    const pull = { number: 1, url: "https://github.com/example/repo/pull/1", branch: "feature" };
-    tracker.sentInPullRequest(first.id, [path], pull);
+    const pull = await publish(tracker, first.id, root, path);
     expect(tracker.files(first.id)?.files[0]?.pullRequest).toEqual(pull);
 
     const working = { ...first, status: "working", turnId: "first" } as const;
@@ -364,8 +372,122 @@ describe("SessionChangeTracker", () => {
     expect(tracker.files(second.id)?.files).toMatchObject([{ path }]);
   });
 
+  it("clears a PR marker when a shell edit beats the start snapshot", async () => {
+    const { root, sessions, fake, tracker } = setup();
+    const [session] = sessions as [AgentInfo];
+    const path = "app.ts";
+    const file = join(root, path);
+    writeFileSync(file, "published\n");
+    await tracker.edited(session.id, root, [path]);
+    await publish(tracker, session.id, root, path);
+
+    const working = { ...session, status: "working", turnId: "fast" } as const;
+    fake.byId.set(session.id, working);
+    const snapshot = tracker.observe(session, working);
+    writeFileSync(file, "fast shell edit\n");
+    await snapshot;
+    const done = { ...working, status: "done" } as const;
+    fake.byId.set(session.id, done);
+    await tracker.observe(working, done);
+
+    expect(tracker.files(session.id)?.files[0]?.pullRequest).toBeUndefined();
+  });
+
+  it("keeps a PR marker when the working tree still contains the published content", async () => {
+    const { root, sessions, tracker } = setup();
+    const [session] = sessions as [AgentInfo];
+    const path = "new.ts";
+    const file = join(root, path);
+    writeFileSync(file, "published\n");
+    await tracker.edited(session.id, root, [path]);
+    const pull = await publish(tracker, session.id, root, path);
+
+    writeFileSync(file, "published\n");
+    await tracker.edited(session.id, root, [path]);
+    await tracker.reconcile(root);
+    expect(tracker.files(session.id)?.files[0]?.pullRequest).toEqual(pull);
+
+    writeFileSync(file, "unpublished\n");
+    const compare = vi
+      .spyOn(git, "changesSincePublication")
+      .mockRejectedValueOnce(new Error("Git busy"));
+    try {
+      await tracker.reconcile(root);
+      expect(tracker.files(session.id)?.files[0]?.pullRequest).toEqual(pull);
+    } finally {
+      compare.mockRestore();
+    }
+    await tracker.reconcile(root);
+    expect(tracker.files(session.id)?.files[0]?.pullRequest).toBeUndefined();
+  });
+
+  it("clears a PR marker for a captured shell edit while a later tool fingerprint is pending", async () => {
+    const { root, sessions, fake, tracker } = setup(2);
+    const [first, second] = sessions as [AgentInfo, AgentInfo];
+    const path = "app.ts";
+    const file = join(root, path);
+    writeFileSync(file, "published\n");
+    await tracker.edited(first.id, root, [path]);
+    await publish(tracker, first.id, root, path);
+
+    const working = { ...first, status: "working", turnId: "first" } as const;
+    fake.byId.set(first.id, working);
+    await tracker.observe(first, working);
+    writeFileSync(file, "first chat changed it by shell\n");
+
+    let startedScan: () => void = () => undefined;
+    const scanning = new Promise<void>((resolve) => (startedScan = resolve));
+    let releaseScan: () => void = () => undefined;
+    const scanGate = new Promise<void>((resolve) => (releaseScan = resolve));
+    let startedTool: () => void = () => undefined;
+    const recording = new Promise<void>((resolve) => (startedTool = resolve));
+    let releaseTool: () => void = () => undefined;
+    const toolGate = new Promise<void>((resolve) => (releaseTool = resolve));
+    const fingerprint = git.fingerprint;
+    const scan = vi
+      .spyOn(git, "fingerprint")
+      .mockImplementationOnce(async (cwd, name) => {
+        const result = await fingerprint(cwd, name);
+        startedScan();
+        await scanGate;
+        return result;
+      })
+      .mockImplementationOnce(async (cwd, name) => {
+        const result = await fingerprint(cwd, name);
+        startedTool();
+        await toolGate;
+        return result;
+      });
+    const done = { ...working, status: "done" } as const;
+    fake.byId.set(first.id, done);
+    const ended = tracker.observe(working, done);
+    let edited: Promise<void> | undefined;
+    const reconcile = tracker.reconcile.bind(tracker);
+    let startedReconcile: () => void = () => undefined;
+    const reconciling = new Promise<void>((resolve) => (startedReconcile = resolve));
+    const reconciler = vi.spyOn(tracker, "reconcile").mockImplementationOnce((directory) => {
+      startedReconcile();
+      return reconcile(directory);
+    });
+    try {
+      await scanning;
+      writeFileSync(file, "second chat changed it with a tool\n");
+      edited = tracker.edited(second.id, root, [path]);
+      await Promise.race([recording, edited]);
+      releaseScan();
+      await reconciling;
+    } finally {
+      releaseScan();
+      releaseTool();
+      await Promise.all([ended, edited]);
+      scan.mockRestore();
+      reconciler.mockRestore();
+    }
+    expect(tracker.files(first.id)?.files[0]?.pullRequest).toBeUndefined();
+  });
+
   it.each(["before", "after"])(
-    "keeps a PR marker when only the later chat edits %s its baseline",
+    "clears a PR marker when only the later chat edits %s its baseline",
     async (order) => {
       const { root, sessions, fake, tracker } = setup(2);
       const [first, second] = sessions as [AgentInfo, AgentInfo];
@@ -373,8 +495,7 @@ describe("SessionChangeTracker", () => {
       const file = join(root, path);
       writeFileSync(file, "published\n");
       await tracker.edited(first.id, root, [path]);
-      const pull = { number: 1, url: "https://github.com/example/repo/pull/1", branch: "feature" };
-      tracker.sentInPullRequest(first.id, [path], pull);
+      await publish(tracker, first.id, root, path);
 
       const working = { ...first, status: "working", turnId: "first" } as const;
       fake.byId.set(first.id, working);
@@ -407,7 +528,7 @@ describe("SessionChangeTracker", () => {
         await ended;
         scan.mockRestore();
       }
-      expect(tracker.files(first.id)?.files[0]?.pullRequest).toEqual(pull);
+      expect(tracker.files(first.id)?.files[0]?.pullRequest).toBeUndefined();
       expect(tracker.files(second.id)?.files).toMatchObject([{ path }]);
     },
   );

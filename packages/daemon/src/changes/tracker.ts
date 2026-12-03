@@ -12,6 +12,7 @@ import {
 } from "@concors/protocol";
 import { workTreeRoot } from "../projects/repositories.ts";
 import {
+  changesSincePublication,
   checkoutStatus,
   fingerprint,
   lineCounts,
@@ -60,6 +61,7 @@ const RecordSchema = z.object({
       removed: z.number(),
       changedAt: z.string(),
       pullRequest: z.object({ number: z.number(), url: z.string(), branch: z.string() }).optional(),
+      publishedRevision: z.string().optional(),
     }),
   ),
 });
@@ -95,16 +97,9 @@ interface Turn {
   shared: boolean;
 }
 
-interface ToolEdits {
-  pending: number;
-  prints: Set<string>;
-}
-
 interface TurnEnd {
-  sessionId: string;
   sequence: number;
   later: Promise<Turn | null>[];
-  toolEdits: Map<string, ToolEdits>;
 }
 
 export class SessionChangeTracker {
@@ -205,39 +200,10 @@ export class SessionChangeTracker {
       )
     ).filter((path): path is string => !!path);
     if (!relativePaths.length || this.#closing) return;
-    const uniquePaths = new Set(relativePaths);
-    const recording: Promise<void>[] = [];
-    for (const path of uniquePaths) {
-      const ends = [...this.#ending].filter((end) => {
-        if (end.sessionId === sessionId) return false;
-        const record = this.#records.get(end.sessionId);
-        return (
-          record?.root === root &&
-          record.files.some((file) => file.path === path && file.pullRequest)
-        );
-      });
-      if (ends.length) {
-        const edits = ends.map((end) => {
-          const edits = end.toolEdits.get(path) ?? { pending: 0, prints: new Set<string>() };
-          end.toolEdits.set(path, edits);
-          edits.pending += 1;
-          return edits;
-        });
-        recording.push(
-          fingerprint(root, path).then(({ print }) => {
-            for (const edit of edits) {
-              edit.pending -= 1;
-              edit.prints.add(print);
-            }
-          }),
-        );
-      }
-      this.#track(sessionId, root, path, now);
-    }
+    for (const path of relativePaths) this.#track(sessionId, root, path, now);
     this.#save(sessionId);
-    for (const path of uniquePaths) this.#checkOverlap(sessionId, root, path);
+    for (const path of new Set(relativePaths)) this.#checkOverlap(sessionId, root, path);
     this.#schedule(root);
-    await Promise.all(recording);
   }
 
   /** Follows each session's status: a turn starting or ending. */
@@ -252,12 +218,7 @@ export class SessionChangeTracker {
     )
       work.push(this.#turnStarted(next).then(() => undefined));
     if (active(prior.status) && !active(next.status)) {
-      const end: TurnEnd = {
-        sessionId: next.id,
-        sequence: ++this.#clock,
-        later: [],
-        toolEdits: new Map(),
-      };
+      const end: TurnEnd = { sequence: ++this.#clock, later: [] };
       this.#ending.add(end);
       const baseline = this.#baselines.get(next.id);
       this.#baselines.delete(next.id);
@@ -285,12 +246,22 @@ export class SessionChangeTracker {
    * These files' changes went out in a pull request from a branch made behind the scenes. They
    * stay changed in the folder, and listed, until it is updated or the person clears them.
    */
-  sentInPullRequest(sessionId: string, paths: readonly string[], pull: ChangePullRequest): void {
+  sentInPullRequest(
+    sessionId: string,
+    paths: readonly string[],
+    pull: ChangePullRequest,
+    revision: string,
+  ): void {
     const record = this.#records.get(sessionId);
     if (!record) return;
     const sent = new Set(paths);
-    for (const file of record.files) if (sent.has(file.path)) file.pullRequest = pull;
+    for (const file of record.files) {
+      if (!sent.has(file.path)) continue;
+      file.pullRequest = pull;
+      file.publishedRevision = revision;
+    }
     this.#save(sessionId);
+    this.#schedule(record.root);
   }
 
   /** Stops tracking `paths` (or all) for a session; the files are left as they are. */
@@ -357,7 +328,7 @@ export class SessionChangeTracker {
     const existing = record.files.find((file) => file.path === path);
     if (existing) {
       existing.changedAt = at;
-      delete existing.pullRequest;
+      if (!existing.publishedRevision) delete existing.pullRequest;
     } else record.files.push({ path, status: "modified", added: 0, removed: 0, changedAt: at });
     if (record.files.length > MAX_SESSION_CHANGE_FILES) {
       record.files.sort((a, b) => b.changedAt.localeCompare(a.changedAt));
@@ -410,12 +381,24 @@ export class SessionChangeTracker {
       return;
     }
     const owned = new Map<string, GitStatus>();
+    const published = new Map<string, Set<string>>();
     for (const [, record] of sessions)
       for (const file of record.files) {
         const now = status.get(file.path);
         if (now) owned.set(file.path, now);
+        if (!now || !file.pullRequest || !file.publishedRevision) continue;
+        const paths = published.get(file.publishedRevision) ?? new Set<string>();
+        paths.add(file.path);
+        published.set(file.publishedRevision, paths);
       }
     const counts = await lineCounts(root, owned, this.#run).catch(() => null);
+    const unpublished = new Map<string, Set<string>>();
+    for (const [revision, paths] of published) {
+      const changed = await changesSincePublication(root, [...paths], revision, this.#run).catch(
+        () => null,
+      );
+      if (changed) unpublished.set(revision, changed);
+    }
     for (const [sessionId, record] of sessions) {
       const files = record.files.flatMap((file) => {
         const now = status.get(file.path);
@@ -427,14 +410,18 @@ export class SessionChangeTracker {
           return [];
         }
         const count = counts?.get(file.path);
-        return [
-          {
-            ...file,
-            status: now,
-            added: count?.added ?? file.added,
-            removed: count?.removed ?? file.removed,
-          },
-        ];
+        const updated = {
+          ...file,
+          status: now,
+          added: count?.added ?? file.added,
+          removed: count?.removed ?? file.removed,
+        };
+        if (file.publishedRevision && unpublished.get(file.publishedRevision)?.has(file.path)) {
+          delete updated.pullRequest;
+          delete updated.publishedRevision;
+          updated.changedAt = new Date().toISOString();
+        }
+        return [updated];
       });
       if (this.#records.get(sessionId) !== record) continue;
       if (JSON.stringify(files) !== JSON.stringify(record.files)) {
@@ -499,35 +486,20 @@ export class SessionChangeTracker {
             break;
           }
         }
-        const others = this.#otherPaths(sessionId, root, end.sequence);
-        const record = this.#records.get(sessionId);
-        const published = new Set(
-          record?.root === root
-            ? record.files.filter((file) => file.pullRequest).map((file) => file.path)
-            : [],
+        const others = new Set(
+          [...this.#records]
+            .filter(([id, record]) => id !== sessionId && record.root === root)
+            .flatMap(([, record]) => record.files.map((file) => file.path)),
         );
         const now = new Date().toISOString();
         let changed = false;
         for (const [path, print] of candidates) {
-          if ((this.#touched.get(`${sessionId}\0${path}`) ?? 0) > end.sequence) continue;
-          const prior = turn.dirty.get(path);
-          let seen: string | undefined = print;
+          if (others.has(path) || (this.#touched.get(`${sessionId}\0${path}`) ?? 0) > end.sequence)
+            continue;
           if (next) {
             if (!next.dirty) continue;
-            seen = next.dirty.get(path);
-            if (seen !== print && seen === prior) continue;
-          }
-          if (published.has(path)) {
-            const edits = end.toolEdits.get(path);
-            // A later tool edit is not evidence of a change in the finished turn.
-            if (others.get(path) || (others.has(path) && !edits)) continue;
-            if (
-              seen === prior ||
-              (edits && (edits.pending || (seen !== undefined && edits.prints.has(seen))))
-            )
-              continue;
-          } else if (others.has(path)) {
-            continue;
+            const nextPrint = next.dirty.get(path);
+            if (nextPrint !== print && nextPrint === turn.dirty.get(path)) continue;
           }
           this.#track(sessionId, root, path, now);
           changed = true;
@@ -537,18 +509,6 @@ export class SessionChangeTracker {
     }
     this.#ending.delete(end);
     await this.reconcile(root);
-  }
-
-  #otherPaths(sessionId: string, root: string, sequence: number): Map<string, boolean> {
-    const paths = new Map<string, boolean>();
-    for (const [id, record] of this.#records) {
-      if (id === sessionId || record.root !== root) continue;
-      for (const { path } of record.files) {
-        const touched = this.#touched.get(`${id}\0${path}`) ?? 0;
-        paths.set(path, paths.get(path) === true || touched <= sequence);
-      }
-    }
-    return paths;
   }
 
   #checkOverlap(sessionId: string, root: string, path: string) {

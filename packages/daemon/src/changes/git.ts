@@ -252,15 +252,49 @@ export async function commitBehind(
   parent: string,
   run: GitRun = runGit,
 ): Promise<string> {
-  const env = { GIT_INDEX_FILE: join(tmpdir(), `concors-index-${randomUUID()}`) };
-  try {
-    await run(root, ["read-tree", parent], { env });
+  return withTemporaryIndex(root, parent, run, async (env) => {
     // Plain paths, not pathspecs: update-index takes each as the file it names.
     await run(root, ["update-index", "--add", "--remove", "--", ...paths], { env });
     const tree = (await run(root, ["write-tree"], { env })).trim();
     const before = (await run(root, ["rev-parse", `${parent}^{tree}`])).trim();
     if (tree === before) throw new Error("These files have no changes to send");
-    return (await run(root, ["commit-tree", tree, "-p", parent, "-m", message])).trim();
+    return (await run(root, ["commit-tree", tree, "-p", parent, "-m", message], { env })).trim();
+  });
+}
+
+/** Compares exactly what Commit would stage, including untracked files and deletions. */
+export async function changesSincePublication(
+  root: string,
+  paths: readonly string[],
+  revision: string,
+  run: GitRun,
+): Promise<Set<string>> {
+  return withTemporaryIndex(root, revision, run, async (env) => {
+    const changed = new Set<string>();
+    for (let i = 0; i < paths.length; i += 200) {
+      const chunk = paths.slice(i, i + 200).map(literal);
+      const tracked = await run(
+        root,
+        ["diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", "--", ...chunk],
+        { env },
+      );
+      const added = await run(root, ["ls-files", "--others", "-z", "--", ...chunk], { env });
+      for (const path of (tracked + added).split("\0")) if (path) changed.add(path);
+    }
+    return changed;
+  });
+}
+
+async function withTemporaryIndex<T>(
+  root: string,
+  revision: string,
+  run: GitRun,
+  use: (env: NodeJS.ProcessEnv) => Promise<T>,
+): Promise<T> {
+  const env = { GIT_INDEX_FILE: join(tmpdir(), `concors-index-${randomUUID()}`) };
+  try {
+    await run(root, ["read-tree", revision], { env });
+    return await use(env);
   } finally {
     await rm(env.GIT_INDEX_FILE, { force: true });
     await rm(`${env.GIT_INDEX_FILE}.lock`, { force: true });
