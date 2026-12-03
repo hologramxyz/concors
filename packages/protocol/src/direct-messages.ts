@@ -1,4 +1,5 @@
 import type { AgentInfo } from "./agents.ts";
+import { finishedStage, type WorkStage } from "./work-stage.ts";
 
 /**
  * Direct messages live on the control plane (docs/direct-messages.md); the daemon only answers
@@ -18,7 +19,14 @@ export function dmCardStatus(
   return "done";
 }
 
-/** "Working", "Needs you" or "Done", as cards and pickers say it. */
-export function dmCardStatusLabel(status: DmCardStatus): string {
-  return status === "working" ? "Working" : status === "needs_you" ? "Needs you" : "Done";
+/**
+ * What a card says, in Overview's words: "Needs you", "Working", or once finished "Ready for
+ * review" while it has changed files not yet committed, else "Done".
+ */
+export function dmCardStage(card: { status: DmCardStatus; filesChanged: number }): WorkStage {
+  return card.status === "working"
+    ? "Working"
+    : card.status === "needs_you"
+      ? "Needs you"
+      : finishedStage(card.filesChanged);
 }

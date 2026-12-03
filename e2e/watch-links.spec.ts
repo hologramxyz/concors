@@ -180,3 +180,55 @@ test("a watch link shows one chat live and read only to the team, and dies when 
   tong.disconnect();
   for (const each of [owner, simone, outsider]) await each.context.close();
 });
+
+test("with no watch links on the control plane yet, the Share dialog leaves them out, and shows them once it answers", async ({
+  browser,
+  page: _cleanup,
+}) => {
+  test.setTimeout(120_000);
+  const consistency = process.env["CONCORS_CONSISTENCY_SHOTS"] ?? join(SHOTS, "consistency");
+  await mkdir(consistency, { recursive: true });
+  const tong = await machine.connect();
+  const folder = join(machine.directory, "no-watch-links");
+  await mkdir(folder, { recursive: true });
+  const projectId = await addProject(tong, folder, "Pricing");
+  await chatIn(tong, projectId, "Pricing table");
+
+  // The control plane answers 404 until it has watch links.
+  let ready = false;
+  let asked = 0;
+  const routes: ExtraRoutes = async (path, _request, reply) => {
+    if (path !== "/api/v1/machines/team-machine/watch-links") return false;
+    asked++;
+    if (ready) await reply({ links: [] });
+    else await reply({ error: { message: "Not found" } }, 404);
+    return true;
+  };
+  const owner = await machine.person(browser, TONG, { projectId, routes });
+  await openChat(owner.page, "Pricing table");
+  const share = async () => {
+    await owner.page.getByRole("button", { name: "Share", exact: true }).click();
+    await owner.page.getByRole("menuitem", { name: "This chat" }).click();
+    return owner.page.getByRole("dialog");
+  };
+  let dialog = await share();
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  await expect(dialog.getByRole("heading").first()).toBeVisible();
+  // No switch that cannot work: the section is not there at all.
+  await expect(dialog.getByRole("region", { name: "Watch link" })).toHaveCount(0);
+  await expect(dialog.getByRole("switch", { name: "Watch link" })).toHaveCount(0);
+  await shoot(owner.page, consistency, "3-share-without-watch-links");
+  await owner.page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  // Once the control plane answers, the section is back by itself, next time the dialog opens.
+  ready = true;
+  dialog = await share();
+  const toggle = dialog.getByRole("switch", { name: "Watch link" });
+  await expect(toggle).toBeEnabled();
+  await expect(toggle).not.toBeChecked();
+  await shoot(owner.page, consistency, "3-share-with-watch-links");
+
+  tong.disconnect();
+  await owner.context.close();
+});

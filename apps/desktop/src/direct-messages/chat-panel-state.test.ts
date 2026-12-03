@@ -3,6 +3,7 @@ import type { DmMessage, Machine, SharedMachine } from "@concors/api-client";
 import {
   cardKey,
   latestCard,
+  memberChatCard,
   panelCovers,
   panelFor,
   toggleChatPanel,
@@ -99,5 +100,35 @@ describe("where a card's chat is", () => {
     expect(cardPlace(card("a", "gone"), "box", undefined, [mine]).kind).toBe("loading");
     expect(cardPlace(card("a", "gone"), "box", [shared], undefined).kind).toBe("loading");
     expect(cardPlace(card("a", "gone"), "box", [shared], [mine]).kind).toBe("unreachable");
+  });
+});
+
+describe("a chat opened from a teammate's panel", () => {
+  it("opens beside the conversation as a card would, named and staged the same way", () => {
+    const opened = memberChatCard(
+      {
+        id: "s-1",
+        projectId: "site",
+        name: "claude",
+        paneName: "Pricing page",
+        tabName: undefined,
+        status: "idle",
+        pending: [],
+        backgroundAgents: 0,
+        changes: { files: 3, insertions: 10, deletions: 2 },
+        updatedAt: "2026-12-02T00:00:00.000Z",
+      } as unknown as Parameters<typeof memberChatCard>[0],
+      "dashk-box",
+    );
+    expect(opened).toMatchObject({
+      access: "open",
+      machineId: "dashk-box",
+      sessionId: "s-1",
+      name: "Pricing page",
+      status: "done",
+      filesChanged: 3,
+    });
+    // Opening it twice is one chat, the same one a card of it would open.
+    expect(cardKey(opened)).toBe(cardKey(card("s-1", "dashk-box")));
   });
 });

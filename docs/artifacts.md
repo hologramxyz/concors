@@ -4,8 +4,10 @@ The sidebar's **Artifacts** section (it was called Previews) keeps what agents a
 hand. It lists, in order:
 
 1. **Pinned** items from every open workspace, newest first: files and previews.
-2. **Recent**: the previews running now that nobody pinned, five at a time; **Show all** lists
-   the rest.
+2. **Recent**: the previews this machine's chats started and run now, that nobody pinned, five
+   at a time; **Show all** lists the rest. Only chats you can see count. A server no chat
+   started (another app's, or one run by hand in a terminal) is not listed here; Resources still
+   lists it. Each is named by its agent or a person, else after the chat that started it.
 
 A preview opens in the browser, as before; its row still renames and stops it. A pinned file opens
 as a file tab of its workspace, as opening it from the Files tree does, bringing that workspace up
@@ -16,8 +18,8 @@ running" in its tooltip, until it runs again on the same port or is unpinned.
 
 The machine remembers which chat last wrote each file through its edit tools, and which chat
 started each preview (every chat's processes carry `CONCORS_SESSION_ID`, which preview discovery
-reads with `CONCORS_PREVIEW_NAME`). Files and previews from before this, or made by hand, have no
-chat and work as before.
+reads with `CONCORS_PREVIEW_NAME`). Files from before this, or made by hand, have no
+chat and work as before; previews without a chat are left out of Recent (above).
 
 - **In Artifacts**, a pinned file's or preview's tooltip says "From Write the plan". A file with a
   known chat opens beside that chat (the chat comes up, the file in a panel to its right, where
@@ -62,7 +64,7 @@ Artifacts lists running previews only.
 The tab row starts with the workspace's name, then the session's own tab, so the header reads
 "Workspace / Session" and names the session once. The name opens the workspace's page: what
 belongs to the workspace rather than to one session in it. Today that is its Artifacts, the files
-pinned in it and the previews its servers run. Choosing a tab, a file or another session leaves the
+pinned in it and the previews its chats run. Choosing a tab, a file or another session leaves the
 page; panes keep running underneath it.
 
 Tabs still belong to the workspace, and splits work as before. Making tabs belong to each session

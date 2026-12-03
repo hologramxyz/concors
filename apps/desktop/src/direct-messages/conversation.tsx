@@ -11,7 +11,7 @@ import {
 import { Popover } from "radix-ui";
 import { ArrowUp, AtSign, LoaderCircle, MessageSquare, MoreHorizontal, X } from "lucide-react";
 import type { DmCardInput, DmConversation, DmMember, DmMessage } from "@concors/api-client";
-import { dmCardStatus, dmCardStatusLabel, type AgentInfo } from "@concors/protocol";
+import { dmCardStage, dmCardStatus, type AgentInfo } from "@concors/protocol";
 import { AgentMarkdown } from "@/agents/markdown";
 import { AgentLoadingIcon } from "@/agents/activity";
 import { useAgents } from "@/agents/context";
@@ -75,7 +75,12 @@ export function ConversationHeader({
                     }}
                     role={memberRoleOnMachine(access, projects, member.userId)}
                     here={!!access?.present.some((person) => person.id === member.userId)}
-                    shared={shared?.find((entry) => entry.owner.userId === member.userId)}
+                    // Not the machine in view: its chats are listed already, once.
+                    shared={shared?.find(
+                      (entry) =>
+                        entry.owner.userId === member.userId &&
+                        entry.machine.id !== context.machineId,
+                    )}
                     tooltip={memberLabel(member)}
                   >
                     <button
@@ -656,5 +661,5 @@ function Composer({ conversation }: { conversation: DmConversation }) {
 }
 
 function dmCardLabel(agent: AgentInfo): string {
-  return dmCardStatusLabel(dmCardStatus(agent));
+  return dmCardStage({ status: dmCardStatus(agent), filesChanged: agent.changes?.files ?? 0 });
 }

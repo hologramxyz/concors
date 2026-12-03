@@ -92,7 +92,7 @@ function LocalChats({ person }: { person: { id: string; owner?: boolean } }) {
     <ChatLists
       chats={chats}
       roleOf={(agent) => chatRole(access, agent)}
-      onOpen={(agent) => openers?.openLocal(agent.id)}
+      onOpen={(agent) => openers?.openLocal(agent)}
       empty={!chats.running.length && !chats.recent.length}
     />
   );

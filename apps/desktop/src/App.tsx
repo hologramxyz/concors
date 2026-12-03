@@ -32,7 +32,7 @@ import { NotificationProvider } from "@/notifications/provider";
 import { ShareContext } from "@/team/share-context";
 import { isMachineOwner, useConnectionAccess, viewFor } from "@/team/access";
 import { RemoteChatsContext, useConnectionAgents } from "@/team/remote-connection";
-import { MemberOpenersContext } from "@/team/member-openers";
+import { MemberOpenersContext, type MemberOpeners } from "@/team/member-openers";
 import { WatchLinkPage } from "@/team/watch-link-page";
 import { SharedWithYou } from "@/team/shared-with-you";
 import {
@@ -81,6 +81,7 @@ import { openCardTarget, type OpenDmCard } from "@/direct-messages/open-card";
 import { ConversationWithChat } from "@/direct-messages/chat-panel";
 import {
   cardKey,
+  memberChatCard,
   panelFor,
   toggleChatPanel,
   type DmChatPanel,
@@ -730,7 +731,19 @@ function AppContent() {
       onError: setError,
     });
   // A teammate's panel opens their chats here, or on their own machine (docs/sharing.md).
-  const memberOpeners = { openLocal: openAgent, openShared: openSharedChat };
+  const memberOpeners: MemberOpeners = {
+    openLocal: (agent) => openAgent(agent.id),
+    openShared: openSharedChat,
+  };
+  // In a direct message's header, a teammate's chat opens beside the conversation, as a card's.
+  const besideConversation = (card: OpenDmCard) => {
+    if (conversationId) setChatPanel({ conversationId, card });
+  };
+  const conversationOpeners: MemberOpeners = {
+    openLocal: (agent) => besideConversation(memberChatCard(agent, selectedMachineId)),
+    openShared: (entry, _projectId, agent) =>
+      besideConversation(memberChatCard(agent, entry.machine.id)),
+  };
   const sharedWithYou = account && (
     <SharedWithYou
       enabled
@@ -925,7 +938,7 @@ function AppContent() {
                                       </>
                                     )}
                                     {view === "messages" && (
-                                      <MemberOpenersContext value={memberOpeners}>
+                                      <MemberOpenersContext value={conversationOpeners}>
                                         <ConversationActions id={conversationId} />
                                       </MemberOpenersContext>
                                     )}

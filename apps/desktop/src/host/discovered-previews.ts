@@ -1,5 +1,5 @@
 import type { DaemonConnection } from "@concors/daemon-client";
-import type { MachineProcess, ProcessPreview } from "@concors/protocol";
+import type { AgentInfo, MachineProcess, ProcessPreview } from "@concors/protocol";
 import { formatMemory } from "./usage-display";
 
 export interface DiscoveredPreview {
@@ -37,6 +37,62 @@ export function discoveredPreviews(
     }
   }
   return [...items.values()].sort((a, b) => a.port - b.port || a.name.localeCompare(b.name));
+}
+
+type PreviewChat = Pick<
+  AgentInfo,
+  "id" | "projectId" | "name" | "paneName" | "tabName" | "supervisor"
+>;
+
+/** The chats this person sees here, by id; the supervisor starts no previews of its own. */
+function chatsById(chats: readonly PreviewChat[], projectId?: string) {
+  return new Map(
+    chats
+      .filter((chat) => !chat.supervisor && (!projectId || chat.projectId === projectId))
+      .map((chat) => [chat.id, chat]),
+  );
+}
+
+/**
+ * Previews named for people: the name its agent or a person gave it, else the name of the chat
+ * that started it (with the port when that chat runs more than one unnamed), else its process's.
+ */
+export function withChatNames(
+  items: readonly DiscoveredPreview[],
+  chats: readonly PreviewChat[],
+): DiscoveredPreview[] {
+  const byId = chatsById(chats);
+  const chatOf = (item: DiscoveredPreview) =>
+    item.preview.name ? undefined : byId.get(item.preview.sessionId ?? "");
+  const unnamed = new Map<string, number>();
+  for (const item of items) {
+    const chat = chatOf(item);
+    if (chat) unnamed.set(chat.id, (unnamed.get(chat.id) ?? 0) + 1);
+  }
+  return items.map((item) => {
+    const chat = chatOf(item);
+    if (!chat) return item;
+    const name = chat.paneName ?? chat.tabName ?? chat.name;
+    return { ...item, name: (unnamed.get(chat.id) ?? 0) > 1 ? `${name} :${item.port}` : name };
+  });
+}
+
+/**
+ * The running previews the Artifacts list shows unpinned: only servers a chat started (its
+ * `CONCORS_SESSION_ID`), and only chats this person sees here (`chats`, which the machine already
+ * limits to what they may see); on a workspace page, only that workspace's chats. Anything else
+ * listening on the computer (another app's server, a `python3` someone ran by hand) is left out:
+ * it cannot be tied to a chat.
+ */
+export function chatPreviews(
+  items: readonly DiscoveredPreview[],
+  chats: readonly PreviewChat[],
+  projectId?: string,
+): DiscoveredPreview[] {
+  const byId = chatsById(chats, projectId);
+  return items.filter(
+    (item) => item.preview.sessionId !== undefined && byId.has(item.preview.sessionId),
+  );
 }
 
 const DAY = 86_400_000;

@@ -1,4 +1,5 @@
 import type { DmMessage } from "@concors/api-client";
+import { dmCardStatus, type AgentInfo } from "@concors/protocol";
 import type { OpenDmCard } from "./open-card";
 
 /*
@@ -54,4 +55,37 @@ export function latestCard(
 export const DM_PANEL_COVERS_BELOW = 760;
 export function panelCovers(width: number): boolean {
   return width > 0 && width <= DM_PANEL_COVERS_BELOW;
+}
+
+/**
+ * A chat opened from a teammate's panel in the conversation's header, as a card would be: the
+ * panel shows it beside the conversation the same way, on the machine it runs on.
+ */
+export function memberChatCard(
+  agent: Pick<
+    AgentInfo,
+    | "id"
+    | "projectId"
+    | "name"
+    | "paneName"
+    | "tabName"
+    | "status"
+    | "pending"
+    | "backgroundAgents"
+    | "changes"
+    | "updatedAt"
+  >,
+  machineId: string,
+): OpenDmCard {
+  return {
+    id: `member:${machineId}:${agent.id}`,
+    access: "open",
+    machineId,
+    projectId: agent.projectId,
+    sessionId: agent.id,
+    name: agent.paneName ?? agent.tabName ?? agent.name,
+    status: dmCardStatus(agent),
+    filesChanged: agent.changes?.files ?? 0,
+    updatedAt: agent.updatedAt,
+  };
 }

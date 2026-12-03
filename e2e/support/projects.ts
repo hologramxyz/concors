@@ -102,3 +102,85 @@ export async function openFolder(page: Page, directory: string) {
   await page.getByRole("dialog").getByRole("button", { name: "Open folder", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
+
+/**
+ * A workspace with finished chats on the shared daemon, seeded without the app, for specs about
+ * what chats make (a preview's `sessionId` names one of these). Each chat's tab and first message
+ * are its name. `cleanup` deletes the chats again: a machine keeps at most 128 saved sessions.
+ */
+export async function seedChats(
+  name: string,
+  directory: string,
+  chats: string[],
+  url = "ws://127.0.0.1:7429/ws",
+) {
+  const connection = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "chat fixture", version: "0.0.0" },
+  });
+  const unsubscribe = connection.subscribeWorkspace(() => undefined);
+  await connection.connect();
+  await expect.poll(() => connection.workspace).not.toBeNull();
+  const current = () => {
+    if (!connection.workspace) throw new Error("Workspace disconnected while seeding chats");
+    return connection.workspace;
+  };
+  const execute = async (
+    operation: Parameters<typeof connection.executeWorkspace>[0]["operation"],
+  ) => {
+    const result = await connection.executeWorkspace({
+      type: "workspace.command",
+      commandId: crypto.randomUUID(),
+      epoch: current().epoch,
+      operation,
+    });
+    expect(result.outcome.status).toBe("accepted");
+  };
+  const projectId = crypto.randomUUID();
+  const version = () => current().projects.find((project) => project.id === projectId)?.version;
+  await execute({ kind: "project.add", projectId, name, directory });
+  await expect.poll(version).toBeDefined();
+  const sessions: string[] = [];
+  for (const chat of chats) {
+    const tabId = crypto.randomUUID();
+    const paneId = crypto.randomUUID();
+    await execute({
+      kind: "tab.create",
+      projectId,
+      expectedVersion: version() ?? 0,
+      tabId,
+      paneId,
+      name: chat,
+      profile: "chat",
+    });
+    const started = await connection.requestAgent(
+      {
+        kind: "start",
+        epoch: current().epoch,
+        projectId,
+        tabId,
+        paneId,
+        expectedVersion: version() ?? 0,
+        provider: "codex",
+      },
+      crypto.randomUUID(),
+    );
+    if (started.outcome.status !== "ok") throw new Error(`Could not start the chat ${chat}`);
+    const id = started.outcome.conversation.agent.id;
+    const status = () => connection.agents.find((agent) => agent.id === id)?.status;
+    await expect.poll(status).toBe("idle");
+    await connection.requestAgent({ kind: "send", sessionId: id, text: chat }, crypto.randomUUID());
+    await expect.poll(status).toBe("done");
+    sessions.push(id);
+  }
+  return {
+    projectId,
+    sessions,
+    async cleanup() {
+      for (const sessionId of sessions)
+        await connection.requestAgent({ kind: "delete", sessionId }, crypto.randomUUID());
+      unsubscribe();
+      connection.disconnect();
+    },
+  };
+}
