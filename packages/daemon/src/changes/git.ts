@@ -152,6 +152,7 @@ export async function lineCounts(
       const prior = blobs.get(path);
       if (prior === undefined) continue;
       let current = await worktreeBytes(join(root, path), prior !== null);
+      if (current === undefined) continue;
       if (prior === null && current === null && paths.get(path) !== "added") continue;
       if (prior !== null && current?.includes("\r\n") && !isBinary(current)) {
         normalize ??= lineEndings(root, chunk, run);
@@ -236,16 +237,23 @@ async function readBlobBatch(
   return entries;
 }
 
-async function worktreeBytes(file: string, tracked: boolean): Promise<string | null> {
+const BINARY_PROBE_BYTES = 8_000;
+
+async function worktreeBytes(file: string, tracked: boolean): Promise<string | null | undefined> {
   try {
     if (tracked && (await lstat(file)).isSymbolicLink())
       return (await readlink(file, { encoding: "buffer" })).toString("latin1");
-    return await withRegularFile(file, async (handle) =>
-      (await handle.readFile()).toString("latin1"),
-    );
+    return await withRegularFile(file, async (handle, size) => {
+      if (size > NEW_FILE_READ) {
+        const probe = await readPrefix(handle, BINARY_PROBE_BYTES);
+        if (probe.includes(0)) return probe.toString("latin1");
+        if (tracked) return undefined;
+      }
+      return (await readPrefix(handle, Math.min(size, NEW_FILE_READ))).toString("latin1");
+    });
   } catch (error) {
     if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return null;
-    throw error;
+    return undefined;
   }
 }
 
@@ -276,7 +284,7 @@ async function lineEndings(root: string, paths: readonly string[], run: GitRun) 
   };
 }
 
-const isBinary = (bytes: string) => bytes.slice(0, 8_000).includes("\0");
+const isBinary = (bytes: string) => bytes.slice(0, BINARY_PROBE_BYTES).includes("\0");
 
 function countLines(prior: string, current: string): LineCounts | undefined {
   const counts = { added: 0, removed: 0, binary: false };
@@ -291,7 +299,7 @@ function countLines(prior: string, current: string): LineCounts | undefined {
   return counts;
 }
 
-/** Reads at most this much of an untracked file to count or show its lines. */
+/** The maximum text read from a file for line counts or an untracked diff. */
 const NEW_FILE_READ = 1024 * 1024;
 
 async function withRegularFile<T>(
@@ -307,13 +315,17 @@ async function withRegularFile<T>(
   }
 }
 
+async function readPrefix(handle: FileHandle, size: number): Promise<Buffer> {
+  const buffer = Buffer.alloc(size);
+  const { bytesRead } = await handle.read(buffer, 0, size, 0);
+  return buffer.subarray(0, bytesRead);
+}
+
 async function readStart(file: string): Promise<{ text: string; binary: boolean; cut: boolean }> {
   return (
     (await withRegularFile(file, async (handle, size) => {
-      const buffer = Buffer.alloc(NEW_FILE_READ);
-      const { bytesRead } = await handle.read(buffer, 0, NEW_FILE_READ, 0);
-      const bytes = buffer.subarray(0, bytesRead);
-      return { text: bytes.toString("utf8"), binary: bytes.includes(0), cut: size > bytesRead };
+      const bytes = await readPrefix(handle, Math.min(size, NEW_FILE_READ));
+      return { text: bytes.toString("utf8"), binary: bytes.includes(0), cut: size > bytes.length };
     })) ?? { text: "", binary: false, cut: false }
   );
 }

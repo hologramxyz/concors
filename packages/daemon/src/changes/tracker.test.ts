@@ -8,6 +8,7 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
+  truncateSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -201,6 +202,27 @@ describe("working-tree line counts", () => {
     const batches = run.mock.calls.filter(([, args]) => args[1]?.startsWith("--batch="));
     expect(batches.length).toBeGreaterThan(1);
     expect(batches.every(([, , options]) => !options?.input?.includes(`:${large}\0`))).toBe(true);
+  });
+
+  it("bounds the worktree read of oversized binary and text files", async () => {
+    const root = gitRepo();
+    roots.push(root);
+    const mib = 1024 * 1024;
+    const binary = join(root, "large.bin");
+    writeFileSync(binary, "");
+    truncateSync(binary, 512 * mib);
+    const text = `first\n${"x".repeat(mib)}\nnot counted\n`;
+    writeFileSync(join(root, "new.txt"), text);
+    writeFileSync(join(root, "app.ts"), text);
+    writeFileSync(join(root, "style.css"), "changed\n");
+
+    expect(await lineCounts(root, await checkoutStatus(root))).toEqual(
+      new Map([
+        ["large.bin", { added: 0, removed: 0, binary: true }],
+        ["new.txt", { added: 2, removed: 0, binary: false }],
+        ["style.css", { added: 1, removed: 1, binary: false }],
+      ]),
+    );
   });
 });
 
