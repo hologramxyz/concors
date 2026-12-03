@@ -8,6 +8,17 @@ import { mockDictation } from "./support/dictation.ts";
 import { reportNonMac } from "./support/platform.ts";
 import { seedProject } from "./support/projects.ts";
 import { seedSupervisorWorkspaces } from "./support/supervisor-fixture.ts";
+import type { Locator } from "@playwright/test";
+
+/**
+ * Clicks a notice row's own button at its far end: in the Supervisor panel beside Overview the
+ * row is narrow, and its middle is the chat's name, which opens the chat instead.
+ */
+async function clickEnd(target: Locator) {
+  const box = await target.boundingBox();
+  if (!box) throw new Error("Nothing to click");
+  await target.click({ position: { x: box.width - 6, y: Math.min(10, box.height / 2) } });
+}
 
 test("Supervisor uses the unified chat and retains its selected harness after navigation and reload", async ({
   page,
@@ -456,7 +467,7 @@ test("a finished chat's reply folds to two lines in Supervisor, and opens in pla
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(row.getByRole("list")).toBeVisible();
     await expect(row).toContainText("All ten steps pass.");
-    await toggle.click();
+    await clickEnd(toggle);
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(row.getByRole("list")).toHaveCount(0);
     // Copy gives the whole reply, folded or not.
@@ -524,7 +535,7 @@ test("a run of one chat's Finished rows folds to the latest, under one line for 
 
     // Opening the latest row, then a new arrival: it joins the fold still open, and the count rises.
     const latest = rows.last();
-    await latest.getByRole("button", { name: "Finished", exact: true }).click();
+    await clickEnd(latest.getByRole("button", { name: "Finished", exact: true }));
     await finish(10);
     await expect(rows).toHaveCount(1);
     await summary.click();

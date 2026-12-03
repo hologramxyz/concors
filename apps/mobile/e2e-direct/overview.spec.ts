@@ -20,14 +20,10 @@ async function openOverview(page: Page, ui: FrameLocator) {
   await page.goto("/");
   await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
   const dismissAccount = ui.getByRole("button", { name: "Dismiss account connection" });
-  await expect(ui.getByTestId("supervisor-page")).toBeVisible();
-  if (await dismissAccount.isVisible()) await dismissAccount.click();
-  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await ui
-    .getByRole("navigation", { name: "Primary" })
-    .getByRole("button", { name: /^Overview/ })
-    .click();
+  // The phone opens on Overview.
   const overview = ui.getByTestId("overview-page");
+  await expect(overview).toBeVisible();
+  if (await dismissAccount.isVisible()) await dismissAccount.click();
   await expect(overview).toBeVisible();
   return overview;
 }

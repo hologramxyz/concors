@@ -218,16 +218,26 @@ export function OverviewPage({
             {body}
           </div>
           {review.selected && (
-            <Popover.Anchor virtualRef={{ current: review.selected.trigger.closest("li") }} />
+            <Popover.Anchor
+              virtualRef={{
+                current:
+                  view === "board"
+                    ? review.selected.trigger.closest("li")
+                    : listAnchor(review.selected.trigger),
+              }}
+            />
           )}
           <Popover.Portal>
             <Popover.Content
               aria-label="Review Needs you item"
               // Beside a board's narrow card; under a list's wide one, or over it near the bottom.
+              data-overview-review-card=""
               side={view === "board" ? "right" : "bottom"}
               align={view === "board" ? "start" : "end"}
               sideOffset={view === "board" ? 8 : 6}
               collisionPadding={8}
+              // The list's card places itself (`listAnchor`); the board's turns aside and slides.
+              avoidCollisions={view === "board"}
               sticky="always"
               onInteractOutside={(event) => {
                 if (
@@ -256,7 +266,8 @@ export function OverviewPage({
                     ) : active.needs?.action === "Queue paused" ? (
                       "Queue paused"
                     ) : active.needs?.action === "Failed" ? (
-                      (active.agent.error?.trim() ?? "Failed")
+                      // Its whole error, which the card then says nowhere else.
+                      `Failed: ${active.agent.error?.trim() || active.needs.text}`
                     ) : (
                       active.needs?.text || active.needs?.action
                     );
@@ -302,6 +313,31 @@ export function OverviewPage({
       </div>
     </WorkspaceImageContext>
   );
+}
+
+/**
+ * Where the list's review card hangs from: under its card when it fits, else over it, else as low
+ * as the window lets it, so it is always whole inside the window. A line across the card's width,
+ * at the height the review card's top should be less its 6px gap.
+ */
+function listAnchor(trigger: HTMLElement): { getBoundingClientRect: () => DOMRect } | null {
+  const li = trigger.closest("li");
+  if (!li) return null;
+  return {
+    getBoundingClientRect: () => {
+      const row = li.getBoundingClientRect();
+      const card = document.querySelector<HTMLElement>("[data-overview-review-card]");
+      const height = card?.offsetHeight ?? 0;
+      const room = window.innerHeight - 8;
+      const top =
+        row.bottom + 6 + height <= room
+          ? row.bottom + 6
+          : row.top - 6 - height >= 8
+            ? row.top - 6 - height
+            : Math.max(8, room - height);
+      return new DOMRect(row.left, top - 6, row.width, 0);
+    },
+  };
 }
 
 /**
@@ -372,14 +408,9 @@ function SupervisorPanel({
               <PanelRightOpen className="size-4" />
             </button>
           </SidebarTooltip>
-          <button
-            type="button"
-            aria-label="Open Supervisor"
-            className="rounded-md p-1 hover:bg-muted"
-            onClick={() => setSupervisorOpen(true)}
-          >
+          <span className="p-1">
             <SupervisorFace width={24} />
-          </button>
+          </span>
           <SupervisorMark workspace={workspace} />
         </aside>
       )}

@@ -959,16 +959,6 @@ function MobileWorkspaceContent({
                                 >
                                   <ArrowLeft />
                                 </NativeHeaderButton>
-                              ) : page?.kind === "supervisor" ? (
-                                // The Supervisor's chat is reached from Overview, and goes back there.
-                                <NativeHeaderButton
-                                  icon="back"
-                                  className="mobile-icon mobile-glass"
-                                  aria-label="Back to Overview"
-                                  onClick={() => setPage({ kind: "overview" })}
-                                >
-                                  <ArrowLeft />
-                                </NativeHeaderButton>
                               ) : (
                                 <NativeHeaderButton
                                   icon="menu"
@@ -1017,6 +1007,21 @@ function MobileWorkspaceContent({
                                 <h1 className="min-w-0 flex-1 truncate text-base font-medium">
                                   Workspace
                                 </h1>
+                              )}
+                              {page?.kind === "supervisor" && (
+                                // The Supervisor's chat is reached from Overview, and goes back there.
+                                <div className="pointer-events-auto relative z-30">
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    aria-label="Back to Overview"
+                                    className="text-muted-foreground hover:text-foreground"
+                                    onClick={() => setPage({ kind: "overview" })}
+                                  >
+                                    <ArrowLeft />
+                                    Overview
+                                  </Button>
+                                </div>
                               )}
                               {page?.kind === "overview" && owner && (
                                 <div className="pointer-events-auto relative z-30">

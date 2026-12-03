@@ -15,7 +15,11 @@ import { useOverviewCount } from "./use-overview";
  * finish not yet read, or a reply still coming. Its chat is in no workspace, so Overview's row
  * (and the Supervisor panel's folded edge) is where it shows; the machine owner's alone.
  */
-export function SupervisorMark({ workspace }: { workspace: Pick<WorkspaceSnapshot, "supervisor"> | null }) {
+export function SupervisorMark({
+  workspace,
+}: {
+  workspace: Pick<WorkspaceSnapshot, "supervisor"> | null;
+}) {
   const sessionId = supervisorPane(workspace)?.sessionId;
   const agent = useAgents().find((item) => item.id === sessionId);
   const owner = isMachineOwner(useTeamAccess());

@@ -223,10 +223,11 @@ function NeedsLines({
         <span className={cn("min-w-0", compact ? "truncate" : "break-words")}>{sentence}</span>
       </p>
       {!compact && exact && (
+        // In full, wrapping as it must: Allow once is right under it, and nobody should allow
+        // what they cannot read.
         <p
           data-overview-command=""
-          title={needs?.text}
-          className="mt-0.5 truncate pl-3 font-mono text-xs leading-5 text-muted-foreground"
+          className="mt-0.5 pl-3 font-mono text-xs leading-5 break-all whitespace-pre-wrap text-muted-foreground"
         >
           {exact}
         </p>

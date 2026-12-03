@@ -450,6 +450,14 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     // A paused queue's card: what waits, in full, and where it is resumed.
     const paused = needsYou.locator("[data-overview-needs-row]").filter({ hasText: "HUD polish" });
     await expect(paused.getByRole("link", { name: "HUD polish", exact: true })).toBeVisible();
+    // Its own card's button, read before the review card takes the answers over.
+    const rowButton = paused.getByRole("button", { name: "Review queue", exact: true });
+    const looks = ["height", "border-radius", "font-size", "font-weight"];
+    const rowLooks = await Promise.all(
+      looks.map((property) =>
+        rowButton.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property),
+      ),
+    );
     await paused
       .getByRole("button", { name: "Review HUD polish" })
       .click({ position: { x: 30, y: 12 } });
@@ -483,15 +491,12 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     });
     expect(sides.reviewLeft).toBe(sides.padLeft);
     expect(sides.askRight).toBe(sides.padRight);
-    // The same button as its row's, which opens the chat where the queue is resumed.
-    const rowButton = paused.getByRole("button", { name: "Review queue", exact: true });
+    // The same button as its card's, which opens the chat where the queue is resumed.
     const cardButton = card.getByRole("button", { name: "Review queue" });
-    for (const property of ["height", "border-radius", "font-size", "font-weight"])
+    for (const [index, property] of looks.entries())
       expect(
         await cardButton.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property),
-      ).toBe(
-        await rowButton.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property),
-      );
+      ).toBe(rowLooks[index]);
     await cardButton.click();
     await expect(card).toHaveCount(0);
     await expect(supervisor).toHaveCount(0);
@@ -569,6 +574,7 @@ test("the review card says what the agent last said, and nothing twice", async (
     await page.goto("/");
     const needsYou = page.getByTestId("overview-page").getByRole("region", { name: "Needs you" });
     // A failure from before the app first ran counts as seen; this one needs the person.
+    await expect(needsYou.locator("[data-overview-needs-row]")).toHaveCount(2);
     await run({ kind: "send", sessionId: cleanup.notes, text: "fail now" });
     await expect.poll(() => agent(cleanup.notes)?.status).toBe("failed");
     await expect(needsYou.locator("[data-overview-needs-row]")).toHaveCount(3);
