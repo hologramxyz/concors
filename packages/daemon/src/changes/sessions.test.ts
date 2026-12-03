@@ -100,6 +100,17 @@ const send = (c: DaemonConnection, sessionId: string, text: string) =>
 const agentOf = (c: DaemonConnection, id: string) => c.agents.find((agent) => agent.id === id);
 
 it("tracks each chat's own files, commits them, and keeps the lists across a restart", async () => {
+  const turnsEnded = new Map<string, Promise<void>>();
+  const observe = SessionChangeTracker.prototype.observe;
+  vi.spyOn(SessionChangeTracker.prototype, "observe").mockImplementation(function (
+    this: SessionChangeTracker,
+    prior,
+    next,
+  ) {
+    const observed = observe.call(this, prior, next);
+    if (next.status === "done") turnsEnded.set(next.id, observed);
+    return observed;
+  });
   const beforeTurn = SessionChangeTracker.prototype.beforeTurn;
   vi.spyOn(SessionChangeTracker.prototype, "beforeTurn").mockImplementation(function (
     this: SessionChangeTracker,
@@ -126,6 +137,9 @@ it("tracks each chat's own files, commits them, and keeps the lists across a res
   await send(c, first, "edit-file src/header.ts");
   await expect.poll(() => agentOf(c, first)?.changes?.files).toBe(1);
   await expect.poll(() => agentOf(c, first)?.status).toBe("done");
+  const firstEnded = turnsEnded.get(first);
+  expect(firstEnded).toBeDefined();
+  await firstEnded;
   expect(readyForReview(agentOf(c, first)!)).toBe(true);
   // A command's change is credited to the chat whose turn made it.
   await send(c, second, "shell-file app.ts");
