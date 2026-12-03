@@ -227,6 +227,47 @@ describe("SessionChangeTracker", () => {
     expect(fake.byId.get(id)?.changes?.files).toBe(1);
   });
 
+  it("does not claim a later chat's shell edit in a delayed final scan", async () => {
+    const root = gitRepo();
+    roots.push(root);
+    const first = agent(root);
+    const second = agent(root);
+    const fake = host([first, second]);
+    let didStart: () => void = () => undefined;
+    const scanning = new Promise<void>((resolve) => (didStart = resolve));
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let scans = 0;
+    const tracker = new SessionChangeTracker(fake, async (cwd, args, options) => {
+      if (args[0] === "status" && ++scans === 2) {
+        didStart();
+        await gate;
+      }
+      return runGit(cwd, args, options);
+    });
+    trackers.push(tracker);
+    const firstWorking = { ...first, status: "working", turnId: "first" } as const;
+    fake.byId.set(first.id, firstWorking);
+    await tracker.observe(first, firstWorking);
+    writeFileSync(join(root, "first.ts"), "first\n");
+    await tracker.edited(first.id, root, ["first.ts"]);
+    const firstDone = { ...firstWorking, status: "done" } as const;
+    fake.byId.set(first.id, firstDone);
+    const firstEnded = tracker.observe(firstWorking, firstDone);
+    try {
+      await scanning;
+      await turn(tracker, fake, second.id, async () => {
+        writeFileSync(join(root, "app.ts"), "second\n");
+        release();
+        await firstEnded;
+      });
+      expect(tracker.files(first.id)?.files.map((file) => file.path)).toEqual(["first.ts"]);
+      expect(tracker.files(second.id)?.files.map((file) => file.path)).toEqual(["app.ts"]);
+    } finally {
+      release();
+    }
+  });
+
   it("credits no command changes when another session worked at the same time", async () => {
     const { root, sessions, fake, tracker } = setup(2);
     const [first, second] = sessions as [AgentInfo, AgentInfo];

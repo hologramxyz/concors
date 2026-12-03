@@ -95,12 +95,18 @@ interface Turn {
   shared: boolean;
 }
 
+interface TurnEnd {
+  sequence: number;
+  later: Promise<Turn | null>[];
+}
+
 export class SessionChangeTracker {
   readonly #host: ChangeTrackerHost;
   readonly #run: GitRun;
   readonly #records = new Map<string, SessionRecord>();
   readonly #turns = new Map<string, Turn>();
-  readonly #starting = new Map<string, Promise<void>>();
+  readonly #baselines = new Map<string, Promise<Turn | null>>();
+  readonly #ending = new Set<TurnEnd>();
   readonly #roots = new Map<string, { at: number; root: Promise<string | null> }>();
   readonly #reconciling = new Map<string, Promise<void>>();
   readonly #pending = new Map<string, ReturnType<typeof setTimeout>>();
@@ -206,17 +212,21 @@ export class SessionChangeTracker {
     if (
       next.status === "working" &&
       (!active(prior.status) || prior.turnId !== next.turnId) &&
-      !(
-        prior.turnId?.startsWith("pending:") &&
-        (this.#turns.has(next.id) || this.#starting.has(next.id))
-      )
+      !(prior.turnId?.startsWith("pending:") && this.#baselines.has(next.id))
     )
-      work.push(this.#turnStarted(next).catch(() => undefined));
+      work.push(this.#turnStarted(next).then(() => undefined));
     if (active(prior.status) && !active(next.status)) {
+      const end: TurnEnd = { sequence: ++this.#clock, later: [] };
+      this.#ending.add(end);
+      const baseline = this.#baselines.get(next.id);
+      this.#baselines.delete(next.id);
       this.#releaseWaiting(next.id);
-      // After the start's snapshot, when a turn was quicker than reading it.
-      const started = this.#starting.get(next.id) ?? Promise.resolve();
-      work.push(started.then(() => this.#turnEnded(next.id)).catch(() => undefined));
+      work.push(
+        Promise.resolve(baseline)
+          .then((turn) => this.#turnEnded(next.id, turn, end))
+          .catch(() => undefined)
+          .finally(() => this.#ending.delete(end)),
+      );
     }
     return this.#trackWork(Promise.all(work).then(() => undefined));
   }
@@ -227,7 +237,7 @@ export class SessionChangeTracker {
    */
   beforeTurn(agent: AgentInfo): Promise<void> {
     if (this.#closing) return Promise.resolve();
-    return this.#turnStarted(agent).catch(() => undefined);
+    return this.#turnStarted(agent).then(() => undefined);
   }
 
   /**
@@ -394,19 +404,16 @@ export class SessionChangeTracker {
     this.#cleanOverlaps(root);
   }
 
-  #turnStarted(agent: AgentInfo): Promise<void> {
-    const started = this.#trackWork(this.#snapshot(agent, Date.now()));
-    this.#starting.set(agent.id, started);
-    const remove = () => {
-      if (this.#starting.get(agent.id) === started) this.#starting.delete(agent.id);
-    };
-    void started.then(remove, remove);
-    return started;
+  #turnStarted(agent: AgentInfo): Promise<Turn | null> {
+    const baseline = this.#trackWork(this.#snapshot(agent, Date.now()).catch(() => null));
+    this.#baselines.set(agent.id, baseline);
+    for (const end of this.#ending) end.later.push(baseline);
+    return baseline;
   }
 
-  async #snapshot(agent: AgentInfo, since: number) {
+  async #snapshot(agent: AgentInfo, since: number): Promise<Turn | null> {
     const root = await this.root(agent.directory);
-    if (!root || this.#closing) return;
+    if (!root || this.#closing) return null;
     let shared = false;
     for (const [id, turn] of this.#turns)
       // A turn whose end is still being processed is over: it no longer shares this one.
@@ -417,22 +424,40 @@ export class SessionChangeTracker {
     const turn: Turn = { root, since, dirty: null, shared };
     this.#turns.set(agent.id, turn);
     const status = await checkoutStatus(root, this.#run).catch(() => null);
-    if (!status || status.size > MAX_SCANNED) return;
+    if (!status || status.size > MAX_SCANNED) return turn;
     const dirty = new Map<string, string>();
     for (const path of status.keys()) dirty.set(path, (await fingerprint(root, path)).print);
     turn.dirty = dirty;
+    return turn;
   }
 
-  async #turnEnded(sessionId: string) {
+  async #turnEnded(sessionId: string, turn: Turn | null | undefined, end: TurnEnd) {
     if (this.#closing) return;
-    const turn = this.#turns.get(sessionId);
-    this.#turns.delete(sessionId);
+    if (turn && this.#turns.get(sessionId) === turn) this.#turns.delete(sessionId);
     const agent = this.#host.agent(sessionId);
     const root = turn?.root ?? (agent ? await this.root(agent.directory) : null);
     if (!root || this.#closing) return;
     if (turn?.dirty && !turn.shared && agent) {
       const status = await checkoutStatus(root, this.#run).catch(() => null);
       if (status && status.size <= MAX_SCANNED) {
+        const candidates = new Map<string, string>();
+        for (const path of status.keys()) {
+          // Changed since the start, or written after the prompt went out: the snapshot is read
+          // while the turn begins, so a quick command can beat it.
+          const { print, modified } = await fingerprint(root, path);
+          if (turn.dirty.get(path) === print && modified < turn.since) continue;
+          candidates.set(path, print);
+        }
+        let next: Turn | undefined;
+        if (candidates.size) {
+          // The next baseline bounds what a late scan can attribute to the finished turn.
+          for (const pending of end.later.slice()) {
+            const later = await pending;
+            if (later?.root !== root) continue;
+            next = later;
+            break;
+          }
+        }
         const others = new Set(
           [...this.#records]
             .filter(([id, record]) => id !== sessionId && record.root === root)
@@ -440,18 +465,17 @@ export class SessionChangeTracker {
         );
         const now = new Date().toISOString();
         let changed = false;
-        for (const path of status.keys()) {
-          if (others.has(path)) continue;
-          // Changed since the start, or written after the prompt went out: the snapshot is read
-          // while the turn begins, so a quick command can beat it.
-          const { print, modified } = await fingerprint(root, path);
-          if (turn.dirty.get(path) === print && modified < turn.since) continue;
+        for (const [path, print] of candidates) {
+          if (others.has(path) || (this.#touched.get(`${sessionId}\0${path}`) ?? 0) > end.sequence)
+            continue;
+          if (next && next.dirty?.get(path) !== print) continue;
           this.#track(sessionId, root, path, now);
           changed = true;
         }
         if (changed) this.#save(sessionId);
       }
     }
+    this.#ending.delete(end);
     await this.reconcile(root);
   }
 
