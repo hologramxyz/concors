@@ -167,6 +167,10 @@ export async function lineCounts(
         status === "deleted"
           ? null
           : await worktreeBytes(join(root, path), prior !== null, mode?.["working-tree-encoding"]);
+      if (current === DIRECTORY) {
+        current = await worktreeGitlink(root, path, run).catch(() => undefined);
+        if (current === null) continue;
+      }
       if (current === undefined) continue;
       if (current === UNCOUNTED_CONTENT) {
         counts.set(path, { added: 0, removed: 0, binary: true });
@@ -191,11 +195,13 @@ async function committedBlobs(
   const blobs = new Map<string, string | null | typeof UNCOUNTED_CONTENT>();
   if (base === EMPTY_TREE) return new Map(paths.map((path) => [path, null]));
   const entries = await readBlobBatch(root, base, paths, run, false);
+  const missing = [...entries].filter(([, entry]) => entry === null).map(([path]) => path);
+  const links = await committedGitlinks(root, base, missing, run);
   let batch: string[] = [];
   let size = 0;
   for (const [path, entry] of entries) {
     if (!entry) {
-      blobs.set(path, null);
+      blobs.set(path, links.get(path) ?? null);
       continue;
     }
     if (entry.size > NEW_FILE_READ) {
@@ -215,6 +221,38 @@ async function committedBlobs(
     for (const [name, blob] of await readBlobBatch(root, base, batch, run, true))
       blobs.set(name, blob?.bytes ?? null);
   return blobs;
+}
+
+async function committedGitlinks(root: string, base: string, paths: string[], run: GitRun) {
+  const links = new Map<string, string>();
+  if (!paths.length) return links;
+  // A superproject may not have the submodule commit object, but the tree has its ID.
+  const output = await run(root, [
+    "ls-tree",
+    "-z",
+    "--full-tree",
+    base,
+    "--",
+    ...paths.map(literal),
+  ]);
+  for (const record of output.split("\0")) {
+    const match = /^160000 commit ([a-f0-9]+)\t(.+)$/s.exec(record);
+    if (match?.[1] && match[2]) links.set(match[2], gitlinkText(match[1]));
+  }
+  return links;
+}
+
+const gitlinkText = (revision: string) => `Subproject commit ${revision}\n`;
+
+async function worktreeGitlink(root: string, path: string, run: GitRun): Promise<string | null> {
+  const index = await run(root, ["ls-files", "--stage", "-z", "--", literal(path)]);
+  const staged = /^160000 ([a-f0-9]+) 0\t/.exec(index)?.[1];
+  if (!staged) return null;
+  // When the checkout is uninitialized, rev-parse finds the parent repository instead.
+  const [prefix, revision] = (
+    await run(join(root, path), ["rev-parse", "--show-prefix", "HEAD"])
+  ).split(/\r?\n/);
+  return gitlinkText(prefix === "" && revision ? revision : staged);
 }
 
 async function readBlobBatch(
@@ -259,15 +297,18 @@ async function readBlobBatch(
 
 const BINARY_PROBE_BYTES = 8_000;
 const UNCOUNTED_CONTENT = Symbol("uncounted file content");
+const DIRECTORY = Symbol("worktree directory");
 
 async function worktreeBytes(
   file: string,
   tracked: boolean,
   encoding: string | undefined,
-): Promise<string | null | undefined | typeof UNCOUNTED_CONTENT> {
+): Promise<string | null | undefined | typeof UNCOUNTED_CONTENT | typeof DIRECTORY> {
   try {
-    if ((await lstat(file)).isSymbolicLink())
+    const info = await lstat(file);
+    if (info.isSymbolicLink())
       return (await readlink(file, { encoding: "buffer" })).toString("latin1");
+    if (info.isDirectory()) return DIRECTORY;
     return await withRegularFile(file, async (handle, size) => {
       const encoded = encoding && encoding !== "set" && encoding !== "unset";
       if (size > NEW_FILE_READ) {

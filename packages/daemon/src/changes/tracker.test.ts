@@ -134,7 +134,7 @@ describe("working-tree line counts", () => {
     );
     expected.set("untracked-é", { added: 2, removed: 0, binary: false });
     const safeGit: git.GitRun = (cwd, args, options) => {
-      expect(["rev-parse", "cat-file", "config", "check-attr"]).toContain(args[0]);
+      expect(["rev-parse", "cat-file", "config", "check-attr", "ls-tree"]).toContain(args[0]);
       return runGit(cwd, args, options);
     };
     expect(await lineCounts(root, await checkoutStatus(root), safeGit)).toEqual(expected);
@@ -202,6 +202,49 @@ describe("working-tree line counts", () => {
     );
     expect(await lineCounts(root, await checkoutStatus(root))).toEqual(expected);
   });
+
+  it.each(["added", "modified", "dirty", "deleted", "cached removal"])(
+    "matches numstat for a %s submodule",
+    async (change) => {
+      const root = gitRepo();
+      const origin = gitRepo();
+      roots.push(root, origin);
+      const path = "sub module";
+      const directory = join(root, path);
+      await runGit(root, ["-c", "protocol.file.allow=always", "submodule", "add", origin, path]);
+      if (change !== "added") await runGit(root, ["commit", "-m", "Add submodule"]);
+      if (change === "modified" || change === "dirty") {
+        writeFileSync(join(directory, "app.ts"), "submodule change\n");
+        if (change === "modified")
+          await runGit(directory, [
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "-am",
+            "Change submodule",
+          ]);
+      } else if (change === "deleted") {
+        rmSync(directory, { recursive: true, force: true });
+      } else if (change === "cached removal") {
+        await runGit(root, ["rm", "--cached", "--", path]);
+      }
+
+      const expected = parseNumstat(
+        await runGit(root, ["diff", "HEAD", "--numstat", "-z", "--", path]),
+      );
+      expect(expected.get(path)).toEqual({
+        added: ["deleted", "cached removal", "dirty"].includes(change) ? 0 : 1,
+        removed: ["added", "dirty"].includes(change) ? 0 : 1,
+        binary: false,
+      });
+      const status = await checkoutStatus(root);
+      expect(status.has(path)).toBe(true);
+      status.delete(".gitmodules");
+      expect(await lineCounts(root, status)).toEqual(expected);
+    },
+  );
 
   it("returns no counts for an empty set of paths", async () => {
     const run = vi.fn<git.GitRun>();
