@@ -81,7 +81,8 @@ describe("answeredNotice", () => {
     const title = (detail: string, quote = "> Write haiku.txt") =>
       answeredNotice(notice(`${sentence}\n\n${quote}\n\nAllowed once.`, { detail }))?.title;
     expect(title(write)).toBe("Write haiku.txt");
-    expect(title(run, "> pnpm test")).toBe("Run pnpm test");
+    // A command in words; the command itself is in the opened row.
+    expect(title(run, "> pnpm test")).toBe("Run a command");
     expect(title(described, "> pnpm test")).toBe("Run the test suite");
     expect(title(asked, "> Which color?")).toBe("Which color?");
     // Notices from before the daemon kept requests, or with details that are not one, have none.
@@ -285,8 +286,8 @@ describe("the daemon's answered-approval notice", () => {
       command: true,
       // Nothing saved how it was answered.
       outcome: "Answered",
-      // Named as the Needs you dialog names it, from the request the daemon keeps.
-      title: "Run pnpm test",
+      // Named in plain words from the request the daemon keeps; the command is in the opened row.
+      title: "Run a command",
     });
     // Folded with another, it still names its chat.
     expect(answeredRuns<Row>([item!, item!], (id) => id === CHAT)[0]?.answered).toHaveLength(2);

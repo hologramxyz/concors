@@ -23,7 +23,19 @@ test("mobile Supervisor uses the shared chat and composer through the native rel
   await page.screenshot({ path: test.info().outputPath("overview-mobile.png") });
   await button.click();
   await expect(ui.getByTestId("supervisor-page")).toBeVisible();
-  await expect(ui.getByRole("heading", { name: "Supervisor" })).toBeVisible();
+  const title = ui.getByRole("heading", { name: "Supervisor" });
+  await expect(title).toBeVisible();
+  // On top of the sheet, not under it. The floating header lets touches through to what is under
+  // it, so its title takes them for this one look.
+  expect(
+    await title.evaluate((h1) => {
+      h1.style.pointerEvents = "auto";
+      const box = h1.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      h1.style.pointerEvents = "";
+      return !!hit && h1.contains(hit);
+    }),
+  ).toBe(true);
   const composer = ui.getByRole("textbox", { name: /Message / });
   await expect(composer).toBeVisible();
   await composer.fill("Find the chat about our mobile release");

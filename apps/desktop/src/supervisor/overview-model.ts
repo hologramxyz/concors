@@ -182,8 +182,8 @@ export function pendingNeeds(pending: AgentPending, engine: string): OverviewRow
 
 /**
  * The short form of what an item asks, the review's title: the request's own words when it has
- * them ("Run the test suite"), else its verb and the file's name alone ("Write REPEAT.md"), the
- * command it would run ("Run pnpm test"), or the question. Never the row's "Approve:" or a full
+ * them ("Run the test suite"), else its verb and the file's name alone ("Write REPEAT.md"), "Run a
+ * command" for a command, or the question. Never the row's "Approve:" or a full
  * path; the request box under it has the path.
  */
 export function needsTitle(needs: OverviewRow["needs"]): string {
@@ -194,7 +194,8 @@ export function needsTitle(needs: OverviewRow["needs"]): string {
   if (needs.description && needs.description !== needs.verb) return needs.description;
   const name = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
   if (needs.verb) return `${needs.verb} ${needs.path ? name(needs.text) : needs.text}`;
-  if (needs.code) return `Run ${needs.text}`;
+  // A command in words: what it runs is behind the row's chevron.
+  if (needs.code) return "Run a command";
   return needs.text;
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { AgentInfo } from "@concors/protocol";
-import { firstSentence, pausedWords, plainStatus } from "./plain-status";
-import type { OverviewRow } from "./overview-model";
+import type { AgentInfo, AgentPending } from "@concors/protocol";
+import { firstSentence, pausedWords, plainStatus, requestWords } from "./plain-status";
+import { pendingNeeds, type OverviewRow } from "./overview-model";
 
 const agent = (patch: Partial<AgentInfo> = {}) =>
   ({ id: "a", status: "idle", error: null, ...patch }) as AgentInfo;
@@ -95,5 +95,27 @@ describe("firstSentence", () => {
       "Bumped to 2.4.1 today.",
     );
     expect(firstSentence("**TL;DR:** Two typos fixed")).toBe("Two typos fixed");
+  });
+});
+
+describe("one wording for a request everywhere", () => {
+  it("uses Claude Code's description of a command when it gives one", () => {
+    const pending = {
+      kind: "approval",
+      id: "approval-1",
+      title: "Allow command execution?",
+      summary: `${JSON.stringify({ command: "pnpm test", description: "Run the test suite" })}\nBash`,
+      detail: JSON.stringify({
+        command: JSON.stringify({ command: "pnpm test", description: "Run the test suite" }),
+        reason: "Bash",
+      }),
+      decisions: ["accept", "decline"],
+      questions: [],
+    } as unknown as AgentPending;
+    const needs = pendingNeeds(pending, "claude");
+    expect(needs && requestWords(needs)).toBe("Wants to run the test suite");
+    const plain = { ...pending, summary: "pnpm test", detail: "" } as AgentPending;
+    const bare = pendingNeeds(plain, "claude");
+    expect(bare && requestWords(bare)).toBe("Wants to run a command");
   });
 });

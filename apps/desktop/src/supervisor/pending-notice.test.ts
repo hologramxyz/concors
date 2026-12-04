@@ -352,11 +352,11 @@ describe("the pending block", () => {
       .replace(/\s+/g, " ")
       .trim();
 
-  it("reads the chat, then the state, then the command in plain words, then its answers", () => {
+  it("reads the chat, then the state, then the request in its Overview row's words, then its answers", () => {
     const html = render(notice(approval("pnpm test")));
     // The command itself is behind "Review request details", closed at first.
     expect(text(html)).toBe(
-      "Star Catcher / Game QA Needs your approval Run a command Review request details Allow once Decline",
+      "Star Catcher / Game QA Needs your approval Wants to run a command Review request details Allow once Decline",
     );
     expect(html).toContain('aria-label="Game QA needs your approval"');
   });
@@ -364,7 +364,7 @@ describe("the pending block", () => {
   it("puts the instructions queued behind it under the command, above the buttons", () => {
     const tail = "Answer it here or in that chat. 2 follow-up instruction(s) are queued behind it.";
     expect(text(render(notice(approval("pnpm test", tail))))).toBe(
-      "Star Catcher / Game QA Needs your approval Run a command 2 instructions queued behind this Review request details Allow once Decline",
+      "Star Catcher / Game QA Needs your approval Wants to run a command 2 instructions queued behind this Review request details Allow once Decline",
     );
   });
 

@@ -864,7 +864,8 @@ function MobileWorkspaceContent({
                             </NativeHeaderButton>
                           )}
                           {page?.kind === "supervisor" ? (
-                            <h1 className="flex min-w-0 flex-1 items-center gap-2 text-base font-medium">
+                            // Above the fade a chat draws under the header, as its controls are.
+                            <h1 className="relative z-10 flex min-w-0 flex-1 items-center gap-2 text-base font-medium">
                               <BotIcon
                                 shape="supervisor"
                                 animate
@@ -898,7 +899,9 @@ function MobileWorkspaceContent({
                             </h1>
                           )}
                           {page?.kind === "supervisor" && (
-                            <SupervisorActions workspace={workspace} />
+                            <div className="relative z-10 flex">
+                              <SupervisorActions workspace={workspace} />
+                            </div>
                           )}
                           <NativeHeaderButton
                             icon="files"

@@ -16,21 +16,31 @@ export function plainStatus(
     if (!needs) return "Waiting for you";
     if (needs.action === "Failed") return failureWords(agent.error);
     if (needs.action === "Queue paused") return pausedWords(row.queued);
-    if (needs.action === "Respond") return "Waiting for your answer";
-    // A question reads as what it asks.
-    if (!needs.action) return needs.text || "Waiting for your answer";
-    // An approval: in its own words when it has them, else what it would do, in plain words.
-    if (needs.description && needs.description !== needs.verb)
-      return `Wants to ${lowerFirst(needs.description.replace(/[.!]+$/, ""))}`;
-    if (needs.verb)
-      return `Wants to ${plainVerb(needs.verb)} ${needs.path ? fileName(needs.text) : needs.text}`;
-    if (needs.code) return "Wants to run a command";
-    return "Wants your OK to carry on";
+    return requestWords(needs);
   }
   if (row.group === "Working") return firstSentence(row.update) || "Working on it";
   if (agent.status === "failed") return failureWords(agent.error);
   if (agent.status === "interrupted") return "Stopped before it finished";
   return firstSentence(row.update) || "Finished without a reply";
+}
+
+/**
+ * A request in plain words, the same on an Overview row or card, in the Needs you dialog's title
+ * and in the Supervisor's chat: a question as what it asks; an approval in Claude Code's own words
+ * when it gives them ("Wants to run the test suite"), else what it would do ("Wants to run a
+ * command", "Wants to edit cart.js").
+ */
+export function requestWords(needs: NonNullable<OverviewRow["needs"]>): string {
+  if (needs.action === "Respond") return "Waiting for your answer";
+  // A question reads as what it asks.
+  if (!needs.action) return needs.text || "Waiting for your answer";
+  // An approval: in its own words when it has them, else what it would do, in plain words.
+  if (needs.description && needs.description !== needs.verb)
+    return `Wants to ${lowerFirst(needs.description.replace(/[.!]+$/, ""))}`;
+  if (needs.verb)
+    return `Wants to ${plainVerb(needs.verb)} ${needs.path ? fileName(needs.text) : needs.text}`;
+  if (needs.code) return "Wants to run a command";
+  return "Wants your OK to carry on";
 }
 
 /** A paused queue: what waits in it, said as what did not happen. */

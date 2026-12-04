@@ -12,9 +12,8 @@ import { TryAgain } from "./try-again";
 
 /**
  * One chat on Overview, the same in List and on Board: its name in the title style (after its
- * workspace only when several workspaces are on screen); one plain sentence, the written
- * explanation when the daemon has one, else where it stands in everyday words (`plainStatus`);
- * then, quietly, the files it changed and how long ago; then what it needs done, with "Ask
+ * workspace only when several workspaces are on screen); one plain sentence, where it stands in
+ * everyday words (`plainStatus`), the same on a phone and in the Supervisor's chat; then, quietly, the files it changed and how long ago; then what it needs done, with "Ask
  * Supervisor" at the right. No model, no command, no path. The whole card is one target: a Needs
  * you card opens the review (or, on a phone, the chat), any other its chat; its own controls sit
  * above it.
@@ -46,8 +45,10 @@ export function OverviewCard({
 }) {
   const { agent, needs } = row;
   const waiting = row.group === "Needs you";
-  const explanation = useExplanation(agent);
-  const sentence = waiting && explanation.status === "ready" ? explanation.text : plainStatus(row);
+  // The written explanation is the Needs you dialog's alone; asked for here still, as before, so the
+  // dialog has it at once. Rows and cards say what each needs in the same short words everywhere.
+  useExplanation(agent);
+  const sentence = plainStatus(row);
   const failed = needs?.action === "Failed";
   const approval = agent.pending[0]?.kind === "approval" ? agent.pending[0] : undefined;
   const question = agent.pending[0]?.kind === "questions";
@@ -91,8 +92,14 @@ export function OverviewCard({
         )}
       >
         <div className="flex min-w-0 items-center gap-2">
-          <h3 className="min-w-0 flex-1 truncate text-base font-medium" title={title}>
-            {workspace && <span className="text-muted-foreground">{workspace} / </span>}
+          {/* Short of room, the workspace gives way first; the chat's name is cut only once the
+              workspace is gone. */}
+          <h3 className="flex min-w-0 flex-1 text-base font-medium" title={title}>
+            {workspace && (
+              <span className="min-w-0 truncate whitespace-pre text-muted-foreground">
+                {workspace} /{" "}
+              </span>
+            )}
             {onReview ? (
               // The review opens from the card; its chat, from its name.
               <button
@@ -101,13 +108,13 @@ export function OverviewCard({
                 onClick={onOpen}
                 className={cn(
                   control,
-                  "rounded-sm text-left outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
+                  "max-w-full shrink-0 truncate rounded-sm text-left outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
                 )}
               >
                 {name}
               </button>
             ) : (
-              name
+              <span className="max-w-full shrink-0 truncate">{name}</span>
             )}
           </h3>
           {row.group === "Working" ? (

@@ -50,10 +50,15 @@ const server = createDaemonServer(loadDaemonConfig({ port, logLevel: "warn" }, {
         .find((entry) => entry.startsWith(label))
         ?.slice(label.length)
         .trim() ?? "";
-    return {
-      text: `${line("Bot:")} is waiting on you: ${line("Waiting:").replace(/[.:]+$/, "")}. Once you answer, it carries on.`,
-      model: "test-small",
-    };
+    // One or two plain sentences, as the prompt asks the real model for: what it wants or what
+    // went wrong, then what happens next. No chat name in front and none of the request's labels.
+    const waiting = line("Waiting:");
+    const text = waiting.startsWith("Approval requested:")
+      ? "It wants your OK before it goes on. Once you answer, it carries on."
+      : waiting.startsWith("Question for the person:")
+        ? "It has a question for you. Once you answer, it carries on."
+        : "Its last turn stopped with an error. Try again when you're ready.";
+    return { text, model: "test-small" };
   },
   agentProviderFactory: (cwd, handler, provider, tools) => {
     const agent = new TestAgentProvider(handler, provider, tools);

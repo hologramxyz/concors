@@ -2043,6 +2043,11 @@ body {
 .mobile-supervisor-sheet {
   animation: mobile-drawer-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+/* The sheet is positioned and rises, so it would paint over the floating header and hide its title;
+   the header stays above it, as over any chat. */
+.mobile-main:has([data-supervisor-sheet]) > .mobile-header {
+  z-index: 1;
+}
 @media (prefers-reduced-motion: reduce) {
   .mobile-supervisor-sheet {
     animation: none;

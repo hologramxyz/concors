@@ -5,6 +5,7 @@ import { cn } from "cn";
 import { AgentLoadingIcon } from "@/agents/activity";
 import { useListedAgents } from "@/notifications/context";
 import { SidebarEmpty, SidebarSection } from "@/components/sidebar-section";
+import { NeedsYouCount } from "./nav";
 import {
   canReview,
   doneInView,
@@ -139,9 +140,17 @@ export function OverviewList({
               // what runs and what is ready for review lead.
               defaultExpanded={group !== "Done"}
               action={
-                <span className="shrink-0 pr-2 text-xs text-muted-foreground tabular-nums">
-                  {grouped.length}
-                </span>
+                group === "Needs you" ? (
+                  // What waits on the person, in the Needs you colour, as on the Board and in the
+                  // sidebar.
+                  <span data-list-needs-count="" className="mr-2 flex shrink-0">
+                    <NeedsYouCount count={grouped.length} />
+                  </span>
+                ) : (
+                  <span className="shrink-0 pr-2 text-xs text-muted-foreground tabular-nums">
+                    {grouped.length}
+                  </span>
+                )
               }
             >
               <ul className="space-y-3 pt-1">

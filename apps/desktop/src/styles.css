@@ -1084,8 +1084,15 @@ html[data-pane-resizing="row"] * {
   height: 36px;
   pointer-events: none;
 }
+/* The chat page's top spacing; in a narrow column, room for the message list's button when it shows
+   (the Supervisor's quick chat had an empty band above its first item without one). */
 .chat-timeline-shell > .chat-scroll {
-  padding-top: 44px;
+  padding-top: 16px;
+}
+@container (max-width: 639.98px) {
+  .chat-timeline-shell:has(.message-list-trigger) > .chat-scroll {
+    padding-top: 44px;
+  }
 }
 @container (min-width: 640px) {
   .message-rail {

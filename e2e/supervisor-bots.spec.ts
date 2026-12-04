@@ -228,7 +228,8 @@ test("needs you is yellow everywhere, with readable counts, and red only for fai
   // in both themes.
   await expect.poll(count, { timeout: 20000 }).toBe(before + 1);
   const pill = page.locator("[data-overview-nav] [data-needs-you-count]");
-  const badges = [pill, page.locator("[data-board-needs-count]")];
+  // The same pill on the Board's column (the List's header has it too).
+  const badges = [pill, page.locator("[data-board-needs-count] [data-needs-you-count]")];
   const contrast = (badge: (typeof badges)[number]) =>
     badge.evaluate((element) => {
       const rgb = (color: string) => {

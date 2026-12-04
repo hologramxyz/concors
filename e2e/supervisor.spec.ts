@@ -665,6 +665,8 @@ test("an answered request joins the fold of results around it, once answered", a
     await send(cleanup.tests, "Please approve the test command");
     const waiting = log.getByRole("article", { name: "Game QA needs your approval" });
     await expect(waiting.getByRole("button", { name: "Allow once" })).toBeVisible();
+    // In the words its Overview row and the Needs you dialog use, the command behind its details.
+    await expect(waiting.locator("[data-pending-action]")).toHaveText("Wants to run a command");
     for (const turn of [2, 3]) {
       await send(cleanup.notes, `long-reply ${turn}`);
       await expect(finished).toHaveCount(turn);
@@ -675,6 +677,15 @@ test("an answered request joins the fold of results around it, once answered", a
     await expect(summary).toHaveText("4 earlier results Release editor, Game QA");
     await summary.click();
     await expect(fold.getByText("Answered", { exact: true })).toBeVisible();
+    // The answered request in plain words, not its command in monospace; the command opens under it.
+    const answered = fold.locator("article[data-answered]");
+    await expect(answered).toContainText("Run a command");
+    await expect(answered).not.toContainText("pnpm test");
+    await expect(answered.locator(".font-mono")).toHaveCount(0);
+    // Its toggle lies under the row, the chat's link above it: opened from the keyboard.
+    await answered.locator("button[aria-expanded]").focus();
+    await page.keyboard.press("Enter");
+    await expect(answered).toContainText("pnpm test");
   } finally {
     off();
     control.disconnect();
@@ -798,6 +809,17 @@ test("the Supervisor's quick chat floats over Overview, opens, closes and is rem
   // Open: about 400 by 600, above the button and on its right edge, with its header.
   await button.click();
   await expect(popup).toBeVisible();
+  // Its first item sits at the chat page's top spacing, with no empty band under the header while
+  // there is no message list button to clear.
+  const timeline = popup.getByRole("log", { name: "Chat timeline" });
+  if (await timeline.count())
+    expect(
+      (await timeline.evaluate((el) =>
+        el.parentElement?.querySelector(".message-list-trigger")
+          ? null
+          : getComputedStyle(el).paddingTop,
+      )) ?? "16px",
+    ).toBe("16px");
   await expect(button).toHaveAttribute("aria-expanded", "true");
   // Measured once its short zoom in has settled.
   await expect.poll(async () => Math.round((await popup.boundingBox())?.width ?? 0)).toBe(400);

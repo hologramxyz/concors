@@ -1,5 +1,6 @@
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import { SidebarSection } from "@/components/sidebar-section";
+import { NeedsYouCount } from "./nav";
 import { OverviewCard } from "./overview-card";
 import { overviewGroups, reviewKey, severalWorkspaces, type OverviewRow } from "./overview-model";
 
@@ -63,11 +64,8 @@ export function SupervisorBoard({
               action={
                 title === "Needs you" && all.length > 0 ? (
                   // What waits on the person, in the Needs you colour.
-                  <span
-                    data-board-needs-count=""
-                    className="mr-2 shrink-0 rounded-full bg-warning px-1.5 text-[11px] leading-4 font-medium text-warning-foreground tabular-nums"
-                  >
-                    {all.length}
+                  <span data-board-needs-count="" className="mr-2 flex shrink-0">
+                    <NeedsYouCount count={all.length} />
                   </span>
                 ) : (
                   <span className="shrink-0 pr-2 text-xs text-muted-foreground tabular-nums">

@@ -67,9 +67,14 @@ test("Overview shows each session's status, what it needs, and the gist of its o
     const overview = list(page);
     const needsYou = overview.getByRole("region", { name: "Needs you" });
     await expect(needsYou).toContainText("Game QA");
-    // What it needs in one plain sentence (here, the written explanation, which names the
-    // chat), never the command itself.
-    await expect(needsYou).toContainText("Game QA is waiting on you");
+    // What it needs in one plain sentence, the same short words as on a phone (the written
+    // explanation is the dialog's alone), never the command itself.
+    await expect(needsYou).toContainText("Wants to run a command");
+    await expect(needsYou).not.toContainText("waiting on you");
+    // Its count in the same yellow pill as the Board's column and the sidebar.
+    await expect(needsYou.locator("[data-list-needs-count] [data-needs-you-count]")).toHaveClass(
+      /bg-warning/,
+    );
     await expect(needsYou.locator("code, pre")).toHaveCount(0);
     // A row with a review card opens the card; its chat's name is the way to the chat.
     await expect(needsYou.getByRole("button", { name: "Review Game QA" })).toBeVisible();
@@ -702,7 +707,7 @@ test("each waiting item has a written explanation in place of the agent's messag
     await open("Game QA");
     await expect(loading).toBeVisible();
     await expect(card.getByRole("button", { name: "Allow once" })).toBeVisible();
-    await expect(explanation).toHaveText(/^Game QA is waiting on you: Approval/);
+    await expect(explanation).toHaveText(/^It wants your OK before it goes on\./);
     await expect(loading).toHaveCount(0);
     await expect(card.locator("[data-overview-review-message]")).toHaveCount(0);
     const tops = await card.evaluate((el) =>
@@ -720,12 +725,12 @@ test("each waiting item has a written explanation in place of the agent's messag
     // A question and a failure have theirs too.
     await run({ kind: "send", sessionId: cleanup.ui, text: "I have a question" });
     await open("HUD polish");
-    await expect(explanation).toHaveText(/is waiting on you: Question for the person/);
+    await expect(explanation).toHaveText(/^It has a question for you\./);
     await page.keyboard.press("Escape");
     await run({ kind: "send", sessionId: cleanup.notes, text: "fail now" });
     await expect.poll(() => agent(cleanup.notes)?.status).toBe("failed");
     await open("Release editor");
-    await expect(explanation).toHaveText(/is waiting on you: The turn failed/);
+    await expect(explanation).toHaveText(/^Its last turn stopped with an error\./);
     await page.keyboard.press("Escape");
     // A question whose explanation would only restate it has none, and nothing in its place:
     // the question is the title.

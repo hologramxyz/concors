@@ -264,6 +264,19 @@ test("a chat's tool steps read in plain words, with what ran behind each chevron
     await expect(line(2)).toHaveAccessibleName("Read README.md");
     await expect(line(3)).toHaveAccessibleName(/^Edited cart\.js/);
     await expect(line(4)).toHaveAccessibleName("Searched the project");
+    // One space's width between the verb and what it acted on, not the row's wider gap.
+    for (const index of [1, 2, 4]) {
+      const gap = await steps.nth(index).evaluate((row) => {
+        const words = [...row.querySelectorAll("span")].filter(
+          (span) => span.children.length === 0 && span.textContent?.trim(),
+        );
+        const [verb, target] = words;
+        if (!verb || !target) return -1;
+        return target.getBoundingClientRect().left - verb.getBoundingClientRect().right;
+      });
+      expect(gap).toBeGreaterThan(1);
+      expect(gap).toBeLessThan(6);
+    }
     expect(await log.innerText()).not.toContain(directory);
     await page.screenshot({
       path: test.info().outputPath("chat-tool-steps.png"),

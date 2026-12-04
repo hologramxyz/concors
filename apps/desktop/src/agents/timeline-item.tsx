@@ -13,7 +13,9 @@ import { chatDot } from "@/agents/agent-status";
 import { ProjectImage } from "@/workspace/project-image";
 import { WorkspaceImageContext } from "@/workspace/use-project-icons";
 import { approvalParts } from "@/agents/approval-summary";
-import { approvalDetails, rowDescription, rowReviewView } from "@/agents/approval-details";
+import { approvalDetails, rowReviewView } from "@/agents/approval-details";
+import { pendingNeeds } from "@/supervisor/overview-model";
+import { requestWords } from "@/supervisor/plain-status";
 import { ApprovalReview, DiffLines } from "@/agents/pending-input";
 import { useHomePath } from "@/workspace/home-path";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
@@ -85,7 +87,6 @@ import {
 import { shortPath, useShortPath } from "./short-path";
 import {
   DECLINED,
-  commandLine,
   diffStat,
   exitCode,
   stepFailure,
@@ -617,7 +618,8 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
       ) : (
         <Icon className="size-3.5 shrink-0 text-muted-foreground" />
       )}
-      <span className={`shrink-0 text-muted-foreground ${running ? "agent-shimmer" : ""}`}>
+      {/* One space's width to what it acted on ("Ran a command"), not the row's wider gap. */}
+      <span className={`-mr-1 shrink-0 text-muted-foreground ${running ? "agent-shimmer" : ""}`}>
         {declined ? DECLINED : (said ?? control?.verb ?? (running ? LIVE_VERBS : STEP_VERBS)[kind])}
       </span>
     </>
@@ -817,11 +819,10 @@ function answeredChat(references: readonly SupervisorReference[], sessionId: str
 }
 
 /**
- * An answered request as one line, shaped as an answered step ("Ran echo test  Allowed once"):
- * its chat, linked as Supervisor's notice links it, what it asked for, and "Answered", which holds
- * however it was answered and whether or not the chat carried on. A command reads in monospace
- * without the `cd` in front, as a step's does; a question and a file request read in the normal
- * font. Opening the row shows the action in full when the line cuts it short. The chat's line takes
+ * An answered request as one line, shaped as an answered step ("Run a command Allowed once"):
+ * its chat, linked as Supervisor's notice links it, what it asked for in plain words, and how it
+ * was answered. A command reads as Claude Code's words for it, or "Run a command"; the command
+ * itself is in the opened row. Opening the row shows the action in full when the line cuts it short. The chat's line takes
  * at most half the row; on a phone its workspace is cut first within that (see `NoticeChat`).
  */
 function AnsweredRow({
@@ -843,8 +844,7 @@ function AnsweredRow({
   const { action, title } = notice;
   // Named as the Needs you dialog titles it, in words, when the notice keeps the request; the
   // action in full opens under it.
-  const command = notice.command && !title;
-  const line = title ?? (command ? commandLine(commandSummary(action)) : action);
+  const line = title ?? (notice.command ? "Run a command" : action);
   const target = useRef<HTMLSpanElement>(null);
   const cut = useCutOff(target, true);
   const expandable = cut || line !== action;
@@ -873,7 +873,7 @@ function AnsweredRow({
             ref={target}
             id={`${id}-action`}
             aria-hidden
-            className={`min-w-0 self-center truncate ${command ? "font-mono text-ui" : ""}`}
+            className="min-w-0 self-center truncate"
           >
             {line}
           </span>
@@ -1531,18 +1531,20 @@ function PendingBlock({
   // What the request would write, change or run, beyond what the action line quotes. A Codex file
   // change keeps its diff in the worker chat's timeline, which this chat does not have: none.
   const details = useMemo(() => (request ? approvalDetails(request) : null), [request]);
-  // A command leads in plain words, what Claude Code says it is for or "Run a command"; the
-  // command itself is behind "Review request details", in full.
+  // An approval leads in the same plain words as its Overview row and the Needs you dialog
+  // ("Wants to run a command", or Claude Code's own words for it); what it would run, write or
+  // change is behind "Review request details", in full.
+  const approval = notice.command || !!notice.file;
   const review = useMemo(
     () =>
-      notice.command
+      notice.command || notice.file
         ? (rowReviewView(details, "") ?? { kind: "input" as const, text: notice.action })
         : rowReviewView(details, notice.action),
-    [details, notice.action, notice.command],
+    [details, notice.action, notice.command, notice.file],
   );
-  const plain = notice.command
-    ? (rowDescription(details, notice.command) ?? "Run a command")
-    : undefined;
+  const engine = agent?.engine ?? agent?.provider ?? "";
+  const asked = useMemo(() => (request ? pendingNeeds(request, engine) : null), [request, engine]);
+  const plain = approval ? requestWords(asked || { action: "Approve", ...needs }) : undefined;
   return (
     <NeedsBlock
       label={`${chat.label} ${word.toLowerCase()}`}
