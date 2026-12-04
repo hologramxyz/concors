@@ -1,14 +1,7 @@
 // CodeMirror integration informed by Paseo a7a708b file-pane/editor (Apache-2.0).
 // See docs/project-files.md and third-party/paseo-LICENSE.
 import { useEffect, useRef } from "react";
-import {
-  Annotation,
-  Compartment,
-  EditorSelection,
-  EditorState,
-  Text,
-  Transaction,
-} from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import {
   EditorView,
   drawSelection,
@@ -21,29 +14,15 @@ import { bracketMatching, syntaxHighlighting } from "@codemirror/language";
 import { openSearchPanel, searchKeymap } from "@codemirror/search";
 import { createCodeMirrorHighlightStyle, getLanguageForFile } from "@getpaseo/highlight";
 import { getCM, Vim, vim } from "@replit/codemirror-vim";
-import { clampCaret } from "./editor-selection";
+import {
+  diskUpdate,
+  openEditorSource,
+  refreshEditorSource,
+  serializeEditorSource,
+} from "./editor-source";
 import type { FileLocation } from "./links";
 import { SYNTAX_COLORS } from "../theme/syntax-palette";
 
-const diskUpdate = Annotation.define<boolean>();
-const lineBreak = /\r\n?|\n/;
-const lineSeparator = (text: string, fallback = "\n") => {
-  const endings = text.match(/\r\n?|\n/g);
-  const first = endings?.[0];
-  return first && endings.every((ending) => ending === first) ? first : fallback;
-};
-
-function changedSpan(before: string, after: string) {
-  let from = 0;
-  let to = before.length;
-  let end = after.length;
-  while (from < to && from < end && before[from] === after[from]) from++;
-  while (to > from && end > from && before[to - 1] === after[end - 1]) {
-    to--;
-    end--;
-  }
-  return { from, to, end };
-}
 const saves = new WeakMap<object, () => void>();
 Vim.defineEx("write", "w", (cm) => saves.get(cm)?.());
 
@@ -76,7 +55,6 @@ export default function CodeEditor({
   const view = useRef<EditorView | null>(null);
   const settings = useRef(new Compartment());
   const colorMode = useRef(new Compartment());
-  const lineEndings = useRef(new Compartment());
   const callbacks = useRef({ onChange, onSave });
   useEffect(() => {
     callbacks.current = { onChange, onSave };
@@ -85,12 +63,13 @@ export default function CodeEditor({
   useEffect(() => {
     if (!host.current) return;
     const { content: text, path: filename } = initial.current;
+    const source = openEditorSource(text);
     const editor = new EditorView({
       parent: host.current,
       state: EditorState.create({
-        doc: Text.of(text.split(lineBreak)),
+        doc: source.doc,
         extensions: [
-          lineEndings.current.of(EditorState.lineSeparator.of(lineSeparator(text))),
+          ...source.extensions,
           lineNumbers(),
           history(),
           drawSelection(),
@@ -122,7 +101,7 @@ export default function CodeEditor({
           ]),
           EditorView.updateListener.of((update) => {
             if (update.docChanged && !update.transactions.some((tr) => tr.annotation(diskUpdate)))
-              callbacks.current.onChange(update.state.sliceDoc());
+              callbacks.current.onChange(serializeEditorSource(update.state));
           }),
           EditorView.theme({
             "&": {
@@ -202,25 +181,8 @@ export default function CodeEditor({
   useEffect(() => {
     const editor = view.current;
     if (!editor) return;
-    const state = editor.state;
-    if (state.sliceDoc() === content) return;
-    const separator = lineSeparator(content, state.lineBreak);
-    const doc = Text.of(content.split(lineBreak));
-    const text = doc.toString();
-    const { from, to, end } = changedSpan(state.doc.toString(), text);
-    const changes = state.changes({ from, to, insert: doc.slice(from, end) });
-    editor.dispatch({
-      changes,
-      selection: EditorSelection.create(
-        state.selection.ranges.map((range) => {
-          if (range.from >= to || range.to <= from) return range.map(changes, 1);
-          return EditorSelection.cursor(clampCaret(text, range.from));
-        }),
-        state.selection.mainIndex,
-      ),
-      effects: lineEndings.current.reconfigure(EditorState.lineSeparator.of(separator)),
-      annotations: [diskUpdate.of(true), Transaction.addToHistory.of(false)],
-    });
+    const refresh = refreshEditorSource(editor.state, content);
+    if (refresh) editor.dispatch(refresh);
   }, [content]);
   useEffect(() => {
     const editor = view.current;
