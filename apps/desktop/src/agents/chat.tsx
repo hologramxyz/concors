@@ -18,7 +18,7 @@ import {
   isHandoff,
   noticeSession,
 } from "@/supervisor/finished-notice";
-import { pausedRuns } from "@/supervisor/paused-notice";
+import { pausedRuns, queueNeedsReview } from "@/supervisor/paused-notice";
 import { SupervisorReferences, type SupervisorReference } from "@/supervisor/reference-context";
 import { useViewedAgent } from "@/notifications/context";
 import { CompactLayoutContext, PaneVisibilityContext } from "@/components/compact-layout";
@@ -958,6 +958,11 @@ function useTimelineRows(
   const status = agent?.status;
   const turnId = agent?.turnId ?? null;
   const pending = agent?.pending;
+  // The chats whose paused queue waits on the person, as text: agents change far more often.
+  const agents = useAgents();
+  const review = references.length
+    ? agents.flatMap((a) => (queueNeedsReview(a) ? [a.id] : [])).join(" ")
+    : "";
   return useMemo(() => {
     // There is one Supervisor: hand-offs between bots and notices about a bot's own conversation
     // are left out.
@@ -970,12 +975,17 @@ function useTimelineRows(
     const waiting = new Set(pending?.flatMap((p) => (p.sourceItemId ? [p.sourceItemId] : [])));
     const chats = new Set(references.flatMap((ref) => (ref.kind === "Agent" ? [ref.id] : [])));
     const known = (id: string) => chats.has(id);
+    const reviews = new Set(review.split(" "));
+    // Results from any chats fold together, answered requests among them; a run of nothing but
+    // answered requests is left to its own fold, counted by kind.
     return {
-      view: finishedFolds(
-        finishedRuns(pausedRuns(answeredRuns(stepGroups(view, live, waiting), known))),
+      view: answeredRuns(
+        finishedFolds(finishedRuns(pausedRuns(stepGroups(view, live, waiting))), known, (id) =>
+          reviews.has(id),
+        ),
         known,
       ),
       step: liveStep(view, live, waiting),
     };
-  }, [items, hidden, status, turnId, pending, references, supervisors]);
+  }, [items, hidden, status, turnId, pending, references, supervisors, review]);
 }

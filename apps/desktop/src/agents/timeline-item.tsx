@@ -19,6 +19,7 @@ import { useHomePath } from "@/workspace/home-path";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { answeredNotice, answeredSummary, type AnsweredNotice } from "@/supervisor/answered-notice";
 import {
+  earlierChats,
   earlierResults,
   finishedNotice,
   finishedWord,
@@ -31,6 +32,7 @@ import {
 import {
   pausedNotice,
   pausedWords,
+  queueNeedsReview,
   waitingWords,
   type PausedNotice,
 } from "@/supervisor/paused-notice";
@@ -208,6 +210,7 @@ export const TimelineItem = memo(function TimelineItem({
         label="Earlier results"
         summary={earlierResults(item.earlierResults.length)}
         items={item.earlierResults}
+        named
       />
     );
   if (item.kind === "system" && item.origin) return <SupervisorNotice item={item} />;
@@ -1408,7 +1411,7 @@ function PausedRow({
 }) {
   const agent = useAgents().find((a) => a.id === notice.sessionId);
   const [open, setOpen] = useState(false);
-  if (latest && agent?.queuePaused && agent.queue?.length) {
+  if (latest && queueNeedsReview(agent)) {
     return (
       <NeedsBlock
         label={`${chat.label} queue paused`}
@@ -1574,20 +1577,39 @@ function PendingBlock({
 }
 
 /**
+ * The rows open folds hold, by notice ID. A run can also grow at its start (a paused queue above it
+ * is resumed, or older messages load), which draws its fold anew under another first row; the new
+ * fold starts open if the old one was. Closing a fold or leaving the chat forgets its rows.
+ */
+const openFolded = new Set<string>();
+
+/**
  * A run of Supervisor's notices as one muted line, folded and opened as a run of steps is: answered
- * requests ("3 approvals answered"), or the "Finished" rows a chat's run holds above its latest
- * ("8 earlier results"). It keeps its first notice's id, so it stays open as more join it.
+ * requests ("3 approvals answered"), or the result rows a run holds above its latest ("8 earlier
+ * results", then, `named`, the chats they are from, cut where the line ends). It keeps its first
+ * notice's id, and any row it held while open, so it stays open as more join it.
  */
 function NoticeFold({
   label,
   summary,
   items,
+  named = false,
 }: {
   label: string;
   summary: string;
   items: TimelineEntry[];
+  named?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const references = useContext(SupervisorReferences);
+  const chats = named ? earlierChats(items, (id) => answeredChat(references, id)?.label) : "";
+  const [open, setOpen] = useState(() => items.some((item) => openFolded.has(item.id)));
+  useEffect(() => {
+    if (!open) return;
+    for (const item of items) openFolded.add(item.id);
+    return () => {
+      for (const item of items) openFolded.delete(item.id);
+    };
+  }, [open, items]);
   return (
     <article aria-label={label} className="text-sm">
       <button
@@ -1598,7 +1620,13 @@ function NoticeFold({
         // stays clickable after it, so the toggle is no narrower.
         className="mobile-tap-target flex max-w-full items-center py-0.5 pr-2 text-left text-muted-foreground transition-colors hover:text-foreground motion-reduce:transition-none"
       >
-        <span className="min-w-0 truncate">{summary}</span>
+        <span className={chats ? "shrink-0" : "min-w-0 truncate"}>{summary}</span>
+        {chats && (
+          <>
+            {" "}
+            <span className="ml-2 min-w-0 truncate text-muted-foreground">{chats}</span>
+          </>
+        )}
         <ChevronRight
           className={`size-3 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
         />
