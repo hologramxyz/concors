@@ -277,9 +277,10 @@ export function TerminalSurface({
           if (
             document.visibilityState === "visible" &&
             isVisible() &&
-            // A menu still closing after its item was chosen no longer holds focus.
+            // A shortcut dialog dispatches its command after it closes; don't take focus in
+            // that interval. Other closing menus no longer hold focus.
             !focused?.closest(
-              '[role="dialog"]:not([data-state="closed"]), [role="alertdialog"], [role="menu"]:not([data-state="closed"])',
+              '[data-shortcut-dialog], [role="dialog"]:not([data-state="closed"]), [role="alertdialog"], [role="menu"]:not([data-state="closed"])',
             ) &&
             (!focusedPane || focusedPane === ownPane) &&
             !typingOutsidePanes(focused) &&
