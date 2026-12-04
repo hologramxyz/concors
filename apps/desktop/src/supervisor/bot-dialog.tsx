@@ -33,7 +33,7 @@ const PALETTES = [...defaultRegistry.palettes.values()];
 const MATERIALS = [...defaultRegistry.materials.values()];
 const FACES = [...defaultRegistry.faces.values()];
 
-/** The Body and Face tiles' silhouettes: the text colour, which `BodyGlyph` draws at 35%. */
+/** The Body and Face tiles' silhouettes: the text colour, which `BodyGlyph` draws at 30%. */
 const GLYPH = "text-foreground";
 
 /**

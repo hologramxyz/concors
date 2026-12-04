@@ -277,7 +277,7 @@ for (const scheme of ["light", "dark"] as const) {
           }),
         ),
       ]);
-      expect(greys).toEqual([expect.stringMatching(/ 0\.35$/)]);
+      expect(greys).toEqual([expect.stringMatching(/ 0\.3$/)]);
       // A face's black parts keep at least 3:1 on the grey, on chosen and unchosen tiles alike.
       const contrast = await dialog
         .getByRole("radiogroup", { name: "Face", exact: true })

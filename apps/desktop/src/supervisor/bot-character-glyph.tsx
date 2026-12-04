@@ -2,10 +2,10 @@ import { useId, useLayoutEffect, useRef } from "react";
 import type { BodyShapeDefinition, FaceDefinition, RigFrame } from "@concors/supervisor-character";
 
 /**
- * The silhouette is the text colour at 35%: one light grey in every tile, chosen or not, on which a
- * face's black parts keep at least 3:1 in light and dark (3.72:1 at worst, on an unchosen dark tile).
+ * The silhouette is the text colour at 30%: one light grey in every tile, chosen or not, on which a
+ * face's black parts keep at least 3:1 in light and dark (3.19:1 at worst, on an unchosen dark tile).
  */
-const GLYPH_OPACITY = 0.35;
+const GLYPH_OPACITY = 0.3;
 
 /** Face geometry is authored around this point of the 240 design frame (the package's face space). */
 const FACE_ORIGIN = { x: 120, y: 117 };
