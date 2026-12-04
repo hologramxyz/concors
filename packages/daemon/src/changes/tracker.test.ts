@@ -20,11 +20,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentInfo } from "@concors/protocol";
 import * as repositories from "../projects/repositories.ts";
 import { SessionChangeTracker } from "./tracker.ts";
-import { runGit } from "./git.ts";
-import * as repositories from "../projects/repositories.ts";
 import * as git from "./git.ts";
 import { agent, gitRepo, host } from "./testing.ts";
-import { checkoutStatus, diffBody, lineCounts, parseNumstat, parseStatus } from "./git.ts";
+import { checkoutStatus, diffBody, lineCounts, parseNumstat, parseStatus, runGit } from "./git.ts";
 
 const roots: string[] = [];
 const trackers: SessionChangeTracker[] = [];
