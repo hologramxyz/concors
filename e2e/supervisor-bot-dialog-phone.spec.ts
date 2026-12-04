@@ -66,7 +66,8 @@ window.__vite_plugin_react_preamble_installed__ = true;
 }
 
 test.use({
-  viewport: { width: 390, height: 664 },
+  // An iPhone 13 screen: the app's webview fills it, with the safe areas set by the harness.
+  viewport: { width: 390, height: 844 },
   deviceScaleFactor: 3,
   isMobile: true,
   hasTouch: true,
@@ -106,6 +107,25 @@ for (const scheme of ["light", "dark"] as const) {
       for (const button of await dialog.locator('[data-slot="button"]').all()) {
         const box = await button.boundingBox();
         expect(box && Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      }
+      // The colour swatches are circles, as on a desktop, each in a 44pt target.
+      const swatches = await dialog
+        .getByRole("radiogroup", { name: "Color", exact: true })
+        .locator("[data-swatch]")
+        .evaluateAll((all) =>
+          all.map((swatch) => {
+            const box = swatch.getBoundingClientRect();
+            const target = swatch.closest("label")?.getBoundingClientRect();
+            return {
+              round: getComputedStyle(swatch).borderRadius === "50%" && box.width === box.height,
+              target: Math.min(target?.width ?? 0, target?.height ?? 0),
+            };
+          }),
+        );
+      expect(swatches).toHaveLength(12);
+      for (const swatch of swatches) {
+        expect(swatch.round).toBe(true);
+        expect(swatch.target).toBeGreaterThanOrEqual(44);
       }
       // Nothing is wider than the sheet, and the footer clears the home indicator.
       expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
@@ -155,6 +175,15 @@ for (const scheme of ["light", "dark"] as const) {
       // The board and name stay put while the rest scrolls.
       expect(await board.boundingBox()).toEqual(before);
       await expect(nameField).toBeInViewport();
+      // Colours, materials and faces in view together, under the board.
+      await scroll.evaluate((el) => {
+        // The groups in order: Body, Color, Material, Face.
+        const color = el.querySelectorAll('[role="radiogroup"]')[1];
+        if (color instanceof HTMLElement)
+          el.scrollTop += color.getBoundingClientRect().top - el.getBoundingClientRect().top - 4;
+      });
+      for (const group of ["Color", "Material", "Face"])
+        await expect(dialog.getByRole("radiogroup", { name: group, exact: true })).toBeInViewport();
       // Every character on screen has drawn its look before the picture.
       await expect
         .poll(

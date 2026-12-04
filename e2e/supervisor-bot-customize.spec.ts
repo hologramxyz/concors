@@ -126,13 +126,43 @@ for (const scheme of ["light", "dark"] as const) {
       expect(board && side && Math.abs(board.y - side.y)).toBeLessThanOrEqual(1);
       await shot(dialog, "create-default");
 
+      const tiles = dialog
+        .getByRole("radiogroup", { name: "Material", exact: true })
+        .locator(".supervisor-character");
+      // Material tiles: characters of 56px that never move, while the board's does (all Flat
+      // here, which the test browser's software renderer draws quickly).
+      for (let index = 0; index < 3; index += 1)
+        expect((await tiles.nth(index).boundingBox())?.width).toBeGreaterThanOrEqual(56);
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      const tilePictures = () =>
+        tiles.evaluateAll((all) =>
+          all.map(
+            (el) =>
+              `${el.querySelector("svg")?.innerHTML ?? ""}|${el.querySelector("canvas")?.toDataURL() ?? ""}`,
+          ),
+        );
+      const boardEyes = () =>
+        dialog.locator("[data-bot-preview] .supervisor-character svg").first().innerHTML();
+      const [stillBefore, boardBefore] = [await tilePictures(), await boardEyes()];
+      const area = await dialog.boundingBox();
+      for (let step = 0; step <= 12; step += 1) {
+        await page.mouse.move(
+          (area?.x ?? 0) + ((area?.width ?? 0) * step) / 12,
+          (area?.y ?? 0) + ((area?.height ?? 0) * (step % 3)) / 3,
+        );
+        await page.waitForTimeout(120);
+      }
+      expect(await tilePictures()).toEqual(stillBefore);
+      expect(await boardEyes()).not.toEqual(boardBefore);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+
       // A pick sets the role, and names the bot while its name is empty.
       const picks = dialog.getByRole("group", { name: "Role choices" }).getByRole("button");
       await picks.filter({ hasText: "Designer" }).click();
       await expect(nameField).toHaveValue("Designer");
       await expect(picks.filter({ hasText: "Designer" })).toHaveAttribute("aria-pressed", "true");
 
-      // Clicks choose; the board and the material tiles follow at once.
+      // Clicks choose: the board follows at once, the tiles once the board has drawn it.
       await choice(dialog, "Body", "Bear").click();
       await expect(radio(dialog, "Body", "Bear")).toBeChecked();
       await choice(dialog, "Color", "Blue").click();
@@ -144,9 +174,6 @@ for (const scheme of ["light", "dark"] as const) {
         material: "fur",
         face: "face-cheeky",
       });
-      const tiles = dialog
-        .getByRole("radiogroup", { name: "Material", exact: true })
-        .locator(".supervisor-character");
       await expect(tiles).toHaveCount(3);
       for (const [index, material] of ["solid", "glass", "fur"].entries()) {
         await expect(tiles.nth(index)).toHaveAttribute("data-material", material);
@@ -154,6 +181,38 @@ for (const scheme of ["light", "dark"] as const) {
         await expect(tiles.nth(index)).toHaveAttribute("data-palette", "blue");
         await expect(tiles.nth(index)).toHaveAttribute("data-face", "face-cheeky");
       }
+      // The Face tiles show the chosen body.
+      const faceGlyphs = dialog
+        .getByRole("radiogroup", { name: "Face", exact: true })
+        .locator("svg[data-body-glyph]");
+      await expect(faceGlyphs).toHaveCount(9);
+      await expect
+        .poll(() => faceGlyphs.evaluateAll((all) => all.map((el) => el.dataset["bodyGlyph"])))
+        .toEqual(Array(9).fill("bear"));
+      // Body and Face tiles are one family: one grey, one tile size, silhouettes about 32px.
+      const glyphs = dialog.locator("svg[data-body-glyph]");
+      await expect(glyphs).toHaveCount(21);
+      const greys = await glyphs.evaluateAll((all) => [
+        ...new Set(
+          all.map((svg) => {
+            const path = svg.querySelector(":scope > path");
+            return path
+              ? `${getComputedStyle(path).fill} ${path.getAttribute("fill-opacity")}`
+              : "";
+          }),
+        ),
+      ]);
+      expect(greys).toEqual([expect.stringMatching(/ 0\.5$/)]);
+      const tileSizes = await glyphs.evaluateAll((all) => [
+        ...new Set(
+          all.map((svg) => {
+            const tile = svg.closest("label")?.getBoundingClientRect();
+            return `${Math.round(tile?.width ?? 0)}x${Math.round(tile?.height ?? 0)} ${svg.getAttribute("width")}`;
+          }),
+        ),
+      ]);
+      expect(tileSizes).toHaveLength(1);
+      expect(tileSizes[0]).toMatch(/ 32$/);
       await page.mouse.move(0, 0);
       await shot(dialog, "create-with-choices");
       await choice(dialog, "Material", "Glass").click();
@@ -163,6 +222,52 @@ for (const scheme of ["light", "dark"] as const) {
       );
       await page.mouse.move(0, 0);
       await shot(dialog, "create-glass");
+
+      // The faces on three bodies, side by side: one crop of Body and Face for each.
+      const crops: { data: string; width: number; height: number }[] = [];
+      for (const [label, id] of [
+        ["Supervisor", "supervisor"],
+        ["Three Tufts", "tufts"],
+        ["Soft Spark", "spark"],
+      ] as const) {
+        await choice(dialog, "Body", label).click();
+        await expect
+          .poll(() => faceGlyphs.evaluateAll((all) => all.map((el) => el.dataset["bodyGlyph"])))
+          .toEqual(Array(9).fill(id));
+        await drawn(dialog);
+        const [top, bottom] = [
+          await dialog.getByRole("radiogroup", { name: "Body", exact: true }).boundingBox(),
+          await dialog.getByRole("radiogroup", { name: "Face", exact: true }).boundingBox(),
+        ];
+        if (!top || !bottom) throw new Error("No Body or Face group to crop");
+        const clip = {
+          x: top.x - 8,
+          y: top.y - 8,
+          width: top.width + 16,
+          height: bottom.y + bottom.height - top.y + 16,
+        };
+        crops.push({
+          data: (await page.screenshot({ clip })).toString("base64"),
+          width: clip.width,
+          height: clip.height,
+        });
+      }
+      const surface = await dialog.evaluate((el) => getComputedStyle(el).backgroundColor);
+      const sheet = await page.context().newPage();
+      await sheet.setViewportSize({
+        width: Math.ceil(crops.reduce((sum, crop) => sum + crop.width + 16, 16)),
+        height: Math.ceil(Math.max(...crops.map((crop) => crop.height)) + 32),
+      });
+      await sheet.setContent(
+        `<body style="margin:0;padding:16px;display:flex;gap:16px;background:${surface}">${crops
+          .map((crop) => `<img alt="" src="data:image/png;base64,${crop.data}">`)
+          .join("")}</body>`,
+      );
+      await sheet.screenshot({
+        path: test.info().outputPath(`faces-on-three-bodies-${scheme}.png`),
+      });
+      await sheet.close();
+      await choice(dialog, "Body", "Bear").click();
 
       // Arrow keys move within a group, Tab to the next one.
       await nameField.focus();

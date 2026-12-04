@@ -1,13 +1,14 @@
-import { useContext, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import type { SupervisorBot } from "@concors/protocol";
 import {
   DEFAULT_APPEARANCE,
   SupervisorCharacter,
   defaultRegistry,
+  supervisorBody,
   type CharacterAppearance,
+  type MaterialStatus,
 } from "@concors/supervisor-character";
-import { BodyThumb, FaceThumb } from "@concors/supervisor-character/customizer";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { BOT_ROLES, botRole, type BotRole } from "./bot-roles";
 import { BotCharacterPreview } from "./bot-character-preview";
+import { BodyGlyph } from "./bot-character-glyph";
 import { paletteColor } from "./bot-palette";
 
 /** The character's options, in the registry's order: its ids, labels and colours. */
@@ -30,6 +32,12 @@ const BODIES = [...defaultRegistry.bodies.values()];
 const PALETTES = [...defaultRegistry.palettes.values()];
 const MATERIALS = [...defaultRegistry.materials.values()];
 const FACES = [...defaultRegistry.faces.values()];
+
+/** The Body and Face tiles' silhouettes: the text colour, which `BodyGlyph` draws at half strength. */
+const GLYPH = "text-foreground";
+
+/** How long the tiles wait for the board before following a new body anyway. */
+const TILE_BODY_WAIT_MS = 2000;
 
 /** A choice tile: a bordered square, filled and outlined when chosen, ringed on keyboard focus. */
 const TILE =
@@ -92,10 +100,31 @@ export function BotDialog({
       setFilledName(choice);
     }
   };
-  // Each material tile draws the current look in its own material.
+  // A new body shows on the board first: the tiles take it once the board has drawn it, so they
+  // never compete with it for the first build of that body. Where the board cannot draw, they
+  // follow at once; a board that never reports still lets them follow after a short wait.
+  const [tileBody, setTileBody] = useState(appearance.body);
+  const [boardStatus, setBoardStatus] = useState<MaterialStatus>("loading");
+  const wantedBody = useRef(appearance.body);
+  useEffect(() => {
+    wantedBody.current = appearance.body;
+  }, [appearance.body]);
+  const boardDraws = boardStatus !== "unsupported" && boardStatus !== "failed";
+  const shownBody = boardDraws ? tileBody : appearance.body;
+  useEffect(() => {
+    if (!boardDraws || tileBody === appearance.body) return;
+    const timer = setTimeout(() => setTileBody(appearance.body), TILE_BODY_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [appearance.body, boardDraws, tileBody]);
+  const onBoardStatus = (status: MaterialStatus) => {
+    setBoardStatus(status);
+    if (status === "ready") setTileBody(wantedBody.current);
+  };
+  const tileShape = defaultRegistry.bodies.get(shownBody) ?? supervisorBody;
+  // Each material tile draws the current look, with the settled body, in its own material.
   const materialLooks = useMemo(
-    () => MATERIALS.map((material) => ({ ...appearance, material: material.id })),
-    [appearance],
+    () => MATERIALS.map((material) => ({ ...appearance, body: shownBody, material: material.id })),
+    [appearance, shownBody],
   );
 
   const roleChoices = (
@@ -123,7 +152,11 @@ export function BotDialog({
         phone ? "max-h-[140px] shrink-0 gap-1 p-2" : "gap-4 p-6",
       )}
     >
-      <BotCharacterPreview appearance={appearance} size={phone ? 72 : 200} />
+      <BotCharacterPreview
+        appearance={appearance}
+        size={phone ? 72 : 200}
+        onMaterialStatus={onBoardStatus}
+      />
       <Input
         ref={first}
         aria-label="Name"
@@ -141,7 +174,11 @@ export function BotDialog({
 
   const groups = (
     <div className="flex flex-col gap-4">
-      <ChoiceGroup title="Body" className="grid grid-cols-4 gap-1.5">
+      <ChoiceGroup
+        title="Body"
+        // Four columns of the Face tiles' width (five to a row), so both grids share one tile size.
+        className="grid grid-cols-[repeat(4,calc((100%-6*var(--spacing))/5))] gap-1.5"
+      >
         {(group) =>
           BODIES.map((body) => (
             <ChoiceOption
@@ -151,11 +188,9 @@ export function BotDialog({
               checked={appearance.body === body.id}
               disabled={pending}
               onChoose={() => choose({ body: body.id })}
-              className={cn(TILE, "h-[48px] text-foreground")}
+              className={cn(TILE, "h-[48px]", GLYPH)}
             >
-              <span data-choice-thumbnail="" className="flex items-center justify-center">
-                <BodyThumb shape={body} size={30} />
-              </span>
+              <BodyGlyph shape={body} size={32} />
             </ChoiceOption>
           ))
         }
@@ -178,7 +213,8 @@ export function BotDialog({
               <span
                 aria-hidden="true"
                 data-swatch=""
-                className="size-[22px] rounded-full ring-offset-2 ring-offset-popover peer-checked:ring-2 peer-checked:ring-ring peer-focus-visible:ring-2 peer-focus-visible:ring-ring"
+                // A circle on the phone too, whose stylesheet squares off other round shapes.
+                className="size-[22px] rounded-[50%] ring-offset-2 ring-offset-popover peer-checked:ring-2 peer-checked:ring-ring peer-focus-visible:ring-2 peer-focus-visible:ring-ring"
                 style={{ background: paletteColor(palette.id) }}
               />
             </ChoiceOption>
@@ -195,13 +231,18 @@ export function BotDialog({
               checked={appearance.material === material.id}
               disabled={pending}
               onChoose={() => choose({ material: material.id })}
-              className={cn(TILE, "h-[56px]")}
+              className={cn(TILE, "h-[68px]")}
             >
+              {/* Still: only the board's character moves. */}
               <SupervisorCharacter
                 appearance={materialLooks[index] ?? appearance}
                 state="idle"
-                size={40}
+                size={56}
+                paused
+                reducedMotion
+                cursorTracking={false}
                 bodyMotion={false}
+                furMotion={false}
                 brushing={false}
                 label=""
                 renderUnavailable={() => (
@@ -224,16 +265,10 @@ export function BotDialog({
               checked={appearance.face === face.id}
               disabled={pending}
               onChoose={() => choose({ face: face.id })}
-              className={cn(TILE, "h-[48px]")}
+              className={cn(TILE, "h-[48px]", GLYPH)}
             >
-              {/* A face's ink is drawn for a body, so it sits on the chosen colour. */}
-              <span
-                data-choice-thumbnail=""
-                className="flex size-[34px] items-center justify-center rounded-md"
-                style={{ background: paletteColor(appearance.palette) }}
-              >
-                <FaceThumb face={face} size={30} />
-              </span>
+              {/* The face on the chosen body, in the Body tiles' grey. */}
+              <BodyGlyph shape={tileShape} face={face} size={32} />
             </ChoiceOption>
           ))
         }

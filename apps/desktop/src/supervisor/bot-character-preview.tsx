@@ -1,4 +1,8 @@
-import { SupervisorCharacter, type CharacterAppearance } from "@concors/supervisor-character";
+import {
+  SupervisorCharacter,
+  type CharacterAppearance,
+  type MaterialStatus,
+} from "@concors/supervisor-character";
 import { BotAvatar } from "./bot-avatar";
 import { paletteColor } from "./bot-palette";
 
@@ -9,9 +13,12 @@ import { paletteColor } from "./bot-palette";
 export function BotCharacterPreview({
   appearance,
   size,
+  onMaterialStatus,
 }: {
   appearance: CharacterAppearance;
   size: number;
+  /** Whether its current look is drawn: `ready`, or still `loading` / `switching`. */
+  onMaterialStatus?: ((status: MaterialStatus) => void) | undefined;
 }) {
   return (
     <div data-bot-preview="" className="flex items-center justify-center">
@@ -20,6 +27,7 @@ export function BotCharacterPreview({
         state="idle"
         size={size}
         label=""
+        onMaterialStatus={onMaterialStatus}
         renderUnavailable={() => (
           <BotAvatar
             shape="supervisor"
