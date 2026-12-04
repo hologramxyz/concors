@@ -66,6 +66,8 @@ type Fetcher = (
   token: string,
   repositories: readonly GitHubRepository[],
   state: PullRequestState,
+  after?: string,
+  paginate?: boolean,
 ) => Promise<PullRequestListing>;
 /** One pull request on GitHub: read it, merge, close or comment by node ID. */
 export interface PullRequestApi {
@@ -98,6 +100,7 @@ export interface GitHubSource {
   readonly createPullRequest?: PullRequestCreator;
 }
 type Outcome = PullRequestResult["outcome"];
+type List = Extract<PullRequestOperation, { kind: "list" }>;
 type Action = Exclude<PullRequestOperation, { kind: "list" }>;
 
 export class WorkspacePullRequests {
@@ -112,8 +115,8 @@ export class WorkspacePullRequests {
   constructor(
     workspace: WorkspaceStore,
     credentials = new GitHubCredentials(),
-    fetcher: Fetcher = (token, repositories, state) =>
-      fetchPullRequests(token, repositories, fetch, state),
+    fetcher: Fetcher = (token, repositories, state, after, paginate) =>
+      fetchPullRequests(token, repositories, fetch, state, after, paginate),
     api: PullRequestApi = gitHubPullRequests,
   ) {
     this.#workspace = workspace;
@@ -136,12 +139,7 @@ export class WorkspacePullRequests {
       if (!token) return reply({ status: "signed-out", message: SIGNED_OUT });
       return reply(
         operation.kind === "list"
-          ? await this.#list(
-              operation.projects,
-              operation.refresh ?? false,
-              token,
-              operation.state ?? "open",
-            )
+          ? await this.#list(operation, token)
           : await this.#act(operation, token),
       );
     } catch (error) {
@@ -189,7 +187,7 @@ export class WorkspacePullRequests {
       action = "commented";
     }
     // Counts change at once rather than after the minute-long cache expires.
-    for (const state of ["open", "merged", "closed"])
+    for (const state of ["open", "merged", "closed", "merged:page", "closed:page"])
       this.#cache.delete(`${state}:${repositoryKey(repository)}`);
     // The change already happened on GitHub; a failed re-read must not report it as failed, or a
     // retry would post a closing comment twice. Fall back to what the change implies.
@@ -205,11 +203,12 @@ export class WorkspacePullRequests {
   }
 
   async #list(
-    projects: { projectId: string; directory?: string | undefined }[],
-    refresh: boolean,
+    { projects, refresh = false, state = "open", paginate = false, page }: List,
     token: string,
-    state: PullRequestState,
   ): Promise<Outcome> {
+    if (page && (state === "open" || projects.length !== 1))
+      throw new Error("Choose one workspace and a history tab to load more pull requests.");
+    const target = page?.repository.toLowerCase();
     const workspaces = (
       await Promise.all(
         projects.map(async ({ projectId, directory }) => {
@@ -219,7 +218,9 @@ export class WorkspacePullRequests {
               {
                 projectId,
                 directory: requested,
-                checkouts: await workspaceCheckouts(await realpath(requested)),
+                checkouts: (await workspaceCheckouts(await realpath(requested))).filter(
+                  ({ repository }) => !target || repositoryKey(repository) === target,
+                ),
               },
             ];
           } catch {
@@ -232,7 +233,18 @@ export class WorkspacePullRequests {
     const unique = new Map<string, GitHubRepository>();
     for (const { checkouts } of workspaces)
       for (const { repository } of checkouts) unique.set(repositoryKey(repository), repository);
-    const results = await this.#load([...unique].slice(0, MAX_REPOSITORIES), token, refresh, state);
+    if (target && !unique.has(target))
+      throw new Error("This repository is no longer part of the workspace.");
+    const results = await this.#load(
+      [...unique].slice(0, MAX_REPOSITORIES),
+      token,
+      refresh,
+      state,
+      state !== "open" && (paginate || !!page),
+      page?.after,
+    );
+    const pageError = target && results.get(target)?.error;
+    if (pageError) throw new Error(pageError);
     let viewer: string | null = null;
     const listings: WorkspaceListing[] = workspaces.map(({ projectId, directory, checkouts }) => {
       const repositories = new Map<string, PullRequestRepository>();
@@ -253,6 +265,10 @@ export class WorkspacePullRequests {
           pullRequests: result?.pullRequests ?? [],
           error: result ? result.error : "Not loaded: too many repositories in open workspaces.",
           permission: result?.permission ?? null,
+          nextCursor: result?.nextCursor,
+          ...(result?.nextCursor && result.name.toLowerCase() !== key
+            ? { nextPageRepository: key }
+            : {}),
         });
       }
       return { projectId, directory, repositories: [...repositories.values()] };
@@ -266,9 +282,12 @@ export class WorkspacePullRequests {
     token: string,
     refresh: boolean,
     state: PullRequestState,
+    paginate: boolean,
+    after?: string,
   ) {
+    const prefix = paginate ? `${state}:page:` : `${state}:`;
     const repositories = listed.map(
-      ([key, repository]) => [`${state}:${key}`, repository] as [string, GitHubRepository],
+      ([key, repository]) => [prefix + key, repository] as [string, GitHubRepository],
     );
     const now = Date.now();
     for (const [key, entry] of this.#cache)
@@ -276,7 +295,7 @@ export class WorkspacePullRequests {
     const results = new Map<string, Promise<RepositoryPullRequests & { viewer: string | null }>>();
     const stale: [string, GitHubRepository][] = [];
     for (const [key, repository] of repositories) {
-      const cached = this.#cache.get(key);
+      const cached = after === undefined ? this.#cache.get(key) : undefined;
       if (cached && now - cached.fetchedAt <= (refresh ? REFRESH_FLOOR_MS : CACHE_TTL_MS))
         results.set(key, cached.result);
       else stale.push([key, repository]);
@@ -286,6 +305,8 @@ export class WorkspacePullRequests {
         token,
         stale.map(([, repository]) => repository),
         state,
+        after,
+        paginate,
       );
       stale.forEach(([key], index) => {
         const entry = {
@@ -296,7 +317,8 @@ export class WorkspacePullRequests {
             return { ...result, viewer };
           }),
         };
-        this.#cache.set(key, entry);
+        // Continuations are tied to the client’s cursor, separate from the first-page cache.
+        if (after === undefined) this.#cache.set(key, entry);
         results.set(key, entry.result);
         // Failures are reported to this request and retried by the next one, never cached.
         entry.result.catch(() => {
@@ -307,7 +329,7 @@ export class WorkspacePullRequests {
     return new Map(
       await Promise.all(
         [...results].map(
-          async ([key, result]) => [key.slice(state.length + 1), await result] as const,
+          async ([key, result]) => [key.slice(prefix.length), await result] as const,
         ),
       ),
     );

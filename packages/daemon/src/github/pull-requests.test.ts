@@ -157,3 +157,70 @@ it("distinguishes rejected credentials from rate limits and outages", async () =
   await expect(fetchPullRequests("token", [concors], status(403))).rejects.toThrow("rate limit");
   await expect(fetchPullRequests("token", [concors], status(502))).rejects.toThrow("HTTP 502");
 });
+
+it("requests a bounded history page with a cursor and without open-row metadata", async () => {
+  const request = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+    expect(JSON.parse(String(init?.body))).toEqual({
+      query: expect.stringContaining("states: MERGED, first: 10, after: $after"),
+      variables: { o0: concors.owner, n0: concors.name, after: "cursor-1" },
+    });
+    return Response.json({
+      data: {
+        r0: {
+          ...repository([]),
+          pullRequests: {
+            totalCount: 42,
+            nodes: Array.from({ length: 12 }, (_, index) => node(index + 11, { state: "MERGED" })),
+            pageInfo: { hasNextPage: true, endCursor: "cursor-2" },
+          },
+        },
+      },
+    });
+  });
+  const { query } = pullRequestsQuery([concors], "merged", "cursor-1");
+  expect(query).toContain("pageInfo { hasNextPage endCursor }");
+  expect(query).not.toMatch(/commits|reviewDecision|cursor-1/);
+  expect(pullRequestsQuery([concors]).query).toContain("statusCheckRollup");
+  const result = await fetchPullRequests("token", [concors], request, "merged", "cursor-1");
+  expect(result.repositories[0]).toMatchObject({ openCount: 42, nextCursor: "cursor-2" });
+  expect(result.repositories[0]?.pullRequests).toHaveLength(10);
+  const last = readPullRequests(
+    [concors],
+    {
+      data: {
+        r0: {
+          ...repository([]),
+          pullRequests: {
+            totalCount: 42,
+            nodes: [node(42, { state: "MERGED" })],
+            pageInfo: { hasNextPage: false, endCursor: "cursor-3" },
+          },
+        },
+      },
+    },
+    true,
+  );
+  expect(last.repositories[0]?.nextCursor).toBeUndefined();
+});
+
+it("returns the legacy 25-row history to clients that do not opt into pagination", async () => {
+  const request = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+    const { query } = JSON.parse(String(init?.body));
+    expect(query).toContain("states: CLOSED, first: 25");
+    expect(query).not.toContain("pageInfo");
+    return Response.json({
+      data: {
+        r0: {
+          ...repository([]),
+          pullRequests: {
+            totalCount: 42,
+            nodes: Array.from({ length: 25 }, (_, index) => node(index + 1, { state: "CLOSED" })),
+          },
+        },
+      },
+    });
+  });
+  const result = await fetchPullRequests("token", [concors], request, "closed");
+  expect(result.repositories[0]?.pullRequests).toHaveLength(25);
+  expect(result.repositories[0]?.nextCursor).toBeUndefined();
+});

@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
-import type { PullRequestState, WorkspaceSnapshot } from "@concors/protocol";
+import type { PullRequestState, WorkspaceProject, WorkspaceSnapshot } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { pullRequestStore, unavailablePullRequests } from "./store";
 
@@ -38,5 +38,8 @@ export function usePullRequests(
   const refresh = useCallback(() => {
     if (store && workspace) store.refresh(workspace, true);
   }, [store, workspace]);
-  return { ...state, refresh };
+  const loadMore = (project: WorkspaceProject, repository: string) => {
+    if (store && workspace) void store.loadMore(workspace, project, repository);
+  };
+  return { ...state, refresh, loadMore };
 }

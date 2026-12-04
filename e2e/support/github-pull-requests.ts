@@ -1,3 +1,7 @@
+import {
+  MAX_PULL_REQUESTS_PER_REPOSITORY,
+  PULL_REQUEST_HISTORY_PAGE_SIZE,
+} from "../../packages/protocol/src/index.ts";
 import type {
   PullRequest,
   PullRequestDetail,
@@ -29,6 +33,11 @@ const pullRequest = (
   ...overrides,
 });
 
+const history = "hologram/history";
+const historyPullRequests = Array.from({ length: 35 }, (_, index) =>
+  pullRequest(history, 35 - index),
+);
+
 export const fixturePullRequests: Record<string, PullRequest[]> = {
   "hologram/app": [
     pullRequest("hologram/app", 42, {
@@ -59,6 +68,7 @@ export const fixturePullRequests: Record<string, PullRequest[]> = {
     }),
     pullRequest("hologram/actions", 11, { title: "Close me" }),
   ],
+  [history]: historyPullRequests,
   "hologram/rows": [
     pullRequest("hologram/rows", 33, { title: "Draft from a row", draft: true }),
     pullRequest("hologram/rows", 32, { title: "Close from a row" }),
@@ -70,6 +80,9 @@ export const fixturePullRequests: Record<string, PullRequest[]> = {
 
 const key = (repository: string, number: number) => `${repository}#${number}`;
 const states = new Map<string, PullRequestDetail["state"]>([
+  ...historyPullRequests.map(
+    ({ number }) => [key(history, number), number > 12 ? "merged" : "closed"] as const,
+  ),
   ["hologram/rows#30", "merged"],
   ["hologram/rows#29", "closed"],
 ]);
@@ -131,18 +144,23 @@ const created = new Map<string, number>();
 
 export const fixtureGitHub: GitHubSource = {
   token: async () => "e2e-token",
-  fetch: async (_token, repositories, state = "open") => ({
+  fetch: async (_token, repositories, state = "open", after, paginate) => ({
     viewer: "e2e-user",
     repositories: repositories.map(({ owner, name }) => {
-      const repository = `${owner}/${name}`;
+      const remote = `${owner}/${name}`;
+      const repository = remote === "hologram/old-history" ? history : remote;
       const pullRequests = (fixturePullRequests[repository] ?? [])
         .filter((item) => stateOf(repository, item.number) === state)
         .map((item) => ({ ...item, state }));
+      const start = Number(after ?? 0);
+      const end =
+        start + (paginate ? PULL_REQUEST_HISTORY_PAGE_SIZE : MAX_PULL_REQUESTS_PER_REPOSITORY);
       return {
         name: repository,
         url: `https://github.com/${repository}`,
         openCount: pullRequests.length,
-        pullRequests,
+        pullRequests: pullRequests.slice(start, end),
+        ...(paginate && end < pullRequests.length ? { nextCursor: String(end) } : {}),
         error: null,
         permission: "write" as const,
       };
