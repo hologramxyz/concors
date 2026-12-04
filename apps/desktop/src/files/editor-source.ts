@@ -57,7 +57,9 @@ export function serializeEditorSource(state: EditorState): string {
   const parts: string[] = [];
   const lines = state.doc.iterLines();
   for (let line = lines.next(), index = 0; !line.done; line = lines.next(), index++) {
-    parts.push(line.value, endings[index] ?? "");
+    const ending = endings[index] ?? "";
+    const wouldMergeBreaks = line.value === "" && endings[index - 1] === "\r" && ending === "\n";
+    parts.push(line.value, wouldMergeBreaks ? "\r\n" : ending);
   }
   return parts.join("");
 }
