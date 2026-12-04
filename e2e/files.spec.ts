@@ -244,6 +244,133 @@ test("an open file shows an agent's edit by itself while nothing is typed in it"
   }
 });
 
+test("an open file shows an agent's edit by itself while nothing is typed in it", async ({
+  page,
+}) => {
+  const root = await project(page);
+  try {
+    await openSource(page);
+    const code = page.getByRole("textbox", { name: "Code editor: src/main.ts" });
+    await expect(code).toContainText("export const answer = 42;");
+    writeFileSync(join(root, "src/main.ts"), "export const answer = 43;\n");
+    // No "changed on the machine" notice to act on: the tab now shows the file as it is.
+    await expect(code).toContainText("export const answer = 43;", { timeout: 10_000 });
+    await expect(
+      page.getByText("This file changed on the machine. Your version is kept."),
+    ).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a clean file refresh does not expand the editor selection", async ({ page }) => {
+  const root = await project(page);
+  try {
+    await openSource(page);
+    const code = page.getByRole("textbox", { name: "Code editor: src/main.ts" });
+    await code.press("Control+Home");
+    await code.press("ArrowRight");
+    await code.press("Shift+ArrowRight");
+    writeFileSync(join(root, "src/main.ts"), "export const answer = 43;\nconsole.log(answer);\n");
+    await expect(code).toContainText("export const answer = 43;", { timeout: 10_000 });
+    await page.keyboard.insertText("X");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect
+      .poll(() => readFileSync(join(root, "src/main.ts"), "utf8"))
+      .toBe("eXport const answer = 43;\nconsole.log(answer);\n");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a clean file refresh adopts changed line endings", async ({ page }) => {
+  const root = await project(page);
+  const file = join(root, "src/main.ts");
+  try {
+    writeFileSync(file, "first\r\nsecond\r\n");
+    await openSource(page);
+    const code = page.getByRole("textbox", { name: "Code editor: src/main.ts" });
+    const lines = code.locator(".cm-line");
+    await expect(lines.nth(1)).toHaveText("second");
+    writeFileSync(file, "first\nupdated\n");
+    await expect(lines.nth(1)).toHaveText("updated", { timeout: 10_000 });
+    await code.press("Control+End");
+    await page.keyboard.insertText("third");
+    await code.press("Enter");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect.poll(() => readFileSync(file, "utf8")).toBe("first\nupdated\nthird\n");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a clean file refresh keeps a selection on text shifted by an external insertion", async ({
+  page,
+}) => {
+  const root = await project(page);
+  const file = join(root, "src/main.ts");
+  try {
+    await openSource(page);
+    const code = page.getByRole("textbox", { name: "Code editor: src/main.ts" });
+    await code.press("Control+Home");
+    await code.press("ArrowRight");
+    await code.press("Shift+ArrowRight");
+    const prefix = "// Added externally\n";
+    writeFileSync(file, prefix + readFileSync(file, "utf8"));
+    await expect(code).toContainText("// Added externally", { timeout: 10_000 });
+    await page.keyboard.insertText("X");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect
+      .poll(() => readFileSync(file, "utf8"))
+      .toBe(prefix + "eXport const answer = 42;\nconsole.log(answer);\n");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a clean file refresh collapses selection rather than selecting similar text", async ({
+  page,
+}) => {
+  const root = await project(page);
+  const file = join(root, "src/main.ts");
+  try {
+    writeFileSync(file, "before\ncat\nafter\n");
+    await openSource(page);
+    const code = page.getByRole("textbox", { name: "Code editor: src/main.ts" });
+    await code.press("Control+Home");
+    await code.press("ArrowDown");
+    await code.press("Shift+End");
+    writeFileSync(file, "revised first line\nbobcat\nrevised last line\n");
+    await expect(code).toContainText("revised last line", { timeout: 10_000 });
+    await page.keyboard.insertText("!");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect
+      .poll(() => readFileSync(file, "utf8"))
+      .toBe("revised! first line\nbobcat\nrevised last line\n");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a clean file refresh still recognizes every line in mixed endings", async ({ page }) => {
+  const root = await project(page);
+  const file = join(root, "src/main.ts");
+  try {
+    await openSource(page);
+    const code = page.getByRole("textbox", { name: "Code editor: src/main.ts" });
+    writeFileSync(file, "first\r\nsecond\nthird\n");
+    await expect(code.locator(".cm-line").nth(2)).toHaveText("third", { timeout: 10_000 });
+    await code.press("Control+Home");
+    await code.press("ArrowDown");
+    await page.keyboard.insertText("new ");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect.poll(() => readFileSync(file, "utf8")).toBe("first\r\nnew second\nthird\n");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("agent edits produce a conflict and Vim saves use the file service", async ({ page }) => {
   const root = await project(page);
   try {

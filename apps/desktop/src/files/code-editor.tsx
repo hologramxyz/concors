@@ -1,7 +1,7 @@
 // CodeMirror integration informed by Paseo a7a708b file-pane/editor (Apache-2.0).
 // See docs/project-files.md and third-party/paseo-LICENSE.
 import { useEffect, useRef } from "react";
-import { Annotation, Compartment, EditorState, Transaction } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import {
   EditorView,
   drawSelection,
@@ -14,10 +14,15 @@ import { bracketMatching, syntaxHighlighting } from "@codemirror/language";
 import { openSearchPanel, searchKeymap } from "@codemirror/search";
 import { createCodeMirrorHighlightStyle, getLanguageForFile } from "@getpaseo/highlight";
 import { getCM, Vim, vim } from "@replit/codemirror-vim";
+import {
+  diskUpdate,
+  openEditorSource,
+  refreshEditorSource,
+  serializeEditorSource,
+} from "./editor-source";
 import type { FileLocation } from "./links";
 import { SYNTAX_COLORS } from "../theme/syntax-palette";
 
-const diskUpdate = Annotation.define<boolean>();
 const saves = new WeakMap<object, () => void>();
 Vim.defineEx("write", "w", (cm) => saves.get(cm)?.());
 
@@ -58,13 +63,13 @@ export default function CodeEditor({
   useEffect(() => {
     if (!host.current) return;
     const { content: text, path: filename } = initial.current;
-    const separator = text.includes("\r\n") ? "\r\n" : text.includes("\r") ? "\r" : "\n";
+    const source = openEditorSource(text);
     const editor = new EditorView({
       parent: host.current,
       state: EditorState.create({
-        doc: text,
+        doc: source.doc,
         extensions: [
-          EditorState.lineSeparator.of(separator),
+          ...source.extensions,
           lineNumbers(),
           history(),
           drawSelection(),
@@ -96,7 +101,7 @@ export default function CodeEditor({
           ]),
           EditorView.updateListener.of((update) => {
             if (update.docChanged && !update.transactions.some((tr) => tr.annotation(diskUpdate)))
-              callbacks.current.onChange(update.state.doc.sliceString(0, undefined, separator));
+              callbacks.current.onChange(serializeEditorSource(update.state));
           }),
           EditorView.theme({
             "&": {
@@ -176,12 +181,8 @@ export default function CodeEditor({
   useEffect(() => {
     const editor = view.current;
     if (!editor) return;
-    const doc = editor.state.toText(content);
-    if (editor.state.doc.eq(doc)) return;
-    editor.dispatch({
-      changes: { from: 0, to: editor.state.doc.length, insert: doc },
-      annotations: [diskUpdate.of(true), Transaction.addToHistory.of(false)],
-    });
+    const refresh = refreshEditorSource(editor.state, content);
+    if (refresh) editor.dispatch(refresh);
   }, [content]);
   useEffect(() => {
     const editor = view.current;
