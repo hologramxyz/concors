@@ -8,8 +8,8 @@ it.each(["first\r\nold\r\nlast\r\n", "first\r\nsecond\r\nlast\r\n"])(
     const state = EditorState.create(openEditorSource(initial));
     const refreshedSource = "first\r\nsecond\nlast\r";
     const refresh = refreshEditorSource(state, refreshedSource);
-    expect(refresh).toBeDefined();
-    const refreshed = state.update(refresh!).state;
+    if (!refresh) throw new Error("Expected a refresh transaction");
+    const refreshed = state.update(refresh).state;
     expect(serializeEditorSource(refreshed)).toBe(refreshedSource);
 
     const line = refreshed.doc.line(2);

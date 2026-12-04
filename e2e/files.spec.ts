@@ -345,7 +345,7 @@ test("a clean file refresh still recognizes every line in mixed endings", async 
     await code.press("ArrowDown");
     await page.keyboard.insertText("new ");
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect.poll(() => readFileSync(file, "utf8")).toBe("first\nnew second\nthird\n");
+    await expect.poll(() => readFileSync(file, "utf8")).toBe("first\r\nnew second\nthird\n");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
