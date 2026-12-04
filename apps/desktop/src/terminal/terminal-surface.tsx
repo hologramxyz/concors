@@ -272,6 +272,11 @@ export function TerminalSurface({
           const focused = document.activeElement;
           const focusedPane = focused?.closest("[data-pane-id]");
           const ownPane = element.closest("[data-pane-id]");
+          const editingInOwnPane =
+            ownPane !== null &&
+            focusedPane === ownPane &&
+            focused instanceof HTMLElement &&
+            (focused.matches("input, textarea") || focused.isContentEditable);
           // A pane that was just split off is still waiting for its input (pane-layout.tsx).
           const pending = document.querySelector("[data-focus-pending]");
           if (
@@ -283,6 +288,7 @@ export function TerminalSurface({
               '[data-shortcut-dialog], [role="dialog"]:not([data-state="closed"]), [role="alertdialog"], [role="menu"]:not([data-state="closed"])',
             ) &&
             (!focusedPane || focusedPane === ownPane) &&
+            !editingInOwnPane &&
             !typingOutsidePanes(focused) &&
             (!pending || pending === ownPane)
           )
