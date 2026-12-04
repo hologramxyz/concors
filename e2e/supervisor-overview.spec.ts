@@ -1163,26 +1163,33 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     // The written explanation, the same as the dialog's, starting where "Workspace / Chat" does.
     const explanation = qa.locator("[data-overview-review-explanation]");
     await expect(explanation).toHaveText(/^It wants your OK before it goes on\./);
+    // Then what the dialog keeps behind "Details", shown at once in its box: no toggle here.
+    await expect(qa.locator("[data-overview-review-details] pre")).toHaveText("pnpm test");
+    await expect(qa.locator("[data-overview-review-details]")).toContainText("Runs in ");
+    await expect(qa.getByRole("button", { name: "Details" })).toHaveCount(0);
     const edges = await qa.evaluate((li) =>
-      ["h3", "[data-overview-review-explanation]", "[data-overview-review-actions]"].map(
+      ["h3", "[data-overview-review-explanation]", "[data-overview-review-details]"].map(
         (selector) => Math.round(li.querySelector(selector)?.getBoundingClientRect().left ?? -1),
       ),
     );
     expect(new Set(edges).size).toBe(1);
-    // The command behind the same closed "Details".
-    const details = qa.getByRole("button", { name: "Details" });
-    await expect(details).toHaveAttribute("aria-expanded", "false");
-    await expect(qa.locator("pre")).toBeHidden();
-    await details.click();
-    await expect(qa.locator("pre")).toHaveText("pnpm test");
-    // The answers stay on the row's line, where they were, and show once; its footer holds only
-    // the chat and asking, at the right.
+    // Every action stays on the row's line: asking, shown while it is open, then the answers,
+    // where they were, each once. No footer, and no "Open chat": the chat's name is its link.
     expect(await answerBoxes()).toEqual(before);
-    await expect(
-      qa.locator("[data-overview-review-actions] button").filter({ visible: true }),
-    ).toHaveText(["Open chat", "Ask Supervisor"]);
-    for (const name of ["Allow once", "Decline", "Ask Supervisor"])
+    await expect(qa.locator("[data-overview-review-actions]")).toHaveCount(0);
+    await expect(qa.getByRole("link", { name: "Open chat" })).toHaveCount(0);
+    for (const name of ["Ask Supervisor", "Allow once", "Decline"])
       await expect(visibleButtons(name)).toHaveCount(1);
+    await page.mouse.move(0, 0);
+    await expect(visibleButtons("Ask Supervisor")).toHaveCSS("opacity", "1");
+    const line = await toggle("Game QA").boundingBox();
+    const askBox = await visibleButtons("Ask Supervisor").boundingBox();
+    const allowBox = await visibleButtons("Allow once").boundingBox();
+    // On the row's line, just left of the answers.
+    expect(
+      askBox && line && askBox.y >= line.y && askBox.y + askBox.height <= line.y + line.height,
+    ).toBe(true);
+    expect((askBox?.x ?? 0) + (askBox?.width ?? 0)).toBeLessThanOrEqual(allowBox?.x ?? 0);
 
     // A second click folds it.
     await toggle("Game QA").click({ position: { x: 8, y: 6 } });
@@ -1199,21 +1206,21 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     await expect(needsYou.locator("[data-overview-expanded]")).toHaveCount(1);
 
     // Escape with focus inside folds it and gives the row its focus back.
-    await row("Release editor").getByRole("button", { name: "Details" }).focus();
+    await row("Release editor").getByRole("button", { name: "Allow once" }).focus();
     await page.keyboard.press("Escape");
     await expect(toggle("Release editor")).toHaveAttribute("aria-expanded", "false");
     await expect(toggle("Release editor")).toBeFocused();
 
-    // From the keyboard: Enter and Space toggle it; Tab goes to its name, its answers, then into
-    // what opened, in order.
+    // From the keyboard: Enter and Space toggle it; Tab goes to its name, asking, then its answers,
+    // in order.
     await toggle("Game QA").focus();
     await page.keyboard.press("Enter");
     await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "true");
     await page.keyboard.press("Tab");
     await expect(qa.getByRole("link", { name: "Game QA", exact: true })).toBeFocused();
-    for (const name of ["Allow once", "Decline", "Details", "Open chat", "Ask Supervisor"]) {
+    for (const name of ["Ask Supervisor", "Allow once", "Decline"]) {
       await page.keyboard.press("Tab");
-      await expect(qa.getByRole(name === "Open chat" ? "link" : "button", { name })).toBeFocused();
+      await expect(qa.getByRole("button", { name, exact: true })).toBeFocused();
     }
     await toggle("Game QA").focus();
     await page.keyboard.press(" ");
@@ -1234,13 +1241,13 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
 
-    // "Open chat" opens the chat.
+    // Open, its chat's name still opens the chat.
     await page
       .getByRole("tablist", { name: "Overview view" })
       .getByRole("tab", { name: "List" })
       .click();
     await toggle("Release editor").click({ position: { x: 8, y: 6 } });
-    await row("Release editor").getByRole("link", { name: "Open chat" }).click();
+    await row("Release editor").getByRole("link", { name: "Release editor", exact: true }).click();
     await expect(page.getByTestId("supervisor-page")).toHaveCount(0);
     await expect(page.getByRole("log").first()).toBeVisible();
   } finally {

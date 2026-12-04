@@ -51,8 +51,9 @@ export function GroupIcon({ group, failed = false }: { group: OverviewGroup; fai
  * several are on screen, and gives way before the chat's name. No model, no command, no path.
  * The whole item is one target: a Needs you item opens the review (on a phone, the chat), any
  * other its chat; its own controls sit above it. A desktop List's Needs you row instead expands in
- * place, like a to-do: under its line, what it waits on, "Open chat" and asking; its answers stay on
- * its line, where they were. Escape inside it folds it again.
+ * place, like a to-do, into a card: under its line, why it waits and what it asks, shown at once.
+ * Asking, the answers and the age stay on its line, where they were. Escape inside it folds it
+ * again.
  *
  * Two sizes only: the body size for names and where a List row stands, the small size for the rest.
  * Chat names in medium and the foreground colour; workspaces, ages, counts and where an item stands
@@ -97,7 +98,23 @@ export function OverviewCard({
   const compact = useContext(CompactLayoutContext);
   const panel = useId();
   const toggle = useRef<HTMLButtonElement>(null);
+  const item = useRef<HTMLLIElement>(null);
   const open = !!expand?.open;
+  // Open, the words selected in it when "Ask Supervisor" is pressed, taken as it is pressed, before
+  // anything can clear them: quoted in the message, as from the dialog.
+  const quote = useRef<string | undefined>(undefined);
+  const takeQuote = () => {
+    const selection = window.getSelection();
+    const inside = (node: Node | null) => !!node && !!item.current?.contains(node);
+    quote.current =
+      open &&
+      selection &&
+      !selection.isCollapsed &&
+      inside(selection.anchorNode) &&
+      inside(selection.focusNode)
+        ? selection.toString().trim() || undefined
+        : undefined;
+  };
   const { agent, needs } = row;
   const waiting = row.group === "Needs you";
   // The written explanation is the Needs you dialog's alone; asked for here still, as before, so the
@@ -124,11 +141,16 @@ export function OverviewCard({
       <AskButton
         label="Ask Supervisor"
         disabled={!canAsk}
-        onClick={() => onAsk()}
+        onPointerDown={takeQuote}
+        onClick={() => {
+          if (quote.current === undefined) takeQuote();
+          onAsk(quote.current);
+          quote.current = undefined;
+        }}
         iconOnly={iconOnly}
         className={cn(
           "opacity-0 group-hover/item:opacity-100 group-has-[:focus-visible]/item:opacity-100",
-          selected && "opacity-100",
+          (selected || open) && "opacity-100",
           className,
         )}
       />
@@ -268,8 +290,8 @@ export function OverviewCard({
         <p data-overview-sentence="" className={cn("min-w-0 flex-1 truncate text-ui", stands)}>
           {sentence}
         </p>
-        {/* Expanded, asking moves down into the row's footer; the answers stay where they are. */}
-        {!open && ask("ml-0")}
+        {/* Open or shut, every action stays on this line, where it was; open, asking shows. */}
+        {ask("ml-0")}
         {answers}
         {changed()}
         {/* Ages line up in a slot of their own: "now", "5m", "12h", "3d". */}
@@ -280,13 +302,15 @@ export function OverviewCard({
   if (expand)
     return (
       <li
+        ref={item}
         data-overview-card={layout}
         data-overview-needs-row=""
         data-overview-expanded={open || undefined}
         data-selected={selected || open || undefined}
         className={cn(
           "group/item min-w-0 rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70",
-          open && "bg-sidebar-accent/70",
+          // Open, a card on the page, as the Board's.
+          open && "rounded-lg bg-card shadow-xs hover:bg-card has-[:focus-visible]:bg-card",
           selected && "bg-sidebar-accent hover:bg-sidebar-accent",
         )}
         onKeyDown={(event) => {
@@ -309,14 +333,15 @@ export function OverviewCard({
             aria-controls={panel}
             data-overview-row={row.group}
             data-overview-review={reviewKey(row)}
-            className="absolute inset-0 rounded-md outline-none"
+            className={cn("absolute inset-0 outline-none", open ? "rounded-lg" : "rounded-md")}
           />
           {body}
         </div>
         <div id={panel}>
           <Collapse open={open}>
-            {/* From the "Workspace / Chat" text's edge to the age's. */}
-            <div className="flex gap-2 px-2 pt-1 pb-3">
+            {/* From the "Workspace / Chat" text's edge to the age's; the line above keeps its own
+                room at the top, and the card ends as far below. */}
+            <div className="flex gap-2 px-2 pb-3.5">
               <span aria-hidden="true" className="size-4 shrink-0" />
               <span aria-hidden="true" className="w-[20px] shrink-0" />
               <div className="min-w-0 flex-1">

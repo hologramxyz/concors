@@ -18,9 +18,9 @@ import { supervisorAgentName } from "./reference-context";
 /**
  * What a Needs you item waits on, and its answers. In the dialog: a header that steps through the
  * items, its title and chat, then what it is. `inline`, under its List row's own line, which already
- * says what it needs, names its chat and holds its answers: only the written explanation (nothing
- * while there is none), the same "Details", then "Open chat" and asking at the right. A question's
- * choices, which the row's line has no room for, still show, with their answer at the footer's left.
+ * says what it needs, links its chat and holds asking and the answers: only the written explanation
+ * (nothing while there is none), then what "Details" holds in the dialog, shown at once in the same
+ * box, or a question's choices with their answer.
  */
 export function OverviewReview({
   row,
@@ -113,10 +113,7 @@ export function OverviewReview({
     <button
       type="button"
       disabled={!canAsk}
-      className={cn(
-        "mobile-hit-area flex items-center gap-1 rounded text-xs text-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
-        !inline && "ml-auto",
-      )}
+      className="mobile-hit-area ml-auto flex items-center gap-1 rounded text-xs text-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
       onPointerDown={takeQuote}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") takeQuote();
@@ -131,8 +128,26 @@ export function OverviewReview({
       <span className="[text-box:trim-both_cap_alphabetic]">{askLabel}</span>
     </button>
   );
+  // What "Details" holds: the request's own box, a failure's whole error, and what it may grant.
+  const request = (
+    <>
+      {error && <ApprovalDetailsView view={{ kind: "input", text: error }} />}
+      {(review || fallback || waiting) && (
+        <ApprovalDetailsView
+          view={review ?? { kind: "input", text: fallback || waiting }}
+          prose={!!waiting}
+          short={short}
+        />
+      )}
+      {grants.map((grant) => (
+        <p key={grant} className="text-xs break-words text-muted-foreground">
+          {grant}
+        </p>
+      ))}
+    </>
+  );
   return (
-    <div ref={root} className={cn("flex min-h-0 min-w-0 flex-col", inline ? "gap-3" : "gap-4")}>
+    <div ref={root} className={cn("flex min-h-0 min-w-0 flex-col", inline ? "gap-2.5" : "gap-4")}>
       {!inline && (
         <div className="flex shrink-0 items-center gap-1">
           <span role="status" className="mr-auto text-sm">
@@ -220,26 +235,21 @@ export function OverviewReview({
           say what it is in plain words. */}
       {(review || fallback || waiting || error) && (
         <div className="flex min-h-0 flex-col" data-overview-review-details="">
-          <ApprovalReview label="Details">
-            <div className="flex min-h-0 flex-col gap-2 pt-2">
-              {error && <ApprovalDetailsView view={{ kind: "input", text: error }} />}
-              {(review || fallback || waiting) && (
-                <ApprovalDetailsView
-                  view={review ?? { kind: "input", text: fallback || waiting }}
-                  prose={!!waiting}
-                  short={short}
-                />
-              )}
-              {grants.map((grant) => (
-                <p key={grant} className="text-xs break-words text-muted-foreground">
-                  {grant}
-                </p>
-              ))}
-            </div>
-          </ApprovalReview>
+          {inline ? (
+            // Open under its row, nothing to open again: the same box, at once.
+            <div className="flex min-h-0 flex-col gap-2">{request}</div>
+          ) : (
+            <ApprovalReview label="Details">
+              <div className="flex min-h-0 flex-col gap-2 pt-2">{request}</div>
+            </ApprovalReview>
+          )}
         </div>
       )}
-      {approval?.plan && <p className="text-sm break-words whitespace-pre-wrap">{approval.plan}</p>}
+      {approval?.plan && (
+        <p className={cn("break-words whitespace-pre-wrap", inline ? "text-ui" : "text-sm")}>
+          {approval.plan}
+        </p>
+      )}
       {pending?.kind === "questions" && (
         <QuestionAnswer
           key={pending.id}
@@ -249,35 +259,28 @@ export function OverviewReview({
           actions={answers}
         />
       )}
+      {/* Under a row, a question's answer right under its choices; asking is on the row's line. */}
+      {inline && pending?.kind === "questions" && (
+        <div ref={setAnswers} className="flex flex-wrap items-center gap-1.5" />
+      )}
       {/* The card's one row of actions, laid out as its row's: the answers from the left, and
           asking the Supervisor at the right edge. */}
-      <div
-        data-overview-review-actions=""
-        className={cn(
-          "flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2",
-          !inline && "-mx-5 border-t px-5 pt-4",
-        )}
-      >
-        {!inline && approval && (
-          <QuickApproval key={approval.id} agent={agent} pending={approval} />
-        )}
-        {!inline && failed && <TryAgain key={agent.turnId ?? agent.id} agent={agent} />}
-        {pending?.kind === "questions" && (
-          <div ref={setAnswers} className="flex flex-wrap items-center gap-1.5" />
-        )}
-        {/* Under a row, the way to its chat at the right, before asking. */}
-        {inline && (
-          <button
-            type="button"
-            role="link"
-            onClick={onOpen}
-            className="text-link ml-auto rounded-sm text-xs underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            Open chat
-          </button>
-        )}
-        {ask}
-      </div>
+      {!inline && (
+        <div
+          data-overview-review-actions=""
+          className={cn(
+            "flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2",
+            !inline && "-mx-5 border-t px-5 pt-4",
+          )}
+        >
+          {approval && <QuickApproval key={approval.id} agent={agent} pending={approval} />}
+          {failed && <TryAgain key={agent.turnId ?? agent.id} agent={agent} />}
+          {pending?.kind === "questions" && (
+            <div ref={setAnswers} className="flex flex-wrap items-center gap-1.5" />
+          )}
+          {ask}
+        </div>
+      )}
     </div>
   );
 }

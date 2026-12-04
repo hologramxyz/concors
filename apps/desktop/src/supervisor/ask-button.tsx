@@ -7,12 +7,15 @@ export function AskButton({
   label,
   disabled,
   onClick,
+  onPointerDown,
   className,
   iconOnly = false,
 }: {
   label: string;
   disabled: boolean;
   onClick: () => void;
+  /** Before the click: an open row takes the words selected in it, before anything clears them. */
+  onPointerDown?: (() => void) | undefined;
   /** Where it sits, and when it shows (an Overview row's shows on hover, focus or selection). */
   className?: string | undefined;
   /** Its icon alone, named by its tooltip: a Board card's footer beside the answers. */
@@ -23,6 +26,7 @@ export function AskButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
+      onPointerDown={onPointerDown}
       aria-label={iconOnly ? label : undefined}
       className={cn(
         "mobile-hit-area pointer-events-auto ml-auto flex shrink-0 items-center gap-1 rounded text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
