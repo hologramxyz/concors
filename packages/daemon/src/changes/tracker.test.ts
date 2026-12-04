@@ -24,6 +24,14 @@ import * as git from "./git.ts";
 import { agent, gitRepo, host } from "./testing.ts";
 import { checkoutStatus, diffBody, lineCounts, parseNumstat, parseStatus, runGit } from "./git.ts";
 
+function deferred<T>() {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 const roots: string[] = [];
 const trackers: SessionChangeTracker[] = [];
 afterEach(async () => {
@@ -1036,15 +1044,15 @@ describe("SessionChangeTracker", () => {
       const first = agent(root);
       const second = agent(otherRoot);
       const fake = host([first, second]);
-      const lookup = Promise.withResolvers<string | null>();
+      const lookup = deferred<string | null>();
       const workTreeRoot = repositories.workTreeRoot;
       const probe = vi
         .spyOn(repositories, "workTreeRoot")
         .mockImplementation((directory) =>
           directory === otherRoot ? lookup.promise : workTreeRoot(directory),
         );
-      const scan = Promise.withResolvers<undefined>();
-      const releaseScan = Promise.withResolvers<undefined>();
+      const scan = deferred<undefined>();
+      const releaseScan = deferred<undefined>();
       let scans = 0;
       const tracker = new SessionChangeTracker(fake, async (cwd, args, options) => {
         if (cwd === root && args[0] === "status" && ++scans === 2) {
@@ -1080,9 +1088,9 @@ describe("SessionChangeTracker", () => {
     const first = agent(root);
     const second = agent(root);
     const fake = host([first, second]);
-    const releaseBaseline = Promise.withResolvers<undefined>();
-    const finalScan = Promise.withResolvers<undefined>();
-    const releaseFinalScan = Promise.withResolvers<undefined>();
+    const releaseBaseline = deferred<undefined>();
+    const finalScan = deferred<undefined>();
+    const releaseFinalScan = deferred<undefined>();
     let scans = 0;
     const tracker = new SessionChangeTracker(fake, async (cwd, args, options) => {
       if (args[0] === "status") {
