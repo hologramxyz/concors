@@ -112,11 +112,13 @@ test("a command failure and its retry stay in one timed activity group", async (
     await waiting.click();
 
     const calls = activity.getByRole("article", { name: "Tool call", exact: true });
-    await expect(calls).toHaveCount(3);
+    // The retry is already visible while it waits for approval.
+    await expect(calls).toHaveCount(4);
     await expect(calls.nth(0)).toContainText("git status --short");
     await expect(calls.nth(1)).toContainText(/pnpm test.*Exit code 103/);
     await expect(calls.nth(1)).toContainText("Error: fixture could not load");
     await expect(calls.nth(2)).toContainText("git diff --stat");
+    await expect(calls.nth(3)).toContainText("pnpm test --run");
     await calls
       .nth(1)
       .getByRole("button", { name: /pnpm test.*Exit code 103/ })
