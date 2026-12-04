@@ -9,11 +9,11 @@ describe("editor drafts", () => {
     const doc = new FileDocument(target);
     await doc.load(read);
     const agentWrote: ProjectFile = { ...initial, content: "two", revision: "2" };
-    await doc.check(async () => ({ status: "read", file: agentWrote }), { follow: true });
+    await doc.check(async () => ({ status: "read", file: agentWrote }));
     expect(doc.getSnapshot()).toMatchObject({ content: "two", changed: false });
     doc.edit("my draft");
     const again: ProjectFile = { ...initial, content: "three", revision: "3" };
-    await doc.check(async () => ({ status: "read", file: again }), { follow: true });
+    await doc.check(async () => ({ status: "read", file: again }));
     expect(doc.getSnapshot()).toMatchObject({ content: "my draft", changed: true, disk: again });
   });
 
@@ -104,6 +104,30 @@ describe("editor drafts", () => {
       changed: false,
     });
     expect(doc.dirty).toBe(true);
+  });
+  it("shows an agent's edit at once while nothing is typed, and keeps a draft once something is", async () => {
+    const doc = new FileDocument(target);
+    await doc.load(read);
+    const agent = { ...initial, content: "agent", revision: "2" };
+    await doc.check(async () => ({ status: "read", file: agent }));
+    // No notice and no old text: the tab shows the file as it is now.
+    expect(doc.getSnapshot()).toMatchObject({
+      content: "agent",
+      base: { revision: "2" },
+      changed: false,
+      disk: null,
+    });
+    expect(doc.dirty).toBe(false);
+    doc.edit("mine");
+    await doc.check(async () => ({
+      status: "read",
+      file: { ...initial, content: "agent again", revision: "3" },
+    }));
+    expect(doc.getSnapshot()).toMatchObject({
+      content: "mine",
+      changed: true,
+      disk: { revision: "3" },
+    });
   });
   it("preserves typing that arrives while a reload is in flight", async () => {
     const doc = new FileDocument(target);

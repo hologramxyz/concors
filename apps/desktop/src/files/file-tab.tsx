@@ -113,10 +113,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
   const originAt = target.directory ? undefined : origin?.at;
   // A page follows the disk: soon after an agent's edit tool writes it, and every moment or so
   // for anything else that writes it (a command, another editor).
-  const check = useCallback(
-    () => file.document.check(request, { follow: page }),
-    [file.document, request, page],
-  );
+  const check = useCallback(() => file.document.check(request), [file.document, request]);
   useEffect(() => {
     if (!available) return;
     if (!file.document.getSnapshot().base) void file.document.load(request);
