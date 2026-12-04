@@ -48,7 +48,7 @@ export function SupervisorBoard({
     // their width and the board scrolls sideways.
     <div
       data-board=""
-      className="chat-scroll flex min-h-0 min-w-0 flex-1 gap-3 overflow-x-auto px-4 pt-2 pb-4"
+      className="chat-scroll flex min-h-0 min-w-0 flex-1 gap-3.5 overflow-x-auto px-4 pt-2 pb-4"
     >
       {overviewGroups.map((title) => {
         const all = rows.filter((row) => row.group === title);
@@ -57,17 +57,18 @@ export function SupervisorBoard({
           <div
             key={title}
             data-board-column={title}
-            // A lane on the List's band surface; room at its end for the Supervisor's button, so it
-            // never covers a card.
-            className="chat-scroll min-h-0 min-w-[240px] flex-1 basis-0 overflow-y-auto rounded-lg bg-muted/50 px-1.5 pt-1 pb-[72px]"
+            // Its header and its cards on the page's ground, no lane; room at its end for the
+            // Supervisor's button, so it never covers a card. A pixel each side keeps the cards'
+            // shadow from being cut.
+            className="chat-scroll min-h-0 min-w-[240px] flex-1 basis-0 overflow-y-auto px-px pb-[72px]"
           >
             <SidebarSection
               title={title}
-              label
+              group
               lead={<GroupIcon group={title} />}
               count={<GroupCount group={title} count={all.length} />}
             >
-              <ul className="space-y-2 px-0.5 pt-1">
+              <ul className="space-y-2.5 pt-1">
                 {shown.map((row) => (
                   <OverviewCard
                     key={row.agent.id}

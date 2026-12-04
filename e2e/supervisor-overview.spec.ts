@@ -116,10 +116,16 @@ test("Overview shows each session's status, what it needs, and the gist of its o
     await expect(composer).toBeFocused();
     await expect(composer).toHaveValue("@Game QA ");
     await composer.fill("");
+    // The popup sits over the List's right edge, where the answers are.
+    await page
+      .locator("[data-supervisor-popup]")
+      .getByRole("button", { name: "Close Supervisor" })
+      .click();
 
     // The approval is answered on its row; its result then reads in Ready for review.
     await gameQa.getByRole("button", { name: "Allow once", exact: true }).click();
-    await expect(page.getByTestId("supervisor-page")).toBeVisible();
+    // Answered where it is: Overview stays.
+    await expect(overview).toBeVisible();
     await expect(
       overview.locator("[data-overview-needs-row]").filter({ hasText: "Game QA" }),
     ).toHaveCount(0);
@@ -614,12 +620,8 @@ test("the review card says what the agent last said, and nothing twice", async (
         contentRight: Math.round(box.right - parseFloat(getComputedStyle(content).paddingRight)),
       };
     });
-    // The sidebar's row height (2rem).
-    expect(rowSides.height).toBe(
-      await page.evaluate(() =>
-        Math.round(parseFloat(getComputedStyle(document.documentElement).fontSize) * 2),
-      ),
-    );
+    // 36px tall, as the group's header.
+    expect(rowSides.height).toBe(36);
     expect(rowSides.ageRight).toBe(rowSides.contentRight);
     await boardNeeds(page);
     await open("Game QA");
@@ -1003,12 +1005,38 @@ test("Overview's toolbar holds still between List and Board, which start at one 
       expect((await column.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(239);
     // The List's rows stay one line, their words cut with an ellipsis.
     await views.getByRole("tab", { name: "List" }).click();
-    // One line each, the sidebar's row height (2rem).
-    const rowHeight = await page.evaluate(() =>
-      Math.round(parseFloat(getComputedStyle(document.documentElement).fontSize) * 2),
-    );
-    for (const row of await list(page).locator('[data-overview-card="row"]').all())
-      expect(Math.round((await row.boundingBox())?.height ?? 0)).toBe(rowHeight);
+    // One line each, 36px tall as its group's header, each mark under the header's.
+    const headers = list(page).locator("section > div:first-child");
+    for (const header of await headers.all())
+      expect(Math.round((await header.boundingBox())?.height ?? 0)).toBe(36);
+    for (const section of await list(page).locator("section").all()) {
+      const headerMark = await section.locator("h2 button > span").first().boundingBox();
+      for (const row of await section.locator('[data-overview-card="row"]').all()) {
+        expect(Math.round((await row.boundingBox())?.height ?? 0)).toBe(36);
+        const mark = await row.locator("span[aria-hidden]").nth(1).boundingBox();
+        expect(Math.abs((mark?.x ?? 0) - (headerMark?.x ?? -10))).toBeLessThan(1);
+      }
+    }
+    // Two text sizes only, on the List and on the Board: the body size and the small one. The
+    // Needs you count keeps the sidebar's yellow pill as it is.
+    const sizes = (root: Locator) =>
+      root.evaluate((el) => [
+        ...new Set(
+          [...el.querySelectorAll("*")]
+            .filter(
+              (node) =>
+                !node.closest("[data-needs-you-count]") &&
+                [...node.childNodes].some(
+                  (child) => child.nodeType === 3 && !!child.textContent?.trim(),
+                ),
+            )
+            .map((node) => getComputedStyle(node).fontSize),
+        ),
+      ]);
+    expect((await sizes(list(page))).sort()).toEqual(["12px", "13px"]);
+    await views.getByRole("tab", { name: "Board" }).click();
+    expect((await sizes(page.locator("[data-board]"))).sort()).toEqual(["12px", "13px"]);
+    await views.getByRole("tab", { name: "List" }).click();
     await page.setViewportSize({ width: 1280, height: 800 });
   } finally {
     await cleanup();
@@ -1116,6 +1144,17 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     // Collapsed: one line, its answers on it.
     await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "false");
     await expect(visibleButtons("Allow once")).toHaveCount(1);
+    // Where each answer sits on the row's own line, wherever the row is in the list.
+    const answerBoxes = async () => {
+      const line = await toggle("Game QA").boundingBox();
+      return Promise.all(
+        ["Allow once", "Decline"].map(async (name) => {
+          const box = await visibleButtons(name).boundingBox();
+          return box && line && [Math.round(box.x - line.x), Math.round(box.y - line.y)];
+        }),
+      );
+    };
+    const before = await answerBoxes();
 
     // A click on the row, away from its buttons, expands it in place: no dialog.
     await toggle("Game QA").click({ position: { x: 8, y: 6 } });
@@ -1136,10 +1175,12 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     await expect(qa.locator("pre")).toBeHidden();
     await details.click();
     await expect(qa.locator("pre")).toHaveText("pnpm test");
-    // The answers moved down to its footer, never shown twice; then the chat and asking at the right.
+    // The answers stay on the row's line, where they were, and show once; its footer holds only
+    // the chat and asking, at the right.
+    expect(await answerBoxes()).toEqual(before);
     await expect(
       qa.locator("[data-overview-review-actions] button").filter({ visible: true }),
-    ).toHaveText(["Allow once", "Decline", "Open chat", "Ask Supervisor"]);
+    ).toHaveText(["Open chat", "Ask Supervisor"]);
     for (const name of ["Allow once", "Decline", "Ask Supervisor"])
       await expect(visibleButtons(name)).toHaveCount(1);
 
@@ -1148,6 +1189,7 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "false");
     await expect(explanation).toBeHidden();
     await expect(visibleButtons("Allow once")).toHaveCount(1);
+    expect(await answerBoxes()).toEqual(before);
 
     // One open at a time: opening another folds the first.
     await toggle("Game QA").click({ position: { x: 8, y: 6 } });
@@ -1162,14 +1204,14 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     await expect(toggle("Release editor")).toHaveAttribute("aria-expanded", "false");
     await expect(toggle("Release editor")).toBeFocused();
 
-    // From the keyboard: Enter and Space toggle it; Tab goes past its name into what opened, in
-    // order.
+    // From the keyboard: Enter and Space toggle it; Tab goes to its name, its answers, then into
+    // what opened, in order.
     await toggle("Game QA").focus();
     await page.keyboard.press("Enter");
     await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "true");
     await page.keyboard.press("Tab");
     await expect(qa.getByRole("link", { name: "Game QA", exact: true })).toBeFocused();
-    for (const name of ["Details", "Allow once", "Decline", "Open chat", "Ask Supervisor"]) {
+    for (const name of ["Allow once", "Decline", "Details", "Open chat", "Ask Supervisor"]) {
       await page.keyboard.press("Tab");
       await expect(qa.getByRole(name === "Open chat" ? "link" : "button", { name })).toBeFocused();
     }
@@ -1179,11 +1221,8 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     await page.keyboard.press(" ");
     await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "true");
 
-    // Answered from it, the item leaves Needs you as it always has.
-    await qa
-      .locator("[data-overview-review-actions]")
-      .getByRole("button", { name: "Decline", exact: true })
-      .click();
+    // Answered on its line, open, the item leaves Needs you as it always has.
+    await visibleButtons("Decline").click();
     await expect(qa).toHaveCount(0);
 
     // The Board's card still opens the dialog.

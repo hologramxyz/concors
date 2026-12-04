@@ -18,8 +18,9 @@ import { supervisorAgentName } from "./reference-context";
 /**
  * What a Needs you item waits on, and its answers. In the dialog: a header that steps through the
  * items, its title and chat, then what it is. `inline`, under its List row's own line, which already
- * says what it needs and names its chat: only the written explanation (nothing while there is none),
- * the same "Details", the answers, then "Open chat" and asking at the right.
+ * says what it needs, names its chat and holds its answers: only the written explanation (nothing
+ * while there is none), the same "Details", then "Open chat" and asking at the right. A question's
+ * choices, which the row's line has no room for, still show, with their answer at the footer's left.
  */
 export function OverviewReview({
   row,
@@ -257,8 +258,10 @@ export function OverviewReview({
           !inline && "-mx-5 border-t px-5 pt-4",
         )}
       >
-        {approval && <QuickApproval key={approval.id} agent={agent} pending={approval} />}
-        {failed && <TryAgain key={agent.turnId ?? agent.id} agent={agent} />}
+        {!inline && approval && (
+          <QuickApproval key={approval.id} agent={agent} pending={approval} />
+        )}
+        {!inline && failed && <TryAgain key={agent.turnId ?? agent.id} agent={agent} />}
         {pending?.kind === "questions" && (
           <div ref={setAnswers} className="flex flex-wrap items-center gap-1.5" />
         )}

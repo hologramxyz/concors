@@ -166,11 +166,11 @@ test("a question card on the board answers from the Needs you review", async ({ 
     .filter({ hasText: "Which color?" });
   await expect(card).toHaveCount(1);
   // In its footer: its age at the left, then asking the Supervisor (its icon, named by its
-  // tooltip, shown while the card is hovered or focused), then Answer, the size of an approval's
-  // Allow once, at the right edge.
+  // tooltip, shown while the card is hovered or focused), then Answer, the size and outline style
+  // of every answer on Overview, at the right edge.
   const answer = card.getByRole("button", { name: "Answer", exact: true });
   await expect(answer).toHaveAttribute("data-size", "xs");
-  await expect(answer).toHaveAttribute("data-variant", "default");
+  await expect(answer).toHaveAttribute("data-variant", "outline");
   const ask = card.getByRole("button", { name: "Ask Supervisor", exact: true });
   await expect(ask).toHaveCSS("opacity", "0");
   await card.hover({ position: { x: 4, y: 4 } });

@@ -23,15 +23,15 @@ let doneAllKept = false;
 
 /**
  * A group's header in the List: a band the list's width, pinned to the top of the scroll area while
- * its rows scroll under it. The band is the subtle surface the view switch sits on, laid over the
- * page's ground so rows never show through; hovered or focused, the sidebar's row tint.
+ * its rows scroll under it. The Board's card surface, radius and shadow, opaque so rows never show
+ * through; hovered or focused, the sidebar's row tint laid over it.
  */
 const BAND =
-  "sticky top-0 z-10 bg-background [background-image:linear-gradient(var(--band),var(--band))] [--band:color-mix(in_oklab,var(--muted)_50%,transparent)] hover:[--band:color-mix(in_oklab,var(--sidebar-accent)_70%,transparent)] has-[:focus-visible:not([data-pointer-focus])]:[--band:color-mix(in_oklab,var(--sidebar-accent)_70%,transparent)]";
+  "sticky top-0 z-10 rounded-lg bg-card shadow-xs hover:bg-card has-[:focus-visible:not([data-pointer-focus])]:bg-card [background-image:linear-gradient(var(--band),var(--band))] [--band:transparent] hover:[--band:color-mix(in_oklab,var(--sidebar-accent)_70%,transparent)] has-[:focus-visible:not([data-pointer-focus])]:[--band:color-mix(in_oklab,var(--sidebar-accent)_70%,transparent)]";
 
 /**
- * A group's count right after its name, in the label's type and colour; Needs you's in its yellow
- * pill, as in the sidebar.
+ * A group's count right after its name, in the body size, regular and muted; Needs you's in its
+ * yellow pill, as in the sidebar.
  */
 export function GroupCount({ group, count }: { group: string; count: number }) {
   return group === "Needs you" && count > 0 ? (
@@ -39,7 +39,7 @@ export function GroupCount({ group, count }: { group: string; count: number }) {
       <NeedsYouCount count={count} />
     </span>
   ) : (
-    <span className="tabular-nums">{count}</span>
+    <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
   );
 }
 
@@ -147,7 +147,7 @@ export function OverviewList({
             <SidebarSection
               key={group}
               title={group}
-              label
+              group
               // Done is history, seen already: it starts folded to its header so what needs you,
               // what runs and what is ready for review lead.
               defaultExpanded={group !== "Done"}

@@ -51,8 +51,12 @@ export function GroupIcon({ group, failed = false }: { group: OverviewGroup; fai
  * several are on screen, and gives way before the chat's name. No model, no command, no path.
  * The whole item is one target: a Needs you item opens the review (on a phone, the chat), any
  * other its chat; its own controls sit above it. A desktop List's Needs you row instead expands in
- * place, like a to-do: under its line, what it waits on, its answers (moved down from the line, so
- * they never show twice), "Open chat" and asking. Escape inside it folds it again.
+ * place, like a to-do: under its line, what it waits on, "Open chat" and asking; its answers stay on
+ * its line, where they were. Escape inside it folds it again.
+ *
+ * Two sizes only: the body size for names and where a List row stands, the small size for the rest.
+ * Chat names in medium and the foreground colour; workspaces, ages, counts and where an item stands
+ * muted, except a Needs you item's, which is the to-do itself.
  */
 export function OverviewCard({
   row,
@@ -132,9 +136,9 @@ export function OverviewCard({
   const answers = waiting && (
     <span className="flex shrink-0 items-center gap-2">
       {approval ? (
-        <QuickApproval agent={agent} pending={approval} className={control} />
+        <QuickApproval agent={agent} pending={approval} className={control} outline />
       ) : failed ? (
-        <TryAgain key={agent.turnId ?? agent.id} agent={agent} className={control} />
+        <TryAgain key={agent.turnId ?? agent.id} agent={agent} className={control} outline />
       ) : paused ? (
         <Button size="xs" variant="outline" className={control} onClick={onOpen}>
           Review queue
@@ -142,7 +146,12 @@ export function OverviewCard({
       ) : question && (onReview ?? expand) ? (
         // A question is answered in the review, which has room for its choices: the dialog, or the
         // row expanded.
-        <Button size="xs" className={control} onClick={onReview ?? expand?.onToggle}>
+        <Button
+          size="xs"
+          variant="outline"
+          className={control}
+          onClick={onReview ?? expand?.onToggle}
+        >
           Answer
         </Button>
       ) : (
@@ -174,14 +183,16 @@ export function OverviewCard({
   const nameLine = (className: string) => (
     <h3 className={cn("flex min-w-0", className)} title={title}>
       {workspace && (
-        <span className="min-w-0 truncate whitespace-pre text-muted-foreground">
+        <span className="min-w-0 truncate font-normal whitespace-pre text-muted-foreground">
           {workspace} /{" "}
         </span>
       )}
-      {chatName("max-w-full shrink-0 truncate")}
+      {chatName("max-w-full shrink-0 truncate font-medium text-foreground")}
     </h3>
   );
   const quiet = "text-xs text-muted-foreground tabular-nums";
+  // Where it stands: on a Needs you item, the to-do itself, in the foreground colour.
+  const stands = waiting ? "text-foreground" : "text-muted-foreground";
   const changed = (className?: string) =>
     files && (
       <span data-overview-files="" className={cn("shrink-0", quiet, className)}>
@@ -192,7 +203,7 @@ export function OverviewCard({
   let body: ReactNode;
   if (layout === "card")
     body = (
-      <div className="pointer-events-none relative flex min-w-0 flex-col gap-1 p-3">
+      <div className="pointer-events-none relative flex min-w-0 flex-col gap-2 p-3.5">
         {/* The workspace small and muted, the mark at its right; with no workspace to name, the
             mark sits beside the chat's name instead of on a line of its own. */}
         {workspace && (
@@ -202,22 +213,23 @@ export function OverviewCard({
           </div>
         )}
         <div className="flex min-w-0 items-start gap-2">
-          <h3 className="line-clamp-2 min-w-0 flex-1 text-ui font-medium break-words" title={title}>
+          <h3
+            className="line-clamp-2 min-w-0 flex-1 text-ui font-medium break-words text-foreground"
+            title={title}
+          >
             {chatName("")}
           </h3>
           {!workspace && <GroupIcon group={row.group} failed={failed} />}
         </div>
-        <p
-          data-overview-sentence=""
-          className="line-clamp-2 text-ui break-words text-muted-foreground"
-        >
+        <p data-overview-sentence="" className={cn("line-clamp-2 text-xs break-words", stands)}>
           {sentence}
         </p>
-        {/* Beside the answers a Needs you card holds, asking is its icon alone, named by its
-            tooltip, so the answers keep their room in a narrow column. */}
-        <div className="mt-1 flex min-h-6 min-w-0 items-center gap-2">
-          {changed()}
+        {/* Its age, then the files it changed; the answers a Needs you card holds at the right.
+            Beside them, asking is its icon alone, named by its tooltip, so the answers keep their
+            room in a narrow column. */}
+        <div className="flex min-h-6 min-w-0 items-center gap-2">
           <span className={quiet}>{age}</span>
+          {changed()}
           {ask(undefined, waiting)}
           {answers}
         </div>
@@ -230,11 +242,11 @@ export function OverviewCard({
         <GroupIcon group={row.group} failed={failed} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex min-h-[20px] min-w-0 items-center gap-2">
-            {nameLine("flex-1 text-ui font-medium")}
+            {nameLine("flex-1 text-ui")}
             {changed()}
             <span className={cn("shrink-0", quiet)}>{age}</span>
           </div>
-          <p data-overview-sentence="" className="truncate text-ui text-muted-foreground">
+          <p data-overview-sentence="" className={cn("truncate text-ui", stands)}>
             {sentence}
           </p>
           {waiting && (
@@ -248,18 +260,17 @@ export function OverviewCard({
     );
   else
     body = (
-      <div className="pointer-events-none relative flex h-8 min-w-0 items-center gap-2 px-2">
+      <div className="pointer-events-none relative flex h-[36px] min-w-0 items-center gap-2 px-2">
+        {/* The header's chevron's room, so the mark sits under the group's own. */}
+        <span aria-hidden="true" className="size-4 shrink-0" />
         <GroupIcon group={row.group} failed={failed} />
-        {nameLine("max-w-1/2 shrink-0 text-ui font-medium")}
-        <p
-          data-overview-sentence=""
-          className="min-w-0 flex-1 truncate text-ui text-muted-foreground"
-        >
+        {nameLine("max-w-1/2 shrink-0 text-ui")}
+        <p data-overview-sentence="" className={cn("min-w-0 flex-1 truncate text-ui", stands)}>
           {sentence}
         </p>
-        {/* Expanded, the answers and asking move down into the row's footer. */}
+        {/* Expanded, asking moves down into the row's footer; the answers stay where they are. */}
         {!open && ask("ml-0")}
-        {!open && answers}
+        {answers}
         {changed()}
         {/* Ages line up in a slot of their own: "now", "5m", "12h", "3d". */}
         <span className={cn("w-8 shrink-0 text-right", quiet)}>{age}</span>
@@ -275,7 +286,8 @@ export function OverviewCard({
         data-selected={selected || open || undefined}
         className={cn(
           "group/item min-w-0 rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70",
-          (selected || open) && "bg-sidebar-accent hover:bg-sidebar-accent",
+          open && "bg-sidebar-accent/70",
+          selected && "bg-sidebar-accent hover:bg-sidebar-accent",
         )}
         onKeyDown={(event) => {
           if (event.key !== "Escape" || !open || event.defaultPrevented) return;
@@ -305,6 +317,7 @@ export function OverviewCard({
           <Collapse open={open}>
             {/* From the "Workspace / Chat" text's edge to the age's. */}
             <div className="flex gap-2 px-2 pt-1 pb-3">
+              <span aria-hidden="true" className="size-4 shrink-0" />
               <span aria-hidden="true" className="w-[20px] shrink-0" />
               <div className="min-w-0 flex-1">
                 <OverviewReview
@@ -331,7 +344,7 @@ export function OverviewCard({
       className={cn(
         "group/item relative min-w-0",
         layout === "card"
-          ? "rounded-lg border bg-card hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70"
+          ? "rounded-lg bg-card shadow-xs hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70"
           : "rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70",
         selected && "bg-sidebar-accent hover:bg-sidebar-accent",
       )}

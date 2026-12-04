@@ -12,6 +12,7 @@ export function SidebarSection({
   lead,
   count,
   className,
+  group = false,
 }: {
   title: string;
   /** Beside the title; given as a function, it is drawn for whether the section is open. */
@@ -29,6 +30,11 @@ export function SidebarSection({
   count?: ReactNode;
   /** The header's own surface and spacing, where it differs from the sidebar's. */
   className?: string | undefined;
+  /**
+   * A group's header on a page (Overview's List and Board): taller, its name in the body size and
+   * the foreground colour; the chevron and count stay muted.
+   */
+  group?: boolean;
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const action = typeof actionOf === "function" ? actionOf(expanded) : actionOf;
@@ -37,7 +43,7 @@ export function SidebarSection({
     <section aria-label={title}>
       <div
         // Its keyboard focus ring runs the whole header, its count or action too, not the toggle alone.
-        className={`group/section flex items-center gap-1 rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible:not([data-pointer-focus])]:bg-sidebar-accent/70 has-[>h2>button:focus-visible:not([data-pointer-focus])]:outline-2 ${compact ? "h-[32px] justify-center" : label ? "h-7" : "h-8"} ${className ?? ""}`}
+        className={`group/section flex items-center gap-1 rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible:not([data-pointer-focus])]:bg-sidebar-accent/70 has-[>h2>button:focus-visible:not([data-pointer-focus])]:outline-2 ${compact ? "h-[32px] justify-center" : group ? "h-[36px]" : label ? "h-7" : "h-8"} ${className ?? ""}`}
       >
         {compact && action ? (
           <>
@@ -51,17 +57,19 @@ export function SidebarSection({
               aria-expanded={expanded}
               aria-controls={id}
               onClick={() => setExpanded(!expanded)}
-              className={`flex items-center rounded-md font-medium text-muted-foreground group-hover/section:text-sidebar-foreground ${label ? "text-xs" : "text-ui"} ${compact ? "sidebar-rail-control" : `${label ? "h-7" : "h-8"} w-full gap-2 px-2 py-1.5 outline-none`}`}
+              className={`flex items-center rounded-md font-medium text-muted-foreground ${group ? "" : "group-hover/section:text-sidebar-foreground"} ${label && !group ? "text-xs" : "text-ui"} ${compact ? "sidebar-rail-control" : `${group ? "h-[36px]" : label ? "h-7" : "h-8"} w-full gap-2 px-2 py-1.5 outline-none`}`}
             >
               {compact ? (
                 <span aria-hidden="true">{icon}</span>
               ) : (
                 <ChevronRight
-                  className={`${label ? "size-3.5" : "size-4"} transition-transform ${expanded ? "rotate-90" : ""}`}
+                  className={`${label && !group ? "size-3.5" : "size-4"} shrink-0 transition-transform ${expanded ? "rotate-90" : ""}`}
                 />
               )}
               {!compact && lead}
-              <span className={compact ? "sr-only" : undefined}>{title}</span>
+              <span className={compact ? "sr-only" : group ? "text-foreground" : undefined}>
+                {title}
+              </span>
               {!compact && count}
             </button>
           </h2>

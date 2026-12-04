@@ -11,10 +11,13 @@ export function QuickApproval({
   agent,
   pending,
   className,
+  outline = false,
 }: {
   agent: AgentInfo;
   pending: AgentPending;
   className?: string;
+  /** Every answer in the outline style, as on Overview's rows and cards; filled elsewhere. */
+  outline?: boolean;
 }) {
   const connection = useContext(TerminalConnectionContext);
   // Answered stays answered: the buttons stay off until the request's row or message goes.
@@ -50,6 +53,7 @@ export function QuickApproval({
     <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
       <Button
         size="xs"
+        variant={outline ? "outline" : "default"}
         disabled={busy || answered || !ready}
         onClick={() => void respond(choices.allow)}
       >
