@@ -245,6 +245,29 @@ describe("working-tree line counts", () => {
     expect(tracker.files(session.id)?.files).toMatchObject([{ path, added: 0, removed: 0 }]);
   });
 
+  it("replaces stale line counts when diffing a rewrite exceeds the deadline", async () => {
+    const { root, sessions, tracker } = setup();
+    const [session] = sessions as [AgentInfo];
+    const path = "app.ts";
+    const file = join(root, path);
+    writeFileSync(file, "one\nedited\nthree\n");
+    await tracker.edited(session.id, root, [path]);
+    await tracker.reconcile(root);
+    expect(tracker.files(session.id)?.files).toMatchObject([{ path, added: 1, removed: 1 }]);
+
+    writeFileSync(file, "new\nvalues\n");
+    const expected = parseNumstat(await runGit(root, ["diff", "HEAD", "--numstat", "-z"]));
+    expect(expected.get(path)).toEqual({ added: 2, removed: 3, binary: false });
+    let now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => (now += 101));
+    try {
+      await tracker.reconcile(root);
+    } finally {
+      clock.mockRestore();
+    }
+    expect(tracker.files(session.id)?.files).toMatchObject([{ path, added: 0, removed: 0 }]);
+  });
+
   it("replaces stale line counts when the committed blob exceeds the read cap", async () => {
     const { root, sessions, tracker } = setup();
     const [session] = sessions as [AgentInfo];

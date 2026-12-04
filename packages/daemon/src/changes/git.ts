@@ -173,8 +173,7 @@ export async function lineCounts(
         normalize ??= lineEndings(root, chunk, run);
         current = (await normalize)(path, prior, current);
       }
-      const count = countLines(prior ?? "", current ?? "");
-      if (count) counts.set(path, count);
+      counts.set(path, countLines(prior ?? "", current ?? ""));
     }
   }
   return counts;
@@ -308,12 +307,12 @@ async function lineEndings(root: string, paths: readonly string[], run: GitRun) 
 
 const isBinary = (bytes: string) => bytes.slice(0, BINARY_PROBE_BYTES).includes("\0");
 
-function countLines(prior: string, current: string): LineCounts | undefined {
+function countLines(prior: string, current: string): LineCounts {
   const counts = { added: 0, removed: 0, binary: false };
   if (prior === current) return counts;
   if (isBinary(prior) || isBinary(current)) return { ...counts, binary: true };
   const changes = diffLines(prior, current, { timeout: 100 });
-  if (!changes) return undefined;
+  if (!changes) return { ...counts, binary: true };
   for (const change of changes) {
     if (change.added) counts.added += change.count;
     if (change.removed) counts.removed += change.count;
