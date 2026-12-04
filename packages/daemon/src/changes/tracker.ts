@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { realpath } from "node:fs/promises";
+import { lstat, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { z } from "zod";
 import {
@@ -105,7 +105,7 @@ interface TurnEnd {
 
 interface PendingEdit {
   directory: string;
-  paths: Map<string, boolean>;
+  paths: Map<string, { reported: Promise<string | null>; retry: boolean }>;
 }
 
 export class SessionChangeTracker {
@@ -211,7 +211,11 @@ export class SessionChangeTracker {
     }
     for (const path of paths) {
       pending.paths.delete(path);
-      pending.paths.set(path, false);
+      // Capture the reported version before Git can time out and the path can change hands.
+      pending.paths.set(path, {
+        reported: editVersion(isAbsolute(path) ? path : join(directory, path)),
+        retry: false,
+      });
     }
     for (const path of pending.paths.keys()) {
       if (pending.paths.size <= MAX_SESSION_CHANGE_FILES) break;
@@ -236,11 +240,13 @@ export class SessionChangeTracker {
     try {
       root = await this.#probeRoot(directory);
     } catch {
-      for (const path of paths.keys()) paths.set(path, true);
+      const edits = [...paths.values()];
+      for (const edit of edits) edit.retry = true;
+      await Promise.all(edits.map((edit) => edit.reported));
       return;
     }
     let status: Map<string, GitStatus> | undefined;
-    if (root && [...paths.values()].some(Boolean)) {
+    if (root && [...paths.values()].some((edit) => edit.retry)) {
       try {
         status = await checkoutStatus(root, this.#run);
       } catch {
@@ -253,9 +259,14 @@ export class SessionChangeTracker {
     const now = new Date().toISOString();
     const relativePaths = (
       await Promise.all(
-        [...paths].map(async ([path, retry]) => {
+        [...paths].map(async ([path, edit]) => {
           const relativePath = await inside(root, isAbsolute(path) ? path : join(directory, path));
-          return relativePath && (!retry || status?.has(relativePath)) ? relativePath : null;
+          if (!relativePath || !edit.retry) return relativePath;
+          if (!status?.has(relativePath)) return null;
+          const reported = await edit.reported;
+          return reported !== null && reported === (await editVersion(join(root, relativePath)))
+            ? relativePath
+            : null;
         }),
       )
     ).filter((path): path is string => !!path);
@@ -282,10 +293,13 @@ export class SessionChangeTracker {
       const root = this.#turns.get(next.id)?.root;
       if (root) this.#lastTurnEnd.set(root, end.sequence);
       else
-        void this.#roots.get(prior.directory)?.root.then((root) => {
-          if (root && end.sequence > (this.#lastTurnEnd.get(root) ?? 0))
-            this.#lastTurnEnd.set(root, end.sequence);
-        });
+        void this.#roots.get(prior.directory)?.root.then(
+          (root) => {
+            if (root && end.sequence > (this.#lastTurnEnd.get(root) ?? 0))
+              this.#lastTurnEnd.set(root, end.sequence);
+          },
+          () => undefined,
+        );
       this.#ending.add(end);
       const baseline = this.#baselines.get(next.id);
       this.#baselines.delete(next.id);
@@ -715,6 +729,16 @@ export function summarize(record: SessionRecord | undefined): SessionChangesSumm
       ? { inPullRequest: record.files.filter((file) => file.pullRequest).length }
       : {}),
   };
+}
+
+/** A cheap version stamp for a reported edit, including deletions. Unknown versions cannot be retried safely. */
+async function editVersion(file: string): Promise<string | null> {
+  try {
+    const stat = await lstat(file, { bigint: true });
+    return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : null;
+  }
 }
 
 /** `file` relative to `root` with forward slashes, or null when it is outside the checkout. */

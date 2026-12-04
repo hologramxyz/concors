@@ -202,6 +202,28 @@ describe("SessionChangeTracker", () => {
     }
   });
 
+  it("finishes a turn and recovers its edit when the pending worktree probe rejects", async () => {
+    const { root, sessions, fake, tracker } = setup();
+    const working = { ...sessions[0]!, status: "working" as const };
+    const done = { ...working, status: "done" as const };
+    let rejectProbe: (error: Error) => void = () => undefined;
+    const pending = new Promise<string | null>((_resolve, reject) => (rejectProbe = reject));
+    const probe = vi.spyOn(repositories, "workTreeRoot").mockReturnValueOnce(pending);
+    try {
+      writeFileSync(join(root, "app.ts"), "agent edit\n");
+      fake.byId.set(working.id, working);
+      const edited = tracker.edited(working.id, root, ["app.ts"]);
+      fake.byId.set(done.id, done);
+      const ended = tracker.observe(working, done);
+      rejectProbe(new Error("Git timed out"));
+      await Promise.all([edited, ended]);
+      await tracker.refreshAll();
+      expect(tracker.files(done.id)?.files.map(({ path }) => path)).toEqual(["app.ts"]);
+    } finally {
+      probe.mockRestore();
+    }
+  });
+
   it("does not credit a pending edit that was committed before the retry", async () => {
     const { root, sessions, tracker } = setup();
     const id = sessions[0]!.id;
@@ -216,6 +238,24 @@ describe("SessionChangeTracker", () => {
       writeFileSync(join(root, "app.ts"), "later terminal edit\n");
       await tracker.reconcile(root);
       expect(tracker.files(id)?.files.map(({ path }) => path) ?? []).not.toContain("app.ts");
+    } finally {
+      probe.mockRestore();
+    }
+  });
+
+  it("does not credit a later edit to the same path after the reported edit was committed", async () => {
+    const { root, sessions, tracker } = setup();
+    const id = sessions[0]!.id;
+    writeFileSync(join(root, "app.ts"), "agent edit\n");
+    const probe = vi
+      .spyOn(repositories, "workTreeRoot")
+      .mockRejectedValueOnce(new Error("timeout"));
+    try {
+      await tracker.edited(id, root, ["app.ts"]);
+      execFileSync("git", ["-C", root, "commit", "-qm", "Commit agent edit", "--", "app.ts"]);
+      writeFileSync(join(root, "app.ts"), "later terminal edit\n");
+      await tracker.refreshAll();
+      expect(tracker.files(id)).toBeNull();
     } finally {
       probe.mockRestore();
     }
