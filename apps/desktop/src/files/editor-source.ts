@@ -44,12 +44,11 @@ const editorLineEndings = StateField.define<readonly string[]>({
     transaction.changes.iterChanges((from, to, _fromAfter, _toAfter, inserted) => {
       const start = doc.lineAt(from).number - 1;
       const end = doc.lineAt(to).number - 1;
-      while (copied < start) next.push(endings[copied++]);
+      for (const ending of endings.slice(copied, start)) next.push(ending);
       for (let line = 1; line < inserted.lines; line++) next.push(lineBreak);
       copied = end;
     });
-    while (copied < endings.length) next.push(endings[copied++]);
-    return next;
+    return next.concat(endings.slice(copied));
   },
 });
 
