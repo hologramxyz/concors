@@ -121,8 +121,12 @@ export function PendingInput({
         {label(decision)}
       </Button>
     ));
+  // Laid straight onto an Overview row or a Supervisor update: their two text sizes, and the small
+  // outline answer every answer there is.
+  const textSize = frameless ? "text-ui" : "text-sm";
   const submitButton = (
     <Button
+      {...(frameless ? { size: "xs" as const, variant: "outline" as const } : {})}
       type="submit"
       form={formId}
       disabled={
@@ -294,8 +298,7 @@ export function PendingInput({
                   q.placeholder ?? (q.options?.length ? "Something else…" : "Type your answer…"),
                 required: q.required !== false && !answers[q.id]?.length,
                 disabled,
-                className:
-                  "w-full min-w-0 rounded-lg border bg-background px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:opacity-50",
+                className: `w-full min-w-0 rounded-lg border bg-background px-3 py-2 ${textSize} outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:opacity-50`,
                 maxLength: 16000,
               };
               // Codex labels its questions "Question N" itself; that only repeats the numbering.
@@ -309,11 +312,15 @@ export function PendingInput({
                 <fieldset key={q.id} className="min-w-0 space-y-2.5">
                   <legend className="w-full">
                     {header && (
-                      <span className="mb-1 block text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                      <span
+                        className={`mb-1 block ${frameless ? "text-xs" : "text-[11px]"} font-medium tracking-wide text-muted-foreground uppercase`}
+                      >
                         {header}
                       </span>
                     )}
-                    <span className="block text-sm leading-snug font-medium break-words text-foreground">
+                    <span
+                      className={`block ${textSize} leading-snug font-medium break-words text-foreground`}
+                    >
                       {embeddedQuestion && q.question.trim() === embeddedTitle?.trim() ? (
                         <span className="sr-only">{q.question}</span>
                       ) : (
@@ -408,7 +415,7 @@ export function PendingInput({
                                 ))}
                             </span>
                             <span className="min-w-0">
-                              <span className="block text-sm break-words text-foreground">
+                              <span className={`block ${textSize} break-words text-foreground`}>
                                 {option.label}
                               </span>
                               {option.description && (

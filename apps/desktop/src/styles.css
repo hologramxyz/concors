@@ -841,6 +841,12 @@ html[data-pane-resizing="row"] * {
   /* Replies are read at length, so they get more line spacing than the composer's 1.4. */
   line-height: 24px;
 }
+/* The Supervisor's popup is small and read in passing: its replies and the person's messages at the
+   body size and its line height. Code keeps its own smaller size. */
+[data-chat-frame="popup"] .chat-markdown {
+  font-size: var(--text-ui);
+  line-height: var(--text-ui--line-height);
+}
 .chat-markdown pre {
   line-height: 21px;
 }

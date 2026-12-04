@@ -133,7 +133,8 @@ describe("the paused row", () => {
       id: CHAT,
       provider: "codex",
       queuePaused: true,
-      queue: [{ id: "q-1" }],
+      queue: [{ id: "q-1", text: "Then the pause menu", attachments: [] }],
+      pending: [],
       ...more,
     }) as unknown as AgentInfo;
   const render = (item: TimelineEntry, { references = known, agents = [chatState()] } = {}) =>
@@ -162,10 +163,11 @@ describe("the paused row", () => {
       .replace(/\s+/g, " ")
       .trim();
 
-  it("asks for a person while its chat's queue is still paused: state, what waits, Review queue", () => {
+  it("asks for a person while its chat's queue is still paused: what waits, shown, Review queue", () => {
     const html = render(at(2));
+    // No state label: the yellow mark says it waits; what is queued shows at once.
     expect(text(html)).toBe(
-      "Star Catcher / Game QA Queue paused 2 instructions waiting Review queue",
+      "Star Catcher / Game QA 2 instructions waiting Then the pause menu Review queue",
     );
     expect(html).toContain('aria-label="Game QA queue paused"');
     expect(html).toContain("bg-warning"); // the attention dot
@@ -176,15 +178,13 @@ describe("the paused row", () => {
   it("shows the chat's error in plain words, muted, under what waits", () => {
     const html = render(at(1, CHAT, "Provider exited"));
     expect(text(html)).toBe(
-      "Star Catcher / Game QA Queue paused 1 instruction waiting Stopped unexpectedly Review queue",
+      "Star Catcher / Game QA 1 instruction waiting Stopped unexpectedly Then the pause menu Review queue",
     );
-    // As it was given, behind the chevron.
-    expect(html).toContain('aria-expanded="false"');
   });
 
   it("says only that the queue is paused when the daemon's number cannot be read", () => {
     expect(text(render(notice(paused("some"))))).toBe(
-      "Star Catcher / Game QA Queue paused Review queue",
+      "Star Catcher / Game QA Queue paused Then the pause menu Review queue",
     );
   });
 

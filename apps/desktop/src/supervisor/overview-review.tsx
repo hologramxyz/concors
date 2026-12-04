@@ -36,6 +36,7 @@ export function OverviewReview({
   canAsk,
   askLabel = "Ask Supervisor",
   inline = false,
+  quiet = false,
 }: {
   row: OverviewRow;
   workspace?: string;
@@ -49,6 +50,8 @@ export function OverviewReview({
   onClose?: () => void;
   /** Under its List row, expanded in place, rather than in the dialog. */
   inline?: boolean;
+  /** Inline, the explanation muted: under a Supervisor update, whose to-do leads in full ink. */
+  quiet?: boolean;
   /** Opens the item's chat, from its name. */
   onOpen: () => void;
   /** Mentions the item's chat in the Supervisor's message, with what was selected in the card. */
@@ -208,7 +211,10 @@ export function OverviewReview({
           <p
             data-overview-review-explanation=""
             // The List's body text, as the row above it.
-            className="selectable shrink-0 text-ui break-words text-foreground"
+            className={cn(
+              "selectable shrink-0 text-ui break-words",
+              quiet ? "text-muted-foreground" : "text-foreground",
+            )}
           >
             {explanation.text}
           </p>

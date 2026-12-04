@@ -325,15 +325,17 @@ describe("the pending block", () => {
     directory: "/w",
     pending: [pending],
   } as unknown as AgentInfo;
-  const connection = { state: { status: "ready" } } as unknown as DaemonConnection;
-  const render = (item: AgentItem) =>
+  const connection = {
+    state: { status: "ready", daemon: { capabilities: [] } },
+  } as unknown as DaemonConnection;
+  const render = (item: AgentItem, agents: AgentInfo[] = [agent]) =>
     renderToStaticMarkup(
       createElement(
         TerminalConnectionContext,
         { value: connection },
         createElement(
           AgentsContext,
-          { value: [agent] },
+          { value: agents },
           createElement(
             SessionLinkContext,
             { value: () => undefined },
@@ -352,29 +354,33 @@ describe("the pending block", () => {
       .replace(/\s+/g, " ")
       .trim();
 
-  it("reads the chat, then the state, then the request in its Overview row's words, then its answers", () => {
+  it("reads the chat, then the request in its Overview row's words, what it runs, then its answers", () => {
     const html = render(notice(approval("pnpm test")));
-    // The command itself is behind "Review request details", closed at first.
+    // No state label and no details toggle: the command shows at once, in its box.
     expect(text(html)).toBe(
-      "Star Catcher / Game QA Needs your approval Wants to run a command Review request details Allow once Decline",
+      "Star Catcher / Game QA Wants to run a command pnpm test Allow once Decline",
     );
+    expect(html).toContain('data-variant="outline"');
+    expect(html).not.toContain('data-variant="default"');
     expect(html).toContain('aria-label="Game QA needs your approval"');
   });
 
   it("puts the instructions queued behind it under the command, above the buttons", () => {
     const tail = "Answer it here or in that chat. 2 follow-up instruction(s) are queued behind it.";
     expect(text(render(notice(approval("pnpm test", tail))))).toBe(
-      "Star Catcher / Game QA Needs your approval Wants to run a command 2 instructions queued behind this Review request details Allow once Decline",
+      "Star Catcher / Game QA Wants to run a command 2 instructions queued behind this pnpm test Allow once Decline",
     );
   });
 
   it("offers Open chat under a question, as under a plan or mode approval", () => {
     const question = `${chat} needs your input.\n\n> Which color?\n\nOpen that chat to respond.`;
-    expect(text(render(notice(question)))).toBe(
-      "Star Catcher / Game QA Needs your answer Which color? Open chat",
+    // A chat that holds no such request any more: the update says what it asked, and the way to it.
+    const gone = [{ ...agent, pending: [] }] as AgentInfo[];
+    expect(text(render(notice(question), gone))).toBe(
+      "Star Catcher / Game QA Which color? Open chat",
     );
-    expect(text(render(notice(approval("Ship the HUD", "Open that chat to respond."))))).toBe(
-      "Star Catcher / Game QA Needs your approval Ship the HUD Open chat",
+    expect(text(render(notice(approval("Ship the HUD", "Open that chat to respond.")), gone))).toBe(
+      "Star Catcher / Game QA Ship the HUD Open chat",
     );
   });
 });

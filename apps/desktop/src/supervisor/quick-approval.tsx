@@ -79,16 +79,19 @@ export function QuickApproval({
 export function WatchedApproval({
   itemId,
   className = "mt-2",
+  outline = false,
 }: {
   itemId: string;
   className?: string;
+  /** Every answer in the outline style, as in the Supervisor's updates. */
+  outline?: boolean;
 }) {
   const agents = useAgents();
   const match = /^supervisor-watch:[^:]+:([^:]+):input:.+:([^:]+)$/.exec(itemId);
   const agent = match ? agents.find((a) => a.id === match[1]) : undefined;
   const pending = agent?.pending.find((p) => p.id === match?.[2]);
   return agent && pending ? (
-    <QuickApproval agent={agent} pending={pending} className={className} />
+    <QuickApproval agent={agent} pending={pending} className={className} outline={outline} />
   ) : null;
 }
 

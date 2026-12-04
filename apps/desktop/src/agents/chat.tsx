@@ -69,6 +69,8 @@ import { useAgentModelSelection } from "./use-model-selection";
 import { hasConversation } from "./provider-switch";
 import { timelineView } from "./thinking";
 import { PinnedSubAgents } from "./pinned-sub-agents";
+import { ChatFrameContext } from "./chat-frame";
+import type { TimelineEntry } from "./thinking";
 import { knownSubAgentRows, runningSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
 import { SubAgentPanel } from "./sub-agent-view";
@@ -89,6 +91,7 @@ export function ChatPane({
 }) {
   const connection = useContext(TerminalConnectionContext);
   const compact = useContext(CompactLayoutContext);
+  const { popup } = useContext(ChatFrameContext);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const attempted = useRef(false);
@@ -253,7 +256,7 @@ export function ChatPane({
         />
       )}
       <div
-        className={`shrink-0 px-[24px] pt-2 pb-3 ${compact ? "" : "agent-composer-dock sticky bottom-0 bg-background"}`}
+        className={`shrink-0 pt-2 ${popup ? "px-3.5 pb-3.5" : "px-[24px] pb-3"} ${compact ? "" : `agent-composer-dock sticky bottom-0 ${popup ? "bg-popover" : "bg-background"}`}`}
       >
         <div className="mx-auto max-w-chat space-y-3">
           {error && (
@@ -500,6 +503,9 @@ export function Chat({
   start?: ReactNode;
 }) {
   const compact = useContext(CompactLayoutContext);
+  // In the Supervisor's popup: even edges to the popup's own, on its surface (see ChatFrameContext).
+  const { popup } = useContext(ChatFrameContext);
+  const side = compact ? "px-3" : popup ? "px-5" : "px-[24px]";
   const paneVisible = useContext(PaneVisibilityContext);
   const visible = useTabVisible() && paneVisible;
   useViewedAgent(sessionId, visible);
@@ -736,6 +742,7 @@ export function Chat({
             // A size container, so the composer can size its text box to the pane, not the window.
             className={`flex min-h-0 min-w-0 flex-1 flex-col ${compact ? "" : "agent-conversation"}`}
             aria-label="Agent conversation"
+            data-chat-frame={popup ? "popup" : undefined}
           >
             <div
               // Beside a composer that fills a very short pane, the messages keep a window to scroll.
@@ -750,7 +757,7 @@ export function Chat({
                 // screen-reader copy); out past the column's foot, that gave the column a scrollbar.
                 // Its foot leaves room for the fade over it (see `data-chat-bottom-fade`) and the
                 // usual gap, so at the end the last message sits whole above it.
-                className={`chat-scroll selectable relative min-h-0 min-w-0 flex-1 overflow-y-auto ${compact ? "px-3" : "px-[24px]"} pt-4 pb-[calc(24px+var(--spacing)*4)] [overflow-anchor:none] ${HIDE_NATIVE_SCROLLBAR}`}
+                className={`chat-scroll selectable relative min-h-0 min-w-0 flex-1 overflow-y-auto ${side} pt-4 pb-[calc(24px+var(--spacing)*4)] [overflow-anchor:none] ${HIDE_NATIVE_SCROLLBAR}`}
                 style={topInset ? { paddingTop: topInset } : undefined}
                 onScroll={onScroll}
               >
@@ -784,14 +791,15 @@ export function Chat({
                       }
                     />
                   )}
-                  {view.map((item) => (
+                  {view.map((item, index) => (
                     <div
                       key={item.id}
                       data-message-id={item.id}
                       data-message-position={item.position}
                       data-user-message={item.kind === "user" ? item.id : undefined}
                       tabIndex={item.kind === "user" ? -1 : undefined}
-                      className="outline-none"
+                      // Supervisor's updates sit closer to each other than to messages, as rows do.
+                      className={`outline-none ${isNotice(item) && isNotice(view[index + 1]) ? "mb-3.5" : ""}`}
                     >
                       <TimelineItem
                         item={item}
@@ -831,14 +839,14 @@ export function Chat({
               <div
                 aria-hidden="true"
                 data-chat-bottom-fade=""
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-[24px] bg-linear-to-t from-background to-transparent"
+                className={`pointer-events-none absolute inset-x-0 bottom-0 h-[24px] bg-linear-to-t to-transparent ${popup ? "from-popover" : "from-background"}`}
               />
               {/* Over that fade, once the reader has left the bottom: it takes no room, so it never
                   moves what they are reading. */}
               {!atBottom && (
                 <div
                   data-chat-latest
-                  className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center ${compact ? "px-3" : "px-[24px]"}`}
+                  className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center ${side}`}
                 >
                   <Button
                     variant="outline"
@@ -884,12 +892,16 @@ export function Chat({
                  * not even room for those, the conversation itself scrolls behind the composer. An
                  * approval may take the timeline's room down to its least, so it shows whole.
                  */}
-                <div className="chat-prompts flex max-h-[max(calc(55cqh-8.5rem),3rem)] min-h-12 shrink overflow-y-auto px-[24px] pt-2 has-[[data-pending-input]]:max-h-[max(calc(100cqh-11.5rem),3rem)] has-[>div:empty]:hidden">
+                {/* In the popup, the notices and the composer sit as far from its sides as the
+                    composer from its foot, on the popup's own surface. */}
+                <div
+                  className={`chat-prompts flex max-h-[max(calc(55cqh-8.5rem),3rem)] min-h-12 shrink overflow-y-auto pt-2 has-[[data-pending-input]]:max-h-[max(calc(100cqh-11.5rem),3rem)] has-[>div:empty]:hidden ${popup ? "px-3.5" : "px-[24px]"}`}
+                >
                   <div className="mx-auto h-fit w-full max-w-chat space-y-3">{prompts}</div>
                 </div>
                 <div
                   data-chat-footer
-                  className="agent-composer-dock sticky bottom-0 z-10 shrink-0 bg-background px-[24px] pt-2 pb-3"
+                  className={`agent-composer-dock sticky bottom-0 z-10 shrink-0 pt-2 ${popup ? "bg-popover px-3.5 pb-3.5" : "bg-background px-[24px] pb-3"}`}
                 >
                   <div className="mx-auto w-full max-w-chat">{composer}</div>
                 </div>
@@ -988,4 +1000,12 @@ function useTimelineRows(
       step: liveStep(view, live, waiting),
     };
   }, [items, hidden, status, turnId, pending, references, supervisors, review]);
+}
+
+/** One of Supervisor's updates about a chat it watches, or a fold of them. */
+function isNotice(item: TimelineEntry | undefined) {
+  return (
+    !!item &&
+    (!!item.answered || !!item.earlierResults || (item.kind === "system" && !!item.origin))
+  );
 }

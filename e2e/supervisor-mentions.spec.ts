@@ -186,8 +186,15 @@ async function tintPadding(page: Page) {
 /** The tint reaches 1px past its text on either side, and no further up or down. */
 function expectTintPadded(padding: Awaited<ReturnType<typeof tintPadding>>, lines: number) {
   expect(padding).toHaveLength(lines);
-  for (const piece of padding) {
-    expect(piece).toEqual({ left: 1, right: 1, top: 0, bottom: 0 });
+  // To a tenth of a pixel: the device's scale can leave a sliver over or under.
+  const tenth = (value: number) => Math.round(value * 10) / 10;
+  for (const { left, right, top, bottom } of padding) {
+    expect({
+      left: tenth(left),
+      right: tenth(right),
+      top: tenth(top),
+      bottom: tenth(bottom),
+    }).toEqual({ left: 1, right: 1, top: 0, bottom: 0 });
   }
 }
 

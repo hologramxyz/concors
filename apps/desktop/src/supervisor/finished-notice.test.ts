@@ -288,11 +288,11 @@ describe("the finished row", () => {
   const reply = (text: string) =>
     render(notice(`${sentence()}\n\nAgent’s reply:\n\n${quoted(text)}`));
 
-  it("folds a long reply to two lines of its text, its blocks read as lines", () => {
+  it("folds a long reply to three lines of its text, its blocks read as lines", () => {
     const html = reply(
       "Fixed the HUD.\n\n## Changes\n\n- Score counter\n- Pause menu\n\n```ts\nhud.layout();\n```\n\nThe pause menu still needs a look.",
     );
-    expect(html).toContain("line-clamp-2");
+    expect(html).toContain("line-clamp-3");
     for (const block of ["<pre", "<h2", "<ul", "<li"]) expect(html).not.toContain(block);
     expect(text(html)).toBe(
       "Star Catcher / Game QA Finished Fixed the HUD. Changes Score counter Pause menu hud.layout(); The pause menu still needs a look.",
@@ -337,12 +337,11 @@ describe("the finished row", () => {
   const failedChat = (updatedAt = "2026-11-24T10:00:00.000Z") =>
     chatState({ status: "failed", updatedAt });
 
-  it("puts Failed first in the block, in the error colour, then plain words, then Open chat", () => {
+  it("waits as an open Overview row: the red mark, plain words, then Open chat", () => {
     const html = render(failure(), [failedChat()]);
-    // The raw error is behind the chevron.
-    expect(text(html)).toBe("Star Catcher / Game QA Failed Stopped unexpectedly Open chat");
-    expect(html).toContain('aria-expanded="false"');
-    expect(html).toMatch(/text-destructive">Failed</);
+    // No state label: the red mark says it failed, the plain words what happened.
+    expect(text(html)).toBe("Star Catcher / Game QA Stopped unexpectedly Open chat");
+    expect(html).toContain("bg-destructive");
     expect(html).not.toContain("bg-warning"); // no attention dot
   });
 
@@ -361,11 +360,12 @@ describe("the finished row", () => {
       },
     ],
   ])(
-    "is a quiet row after %s: Failed small in the error colour, then plain words",
+    "is a quiet row after %s: the red mark, Failed small and muted, then plain words",
     (_, extra, agents) => {
       const html = render({ ...failure(), ...extra }, agents());
       expect(text(html)).toBe("Star Catcher / Game QA Failed Stopped unexpectedly");
-      expect(html).toMatch(/text-xs text-destructive">Failed</);
+      expect(html).toMatch(/text-xs text-muted-foreground">Failed</);
+      expect(html).toContain("bg-destructive");
       expect(html).not.toContain("font-semibold");
       // The raw error is behind the chevron.
       expect(html).not.toContain("exited with code");

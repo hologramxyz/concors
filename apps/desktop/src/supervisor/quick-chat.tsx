@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
+import { ChatFrameContext } from "@/agents/chat-frame";
 import { Button } from "@/components/ui/button";
 import { PaneVisibilityContext } from "@/components/compact-layout";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
@@ -41,6 +42,8 @@ export function SupervisorQuickChat({
 }) {
   const button = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
+  // Where the chat puts its message list's button: in this header, before the options menu.
+  const [messageList, setMessageList] = useState<HTMLSpanElement | null>(null);
   // Escape closes it, unless something else took the key first: a menu or dialog, or the chat
   // stopping its running turn (it handles Escape before this, and marks it handled).
   useEffect(() => {
@@ -75,7 +78,8 @@ export function SupervisorQuickChat({
           open && "animate-in duration-100 fade-in-0 zoom-in-95 motion-reduce:animate-none",
         )}
       >
-        <div data-supervisor-header="" className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-3">
+        {/* The logo sets the left edge the messages and updates start at (see ChatFrameContext). */}
+        <div data-supervisor-header="" className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-5">
           <BotIcon
             shape="supervisor"
             animate={open}
@@ -84,6 +88,7 @@ export function SupervisorQuickChat({
             aria-hidden="true"
           />
           <h2 className="min-w-0 flex-1 truncate text-ui font-medium">Supervisor</h2>
+          <span ref={setMessageList} data-message-list-slot="" className="contents" />
           <SupervisorActions workspace={workspace} />
           <SidebarTooltip place="title-bar" content="Close">
             <Button
@@ -100,17 +105,18 @@ export function SupervisorQuickChat({
           </SidebarTooltip>
         </div>
         <PaneVisibilityContext value={open}>
-          <SupervisorChat
-            workspace={workspace}
-            connected={connected}
-            session={session}
-            onOpenAgent={onOpenAgent}
-            onOpenProject={onOpenProject}
-          />
+          <ChatFrameContext value={{ popup: true, messageList }}>
+            <SupervisorChat
+              workspace={workspace}
+              connected={connected}
+              session={session}
+              onOpenAgent={onOpenAgent}
+              onOpenProject={onOpenProject}
+            />
+          </ChatFrameContext>
         </PaneVisibilityContext>
         {/* Under the header, the timeline fades in as the chat's does into its composer, so items
-            never meet the header with a hard edge. After the chat, so it lies over the timeline,
-            and under the message list's button, which sits above it. */}
+            never meet the header with a hard edge. After the chat, so it lies over the timeline. */}
         <div
           aria-hidden="true"
           data-supervisor-top-fade=""

@@ -388,7 +388,7 @@ test("the Supervisor's own tool calls say what they did to which chat, never its
   }
 });
 
-test("a finished chat's reply folds to two lines in Supervisor, and opens in place", async ({
+test("a finished chat's reply folds to three lines in Supervisor, and opens in place", async ({
   page,
 }) => {
   test.setTimeout(90_000);
@@ -417,7 +417,7 @@ test("a finished chat's reply folds to two lines in Supervisor, and opens in pla
       .filter({ hasText: "Release notes reviewed" });
     const quote = row.locator("[data-finished-quote]");
     const toggle = row.getByRole("button", { name: "Finished", exact: true });
-    // Folded: two lines of the reply's text, its list read as lines, ending where it is cut.
+    // Folded: three lines of the reply's text, its list read as lines, ending where it is cut.
     await expect(quote).toContainText("Release notes reviewed:");
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(row.getByRole("list")).toHaveCount(0);
@@ -428,7 +428,7 @@ test("a finished chat's reply folds to two lines in Supervisor, and opens in pla
         el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
       return Math.round(inner / line);
     });
-    expect(lines).toBe(2);
+    expect(lines).toBe(3);
     await page.screenshot({ path: test.info().outputPath("finished-row-folded.png") });
     // Its text opens the reply in place, as written; the chevron's toggle closes it again.
     await quote.click();
@@ -680,12 +680,13 @@ test("an answered request joins the fold of results around it, once answered", a
     // The answered request in plain words, not its command in monospace; the command opens under it.
     const answered = fold.locator("article[data-answered]");
     await expect(answered).toContainText("Run a command");
-    // Two lines: the chat, then what it asked and how it was answered, muted, under the chat.
-    const [chatLine, actionLine] = await answered.evaluate((row) =>
-      [...row.querySelectorAll(":scope > div > span")].map(
-        (line) => line.getBoundingClientRect().top,
-      ),
-    );
+    // Two lines: the chat and how it was answered, then what it asked, muted, under the chat.
+    const [chatLine, actionLine] = await answered.evaluate((row) => [
+      row.querySelector(":scope > div")?.getBoundingClientRect().top,
+      [...row.querySelectorAll("span")]
+        .find((line) => line.textContent?.trim() === "Run a command")
+        ?.getBoundingClientRect().top,
+    ]);
     expect((actionLine ?? 0) - (chatLine ?? 0)).toBeGreaterThan(10);
     await expect(answered).not.toContainText("pnpm test");
     await expect(answered.locator(".font-mono")).toHaveCount(0);
@@ -879,4 +880,136 @@ test("the Supervisor's quick chat floats over Overview, opens, closes and is rem
   const shortArea = await page_.boundingBox();
   expect(short && shortArea && short.y).toBeGreaterThanOrEqual(shortArea?.y ?? Infinity);
   await button.click();
+});
+
+test("the Supervisor's popup reads as Overview: plain updates, even edges and its list in the header", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  // Supervisor sends the fixture's chats their work, and so watches them from then on.
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws");
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint("ws://127.0.0.1:7429/ws"),
+    client: { kind: "test", name: "popup polish", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    await page.evaluate(() => localStorage.setItem("concors.supervisor-open", "open"));
+    await page.reload();
+    const popup = page.locator("[data-supervisor-popup]");
+    const log = popup.getByRole("log", { name: "Chat timeline" });
+    // A message of the person's, so the message list has something to list.
+    const composer = popup.getByRole("textbox", { name: /Message|Reply/ }).first();
+    await composer.fill("How are the chats doing?");
+    await composer.press("Enter");
+    // The Supervisor's one conversation holds earlier specs' messages too.
+    await expect(log.locator("[data-user-message]").last()).toContainText(
+      "How are the chats doing?",
+    );
+    // A finished chat with a reply, and one waiting on an approval.
+    await control.requestAgent(
+      { kind: "send", sessionId: cleanup.notes, text: "Please tidy the notes" },
+      crypto.randomUUID(),
+    );
+    await control.requestAgent(
+      { kind: "send", sessionId: cleanup.tests, text: "Please approve the test command" },
+      crypto.randomUUID(),
+    );
+    const waiting = popup.getByRole("article", { name: /Game QA needs your approval/ }).last();
+    await expect(waiting).toBeVisible({ timeout: 20_000 });
+    const finished = popup.locator("[data-notice]").filter({ hasText: "Finished" }).last();
+    await expect(finished).toBeVisible({ timeout: 20_000 });
+    await page.mouse.move(0, 0);
+
+    // Updates in the body size and the small one only, with no folder icons or thread lines.
+    const notices = popup.locator("[data-notice]");
+    const looks = await notices.evaluateAll((all) => {
+      const sizes = new Set<string>();
+      let rules = 0;
+      for (const notice of all)
+        for (const node of [notice, ...notice.querySelectorAll("*")]) {
+          const style = getComputedStyle(node);
+          if (
+            [...node.childNodes].some((child) => child.nodeType === 3 && child.textContent?.trim())
+          )
+            sizes.add(style.fontSize);
+          // A thread line: a rule down one side only.
+          if (parseFloat(style.borderLeftWidth) > 0 && parseFloat(style.borderTopWidth) === 0)
+            rules++;
+        }
+      return { sizes: [...sizes].sort(), rules };
+    });
+    expect(looks.sizes.every((size) => ["12px", "13px"].includes(size))).toBe(true);
+    expect(looks.rules).toBe(0);
+    await expect(notices.locator("img, [data-project-image]")).toHaveCount(0);
+
+    // A waiting item as an open Overview row: no state label or details toggle, what it asks shown
+    // at once, and its answers in the outline style.
+    await expect(waiting).not.toContainText("Needs your approval");
+    await expect(
+      waiting.getByRole("button", { name: /Review request details|Details/ }),
+    ).toHaveCount(0);
+    await expect(waiting.locator("pre")).toHaveText("pnpm test");
+    for (const name of ["Allow once", "Decline"])
+      await expect(waiting.getByRole("button", { name, exact: true })).toHaveAttribute(
+        "data-variant",
+        "outline",
+      );
+    await expect(popup.locator("[data-notice] [data-variant=default]")).toHaveCount(0);
+
+    // A reply's copy button shows only while its update is hovered.
+    const copy = finished.locator("[data-notice-copy]");
+    await expect(copy).toHaveCSS("opacity", "0");
+    await finished.hover();
+    await expect(copy).toHaveCSS("opacity", "1");
+    await page.mouse.move(0, 0);
+
+    // Everything in it starts at the header's logo and ends as far from the right edge.
+    const box = await popup.boundingBox();
+    const logo = await popup.locator("[data-supervisor-header] svg").first().boundingBox();
+    if (!box || !logo) throw new Error("Popup has no box");
+    for (const item of await log.locator("[data-message-id]").all()) {
+      const edge = await item.boundingBox();
+      if (!edge) continue;
+      expect(Math.abs(edge.x - logo.x)).toBeLessThan(1);
+      expect(Math.abs(box.x + box.width - (edge.x + edge.width) - (edge.x - box.x))).toBeLessThan(
+        1,
+      );
+    }
+    // The reply box sits as far from the popup's sides as from its foot.
+    const reply = await composer.evaluate((el) => {
+      let node: HTMLElement | null = el;
+      while (node && !(parseFloat(getComputedStyle(node).borderTopWidth) > 0))
+        node = node.parentElement;
+      const rect = node?.getBoundingClientRect();
+      return rect && { x: rect.x, right: rect.right, bottom: rect.bottom };
+    });
+    if (!reply) throw new Error("Reply box has no border");
+    const gaps = [
+      reply.x - box.x,
+      box.x + box.width - reply.right,
+      box.y + box.height - reply.bottom,
+    ];
+    for (const gap of gaps) expect(Math.abs(gap - (gaps[0] ?? 0))).toBeLessThan(1);
+
+    // The message list opens from the header, with no button floating over the messages.
+    await expect(popup.locator(".message-list-trigger")).toHaveCount(0);
+    const list = popup.locator("[data-supervisor-header]").getByRole("button", {
+      name: "Browse your messages",
+    });
+    await list.click();
+    await expect(page.getByText("Your messages", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /How are the chats doing/ }).first(),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
 });

@@ -10,15 +10,13 @@ import {
 } from "@/supervisor/pending-notice";
 import { useAgents } from "@/agents/context";
 import { chatDot } from "@/agents/agent-status";
-import { ProjectImage } from "@/workspace/project-image";
-import { WorkspaceImageContext } from "@/workspace/use-project-icons";
 import { approvalParts } from "@/agents/approval-summary";
-import { approvalDetails, rowReviewView } from "@/agents/approval-details";
-import { pendingNeeds } from "@/supervisor/overview-model";
+import { overviewRows, pendingNeeds } from "@/supervisor/overview-model";
+import { GroupIcon } from "@/supervisor/overview-card";
+import { OverviewReview } from "@/supervisor/overview-review";
 import { requestWords } from "@/supervisor/plain-status";
-import { ApprovalReview, DiffLines } from "@/agents/pending-input";
-import { useHomePath } from "@/workspace/home-path";
-import { SidebarDot } from "@/workspace/sidebar-tabs";
+import { DiffLines } from "@/agents/pending-input";
+import { shortPaths } from "@/supervisor/card-path";
 import { answeredNotice, answeredSummary, type AnsweredNotice } from "@/supervisor/answered-notice";
 import {
   earlierChats,
@@ -65,7 +63,7 @@ import { Collapse } from "./collapse";
 import { OverlayScroll } from "./overlay-scrollbar";
 import { Brain, Eye, Globe, Search, Pencil } from "lucide-react";
 import { resolveToolCallIconName } from "./paseo/tool-call-icon-name";
-import type { AgentItem } from "@concors/protocol";
+import type { AgentInfo, AgentItem, AgentPending } from "@concors/protocol";
 import { buildToolCallDisplayModel } from "./paseo/tool-call-display";
 import type { ToolCallDetail } from "./paseo/agent-types";
 import { hasMeaningfulToolCallDetail } from "./paseo/tool-call-detail-state";
@@ -83,7 +81,7 @@ import {
   dismissedQuestion,
   type NameOf,
 } from "./tool-label";
-import { shortPath, useShortPath } from "./short-path";
+import { useShortPath } from "./short-path";
 import {
   DECLINED,
   diffStat,
@@ -803,11 +801,11 @@ function SupervisorNotice({ item }: { item: TimelineEntry }) {
   if (paused && pausedChat)
     return <PausedRow notice={paused} chat={pausedChat} latest={!item.pausedLater} />;
   return (
-    <article className="text-sm text-muted-foreground">
+    <article className="text-ui text-muted-foreground">
       <AgentMarkdown>{item.text}</AgentMarkdown>
       {/* Only a report of a request still open can be answered; the rest never look it up. */}
       {item.title === "Agent needs your input" && item.id.startsWith("supervisor-watch:") && (
-        <WatchedApproval itemId={item.id} />
+        <WatchedApproval itemId={item.id} outline />
       )}
     </article>
   );
@@ -815,96 +813,6 @@ function SupervisorNotice({ item }: { item: TimelineEntry }) {
 
 function answeredChat(references: readonly SupervisorReference[], sessionId: string) {
   return references.find((ref) => ref.kind === "Agent" && ref.id === sessionId);
-}
-
-/**
- * An answered request as two lines: its chat, linked as Supervisor's notice links it ("Workspace /
- * Chat", the workspace cut first), then, muted under the chat's name, what it asked for in plain
- * words and how it was answered ("Run the test suite Declined"). A command reads as Claude Code's
- * words for it, or "Run a command"; the command itself, and the action in full when the line cuts
- * it short, are in the opened row.
- */
-function AnsweredRow({
-  itemId,
-  notice,
-  word,
-  chat,
-}: {
-  itemId: string;
-  notice: AnsweredNotice;
-  /** How it was answered: "Allowed once", "Declined", "Answered" or "Retried". */
-  word: string;
-  chat: SupervisorReference;
-}) {
-  // Taking the place of a block that was on screen, it fades in as a dialog does; one read from
-  // history appears as it is.
-  const [enters] = useState(() => liveBlocks.delete(itemId));
-  const [open, setOpen] = useState(false);
-  const { action, title } = notice;
-  // Named as the Needs you dialog titles it, in words, when the notice keeps the request; the
-  // action in full opens under it.
-  const line = title ?? (notice.command ? "Run a command" : action);
-  const target = useRef<HTMLSpanElement>(null);
-  const cut = useCutOff(target, true);
-  const expandable = cut || line !== action;
-  const id = useId();
-  return (
-    <article
-      aria-label="Answered request"
-      data-answered={word}
-      className={`text-sm ${enters ? "animate-in duration-200 fade-in-0 motion-reduce:animate-none" : ""}`}
-    >
-      {/* Two lines: the chat, then what it asked and how it was answered, muted, under the chat's
-          name. The toggle lies under both, the chat's link above it, as on a step row. */}
-      <div className="mobile-tap-target relative flex w-full min-w-0 flex-col py-0.5">
-        <button
-          type="button"
-          disabled={!expandable}
-          onClick={() => setOpen((v) => !v)}
-          aria-expanded={expandable ? open : undefined}
-          aria-labelledby={`${id}-action ${id}-mark`}
-          className="absolute inset-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        />
-        <span className="flex w-full min-w-0 items-center gap-2">
-          <RowWorkspace sessionId={notice.sessionId} />
-          <NoticeChat chat={chat} sessionId={notice.sessionId} className="min-w-0" />
-        </span>
-        <span className="ml-[22px] flex min-w-0 items-center gap-2 text-muted-foreground">
-          <span ref={target} id={`${id}-action`} aria-hidden className="min-w-0 truncate">
-            {line}
-          </span>
-          <span className="flex shrink-0 items-center">
-            <span id={`${id}-mark`} aria-hidden className="text-xs">
-              {word}
-            </span>
-            {expandable && (
-              // Rotated, it would sit above the toggle and take its clicks.
-              <ChevronRight
-                className={`pointer-events-none size-3 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
-              />
-            )}
-          </span>
-        </span>
-      </div>
-      <Collapse open={open}>
-        <div className="pt-1 pb-2">
-          <div className="group/details relative">
-            <OverlayScroll className="chat-scroll max-h-96 overflow-auto rounded-lg border p-4 text-ui leading-6">
-              {/* Room on the right for the copy button, so the first line wraps before it. */}
-              <pre
-                className={`pr-7 break-words whitespace-pre-wrap text-muted-foreground ${notice.command ? "font-mono" : "font-sans"}`}
-              >
-                {action}
-              </pre>
-            </OverlayScroll>
-            <div className="absolute top-2 right-2 rounded-md bg-background opacity-0 transition-opacity group-focus-within/details:opacity-100 group-hover/details:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100">
-              <CopyButton label="Copy" text={action} />
-            </div>
-          </div>
-        </div>
-      </Collapse>
-    </article>
-  );
 }
 
 /** Notice rows drawn as a block that needs the person, so their answered line can fade in. */
@@ -981,12 +889,16 @@ export function NoticeChat({
           ref={name as RefObject<HTMLButtonElement>}
           type="button"
           onClick={() => openSession(sessionId)}
-          className="mobile-hit-area text-link relative min-w-0 truncate rounded-sm text-left underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          // Its name as Overview's rows give it, underlined only while it is pointed at or focused.
+          className="mobile-hit-area relative min-w-0 truncate rounded-sm text-left font-medium text-foreground underline-offset-2 hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           {chat.label}
         </button>
       ) : (
-        <span ref={name as RefObject<HTMLSpanElement>} className="min-w-0 truncate">
+        <span
+          ref={name as RefObject<HTMLSpanElement>}
+          className="min-w-0 truncate font-medium text-foreground"
+        >
           {chat.label}
         </span>
       )}
@@ -1087,75 +999,272 @@ function lineWidth(line: HTMLElement, fills: boolean) {
 }
 
 /**
- * A row that needs a person: its chat's line, then, in a ruled block under it, the state as the
- * block's first line ("Needs your approval" in stronger ink beside the attention dot, as Overview
- * marks what needs you, or "Failed" in the error colour), what it is about, and what can be done.
- * When the content is cut short, the state line opens it in place, its chevron after the words.
+ * One Supervisor update, laid out as an Overview row: on its first line the mark Overview gives the
+ * chat's state, "Workspace / Chat" (the workspace muted and cut first, the chat's name opening it),
+ * and how it ended at the right, small and muted; under the chat's name, what it said or what it
+ * needs. A row that opens does so from its first line, its state word included; its copy button
+ * shows while it is hovered or focused, and always on a touch screen.
  */
-function NeedsBlock({
+function NoticeRow({
   label,
+  mark,
   chat,
   sessionId,
-  state,
-  failed = false,
+  word,
   toggle,
+  copy,
+  enters = false,
+  answered,
   children,
 }: {
   label: string;
+  mark: React.ReactNode;
   chat: SupervisorReference;
   sessionId: string;
-  state: string;
-  failed?: boolean;
-  toggle: { open: boolean; onToggle: () => void } | null;
-  children: React.ReactNode;
+  word?: string | undefined;
+  toggle?: { open: boolean; onToggle: () => void } | null | undefined;
+  /** What its copy button copies. */
+  copy?: string | null | undefined;
+  /** Fades in, taking the place of a block that was on screen. */
+  enters?: boolean;
+  /** An answered request's answer, which its tests and its fold look it up by. */
+  answered?: string | undefined;
+  children?: React.ReactNode;
 }) {
   const id = useId();
   return (
-    <article aria-label={label} className="text-sm">
-      <div className="mobile-tap-target relative flex w-full min-w-0 items-center gap-2 py-0.5">
-        <RowWorkspace sessionId={sessionId} />
-        <NoticeChat chat={chat} sessionId={sessionId} className="shrink" />
-      </div>
-      <div className="ml-[7px] min-w-0 border-l pl-4">
-        <div className="mobile-tap-target relative flex min-w-0 items-center gap-1.5 py-0.5">
-          {toggle && (
-            <button
-              type="button"
-              onClick={toggle.onToggle}
-              aria-expanded={toggle.open}
-              aria-labelledby={`${id}-mark`}
-              className="absolute inset-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            />
-          )}
-          {!failed && <SidebarDot dot="attention" />}
-          {/* The chevron right after the state, as on a step row (see StepRow). */}
-          <span className="flex items-center">
-            <span
-              id={`${id}-mark`}
-              className={`text-xs font-semibold ${failed ? "text-destructive" : "text-foreground"}`}
-            >
-              {state}
-            </span>
-            {toggle && (
-              // Rotated, it would sit above the toggle and take its clicks.
-              <ChevronRight
-                className={`pointer-events-none size-3 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none ${toggle.open ? "rotate-90" : ""}`}
-              />
-            )}
+    <article
+      aria-label={label}
+      data-notice=""
+      data-answered={answered}
+      className={`group/notice text-ui ${enters ? "animate-in duration-200 fade-in-0 motion-reduce:animate-none" : ""}`}
+    >
+      <div className="mobile-tap-target relative flex w-full min-w-0 items-center gap-2">
+        {toggle && (
+          <button
+            type="button"
+            onClick={toggle.onToggle}
+            aria-expanded={toggle.open}
+            aria-labelledby={word ? `${id}-mark` : undefined}
+            aria-label={word ? undefined : label}
+            className="absolute inset-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          />
+        )}
+        {mark}
+        <NoticeChat chat={chat} sessionId={sessionId} className="min-w-0 flex-1" />
+        {word && (
+          <span id={`${id}-mark`} className="shrink-0 text-xs text-muted-foreground">
+            {word}
           </span>
-        </div>
-        {children}
+        )}
       </div>
+      {(children || copy) && (
+        <div className="mt-1.25 flex min-w-0 items-start gap-2">
+          {/* The mark's slot, so what follows starts where "Workspace / Chat" does. */}
+          <span aria-hidden="true" className="w-[20px] shrink-0" />
+          <div className="min-w-0 flex-1">{children}</div>
+          {copy && (
+            <span
+              data-notice-copy=""
+              className="opacity-0 transition-opacity group-focus-within/notice:opacity-100 group-hover/notice:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100"
+            >
+              <CopyButton label="Copy quote" text={copy} />
+            </span>
+          )}
+        </div>
+      )}
     </article>
   );
 }
 
-/** "Open chat" or "Review queue" under a row that needs a person: it opens the chat, as its name does. */
+/**
+ * The mark Overview gives a chat in each state: the yellow dot while it waits on the person, red
+ * for a failure; the spinner while it works; the review dot for a finish nobody has opened; the
+ * check once seen.
+ */
+function NoticeMark({ state }: { state: "waiting" | "failed" | "working" | "review" | "done" }) {
+  return state === "waiting" || state === "failed" ? (
+    <GroupIcon group="Needs you" failed={state === "failed"} />
+  ) : (
+    <GroupIcon
+      group={state === "working" ? "Working" : state === "review" ? "Ready for review" : "Done"}
+    />
+  );
+}
+
+/** The mark for a chat's latest update: as Overview has the chat now; an older one is done. */
+function finishedMark(agent: AgentInfo | undefined, latest: boolean, failed: boolean) {
+  if (failed) return "failed" as const;
+  if (latest && agent?.status === "working") return "working" as const;
+  return latest && agent && chatDot(agent) === "done" ? ("review" as const) : ("done" as const);
+}
+
+/**
+ * An answered request: its chat, how it was answered at the right, then, muted, what it asked for
+ * in plain words ("Run the test suite"). A command reads as Claude Code's words for it, or "Run a
+ * command"; the command itself, and the action in full when the line cuts it short, open from the
+ * row.
+ */
+function AnsweredRow({
+  itemId,
+  notice,
+  word,
+  chat,
+}: {
+  itemId: string;
+  notice: AnsweredNotice;
+  /** How it was answered: "Allowed once", "Declined", "Answered" or "Retried". */
+  word: string;
+  chat: SupervisorReference;
+}) {
+  // Taking the place of a block that was on screen, it fades in as a dialog does; one read from
+  // history appears as it is.
+  const [enters] = useState(() => liveBlocks.delete(itemId));
+  const [open, setOpen] = useState(false);
+  const { action, title } = notice;
+  // Named as the Needs you dialog titles it, in words, when the notice keeps the request; the
+  // action in full opens under it.
+  const line = title ?? (notice.command ? "Run a command" : action);
+  const target = useRef<HTMLSpanElement>(null);
+  // Measured while closed: open, nothing is clamped, and the row must still close.
+  const cut = useClamped(target, !open);
+  const expandable = cut || line !== action;
+  return (
+    <NoticeRow
+      label="Answered request"
+      answered={word}
+      mark={<NoticeMark state="done" />}
+      chat={chat}
+      sessionId={notice.sessionId}
+      word={word}
+      enters={enters}
+      toggle={expandable ? { open, onToggle: () => setOpen((v) => !v) } : null}
+    >
+      <span
+        ref={target}
+        className={`block break-words text-muted-foreground ${expandable ? "cursor-pointer" : ""} ${open ? "" : "line-clamp-3"}`}
+        onClick={() => expandable && window.getSelection()?.isCollapsed && setOpen((v) => !v)}
+      >
+        {line}
+      </span>
+      <Collapse open={open}>
+        <div className="pt-2">
+          <div className="group/details relative">
+            <OverlayScroll className="chat-scroll max-h-96 overflow-auto rounded-lg border p-4 text-ui leading-6">
+              {/* Room on the right for the copy button, so the first line wraps before it. */}
+              <pre
+                className={`pr-7 break-words whitespace-pre-wrap text-muted-foreground ${notice.command ? "font-mono" : "font-sans"}`}
+              >
+                {action}
+              </pre>
+            </OverlayScroll>
+            <div className="absolute top-2 right-2 rounded-md bg-background opacity-0 transition-opacity group-focus-within/details:opacity-100 group-hover/details:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100">
+              <CopyButton label="Copy" text={action} />
+            </div>
+          </div>
+        </div>
+      </Collapse>
+    </NoticeRow>
+  );
+}
+
+/** Whether an element's line clamp cuts its text short, measured again as it resizes. */
+function useClamped(ref: RefObject<HTMLElement | null>, active = true) {
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!active || !element) return;
+    const check = () => setCut(element.scrollHeight > element.clientHeight + 1);
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref, active]);
+  return cut;
+}
+
+/**
+ * A chat that waits on the person, laid out as an open Overview row: its line with the yellow mark
+ * (red for a failure); under the chat's name, the to-do in one sentence in full ink; the written
+ * explanation, muted; what it asks shown at once, in the open row's boxes (a command and where it
+ * runs, a change, an error, what is queued, a question's choices); then the answers, in the outline
+ * style every Supervisor update uses.
+ */
+function WaitingBlock({
+  label,
+  chat,
+  sessionId,
+  failed = false,
+  todo,
+  note,
+  short,
+  answers,
+  request,
+}: {
+  label: string;
+  chat: SupervisorReference;
+  sessionId: string;
+  failed?: boolean;
+  /**
+   * The request it reports, which its body shows; null once the chat no longer holds it, and then
+   * there is nothing to show. Absent for a failure or a paused queue.
+   */
+  request?: AgentPending | null | undefined;
+  /** What it needs, in one sentence. */
+  todo: React.ReactNode;
+  /** Small and muted under the to-do: what waits behind it. */
+  note?: React.ReactNode;
+  short: (path: string) => string;
+  answers: React.ReactNode;
+}) {
+  const agent = useAgents().find((a) => a.id === sessionId);
+  // Its Overview row, for the open row's body: the explanation and the request as Overview has them,
+  // about the request this update reports, which leads.
+  const row = useMemo(() => {
+    if (!agent || request === null) return undefined;
+    const about = request
+      ? { ...agent, pending: [request, ...agent.pending.filter((p) => p.id !== request.id)] }
+      : agent;
+    const [built] = overviewRows([about], []);
+    return built?.group === "Needs you" ? built : undefined;
+  }, [agent, request]);
+  return (
+    <NoticeRow
+      label={label}
+      mark={<NoticeMark state={failed ? "failed" : "waiting"} />}
+      chat={chat}
+      sessionId={sessionId}
+    >
+      <div className="flex min-w-0 flex-col gap-2.5">
+        <div>
+          <div data-pending-action="" className="break-words text-foreground">
+            {todo}
+          </div>
+          {note}
+        </div>
+        {row && (
+          <OverviewReview
+            inline
+            quiet
+            row={row}
+            short={short}
+            onOpen={() => undefined}
+            onAsk={() => undefined}
+            canAsk={false}
+          />
+        )}
+        {answers}
+      </div>
+    </NoticeRow>
+  );
+}
+
+/** "Open chat" or "Review queue" under a chat that waits: it opens the chat, as its name does. */
 function OpenChatAction({ sessionId, label }: { sessionId: string; label: string }) {
   const openSession = useContext(SessionLinkContext);
   if (!openSession) return null;
   return (
-    <div className="mt-2 flex">
+    <div className="flex">
       <Button size="xs" variant="outline" onClick={() => openSession(sessionId)}>
         {label}
       </Button>
@@ -1164,14 +1273,12 @@ function OpenChatAction({ sessionId, label }: { sessionId: string; label: string
 }
 
 /**
- * A chat's ended turn. "Finished" and "Stopped" are one quiet row: its chat, linked, then how the
- * turn ended in small muted text. A chat's most recent "Failed", while that chat is still failed
- * and unseen (its sidebar dot, see `chatDot`), needs a person, so it reads as a block (see
- * `NeedsBlock`) with "Open chat" under the error. Every other "Failed" is a quiet row too, the word
- * in the error colour, its error folded until the row opens it. The agent's last reply, or the
- * chat's error, sits under the chat as a quiet quote with its line breaks kept and a copy button;
- * past six lines it is clamped, and the row opens it in place. Without a reply a quiet row stands
- * alone, since its link already opens the chat.
+ * A chat's ended turn: its chat, how it ended at the right ("Finished", "Stopped", "Failed"), then
+ * its last reply under the chat's name, muted, cut at three lines with its line breaks kept; the row
+ * opens it whole. A failure reads in plain words, its reply or raw error behind the row. A chat's
+ * most recent failure, while that chat is still failed and unseen (its sidebar dot, see `chatDot`),
+ * needs a person, so it waits as an open Overview row does (see `WaitingBlock`), with "Open chat".
+ * Without a reply the row stands alone, since its link already opens the chat.
  */
 /**
  * Which Finished rows are open, by notice ID: a row moves into a run's fold and out of it as rows
@@ -1203,6 +1310,8 @@ function FinishedRow({
   word?: string | undefined;
 }) {
   const agent = useAgents().find((a) => a.id === notice.sessionId);
+  // A path in its request as its open Overview row shows it.
+  const short = shortPaths(null, agent);
   const failed = notice.state === "failed";
   const needed = failed && latest && agent?.status === "failed" && chatDot(agent) === "attention";
   useEffect(() => {
@@ -1211,8 +1320,8 @@ function FinishedRow({
   const [open, setOpen] = useKeptOpen(itemId);
   const [clamped, setClamped] = useState(false);
   const quote = useRef<HTMLDivElement>(null);
-  // Whether the closed quote is cut short (two lines, or six in a row that needs the person),
-  // measured again as the chat or the text changes. A folded row's "…" follows a word, never a stop.
+  // Whether the closed quote is cut short at three lines, measured again as the chat or the text
+  // changes. Its "…" follows a word, never a stop.
   useLayoutEffect(() => {
     const element = quote.current;
     if (!element || open) return;
@@ -1221,7 +1330,7 @@ function FinishedRow({
       restore?.();
       const cut = element.scrollHeight > element.clientHeight + 1;
       setClamped(cut);
-      restore = cut && !needed ? trimClampEnd(element) : null;
+      restore = cut ? trimClampEnd(element, 3) : null;
     };
     check();
     const observer = new ResizeObserver(check);
@@ -1230,12 +1339,12 @@ function FinishedRow({
       observer.disconnect();
       restore?.();
     };
-  }, [open, notice.quote, needed]);
+  }, [open, notice.quote]);
   const shown = useMemo(
     () => (notice.quote === null ? null : quoteImages(notice.quote)),
     [notice.quote],
   );
-  // The two lines a folded row shows: the reply's text as one paragraph, then its images' count.
+  // What a closed row shows: the reply's text as one paragraph, then its images' count.
   const preview = useMemo(
     () =>
       [quotePreview(shown?.text ?? ""), shown?.images ? imagesLine(shown.images) : ""]
@@ -1244,135 +1353,88 @@ function FinishedRow({
     [shown],
   );
   const word = shownWord ?? finishedWord(notice.state);
-  // A failure in plain words; what it said, or its raw error, is behind the chevron.
+  // A failure in plain words; what it said, or its raw error, opens from the row.
   const plain = failed
     ? failureWords(
         notice.error ? notice.quote : agent?.status === "failed" ? agent.error : notice.quote,
       )
     : null;
-  const plainLine = plain && (
-    <p data-failure-words="" className="py-0.5 leading-5 text-foreground">
-      {plain}
-    </p>
-  );
-  const id = useId();
-  // The reply as the agent wrote it, or within six lines while a row that needs the person is
-  // closed.
-  const full = notice.quote !== null && (
-    <div className="flex min-w-0 items-start gap-2">
-      <div className="min-w-0 flex-1 py-0.5 text-muted-foreground">
-        {/* Each line as the agent wrote it: Markdown would run a quote's lines together. */}
-        {shown?.text && (
-          <div
-            ref={needed ? quote : undefined}
-            data-finished-quote
-            className={`[&_p]:whitespace-pre-line ${needed && !open ? "line-clamp-6" : ""}`}
-          >
-            <AgentMarkdown>{shown.text}</AgentMarkdown>
-          </div>
-        )}
-        {/* Images stay in the chat, which the row links to: counted here, never shown missing. */}
-        {!!shown?.images && (
-          <p className={shown.text ? "mt-2" : undefined}>{imagesLine(shown.images)}</p>
-        )}
-        {notice.cut && <p className="mt-2">Read the original chat for the full reply.</p>}
-      </div>
-      <CopyButton label="Copy quote" text={notice.quote} />
-    </div>
-  );
   if (needed)
     return (
-      <NeedsBlock
+      <WaitingBlock
         label={`${chat.label} failed`}
         chat={chat}
         sessionId={notice.sessionId}
-        state={word}
         failed
-        toggle={notice.quote !== null ? { open, onToggle: () => setOpen((v) => !v) } : null}
-      >
-        {plainLine}
-        {open && full}
-        <OpenChatAction sessionId={notice.sessionId} label="Open chat" />
-      </NeedsBlock>
+        todo={<span data-failure-words="">{plain}</span>}
+        short={short}
+        answers={<OpenChatAction sessionId={notice.sessionId} label="Open chat" />}
+      />
     );
-  // Every other row folds its reply to two lines of its text, which open it in place, as the
-  // chevron does. A reply that fits shows whole, with nothing to open.
+  // The reply as the agent wrote it, each line as written: Markdown would run a quote's lines
+  // together. Images stay in the chat, which the row links to: counted here, never shown missing.
+  const full = notice.quote !== null && (
+    <div className="min-w-0 text-muted-foreground">
+      {shown?.text && (
+        <div data-finished-quote="" className="[&_p]:whitespace-pre-line">
+          <AgentMarkdown>{shown.text}</AgentMarkdown>
+        </div>
+      )}
+      {!!shown?.images && (
+        <p className={shown.text ? "mt-2" : undefined}>{imagesLine(shown.images)}</p>
+      )}
+      {notice.cut && <p className="mt-2">Read the original chat for the full reply.</p>}
+    </div>
+  );
   const expandable = notice.quote !== null && (clamped || open || notice.cut || failed);
   const folded = notice.quote !== null && !open && (
-    <div className="flex min-w-0 items-start gap-2">
-      <div
-        ref={quote}
-        data-finished-quote={shown?.text ? "" : undefined}
-        className={`mobile-tap-target line-clamp-2 min-w-0 flex-1 py-0.5 text-muted-foreground ${expandable ? "cursor-pointer" : ""}`}
-        onClick={(event) => {
-          // A link in the text, or a selection being made, is not a request to open the row.
-          if (!expandable || (event.target as Element).closest("a, button")) return;
-          if (!window.getSelection()?.isCollapsed) return;
-          setOpen(true);
-        }}
-      >
-        <AgentMarkdown>{preview}</AgentMarkdown>
-      </div>
-      <CopyButton label="Copy quote" text={notice.quote} />
+    <div
+      ref={quote}
+      data-finished-quote={shown?.text ? "" : undefined}
+      className={`line-clamp-3 min-w-0 text-muted-foreground ${expandable ? "cursor-pointer" : ""}`}
+      onClick={(event) => {
+        // A link in the text, or a selection being made, is not a request to open the row.
+        if (!expandable || (event.target as Element).closest("a, button")) return;
+        if (!window.getSelection()?.isCollapsed) return;
+        setOpen(true);
+      }}
+    >
+      <AgentMarkdown>{preview}</AgentMarkdown>
     </div>
   );
   return (
-    <article aria-label={`${chat.label} ${word.toLowerCase()}`} className="text-sm">
-      <div className="mobile-tap-target relative flex w-full min-w-0 items-center gap-2 py-0.5">
-        {expandable && (
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            aria-expanded={open}
-            aria-labelledby={`${id}-mark`}
-            className="absolute inset-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          />
-        )}
-        {/* The state word is smaller than the chat's name, so centring both would lift its
-            letters off the name's baseline. The line aligns them by baseline instead, inside the
-            row that centres it (a phone's row is taller than its line); the workspace's icon stays
-            centred on the line, and the chevron on the word, right after it (see StepRow). */}
-        <span className="flex w-full min-w-0 items-baseline gap-2">
-          <RowWorkspace sessionId={notice.sessionId} />
-          <NoticeChat chat={chat} sessionId={notice.sessionId} className="shrink" />
-          <span className="flex shrink-0 items-center">
-            <span
-              id={`${id}-mark`}
-              className={`text-xs ${failed ? "text-destructive" : "text-muted-foreground"}`}
-            >
-              {word}
-            </span>
-            {expandable && (
-              // Rotated, it would sit above the toggle and take its clicks.
-              <ChevronRight
-                className={`pointer-events-none size-3 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
-              />
-            )}
-          </span>
-        </span>
-      </div>
+    <NoticeRow
+      label={`${chat.label} ${word.toLowerCase()}`}
+      mark={<NoticeMark state={finishedMark(agent, latest, failed)} />}
+      chat={chat}
+      sessionId={notice.sessionId}
+      word={word}
+      toggle={expandable ? { open, onToggle: () => setOpen((v) => !v) } : null}
+      copy={notice.quote}
+    >
       {failed ? (
-        <div className="ml-[7px] min-w-0 border-l pl-4">
-          {plainLine}
-          {open && full}
-        </div>
+        <>
+          <p data-failure-words="" className="text-muted-foreground">
+            {plain}
+          </p>
+          {open && <div className="mt-2">{full}</div>}
+        </>
+      ) : open ? (
+        full
       ) : (
-        notice.quote !== null && (
-          <div className="ml-[7px] min-w-0 border-l pl-4">{open ? full : folded}</div>
-        )
+        folded
       )}
-    </article>
+    </NoticeRow>
   );
 }
 
 /**
- * A chat's paused queue. A chat's most recent paused notice, while the app still holds that
- * chat's queue paused with something in it, needs a person: a block (see `NeedsBlock`) reading
- * "Queue paused", then how many instructions wait in normal ink, the chat's error muted when the
- * daemon gave one, and "Review queue", which opens the chat where the queue is resumed. Every
- * other paused notice, and this one once the queue is resumed or emptied, is one quiet row: its
- * chat, linked, then "1 instruction paused" (or "Queue paused" when the daemon's number cannot be
- * read) in small muted text.
+ * A chat's paused queue. A chat's most recent paused notice, while the app still holds that chat's
+ * queue paused with something in it, waits on the person (see `WaitingBlock`): how many
+ * instructions wait, the chat's error in plain words when the daemon gave one, what is queued, and
+ * "Review queue", which opens the chat where the queue is resumed. Every other paused notice, and
+ * this one once the queue is resumed or emptied, is one quiet row: its chat, then "1 instruction
+ * paused" (or "Queue paused" when the daemon's number cannot be read) at the right.
  */
 function PausedRow({
   notice,
@@ -1384,79 +1446,45 @@ function PausedRow({
   latest: boolean;
 }) {
   const agent = useAgents().find((a) => a.id === notice.sessionId);
-  const [open, setOpen] = useState(false);
-  if (latest && queueNeedsReview(agent)) {
+  // A path in its request as its open Overview row shows it.
+  const short = shortPaths(null, agent);
+  if (latest && queueNeedsReview(agent))
     return (
-      <NeedsBlock
+      <WaitingBlock
         label={`${chat.label} queue paused`}
         chat={chat}
         sessionId={notice.sessionId}
-        state="Queue paused"
-        // The chat's error in plain words; as it was given, behind the chevron.
-        toggle={notice.error ? { open, onToggle: () => setOpen((v) => !v) } : null}
-      >
-        {notice.count !== null && (
-          <p className="py-0.5 leading-5 text-foreground">{waitingWords(notice.count)}</p>
-        )}
-        {notice.error && (
-          <p data-failure-words="" className="py-0.5 leading-5 text-muted-foreground">
-            {failureWords(notice.error)}
-          </p>
-        )}
-        {notice.error && open && (
-          <p className="py-0.5 leading-5 break-words whitespace-pre-line text-muted-foreground">
-            {notice.error}
-          </p>
-        )}
-        <OpenChatAction sessionId={notice.sessionId} label="Review queue" />
-      </NeedsBlock>
+        todo={notice.count !== null ? waitingWords(notice.count) : "Queue paused"}
+        note={
+          notice.error && (
+            <p data-failure-words="" className="text-muted-foreground">
+              {failureWords(notice.error)}
+            </p>
+          )
+        }
+        short={short}
+        answers={<OpenChatAction sessionId={notice.sessionId} label="Review queue" />}
+      />
     );
-  }
   const word = pausedWords(notice.count);
   return (
-    <article aria-label={`${chat.label} ${word.toLowerCase()}`} className="text-sm">
-      <div className="mobile-tap-target relative flex w-full min-w-0 items-center gap-2 py-0.5">
-        {/* On the chat's baseline, as FinishedRow's state word. */}
-        <span className="flex w-full min-w-0 items-baseline gap-2">
-          <RowWorkspace sessionId={notice.sessionId} />
-          <NoticeChat chat={chat} sessionId={notice.sessionId} className="shrink" />
-          <span className="shrink-0 text-xs text-muted-foreground">{word}</span>
-        </span>
-      </div>
-    </article>
+    <NoticeRow
+      label={`${chat.label} ${word.toLowerCase()}`}
+      mark={<NoticeMark state="done" />}
+      chat={chat}
+      sessionId={notice.sessionId}
+      word={word}
+    />
   );
 }
 
 /**
- * The workspace a notice's chat is in, by the image the sidebar gives that workspace (see
- * `ProjectImage`), since the row names it first: "Workspace / Chat". A chat the app no longer
- * lists, or a workspace it does not know, shows the plain folder, so every row lines up.
- */
-export function RowWorkspace({ sessionId }: { sessionId: string }) {
-  const agent = useAgents().find((a) => a.id === sessionId);
-  const image = useContext(WorkspaceImageContext)(agent?.projectId ?? "");
-  return (
-    <span className="flex size-3.5 shrink-0 items-center justify-center self-center text-muted-foreground opacity-80">
-      <ProjectImage
-        key={image?.source ?? "fallback"}
-        source={image?.source ?? null}
-        isGit={image?.isGit ?? false}
-        name={image?.name ?? ""}
-        size={14}
-      />
-    </span>
-  );
-}
-
-/**
- * A request a chat is waiting on, as a block (see `NeedsBlock`): "Needs your approval" or "Needs
- * your answer", then what the request is for in plain words, in normal ink: for a command, what
- * Claude Code says it is for, else "Run a command"; a file request as its tool beside the
- * shortened path. Clamped to two lines that the state line opens in place, then how many
- * instructions are queued behind it, small and muted. Then "Review request details", closed at
- * first, with a command in full, or what adds to the action (see `rowReviewView`). Last, Allow once and Decline where the request can be answered here; a question, a plan
- * or a mode change has "Open chat" instead. Once answered, the daemon rewrites the same item, and
- * it becomes an answered row in the same place.
+ * A request a chat is waiting on (see `WaitingBlock`): what it is for in plain words, in full ink:
+ * for a command, what Claude Code says it is for, else "Run a command"; a file request as its tool
+ * beside the shortened path; a question as itself. Then how many instructions are queued behind it,
+ * small and muted; what it asks, shown at once; and Allow once and Decline where it can be answered
+ * here, a question's own answer under its choices, or "Open chat". Once answered, the daemon
+ * rewrites the same item, and it becomes an answered row in the same place.
  */
 function PendingBlock({
   itemId,
@@ -1470,29 +1498,12 @@ function PendingBlock({
   useEffect(() => {
     liveBlocks.add(itemId);
   }, [itemId]);
-  const agents = useAgents();
-  const home = useHomePath();
-  const [open, setOpen] = useState(false);
-  const [clamped, setClamped] = useState(false);
-  const text = useRef<HTMLDivElement>(null);
-  // Whether two lines cut the action short, measured again as the chat or the text changes.
-  useLayoutEffect(() => {
-    const element = text.current;
-    if (!element || open) return;
-    const check = () => setClamped(element.scrollHeight > element.clientHeight + 1);
-    check();
-    const observer = new ResizeObserver(check);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [open, notice.action]);
-  const agent = agents.find((a) => a.id === notice.sessionId);
+  const agent = useAgents().find((a) => a.id === notice.sessionId);
+  // A path in its request as its open Overview row shows it.
+  const short = shortPaths(null, agent);
   const request = agent?.pending.find((p) => p.id === notice.requestId);
   // The notice names a file by its name alone; the open request holds its path.
   const parts = notice.file && request?.kind === "approval" ? approvalParts(request) : null;
-  const short = (path: string) => {
-    const relative = agent ? shortPath(path, [agent.directory], null) : path;
-    return relative === path ? home(path) : relative;
-  };
   const needs = notice.command
     ? { text: notice.action, code: true }
     : notice.file
@@ -1500,55 +1511,34 @@ function PendingBlock({
         ? { verb: parts.tool, text: parts.target, path: true }
         : { verb: notice.file.tool, text: notice.file.name }
       : { text: notice.action };
-  const expandable = clamped || open;
   const word = pendingWord(notice.kind);
-  // What the request would write, change or run, beyond what the action line quotes. A Codex file
-  // change keeps its diff in the worker chat's timeline, which this chat does not have: none.
-  const details = useMemo(() => (request ? approvalDetails(request) : null), [request]);
-  // An approval leads in the same plain words as its Overview row and the Needs you dialog
-  // ("Wants to run a command", or Claude Code's own words for it); what it would run, write or
-  // change is behind "Review request details", in full.
+  // An approval leads in the same plain words as its Overview row and the Needs you dialog ("Wants
+  // to run a command", or Claude Code's own words for it).
   const approval = notice.command || !!notice.file;
-  const review = useMemo(
-    () =>
-      notice.command || notice.file
-        ? (rowReviewView(details, "") ?? { kind: "input" as const, text: notice.action })
-        : rowReviewView(details, notice.action),
-    [details, notice.action, notice.command, notice.file],
-  );
   const engine = agent?.engine ?? agent?.provider ?? "";
   const asked = useMemo(() => (request ? pendingNeeds(request, engine) : null), [request, engine]);
   const plain = approval ? requestWords(asked || { action: "Approve", ...needs }) : undefined;
   return (
-    <NeedsBlock
+    <WaitingBlock
       label={`${chat.label} ${word.toLowerCase()}`}
       chat={chat}
       sessionId={notice.sessionId}
-      state={word}
-      toggle={expandable ? { open, onToggle: () => setOpen((v) => !v) } : null}
-    >
-      <div
-        ref={text}
-        data-pending-action
-        className={`py-0.5 leading-5 break-words text-foreground ${open ? "" : "line-clamp-2"}`}
-      >
-        {plain ?? <ApprovalAction needs={needs} short={short} ink="text-foreground" />}
-      </div>
-      {notice.queued && (
-        <p className="text-xs text-muted-foreground">{queuedWords(notice.queued)}</p>
-      )}
-      {review && (
-        // Capped as the card's are, so open details scroll and the answers stay in reach.
-        <div className="mt-1 flex min-h-0 flex-col gap-1">
-          <ApprovalReview view={review} />
-        </div>
-      )}
-      {notice.answerable ? (
-        <WatchedApproval itemId={itemId} />
-      ) : (
-        <OpenChatAction sessionId={notice.sessionId} label="Open chat" />
-      )}
-    </NeedsBlock>
+      request={request ?? null}
+      todo={plain ?? <ApprovalAction needs={needs} short={short} ink="text-foreground" />}
+      note={
+        notice.queued && (
+          <p className="text-xs text-muted-foreground">{queuedWords(notice.queued)}</p>
+        )
+      }
+      short={short}
+      answers={
+        notice.answerable ? (
+          <WatchedApproval itemId={itemId} className="" outline />
+        ) : request?.kind === "questions" ? null : (
+          <OpenChatAction sessionId={notice.sessionId} label="Open chat" />
+        )
+      }
+    />
   );
 }
 
@@ -1560,10 +1550,11 @@ function PendingBlock({
 const openFolded = new Set<string>();
 
 /**
- * A run of Supervisor's notices as one muted line, folded and opened as a run of steps is: answered
- * requests ("3 approvals answered"), or the result rows a run holds above its latest ("8 earlier
- * results", then, `named`, the chats they are from, cut where the line ends). It keeps its first
- * notice's id, and any row it held while open, so it stays open as more join it.
+ * A run of Supervisor's updates as one small muted line, folded and opened as a run of steps is:
+ * answered requests ("3 approvals answered"), or the result rows a run holds above its latest ("8
+ * earlier results", then, `named`, the chats they are from, cut where the line ends). Opened, its
+ * rows are the timeline's own, at its edge. It keeps its first notice's id, and any row it held while
+ * open, so it stays open as more join it.
  */
 function NoticeFold({
   label,
@@ -1587,20 +1578,18 @@ function NoticeFold({
     };
   }, [open, items]);
   return (
-    <article aria-label={label} className="text-sm">
+    <article aria-label={label} className="text-ui">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        // The chevron right after the words, as on a step row (see StepRow); the gap it gave up
-        // stays clickable after it, so the toggle is no narrower.
-        className="mobile-tap-target flex max-w-full items-center py-0.5 pr-2 text-left text-muted-foreground transition-colors hover:text-foreground motion-reduce:transition-none"
+        className="mobile-tap-target flex max-w-full items-center gap-1 text-left text-xs text-muted-foreground transition-colors hover:text-foreground motion-reduce:transition-none"
       >
         <span className={chats ? "shrink-0" : "min-w-0 truncate"}>{summary}</span>
         {chats && (
           <>
             {" "}
-            <span className="ml-2 min-w-0 truncate text-muted-foreground">{chats}</span>
+            <span className="ml-1 min-w-0 truncate">{chats}</span>
           </>
         )}
         <ChevronRight
@@ -1608,8 +1597,8 @@ function NoticeFold({
         />
       </button>
       <Collapse open={open}>
-        <div className="pt-1">
-          <div data-collapse-rows className="ml-[7px] space-y-1 border-l pl-4">
+        <div className="pt-3.5">
+          <div data-collapse-rows className="space-y-3.5">
             {items.map((item) => (
               <SupervisorNotice key={item.id} item={item} />
             ))}

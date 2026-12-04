@@ -1,7 +1,9 @@
 import { useContext, useEffect, useId, useRef, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { TextSearch } from "lucide-react";
 import { Popover } from "radix-ui";
 import { CompactLayoutContext } from "@/components/compact-layout";
+import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import {
   Dialog,
   DialogBody,
@@ -11,6 +13,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { ChatFrameContext } from "./chat-frame";
 import { ControlTooltip } from "./control-tooltip";
 import type { MessageEntry } from "./message-index";
 
@@ -35,6 +38,8 @@ export function MessageNavigation({
 }) {
   const titleId = useId();
   const compact = useContext(CompactLayoutContext);
+  // In the Supervisor's popup, the button lives in its header, beside its other buttons.
+  const { messageList } = useContext(ChatFrameContext);
   const [hovered, setHovered] = useState<number | null>(null);
   const [focused, setFocused] = useState<number | null>(null);
   const [active, setActive] = useState<string | null>(null);
@@ -158,6 +163,23 @@ export function MessageNavigation({
       )}
     </>
   );
+  // The list itself, wherever its button is.
+  const content = (
+    <Popover.Content
+      aria-labelledby={titleId}
+      side="bottom"
+      align="end"
+      sideOffset={6}
+      collisionPadding={12}
+      className="z-50 w-72 max-w-[calc(100vw-24px)] overflow-hidden rounded-[calc(var(--radius-lg)+(0.375rem+1px)*var(--concentric))] border bg-popover p-1.5 text-popover-foreground shadow-lg"
+    >
+      <p id={titleId} className="px-2 pt-1 pb-1.5 text-sm font-medium">
+        Your messages
+      </p>
+      <div className="chat-scroll max-h-72 overflow-auto">{list}</div>
+      {notes}
+    </Popover.Content>
+  );
   return (
     <>
       <nav
@@ -263,6 +285,24 @@ export function MessageNavigation({
             </DialogBody>
           </DialogContent>
         </Dialog>
+      ) : messageList ? (
+        <Popover.Root open={open} onOpenChange={setOpen}>
+          {/* Drawn as the header's own buttons are, and the list opens from it. */}
+          {createPortal(
+            <SidebarTooltip place="title-bar" hidden={open} content="Your messages">
+              <Popover.Trigger
+                type="button"
+                aria-label="Browse your messages"
+                data-message-list-button=""
+                className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <TextSearch className="size-4" />
+              </Popover.Trigger>
+            </SidebarTooltip>,
+            messageList,
+          )}
+          <Popover.Portal>{content}</Popover.Portal>
+        </Popover.Root>
       ) : (
         <Popover.Root open={open} onOpenChange={setOpen}>
           <ControlTooltip text="Your messages" hidden={open} side="bottom">
@@ -280,22 +320,7 @@ export function MessageNavigation({
             It goes after the trigger, which registers itself as the anchor until it knows of this one.
           */}
           <Popover.Anchor className="message-list-anchor" />
-          <Popover.Portal>
-            <Popover.Content
-              aria-labelledby={titleId}
-              side="bottom"
-              align="end"
-              sideOffset={6}
-              collisionPadding={12}
-              className="z-50 w-72 max-w-[calc(100vw-24px)] overflow-hidden rounded-[calc(var(--radius-lg)+(0.375rem+1px)*var(--concentric))] border bg-popover p-1.5 text-popover-foreground shadow-lg"
-            >
-              <p id={titleId} className="px-2 pt-1 pb-1.5 text-sm font-medium">
-                Your messages
-              </p>
-              <div className="chat-scroll max-h-72 overflow-auto">{list}</div>
-              {notes}
-            </Popover.Content>
-          </Popover.Portal>
+          <Popover.Portal>{content}</Popover.Portal>
         </Popover.Root>
       )}
       {problem && !open && (
