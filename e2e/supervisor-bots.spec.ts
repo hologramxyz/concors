@@ -1,7 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { chooseProvider } from "./support/agents.ts";
-import { delegationPrompt, seedSupervisorWorkspaces } from "./support/supervisor-fixture.ts";
+import {
+  delegationPrompt,
+  seedSupervisorWorkspaces,
+  setBotRole,
+} from "./support/supervisor-fixture.ts";
 
 /** Opens a bot's Overview panel unless it already shows (it opens with the page by default). */
 async function openOverview(toggle: Locator) {
@@ -27,25 +31,33 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await page.getByRole("button", { name: "New bot", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New bot" });
   const create = dialog.getByRole("button", { name: "Create", exact: true });
-  // The fields say what they are only by their placeholders, and Create waits for a name.
+  // The name says what it is only by its placeholder, and Create waits for a name.
   await expect(dialog.getByPlaceholder("Name", { exact: true })).toBeVisible();
-  await expect(dialog.getByPlaceholder("Role", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: "Role" })).toHaveCount(0);
   await expect(create).toBeDisabled();
-  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-  await expect(create).toBeEnabled();
-  // Under the Role field, four choices fill it; it stays editable.
+  // Four role picks, one at a time. A pick names an unnamed bot, and the next pick renames it.
+  const nameField = dialog.getByRole("textbox", { name: "Name", exact: true });
   const choices = dialog.getByRole("group", { name: "Role choices" }).getByRole("button");
   await expect(choices).toHaveText(["Engineer", "Designer", "Reviewer", "Writer"]);
-  const roleField = dialog.getByRole("textbox", { name: "Role", exact: true });
   await choices.filter({ hasText: "Designer" }).click();
-  await expect(roleField).toHaveValue("Designer");
+  await expect(nameField).toHaveValue("Designer");
   await expect(choices.filter({ hasText: "Designer" })).toHaveAttribute("aria-pressed", "true");
+  await expect(create).toBeEnabled();
   await choices.filter({ hasText: "Reviewer" }).click();
-  await expect(roleField).toHaveValue("Reviewer");
-  await roleField.fill("reviews changes and reports problems");
-  await expect(choices.filter({ hasText: "Reviewer" })).toHaveAttribute("aria-pressed", "false");
+  await expect(nameField).toHaveValue("Reviewer");
+  await expect(choices.filter({ hasText: "Designer" })).toHaveAttribute("aria-pressed", "false");
+  // A name of its own stays when the pick changes; picking the chosen one again clears it.
+  await nameField.fill(name);
+  await choices.filter({ hasText: "Engineer" }).click();
+  await expect(nameField).toHaveValue(name);
+  await choices.filter({ hasText: "Engineer" }).click();
+  await expect(choices.filter({ hasText: "Engineer" })).toHaveAttribute("aria-pressed", "false");
+  await choices.filter({ hasText: "Reviewer" }).click();
+  await expect(nameField).toHaveValue(name);
   await create.click();
   await expect(dialog).toHaveCount(0);
+  // A role in its own words, as another client may have saved it.
+  await setBotRole("ws://127.0.0.1:7429/ws", name, "reviews changes and reports problems");
 
   // The new bot opens: its name titles the page, and its empty chat states its role once.
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
@@ -145,24 +157,29 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await expect(page.getByRole("log")).toContainText("Bot first message");
   await expect(page.getByRole("alert")).toHaveCount(0);
 
-  // Its avatar (or its name) opens its settings: the animated avatar, its name and role, and Save
+  // Its avatar (or its name) opens its settings: the live character, its name and role, and Save
   // once something changed.
   await page
     .locator("[data-bot-title]")
     .getByRole("button", { name: `${name} settings` })
     .click();
   const settings = page.getByRole("dialog", { name });
-  await expect(settings.locator("svg[data-bot-mark] [data-bot-eyes]")).toHaveCount(1);
+  await expect(settings.locator("[data-bot-preview] .supervisor-character")).toHaveCount(1);
   const save = settings.getByRole("button", { name: "Save", exact: true });
   await expect(settings.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(name);
-  await expect(settings.getByRole("textbox", { name: "Role", exact: true })).toHaveValue(
-    "reviews changes and reports problems",
-  );
+  // A role in its own words is none of the picks, and stays unless one is picked.
+  const picks = settings.getByRole("group", { name: "Role choices" }).getByRole("button");
+  for (const pick of await picks.all()) await expect(pick).toHaveAttribute("aria-pressed", "false");
+  await expect(save).toBeDisabled();
+  await picks.filter({ hasText: "Writer" }).click();
+  await expect(save).toBeEnabled();
+  await picks.filter({ hasText: "Writer" }).click();
   await expect(save).toBeDisabled();
   const renamed = `${name} B`;
   await settings.getByRole("textbox", { name: "Name", exact: true }).fill("");
-  await settings.getByRole("group", { name: "Role choices" }).getByText("Writer").click();
-  await expect(save).toBeDisabled();
+  await picks.filter({ hasText: "Writer" }).click();
+  // An emptied name takes the pick's, so Save can go ahead.
+  await expect(settings.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Writer");
   await settings.getByRole("textbox", { name: "Name", exact: true }).fill(renamed);
   await save.click();
   await expect(settings).toHaveCount(0);
@@ -176,8 +193,11 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await expect(page.getByRole("heading", { level: 1, name: renamed })).toBeAttached();
   await page.locator("[data-bot-title] [data-bot-name]").click();
   await expect(
-    page.getByRole("dialog", { name: renamed }).getByRole("textbox", { name: "Role", exact: true }),
-  ).toHaveValue("Writer");
+    page
+      .getByRole("dialog", { name: renamed })
+      .getByRole("group", { name: "Role choices" })
+      .getByRole("button", { name: "Writer" }),
+  ).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
 
   // Its question block names it, not its agent.
@@ -1626,12 +1646,15 @@ test("a dismissed question reads as dismissed, not as a failure", async ({ page 
 
 /** Makes a bot from the sidebar's "+"; its page opens. */
 async function newBot(page: Page, name: string, role = "") {
+  // The dialog offers four role picks; a role in other words is saved from the daemon.
+  const pick = ["Engineer", "Designer", "Reviewer", "Writer"].includes(role);
   await page.getByRole("button", { name: "New bot", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New bot" });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-  if (role) await dialog.getByRole("textbox", { name: "Role", exact: true }).fill(role);
+  if (pick) await dialog.getByRole("group", { name: "Role choices" }).getByText(role).click();
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(dialog).toHaveCount(0);
+  if (role && !pick) await setBotRole("ws://127.0.0.1:7429/ws", name, role);
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 }
 

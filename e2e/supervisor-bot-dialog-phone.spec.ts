@@ -16,7 +16,8 @@ let server: ViteServer;
 let origin = "";
 
 test.beforeAll(async () => {
-  const vitePath = createRequire(`${desktop}package.json`).resolve("vite");
+  const fromDesktop = createRequire(`${desktop}package.json`);
+  const vitePath = fromDesktop.resolve("vite");
   const vite = (await import(pathToFileURL(vitePath).href)) as {
     createServer(config: object): Promise<ViteServer & { listen(): Promise<ViteServer> }>;
   };
@@ -25,6 +26,14 @@ test.beforeAll(async () => {
     root: desktop,
     logLevel: "error",
     server: { port: 0, strictPort: false, host: "127.0.0.1", hmr: false },
+    // The harness sits outside the desktop app, where its packages are not installed.
+    resolve: {
+      alias: {
+        "@concors/supervisor-character/styles.css": fromDesktop.resolve(
+          "@concors/supervisor-character/styles.css",
+        ),
+      },
+    },
   });
   server = await created.listen();
   origin = (server.resolvedUrls?.local[0] ?? "").replace(/\/$/, "");
@@ -35,6 +44,8 @@ test.afterAll(async () => {
 });
 
 async function openHarness(page: Page) {
+  // The harness page has no error UI of its own; its errors explain an empty page.
+  page.on("pageerror", (error) => console.error(`harness: ${error.message}`));
   // React's refresh preamble, as Vite's index.html transform would add it.
   await page.route(`${origin}/bot-dialog-phone`, (route) =>
     route.fulfill({
@@ -102,38 +113,71 @@ for (const scheme of ["light", "dark"] as const) {
       expect(
         await footer.evaluate((el) => Number.parseFloat(getComputedStyle(el).paddingBottom)),
       ).toBeGreaterThanOrEqual(34);
-      // Role and the four groups scroll under the preview and name.
+      // The board, no taller than 140pt with its character at 72, and the name stay on top; the
+      // role picks and the four groups scroll under them, down to the footer's divider.
+      const board = dialog.locator("[data-bot-board]");
+      const boardBox = await board.boundingBox();
+      expect(boardBox && boardBox.height).toBeLessThanOrEqual(140);
+      const character = board.locator(".supervisor-character");
+      expect((await character.boundingBox())?.width).toBe(72);
+      await expect(board.getByRole("textbox", { name: "Name", exact: true })).toBeVisible();
       const scroll = dialog.locator("[data-bot-dialog-scroll]");
       expect(await scroll.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
-      await expect(scroll.getByRole("textbox", { name: "Role", exact: true })).toBeAttached();
-      await expect(scroll.locator("[data-bot-preview]")).toHaveCount(0);
+      await expect(scroll.getByRole("group", { name: "Role choices" })).toBeAttached();
+      await expect(dialog.getByRole("textbox", { name: "Role" })).toHaveCount(0);
+      const [scrollBox, footerBox] = [await scroll.boundingBox(), await footer.boundingBox()];
+      expect(
+        scrollBox && footerBox && Math.abs(scrollBox.y + scrollBox.height - footerBox.y),
+      ).toBeLessThanOrEqual(1);
+      await expect(character).toHaveAttribute("data-material-status", "ready", { timeout: 15000 });
       await page.screenshot({ path: test.info().outputPath(`phone-sheet-top-${scheme}.png`) });
 
-      const preview = dialog.locator("[data-bot-preview]");
-      const before = await preview.boundingBox();
+      const before = await board.boundingBox();
       await dialog
         .getByRole("radiogroup", { name: "Color", exact: true })
         .locator("label")
         .nth(4)
         .tap();
-      await expect(preview).toHaveCSS("color", "rgb(51, 106, 255)");
+      await expect(character).toHaveAttribute("data-palette", "blue");
       await scroll.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
       await dialog
         .getByRole("radiogroup", { name: "Face", exact: true })
         .locator("label")
         .last()
         .tap();
-      await expect(preview).toHaveAttribute("data-face", "face-starry");
-      // The preview and name stay put while the rest scrolls.
-      expect(await preview.boundingBox()).toEqual(before);
+      await expect(character).toHaveAttribute("data-face", "face-pleading");
+      await dialog
+        .getByRole("radiogroup", { name: "Material", exact: true })
+        .locator("label")
+        .last()
+        .tap();
+      await expect(character).toHaveAttribute("data-material", "fur");
+      // The board and name stay put while the rest scrolls.
+      expect(await board.boundingBox()).toEqual(before);
       await expect(nameField).toBeInViewport();
+      // Every character on screen has drawn its look before the picture.
+      await expect
+        .poll(
+          () =>
+            dialog
+              .locator(".supervisor-character")
+              .evaluateAll((all) =>
+                all.every((el) => el.getAttribute("data-material-status") === "ready"),
+              ),
+          { timeout: 20000 },
+        )
+        .toBe(true);
       await page.screenshot({ path: test.info().outputPath(`phone-sheet-scrolled-${scheme}.png`) });
 
-      // A focused field in the scrolling part is brought into view.
-      await scroll.getByRole("textbox", { name: "Role", exact: true }).focus();
-      await expect(scroll.getByRole("textbox", { name: "Role", exact: true })).toBeInViewport();
-      await nameField.fill("Pocket");
+      // A focused control in the scrolling part is brought into view.
+      await scroll.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+      const firstBody = dialog.getByRole("radiogroup", { name: "Body" }).getByRole("radio").first();
+      await firstBody.focus();
+      await expect(firstBody.locator("..")).toBeInViewport();
+      // A pick names the unnamed bot and sets its role; a name typed after it is kept.
       await dialog.getByRole("group", { name: "Role choices" }).getByText("Writer").tap();
+      await expect(nameField).toHaveValue("Writer");
+      await nameField.fill("Pocket");
       await create.tap();
       await expect(dialog).toHaveCount(0);
       expect(await page.evaluate(() => window.botDialogSubmitted)).toEqual({

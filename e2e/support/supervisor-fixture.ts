@@ -270,3 +270,29 @@ export async function makeBot(url: string, name: string) {
     transport.disconnect();
   }
 }
+
+/**
+ * Gives the bot named `name` a role in its own words, as another client could: the bot dialog only
+ * offers its four picks.
+ */
+export async function setBotRole(url: string, name: string, role: string) {
+  const transport = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "bot fixture", version: "0.0.0" },
+  });
+  const off = transport.subscribeWorkspace(() => undefined);
+  try {
+    await transport.connect();
+    await expect.poll(() => transport.workspace?.bots?.some((bot) => bot.name === name)).toBe(true);
+    const bot = transport.workspace?.bots?.find((candidate) => candidate.name === name);
+    if (!bot) throw new Error(`No bot named ${name}`);
+    const updated = await transport.requestSupervisor(
+      { kind: "update-bot", botId: bot.id, name, role },
+      crypto.randomUUID(),
+    );
+    if (updated.outcome.status !== "ok") throw new Error("Fixture bot role was not set");
+  } finally {
+    off();
+    transport.disconnect();
+  }
+}

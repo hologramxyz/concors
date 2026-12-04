@@ -1,30 +1,35 @@
-import { cn } from "cn";
+import { SupervisorCharacter, type CharacterAppearance } from "@concors/supervisor-character";
 import { BotAvatar } from "./bot-avatar";
-import { botColorValue, type BotAppearance } from "./bot-appearance-options";
+import { paletteColor } from "./bot-palette";
 
 /**
- * A bot's character as the dialog's choices make it. Until the character components arrive it
- * draws the Supervisor's avatar in the chosen colour, so only the colour shows; body, material and
- * face are carried on the element for the components that will draw them.
+ * A bot's character, drawn live from its appearance: every change shows at once without
+ * restarting its animation. Where WebGL2 is missing it shows the bot avatar in the chosen colour.
  */
 export function BotCharacterPreview({
-  body,
-  color,
-  material,
-  face,
-  className,
-}: BotAppearance & { className?: string }) {
+  appearance,
+  size,
+}: {
+  appearance: CharacterAppearance;
+  size: number;
+}) {
   return (
-    <div
-      data-bot-preview=""
-      data-body={body}
-      data-color={color}
-      data-material={material}
-      data-face={face}
-      className={cn("flex items-center justify-center", className)}
-      style={{ color: botColorValue(color) }}
-    >
-      <BotAvatar shape="supervisor" animate className="size-full" aria-hidden="true" />
+    <div data-bot-preview="" className="flex items-center justify-center">
+      <SupervisorCharacter
+        appearance={appearance}
+        state="idle"
+        size={size}
+        label=""
+        renderUnavailable={() => (
+          <BotAvatar
+            shape="supervisor"
+            animate
+            aria-hidden="true"
+            data-bot-preview-fallback=""
+            style={{ color: paletteColor(appearance.palette), width: size, height: size }}
+          />
+        )}
+      />
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { createRoot } from "react-dom/client";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { BotDialog } from "@/supervisor/bot-dialog";
+import "@concors/supervisor-character/styles.css";
 import "@/styles.css";
 import "@/mobile/mobile.css";
 

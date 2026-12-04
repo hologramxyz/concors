@@ -1,6 +1,13 @@
-import { useContext, useId, useRef, useState, type ReactNode } from "react";
+import { useContext, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import type { SupervisorBot } from "@concors/protocol";
+import {
+  DEFAULT_APPEARANCE,
+  SupervisorCharacter,
+  defaultRegistry,
+  type CharacterAppearance,
+} from "@concors/supervisor-character";
+import { BodyThumb, FaceThumb } from "@concors/supervisor-character/customizer";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
@@ -14,26 +21,29 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { BOT_ROLES, botRole } from "./bot-roles";
-import {
-  BOT_BODIES,
-  BOT_COLORS,
-  BOT_FACES,
-  BOT_MATERIALS,
-  DEFAULT_BOT_APPEARANCE,
-  type BotAppearance,
-} from "./bot-appearance-options";
+import { BOT_ROLES, botRole, type BotRole } from "./bot-roles";
 import { BotCharacterPreview } from "./bot-character-preview";
+import { paletteColor } from "./bot-palette";
+
+/** The character's options, in the registry's order: its ids, labels and colours. */
+const BODIES = [...defaultRegistry.bodies.values()];
+const PALETTES = [...defaultRegistry.palettes.values()];
+const MATERIALS = [...defaultRegistry.materials.values()];
+const FACES = [...defaultRegistry.faces.values()];
+
+/** A choice tile: a bordered square, filled and outlined when chosen, ringed on keyboard focus. */
+const TILE =
+  "mobile-tap-target relative flex min-w-0 cursor-pointer items-center justify-center rounded-lg border transition-colors hover:bg-muted/70 motion-reduce:transition-none has-checked:border-primary has-checked:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-default has-disabled:opacity-50";
 
 /**
  * Names a bot, gives it a role and shapes its character. Used to make a bot and, from its avatar,
  * to change one: then it starts from the bot's name and role, and Save waits for a change to
- * either. The character's choices (body, colour, material, face) only show in the preview for now;
- * nothing saves them yet, so both start from the first option of each group.
+ * either. The character (body, colour, material, face) only shows in the dialog for now: nothing
+ * saves it yet, so both start from the package's default look.
  *
- * On a desktop the preview, name and role sit on the left and the choices on the right, which
- * scrolls alone when the window is short. On a phone the sheet keeps the preview and name at its
- * top and scrolls the rest under them.
+ * On a desktop a preview board fills the left side: the live character, the name under it and the
+ * role picks under that. The title, the four groups and the main button fill the right. On a phone
+ * the sheet keeps the board at its top and scrolls the role picks and groups under it.
  */
 export function BotDialog({
   title,
@@ -53,7 +63,9 @@ export function BotDialog({
   const phone = useContext(CompactLayoutContext);
   const [name, setName] = useState(initialName);
   const [role, setRole] = useState(initialRole);
-  const [appearance, setAppearance] = useState<BotAppearance>(DEFAULT_BOT_APPEARANCE);
+  // The name a role pick filled in, which the next pick may replace.
+  const [filledName, setFilledName] = useState<string | null>(null);
+  const [appearance, setAppearance] = useState<CharacterAppearance>(DEFAULT_APPEARANCE);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const first = useRef<HTMLInputElement>(null);
@@ -64,74 +76,87 @@ export function BotDialog({
   );
   const changed = name.trim() !== initialName.trim() || role.trim() !== initialRole.trim();
   const ready = !!name.trim() && changed && !pending;
-  const choose = <K extends keyof BotAppearance>(key: K, value: BotAppearance[K]) =>
-    setAppearance((current) => ({ ...current, [key]: value }));
+  const picked = botRole(role);
+  const choose = (patch: Partial<CharacterAppearance>) =>
+    setAppearance((current) => ({ ...current, ...patch }));
+  // Picking the chosen role again clears it, back to a bot's own words if its saved role was not
+  // one of the picks. A pick names an unnamed bot, or renames one whose name a pick filled in.
+  const pick = (choice: BotRole) => {
+    if (picked === choice) {
+      setRole(botRole(initialRole) ? "" : initialRole);
+      return;
+    }
+    setRole(choice);
+    if (!name.trim() || name === filledName) {
+      setName(choice);
+      setFilledName(choice);
+    }
+  };
+  // Each material tile draws the current look in its own material.
+  const materialLooks = useMemo(
+    () => MATERIALS.map((material) => ({ ...appearance, material: material.id })),
+    [appearance],
+  );
 
-  const preview = (
-    <div className="flex items-center justify-center rounded-lg bg-muted/50 p-4">
-      <BotCharacterPreview {...appearance} className={phone ? "size-[96px]" : "size-[200px]"} />
+  const roleChoices = (
+    <div role="group" aria-label="Role choices" className="flex flex-wrap justify-center gap-1.5">
+      {BOT_ROLES.map((choice) => (
+        <Button
+          key={choice}
+          type="button"
+          size="xs"
+          variant={picked === choice ? "secondary" : "outline"}
+          aria-pressed={picked === choice}
+          disabled={pending}
+          onClick={() => pick(choice)}
+        >
+          {choice}
+        </Button>
+      ))}
     </div>
   );
-  const nameField = (
-    <Input
-      ref={first}
-      aria-label="Name"
-      placeholder="Name"
-      value={name}
-      maxLength={60}
-      disabled={pending}
-      autoComplete="off"
-      onChange={(event) => setName(event.target.value)}
-    />
-  );
-  const roleFields = (
-    <div className="space-y-2">
+  const board = (
+    <div
+      data-bot-board=""
+      className={cn(
+        "flex min-w-0 flex-col items-center justify-center rounded-lg bg-muted/50",
+        phone ? "max-h-[140px] shrink-0 gap-1 p-2" : "gap-4 p-6",
+      )}
+    >
+      <BotCharacterPreview appearance={appearance} size={phone ? 72 : 200} />
       <Input
-        aria-label="Role"
-        placeholder="Role"
-        value={role}
-        maxLength={200}
+        ref={first}
+        aria-label="Name"
+        placeholder="Name"
+        value={name}
+        maxLength={60}
         disabled={pending}
         autoComplete="off"
-        onChange={(event) => setRole(event.target.value)}
+        className="max-w-[280px] text-center"
+        onChange={(event) => setName(event.target.value)}
       />
-      {/* Fills the role; the field stays free to edit or clear. */}
-      <div role="group" aria-label="Role choices" className="flex flex-wrap gap-1.5">
-        {BOT_ROLES.map((choice) => (
-          <Button
-            key={choice}
-            type="button"
-            size="xs"
-            variant={botRole(role) === choice ? "secondary" : "outline"}
-            aria-pressed={botRole(role) === choice}
-            disabled={pending}
-            onClick={() => setRole(choice)}
-          >
-            {choice}
-          </Button>
-        ))}
-      </div>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      {!phone && roleChoices}
     </div>
   );
+
   const groups = (
     <div className="flex flex-col gap-4">
       <ChoiceGroup title="Body" className="grid grid-cols-4 gap-1.5">
         {(group) =>
-          BOT_BODIES.map((option) => (
-            <ChoiceTile
-              key={option.id}
+          BODIES.map((body) => (
+            <ChoiceOption
+              key={body.id}
               group={group}
-              label={option.label}
-              checked={appearance.body === option.id}
+              label={body.label}
+              checked={appearance.body === body.id}
               disabled={pending}
-              onChoose={() => choose("body", option.id)}
-              thumbnail={option.label}
-            />
+              onChoose={() => choose({ body: body.id })}
+              className={cn(TILE, "h-[48px] text-foreground")}
+            >
+              <span data-choice-thumbnail="" className="flex items-center justify-center">
+                <BodyThumb shape={body} size={30} />
+              </span>
+            </ChoiceOption>
           ))
         }
       </ChoiceGroup>
@@ -140,50 +165,91 @@ export function BotDialog({
         className={phone ? "grid grid-cols-6 justify-items-center" : "flex justify-between px-1"}
       >
         {(group) =>
-          BOT_COLORS.map((option) => (
-            <ColorSwatch
-              key={option.id}
+          PALETTES.map((palette) => (
+            <ChoiceOption
+              key={palette.id}
               group={group}
-              label={option.label}
-              value={option.value}
-              checked={appearance.color === option.id}
+              label={palette.label}
+              checked={appearance.palette === palette.id}
               disabled={pending}
-              onChoose={() => choose("color", option.id)}
-            />
+              onChoose={() => choose({ palette: palette.id })}
+              className="mobile-tap-target relative flex cursor-pointer items-center justify-center has-disabled:cursor-default has-disabled:opacity-50"
+            >
+              <span
+                aria-hidden="true"
+                data-swatch=""
+                className="size-[22px] rounded-full ring-offset-2 ring-offset-popover peer-checked:ring-2 peer-checked:ring-ring peer-focus-visible:ring-2 peer-focus-visible:ring-ring"
+                style={{ background: paletteColor(palette.id) }}
+              />
+            </ChoiceOption>
           ))
         }
       </ChoiceGroup>
       <ChoiceGroup title="Material" className="grid grid-cols-3 gap-1.5">
         {(group) =>
-          BOT_MATERIALS.map((option) => (
-            <ChoiceTile
-              key={option.id}
+          MATERIALS.map((material, index) => (
+            <ChoiceOption
+              key={material.id}
               group={group}
-              label={option.label}
-              checked={appearance.material === option.id}
+              label={material.label}
+              checked={appearance.material === material.id}
               disabled={pending}
-              onChoose={() => choose("material", option.id)}
-              compact
-            />
+              onChoose={() => choose({ material: material.id })}
+              className={cn(TILE, "h-[56px]")}
+            >
+              <SupervisorCharacter
+                appearance={materialLooks[index] ?? appearance}
+                state="idle"
+                size={40}
+                bodyMotion={false}
+                brushing={false}
+                label=""
+                renderUnavailable={() => (
+                  <span className="text-sm font-medium" data-material-fallback="">
+                    {material.label}
+                  </span>
+                )}
+              />
+            </ChoiceOption>
           ))
         }
       </ChoiceGroup>
       <ChoiceGroup title="Face" className="grid grid-cols-5 gap-1.5">
         {(group) =>
-          BOT_FACES.map((option) => (
-            <ChoiceTile
-              key={option.id}
+          FACES.map((face) => (
+            <ChoiceOption
+              key={face.id}
               group={group}
-              label={option.label}
-              checked={appearance.face === option.id}
+              label={face.label}
+              checked={appearance.face === face.id}
               disabled={pending}
-              onChoose={() => choose("face", option.id)}
-              thumbnail={option.label}
-            />
+              onChoose={() => choose({ face: face.id })}
+              className={cn(TILE, "h-[48px]")}
+            >
+              {/* A face's ink is drawn for a body, so it sits on the chosen colour. */}
+              <span
+                data-choice-thumbnail=""
+                className="flex size-[34px] items-center justify-center rounded-md"
+                style={{ background: paletteColor(appearance.palette) }}
+              >
+                <FaceThumb face={face} size={30} />
+              </span>
+            </ChoiceOption>
           ))
         }
       </ChoiceGroup>
     </div>
+  );
+
+  const submitButton = (
+    <Button type="submit" disabled={!ready}>
+      {submit}
+    </Button>
+  );
+  const errorMessage = error && (
+    <p role="alert" className="text-sm text-destructive">
+      {error}
+    </p>
   );
 
   return (
@@ -194,7 +260,7 @@ export function BotDialog({
       }}
     >
       <DialogContent
-        className={cn("overflow-hidden", !phone && "max-w-[820px]")}
+        className={cn("overflow-hidden", !phone && "max-w-[820px] p-2")}
         aria-describedby={undefined}
         showCloseButton={!pending}
         onOpenAutoFocus={(event) => {
@@ -208,15 +274,15 @@ export function BotDialog({
           if (opener?.isConnected) opener.focus();
         }}
       >
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-        </DialogHeader>
         <form
           data-bot-dialog-form=""
-          className="flex min-h-0 flex-1 flex-col gap-5"
+          className={cn(
+            "flex min-h-0 flex-1",
+            phone ? "flex-col" : "grid grid-cols-2 grid-rows-[minmax(0,1fr)]",
+          )}
           onKeyDown={(event) => {
-            // Enter on a choice submits too, as it does in the fields.
-            const target = event.target as HTMLElement;
+            // Enter on a choice submits too, as it does in the name field.
+            const target = event.target;
             if (event.key !== "Enter" || !(target instanceof HTMLInputElement)) return;
             if (target.type !== "radio") return;
             event.preventDefault();
@@ -237,34 +303,38 @@ export function BotDialog({
         >
           {phone ? (
             <>
-              <div className="flex shrink-0 flex-col gap-3">
-                {preview}
-                {nameField}
-              </div>
-              <DialogBody data-bot-dialog-scroll="" className="-mx-1 flex-1 px-1">
-                <div className="flex flex-col gap-5 pb-1">
-                  {roleFields}
+              <DialogHeader className="mb-4">
+                <DialogTitle>{title}</DialogTitle>
+              </DialogHeader>
+              {board}
+              <DialogBody data-bot-dialog-scroll="" className="-mx-1 mt-4 flex-1 px-1">
+                <div className="flex flex-col gap-5 pb-5">
+                  {roleChoices}
+                  {errorMessage}
                   {groups}
                 </div>
               </DialogBody>
+              {/* Meets the scrolling part: no gap above its divider. */}
+              <DialogFooter className="mt-0!">{submitButton}</DialogFooter>
             </>
           ) : (
-            <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-[minmax(0,1fr)] gap-6">
-              <div className="flex min-w-0 flex-col gap-3">
-                {preview}
-                {nameField}
-                {roleFields}
+            <>
+              {board}
+              <div
+                data-bot-dialog-side=""
+                className="flex min-h-0 min-w-0 flex-col gap-4 py-4 pr-4 pl-6"
+              >
+                <DialogHeader>
+                  <DialogTitle>{title}</DialogTitle>
+                </DialogHeader>
+                <DialogBody data-bot-dialog-scroll="" className="-m-1 flex-1 p-1">
+                  {groups}
+                </DialogBody>
+                {errorMessage}
+                <div className="flex justify-end">{submitButton}</div>
               </div>
-              <DialogBody data-bot-dialog-scroll="" className="-m-1 p-1">
-                {groups}
-              </DialogBody>
-            </div>
+            </>
           )}
-          <DialogFooter>
-            <Button type="submit" disabled={!ready}>
-              {submit}
-            </Button>
-          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -298,78 +368,28 @@ function ChoiceGroup({
   );
 }
 
-/**
- * A tile with a slot for its thumbnail: the option's label until a silhouette or face takes its
- * place, at the same size. `compact` tiles (materials) are a single line of text.
- */
-function ChoiceTile({
+/** An option named only by its radio's label and its tooltip; what it shows is `children`. */
+function ChoiceOption({
   group,
   label,
   checked,
   disabled,
   onChoose,
-  thumbnail,
-  compact = false,
+  className,
+  children,
 }: {
   group: string;
   label: string;
   checked: boolean;
   disabled: boolean;
   onChoose: () => void;
-  thumbnail?: ReactNode;
-  compact?: boolean;
-}) {
-  return (
-    <label
-      className={cn(
-        "mobile-tap-target relative flex min-w-0 cursor-pointer items-center justify-center rounded-lg border px-1 text-center transition-colors hover:bg-muted/70 has-checked:border-primary has-checked:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-default has-disabled:opacity-50 motion-reduce:transition-none",
-        compact ? "min-h-[36px] text-sm font-medium" : "h-[48px]",
-      )}
-    >
-      <input
-        className="sr-only"
-        type="radio"
-        name={group}
-        aria-label={label}
-        checked={checked}
-        disabled={disabled}
-        onChange={onChoose}
-      />
-      {compact ? (
-        <span className="truncate">{label}</span>
-      ) : (
-        <span
-          data-choice-thumbnail=""
-          aria-hidden="true"
-          className="flex size-full min-w-0 items-center justify-center text-xs leading-tight [overflow-wrap:anywhere] text-muted-foreground"
-        >
-          {thumbnail}
-        </span>
-      )}
-    </label>
-  );
-}
-
-/** A round swatch named by its tooltip and its radio's label, with the selection ring when chosen. */
-function ColorSwatch({
-  group,
-  label,
-  value,
-  checked,
-  disabled,
-  onChoose,
-}: {
-  group: string;
-  label: string;
-  value: string;
-  checked: boolean;
-  disabled: boolean;
-  onChoose: () => void;
+  className: string;
+  children: ReactNode;
 }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <label className="mobile-tap-target relative flex cursor-pointer items-center justify-center has-disabled:cursor-default has-disabled:opacity-50">
+        <label className={className}>
           <input
             className="peer sr-only"
             type="radio"
@@ -379,12 +399,7 @@ function ColorSwatch({
             disabled={disabled}
             onChange={onChoose}
           />
-          <span
-            aria-hidden="true"
-            data-swatch=""
-            className="size-[22px] rounded-full ring-offset-2 ring-offset-popover peer-checked:ring-2 peer-checked:ring-ring peer-focus-visible:ring-2 peer-focus-visible:ring-ring"
-            style={{ background: value }}
-          />
+          {children}
         </label>
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
