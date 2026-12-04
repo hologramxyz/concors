@@ -1,10 +1,4 @@
-import type {
-  AgentInfo,
-  SupervisorDelivery,
-  SupervisorHandoff,
-  WorkspaceSnapshot,
-} from "@concors/protocol";
-import { supervisorProjects } from "@concors/protocol";
+import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import type { OverviewRow } from "./overview-model";
 
 /**
@@ -37,15 +31,35 @@ export function supervisorChats(
   return chats;
 }
 
-/** Each Supervisor's own conversation, by its container's ID: the one its page shows. */
+/**
+ * There is one Supervisor in the app: a chat a bot owns (bots are kept in the data, hidden) is
+ * counted as the Supervisor's. Owners that are no Supervisor at all are left as they are, and
+ * `supervisorChats` drops them.
+ */
+export function oneSupervisor(
+  owners: readonly { sessionId: string; projectId: string }[],
+  /** Every Supervisor's container ID, the original's and the hidden bots'. */
+  supervisorIds: readonly string[],
+  supervisorId: string | undefined,
+): { sessionId: string; projectId: string }[] {
+  const known = new Set(supervisorIds);
+  return owners.map((owner) =>
+    supervisorId && known.has(owner.projectId) ? { ...owner, projectId: supervisorId } : owner,
+  );
+}
+
+/**
+ * The Supervisor's own conversation, by its container's ID: the one its chat shows. A hidden
+ * bot's own conversation is left out, so nothing in it is counted or listed.
+ */
 export function supervisorSessions(
   workspace: WorkspaceSnapshot | null | undefined,
 ): Map<string, string> {
+  const pane = workspace?.supervisor?.tabs[0]?.nodes.find((node) => node.kind === "pane");
   return new Map(
-    (workspace ? supervisorProjects(workspace) : []).flatMap((project) => {
-      const pane = project.tabs[0]?.nodes.find((node) => node.kind === "pane");
-      return pane?.kind === "pane" && pane.sessionId ? [[project.id, pane.sessionId] as const] : [];
-    }),
+    workspace?.supervisor && pane?.kind === "pane" && pane.sessionId
+      ? [[workspace.supervisor.id, pane.sessionId]]
+      : [],
   );
 }
 
@@ -74,32 +88,4 @@ export function needsYouByBot(
     if (owner) byBot.get(owner)?.push(row);
   }
   return byBot;
-}
-
-/**
- * Which open hand-off each waiting session waits for, by session ID: the asked bot's own
- * conversation while it works on the request, or a chat that bot sent work to since it was asked.
- * The board shows such an item as the hand-off's card, under the request it came from.
- */
-export function handoffWaits(
-  rows: readonly OverviewRow[],
-  handoffs: readonly SupervisorHandoff[],
-  deliveries: readonly SupervisorDelivery[],
-): Map<string, SupervisorHandoff> {
-  const open = handoffs.filter((h) => h.status === "in progress" || h.status === "needs you");
-  const waits = new Map<string, SupervisorHandoff>();
-  for (const row of rows) {
-    if (row.group !== "Needs you") continue;
-    const id = row.agent.id;
-    const handoff =
-      open.find((h) => h.askedSessionId === id) ??
-      open.find((h) =>
-        deliveries.some(
-          (d) =>
-            d.sessionId === id && d.supervisorId === h.askedSessionId && d.createdAt >= h.createdAt,
-        ),
-      );
-    if (handoff) waits.set(id, handoff);
-  }
-  return waits;
 }

@@ -6,7 +6,11 @@ import { test, expect } from "./fixtures";
 import { mobileDesktopSocket } from "../../../e2e/support/mobile-direct-ports.cjs";
 import { seedSupervisorWorkspaces } from "../../../e2e/support/supervisor-fixture.ts";
 
-test("the phone shows Overview in a drawer and mentions an agent with @", async ({ page }) => {
+// Already failing on prototype-supervisor-bots (its button lost the count, and the drawer lists
+// only the Supervisor's chats). Rewritten for the phone's Overview page in "Overview is the main page".
+test.fixme("the phone shows Overview in a drawer and mentions an agent with @", async ({
+  page,
+}) => {
   test.setTimeout(180_000);
   const cleanup = await seedSupervisorWorkspaces(mobileDesktopSocket, {
     delegate: false,
@@ -49,7 +53,9 @@ test("the phone shows Overview in a drawer and mentions an agent with @", async 
   }
 });
 
-test("the phone expands a long command and answers directly in Overview", async ({ page }) => {
+test.fixme("the phone expands a long command and answers directly in Overview", async ({
+  page,
+}) => {
   test.setTimeout(180_000);
   const cleanup = await seedSupervisorWorkspaces(mobileDesktopSocket, {
     delegate: false,

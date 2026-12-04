@@ -18,7 +18,6 @@ export function OverviewReview({
   row,
   workspace,
   title,
-  who,
   short,
   index,
   count,
@@ -33,8 +32,6 @@ export function OverviewReview({
   workspace: string;
   /** The short form of what it asks (see `reviewTitle`). */
   title: string;
-  /** Whose it is: the owning bot, or both bots of a hand-off (see `BotWho`). */
-  who: React.ReactNode;
   /** A path in the request box as shown; the full one stays in its tooltip. */
   short: (path: string) => string;
   index: number;
@@ -153,15 +150,8 @@ export function OverviewReview({
       </div>
       <div className="shrink-0 space-y-1.5">
         {title && <h3 className="line-clamp-2 text-base font-medium break-words">{title}</h3>}
-        {/* Whose it is, as a Kanban card's first line says it. */}
-        <p
-          data-overview-review-owner=""
-          className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
-        >
-          {who}
-        </p>
-        {/* From a chat a bot started or sent work: its workspace, and the chat's name, the way to
-            it, linked as a Supervisor chat notice row links it. A bot's own item has neither. */}
+        {/* Its workspace, and the chat's name, the way to it, linked as a Supervisor chat notice
+            row links it. The Supervisor's own item has neither. */}
         {!agent.supervisor && (
           <p className="text-xs break-words text-muted-foreground">
             {workspace && `${workspace} / `}

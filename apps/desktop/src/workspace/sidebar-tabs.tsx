@@ -35,8 +35,6 @@ import {
 } from "@/components/row-menu-sheet";
 import { BackgroundTerminalsContext } from "@/terminal/background-terminals";
 import { shortAge } from "@/lib/format-date";
-import { BotIcon } from "@/supervisor/bot-icon";
-import { ChatOwnerContext } from "@/supervisor/chat-owner";
 import {
   rowAgentStatus,
   rowPinned,
@@ -145,9 +143,6 @@ export function SidebarTabRow({
   const closed = row.kind !== "tab";
   const title = row.kind === "closed" ? row.chat.title : row.title;
   const status = rowAgentStatus(row);
-  const owners = useContext(ChatOwnerContext);
-  const agentId = status?.id ?? (row.kind === "closed" ? row.chat.agent.id : undefined);
-  const owner = agentId ? owners.get(agentId) : undefined;
   const background = useContext(BackgroundTerminalsContext);
   const phone = useContext(CompactLayoutContext);
   const terminal = row.kind === "terminal" && background ? row.terminal : undefined;
@@ -204,24 +199,6 @@ export function SidebarTabRow({
       {pinned && <Pin className="size-3.5 shrink-0 text-muted-foreground" aria-label="Pinned" />}
       {scheduled && (
         <Clock className="size-3.5 shrink-0 text-muted-foreground" aria-label="Scheduled agent" />
-      )}
-      {owner && (
-        // The Supervisor this chat belongs to, before the time.
-        <SidebarTooltip content={owner.name}>
-          <span className="flex shrink-0" data-chat-owner={owner.name}>
-            <BotIcon
-              shape={owner.shape}
-              // The Supervisor's wide shape needs 16px to read, with its eyes; a bot's is 12px,
-              // too small for eyes.
-              eyes={owner.shape === "supervisor"}
-              className={cn(
-                owner.shape === "supervisor" ? "size-[16px]" : "size-3",
-                "text-muted-foreground",
-              )}
-              aria-label={owner.name}
-            />
-          </span>
-        </SidebarTooltip>
       )}
       {working ? (
         <RowWorking />

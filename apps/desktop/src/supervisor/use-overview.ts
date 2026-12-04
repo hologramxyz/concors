@@ -4,16 +4,12 @@ import {
   type AgentInfo,
   type SupervisorBrief,
   type SupervisorDelivery,
-  type SupervisorHandoff,
   type WorkspaceSnapshot,
   supervisorProjects,
 } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { useAgents } from "@/agents/context";
-import { handoffWaits, needsYouByBot, supervisorChats, supervisorSessions } from "./bot-counts";
-import { botShape } from "./bot-shapes";
-import { briefLine } from "./brief";
-import { botOf } from "./pane";
+import { needsYouByBot, oneSupervisor, supervisorChats, supervisorSessions } from "./bot-counts";
 import { overviewChats, overviewRows, workspaceAgents, type OverviewRow } from "./overview-model";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
 
@@ -25,8 +21,6 @@ interface SupervisorStatus {
   latest: { projectId: string; text: string }[];
   /** Which Supervisor's container each chat belongs to. */
   owners: { sessionId: string; projectId: string }[];
-  /** Every hand-off between bots, newest first. */
-  handoffs: SupervisorHandoff[];
 }
 
 /**
@@ -59,7 +53,6 @@ function useSupervisorStatus() {
             watches: result.outcome.watches ?? [],
             latest: result.outcome.latest ?? [],
             owners: result.outcome.owners ?? [],
-            handoffs: result.outcome.handoffs ?? [],
           },
           warning: null,
         });
@@ -104,58 +97,6 @@ export function useSupervisorDeliveries(supervisorId: string | null) {
   return { deliveries, warning: error, loading };
 }
 
-/** Each chat's owning Supervisor, by session ID: its shape and name, for the chat's row. */
-export function useChatOwners(workspace: WorkspaceSnapshot | null) {
-  const { status } = useSupervisorStatus();
-  return useMemo(
-    () =>
-      new Map(
-        (status?.owners ?? []).flatMap(({ sessionId, projectId }) => {
-          const bot = botOf(workspace, projectId);
-          if (!bot && workspace?.supervisor?.id !== projectId) return [];
-          return [
-            [
-              sessionId,
-              { shape: botShape(workspace, bot?.id ?? null), name: bot?.name ?? "Supervisor" },
-            ] as const,
-          ];
-        }),
-      ),
-    [status, workspace],
-  );
-}
-
-/** The bot that owns each chat a bot owns, by session ID: the original's chats are left out. */
-export function useBotOwners(workspace: WorkspaceSnapshot | null) {
-  const { status } = useSupervisorStatus();
-  return useMemo(
-    () =>
-      new Map(
-        (status?.owners ?? []).flatMap(({ sessionId, projectId }) =>
-          botOf(workspace, projectId) ? [[sessionId, projectId] as const] : [],
-        ),
-      ),
-    [status, workspace],
-  );
-}
-
-/**
- * What the sidebar's Bots rows show, by each Supervisor's container ID: its Needs you count (see
- * `useNeedsYou`) and its last message.
- */
-export function useSupervisorSidebar(workspace: WorkspaceSnapshot | null) {
-  const { status } = useSupervisorStatus();
-  const waiting = useNeedsYou(workspace);
-  return useMemo(
-    () => ({
-      counts: new Map([...waiting].map(([id, rows]) => [id, rows.length])),
-      // One plain line, as Overview shows a reply: no links, code marks or headings.
-      latest: new Map((status?.latest ?? []).map((item) => [item.projectId, briefLine(item.text)])),
-    }),
-    [waiting, status],
-  );
-}
-
 /**
  * What needs the person, per Supervisor, by its container's ID (see `needsYouByBot`): Needs you
  * rows, newest first. Every count and Needs you list reads this one source.
@@ -180,24 +121,9 @@ export function useNeedsYou(workspace: WorkspaceSnapshot | null): Map<string, Ov
 }
 
 /**
- * Whose each waiting item is, for the Needs you review: the owning Supervisor's container ID by
- * session, and the open hand-off a session waits for (see `handoffWaits`), whose two bots it then
- * names, as the Kanban's card does.
+ * The chats the Supervisor answers for, by its container's ID (see `supervisorChats`). There is
+ * one Supervisor: a chat a hidden bot owns counts as the Supervisor's (see `oneSupervisor`).
  */
-export function useNeedsYouOwners(workspace: WorkspaceSnapshot | null) {
-  const { status } = useSupervisorStatus();
-  const byBot = useNeedsYou(workspace);
-  const owner = new Map<string, string>();
-  for (const [projectId, rows] of byBot) for (const row of rows) owner.set(row.agent.id, projectId);
-  const waits = handoffWaits(
-    [...byBot.values()].flat(),
-    status?.handoffs ?? [],
-    status?.deliveries ?? [],
-  );
-  return { owner, waits };
-}
-
-/** The chats each Supervisor answers for, by its container's ID (see `supervisorChats`). */
 export function useSupervisorChats(workspace: WorkspaceSnapshot | null) {
   const { status } = useSupervisorStatus();
   const all = useAgents();
@@ -205,8 +131,12 @@ export function useSupervisorChats(workspace: WorkspaceSnapshot | null) {
     () =>
       supervisorChats(
         workspaceAgents(all, workspace),
-        status?.owners ?? [],
-        workspace ? supervisorProjects(workspace).map((project) => project.id) : [],
+        oneSupervisor(
+          status?.owners ?? [],
+          workspace ? supervisorProjects(workspace).map((project) => project.id) : [],
+          workspace?.supervisor?.id,
+        ),
+        workspace?.supervisor ? [workspace.supervisor.id] : [],
       ),
     [all, workspace, status],
   );
@@ -259,9 +189,8 @@ export function useSupervisorBriefs(sessions: readonly AgentInfo[]) {
 }
 
 /**
- * What the Supervisor's board shows: every chat some Supervisor owns, as Overview groups it, with
- * its owner, and every hand-off. A chat the person started and only the person has used is not
- * on it, until a bot sends it work.
+ * What the Supervisor's board shows: every chat the Supervisor owns, as Overview groups it. A chat
+ * the person started and only the person has used is not on it, until the Supervisor sends it work.
  */
 export function useBoard(workspace: WorkspaceSnapshot | null) {
   const { status } = useSupervisorStatus();
@@ -275,31 +204,13 @@ export function useBoard(workspace: WorkspaceSnapshot | null) {
   const listed = overviewRows(known, deliveries, shown, null, now, closed);
   const briefs = useSupervisorBriefs(listed.map((row) => row.agent));
   const waiting = useNeedsYou(workspace);
-  // Needs you comes from the shared source, a bot's own items included; the rest as Overview's.
+  // Needs you comes from the shared source, the Supervisor's own items included; the rest as
+  // Overview's.
   const rows = [
     ...[...waiting.values()].flat(),
     ...overviewRows(known, deliveries, shown, briefs, now, closed).filter(
       (row) => row.group !== "Needs you",
     ),
   ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const owner = new Map<string, string>();
-  for (const [projectId, set] of chats) for (const id of set) owner.set(id, projectId);
-  for (const [projectId, sessionId] of supervisorSessions(workspace))
-    owner.set(sessionId, projectId);
-  const handoffs = status?.handoffs ?? [];
-  return {
-    rows,
-    /** The owning Supervisor's container ID, by chat. */
-    owner,
-    handoffs,
-    /** The open hand-off each waiting session waits for (see `handoffWaits`). */
-    waits: handoffWaits(rows, handoffs, deliveries),
-    latest: new Map((status?.latest ?? []).map((item) => [item.projectId, briefLine(item.text)])),
-    now,
-  };
-}
-
-/** Every hand-off between bots, newest first, as the daemon records them. */
-export function useHandoffs(): SupervisorHandoff[] {
-  return useSupervisorStatus().status?.handoffs ?? [];
+  return { rows, now };
 }

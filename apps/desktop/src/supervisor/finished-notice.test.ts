@@ -11,12 +11,9 @@ import { SessionLinkContext } from "./session-link";
 import {
   FINISHED_TITLE,
   finishedNotice,
-  botFolds,
   finishedFolds,
   finishedRuns,
   finishedWord,
-  handoffResult,
-  handoffRow,
   quoteImages,
   quotePreview,
   ellipsisTrim,
@@ -574,147 +571,6 @@ describe("finishedFolds", () => {
   });
 });
 
-describe("a hand-off's result", () => {
-  const item = (id: string, text: string) => ({
-    kind: "system" as const,
-    title: "Bot result",
-    id,
-    text,
-    origin: { supervisorId: "asker", deliveryId: "d" },
-  });
-  it("reads as a Finished row with the asked bot in place of the chat", () => {
-    expect(
-      handoffResult(
-        item(
-          "supervisor-handoff:d1:done",
-          "**[Checker](concors://session/s1)** finished.\n\n> Looks good\n> Two nits",
-        ),
-      ),
-    ).toEqual({
-      bot: "Checker",
-      sessionId: "s1",
-      state: "done",
-      quote: "Looks good\nTwo nits",
-      cut: false,
-    });
-    expect(
-      handoffResult(
-        item(
-          "supervisor-handoff:d1:failed",
-          "**[Checker](concors://session/s1)** failed.\n\n> Daemon restarted.",
-        ),
-      ),
-    ).toMatchObject({ state: "failed", quote: "Daemon restarted." });
-    expect(
-      handoffResult(
-        item(
-          "supervisor-handoff:d1:done",
-          "**[Checker](concors://session/s1)** finished.\n\n> Long\n\nRead the original chat for the full reply.",
-        ),
-      ),
-    ).toMatchObject({ quote: "Long", cut: true });
-    expect(
-      handoffResult(
-        item(
-          "supervisor-handoff:d1:done",
-          "**[Checker](concors://session/s1)** finished.\n\nNo final text reply was saved. Open the chat for its tool output.",
-        ),
-      ),
-    ).toMatchObject({ quote: null });
-  });
-  it("draws the bot's avatar and name, the state word and the quote with its copy button", () => {
-    const html = renderToStaticMarkup(
-      createElement(
-        TooltipProvider,
-        null,
-        createElement(
-          AgentsContext,
-          { value: [] },
-          createElement(TimelineItem, {
-            item: {
-              ...item(
-                "supervisor-handoff:d1:done",
-                "**[Checker](concors://session/s1)** finished.\n\n> Looks good",
-              ),
-              sessionId: "asker",
-              turnId: "t",
-              position: 0,
-              revision: 0,
-              detail: "",
-              status: "completed",
-              createdAt: "2026-11-30T10:00:00.000Z",
-            } as TimelineEntry,
-            live: false,
-          }),
-        ),
-      ),
-    );
-    expect(html).toContain("data-handoff-bot");
-    expect(html).toContain('aria-label="Checker finished"');
-    expect(html).toContain("Looks good");
-    expect(html).toContain('aria-label="Copy quote"');
-    expect(html).not.toContain("your request");
-    expect(html).not.toContain("reply:");
-  });
-
-  it("leaves anything else as the daemon wrote it", () => {
-    // The earlier wording, and a sentence that does not match its status.
-    expect(
-      handoffResult(
-        item("supervisor-handoff:d1:done", "**Checker** finished your request.\n\n> Hi"),
-      ),
-    ).toBeNull();
-    expect(
-      handoffResult(
-        item("supervisor-handoff:d1:done", "**[Checker](concors://session/s1)** failed.\n\n> Hi"),
-      ),
-    ).toBeNull();
-    expect(handoffResult({ ...item("x", "y"), title: "Agent result" })).toBeNull();
-  });
-});
-
-describe("hand-off rows", () => {
-  const asker = "00000000-0000-4000-8000-0000000000a1";
-  const asked = "00000000-0000-4000-8000-0000000000a2";
-  const row = (text: string) =>
-    handoffRow({
-      kind: "system",
-      title: "Bot hand-off",
-      id: "supervisor-handoff-row:00000000-0000-4000-8000-0000000000a3",
-      text,
-      origin: { supervisorId: asker, deliveryId: "00000000-0000-4000-8000-0000000000a3" },
-    });
-  const lead = `**[Builder](concors://session/${asker}) › [Checker](concors://session/${asked})**`;
-
-  it("reads a running hand-off, then how it ended", () => {
-    expect(row(`${lead} in progress.\n\n> Review farewell.js`)).toEqual({
-      asker: "Builder",
-      askerSessionId: asker,
-      asked: "Checker",
-      sessionId: asked,
-      running: true,
-      state: "done",
-      quote: "Review farewell.js",
-      cut: false,
-    });
-    expect(row(`${lead} finished.\n\n> Looks good`)).toMatchObject({
-      running: false,
-      state: "done",
-      quote: "Looks good",
-    });
-    expect(row(`${lead} failed.\n\n> Bot deleted`)).toMatchObject({
-      state: "failed",
-      quote: "Bot deleted",
-      error: true,
-    });
-  });
-
-  it("leaves anything else as written", () => {
-    expect(row(`${lead} paused.\n\n> Hm`)).toBeNull();
-    expect(row(`**Builder › Checker** finished.\n\n> Hm`)).toBeNull();
-  });
-});
-
 describe("a failure tried again", () => {
   it("is read with the failure, marked retried", () => {
     const chat = "00000000-0000-4000-8000-0000000000c1";
@@ -733,62 +589,5 @@ describe("a failure tried again", () => {
       error: true,
       retried: true,
     });
-  });
-});
-
-describe("botFolds", () => {
-  const OWNED = "44444444-4444-4444-8444-444444444444";
-  const OTHER = "55555555-5555-4555-8555-555555555555";
-  const bots: Record<string, string> = { [CHAT]: "bot-a", [OWNED]: "bot-a", [OTHER]: "bot-b" };
-  const botOf = (id: string) => bots[id] ?? null;
-  const ended = (turn: number, chat = CHAT, status = "done"): TimelineEntry =>
-    notice(
-      `**[Chat](concors://session/${chat})** ${status === "done" ? "finished" : status}.\n\n> Reply ${turn}`,
-      { id: `supervisor-watch:${SUPERVISOR}:${chat}:turn-${turn}:${status}` },
-    );
-  const answered = (turn: number, chat = CHAT): TimelineEntry =>
-    notice(
-      `**[Chat](concors://session/${chat})** is no longer waiting for that approval.\n\n> pnpm test\n\nAllowed once.`,
-      {
-        id: `supervisor-watch:${SUPERVISOR}:${chat}:input:turn-${turn}:request-${turn}`,
-        title: "Input no longer pending",
-      },
-    );
-  const waiting = (turn: number): TimelineEntry =>
-    notice(
-      `**[Chat](concors://session/${CHAT})** needs your approval.\n\n> pnpm test\n\nAnswer it here or in that chat.`,
-      {
-        id: `supervisor-watch:${SUPERVISOR}:${CHAT}:input:turn-${turn}:request-${turn}`,
-        title: "Agent needs your input",
-      },
-    );
-  const shape = (view: TimelineEntry[]) =>
-    botFolds(view, botOf).map((entry) =>
-      entry.earlierResults ? `fold:${entry.earlierResults.length}` : entry.id.split(":")[3],
-    );
-
-  it("folds three or more finished or answered rows from one bot, across its chats", () => {
-    expect(shape([ended(1), answered(2, OWNED), ended(3)])).toEqual(["fold:2", "turn-3"]);
-    expect(shape([ended(1), answered(2)])).toEqual(["turn-1", "input"]);
-  });
-
-  it("never folds a request still waiting, and another bot's row ends a run", () => {
-    expect(shape([ended(1), ended(2), waiting(3), ended(4), ended(5)])).toEqual([
-      "turn-1",
-      "turn-2",
-      "input",
-      "turn-4",
-      "turn-5",
-    ]);
-    expect(shape([ended(1), ended(2), ended(3, OTHER), ended(4)])).toEqual([
-      "turn-1",
-      "turn-2",
-      "turn-3",
-      "turn-4",
-    ]);
-  });
-
-  it("leaves a failure that still needs the person in place", () => {
-    expect(shape([ended(1), ended(2), ended(3, CHAT, "failed"), ended(4)])).toHaveLength(4);
   });
 });

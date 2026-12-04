@@ -1,5 +1,4 @@
 import type { AgentItem } from "@concors/protocol";
-import { answeredNotice } from "./answered-notice";
 
 /**
  * Supervisor's note that a chat it watches has ended its turn: one sentence naming the chat and
@@ -89,89 +88,22 @@ function finishedBody(
 /** A bot's note that a request it handed another bot has ended. */
 export const HANDOFF_RESULT_TITLE = "Bot result";
 
-/** `supervisor-handoff:<delivery>:<status>`, as the daemon names it. */
-const HANDOFF_ID = /^supervisor-handoff:[^:]+:(done|failed|interrupted|cancelled)$/;
-
-export interface HandoffResult extends FinishedNotice {
-  /** The asked bot's name, which the row shows in place of the workspace and chat. */
-  bot: string;
-}
-
-/**
- * The asked bot's reply to a hand-off, posted in the asking bot's chat: one sentence linking the
- * asked bot's conversation by its name and how it ended, then its reply quoted, its error quoted,
- * or the daemon's sentence that no reply was saved. Drawn as a Finished row, with the bot in
- * place of the workspace and chat; anything not in that shape is drawn as the daemon wrote it.
- */
-export function handoffResult(
-  item: Pick<AgentItem, "kind" | "title" | "id" | "text" | "origin">,
-): HandoffResult | null {
-  if (item.kind !== "system" || !item.origin || item.title !== HANDOFF_RESULT_TITLE) return null;
-  const status = HANDOFF_ID.exec(item.id)?.[1];
-  if (!status) return null;
-  const state: FinishedState =
-    status === "done" ? "done" : status === "failed" ? "failed" : "interrupted";
-  const gap = item.text.indexOf("\n\n");
-  if (gap < 0) return null;
-  // "**[Bot](concors://session/<id>)** finished."
-  const sentence = /^\*\*\[([^\]]+)\]\(concors:\/\/session\/([^)\s]+)\)\*\* (\w+)\.$/.exec(
-    item.text.slice(0, gap),
-  );
-  if (!sentence) return null;
-  const [, bot = "", sessionId = "", word] = sentence;
-  if (word !== (status === "done" ? "finished" : status)) return null;
-  const body = item.text.slice(gap + 2);
-  if (body === NO_REPLY) return { bot, sessionId, state, quote: null, cut: false };
-  const cut = body.endsWith(`\n\n${CUT_NOTE}`);
-  const quote = unquote(cut ? body.slice(0, -(CUT_NOTE.length + 2)) : body);
-  return quote === null ? null : { bot, sessionId, state, quote, cut };
-}
-
 /** One bot asking another, as the original Supervisor's chat shows it. */
 export const HANDOFF_ROW_TITLE = "Bot hand-off";
 
-/** `supervisor-handoff-row:<hand-off>`, as the daemon names it. */
-const HANDOFF_ROW_ID = /^supervisor-handoff-row:[^:]+$/;
-
-export interface HandoffRow extends FinishedNotice {
-  asker: string;
-  askerSessionId: string;
-  /** The asked bot's name; `sessionId` is its conversation. */
-  asked: string;
-  /** Still running: the quote is the request's first line. */
-  running: boolean;
-}
-
 /**
- * A hand-off between bots in the original Supervisor's chat: one sentence linking the asking and
- * the asked bot's conversations, "Asker › Asked", and where it stands ("in progress", "finished"
- * or "failed"), then the request's first line while it runs, the reply once it finished, or the
- * error. The daemon rewrites the same item as it moves on, so the row updates in place.
+ * A hand-off between bots, as a row or a result. There is one Supervisor in the app, so these are
+ * never shown, though the daemon may still keep them.
  */
-export function handoffRow(
-  item: Pick<AgentItem, "kind" | "title" | "id" | "text" | "origin">,
-): HandoffRow | null {
-  if (item.kind !== "system" || !item.origin || item.title !== HANDOFF_ROW_TITLE) return null;
-  if (!HANDOFF_ROW_ID.test(item.id)) return null;
-  const gap = item.text.indexOf("\n\n");
-  if (gap < 0) return null;
-  const sentence =
-    /^\*\*\[([^\]]+)\]\(concors:\/\/session\/([^)\s]+)\) › \[([^\]]+)\]\(concors:\/\/session\/([^)\s]+)\)\*\* (in progress|finished|failed)\.$/.exec(
-      item.text.slice(0, gap),
-    );
-  if (!sentence) return null;
-  const [, asker = "", askerSessionId = "", asked = "", sessionId = "", word] = sentence;
-  const body = item.text.slice(gap + 2);
-  const base = { asker, askerSessionId, asked, sessionId, running: word === "in progress" };
-  if (word === "finished" && body === NO_REPLY)
-    return { ...base, state: "done", quote: null, cut: false };
-  const cut = word === "finished" && body.endsWith(`\n\n${CUT_NOTE}`);
-  const quote = unquote(cut ? body.slice(0, -(CUT_NOTE.length + 2)) : body);
-  if (quote === null) return null;
-  return word === "failed"
-    ? { ...base, state: "failed", quote, cut: false, error: true }
-    : { ...base, state: "done", quote, cut };
-}
+export const isHandoff = (item: Pick<AgentItem, "kind" | "title" | "id">) =>
+  item.kind === "system" &&
+  (item.title === HANDOFF_ROW_TITLE ||
+    item.title === HANDOFF_RESULT_TITLE ||
+    /^supervisor-handoff(-row)?:/.test(item.id));
+
+/** The chat a Supervisor's watch notice is about, by its ID: `supervisor-watch:<sup>:<session>:…`. */
+export const noticeSession = (item: Pick<AgentItem, "id">) =>
+  /^supervisor-watch:[^:]+:([^:]+):/.exec(item.id)?.[1] ?? null;
 
 /** The word that ends the row: "Finished", "Failed", or "Stopped" as a stopped step reads. */
 export function finishedWord(state: FinishedState): string {
@@ -239,50 +171,6 @@ export function finishedFolds<T extends AgentItem & { earlierResults?: T[] }>(
     if (id) {
       run = [entry];
       chat = id;
-    } else out.push(entry);
-  }
-  flush();
-  return out;
-}
-
-/**
- * In the original Supervisor's chat, folds each run of `FOLD_FROM` or more rows from one bot that
- * are done with, with nothing between them, as a chat's Finished rows fold (see `finishedFolds`):
- * its latest row stays, and one entry above it holds the rows before it. A row is done with when it
- * is Finished, answered, or a failure tried again; `botOf` names the bot a row's chat belongs to.
- * A request still waiting, a failure, a hand-off or another bot's row ends a run, so nothing that
- * needs the person is ever folded.
- */
-export function botFolds<T extends AgentItem & { earlierResults?: T[] }>(
-  view: readonly T[],
-  botOf: (sessionId: string) => string | null,
-): T[] {
-  const out: T[] = [];
-  let run: T[] = [];
-  let bot: string | null = null;
-  const flush = () => {
-    const latest = run.at(-1);
-    const earlier = run.slice(0, -1);
-    const [first] = earlier;
-    if (latest && first && run.length >= FOLD_FROM)
-      out.push({ ...first, earlierResults: earlier } as T, latest);
-    else out.push(...run);
-    run = [];
-    bot = null;
-  };
-  for (const entry of view) {
-    const finished = finishedNotice(entry);
-    const done = finished && (finished.state === "done" || finished.retried);
-    const session = done ? finished.sessionId : answeredNotice(entry)?.sessionId;
-    const id = session && !entry.earlierResults ? botOf(session) : null;
-    if (id && id === bot) {
-      run.push(entry);
-      continue;
-    }
-    flush();
-    if (id) {
-      run = [entry];
-      bot = id;
     } else out.push(entry);
   }
   flush();

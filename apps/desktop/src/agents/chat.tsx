@@ -12,8 +12,12 @@ import { genericLive, useLiveVoice } from "./live-voice";
 import { HIDE_NATIVE_SCROLLBAR, OverlayScrollbar } from "./overlay-scrollbar";
 import { liveLineRow, liveStep, stepGroups } from "./step-groups";
 import { answeredRuns } from "@/supervisor/answered-notice";
-import { botFolds, finishedFolds, finishedRuns } from "@/supervisor/finished-notice";
-import { BotRowsContext } from "@/supervisor/bot-rows";
+import {
+  finishedFolds,
+  finishedRuns,
+  isHandoff,
+  noticeSession,
+} from "@/supervisor/finished-notice";
 import { pausedRuns } from "@/supervisor/paused-notice";
 import { SupervisorReferences, type SupervisorReference } from "@/supervisor/reference-context";
 import { useViewedAgent } from "@/notifications/context";
@@ -525,17 +529,19 @@ export function Chat({
     : conversation.items.findLast((item) => item.kind === "assistant")?.id;
   const forkChat = useForkChat();
   const references = useContext(SupervisorReferences);
-  const rowBot = useContext(BotRowsContext)?.botOf;
-  const botOf = useMemo(
-    () => (rowBot ? (sessionId: string) => rowBot(sessionId)?.botId ?? null : null),
-    [rowBot],
-  );
+  // Every Supervisor conversation: a hidden bot's, which the daemon may still report on, shows no
+  // notice here.
+  const supervisorIds = useAgents()
+    .filter((a) => a.supervisor)
+    .map((a) => a.id)
+    .join(" ");
+  const supervisors = useMemo(() => new Set(supervisorIds.split(" ")), [supervisorIds]);
   const { view, step } = useTimelineRows(
     conversation.items,
     footers.hidden,
     agent,
     references,
-    botOf,
+    supervisors,
   );
   const subAgentRows = useMemo(
     () => knownSubAgentRows(conversation.items, conversation.subAgents),
@@ -946,26 +952,30 @@ function useTimelineRows(
   agent: AgentInfo | undefined,
   /** Supervisor's chats, by which its answered-request notices name theirs (none elsewhere). */
   references: readonly SupervisorReference[],
-  /** In the original Supervisor's chat, the bot a notice's chat belongs to (none elsewhere). */
-  botOf: ((sessionId: string) => string | null) | null = null,
+  /** Supervisor conversations, whose notices (a hidden bot's) are left out. */
+  supervisors: ReadonlySet<string> = new Set(),
 ) {
   const status = agent?.status;
   const turnId = agent?.turnId ?? null;
   const pending = agent?.pending;
   return useMemo(() => {
-    const view = timelineView(items, hidden);
+    // There is one Supervisor: hand-offs between bots and notices about a bot's own conversation
+    // are left out.
+    const view = timelineView(items, hidden).filter((item) => {
+      if (isHandoff(item)) return false;
+      const about = noticeSession(item);
+      return !about || !supervisors.has(about);
+    });
     const live = status === "working" || status === "needs_input" ? turnId : null;
     const waiting = new Set(pending?.flatMap((p) => (p.sourceItemId ? [p.sourceItemId] : [])));
     const chats = new Set(references.flatMap((ref) => (ref.kind === "Agent" ? [ref.id] : [])));
-    // A bot's rows fold by bot (see `botFolds`), not by chat or with other answered requests.
-    const known = (id: string) => chats.has(id) && !botOf?.(id);
-    const folded = finishedFolds(
-      finishedRuns(pausedRuns(answeredRuns(stepGroups(view, live, waiting), known))),
-      known,
-    );
+    const known = (id: string) => chats.has(id);
     return {
-      view: botOf ? botFolds(folded, botOf) : folded,
+      view: finishedFolds(
+        finishedRuns(pausedRuns(answeredRuns(stepGroups(view, live, waiting), known))),
+        known,
+      ),
       step: liveStep(view, live, waiting),
     };
-  }, [items, hidden, status, turnId, pending, references, botOf]);
+  }, [items, hidden, status, turnId, pending, references, supervisors]);
 }

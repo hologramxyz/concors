@@ -6,9 +6,7 @@ import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { BotIcon } from "./bot-icon";
 import { botShape } from "./bot-shapes";
 import { needsYouLine, reviewTitle, type ReviewState } from "./needs-you-rows";
-import { BotWho } from "./bot-who";
 import { fromWorkspace, insideOwn } from "./card-path";
-import { useNeedsYouOwners } from "./use-overview";
 import { reviewKey, type OverviewRow } from "./overview-model";
 import { OverviewReview } from "./overview-review";
 
@@ -22,7 +20,7 @@ import { OverviewReview } from "./overview-review";
  */
 export function BotHeader({
   workspace,
-  botId,
+  botId = null,
   count,
   open,
   onNeedsYou,
@@ -31,7 +29,7 @@ export function BotHeader({
   working = false,
 }: {
   workspace: WorkspaceSnapshot | null;
-  botId: string | null;
+  botId?: string | null;
   /** Its conversation is working, so its eyes glance from side to side. */
   working?: boolean;
   /**
@@ -278,7 +276,6 @@ export function NeedsYouDialog({
   const keys = rows.map(reviewKey);
   const position = review ? keys.indexOf(review.key) : -1;
   const active = rows[position];
-  const { owner, waits } = useNeedsYouOwners(workspace);
   // Paths inside a workspace from its folder's name down, as is a chat's own folder; a bot's
   // own folder, whose name is only its ID, from inside it.
   const home = active?.agent.supervisor ? active.agent.directory : null;
@@ -326,13 +323,6 @@ export function NeedsYouDialog({
             row={active}
             workspace={names.get(active.agent.projectId) ?? ""}
             title={reviewTitle(active)}
-            who={
-              <BotWho
-                workspace={workspace}
-                owner={owner.get(active.agent.id) ?? workspace?.supervisor?.id ?? ""}
-                handoff={waits.get(active.agent.id)}
-              />
-            }
             short={short}
             index={position}
             count={keys.length}

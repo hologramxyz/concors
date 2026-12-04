@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentInfo, AgentPending, WorkspaceSnapshot } from "@concors/protocol";
-import { handoffWaits, needsYouByBot, supervisorChats } from "./bot-counts";
+import { needsYouByBot, oneSupervisor, supervisorChats, supervisorSessions } from "./bot-counts";
 import { overviewRows } from "./overview-model";
 import { botOf, supervisorPane, supervisorProject } from "./pane";
 import { noticePlace } from "@/notifications/place";
@@ -206,49 +206,48 @@ describe("each bot's Needs you count", () => {
   });
 });
 
-describe("what a waiting hand-off waits on", () => {
-  it("links the asked bot's own item, and a chat it sent work to since it was asked", () => {
-    const asked = agent({ projectId: REVIEWER, supervisor: true, pending: [approval] });
-    const sentTo = blocked(),
-      earlier = blocked(),
-      other = blocked();
-    const handoff = {
-      id: id(),
-      askerId: ENGINEER,
-      askerSessionId: id(),
-      askedId: REVIEWER,
-      askedSessionId: asked.id,
-      chain: [ENGINEER, REVIEWER],
-      title: "Write CONTRIBUTING.md",
-      status: "needs you" as const,
-      createdAt: "2026-11-30T10:00:00.000Z",
-      updatedAt: "2026-11-30T10:00:00.000Z",
-    };
-    const delivery = (sessionId: string, createdAt: string) => ({
-      id: id(),
-      supervisorId: asked.id,
-      sessionId,
-      projectId: WORKSPACE,
-      text: "Do it",
-      status: "needs_input" as const,
-      createdAt,
-      updatedAt: createdAt,
-    });
-    const all = [asked, sentTo, earlier, other];
-    const rows = overviewRows(all, [], new Set(), null, Date.now(), new Set(), new Set([asked.id]));
-    const waits = handoffWaits(
-      rows,
-      [handoff, { ...handoff, id: id(), askedSessionId: id(), status: "done" as const }],
+describe("one Supervisor", () => {
+  it("counts a chat a hidden bot owns as the Supervisor's, and leaves other owners alone", () => {
+    const owned = blocked(),
+      theirs = blocked(),
+      stray = blocked();
+    const owners = oneSupervisor(
       [
-        delivery(sentTo.id, "2026-11-30T10:01:00.000Z"),
-        delivery(earlier.id, "2026-11-30T09:00:00.000Z"),
+        { sessionId: owned.id, projectId: REVIEWER },
+        { sessionId: theirs.id, projectId: ORIGINAL },
+        { sessionId: stray.id, projectId: WORKSPACE },
       ],
+      [ORIGINAL, REVIEWER, ENGINEER],
+      ORIGINAL,
     );
-    expect(waits.get(asked.id)?.id).toBe(handoff.id);
-    expect(waits.get(sentTo.id)?.id).toBe(handoff.id);
-    // Work sent before the request, or by someone else, is not part of it.
-    expect(waits.has(earlier.id)).toBe(false);
-    expect(waits.has(other.id)).toBe(false);
+    const chats = supervisorChats([owned, theirs, stray], owners, [ORIGINAL]);
+    expect([...chats.keys()]).toEqual([ORIGINAL]);
+    expect([...(chats.get(ORIGINAL) ?? [])].sort()).toEqual([owned.id, theirs.id].sort());
+  });
+
+  it("lists only the Supervisor's own conversation, never a hidden bot's", () => {
+    const withSessions = {
+      ...workspace,
+      supervisor: {
+        ...workspace.supervisor,
+        tabs: [
+          {
+            ...workspace.supervisor!.tabs[0]!,
+            nodes: [{ id: "p", kind: "pane", profile: "chat", sessionId: "mine" }],
+          },
+        ],
+      },
+      bots: workspace.bots!.map((bot) => ({
+        ...bot,
+        tabs: [
+          {
+            ...bot.tabs[0]!,
+            nodes: [{ id: "q", kind: "pane", profile: "chat", sessionId: bot.id + "-chat" }],
+          },
+        ],
+      })),
+    } as unknown as WorkspaceSnapshot;
+    expect([...supervisorSessions(withSessions)]).toEqual([[ORIGINAL, "mine"]]);
   });
 });
 
@@ -263,8 +262,8 @@ describe("a bot's chat is found and named as the Supervisor's is", () => {
     expect(botOf(workspace, ORIGINAL)).toBeNull();
   });
 
-  it("places a bot's notices under its name", () => {
-    expect(noticePlace(workspace, supervisorChat(REVIEWER)).workspace).toBe("Reviewer");
+  it("places a hidden bot's notices under the Supervisor", () => {
+    expect(noticePlace(workspace, supervisorChat(REVIEWER)).workspace).toBe("Supervisor");
     expect(noticePlace(workspace, supervisorChat(ORIGINAL)).workspace).toBe("Supervisor");
   });
 });

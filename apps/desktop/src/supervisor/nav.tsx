@@ -1,93 +1,44 @@
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Ellipsis, Pencil, Plus, Trash2 } from "lucide-react";
-import {
-  SUPERVISOR_BOTS_CAPABILITY,
-  type SupervisorBot,
-  type WorkspaceSnapshot,
-} from "@concors/protocol";
+import { type WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
 import { chatAgentStatus } from "@/agents/agent-status";
 import { useAgents } from "@/agents/context";
 import { AgentLoadingIcon } from "@/agents/activity";
-import { SidebarTooltip } from "@/components/sidebar-tooltip";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { chatState } from "@/workspace/sidebar-rows";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { supervisorPane } from "./pane";
-import { botShape } from "./bot-shapes";
 import { BotIcon } from "./bot-icon";
-import { useChatOwners, useSupervisorSidebar } from "./use-overview";
-import { ChatOwnerContext } from "./chat-owner";
-import { BotDialog, BotSettingsDialog } from "./bot-dialog";
-import { SidebarSection } from "@/components/sidebar-section";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { useNeedsYou } from "./use-overview";
 
+/**
+ * The Supervisor's sidebar row: its avatar and name, a dot or spinner for its own chat, and what
+ * needs the person, counted at the right as the Pull requests row counts its own.
+ */
 export function SupervisorNav({
   workspace,
   selected,
   onClick,
-  botId = null,
   count,
   detail,
-  onEdit,
-  onDelete,
 }: {
   workspace: Pick<WorkspaceSnapshot, "supervisor" | "bots"> | null;
   selected: boolean;
   onClick: () => void;
-  /** A bot's row; null is the original Supervisor's. */
-  botId?: string | null;
-  /**
-   * Its Needs you count, at the right as the Pull requests row shows its count: its header's
-   * number, the whole team's for the original Supervisor.
-   */
+  /** Its Needs you count, the same number its header shows. */
   count?: number | undefined;
-  /** A second line: its last message, or a new bot's role. One line when absent. */
+  /** A second line: its last message. One line when absent. */
   detail?: string | undefined;
-  /** A bot's menu items; the original Supervisor's row has neither, and no menu. */
-  onEdit?: (() => void) | undefined;
-  onDelete?: (() => void) | undefined;
 }) {
-  const sessionId = supervisorPane(workspace, botId)?.sessionId;
+  const sessionId = supervisorPane(workspace)?.sessionId;
   const agent = useAgents().find((item) => item.id === sessionId);
-  const bot = botId ? workspace?.bots?.find((item) => item.id === botId) : undefined;
-  const name = bot?.name ?? "Supervisor";
-
+  const name = "Supervisor";
   // Its chat is in no workspace, so this row is where it shows what a chat's row would: a
   // question or failure, a finish not yet read, or a reply still coming. The selected row's page
   // already says what waits, in its header, so it shows no dot and no count; only the spinner.
   const state = agent && chatState(agent);
   const dot = !selected && (state === "attention" || state === "done");
-  // A bot's row has a menu, from its "⋯" or a right-click, built as a chat row's is. The original
-  // Supervisor's has none: it can't be changed or deleted.
-  const [menu, setMenu] = useState(false);
-  const actions = !!bot && !!onEdit && !!onDelete;
   return (
     <div
-      data-bot-row={botId ?? "supervisor"}
-      onContextMenu={
-        actions
-          ? (event) => {
-              event.preventDefault();
-              setMenu(true);
-            }
-          : undefined
-      }
+      data-bot-row="supervisor"
       className={cn(
         "group/row flex items-start rounded-md hover:bg-sidebar-accent/70 has-[[aria-expanded=true]]:bg-sidebar-accent/70",
         selected &&
@@ -99,18 +50,13 @@ export function SupervisorNav({
         onClick={onClick}
         aria-label={name}
         aria-current={selected ? "page" : undefined}
-        data-bot-id={botId ?? undefined}
         className={cn(
           "flex min-w-0 flex-1 flex-col rounded-md px-2 py-2 text-ui",
           selected ? "text-sidebar-foreground" : "text-muted-foreground",
         )}
       >
         <span className="flex w-full items-center gap-2">
-          <BotIcon
-            shape={botShape(workspace, bot?.id ?? null)}
-            className="size-4 shrink-0"
-            aria-hidden="true"
-          />
+          <BotIcon shape="supervisor" className="size-4 shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate text-left">{name}</span>
           {agent && (dot || state === "working") && (
             <span
@@ -142,217 +88,20 @@ export function SupervisorNav({
           </span>
         )}
       </button>
-      {actions ? (
-        <DropdownMenu open={menu} onOpenChange={setMenu}>
-          <SidebarTooltip content="Bot options">
-            <DropdownMenuTrigger
-              aria-label={`Actions for ${name}`}
-              className="mobile-tap-target mt-1.5 flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:text-sidebar-foreground aria-expanded:opacity-100 [@media(hover:none)]:opacity-100"
-            >
-              <Ellipsis className="size-4" />
-            </DropdownMenuTrigger>
-          </SidebarTooltip>
-          <DropdownMenuContent align="start" className="w-56">
-            <DropdownMenuItem onSelect={onEdit}>
-              <Pencil /> Edit
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-              <Trash2 /> Delete
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : (
-        <span aria-hidden="true" className="mobile-row-spacer size-6 shrink-0" />
-      )}
     </div>
   );
 }
 
-/**
- * The sidebar's Bots section: the original Supervisor first, then each bot, each with its Needs
- * you count and last message, and a "+" at the heading's right edge to make another, as Workspaces
- * has one to add a workspace.
- */
-export function SupervisorBotsNav({
+/** The desktop sidebar's Supervisor row, counting everything that needs the person. */
+export function SupervisorSidebarNav({
   workspace,
   selected,
   onOpen,
 }: {
   workspace: WorkspaceSnapshot | null;
-  /** The bot whose page is showing (null for the original), or undefined on any other page. */
-  selected: string | null | undefined;
-  onOpen: (botId: string | null) => void;
+  selected: boolean;
+  onOpen: () => void;
 }) {
-  const connection = useContext(TerminalConnectionContext);
-  const { counts, latest } = useSupervisorSidebar(workspace);
-  // The original Supervisor's header counts the whole team, so its row does too.
-  const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
-  const [creating, setCreating] = useState(false);
-  const [editing, setEditing] = useState<SupervisorBot | null>(null);
-  const [deleting, setDeleting] = useState<SupervisorBot | null>(null);
-  // A deleted bot's page, here or from another device, gives way to the Supervisor's. Only a bot
-  // the list held: a new bot's page can open before the list that has it arrives.
-  const listed = useRef(new Set<string>());
-  const botIds = (workspace?.bots ?? []).map((bot) => bot.id).join(" ");
-  useEffect(() => {
-    const ids = new Set(botIds.split(" ").filter(Boolean));
-    if (typeof selected === "string" && listed.current.has(selected) && !ids.has(selected))
-      onOpen(null);
-    listed.current = ids;
-  }, [botIds, selected, onOpen]);
-  const supported =
-    connection?.state.status === "ready" &&
-    !!connection.state.daemon.capabilities?.includes(SUPERVISOR_BOTS_CAPABILITY);
-  return (
-    <SidebarSection
-      title="Bots"
-      action={
-        supported ? (
-          <SidebarTooltip content="New bot">
-            <button
-              type="button"
-              aria-label="New bot"
-              onClick={() => setCreating(true)}
-              className="rounded-md p-1 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
-            >
-              <Plus className="size-4" />
-            </button>
-          </SidebarTooltip>
-        ) : undefined
-      }
-    >
-      <div className="space-y-0.5">
-        <SupervisorNav
-          workspace={workspace}
-          selected={selected === null}
-          onClick={() => onOpen(null)}
-          count={total}
-          detail={workspace?.supervisor ? latest.get(workspace.supervisor.id) : undefined}
-        />
-        {(workspace?.bots ?? []).map((bot) => (
-          <SupervisorNav
-            key={bot.id}
-            workspace={workspace}
-            botId={bot.id}
-            selected={selected === bot.id}
-            onClick={() => onOpen(bot.id)}
-            count={counts.get(bot.id)}
-            detail={latest.get(bot.id) ?? bot.role}
-            onEdit={() => setEditing(bot)}
-            onDelete={() => setDeleting(bot)}
-          />
-        ))}
-      </div>
-      {creating && (
-        <BotDialog
-          title="New bot"
-          submit="Create"
-          onSubmit={async (name, role) => {
-            if (!connection) throw new Error("Connect to this machine to make a bot.");
-            const result = await connection.requestSupervisor(
-              { kind: "create-bot", name, ...(role ? { role } : {}) },
-              crypto.randomUUID(),
-            );
-            if (result.outcome.status === "error") throw new Error(result.outcome.message);
-            const id = result.outcome.project?.id;
-            if (id) onOpen(id);
-          }}
-          onClose={() => setCreating(false)}
-        />
-      )}
-      {editing && (
-        <BotSettingsDialog
-          workspace={workspace}
-          // The saved bot, so the dialog starts from its current name and role.
-          bot={workspace?.bots?.find((bot) => bot.id === editing.id) ?? editing}
-          onClose={() => setEditing(null)}
-        />
-      )}
-      {deleting && (
-        <DeleteBotDialog
-          bot={deleting}
-          onDelete={async () => {
-            if (!connection) throw new Error("Connect to this machine to delete the bot.");
-            const result = await connection.requestSupervisor(
-              { kind: "delete-bot", botId: deleting.id },
-              crypto.randomUUID(),
-            );
-            if (result.outcome.status === "error") throw new Error(result.outcome.message);
-            if (selected === deleting.id) onOpen(null);
-          }}
-          onClose={() => setDeleting(null)}
-        />
-      )}
-    </SidebarSection>
-  );
-}
-
-/** Confirms deleting a bot, as a chat's delete is confirmed. */
-function DeleteBotDialog({
-  bot,
-  onDelete,
-  onClose,
-}: {
-  bot: SupervisorBot;
-  onDelete: () => Promise<void>;
-  onClose: () => void;
-}) {
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !pending) onClose();
-      }}
-    >
-      <DialogContent showCloseButton={!pending}>
-        <DialogHeader>
-          <DialogTitle>Delete “{bot.name}”?</DialogTitle>
-          <DialogDescription>
-            Its chats stay in your workspaces and move to Supervisor.
-          </DialogDescription>
-        </DialogHeader>
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        <DialogFooter>
-          <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            disabled={pending}
-            onClick={() => {
-              setPending(true);
-              setError(null);
-              void onDelete()
-                .then(onClose)
-                .catch((cause: unknown) =>
-                  setError(cause instanceof Error ? cause.message : "Could not delete the bot"),
-                )
-                .finally(() => setPending(false));
-            }}
-          >
-            Delete
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** Tells the workspace list which Supervisor each chat belongs to. */
-export function SidebarChatOwners({
-  workspace,
-  children,
-}: {
-  workspace: WorkspaceSnapshot | null;
-  children: ReactNode;
-}) {
-  return <ChatOwnerContext value={useChatOwners(workspace)}>{children}</ChatOwnerContext>;
+  const count = [...useNeedsYou(workspace).values()].reduce((sum, rows) => sum + rows.length, 0);
+  return <SupervisorNav workspace={workspace} selected={selected} onClick={onOpen} count={count} />;
 }

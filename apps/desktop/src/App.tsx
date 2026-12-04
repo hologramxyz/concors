@@ -1,9 +1,6 @@
-import { SupervisorOverviewButton, SupervisorViewSwitch } from "@/supervisor/overview";
+import { SupervisorViewSwitch } from "@/supervisor/overview";
 import { SupervisorPage } from "@/supervisor/page";
 import { SupervisorActions } from "@/supervisor/actions";
-import { botOf } from "@/supervisor/pane";
-import { setOverviewClosed, useClosedOverviews } from "@/supervisor/overview-closed";
-import { logBotSelection } from "@/supervisor/selection-log";
 import { X } from "lucide-react";
 import { SchedulesPage } from "@/schedules/page";
 import { WebhooksPage } from "@/webhooks/page";
@@ -109,18 +106,8 @@ function AppContent() {
   const windowChrome = useWindowChrome();
   // The original Supervisor's board, kept apart from the bots' Overview panel.
   const [supervisorBoard, setSupervisorBoard] = useState(false);
-  // Where the Supervisor page puts its title: a bot's avatar and name at the header's left.
+  // Where the Supervisor page puts its title: the Supervisor's avatar and name over its Kanban.
   const [supervisorTitle, setSupervisorTitle] = useState<HTMLDivElement | null>(null);
-  /** The bot the Supervisor view shows; null for the original Supervisor. */
-  const [botId, setBotIdState] = useState<string | null>(null);
-  const selectedBotRef = useRef<string | null>(null);
-  const setBotId = useCallback((next: string | null, reason: string) => {
-    if (selectedBotRef.current !== next) logBotSelection(selectedBotRef.current, next, reason);
-    selectedBotRef.current = next;
-    setBotIdState(next);
-  }, []);
-  // A remount or reload also lands on the original Supervisor, so it is logged as one.
-  useEffect(() => logBotSelection(null, null, "app mounted"), []);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const toggleSidebar = (collapsed: boolean) => {
     setSidebarCollapsed(collapsed);
@@ -225,12 +212,8 @@ function AppContent() {
     hostScope,
   );
   const workspace = connection.workspace;
-  const selectedBot = botOf(workspace, botId ?? "");
-  // A bot's page opens with its Overview showing, unless the person closed it for that bot.
-  const closedOverviews = useClosedOverviews();
-  const supervisorOverview = !!selectedBot && !closedOverviews.has(selectedBot.id);
-  // The original Supervisor's chat view, which has no header bar of its own.
-  const supervisorChat = view === "supervisor" && !selectedBot && !supervisorBoard;
+  // The Supervisor's chat view, which has no header bar of its own.
+  const supervisorChat = view === "supervisor" && !supervisorBoard;
   const background = useBackgroundTerminals(connection, {
     onReopen: () => setView("projects"),
     onError: setError,
@@ -369,11 +352,8 @@ function AppContent() {
   const openAgent = useCallback(
     (id: string) => {
       const supervisor = transport?.agents.find((a) => a.id === id && a.supervisor);
+      // There is one Supervisor: a hidden bot's conversation opens the Supervisor's.
       if (supervisor) {
-        setBotId(
-          botOf(transport?.workspace, supervisor.projectId)?.id ?? null,
-          `opened Supervisor chat ${id}`,
-        );
         setView("supervisor");
         return;
       }
@@ -391,7 +371,7 @@ function AppContent() {
             setError(cause instanceof Error ? cause.message : "Could not open agent"),
           );
     },
-    [transport, openPane, setBotId],
+    [transport, openPane],
   );
   const openSearch = useCallback(() => setSearchOpen(true), []);
   const beforeLeaveFiles = useRef<(() => boolean | Promise<boolean>) | null>(null);
@@ -559,11 +539,7 @@ function AppContent() {
                           onSelectTab={selectTab}
                           view={view}
                           onOpenSettings={() => openSettings("account")}
-                          supervisorBotId={view === "supervisor" ? botId : undefined}
-                          onOpenSupervisor={(id) => {
-                            setBotId(id, "sidebar row or new bot");
-                            setView("supervisor");
-                          }}
+                          onOpenSupervisor={() => setView("supervisor")}
                           onOpenSchedules={() => {
                             setView("schedules");
                           }}
@@ -623,10 +599,10 @@ function AppContent() {
                           >
                             {titleBarToggle}
                             {view === "supervisor" ? (
-                              // A bot's page puts its avatar and name here; the original
-                              // Supervisor's centres them over its chat.
+                              // The Supervisor's avatar and name go here over its Kanban; over its
+                              // chat they are centred on the page.
                               <>
-                                <h1 className="sr-only">{selectedBot?.name ?? "Supervisor"}</h1>
+                                <h1 className="sr-only">Supervisor</h1>
                                 <div
                                   ref={setSupervisorTitle}
                                   className="flex min-w-0 items-center"
@@ -651,22 +627,11 @@ function AppContent() {
                             <span className="flex-1" aria-hidden="true" />
                             {view === "supervisor" && (
                               <>
-                                {selectedBot ? (
-                                  <SupervisorOverviewButton
-                                    workspace={workspace}
-                                    open={supervisorOverview}
-                                    onClick={() =>
-                                      setOverviewClosed(selectedBot.id, supervisorOverview)
-                                    }
-                                    botId={selectedBot.id}
-                                  />
-                                ) : (
-                                  <SupervisorViewSwitch
-                                    board={supervisorBoard}
-                                    onChange={setSupervisorBoard}
-                                  />
-                                )}
-                                <SupervisorActions workspace={workspace} botId={botId} />
+                                <SupervisorViewSwitch
+                                  board={supervisorBoard}
+                                  onChange={setSupervisorBoard}
+                                />
+                                <SupervisorActions workspace={workspace} />
                               </>
                             )}
                             <WindowControls />
@@ -775,14 +740,10 @@ function AppContent() {
                                 connection.workspaceReady && connection.state.status === "ready"
                               }
                               onOpenAgent={openAgent}
-                              overviewOpen={supervisorOverview}
-                              onCloseOverview={() => botId && setOverviewClosed(botId, true)}
                               boardOpen={supervisorBoard}
                               onCloseBoard={() => setSupervisorBoard(false)}
-                              onOpenBot={(id) => setBotId(id, "board card")}
                               titleSlot={supervisorTitle}
                               onOpenProject={selectProject}
-                              botId={botOf(workspace, botId ?? "")?.id ?? null}
                             />
                           ) : view === "schedules" ? (
                             <SchedulesPage

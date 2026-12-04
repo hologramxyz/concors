@@ -1,4 +1,4 @@
-import { SidebarChatOwners, SupervisorBotsNav } from "@/supervisor/nav";
+import { SupervisorSidebarNav } from "@/supervisor/nav";
 import { SchedulesNav } from "@/schedules/nav";
 import { WebhooksNav } from "@/webhooks/nav";
 import { PullRequestsNav } from "@/pull-requests/nav";
@@ -34,10 +34,7 @@ interface AppSidebarProps {
   onSelectTab: (projectId: string, tabId: string) => void;
   view: View;
   onOpenSettings: () => void;
-  /** Opens a bot's page; null opens the original Supervisor. */
-  onOpenSupervisor: (botId: string | null) => void;
-  /** The bot whose page is showing, or undefined on any other page. */
-  supervisorBotId?: string | null | undefined;
+  onOpenSupervisor: () => void;
   onOpenSchedules: () => void;
   onOpenWebhooks: () => void;
   /** Opens the Pull requests page, for one workspace or one of its repositories when given. */
@@ -120,6 +117,11 @@ export function AppSidebar(props: AppSidebarProps) {
         )}
         <div className={cn("min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-2 py-3")}>
           <div className="space-y-0.5">
+            <SupervisorSidebarNav
+              workspace={props.workspace}
+              selected={props.view === "supervisor"}
+              onOpen={props.onOpenSupervisor}
+            />
             <SchedulesNav
               selected={props.view === "schedules"}
               compact={false}
@@ -134,11 +136,6 @@ export function AppSidebar(props: AppSidebarProps) {
             />
           </div>
           <>
-            <SupervisorBotsNav
-              workspace={props.workspace}
-              selected={props.view === "supervisor" ? (props.supervisorBotId ?? null) : undefined}
-              onOpen={props.onOpenSupervisor}
-            />
             <div>
               <SidebarSection
                 title="Workspaces"
@@ -154,22 +151,20 @@ export function AppSidebar(props: AppSidebarProps) {
                   />
                 }
               >
-                <SidebarChatOwners workspace={props.workspace}>
-                  <WorkspaceTree
-                    workspace={props.workspace}
-                    canEdit={props.canEdit}
-                    collapsed={false}
-                    selection={
-                      props.view === "projects" ? (props.workspace?.selection ?? null) : null
-                    }
-                    onSelectAgent={props.onSelectAgent}
-                    onSelectTab={props.onSelectTab}
-                    onSelectProject={props.onSelectProject}
-                    onOpenPullRequests={props.onOpenPullRequests}
-                    execute={props.execute}
-                    onCommand={props.onCommand}
-                  />
-                </SidebarChatOwners>
+                <WorkspaceTree
+                  workspace={props.workspace}
+                  canEdit={props.canEdit}
+                  collapsed={false}
+                  selection={
+                    props.view === "projects" ? (props.workspace?.selection ?? null) : null
+                  }
+                  onSelectAgent={props.onSelectAgent}
+                  onSelectTab={props.onSelectTab}
+                  onSelectProject={props.onSelectProject}
+                  onOpenPullRequests={props.onOpenPullRequests}
+                  execute={props.execute}
+                  onCommand={props.onCommand}
+                />
                 {props.workspace?.projects.length === 0 && (
                   <SidebarEmpty>No workspaces yet.</SidebarEmpty>
                 )}

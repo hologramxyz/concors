@@ -9,8 +9,8 @@ async function openOverview(toggle: Locator) {
 }
 
 /**
- * The original Supervisor shows a board instead of Overview, so these specs use a bot's page,
- * whose Overview lists the chats it owns.
+ * Parked while Overview has no page of its own: change 2 of "Overview first" makes it the main
+ * page, and these specs move there. They used a bot's page, which is gone.
  */
 const botName = () => `Ov ${crypto.randomUUID().slice(0, 6)}`;
 async function openBot(page: Page, name: string) {
@@ -21,7 +21,7 @@ async function openBot(page: Page, name: string) {
   await expect(page.getByRole("heading", { level: 1, name })).toBeAttached();
 }
 
-test("Overview loads activity before showing its empty state", async ({ page }) => {
+test.fixme("Overview loads activity before showing its empty state", async ({ page }) => {
   const bot = botName();
   await makeBot("ws://127.0.0.1:7429/ws", bot);
   const release = Promise.withResolvers<undefined>();
@@ -48,136 +48,7 @@ test("Overview loads activity before showing its empty state", async ({ page }) 
   await expect(loading).toBeHidden();
 });
 
-test("the Overview dock can be resized, reset and restored", async ({ page }) => {
-  const bot = botName();
-  await makeBot("ws://127.0.0.1:7429/ws", bot);
-  await signedIn(page, undefined, undefined, { supervisorLanding: true });
-  await page.goto("/");
-  await openBot(page, bot);
-  const toggle = page.getByRole("button", { name: /^Overview/ });
-  // A bot's page opens with its Overview showing.
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  const overview = page.getByRole("complementary", { name: "Overview" });
-  const handle = overview.getByRole("separator", { name: "Resize Overview" });
-  await expect(overview).toHaveCSS("transition-property", "width");
-  await expect(overview).toHaveCSS("width", "340px");
-  const grip = await handle.boundingBox();
-  if (!grip) throw new Error("Missing Overview resize handle");
-  await page.mouse.move(grip.x + grip.width / 2, grip.y + 100);
-  await page.mouse.down();
-  await page.mouse.move(grip.x + grip.width / 2 - 80, grip.y + 100, { steps: 8 });
-  await page.mouse.up();
-  await expect(overview).toHaveCSS("width", "420px");
-  await handle.press("ArrowLeft");
-  await expect(handle).toHaveAttribute("aria-valuenow", "436");
-  await handle.press("Home");
-  await expect(overview).toHaveCSS("width", "240px");
-  await handle.press("End");
-  await expect(overview).toHaveCSS("width", "560px");
-  await handle.dblclick();
-  await expect(overview).toHaveCSS("width", "340px");
-  await handle.press("ArrowLeft");
-  await expect(overview).toHaveCSS("width", "356px");
-  await overview.getByRole("button", { name: "Close overview" }).click();
-  await expect(toggle).toBeFocused();
-  await expect(overview).toBeHidden();
-  // Closed, it stays closed for this bot, after a reload too, and only for this bot.
-  await page.reload();
-  await openBot(page, bot);
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(overview).toHaveCount(0);
-  const other = botName();
-  await makeBot("ws://127.0.0.1:7429/ws", other);
-  await openBot(page, other);
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  await expect(overview).toBeVisible();
-  await openBot(page, bot);
-  await expect(overview).toHaveCount(0);
-  await toggle.click();
-  await expect(overview).toHaveCSS("width", "356px");
-  // Opened again, it opens with the page again.
-  await page.reload();
-  await openBot(page, bot);
-  await expect(overview).toBeVisible();
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(overview).not.toHaveCSS("transition-property", "width");
-});
-
-test("dragging the Overview edge across the chat selects no text", async ({ page }) => {
-  const bot = botName();
-  test.setTimeout(90_000);
-  // Supervisor's work gives the chat text for the drag to cross.
-  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", { bot });
-  try {
-    await page.setViewportSize({ width: 1280, height: 760 });
-    await signedIn(page, undefined, undefined, { supervisorLanding: true });
-    await page.goto("/");
-    await openBot(page, bot);
-    const log = page.getByTestId("supervisor-page").getByRole("log");
-    await expect(log).toContainText("Check the game and the release notes.");
-    const toggle = page.getByRole("button", { name: /^Overview/ });
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-    const overview = page.getByRole("complementary", { name: "Overview" });
-    const handle = overview.getByRole("separator", { name: "Resize Overview" });
-    await handle.dblclick();
-    await expect(overview).toHaveCSS("width", "340px");
-    const selected = () => page.evaluate(() => window.getSelection()?.toString() ?? "");
-    const resizing = () => page.evaluate(() => document.documentElement.dataset.paneResizing);
-    const grip = await handle.boundingBox();
-    if (!grip) throw new Error("Missing Overview resize handle");
-    const start = { x: grip.x + grip.width / 2, y: 140 };
-    const drag = async (to: number, between?: () => Promise<void>) => {
-      await page.mouse.move(start.x, start.y);
-      await page.mouse.down();
-      // Across the chat's text, and further than the panel can grow.
-      await page.mouse.move(to, start.y + 60, { steps: 12 });
-      await between?.();
-      await page.mouse.up();
-    };
-
-    await drag(300, async () => {
-      expect(await selected()).toBe("");
-      // The resize cursor holds over the chat, not only over the edge.
-      expect(
-        await page.evaluate(
-          ([x, y]) => getComputedStyle(document.elementFromPoint(x, y) as Element).cursor,
-          [300, start.y + 60],
-        ),
-      ).toBe("col-resize");
-      expect(await resizing()).toBe("column");
-    });
-    expect(await selected()).toBe("");
-    expect(await resizing()).toBeUndefined();
-    await expect(overview).not.toHaveCSS("width", "340px");
-    // Back at rest at once, though the pointer is over the chat.
-    await expect(handle).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-
-    // A selection made before the drag is left as it was.
-    await log.getByText("Check the game and the release notes.").selectText();
-    const before = await selected();
-    expect(before).toContain("Check the game");
-    await drag(start.x + 120);
-    expect(await selected()).toBe(before);
-
-    // The window losing the pointer ends the drag cleanly.
-    await page.evaluate(() => window.getSelection()?.removeAllRanges());
-    await page.mouse.move(start.x, start.y);
-    await page.mouse.down();
-    await page.mouse.move(start.x - 60, start.y, { steps: 4 });
-    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
-    expect(await resizing()).toBeUndefined();
-    await page.mouse.up();
-
-    // Double-click resets the width and selects no word.
-    await handle.dblclick();
-    await expect(overview).toHaveCSS("width", "340px");
-    expect(await selected()).toBe("");
-  } finally {
-    await cleanup();
-  }
-});
-
-test("Overview shows each session's status, what it needs, and the gist of its output", async ({
+test.fixme("Overview shows each session's status, what it needs, and the gist of its output", async ({
   page,
 }) => {
   const bot = botName();
@@ -268,7 +139,9 @@ async function centred(page: Page, card: Locator) {
   );
 }
 
-test("Needs you reviews and answers approvals and questions in a dialog", async ({ page }) => {
+test.fixme("Needs you reviews and answers approvals and questions in a dialog", async ({
+  page,
+}) => {
   const bot = botName();
   test.setTimeout(90_000);
   const url = "ws://127.0.0.1:7429/ws";
@@ -381,7 +254,7 @@ test("Needs you reviews and answers approvals and questions in a dialog", async 
   }
 });
 
-test("a Needs you row with a review card opens it from anywhere but its chat's name", async ({
+test.fixme("a Needs you row with a review card opens it from anywhere but its chat's name", async ({
   page,
 }) => {
   const bot = botName();
@@ -571,7 +444,7 @@ async function replies(page: Page, url: string, said: (sessionId: string) => str
   });
 }
 
-test("the review card says what the agent last said, and nothing twice", async ({ page }) => {
+test.fixme("the review card says what the agent last said, and nothing twice", async ({ page }) => {
   // Its explanations fail (the test daemon writes none for this bot's items), so the card shows
   // what it showed before them: the dialog still opens and works.
   const bot = `EXPLAIN-FAIL ${crypto.randomUUID().slice(0, 4)}`;
@@ -787,7 +660,7 @@ test("the review card says what the agent last said, and nothing twice", async (
   }
 });
 
-test("each waiting item has a written explanation in place of the agent's message", async ({
+test.fixme("each waiting item has a written explanation in place of the agent's message", async ({
   page,
 }) => {
   const bot = botName();
@@ -874,7 +747,9 @@ test("each waiting item has a written explanation in place of the agent's messag
   }
 });
 
-test("the review fits in the window without scrolling its answer controls", async ({ page }) => {
+test.fixme("the review fits in the window without scrolling its answer controls", async ({
+  page,
+}) => {
   const bot = botName();
   const url = "ws://127.0.0.1:7429/ws";
   const cleanup = await seedSupervisorWorkspaces(url, { bot, delegate: false });

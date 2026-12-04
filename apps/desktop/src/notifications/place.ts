@@ -17,8 +17,8 @@ export function noticePlace(
   if (agent.supervisor)
     return {
       projectId: agent.projectId,
-      // A bot's chat is placed by the bot's name.
-      workspace: workspace?.bots?.find((b) => b.id === agent.projectId)?.name ?? SUPERVISOR_PLACE,
+      // There is one Supervisor: a hidden bot's chat is placed under it too.
+      workspace: SUPERVISOR_PLACE,
       tab: "",
     };
   const pane = agentPane(workspace, agent.id);
