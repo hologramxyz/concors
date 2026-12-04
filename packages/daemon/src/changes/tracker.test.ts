@@ -1114,6 +1114,24 @@ describe("SessionChangeTracker", () => {
     expect(tracker.files(session.id)?.files[0]?.pullRequest).toBeUndefined();
   });
 
+  it("keeps an unchanged PR marker when Git auto-refresh is disabled", async () => {
+    const { root, sessions, tracker } = setup();
+    const [session] = sessions as [AgentInfo];
+    const path = "app.ts";
+    await runGit(root, ["config", "diff.autoRefreshIndex", "false"]);
+    writeFileSync(join(root, path), "published\n");
+    await tracker.edited(session.id, root, [path]);
+    const pull = await publish(tracker, session.id, root, path);
+    expect(tracker.files(session.id)?.files[0]?.pullRequest).toEqual(pull);
+
+    await tracker.reconcile(root);
+    expect(tracker.files(session.id)?.files[0]?.pullRequest).toEqual(pull);
+
+    writeFileSync(join(root, path), "unpublished\n");
+    await tracker.reconcile(root);
+    expect(tracker.files(session.id)?.files[0]?.pullRequest).toBeUndefined();
+  });
+
   it("retries a failed comparison before clearing a PR marker", async () => {
     const { root, sessions, tracker } = setup();
     const [session] = sessions as [AgentInfo];
