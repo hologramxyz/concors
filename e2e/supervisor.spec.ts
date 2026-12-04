@@ -518,7 +518,7 @@ test("the Supervisor's chat column never overflows, whatever the live line says"
     const column = supervisor.locator(".agent-conversation");
     const overflow = () => column.evaluate((el) => el.scrollHeight - el.clientHeight);
     expect(await overflow()).toBe(0);
-    const liveLine = log.locator("[data-live-line]");
+    const liveLine = supervisor.locator("[data-chat-footer] [data-live-line]");
     // The voice line: the chat's own words while the turn has no step to name.
     await composer.fill("hold the voice line");
     await composer.press("Enter");
@@ -527,10 +527,10 @@ test("the Supervisor's chat column never overflows, whatever the live line says"
     expect(await overflow()).toBe(0);
     await interrupt.click();
     await expect(liveLine).toHaveCount(0);
-    // Once the agent calls tools, the activity header carries the timer.
+    // The dock names the running tool once it has one.
     await composer.fill("rich hold");
     await composer.press("Enter");
-    await expect(liveLine).toContainText("Working…");
+    await expect(liveLine).toContainText("Running echo fixture");
     expect(await overflow()).toBe(0);
   } finally {
     // The Supervisor outlives each spec's cleanup; a turn left holding would refuse the next one.

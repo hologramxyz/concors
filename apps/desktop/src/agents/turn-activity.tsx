@@ -1,6 +1,5 @@
 import { type ReactNode, useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { BrailleSpinner, Elapsed } from "./activity";
 import { Collapse } from "./collapse";
 import { activityFailureLabel, isActivityStep } from "./step-groups";
 import type { TimelineEntry } from "./thinking";
@@ -14,18 +13,12 @@ export function TurnActivity({
   history,
   rows,
   duration,
-  working,
-  startedAt,
-  waiting,
   renderRow,
 }: {
   item: TimelineEntry;
   history: ConversationHistory;
   rows: TimelineEntry[];
   duration: string | undefined;
-  working: boolean;
-  startedAt: string | null | undefined;
-  waiting: string | undefined;
   renderRow: (row: TimelineEntry) => ReactNode;
 }) {
   const [open, setOpen] = useState(() => openActivities.get(history)?.has(item.id) ?? false);
@@ -49,16 +42,11 @@ export function TurnActivity({
       <div data-message-id={item.id} data-message-position={item.position}>
         <button
           type="button"
-          data-live-line={working ? "" : undefined}
           aria-expanded={open}
           onClick={toggle}
           className="mobile-tap-target flex max-w-full items-center gap-2 py-0.5 pr-2 text-left text-muted-foreground hover:text-foreground"
         >
-          {working && <BrailleSpinner />}
-          <span className={working ? "agent-shimmer" : undefined}>
-            {working ? (waiting ?? "Working…") : duration ? `Worked for ${duration}` : "Activity"}
-          </span>
-          {working && <Elapsed startedAt={startedAt} />}
+          <span>{duration ? `Worked for ${duration}` : "Activity"}</span>
           {failure && <span className="text-xs text-destructive">· {failure}</span>}
           <ChevronRight
             className={`size-3 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}

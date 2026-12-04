@@ -46,7 +46,7 @@ import { ChevronRight, FileCode, GitFork, Terminal, Wrench, XCircle } from "luci
 import { AgentMarkdown, CopyButton } from "./markdown";
 import { PlanProgress } from "./plan-progress";
 import { SubAgentCard } from "./sub-agent-card";
-import { BrailleSpinner, Elapsed } from "./activity";
+import { BrailleSpinner } from "./activity";
 import { Collapse } from "./collapse";
 import { OverlayScroll } from "./overlay-scrollbar";
 import { Brain, Eye, Globe, Search, Pencil } from "lucide-react";
@@ -58,7 +58,7 @@ import { hasMeaningfulToolCallDetail } from "./paseo/tool-call-detail-state";
 import { thinkingExpandable, thinkingPreview, thinkingText } from "./thinking";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import type { TimelineEntry } from "./thinking";
-import type { Voice } from "./live-voice";
+import { LIVE_VERBS } from "./turn-status";
 import { promptSourceLabel } from "./prompt-source";
 import {
   commandSummary,
@@ -87,12 +87,14 @@ export const TimelineItem = memo(function TimelineItem({
   item,
   workedFor,
   live,
+  animate = true,
   onFork,
 }: {
   item: TimelineEntry;
   workedFor?: string | undefined;
   /** Whether the item's turn is still in progress; a finished turn has nothing left running. */
   live: boolean;
+  animate?: boolean;
   /** Set on a turn's last reply when the chat can be forked from there. */
   onFork?: ((turnId: string) => void) | undefined;
 }) {
@@ -103,8 +105,10 @@ export const TimelineItem = memo(function TimelineItem({
   const nameOf = useNameOf();
   const data = item.presentation;
   const running = live && item.status === "running";
-  if (item.quiet) return <StepRow item={item} live={live} />;
-  if (item.group) return <ToolGroup first={item} items={item.group} live={live} />;
+  const animated = running && animate;
+  if (item.quiet) return <StepRow item={item} live={live} animate={animate} />;
+  if (item.group)
+    return <ToolGroup first={item} items={item.group} live={live} animate={animate} />;
   if (item.kind === "user" || item.kind === "assistant") {
     const message = item.kind === "user" ? splitSupervisorReferences(item.text) : null;
     return (
@@ -175,7 +179,8 @@ export const TimelineItem = memo(function TimelineItem({
     );
   }
   if (data?.type === "plan" || item.kind === "plan") return <PlanProgress item={item} />;
-  if (data?.type === "thinking") return <Thinking item={item} running={running} />;
+  if (data?.type === "thinking")
+    return <Thinking item={item} running={running} animate={animate} />;
   if (data?.type === "sub_agent") return <SubAgentCard item={item} running={running} />;
   if (item.answered) return <AnsweredGroup items={item.answered} />;
   if (item.kind === "system" && item.origin) return <SupervisorNotice item={item} />;
@@ -233,19 +238,19 @@ export const TimelineItem = memo(function TimelineItem({
         aria-expanded={open}
         className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left"
       >
-        {running ? (
+        {animated ? (
           <BrailleSpinner />
         ) : item.status === "failed" ? (
           <XCircle className="size-4 shrink-0 text-destructive" />
         ) : (
           <Icon className="size-4 shrink-0 text-muted-foreground" />
         )}
-        <span className={`shrink-0 text-sm font-medium ${running ? "agent-shimmer" : ""}`}>
+        <span className={`shrink-0 text-sm font-medium ${animated ? "agent-shimmer" : ""}`}>
           {display.displayName}
         </span>
         <span
           ref={summary}
-          className={`min-w-0 flex-1 truncate text-sm text-muted-foreground ${running ? "agent-shimmer" : ""}`}
+          className={`min-w-0 flex-1 truncate text-sm text-muted-foreground ${animated ? "agent-shimmer" : ""}`}
         >
           {detail.type === "shell"
             ? commandSummary(detail.command)
@@ -464,18 +469,6 @@ const STEP_VERBS: Record<StepKind, string> = {
   thinking: "Thought",
 };
 
-/** The same, for a step still running. */
-const LIVE_VERBS: Record<StepKind, string> = {
-  tool: "Using",
-  command: "Running",
-  read: "Reading",
-  create: "Creating",
-  edit: "Editing",
-  search: "Searching for",
-  web: "Searching the web for",
-  thinking: "Thinking",
-};
-
 /** A file step's paths in full, one a line, for the tooltip of its shortened target. */
 function stepPaths(item: AgentItem, kind: StepKind): string | undefined {
   if (kind !== "read" && kind !== "edit" && kind !== "create") return undefined;
@@ -524,7 +517,15 @@ function FilePathLink({ path, label }: { path: string; label: string }) {
  * acted on in normal ink, and a chevron to today's details. A failed step also shows its exit
  * code and the line that says what went wrong, since it is shown outside any summary.
  */
-function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
+function StepRow({
+  item,
+  live,
+  animate,
+}: {
+  item: TimelineEntry;
+  live: boolean;
+  animate: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const kind = stepKind(item) ?? "tool";
   const Icon = STEP_ICONS[kind];
@@ -537,6 +538,7 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
   // Running only while its turn is: a finished turn has nothing left running, even when the
   // client's copy of a call never heard it end (it would read "Editing" for good).
   const running = live && item.status === "running";
+  const animated = running && animate;
   const hasDetails = hasMeaningfulToolCallDetail(toolDetail(item));
   const stat =
     !declined && (kind === "edit" || kind === "create")
@@ -574,7 +576,7 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
       ) : (
         <Icon className="size-3.5 shrink-0 text-muted-foreground" />
       )}
-      <span className={`shrink-0 text-muted-foreground ${running ? "agent-shimmer" : ""}`}>
+      <span className={`shrink-0 text-muted-foreground ${animated ? "agent-shimmer" : ""}`}>
         {declined ? DECLINED : (control?.verb ?? (running ? LIVE_VERBS : STEP_VERBS)[kind])}
       </span>
     </>
@@ -660,7 +662,7 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
               ) : (
                 <span
                   ref={target}
-                  className={`min-w-0 truncate ${kind === "command" ? "font-mono text-muted-foreground" : ""} ${running ? "agent-shimmer" : ""}`}
+                  className={`min-w-0 truncate ${kind === "command" ? "font-mono text-muted-foreground" : ""} ${animated ? "agent-shimmer" : ""}`}
                   title={stepPaths(item, kind)}
                 >
                   {control ? control.target : stepTarget(item, kind, short)}
@@ -1474,39 +1476,6 @@ function AnsweredGroup({ items }: { items: AgentItem[] }) {
   );
 }
 
-/** The working status before the turn has any activity to expand. */
-export function LiveLine({
-  waiting,
-  voice,
-  startedAt,
-}: {
-  waiting?: string | undefined;
-  voice?: Voice | undefined;
-  startedAt?: string | null | undefined;
-}) {
-  return (
-    <div
-      role="status"
-      data-live-line
-      className="flex items-center gap-2 py-0.5 text-sm text-muted-foreground"
-    >
-      <BrailleSpinner />
-      <span className="agent-shimmer min-w-0 truncate">
-        {waiting ??
-          (voice ? (
-            <>
-              <span aria-hidden="true">{voice.line}…</span>
-              <span className="sr-only">{voice.first}…</span>
-            </>
-          ) : (
-            "Working…"
-          ))}
-      </span>
-      <Elapsed startedAt={startedAt} />
-    </div>
-  );
-}
-
 /**
  * A run of the same tool called back to back, as one row: its name, how many calls, and the
  * latest one's summary. Opening it lists the calls, each its usual row.
@@ -1515,15 +1484,18 @@ function ToolGroup({
   first,
   items,
   live,
+  animate,
 }: {
   first: AgentItem;
   items: AgentItem[];
   live: boolean;
+  animate: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const nameOf = useNameOf();
   const latest = items.at(-1) ?? first;
   const running = live && items.some((item) => item.status === "running");
+  const animated = running && animate;
   const failed = items.filter((item) => item.status === "failed").length;
   const read = first.presentation?.type === "files";
   const Icon = first.presentation?.type === "search" ? Search : read ? Eye : Wrench;
@@ -1539,15 +1511,15 @@ function ToolGroup({
         aria-expanded={open}
         className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left"
       >
-        {running ? <BrailleSpinner /> : <Icon className="size-4 shrink-0 text-muted-foreground" />}
-        <span className={`shrink-0 text-sm font-medium ${running ? "agent-shimmer" : ""}`}>
+        {animated ? <BrailleSpinner /> : <Icon className="size-4 shrink-0 text-muted-foreground" />}
+        <span className={`shrink-0 text-sm font-medium ${animated ? "agent-shimmer" : ""}`}>
           {read ? "Read" : toolDisplayName(first.title)}
         </span>
         <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
           {items.length} {read ? "files" : "calls"}
         </span>
         <span
-          className={`min-w-0 flex-1 truncate text-sm text-muted-foreground ${running ? "agent-shimmer" : ""}`}
+          className={`min-w-0 flex-1 truncate text-sm text-muted-foreground ${animated ? "agent-shimmer" : ""}`}
         >
           {open ? "" : toolSummary(latest, nameOf)}
         </span>
@@ -1559,7 +1531,7 @@ function ToolGroup({
       {open && (
         <div className="space-y-1.5 border-t p-1.5">
           {items.map((item) => (
-            <TimelineItem key={item.id} item={item} live={live} />
+            <TimelineItem key={item.id} item={item} live={live} animate={animate} />
           ))}
         </div>
       )}
@@ -1568,7 +1540,15 @@ function ToolGroup({
 }
 
 /** Reasoning is context, not output: one quiet line that opens to the full summary. */
-function Thinking({ item, running }: { item: AgentItem; running: boolean }) {
+function Thinking({
+  item,
+  running,
+  animate,
+}: {
+  item: AgentItem;
+  running: boolean;
+  animate: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const preview = thinkingPreview(item.text);
   const expandable = thinkingExpandable(item.text);
@@ -1590,7 +1570,7 @@ function Thinking({ item, running }: { item: AgentItem; running: boolean }) {
             padding keeps the gap it gave up clickable. */}
         <span className="flex min-w-0 items-center gap-2">
           <Brain className="size-3.5 shrink-0" />
-          <span className={`shrink-0 ${running ? "agent-shimmer" : ""}`}>
+          <span className={`shrink-0 ${running && animate ? "agent-shimmer" : ""}`}>
             {running ? "Thinking" : "Thought"}
           </span>
           {!open && preview && <span className="min-w-0 truncate opacity-75">{preview}</span>}

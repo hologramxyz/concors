@@ -6,9 +6,10 @@ import { AgentLimitPrompt } from "./limit-prompt";
 import { completedTurnFooters } from "./duration";
 import { canFork, forkReplies, useForkChat } from "./fork";
 import { AgentComposer } from "./composer";
-import { LiveLine, TimelineItem } from "./timeline-item";
+import { TimelineItem } from "./timeline-item";
 import { TurnActivity } from "./turn-activity";
-import { useLiveVoice } from "./live-voice";
+import { activeTurnPlan, currentToolLabel, turnCompletion } from "./turn-status";
+import { TurnStatusDock } from "./turn-status-dock";
 import { HIDE_NATIVE_SCROLLBAR, OverlayScrollbar } from "./overlay-scrollbar";
 import { activitySteps, groupTurnActivity } from "./step-groups";
 import { answeredRuns } from "@/supervisor/answered-notice";
@@ -649,7 +650,7 @@ export function Chat({
         onOpen={(target) => setSubAgent(target)}
         onClose={() => setSubAgent(null)}
       />
-      {latestPlan && <PlanProgress compact item={latestPlan} />}
+      {!active && latestPlan && <PlanProgress compact item={latestPlan} />}
       {canImplement && (
         <Button
           variant="outline"
@@ -678,6 +679,15 @@ export function Chat({
       {agent && <AgentLimitPrompt agent={agent} canEdit={!!connected} />}
     </>
   );
+  const completion =
+    agent?.status === "done" &&
+    agent.turnId &&
+    agent.turnId !== conversation.dismissedTurn &&
+    !agent.queue?.length &&
+    !agent.pending.length &&
+    !canImplement
+      ? turnCompletion(conversation.turnStatus, agent.turnId)
+      : undefined;
   const composer = agent && (
     <AgentComposer
       key={agent.id}
@@ -689,10 +699,12 @@ export function Chat({
       // The phone has no start screen, only the composer to say what a new chat is for.
       placeholder={(start || compact) && fresh ? START_PLACEHOLDER : undefined}
       history={sent}
+      completion={completion}
+      onDismissCompletion={() => {
+        if (agent.turnId) conversation.history.dismissCompletion(agent.turnId);
+      }}
     />
   );
-  const showLive = !!active && !conversation.hasNewer;
-  const liveActivity = showLive ? activityByTurn.get(agent.turnId ?? "") : undefined;
   const waitingFor = !active
     ? undefined
     : agent.status !== "needs_input"
@@ -700,8 +712,15 @@ export function Chat({
       : agent.pending.some((pending) => pending.kind === "approval")
         ? "Waiting for your approval"
         : "Waiting for your input";
-  const showWaitingLine = showLive && !liveActivity;
-  const voice = useLiveVoice(showWaitingLine && !waitingFor);
+  const statusDock = active && (
+    <TurnStatusDock
+      key={agent.turnId}
+      plan={activeTurnPlan(conversation.turnStatus, agent.turnId)}
+      tool={currentToolLabel(conversation.turnStatus, agent.turnId)}
+      waiting={waitingFor}
+      startedAt={agent.turnStartedAt}
+    />
+  );
   const renderRow = (item: TimelineEntry) => {
     if (footers.hidden.has(item.id)) return null;
     return (
@@ -717,6 +736,7 @@ export function Chat({
           item={item}
           workedFor={footers.durations.get(item.id)}
           live={!!active && item.turnId === agent.turnId}
+          animate={false}
           onFork={
             connected &&
             !busy &&
@@ -747,8 +767,6 @@ export function Chat({
               role="log"
               aria-label="Chat timeline"
               aria-live="off"
-              // Positioned, so it clips what is placed absolutely inside it (the live line's
-              // screen-reader copy); out past the column's foot, that gave the column a scrollbar.
               className={`chat-scroll selectable relative min-h-0 min-w-0 flex-1 overflow-y-auto ${compact ? "px-3" : "px-[24px]"} py-4 [overflow-anchor:none] ${HIDE_NATIVE_SCROLLBAR}`}
               onScroll={onScroll}
             >
@@ -790,17 +808,11 @@ export function Chat({
                       history={conversation.history}
                       rows={item.activity}
                       duration={footers.durations.get(item.id)}
-                      working={item.id === liveActivity}
-                      startedAt={agent?.turnStartedAt}
-                      waiting={waitingFor}
                       renderRow={renderRow}
                     />
                   ) : (
                     renderRow(item)
                   ),
-                )}
-                {showWaitingLine && (
-                  <LiveLine waiting={waitingFor} voice={voice} startedAt={agent.turnStartedAt} />
                 )}
                 {conversation.hasNewer && (
                   <div className="h-5 text-center text-xs text-muted-foreground" role="status">
@@ -859,6 +871,7 @@ export function Chat({
             <div data-chat-footer className="shrink-0 px-3 pt-2 pb-3">
               <div className="mx-auto flex min-h-0 w-full max-w-chat flex-col gap-3">
                 <div className="min-h-0 space-y-3 overflow-y-auto empty:hidden">{prompts}</div>
+                {statusDock}
                 {composer}
               </div>
             </div>
@@ -877,7 +890,10 @@ export function Chat({
                 data-chat-footer
                 className="agent-composer-dock sticky bottom-0 z-10 shrink-0 bg-background px-[24px] pt-2 pb-3"
               >
-                <div className="mx-auto w-full max-w-chat">{composer}</div>
+                <div className="mx-auto w-full max-w-chat space-y-2">
+                  {statusDock}
+                  {composer}
+                </div>
               </div>
             </>
           )}

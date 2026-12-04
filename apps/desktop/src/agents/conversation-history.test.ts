@@ -343,6 +343,26 @@ it("does not fetch on resume while the reader is paged away from the tail", asyn
   expect(read).toHaveBeenCalledTimes(calls);
 });
 
+it("tracks active plan and tool updates without splicing them into an older page", async () => {
+  const { history } = fixture();
+  await history.load("latest");
+  for (let i = 0; i < 4; i++) await history.load("earlier");
+  expect(history.getSnapshot().hasNewer).toBe(true);
+  const reading = history.getSnapshot().items;
+  const plan: AgentItem = {
+    ...item(801),
+    turnId: "current",
+    kind: "plan",
+    status: "running",
+    presentation: { type: "plan", steps: [{ step: "Validate", status: "inProgress" }] },
+  };
+  const tool: AgentItem = { ...item(802), turnId: "current", kind: "tool", status: "running" };
+  history.receive(plan);
+  history.receive(tool);
+  expect(history.getSnapshot().items).toBe(reading);
+  expect(history.getSnapshot().turnStatus).toEqual(expect.arrayContaining([plan, tool]));
+});
+
 it("ignores a replayed history streamed before the first page, then opens at its latest", async () => {
   const { all, history, read } = fixture();
   const page = deferred<AgentConversation>();

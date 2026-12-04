@@ -99,6 +99,8 @@ import { ATTACHMENT_LIMIT_BYTES, fileBase64, fitImage, fitImageFile } from "./im
 import { ImageViewer } from "./attachment-preview";
 import { useFollowUpMode } from "./follow-ups";
 import { MOD_KEY } from "@/lib/platform";
+import { TurnCompletionCard } from "./turn-status-dock";
+import { isNextActionShortcut, type TurnCompletion } from "./turn-status";
 import { useCommand } from "@/shortcuts/context";
 import { useShortcutLabels } from "@/shortcuts/preferences-context";
 import { rememberSentAttachments } from "./attachment-cache";
@@ -131,6 +133,8 @@ export function AgentComposer({
   onSend,
   placeholder,
   history = [],
+  completion,
+  onDismissCompletion,
 }: {
   agent: AgentInfo;
   connected: boolean;
@@ -146,6 +150,8 @@ export function AgentComposer({
   placeholder?: string | undefined;
   /** The prompts sent in this chat, oldest first, which Up and Down bring back. */
   history?: readonly string[];
+  completion?: TurnCompletion | undefined;
+  onDismissCompletion?: () => void;
 }) {
   const references = useContext(SupervisorReferences);
   const closedReferences = useContext(SupervisorClosedReferences);
@@ -543,6 +549,23 @@ export function AgentComposer({
         (followUps === "steer") !== alternate &&
         canSteer(input.message, input.attachments.length),
     );
+  };
+  const canSendNext =
+    connected &&
+    !!agent.threadId &&
+    !draft.trim() &&
+    !attachments.length &&
+    !active &&
+    !busy &&
+    !attaching &&
+    !configuring &&
+    !uncertain &&
+    !deferred &&
+    !dictation.active;
+  const sendNext = (option: string) => {
+    if (!canSendNext || sendingRef.current) return;
+    setDraft(option);
+    void submit({ message: option, attachments: [] });
   };
   useEffect(() => {
     if (!deferred || (waiting && !failedUpload)) return;
@@ -1289,6 +1312,14 @@ export function AgentComposer({
   return (
     <ComposerSurfaceContext value={owner}>
       <div className="space-y-2">
+        {completion && onDismissCompletion && (
+          <TurnCompletionCard
+            completion={completion}
+            canSend={canSendNext}
+            onSend={sendNext}
+            onDismiss={onDismissCompletion}
+          />
+        )}
         {!dictation.active && !compact && active && canSteer(draft, attachments.length) && (
           <p data-follow-up-hint className="px-2 text-xs text-muted-foreground">
             {followUps === "steer"
@@ -1675,6 +1706,11 @@ export function AgentComposer({
                     (!compact || e.metaKey || e.ctrlKey)
                   ) {
                     e.preventDefault();
+                    const first = completion?.options[0];
+                    if (first && canSendNext && isNextActionShortcut(e)) {
+                      sendNext(first);
+                      return;
+                    }
                     // On a phone ⌘/Ctrl+Enter is how a keyboard sends at all, not the other way.
                     if (!uncertain) void followUp(undefined, !compact && (e.metaKey || e.ctrlKey));
                   }
