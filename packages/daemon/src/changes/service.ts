@@ -295,6 +295,7 @@ export class SessionChangesService {
       status: file.status,
       added: file.added,
       removed: file.removed,
+      ...(file.lineCountsUnavailable ? { lineCountsUnavailable: true } : {}),
       changedAt: file.changedAt,
       ...diff,
       ...(file.pullRequest ? { pullRequest: file.pullRequest } : {}),

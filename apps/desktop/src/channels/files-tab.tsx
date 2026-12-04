@@ -93,6 +93,9 @@ export function FilesTab({
                           <>
                             <span className="min-w-0 truncate">{item.file.path}</span>
                             <span className="flex shrink-0 gap-1 tabular-nums">
+                              {item.file.lineCountsUnavailable && (
+                                <span>Line counts unavailable</span>
+                              )}
                               {item.file.added > 0 && (
                                 <span className="text-emerald-600">+{item.file.added}</span>
                               )}

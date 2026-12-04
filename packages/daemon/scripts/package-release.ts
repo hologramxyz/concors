@@ -107,7 +107,13 @@ async function main(): Promise<void> {
     const directory = join(temporary, "concors-daemon");
     await mkdir(join(directory, "bin"), { recursive: true });
     await mkdir(join(directory, "lib"));
-    for (const file of ["cli.js", "package.json", "node_modules", "THIRD_PARTY_NOTICES.txt"])
+    for (const file of [
+      "cli.js",
+      "line-count-worker.js",
+      "package.json",
+      "node_modules",
+      "THIRD_PARTY_NOTICES.txt",
+    ])
       await cp(join(root, "dist", file), join(directory, "lib", file), {
         recursive: true,
         dereference: true,

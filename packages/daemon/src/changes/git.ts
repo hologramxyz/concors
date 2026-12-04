@@ -5,9 +5,9 @@ import { lstat, open, readlink, rm, stat, type FileHandle } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_CHANGE_DIFF, type SessionChangeFile } from "@concors/protocol";
-import { diffLines } from "diff";
 import { decode, encodingExists } from "iconv-lite";
 import { gitEnvironment } from "../projects/repositories.ts";
+import { diffLineCounts } from "./line-counts.ts";
 
 /**
  * Git as change tracking reads it: which files in a checkout differ from its last commit, by how
@@ -91,6 +91,7 @@ export interface LineCounts {
   added: number;
   removed: number;
   binary: boolean;
+  unavailable?: true;
 }
 
 /** `git diff --numstat -z --no-renames`: lines added and removed per path; "-" marks binary. */
@@ -158,7 +159,7 @@ export async function lineCounts(
       const prior = blobs.get(path);
       if (prior === undefined) continue;
       if (prior === UNCOUNTED_CONTENT) {
-        counts.set(path, { added: 0, removed: 0, binary: true });
+        counts.set(path, unavailableCounts);
         continue;
       }
       const status = paths.get(path);
@@ -166,21 +167,21 @@ export async function lineCounts(
       let current =
         status === "deleted"
           ? null
-          : await worktreeBytes(join(root, path), prior !== null, mode?.["working-tree-encoding"]);
+          : await worktreeBytes(join(root, path), mode?.["working-tree-encoding"]);
       if (current === DIRECTORY) {
         current = await worktreeGitlink(root, path, run).catch(() => undefined);
         if (current === null) continue;
       }
       if (current === undefined) continue;
       if (current === UNCOUNTED_CONTENT) {
-        counts.set(path, { added: 0, removed: 0, binary: true });
+        counts.set(path, unavailableCounts);
         continue;
       }
       if (prior === null && current === null && status !== "added") continue;
       if (prior !== null && current?.includes("\r\n") && !isBinary(current)) {
         current = normalizeLineEndings(prior, current, mode, autoCrlf);
       }
-      counts.set(path, countLines(prior ?? "", current ?? "", mode?.["diff"]));
+      counts.set(path, await countLines(prior ?? "", current ?? "", mode?.["diff"]));
     }
   }
   return counts;
@@ -305,7 +306,6 @@ const DIRECTORY = Symbol("worktree directory");
 
 async function worktreeBytes(
   file: string,
-  tracked: boolean,
   encoding: string | undefined,
 ): Promise<string | null | undefined | typeof UNCOUNTED_CONTENT | typeof DIRECTORY> {
   try {
@@ -313,13 +313,10 @@ async function worktreeBytes(
     if (info.isSymbolicLink())
       return (await readlink(file, { encoding: "buffer" })).toString("latin1");
     if (info.isDirectory()) return DIRECTORY;
+    if (info.size > NEW_FILE_READ) return UNCOUNTED_CONTENT;
     return await withRegularFile(file, async (handle, size) => {
       const encoded = encoding && encoding !== "set" && encoding !== "unset";
-      if (size > NEW_FILE_READ) {
-        if (tracked || encoded) return UNCOUNTED_CONTENT;
-        const probe = await readPrefix(handle, BINARY_PROBE_BYTES);
-        if (probe.includes(0)) return probe.toString("latin1");
-      }
+      if (size > NEW_FILE_READ) return UNCOUNTED_CONTENT;
       const bytes = await readPrefix(handle, Math.min(size, NEW_FILE_READ));
       if (!encoded) return bytes.toString("latin1");
       if (!encodingExists(encoding)) return UNCOUNTED_CONTENT;
@@ -371,18 +368,19 @@ function normalizeLineEndings(
 
 const isBinary = (bytes: string) => bytes.slice(0, BINARY_PROBE_BYTES).includes("\0");
 
-function countLines(prior: string, current: string, diff: string | undefined): LineCounts {
+const unavailableCounts = { added: 0, removed: 0, binary: false, unavailable: true } as const;
+
+async function countLines(
+  prior: string,
+  current: string,
+  diff: string | undefined,
+): Promise<LineCounts> {
   const counts = { added: 0, removed: 0, binary: false };
   if (prior === current) return counts;
   if (diff === "unset" || (diff !== "set" && (isBinary(prior) || isBinary(current))))
     return { ...counts, binary: true };
-  const changes = diffLines(prior, current, { timeout: 100 });
-  if (!changes) return { ...counts, binary: true };
-  for (const change of changes) {
-    if (change.added) counts.added += change.count;
-    if (change.removed) counts.removed += change.count;
-  }
-  return counts;
+  const result = await diffLineCounts(prior, current);
+  return result ? { ...result, binary: false } : unavailableCounts;
 }
 
 /** The maximum text read from a file for line counts or an untracked diff. */

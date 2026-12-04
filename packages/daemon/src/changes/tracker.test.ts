@@ -290,8 +290,8 @@ describe("working-tree line counts", () => {
 
     const counts = await lineCounts(root, await checkoutStatus(root), run);
     expect(counts).toEqual(
-      new Map([
-        [large, { added: 0, removed: 0, binary: true }],
+      new Map<string, git.LineCounts>([
+        [large, { added: 0, removed: 0, binary: false, unavailable: true }],
         ...names.map((path) => [path, { added: 0, removed: 1, binary: false }] as const),
       ]),
     );
@@ -314,9 +314,9 @@ describe("working-tree line counts", () => {
 
     expect(await lineCounts(root, await checkoutStatus(root))).toEqual(
       new Map([
-        ["app.ts", { added: 0, removed: 0, binary: true }],
-        ["large.bin", { added: 0, removed: 0, binary: true }],
-        ["new.txt", { added: 2, removed: 0, binary: false }],
+        ["app.ts", { added: 0, removed: 0, binary: false, unavailable: true }],
+        ["large.bin", { added: 0, removed: 0, binary: false, unavailable: true }],
+        ["new.txt", { added: 0, removed: 0, binary: false, unavailable: true }],
         ["style.css", { added: 1, removed: 1, binary: false }],
       ]),
     );
@@ -334,7 +334,14 @@ describe("working-tree line counts", () => {
 
     writeFileSync(file, "x".repeat(1024 * 1024 + 1));
     await tracker.reconcile(root);
-    expect(tracker.files(session.id)?.files).toMatchObject([{ path, added: 0, removed: 0 }]);
+    expect(tracker.files(session.id)?.files).toMatchObject([
+      { path, added: 0, removed: 0, lineCountsUnavailable: true },
+    ]);
+    writeFileSync(file, "one\nchanged again\nthree\n");
+    await tracker.reconcile(root);
+    const updated = tracker.files(session.id)?.files[0];
+    expect(updated).toMatchObject({ added: 1, removed: 1 });
+    expect(updated?.lineCountsUnavailable).toBeUndefined();
   });
 
   it("replaces stale line counts when diffing a rewrite exceeds the deadline", async () => {
@@ -342,22 +349,20 @@ describe("working-tree line counts", () => {
     const [session] = sessions as [AgentInfo];
     const path = "app.ts";
     const file = join(root, path);
-    writeFileSync(file, "one\nedited\nthree\n");
+    const before = "original\n".repeat(30_000);
+    writeFileSync(file, before);
+    await runGit(root, ["add", "--", path]);
+    await runGit(root, ["commit", "-m", "Add the original text"]);
+    writeFileSync(file, before + "one added line\n");
     await tracker.edited(session.id, root, [path]);
     await tracker.reconcile(root);
-    expect(tracker.files(session.id)?.files).toMatchObject([{ path, added: 1, removed: 1 }]);
+    expect(tracker.files(session.id)?.files).toMatchObject([{ path, added: 1, removed: 0 }]);
 
-    writeFileSync(file, "new\nvalues\n");
-    const expected = parseNumstat(await runGit(root, ["diff", "HEAD", "--numstat", "-z"]));
-    expect(expected.get(path)).toEqual({ added: 2, removed: 3, binary: false });
-    let now = Date.now();
-    const clock = vi.spyOn(Date, "now").mockImplementation(() => (now += 101));
-    try {
-      await tracker.reconcile(root);
-    } finally {
-      clock.mockRestore();
-    }
-    expect(tracker.files(session.id)?.files).toMatchObject([{ path, added: 0, removed: 0 }]);
+    writeFileSync(file, "replacement\n".repeat(30_000));
+    await tracker.reconcile(root);
+    expect(tracker.files(session.id)?.files).toMatchObject([
+      { path, added: 0, removed: 0, lineCountsUnavailable: true },
+    ]);
   });
 
   it("replaces stale line counts when the committed blob exceeds the read cap", async () => {
@@ -366,7 +371,8 @@ describe("working-tree line counts", () => {
     const path = "app.ts";
     const file = join(root, path);
     const head = (await runGit(root, ["rev-parse", "HEAD"])).trim();
-    writeFileSync(file, "x".repeat(1024 * 1024 + 1));
+    const largeText = "unchanged line\n".repeat(80_000);
+    writeFileSync(file, largeText);
     const large = await git.commitBehind(root, [path], "Commit oversized text", head);
     writeFileSync(file, "one\nedited\nthree\n");
     await tracker.edited(session.id, root, [path]);
@@ -374,9 +380,14 @@ describe("working-tree line counts", () => {
     expect(tracker.files(session.id)?.files).toMatchObject([{ path, added: 1, removed: 1 }]);
 
     await runGit(root, ["update-ref", "HEAD", large, head]);
-    writeFileSync(file, "one\nedited again\nthree\n");
+    writeFileSync(file, largeText + "one added line\n");
+    const status = new Map([[path, "modified" as const]]);
+    const count = await lineCounts(root, status);
+    expect(count.get(path)).toEqual({ added: 0, removed: 0, binary: false, unavailable: true });
     await tracker.reconcile(root);
-    expect(tracker.files(session.id)?.files).toMatchObject([{ path, added: 0, removed: 0 }]);
+    expect(tracker.files(session.id)?.files).toMatchObject([
+      { path, added: 0, removed: 0, lineCountsUnavailable: true },
+    ]);
   });
 
   it("counts a staged removal even when the untracked worktree copy still exists", async () => {

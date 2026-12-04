@@ -35,7 +35,7 @@ import {
  *   files are not credited to either; their tool edits still are.
  *
  * Git then keeps every list honest: a file that is no longer changed (committed, reverted, or
- * ignored) leaves the lists, and line counts are always Git's, against the last commit. Folders
+ * ignored) leaves the lists, and available line counts are against the last commit. Folders
  * outside a Git checkout are not tracked. Lists are saved with the session and survive restarts.
  *
  * When a session changes a file another active session also has uncommitted changes to, both get
@@ -47,6 +47,7 @@ export interface TrackedFile {
   status: GitStatus;
   added: number;
   removed: number;
+  lineCountsUnavailable?: boolean | undefined;
   changedAt: string;
   /** The pull request this change was sent in; a newer edit is not in it, so it clears this. */
   pullRequest?: ChangePullRequest | undefined;
@@ -59,6 +60,7 @@ const RecordSchema = z.object({
       status: z.enum(["modified", "added", "deleted"]),
       added: z.number(),
       removed: z.number(),
+      lineCountsUnavailable: z.boolean().optional(),
       changedAt: z.string(),
       pullRequest: z.object({ number: z.number(), url: z.string(), branch: z.string() }).optional(),
       publishedRevision: z.string().optional(),
@@ -529,9 +531,11 @@ export class SessionChangeTracker {
         const updated = {
           ...file,
           status: now,
-          added: count?.added ?? file.added,
-          removed: count?.removed ?? file.removed,
+          added: count?.added ?? 0,
+          removed: count?.removed ?? 0,
         };
+        if (!count || count.unavailable) updated.lineCountsUnavailable = true;
+        else delete updated.lineCountsUnavailable;
         if (file.publishedRevision && unpublished.get(file.publishedRevision)?.has(file.path)) {
           delete updated.pullRequest;
           delete updated.publishedRevision;
@@ -738,6 +742,9 @@ export function summarize(record: SessionRecord | undefined): SessionChangesSumm
     files: record.files.length,
     added: record.files.reduce((sum, file) => sum + file.added, 0),
     removed: record.files.reduce((sum, file) => sum + file.removed, 0),
+    ...(record.files.some((file) => file.lineCountsUnavailable)
+      ? { lineCountsUnavailable: true }
+      : {}),
     updatedAt: record.files.reduce(
       (latest, file) => (file.changedAt > latest ? file.changedAt : latest),
       record.files[0]?.changedAt ?? new Date(0).toISOString(),
