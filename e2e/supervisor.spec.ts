@@ -680,6 +680,13 @@ test("an answered request joins the fold of results around it, once answered", a
     // The answered request in plain words, not its command in monospace; the command opens under it.
     const answered = fold.locator("article[data-answered]");
     await expect(answered).toContainText("Run a command");
+    // Two lines: the chat, then what it asked and how it was answered, muted, under the chat.
+    const [chatLine, actionLine] = await answered.evaluate((row) =>
+      [...row.querySelectorAll(":scope > div > span")].map(
+        (line) => line.getBoundingClientRect().top,
+      ),
+    );
+    expect((actionLine ?? 0) - (chatLine ?? 0)).toBeGreaterThan(10);
     await expect(answered).not.toContainText("pnpm test");
     await expect(answered.locator(".font-mono")).toHaveCount(0);
     // Its toggle lies under the row, the chat's link above it: opened from the keyboard.
@@ -809,6 +816,8 @@ test("the Supervisor's quick chat floats over Overview, opens, closes and is rem
   // Open: about 400 by 600, above the button and on its right edge, with its header.
   await button.click();
   await expect(popup).toBeVisible();
+  // Under its header, the timeline fades in, as the chat's does into its composer.
+  await expect(popup.locator("[data-supervisor-top-fade]")).toHaveClass(/from-popover/);
   // Its first item sits at the chat page's top spacing, with no empty band under the header while
   // there is no message list button to clear.
   const timeline = popup.getByRole("log", { name: "Chat timeline" });

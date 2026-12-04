@@ -1,22 +1,53 @@
+import { useContext, type ReactNode } from "react";
+import { Check, XCircle } from "lucide-react";
 import { cn } from "cn";
+import { AgentLoadingIcon } from "@/agents/activity";
 import { Button } from "@/components/ui/button";
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { shortAge } from "@/lib/format-date";
-import { RowWorking, SidebarDot } from "@/workspace/sidebar-tabs";
+import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { AskButton } from "./ask-button";
 import { useExplanation } from "./explanation";
-import { reviewKey, type OverviewRow } from "./overview-model";
+import { reviewKey, type OverviewGroup, type OverviewRow } from "./overview-model";
 import { plainStatus } from "./plain-status";
 import { QuickApproval } from "./quick-approval";
 import { supervisorAgentName } from "./reference-context";
 import { TryAgain } from "./try-again";
 
 /**
- * One chat on Overview, the same in List and on Board: its name in the title style (after its
- * workspace only when several workspaces are on screen); one plain sentence, where it stands in
- * everyday words (`plainStatus`), the same on a phone and in the Supervisor's chat; then, quietly, the files it changed and how long ago; then what it needs done, with "Ask
- * Supervisor" at the right. No model, no command, no path. The whole card is one target: a Needs
- * you card opens the review (or, on a phone, the chat), any other its chat; its own controls sit
- * above it.
+ * A group's mark, the app's own for each state: the yellow dot for Needs you (red for a failure),
+ * the working spinner, the review dot for Ready for review, and the step check for Done (a failed
+ * turn's cross there). On each group's header and on each of its rows.
+ */
+export function GroupIcon({ group, failed = false }: { group: OverviewGroup; failed?: boolean }) {
+  return (
+    <span aria-hidden="true" className="flex size-[20px] shrink-0 items-center justify-center">
+      {group === "Needs you" ? (
+        <SidebarDot dot="attention" failed={failed} />
+      ) : group === "Working" ? (
+        <AgentLoadingIcon className="size-3.5" />
+      ) : group === "Ready for review" ? (
+        <SidebarDot dot="done" />
+      ) : failed ? (
+        <XCircle className="size-3.5 text-destructive" />
+      ) : (
+        <Check className="size-3.5 text-muted-foreground" />
+      )}
+    </span>
+  );
+}
+
+/**
+ * One chat on Overview. On a desktop's List, one line: its mark, "Workspace / Chat", where it
+ * stands in muted words filling the row, the answers a Needs you item takes, and its age in a slot
+ * of its own so ages line up. On the Board, a card: the workspace small and muted with the mark at
+ * the top right, the chat's name and where it stands on up to two lines each, then its age and its
+ * answers. On a phone, two lines (mark, name and age; where it stands), with a Needs you item's
+ * answers and "Ask Supervisor" on a third. "Ask Supervisor" shows on a desktop only while the item
+ * is hovered, focused or selected; on a phone, on Needs you items. The workspace shows only when
+ * several are on screen, and gives way before the chat's name. No model, no command, no path.
+ * The whole item is one target: a Needs you item opens the review (on a phone, the chat), any
+ * other its chat; its own controls sit above it.
  */
 export function OverviewCard({
   row,
@@ -43,36 +74,174 @@ export function OverviewCard({
   onAsk: () => void;
   canAsk: boolean;
 }) {
+  const compact = useContext(CompactLayoutContext);
   const { agent, needs } = row;
   const waiting = row.group === "Needs you";
   // The written explanation is the Needs you dialog's alone; asked for here still, as before, so the
   // dialog has it at once. Rows and cards say what each needs in the same short words everywhere.
   useExplanation(agent);
   const sentence = plainStatus(row);
-  const failed = needs?.action === "Failed";
+  const failed = needs?.action === "Failed" || (row.group === "Done" && agent.status === "failed");
   const approval = agent.pending[0]?.kind === "approval" ? agent.pending[0] : undefined;
   const question = agent.pending[0]?.kind === "questions";
   const paused = needs?.action === "Queue paused";
   const name = agent.supervisor ? "Supervisor" : supervisorAgentName(agent);
   const title = workspace ? `${workspace} / ${name}` : name;
-  const files = row.files;
-  const quiet = [
-    files ? `${files} ${files === 1 ? "file" : "files"} changed` : "",
-    row.queued && !paused
-      ? `${row.queued} ${row.queued === 1 ? "message" : "messages"} waiting`
-      : "",
-    shortAge(row.updatedAt, now),
-  ].filter(Boolean);
-  // The card's own controls take clicks above the button that spans it.
+  const age = shortAge(row.updatedAt, now);
+  // The item's own controls take clicks above the button that spans it.
   const control = "pointer-events-auto";
+  // A desktop shows asking only on the item in hand; a phone, on what waits for the person.
+  const ask = (className?: string, iconOnly = false) =>
+    compact ? (
+      waiting && <AskButton label="Ask Supervisor" disabled={!canAsk} onClick={onAsk} />
+    ) : (
+      <AskButton
+        label="Ask Supervisor"
+        disabled={!canAsk}
+        onClick={onAsk}
+        iconOnly={iconOnly}
+        className={cn(
+          "opacity-0 group-hover/item:opacity-100 group-has-[:focus-visible]/item:opacity-100",
+          selected && "opacity-100",
+          className,
+        )}
+      />
+    );
+  const answers = waiting && (
+    <span className="flex shrink-0 items-center gap-2">
+      {approval ? (
+        <QuickApproval agent={agent} pending={approval} className={control} />
+      ) : failed ? (
+        <TryAgain key={agent.turnId ?? agent.id} agent={agent} className={control} />
+      ) : paused ? (
+        <Button size="xs" variant="outline" className={control} onClick={onOpen}>
+          Review queue
+        </Button>
+      ) : question && onReview ? (
+        // A question is answered in the review, which has room for its choices.
+        <Button size="xs" className={control} onClick={onReview}>
+          Answer
+        </Button>
+      ) : (
+        <Button size="xs" variant="outline" className={control} onClick={onOpen}>
+          Open chat
+        </Button>
+      )}
+    </span>
+  );
+  // The chat's name: on a Needs you item with a review, its own way to the chat.
+  const chatName = (className: string) =>
+    onReview ? (
+      <button
+        type="button"
+        role="link"
+        onClick={onOpen}
+        className={cn(
+          control,
+          "rounded-sm text-left outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
+          className,
+        )}
+      >
+        {name}
+      </button>
+    ) : (
+      <span className={className}>{name}</span>
+    );
+  // "Workspace / Chat" on one line: the workspace gives way first, the name only once it is gone.
+  const nameLine = (className: string) => (
+    <h3 className={cn("flex min-w-0", className)} title={title}>
+      {workspace && (
+        <span className="min-w-0 truncate whitespace-pre text-muted-foreground">
+          {workspace} /{" "}
+        </span>
+      )}
+      {chatName("max-w-full shrink-0 truncate")}
+    </h3>
+  );
+  const quiet = "text-xs text-muted-foreground tabular-nums";
+
+  let body: ReactNode;
+  if (layout === "card")
+    body = (
+      <div className="pointer-events-none relative flex min-w-0 flex-col gap-1 p-3">
+        {/* The workspace small and muted, the mark at its right; with no workspace to name, the
+            mark sits beside the chat's name instead of on a line of its own. */}
+        {workspace && (
+          <div className="flex min-w-0 items-center gap-2">
+            <span className={cn("min-w-0 flex-1 truncate", quiet)}>{workspace}</span>
+            <GroupIcon group={row.group} failed={failed} />
+          </div>
+        )}
+        <div className="flex min-w-0 items-start gap-2">
+          <h3 className="line-clamp-2 min-w-0 flex-1 text-ui font-medium break-words" title={title}>
+            {chatName("")}
+          </h3>
+          {!workspace && <GroupIcon group={row.group} failed={failed} />}
+        </div>
+        <p
+          data-overview-sentence=""
+          className="line-clamp-2 text-ui break-words text-muted-foreground"
+        >
+          {sentence}
+        </p>
+        {/* Beside the answers a Needs you card holds, asking is its icon alone, named by its
+            tooltip, so the answers keep their room in a narrow column. */}
+        <div className="mt-1 flex min-h-6 min-w-0 items-center gap-2">
+          <span className={quiet}>{age}</span>
+          {ask(undefined, waiting)}
+          {answers}
+        </div>
+      </div>
+    );
+  else if (compact)
+    body = (
+      <div className="pointer-events-none relative flex min-w-0 flex-col gap-0.5 px-2 py-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <GroupIcon group={row.group} failed={failed} />
+          {nameLine("flex-1 text-ui font-medium")}
+          <span className={cn("shrink-0", quiet)}>{age}</span>
+        </div>
+        <p data-overview-sentence="" className="truncate pl-7 text-ui text-muted-foreground">
+          {sentence}
+        </p>
+        {waiting && (
+          <div className="mt-1 flex min-w-0 items-center gap-2 pl-7">
+            {answers}
+            {ask()}
+          </div>
+        )}
+      </div>
+    );
+  else
+    body = (
+      <div className="pointer-events-none relative flex h-8 min-w-0 items-center gap-2 px-2">
+        <GroupIcon group={row.group} failed={failed} />
+        {nameLine("max-w-1/2 shrink-0 text-ui font-medium")}
+        <p
+          data-overview-sentence=""
+          className="min-w-0 flex-1 truncate text-ui text-muted-foreground"
+        >
+          {sentence}
+        </p>
+        {ask("ml-0")}
+        {answers}
+        {/* Ages line up in a slot of their own: "now", "5m", "12h", "3d". */}
+        <span className={cn("w-8 shrink-0 text-right", quiet)}>{age}</span>
+      </div>
+    );
+
   return (
     <li
       data-overview-card={layout}
       data-overview-needs-row={waiting ? "" : undefined}
       data-board-card={layout === "card" ? "chat" : undefined}
+      data-selected={selected || undefined}
       className={cn(
-        "relative rounded-lg border bg-background hover:bg-accent/40 has-[:focus-visible]:bg-accent/40",
-        selected && "bg-accent/40",
+        "group/item relative min-w-0",
+        layout === "card"
+          ? "rounded-lg border bg-card hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70"
+          : "rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70",
+        selected && "bg-sidebar-accent hover:bg-sidebar-accent",
       )}
     >
       <button
@@ -83,90 +252,12 @@ export function OverviewCard({
         aria-expanded={onReview ? selected : undefined}
         data-overview-row={row.group}
         data-overview-review={onReview ? reviewKey(row) : undefined}
-        className="absolute inset-0 rounded-lg outline-none"
-      />
-      <div
         className={cn(
-          "pointer-events-none relative flex min-w-0 flex-col gap-1.5",
-          layout === "row" ? "px-4 py-3.5" : "p-3.5",
+          "absolute inset-0 outline-none",
+          layout === "card" ? "rounded-lg" : "rounded-md",
         )}
-      >
-        <div className="flex min-w-0 items-center gap-2">
-          {/* Short of room, the workspace gives way first; the chat's name is cut only once the
-              workspace is gone. */}
-          <h3 className="flex min-w-0 flex-1 text-base font-medium" title={title}>
-            {workspace && (
-              <span className="min-w-0 truncate whitespace-pre text-muted-foreground">
-                {workspace} /{" "}
-              </span>
-            )}
-            {onReview ? (
-              // The review opens from the card; its chat, from its name.
-              <button
-                type="button"
-                role="link"
-                onClick={onOpen}
-                className={cn(
-                  control,
-                  "max-w-full shrink-0 truncate rounded-sm text-left outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
-                )}
-              >
-                {name}
-              </button>
-            ) : (
-              <span className="max-w-full shrink-0 truncate">{name}</span>
-            )}
-          </h3>
-          {row.group === "Working" ? (
-            <RowWorking />
-          ) : row.group === "Ready for review" ? (
-            <span className="flex shrink-0" aria-label="Not opened yet">
-              <SidebarDot dot="done" />
-            </span>
-          ) : null}
-        </div>
-        <p
-          data-overview-sentence=""
-          className="flex min-w-0 items-start gap-2 text-sm leading-5 break-words text-foreground"
-        >
-          {waiting && (
-            // Everything here waits on a person; a failure wears the failure colour.
-            <span className="flex h-5 shrink-0 items-center">
-              <SidebarDot dot="attention" failed={failed} />
-            </span>
-          )}
-          <span className={cn("min-w-0", layout === "card" && "line-clamp-3")}>{sentence}</span>
-        </p>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
-          {quiet.map((part) => (
-            <span key={part}>{part}</span>
-          ))}
-          {!waiting && <AskButton label="Ask Supervisor" disabled={!canAsk} onClick={onAsk} />}
-        </div>
-        {waiting && (
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-2">
-            {approval ? (
-              <QuickApproval agent={agent} pending={approval} className={control} />
-            ) : failed ? (
-              <TryAgain key={agent.turnId ?? agent.id} agent={agent} className={control} />
-            ) : paused ? (
-              <Button size="xs" variant="outline" className={control} onClick={onOpen}>
-                Review queue
-              </Button>
-            ) : question && onReview ? (
-              // A question is answered in the review, which has room for its choices.
-              <Button size="xs" className={control} onClick={onReview}>
-                Answer
-              </Button>
-            ) : (
-              <Button size="xs" variant="outline" className={control} onClick={onOpen}>
-                Open chat
-              </Button>
-            )}
-            <AskButton label="Ask Supervisor" disabled={!canAsk} onClick={onAsk} />
-          </div>
-        )}
-      </div>
+      />
+      {body}
     </li>
   );
 }

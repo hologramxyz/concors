@@ -41,7 +41,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { SupervisorReferences, type SupervisorReference } from "@/supervisor/reference-context";
 import { SessionLinkContext } from "@/supervisor/session-link";
-import { CompactLayoutContext } from "@/components/compact-layout";
 import { MessageAttachments } from "./attachment-preview";
 import {
   memo,
@@ -819,11 +818,11 @@ function answeredChat(references: readonly SupervisorReference[], sessionId: str
 }
 
 /**
- * An answered request as one line, shaped as an answered step ("Run a command Allowed once"):
- * its chat, linked as Supervisor's notice links it, what it asked for in plain words, and how it
- * was answered. A command reads as Claude Code's words for it, or "Run a command"; the command
- * itself is in the opened row. Opening the row shows the action in full when the line cuts it short. The chat's line takes
- * at most half the row; on a phone its workspace is cut first within that (see `NoticeChat`).
+ * An answered request as two lines: its chat, linked as Supervisor's notice links it ("Workspace /
+ * Chat", the workspace cut first), then, muted under the chat's name, what it asked for in plain
+ * words and how it was answered ("Run the test suite Declined"). A command reads as Claude Code's
+ * words for it, or "Run a command"; the command itself, and the action in full when the line cuts
+ * it short, are in the opened row.
  */
 function AnsweredRow({
   itemId,
@@ -855,8 +854,9 @@ function AnsweredRow({
       data-answered={word}
       className={`text-sm ${enters ? "animate-in duration-200 fade-in-0 motion-reduce:animate-none" : ""}`}
     >
-      {/* As a step row with a file link: the toggle lies under the whole line, the link above it. */}
-      <div className="mobile-tap-target relative flex w-full min-w-0 items-center gap-2 py-0.5">
+      {/* Two lines: the chat, then what it asked and how it was answered, muted, under the chat's
+          name. The toggle lies under both, the chat's link above it, as on a step row. */}
+      <div className="mobile-tap-target relative flex w-full min-w-0 flex-col py-0.5">
         <button
           type="button"
           disabled={!expandable}
@@ -865,26 +865,22 @@ function AnsweredRow({
           aria-labelledby={`${id}-action ${id}-mark`}
           className="absolute inset-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         />
-        {/* The state word sits on the chat's baseline, its chevron centred on it (see FinishedRow). */}
-        <span className="flex w-full min-w-0 items-baseline gap-2">
+        <span className="flex w-full min-w-0 items-center gap-2">
           <RowWorkspace sessionId={notice.sessionId} />
-          <NoticeChat chat={chat} sessionId={notice.sessionId} className="max-w-1/2 shrink-0" />
-          <span
-            ref={target}
-            id={`${id}-action`}
-            aria-hidden
-            className="min-w-0 self-center truncate"
-          >
+          <NoticeChat chat={chat} sessionId={notice.sessionId} className="min-w-0" />
+        </span>
+        <span className="ml-[22px] flex min-w-0 items-center gap-2 text-muted-foreground">
+          <span ref={target} id={`${id}-action`} aria-hidden className="min-w-0 truncate">
             {line}
           </span>
           <span className="flex shrink-0 items-center">
-            <span id={`${id}-mark`} aria-hidden className="text-xs text-muted-foreground">
+            <span id={`${id}-mark`} aria-hidden className="text-xs">
               {word}
             </span>
             {expandable && (
               // Rotated, it would sit above the toggle and take its clicks.
               <ChevronRight
-                className={`pointer-events-none size-3 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
+                className={`pointer-events-none size-3 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
               />
             )}
           </span>
@@ -944,10 +940,10 @@ export function NoticeChat({
   children?: React.ReactNode;
 }) {
   const openSession = useContext(SessionLinkContext);
-  const compact = useContext(CompactLayoutContext);
+  // Everywhere, the workspace is cut to the room the chat's whole name leaves it, or left out.
   const { line, name, rest, workspace } = useFittedWorkspace(
     chat,
-    title || compact,
+    true,
     title,
     children != null && children !== false,
   );
@@ -955,63 +951,34 @@ export function NoticeChat({
   // centres them on the icon rather than the line, whose baseline the font sets a little high. The
   // name's padding keeps descenders inside its clip and leaves its centre where it is.
   const capitals = title ? "[text-box:trim-both_cap_alphabetic]" : "";
-  if (title || compact)
-    return (
-      <span ref={line} className={`flex min-w-0 items-center text-muted-foreground ${className}`}>
-        {workspace && (
-          <span className={`shrink-0 whitespace-pre ${capitals}`}>
-            {workspace}
-            {" / "}
-          </span>
-        )}
-        {title && onOpen ? (
-          <button
-            ref={name as RefObject<HTMLButtonElement>}
-            type="button"
-            role="link"
-            onClick={onOpen}
-            className={`text-link pointer-events-auto relative min-w-0 truncate rounded-sm py-1 text-left font-medium text-sidebar-foreground underline-offset-2 hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${capitals}`}
-          >
-            {chat.label}
-          </button>
-        ) : title ? (
-          <span
-            ref={name as RefObject<HTMLSpanElement>}
-            className={`min-w-0 truncate py-1 font-medium text-sidebar-foreground ${capitals}`}
-          >
-            {chat.label}
-          </span>
-        ) : openSession ? (
-          <button
-            ref={name as RefObject<HTMLButtonElement>}
-            type="button"
-            onClick={() => openSession(sessionId)}
-            className="mobile-hit-area text-link relative min-w-0 truncate rounded-sm text-left underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            {chat.label}
-          </button>
-        ) : (
-          <span ref={name as RefObject<HTMLSpanElement>} className="min-w-0 truncate">
-            {chat.label}
-          </span>
-        )}
-        {children && (
-          <span ref={rest} className="ml-2 flex shrink-0 items-center gap-2">
-            {children}
-          </span>
-        )}
-      </span>
-    );
   return (
-    <span className={`flex min-w-0 items-center text-muted-foreground ${className}`}>
-      {chat.workspace && (
-        <span className="flex min-w-0 items-center">
-          <span className="min-w-0 truncate">{chat.workspace}</span>
-          <span className="shrink-0 whitespace-pre"> / </span>
+    <span ref={line} className={`flex min-w-0 items-center text-muted-foreground ${className}`}>
+      {workspace && (
+        <span className={`shrink-0 whitespace-pre ${capitals}`}>
+          {workspace}
+          {" / "}
         </span>
       )}
-      {openSession ? (
+      {title && onOpen ? (
         <button
+          ref={name as RefObject<HTMLButtonElement>}
+          type="button"
+          role="link"
+          onClick={onOpen}
+          className={`text-link pointer-events-auto relative min-w-0 truncate rounded-sm py-1 text-left font-medium text-sidebar-foreground underline-offset-2 hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${capitals}`}
+        >
+          {chat.label}
+        </button>
+      ) : title ? (
+        <span
+          ref={name as RefObject<HTMLSpanElement>}
+          className={`min-w-0 truncate py-1 font-medium text-sidebar-foreground ${capitals}`}
+        >
+          {chat.label}
+        </span>
+      ) : openSession ? (
+        <button
+          ref={name as RefObject<HTMLButtonElement>}
           type="button"
           onClick={() => openSession(sessionId)}
           className="mobile-hit-area text-link relative min-w-0 truncate rounded-sm text-left underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -1019,7 +986,14 @@ export function NoticeChat({
           {chat.label}
         </button>
       ) : (
-        <span className="min-w-0 truncate">{chat.label}</span>
+        <span ref={name as RefObject<HTMLSpanElement>} className="min-w-0 truncate">
+          {chat.label}
+        </span>
+      )}
+      {children && (
+        <span ref={rest} className="ml-2 flex shrink-0 items-center gap-2">
+          {children}
+        </span>
       )}
     </span>
   );

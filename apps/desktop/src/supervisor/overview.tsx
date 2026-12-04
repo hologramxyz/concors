@@ -15,26 +15,32 @@ import {
   severalWorkspaces,
   type OverviewRow,
 } from "./overview-model";
-import { OverviewCard } from "./overview-card";
+import { GroupIcon, OverviewCard } from "./overview-card";
 
 /** Whether Done lists every row: kept while the app is open, as the panel opens and closes. */
 let doneAllKept = false;
 
 /**
- * Pins each group's header to the top of the scroll area while its rows scroll under it, over the
- * panel's own background (`ground`) so rows do not show through; the header's hover and focus tint
- * is laid over that ground as an image, since the tint alone is see-through.
+ * A group's header in the List: a band the list's width, pinned to the top of the scroll area while
+ * its rows scroll under it. The band is the subtle surface the view switch sits on, laid over the
+ * page's ground so rows never show through; hovered or focused, the sidebar's row tint.
  */
-const pinnedHeaders = (ground: "bg-sidebar" | "bg-popover" | "bg-background") =>
-  cn(
-    "[&>section>div:first-child]:sticky [&>section>div:first-child]:top-0 [&>section>div:first-child]:z-10",
-    ground === "bg-sidebar"
-      ? "[--header-tint:color-mix(in_oklab,var(--sidebar-accent)_70%,transparent)] [&>section>div:first-child]:bg-sidebar [&>section>div:first-child:has(:focus-visible:not([data-pointer-focus]))]:[background-image:linear-gradient(var(--header-tint),var(--header-tint))] [&>section>div:first-child:hover]:[background-image:linear-gradient(var(--header-tint),var(--header-tint))]"
-      : // Square on a phone, where it has no hover tint, so rows do not show at its corners.
-        ground === "bg-popover"
-        ? "[&>section>div:first-child]:rounded-none [&>section>div:first-child]:bg-popover"
-        : "[&>section>div:first-child]:rounded-none [&>section>div:first-child]:bg-background",
+const BAND =
+  "sticky top-0 z-10 bg-background [background-image:linear-gradient(var(--band),var(--band))] [--band:color-mix(in_oklab,var(--muted)_50%,transparent)] hover:[--band:color-mix(in_oklab,var(--sidebar-accent)_70%,transparent)] has-[:focus-visible:not([data-pointer-focus])]:[--band:color-mix(in_oklab,var(--sidebar-accent)_70%,transparent)]";
+
+/**
+ * A group's count right after its name, in the label's type and colour; Needs you's in its yellow
+ * pill, as in the sidebar.
+ */
+export function GroupCount({ group, count }: { group: string; count: number }) {
+  return group === "Needs you" && count > 0 ? (
+    <span data-group-needs-count="" className="flex shrink-0">
+      <NeedsYouCount count={count} />
+    </span>
+  ) : (
+    <span className="tabular-nums">{count}</span>
   );
+}
 
 /**
  * Overview's List: every chat at a glance, grouped by what it needs (Needs you, Working, Ready for
@@ -91,7 +97,7 @@ export function OverviewList({
   const several = severalWorkspaces(rows);
   const list = (
     // Each row a card of its own, and groups further apart than rows.
-    <div className={cn("space-y-6", pinnedHeaders("bg-background"))}>
+    <div className="space-y-4">
       {warning && <SidebarEmpty tone="alert">{warning}</SidebarEmpty>}
       {loading && (
         <p role="status" className="flex items-center gap-2 px-2 py-2 text-muted-foreground">
@@ -139,21 +145,11 @@ export function OverviewList({
               // Done is history, seen already: it starts folded to its header so what needs you,
               // what runs and what is ready for review lead.
               defaultExpanded={group !== "Done"}
-              action={
-                group === "Needs you" ? (
-                  // What waits on the person, in the Needs you colour, as on the Board and in the
-                  // sidebar.
-                  <span data-list-needs-count="" className="mr-2 flex shrink-0">
-                    <NeedsYouCount count={grouped.length} />
-                  </span>
-                ) : (
-                  <span className="shrink-0 pr-2 text-xs text-muted-foreground tabular-nums">
-                    {grouped.length}
-                  </span>
-                )
-              }
+              lead={<GroupIcon group={group} />}
+              count={<GroupCount group={group} count={grouped.length} />}
+              className={BAND}
             >
-              <ul className="space-y-3 pt-1">
+              <ul className={cn("pt-1", compact && "space-y-1")}>
                 {inView.map(item)}
                 {earlier.length > 0 && (!more || doneAll) && (
                   // Finishes from past days, folded as the sidebar folds closed chats: history,
@@ -177,7 +173,7 @@ export function OverviewList({
                       <span className="flex-1">Earlier</span>
                     </button>
                     {earlierOpen && (
-                      <ul aria-label="Earlier" className="mt-2 space-y-3">
+                      <ul aria-label="Earlier" className={cn("mt-1", compact && "space-y-1")}>
                         {earlier.map(item)}
                       </ul>
                     )}
@@ -211,9 +207,13 @@ export function OverviewList({
     <div
       data-overview-list=""
       // Room at the end for the Supervisor's button, so it never covers a row's actions.
-      className="chat-scroll h-full min-h-0 overflow-y-auto px-2 pt-2 pb-[calc(var(--mobile-safe-bottom,0px)+88px)]"
+      className={cn(
+        "chat-scroll h-full min-h-0 overflow-y-auto pt-2 pb-[calc(var(--mobile-safe-bottom,0px)+88px)]",
+        // The page's own side padding, as the toolbar's and the Board's.
+        compact ? "px-3" : "px-4",
+      )}
     >
-      <div className="mx-auto w-full max-w-chat">{list}</div>
+      {list}
     </div>
   );
 }

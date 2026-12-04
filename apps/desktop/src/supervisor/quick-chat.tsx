@@ -108,6 +108,14 @@ export function SupervisorQuickChat({
             onOpenProject={onOpenProject}
           />
         </PaneVisibilityContext>
+        {/* Under the header, the timeline fades in as the chat's does into its composer, so items
+            never meet the header with a hard edge. After the chat, so it lies over the timeline,
+            and under the message list's button, which sits above it. */}
+        <div
+          aria-hidden="true"
+          data-supervisor-top-fade=""
+          className="pointer-events-none absolute inset-x-0 top-11 h-[24px] bg-linear-to-b from-popover to-transparent"
+        />
       </div>
       <SupervisorButton
         ref={button}

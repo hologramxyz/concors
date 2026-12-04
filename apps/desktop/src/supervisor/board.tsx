@@ -1,7 +1,7 @@
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import { SidebarSection } from "@/components/sidebar-section";
-import { NeedsYouCount } from "./nav";
-import { OverviewCard } from "./overview-card";
+import { GroupCount } from "./overview";
+import { GroupIcon, OverviewCard } from "./overview-card";
 import { overviewGroups, reviewKey, severalWorkspaces, type OverviewRow } from "./overview-model";
 
 /** Done shows the newest this many cards. */
@@ -44,9 +44,11 @@ export function SupervisorBoard({
   // A card names its workspace only when cards from several are on screen.
   const several = severalWorkspaces(rows);
   return (
+    // The page's own side padding, as the toolbar's and the List's; short of room, the columns keep
+    // their width and the board scrolls sideways.
     <div
       data-board=""
-      className="chat-scroll flex min-h-0 min-w-0 flex-1 gap-4 overflow-x-auto px-4 pt-3 pb-4"
+      className="chat-scroll flex min-h-0 min-w-0 flex-1 gap-3 overflow-x-auto px-4 pt-2 pb-4"
     >
       {overviewGroups.map((title) => {
         const all = rows.filter((row) => row.group === title);
@@ -55,26 +57,17 @@ export function SupervisorBoard({
           <div
             key={title}
             data-board-column={title}
-            // Room at each column's end for the Supervisor's button, so it never covers a card.
-            className="chat-scroll min-h-0 min-w-[240px] flex-1 basis-0 overflow-y-auto pb-[72px]"
+            // A lane on the List's band surface; room at its end for the Supervisor's button, so it
+            // never covers a card.
+            className="chat-scroll min-h-0 min-w-[240px] flex-1 basis-0 overflow-y-auto rounded-lg bg-muted/50 px-1.5 pt-1 pb-[72px]"
           >
             <SidebarSection
               title={title}
               label
-              action={
-                title === "Needs you" && all.length > 0 ? (
-                  // What waits on the person, in the Needs you colour.
-                  <span data-board-needs-count="" className="mr-2 flex shrink-0">
-                    <NeedsYouCount count={all.length} />
-                  </span>
-                ) : (
-                  <span className="shrink-0 pr-2 text-xs text-muted-foreground tabular-nums">
-                    {all.length}
-                  </span>
-                )
-              }
+              lead={<GroupIcon group={title} />}
+              count={<GroupCount group={title} count={all.length} />}
             >
-              <ul className="space-y-3 pt-1">
+              <ul className="space-y-2 px-0.5 pt-1">
                 {shown.map((row) => (
                   <OverviewCard
                     key={row.agent.id}

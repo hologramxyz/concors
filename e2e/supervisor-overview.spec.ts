@@ -72,7 +72,7 @@ test("Overview shows each session's status, what it needs, and the gist of its o
     await expect(needsYou).toContainText("Wants to run a command");
     await expect(needsYou).not.toContainText("waiting on you");
     // Its count in the same yellow pill as the Board's column and the sidebar.
-    await expect(needsYou.locator("[data-list-needs-count] [data-needs-you-count]")).toHaveClass(
+    await expect(needsYou.locator("[data-group-needs-count] [data-needs-you-count]")).toHaveClass(
       /bg-warning/,
     );
     await expect(needsYou.locator("code, pre")).toHaveCount(0);
@@ -120,7 +120,8 @@ test("Overview shows each session's status, what it needs, and the gist of its o
     await expect(page.getByTestId("supervisor-page")).toHaveCount(0);
     await overviewNav(page).click();
     const done = overview.getByRole("region", { name: "Done" });
-    const doneToggle = done.getByRole("button", { name: "Done", exact: true });
+    // Its header reads its name, then its count.
+    const doneToggle = done.locator("h2 button");
     await expect(doneToggle).toHaveAttribute("aria-expanded", "false");
     await expect(done.getByRole("button", { name: /Game QA/ })).toBeHidden();
     await doneToggle.click();
@@ -350,6 +351,11 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     await expect(target).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(name).toBeFocused();
+    // Asking shows once focus reaches it, before the answers.
+    await page.keyboard.press("Tab");
+    const rowAsk = row.getByRole("button", { name: "Ask Supervisor", exact: true });
+    await expect(rowAsk).toBeFocused();
+    await expect(rowAsk).toHaveCSS("opacity", "1");
     await page.keyboard.press("Tab");
     await expect(row.getByRole("button", { name: "Allow once", exact: true })).toBeFocused();
 
@@ -565,7 +571,8 @@ test("the review card says what the agent last said, and nothing twice", async (
       await page.keyboard.press("Tab");
       await expect(card.getByRole("button", { name, exact: true })).toBeFocused();
     }
-    // The same order as its own row's buttons, once the card is closed.
+    // Its own row, once the card is closed: one line, asking (shown while the row is in hand) just
+    // left of the answers, and its age at the right end in a slot of its own.
     const ownRow = needsYou
       .locator("[data-overview-needs-row]")
       .filter({ has: page.getByRole("button", { name: "Review Game QA" }) });
@@ -574,31 +581,26 @@ test("the review card says what the agent last said, and nothing twice", async (
     const rowActions = ownRow.getByRole("button", {
       name: /^(Allow once|Decline|Ask Supervisor)$/,
     });
-    await expect(rowActions).toHaveText(order);
+    await expect(rowActions).toHaveText(["Ask Supervisor", "Allow once", "Decline"]);
     const rowBoxes = await lefts(rowActions);
     expect([...rowBoxes].sort((a, b) => a - b)).toEqual(rowBoxes);
-    // On the row too: the answers at the left under its sentence, asking at the right edge of the
-    // card's content.
-    const rowSides = await ownRow.evaluate((li, askLabel) => {
-      const named = (name: string) =>
-        [...li.querySelectorAll("button")]
-          .find((button) => button.textContent?.trim() === name)
-          ?.getBoundingClientRect();
-      const sentence = li.querySelector("[data-overview-sentence]");
+    const rowSides = await ownRow.evaluate((li) => {
+      const content = li.querySelector(":scope > div") as HTMLElement;
+      const box = content.getBoundingClientRect();
+      const age = content.lastElementChild?.getBoundingClientRect();
       return {
-        contentRight: (() => {
-          const content = li.querySelector(":scope > div");
-          if (!content) return -1;
-          const box = content.getBoundingClientRect();
-          return Math.round(box.right - parseFloat(getComputedStyle(content).paddingRight));
-        })(),
-        askRight: Math.round(named(askLabel)?.right ?? 0),
-        allowLeft: Math.round(named("Allow once")?.left ?? 0),
-        lineLeft: Math.round(sentence?.getBoundingClientRect().left ?? -1),
+        height: Math.round(li.getBoundingClientRect().height),
+        ageRight: Math.round(age?.right ?? 0),
+        contentRight: Math.round(box.right - parseFloat(getComputedStyle(content).paddingRight)),
       };
-    }, "Ask Supervisor");
-    expect(rowSides.askRight).toBe(rowSides.contentRight);
-    expect(rowSides.allowLeft).toBe(rowSides.lineLeft);
+    });
+    // The sidebar's row height (2rem).
+    expect(rowSides.height).toBe(
+      await page.evaluate(() =>
+        Math.round(parseFloat(getComputedStyle(document.documentElement).fontSize) * 2),
+      ),
+    );
+    expect(rowSides.ageRight).toBe(rowSides.contentRight);
     await open("Game QA");
     await expect(card.getByRole("button", { name: "Open chat" })).toHaveCount(0);
     // The command only behind "Details", closed.
@@ -923,6 +925,70 @@ test("Overview switches between List and Board, filters by workspace, and rememb
     await expect(board.locator("[data-board-card]", { hasText: "Game QA" })).toHaveCount(1);
     await views.getByRole("tab", { name: "List" }).click();
     await expect(overview).toBeVisible();
+  } finally {
+    await cleanup();
+  }
+});
+
+test("Overview's toolbar holds still between List and Board, which start at one edge", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", {
+    delegate: false,
+    work: true,
+  });
+  try {
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const filter = page.getByRole("button", { name: /^Workspaces shown:/ });
+    const views = page.getByRole("tablist", { name: "Overview view" });
+    const toolbar = page.locator("[data-overview-toolbar]");
+    const where = async () => [
+      await filter.boundingBox(),
+      await views.boundingBox(),
+      await page.getByRole("heading", { level: 1, name: "Overview" }).boundingBox(),
+    ];
+    await views.getByRole("tab", { name: "List" }).click();
+    await expect(list(page)).toBeVisible();
+    const inList = await where();
+    // The filter at the page's left padding, the switch at the right end of the same row.
+    const [bar, box] = [await toolbar.boundingBox(), inList[1]];
+    expect(bar && box && Math.abs(bar.x + bar.width - (box.x + box.width))).toBeLessThan(1);
+    expect(bar && inList[0] && Math.abs(bar.x - inList[0].x)).toBeLessThan(1);
+    const rowLeft = (await list(page).locator("section").first().boundingBox())?.x;
+    for (let turn = 0; turn < 3; turn++) {
+      await views.getByRole("tab", { name: "Board" }).click();
+      await expect(page.locator("[data-board-column]").first()).toBeVisible();
+      expect(await where()).toEqual(inList);
+      await views.getByRole("tab", { name: "List" }).click();
+      await expect(list(page)).toBeVisible();
+      expect(await where()).toEqual(inList);
+    }
+    await views.getByRole("tab", { name: "Board" }).click();
+    const columnLeft = (await page.locator("[data-board-column]").first().boundingBox())?.x;
+    expect(Math.abs((rowLeft ?? 0) - (columnLeft ?? -10))).toBeLessThan(1);
+    // Asking shows on a card only while it is hovered.
+    const working = page.locator('[data-board-column="Working"] [data-board-card]').first();
+    const ask = working.getByRole("button", { name: "Ask Supervisor" });
+    await expect(ask).toHaveCSS("opacity", "0");
+    await working.hover({ position: { x: 4, y: 4 } });
+    await expect(ask).toHaveCSS("opacity", "1");
+    // Short of room, the columns keep their width and the Board scrolls sideways.
+    await page.setViewportSize({ width: 800, height: 700 });
+    const board = page.locator("[data-board]");
+    await expect.poll(() => board.evaluate((el) => el.scrollWidth > el.clientWidth + 1)).toBe(true);
+    for (const column of await page.locator("[data-board-column]").all())
+      expect((await column.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(239);
+    // The List's rows stay one line, their words cut with an ellipsis.
+    await views.getByRole("tab", { name: "List" }).click();
+    // One line each, the sidebar's row height (2rem).
+    const rowHeight = await page.evaluate(() =>
+      Math.round(parseFloat(getComputedStyle(document.documentElement).fontSize) * 2),
+    );
+    for (const row of await list(page).locator('[data-overview-card="row"]').all())
+      expect(Math.round((await row.boundingBox())?.height ?? 0)).toBe(rowHeight);
+    await page.setViewportSize({ width: 1280, height: 800 });
   } finally {
     await cleanup();
   }

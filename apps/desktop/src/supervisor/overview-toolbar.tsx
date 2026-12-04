@@ -13,8 +13,8 @@ import {
 import { ALL_WORKSPACES, type OverviewView } from "./overview-prefs";
 
 /**
- * Overview's top row: which workspaces it shows ("In: All workspaces"), and, on a desktop, List or
- * Board, as the Pull requests page switches states.
+ * Overview's top row: which workspaces it shows ("In: All workspaces") at its left, and, on a
+ * desktop, List or Board at its right end, as the Pull requests page switches states.
  */
 export function OverviewToolbar({
   workspaces,
@@ -59,6 +59,7 @@ export function OverviewToolbar({
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>
+      {/* At the row's right end; the filter keeps the left. */}
       {view && onView && <ViewSwitch view={view} onChange={onView} />}
     </div>
   );
@@ -96,7 +97,7 @@ function ViewSwitch({
       role="tablist"
       aria-label="Overview view"
       data-overview-switch=""
-      className="inline-flex shrink-0 rounded-[calc(var(--radius-md)+(0.125rem+1px)*var(--concentric))] border bg-muted/50 p-0.5"
+      className="ml-auto inline-flex shrink-0 rounded-[calc(var(--radius-md)+(0.125rem+1px)*var(--concentric))] border bg-muted/50 p-0.5"
     >
       <button
         type="button"

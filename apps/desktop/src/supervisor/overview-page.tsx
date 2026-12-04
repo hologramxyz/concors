@@ -106,16 +106,16 @@ export function Overview({
   };
   return (
     <div data-overview-page="" className="relative flex h-full min-h-0 min-w-0 flex-col">
+      {/* The same in List and on Board, at the page's own side padding, so nothing above the
+          content moves when the view changes. */}
       <div className={compact ? "shrink-0 px-3 pt-2" : "shrink-0 px-4 pt-3"}>
-        <div className={view === "list" ? "mx-auto w-full max-w-chat" : undefined}>
-          <OverviewToolbar
-            workspaces={workspaces}
-            filter={filter}
-            onFilter={setFilter}
-            view={compact ? undefined : view}
-            onView={compact ? undefined : setView}
-          />
-        </div>
+        <OverviewToolbar
+          workspaces={workspaces}
+          filter={filter}
+          onFilter={setFilter}
+          view={compact ? undefined : view}
+          onView={compact ? undefined : setView}
+        />
       </div>
       {view === "list" ? (
         <OverviewList

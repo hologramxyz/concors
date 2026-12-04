@@ -9,6 +9,9 @@ export function SidebarSection({
   icon,
   label = false,
   defaultExpanded = true,
+  lead,
+  count,
+  className,
 }: {
   title: string;
   /** Beside the title; given as a function, it is drawn for whether the section is open. */
@@ -20,6 +23,12 @@ export function SidebarSection({
   label?: boolean;
   /** Whether the section starts open; it is not remembered once toggled. */
   defaultExpanded?: boolean;
+  /** Between the chevron and the title: the group's own mark (Overview's groups). */
+  lead?: ReactNode;
+  /** Right after the title, in the toggle: how many it holds (Overview's groups). */
+  count?: ReactNode;
+  /** The header's own surface and spacing, where it differs from the sidebar's. */
+  className?: string | undefined;
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const action = typeof actionOf === "function" ? actionOf(expanded) : actionOf;
@@ -28,7 +37,7 @@ export function SidebarSection({
     <section aria-label={title}>
       <div
         // Its keyboard focus ring runs the whole header, its count or action too, not the toggle alone.
-        className={`group/section flex items-center gap-1 rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible:not([data-pointer-focus])]:bg-sidebar-accent/70 has-[>h2>button:focus-visible:not([data-pointer-focus])]:outline-2 ${compact ? "h-[32px] justify-center" : label ? "h-7" : "h-8"}`}
+        className={`group/section flex items-center gap-1 rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible:not([data-pointer-focus])]:bg-sidebar-accent/70 has-[>h2>button:focus-visible:not([data-pointer-focus])]:outline-2 ${compact ? "h-[32px] justify-center" : label ? "h-7" : "h-8"} ${className ?? ""}`}
       >
         {compact && action ? (
           <>
@@ -51,7 +60,9 @@ export function SidebarSection({
                   className={`${label ? "size-3.5" : "size-4"} transition-transform ${expanded ? "rotate-90" : ""}`}
                 />
               )}
+              {!compact && lead}
               <span className={compact ? "sr-only" : undefined}>{title}</span>
+              {!compact && count}
             </button>
           </h2>
         )}

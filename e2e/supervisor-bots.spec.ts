@@ -67,7 +67,9 @@ test("Overview counts what needs you, and its board's card opens the review", as
   await expect(page.locator('[data-board-column="Needs you"] [data-board-card]')).toHaveCount(
     total,
   );
-  await expect(page.locator("[data-board-needs-count]")).toHaveText(String(total));
+  await expect(page.locator('[data-board-column="Needs you"] [data-group-needs-count]')).toHaveText(
+    String(total),
+  );
   // Its card opens the review on it.
   await page
     .locator('[data-board-column="Needs you"] [data-board-card]')
@@ -163,20 +165,25 @@ test("a question card on the board answers from the Needs you review", async ({ 
     .locator('[data-board-column="Needs you"] [data-board-card]')
     .filter({ hasText: "Which color?" });
   await expect(card).toHaveCount(1);
-  // Answer, the size of an approval's Allow once, then asking the Supervisor at the right edge.
+  // In its footer: its age at the left, then asking the Supervisor (its icon, named by its
+  // tooltip, shown while the card is hovered or focused), then Answer, the size of an approval's
+  // Allow once, at the right edge.
   const answer = card.getByRole("button", { name: "Answer", exact: true });
   await expect(answer).toHaveAttribute("data-size", "xs");
   await expect(answer).toHaveAttribute("data-variant", "default");
   const ask = card.getByRole("button", { name: "Ask Supervisor", exact: true });
+  await expect(ask).toHaveCSS("opacity", "0");
+  await card.hover({ position: { x: 4, y: 4 } });
+  await expect(ask).toHaveCSS("opacity", "1");
   const [cardBox, answerBox, askBox] = [
     await card.boundingBox(),
     await answer.boundingBox(),
     await ask.boundingBox(),
   ];
-  expect(answerBox && askBox && askBox.x > answerBox.x + answerBox.width).toBe(true);
-  expect(cardBox && askBox && cardBox.x + cardBox.width - (askBox.x + askBox.width)).toBeLessThan(
-    16,
-  );
+  expect(answerBox && askBox && askBox.x + askBox.width < answerBox.x).toBe(true);
+  expect(
+    cardBox && answerBox && cardBox.x + cardBox.width - (answerBox.x + answerBox.width),
+  ).toBeLessThan(16);
   // Asking about it opens the Supervisor's quick chat, closed or not, with its own conversation
   // named in the message by its avatar.
   const popup = page.getByRole("region", { name: "Supervisor", exact: true });
@@ -229,7 +236,10 @@ test("needs you is yellow everywhere, with readable counts, and red only for fai
   await expect.poll(count, { timeout: 20000 }).toBe(before + 1);
   const pill = page.locator("[data-overview-nav] [data-needs-you-count]");
   // The same pill on the Board's column (the List's header has it too).
-  const badges = [pill, page.locator("[data-board-needs-count] [data-needs-you-count]")];
+  const badges = [
+    pill,
+    page.locator('[data-board-column="Needs you"] [data-group-needs-count] [data-needs-you-count]'),
+  ];
   const contrast = (badge: (typeof badges)[number]) =>
     badge.evaluate((element) => {
       const rgb = (color: string) => {
