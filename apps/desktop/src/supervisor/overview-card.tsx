@@ -309,8 +309,11 @@ export function OverviewCard({
         data-selected={selected || open || undefined}
         className={cn(
           "group/item min-w-0 rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70",
-          // Open, a card on the page, as the Board's.
-          open && "rounded-lg bg-card shadow-xs hover:bg-card has-[:focus-visible]:bg-card",
+          // Open, a card on the page, as the Board's. In dark, the raised surface dialogs sit on with
+          // the header band's own tint laid over it, so it reads lighter than the bands and a hovered
+          // row around it.
+          open &&
+            "rounded-lg bg-card shadow-xs hover:bg-card has-[:focus-visible]:bg-card dark:bg-popover dark:[background-image:linear-gradient(var(--lift),var(--lift))] dark:[--lift:color-mix(in_oklab,var(--raised-fill)_50%,transparent)] dark:hover:bg-popover dark:has-[:focus-visible]:bg-popover",
           selected && "bg-sidebar-accent hover:bg-sidebar-accent",
         )}
         onKeyDown={(event) => {
