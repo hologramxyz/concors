@@ -535,6 +535,43 @@ export class TestAgentProvider implements AgentProvider {
     } else if (text === "primitive-empty-reply") {
       // A reply that says nothing, as Claude gives one to a message that asked for none.
       this.reply(this.turnId, "No response requested.");
+    } else if (text === "primitive-plain-steps") {
+      // A turn's steps as an agent takes them: a command it describes, one it does not, a read,
+      // an edit and a search, each with what a person opens it for.
+      const steps: Record<string, unknown>[] = [
+        {
+          type: "commandExecution",
+          command: "pnpm test --filter cart",
+          description: "Run test suite before the fix",
+          aggregatedOutput: "Tests  12 passed (12)",
+          exitCode: 0,
+        },
+        {
+          type: "commandExecution",
+          command: "git status --short",
+          aggregatedOutput: " M src/cart.js",
+          exitCode: 0,
+        },
+        { type: "fileRead", path: `${this.cwd}/README.md`, output: "# Star Catcher" },
+        {
+          type: "fileChange",
+          changes: [
+            { path: `${this.cwd}/src/cart.js`, diff: "-const total = 0;\n+let total = 0;" },
+          ],
+        },
+        { type: "search", tool: "Grep", query: "calculateTotal", output: "src/cart.js:12" },
+      ];
+      steps.forEach((step, index) =>
+        this.emit("item/completed", {
+          item: {
+            id: `plain-${this.turnId}-${index}`,
+            status: "completed",
+            cwd: this.cwd,
+            ...step,
+          },
+        }),
+      );
+      this.reply(this.turnId, "Fixed the cart total; the tests pass.");
     } else if (text === "primitive-failed-command") {
       // A command that exits non-zero with an error line, as a failed test run reports one.
       this.emit("item/completed", {

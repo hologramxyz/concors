@@ -31,19 +31,16 @@ const row = (item: TimelineEntry, live: boolean) =>
 
 describe("a step row's verb", () => {
   it("says a finished Edit edited its file, even if its copy never heard the call end", () => {
-    expect(row(step("Edit", "completed"), false)).toMatch(
-      /Edited\s+\/work\/concors-test\/math\.js/,
-    );
+    // By the file's own name; its whole path is in the row's tooltip.
+    expect(row(step("Edit", "completed"), false)).toMatch(/Edited\s+math\.js/);
     // The turn is over, so a call still marked running is not running any more.
     const stale = row(step("Edit", "running"), false);
-    expect(stale).toMatch(/Edited\s+\/work\/concors-test\/math\.js/);
+    expect(stale).toMatch(/Edited\s+math\.js/);
     expect(stale).not.toContain("Editing");
   });
 
   it("says a finished Write created its file", () => {
-    expect(row(step("Write", "completed"), false)).toMatch(
-      /Created\s+\/work\/concors-test\/math\.js/,
-    );
+    expect(row(step("Write", "completed"), false)).toMatch(/Created\s+math\.js/);
     expect(row(step("Write", "running"), false)).not.toContain("Creating");
   });
 
@@ -73,15 +70,51 @@ describe("a declined request's row", () => {
     );
   });
 
-  it("names a declined file by its path, with no counts and no link to open it", () => {
+  it("names a declined file by its name, with no counts and no link to open it", () => {
     const html = renderToStaticMarkup(
       createElement(TimelineItem, {
         item: { ...step("Write", "failed"), approval: "Declined" },
         live: false,
       }),
     );
-    expect(text(html.replace(/<[^>]+>/g, " "))).toBe("Declined /work/concors-test/math.js");
+    expect(text(html.replace(/<[^>]+>/g, " "))).toBe("Declined math.js");
     expect(html).not.toContain("text-destructive");
     expect(html).not.toContain("+1");
+  });
+});
+
+describe("a step row in plain words", () => {
+  const shell = (description?: string): TimelineEntry => ({
+    ...step("Edit", "completed"),
+    id: "tool-shell",
+    title: "Run command",
+    text: "pnpm test --filter cart",
+    detail: "Tests  12 passed (12)",
+    presentation: {
+      type: "shell",
+      command: "pnpm test --filter cart",
+      ...(description ? { description } : {}),
+    },
+  });
+  const text = (html: string) => html.replace(/\s+/g, " ").trim();
+
+  it("reads a command as what the agent said it is for, its command behind the chevron", () => {
+    const line = text(row(shell("Run test suite before the fix"), false));
+    expect(line).toBe("Run test suite before the fix");
+    expect(line).not.toContain("pnpm");
+    // Without words of its own, as before.
+    expect(text(row(shell(), false))).toBe("Ran a command");
+  });
+
+  it("reads a search as searching the project, its pattern behind the chevron", () => {
+    const search: TimelineEntry = {
+      ...step("Edit", "completed"),
+      id: "tool-search",
+      title: "Grep",
+      text: "calculateTotal",
+      detail: "src/cart.js:12",
+      presentation: { type: "search" },
+    };
+    expect(text(row(search, false))).toBe("Searched the project");
   });
 });

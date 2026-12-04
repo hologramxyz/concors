@@ -91,6 +91,8 @@ import {
   stepKind,
   stepSummary,
   stepTarget,
+  stepDescription,
+  fileName,
   type StepKind,
 } from "./step-groups";
 
@@ -490,7 +492,7 @@ const STEP_VERBS: Record<StepKind, string> = {
   read: "Read",
   create: "Created",
   edit: "Edited",
-  search: "Searched for",
+  search: "Searched",
   web: "Searched the web for",
   thinking: "Thought",
 };
@@ -502,7 +504,7 @@ const LIVE_VERBS: Record<StepKind, string> = {
   read: "Reading",
   create: "Creating",
   edit: "Editing",
-  search: "Searching for",
+  search: "Searching",
   web: "Searching the web for",
   thinking: "Thinking",
 };
@@ -559,7 +561,6 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
   const [open, setOpen] = useState(false);
   const kind = stepKind(item) ?? "tool";
   const Icon = STEP_ICONS[kind];
-  const short = useShortPath();
   // A request the person turned down did not run: the row says so in its verb ("Declined a
   // command"), in the row's quiet ink, and leaves out what only a call that ran has (an exit code,
   // a diff's counts, a file to open). It still opens to what was asked for.
@@ -570,7 +571,12 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
   // Running only while its turn is: a finished turn has nothing left running, even when the
   // client's copy of a call never heard it end (it would read "Editing" for good).
   const running = live && item.status === "running";
-  const hasDetails = hasMeaningfulToolCallDetail(toolDetail(item));
+  // What the agent said the command is for, which the row reads in place of "Ran a command"; the
+  // command itself stays behind the chevron, as does a search's pattern.
+  const said = declined ? undefined : stepDescription(item, kind);
+  const hasDetails =
+    hasMeaningfulToolCallDetail(toolDetail(item)) ||
+    ((kind === "search" || kind === "command") && !!item.text.trim());
   const stat =
     !declined && (kind === "edit" || kind === "create")
       ? (item.presentation?.files ?? []).reduce(
@@ -609,7 +615,7 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
         <Icon className="size-3.5 shrink-0 text-muted-foreground" />
       )}
       <span className={`shrink-0 text-muted-foreground ${running ? "agent-shimmer" : ""}`}>
-        {declined ? DECLINED : (control?.verb ?? (running ? LIVE_VERBS : STEP_VERBS)[kind])}
+        {declined ? DECLINED : (said ?? control?.verb ?? (running ? LIVE_VERBS : STEP_VERBS)[kind])}
       </span>
     </>
   );
@@ -665,7 +671,7 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
           <span className="flex min-w-0 items-center">
             <span className="flex min-w-0 items-center gap-2">
               <span id={`${id}-path`} className="contents">
-                <FilePathLink path={file} label={short(file)} />
+                <FilePathLink path={file} label={fileName(file)} />
                 {more}
               </span>
               <span id={`${id}-rest`} aria-hidden className="contents">
@@ -689,17 +695,19 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
               {file ? (
                 // Outside the workspace: as a chat message shows a file it cannot open.
                 <>
-                  <FilePathLink path={file} label={short(file)} />
+                  <FilePathLink path={file} label={fileName(file)} />
                   {more}
                 </>
               ) : (
-                <span
-                  ref={target}
-                  className={`min-w-0 truncate ${kind === "command" ? "text-muted-foreground" : ""} ${running ? "agent-shimmer" : ""}`}
-                  title={stepPaths(item, kind)}
-                >
-                  {control ? control.target : stepTarget(item, kind, short)}
-                </span>
+                !said && (
+                  <span
+                    ref={target}
+                    className={`min-w-0 truncate ${kind === "command" || kind === "search" ? "text-muted-foreground" : ""} ${running ? "agent-shimmer" : ""}`}
+                    title={stepPaths(item, kind)}
+                  >
+                    {control ? control.target : stepTarget(item, kind, fileName)}
+                  </span>
+                )
               )}
               {rest}
             </span>
@@ -717,7 +725,7 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
           <StepDetails
             item={item}
             running={running}
-            shown={kind === "command" ? stepTarget(item, kind) : null}
+            shown={kind === "command" || kind === "search" ? stepTarget(item, kind) : null}
             cut={cut}
             className="rounded-lg border"
           />
@@ -1465,12 +1473,11 @@ export function RowWorkspace({ sessionId }: { sessionId: string }) {
 
 /**
  * A request a chat is waiting on, as a block (see `NeedsBlock`): "Needs your approval" or "Needs
- * your answer", then, above a command, what Claude Code says it is for, as the approval card has it,
- * then what the request is for in normal ink as Overview's approval line reads it (a
- * command in monospace, a file request as its tool beside the shortened path), clamped to two lines
- * that the state line opens in place, then how many instructions are queued behind it, small and
- * muted. Then "Review request details" where they add to the action (see `rowReviewView`),
- * closed at first. Last, Allow once and Decline where the request can be answered here; a question, a plan
+ * your answer", then what the request is for in plain words, in normal ink: for a command, what
+ * Claude Code says it is for, else "Run a command"; a file request as its tool beside the
+ * shortened path. Clamped to two lines that the state line opens in place, then how many
+ * instructions are queued behind it, small and muted. Then "Review request details", closed at
+ * first, with a command in full, or what adds to the action (see `rowReviewView`). Last, Allow once and Decline where the request can be answered here; a question, a plan
  * or a mode change has "Open chat" instead. Once answered, the daemon rewrites the same item, and
  * it becomes an answered row in the same place.
  */
@@ -1521,8 +1528,18 @@ function PendingBlock({
   // What the request would write, change or run, beyond what the action line quotes. A Codex file
   // change keeps its diff in the worker chat's timeline, which this chat does not have: none.
   const details = useMemo(() => (request ? approvalDetails(request) : null), [request]);
-  const review = useMemo(() => rowReviewView(details, notice.action), [details, notice.action]);
-  const description = rowDescription(details, notice.command);
+  // A command leads in plain words, what Claude Code says it is for or "Run a command"; the
+  // command itself is behind "Review request details", in full.
+  const review = useMemo(
+    () =>
+      notice.command
+        ? (rowReviewView(details, "") ?? { kind: "input" as const, text: notice.action })
+        : rowReviewView(details, notice.action),
+    [details, notice.action, notice.command],
+  );
+  const plain = notice.command
+    ? (rowDescription(details, notice.command) ?? "Run a command")
+    : undefined;
   return (
     <NeedsBlock
       label={`${chat.label} ${word.toLowerCase()}`}
@@ -1531,14 +1548,12 @@ function PendingBlock({
       state={word}
       toggle={expandable ? { open, onToggle: () => setOpen((v) => !v) } : null}
     >
-      {/* What Claude Code says the command is for, in words above it as the card has it. */}
-      {description && <p className="text-xs break-words text-muted-foreground">{description}</p>}
       <div
         ref={text}
         data-pending-action
         className={`py-0.5 leading-5 break-words text-foreground ${open ? "" : "line-clamp-2"}`}
       >
-        <ApprovalAction needs={needs} short={short} ink="text-foreground" />
+        {plain ?? <ApprovalAction needs={needs} short={short} ink="text-foreground" />}
       </div>
       {notice.queued && (
         <p className="text-xs text-muted-foreground">{queuedWords(notice.queued)}</p>
@@ -1621,10 +1636,14 @@ export function LiveLine({
 }) {
   const [open, setOpen] = useState(false);
   const kind = step && stepKind(step);
-  const short = useShortPath();
   const nameOf = useNameOf();
   const control = step && kind === "tool" ? controlStep(step, nameOf, true) : undefined;
-  const hasDetails = !!step && !waiting && hasMeaningfulToolCallDetail(toolDetail(step));
+  const said = step && kind ? stepDescription(step, kind) : undefined;
+  const hasDetails =
+    !!step &&
+    !waiting &&
+    (hasMeaningfulToolCallDetail(toolDetail(step)) ||
+      ((kind === "search" || kind === "command") && !!step.text.trim()));
   const line = useRef<HTMLSpanElement>(null);
   const cut = useCutOff(line, open);
   return (
@@ -1641,6 +1660,7 @@ export function LiveLine({
           <BrailleSpinner />
           <span ref={line} className="agent-shimmer min-w-0 truncate">
             {waiting ??
+              said ??
               control?.verb ??
               (kind && kind !== "thinking" ? (
                 LIVE_VERBS[kind]
@@ -1653,15 +1673,15 @@ export function LiveLine({
               ) : (
                 "Working…"
               ))}
-            {!waiting && kind && kind !== "thinking" && (!control || control.target) && (
+            {!waiting && !said && kind && kind !== "thinking" && (!control || control.target) && (
               <>
                 {" "}
                 {/* What it acts on in full ink; "a command" stays as quiet as its verb. */}
                 <span
-                  className={kind === "command" ? "" : "text-foreground"}
+                  className={kind === "command" || kind === "search" ? "" : "text-foreground"}
                   title={stepPaths(step, kind)}
                 >
-                  {control ? control.target : stepTarget(step, kind, short)}
+                  {control ? control.target : stepTarget(step, kind, fileName)}
                 </span>
               </>
             )}
@@ -1680,7 +1700,7 @@ export function LiveLine({
             <StepDetails
               item={step}
               running
-              shown={kind === "command" ? stepTarget(step, kind) : null}
+              shown={kind === "command" || kind === "search" ? stepTarget(step, kind) : null}
               cut={cut}
               className="rounded-lg border"
             />

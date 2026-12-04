@@ -517,7 +517,7 @@ describe("stepTarget", () => {
     expect(stepTarget(script, "command")).toBe("a command");
   });
 
-  it("keeps the words other steps already read in", () => {
+  it("keeps the words other steps already read in, a search's aside", () => {
     const read = item({
       text: "/w/src/app.ts",
       presentation: {
@@ -527,7 +527,8 @@ describe("stepTarget", () => {
       },
     });
     expect(stepTarget(read, "read", (path) => path.replace("/w/", ""))).toBe("src/app.ts");
-    expect(stepTarget(item({ text: "vitest config" }), "search")).toBe("vitest config");
+    // A search reads as searching the project; its pattern is in the opened row.
+    expect(stepTarget(item({ text: "vitest config" }), "search")).toBe("the project");
     expect(stepTarget(item({ title: "mcp__github__create_issue" }), "tool")).toBe("Create issue");
   });
 });

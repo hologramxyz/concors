@@ -188,6 +188,9 @@ export const AgentActivityStepSchema = z.object({
 export type AgentActivityStep = z.infer<typeof AgentActivityStepSchema>;
 const AgentPresentationSchema = z.object({
   type: z.enum(["shell", "files", "mcp", "search", "sub_agent", "plan", "thinking"]),
+  // What the agent says the call is for, in its own words ("Run the test suite before the fix"),
+  // when its tool takes one, as Claude Code's shell tool does.
+  description: z.string().max(300).optional(),
   command: z.string().max(16000).optional(),
   cwd: z.string().optional(),
   output: z.string().max(16000).optional(),

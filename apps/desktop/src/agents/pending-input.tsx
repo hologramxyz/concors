@@ -78,9 +78,11 @@ export function PendingInput({
     return () => observer.disconnect();
   }, []);
   // What the header shows whole, the details leave out; with nothing else to add there are none.
-  const view = reviewView(review, !!review?.repeats && !clipped);
-  const reviewable = !!view;
   const command = review?.view.kind === "command" ? review.view.command?.trim() : undefined;
+  // A command leads in plain words (what Claude Code says it is for, or "Run a command"), so its
+  // details always hold it in full.
+  const view = reviewView(review, !command && !!review?.repeats && !clipped);
+  const reviewable = !!view;
   // With neither a plan nor details, the header sits straight on the answers, as evenly spaced.
   const body = pending.plan !== undefined || reviewable;
   const section = useRef<HTMLElement>(null);
@@ -164,20 +166,23 @@ export function PendingInput({
           ) : (
             lead && (
               <>
-                {/* What Claude Code says a command is for, in words above it. */}
-                {review?.description && (
-                  <p className="text-xs break-words text-muted-foreground">{review.description}</p>
+                {/* A command in plain words; the command itself is in "Review request details". */}
+                {pending.kind === "approval" && command ? (
+                  <p data-pending-plain="" className="text-xs break-words text-foreground">
+                    {review?.description || "Run a command"}
+                  </p>
+                ) : (
+                  <p
+                    ref={pending.kind === "approval" ? measure : undefined}
+                    className={`text-xs break-words whitespace-pre-wrap text-muted-foreground ${pending.kind === "approval" ? "line-clamp-3" : ""}`}
+                  >
+                    {pending.kind === "approval" ? (
+                      <LeadText text={leadPreview(lead)} command={command} />
+                    ) : (
+                      lead
+                    )}
+                  </p>
                 )}
-                <p
-                  ref={pending.kind === "approval" ? measure : undefined}
-                  className={`text-xs break-words whitespace-pre-wrap text-muted-foreground ${pending.kind === "approval" ? "line-clamp-3" : ""}`}
-                >
-                  {pending.kind === "approval" ? (
-                    <LeadText text={leadPreview(lead)} command={command} />
-                  ) : (
-                    lead
-                  )}
-                </p>
               </>
             )
           )}

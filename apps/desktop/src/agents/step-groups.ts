@@ -391,10 +391,29 @@ export function commandLine(command: string): string {
 /** A command step's words beside its verb: "Ran a command", "Running a command". */
 const COMMAND_TARGET = "a command";
 
+/** A search step's words beside its verb: "Searched the project", "Searching the project". */
+const SEARCH_TARGET = "the project";
+
+/** A path's last part, the file's own name: "src/cart.js" → "cart.js". */
+export function fileName(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+}
+
 /**
- * What a step acted on: the file, the query, or the tool's name. A command reads "a command":
- * someone scanning the chat needs to know one ran and how it ended, not its text, which the row
- * shows once opened. A file is written as `short` writes it (see `useShortPath`).
+ * What the agent said a command step is for, in its own words ("Run test suite before the fix"),
+ * which its row reads in place of its verb and "a command". Nothing for any other step, or a
+ * command it gave no words to.
+ */
+export function stepDescription(item: AgentItem, kind: StepKind): string | undefined {
+  if (kind !== "command") return undefined;
+  return item.presentation?.description?.trim() || undefined;
+}
+
+/**
+ * What a step acted on: the file, "the project" for a search, or the tool's name. A command reads
+ * "a command" and a search "the project": someone scanning the chat needs to know one ran and how
+ * it ended, not its text or its pattern, which the row shows once opened. A file is written as
+ * `short` writes it; a step row passes `fileName`, so a row reads "Edited cart.js".
  */
 export function stepTarget(
   item: AgentItem,
@@ -408,5 +427,6 @@ export function stepTarget(
     return short(files[0]?.path ?? item.text);
   }
   if (kind === "tool") return toolDisplayName(item.title);
+  if (kind === "search") return SEARCH_TARGET;
   return item.text;
 }
