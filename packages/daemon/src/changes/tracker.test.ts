@@ -156,6 +156,29 @@ describe("working-tree line counts", () => {
     );
   });
 
+  it("matches numstat after converting working-tree encodings and line endings", async () => {
+    const root = gitRepo();
+    roots.push(root);
+    const le = "encoded-le";
+    const be = "encoded-be";
+    writeFileSync(
+      join(root, ".gitattributes"),
+      `${le} working-tree-encoding=UTF-16LE text eol=crlf\n${be} working-tree-encoding=UTF-16\n`,
+    );
+    writeFileSync(join(root, le), Buffer.from("été\r\nold\r\n", "utf16le"));
+    writeFileSync(join(root, be), Buffer.from("\uFEFFété\nold\n", "utf16le").swap16());
+    await runGit(root, ["add", "--", ".gitattributes", le, be]);
+    await runGit(root, ["commit", "-m", "Add encoded files"]);
+    writeFileSync(join(root, le), Buffer.from("été\r\nnew\r\nextra\r\n", "utf16le"));
+    writeFileSync(join(root, be), Buffer.from("\uFEFFété\nnew\nextra\n", "utf16le").swap16());
+
+    const expected = parseNumstat(await runGit(root, ["diff", "HEAD", "--numstat", "-z"]));
+    expect(expected).toEqual(
+      new Map([le, be].map((path) => [path, { added: 2, removed: 1, binary: false }])),
+    );
+    expect(await lineCounts(root, await checkoutStatus(root))).toEqual(expected);
+  });
+
   it("returns no counts for an empty set of paths", async () => {
     const run = vi.fn<git.GitRun>();
     expect(await lineCounts("", new Map(), run)).toEqual(new Map());

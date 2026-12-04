@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_CHANGE_DIFF, type SessionChangeFile } from "@concors/protocol";
 import { diffLines } from "diff";
+import { decode, encodingExists } from "iconv-lite";
 import { gitEnvironment } from "../projects/repositories.ts";
 
 /**
@@ -152,7 +153,7 @@ export async function lineCounts(
     const chunk = names.slice(i, i + 200);
     // On Windows, Git's mmap of a worktree file can prevent an editor from truncating it.
     const blobs = await committedBlobs(root, base, chunk, run);
-    let normalize: Promise<(path: string, prior: string, current: string) => string> | undefined;
+    const { modes, autoCrlf } = await lineAttributes(root, chunk, run);
     for (const path of chunk) {
       const prior = blobs.get(path);
       if (prior === undefined) continue;
@@ -161,8 +162,11 @@ export async function lineCounts(
         continue;
       }
       const status = paths.get(path);
+      const mode = modes.get(path);
       let current =
-        status === "deleted" ? null : await worktreeBytes(join(root, path), prior !== null);
+        status === "deleted"
+          ? null
+          : await worktreeBytes(join(root, path), prior !== null, mode?.["working-tree-encoding"]);
       if (current === undefined) continue;
       if (current === UNCOUNTED_CONTENT) {
         counts.set(path, { added: 0, removed: 0, binary: true });
@@ -170,8 +174,7 @@ export async function lineCounts(
       }
       if (prior === null && current === null && status !== "added") continue;
       if (prior !== null && current?.includes("\r\n") && !isBinary(current)) {
-        normalize ??= lineEndings(root, chunk, run);
-        current = (await normalize)(path, prior, current);
+        current = normalizeLineEndings(prior, current, mode, autoCrlf);
       }
       counts.set(path, countLines(prior ?? "", current ?? ""));
     }
@@ -260,17 +263,22 @@ const UNCOUNTED_CONTENT = Symbol("uncounted file content");
 async function worktreeBytes(
   file: string,
   tracked: boolean,
+  encoding: string | undefined,
 ): Promise<string | null | undefined | typeof UNCOUNTED_CONTENT> {
   try {
     if ((await lstat(file)).isSymbolicLink())
       return (await readlink(file, { encoding: "buffer" })).toString("latin1");
     return await withRegularFile(file, async (handle, size) => {
+      const encoded = encoding && encoding !== "set" && encoding !== "unset";
       if (size > NEW_FILE_READ) {
-        if (tracked) return UNCOUNTED_CONTENT;
+        if (tracked || encoded) return UNCOUNTED_CONTENT;
         const probe = await readPrefix(handle, BINARY_PROBE_BYTES);
         if (probe.includes(0)) return probe.toString("latin1");
       }
-      return (await readPrefix(handle, Math.min(size, NEW_FILE_READ))).toString("latin1");
+      const bytes = await readPrefix(handle, Math.min(size, NEW_FILE_READ));
+      if (!encoded) return bytes.toString("latin1");
+      if (!encodingExists(encoding)) return UNCOUNTED_CONTENT;
+      return Buffer.from(decode(bytes, encoding), "utf8").toString("latin1");
     });
   } catch (error) {
     if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return null;
@@ -278,31 +286,42 @@ async function worktreeBytes(
   }
 }
 
-async function lineEndings(root: string, paths: readonly string[], run: GitRun) {
+type LineAttributes = Record<string, string>;
+
+async function lineAttributes(root: string, paths: readonly string[], run: GitRun) {
   const [config, attributes] = await Promise.all([
     run(root, ["config", "--get", "core.autocrlf"]).catch(() => ""),
-    run(root, ["check-attr", "-z", "--stdin", "text", "eol"], {
+    run(root, ["check-attr", "-z", "--stdin", "text", "eol", "working-tree-encoding"], {
       input: paths.join("\0") + "\0",
     }),
   ]);
   const autoCrlf = /^(true|input|yes|on|1)$/i.test(config.trim());
   const values = attributes.split("\0");
-  const modes = new Map<string, { text: string; eol: string }>();
-  for (let i = 0; i + 5 < values.length; i += 6) {
-    const [path, , text, , , eol] = values.slice(i, i + 6);
-    if (path && text && eol) modes.set(path, { text, eol });
+  const modes = new Map<string, LineAttributes>();
+  for (let i = 0; i + 2 < values.length; i += 3) {
+    const [path, name, value] = values.slice(i, i + 3);
+    if (!path || !name || !value || value === "unspecified") continue;
+    const mode = modes.get(path) ?? {};
+    mode[name] = value;
+    modes.set(path, mode);
   }
-  return (path: string, prior: string, current: string) => {
-    const mode = modes.get(path);
-    if (mode?.text === "unset") return current;
-    const forced =
-      mode?.text === "set" ||
-      (mode?.text !== "auto" && (mode?.eol === "lf" || mode?.eol === "crlf"));
-    const auto = autoCrlf || mode?.text === "auto";
-    return forced || (auto && !prior.includes("\r\n") && !/\r(?!\n)/.test(current))
-      ? current.replaceAll("\r\n", "\n")
-      : current;
-  };
+  return { modes, autoCrlf };
+}
+
+function normalizeLineEndings(
+  prior: string,
+  current: string,
+  mode: LineAttributes | undefined,
+  autoCrlf: boolean,
+) {
+  if (mode?.["text"] === "unset") return current;
+  const forced =
+    mode?.["text"] === "set" ||
+    (mode?.["text"] !== "auto" && (mode?.["eol"] === "lf" || mode?.["eol"] === "crlf"));
+  const auto = autoCrlf || mode?.["text"] === "auto";
+  return forced || (auto && !prior.includes("\r\n") && !/\r(?!\n)/.test(current))
+    ? current.replaceAll("\r\n", "\n")
+    : current;
 }
 
 const isBinary = (bytes: string) => bytes.slice(0, BINARY_PROBE_BYTES).includes("\0");
