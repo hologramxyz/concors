@@ -8,6 +8,7 @@ import { Fragment, useContext, useRef, useState, type ReactNode } from "react";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Bot, ChevronDown, History, Plus } from "lucide-react";
 import { useNewBot } from "@/bots/new-bot-context";
+import { canAdminWorkspace, useTeamAccess } from "@/team/access";
 import { cn } from "cn";
 import type { PaneProfile } from "@concors/protocol";
 import {
@@ -27,7 +28,7 @@ export function NewTabMenu({
   keyboard = false,
   tabLimitReached = false,
   renderTrigger,
-  botProjectId,
+  projectId,
 }: {
   disabled: boolean;
   onCreate: (profile: PaneProfile, terminalProfileId?: string) => void;
@@ -37,13 +38,15 @@ export function NewTabMenu({
   keyboard?: boolean;
   tabLimitReached?: boolean;
   renderTrigger?: (open: () => void) => ReactNode;
-  /** The workspace a new bot would live in; offers Bot where the machine has bots. */
-  botProjectId?: string | undefined;
+  projectId: string;
 }) {
-  const newBot = useNewBot();
-  const onNewBot = botProjectId ? newBot(botProjectId) : undefined;
+  const onNewBot = useNewBot()(projectId);
   const compact = useContext(CompactLayoutContext);
   const profiles = useTerminalProfiles();
+  const canOpenTerminal = canAdminWorkspace(useTeamAccess(), projectId);
+  const availableProfiles = paneProfiles(profiles.profiles).filter(
+    ({ profile }) => profile === "chat" || canOpenTerminal,
+  );
   const triggerContainer = useRef<HTMLSpanElement>(null);
   const menuTransfersFocus = useRef(false);
   const createDisabled = disabled || tabLimitReached;
@@ -107,30 +110,32 @@ export function NewTabMenu({
                 </p>
               )}
               <div className="mobile-select-sheet-list">
-                {(["Chat", "In a terminal"] as const).map((group) => (
-                  <RowMenuGroup key={group} label={group}>
-                    {paneProfiles(profiles.profiles)
-                      .filter((item) => (item.profile === "chat") === (group === "Chat"))
-                      .map(({ id, profile, label, icon: Icon, terminalProfileId }) => (
-                        <button
-                          key={id}
-                          type="button"
-                          aria-label={label}
-                          disabled={createDisabled}
-                          className="mobile-select-option disabled:opacity-50"
-                          onClick={() => {
-                            setOpen(false);
-                            create(profile, terminalProfileId);
-                          }}
-                        >
-                          <span className="mobile-select-icon">
-                            <Icon aria-hidden="true" />
-                          </span>
-                          <span className="min-w-0 flex-1 truncate">{label}</span>
-                        </button>
-                      ))}
-                  </RowMenuGroup>
-                ))}
+                {(["Chat", "In a terminal"] as const)
+                  .filter((group) => group === "Chat" || canOpenTerminal)
+                  .map((group) => (
+                    <RowMenuGroup key={group} label={group}>
+                      {availableProfiles
+                        .filter((item) => (item.profile === "chat") === (group === "Chat"))
+                        .map(({ id, profile, label, icon: Icon, terminalProfileId }) => (
+                          <button
+                            key={id}
+                            type="button"
+                            aria-label={label}
+                            disabled={createDisabled}
+                            className="mobile-select-option disabled:opacity-50"
+                            onClick={() => {
+                              setOpen(false);
+                              create(profile, terminalProfileId);
+                            }}
+                          >
+                            <span className="mobile-select-icon">
+                              <Icon aria-hidden="true" />
+                            </span>
+                            <span className="min-w-0 flex-1 truncate">{label}</span>
+                          </button>
+                        ))}
+                    </RowMenuGroup>
+                  ))}
                 {onNewBot && (
                   <>
                     <RowMenuSeparator />
@@ -222,24 +227,22 @@ export function NewTabMenu({
                 menuTransfersFocus.current = false;
               }}
             >
-              {paneProfiles(profiles.profiles).map(
-                ({ id, profile, label, icon: Icon, terminalProfileId }) => (
-                  <Fragment key={id}>
-                    <DropdownMenuItem
-                      disabled={disabled}
-                      onSelect={() => {
-                        menuTransfersFocus.current = true;
-                        create(profile, terminalProfileId);
-                      }}
-                    >
-                      <Icon className="size-4 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{label}</span>
-                      {profile === "chat" && <MenuKeyChips id="new-tab" />}
-                    </DropdownMenuItem>
-                    {profile === "chat" && <DropdownMenuSeparator />}
-                  </Fragment>
-                ),
-              )}
+              {availableProfiles.map(({ id, profile, label, icon: Icon, terminalProfileId }) => (
+                <Fragment key={id}>
+                  <DropdownMenuItem
+                    disabled={disabled}
+                    onSelect={() => {
+                      menuTransfersFocus.current = true;
+                      create(profile, terminalProfileId);
+                    }}
+                  >
+                    <Icon className="size-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{label}</span>
+                    {profile === "chat" && <MenuKeyChips id="new-tab" />}
+                  </DropdownMenuItem>
+                  {profile === "chat" && canOpenTerminal && <DropdownMenuSeparator />}
+                </Fragment>
+              ))}
               {onNewBot && (
                 <>
                   <DropdownMenuSeparator />
