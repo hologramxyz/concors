@@ -338,14 +338,23 @@ test("the phone's Supervisor sheet shows the status message, its picks and Allow
       .last();
     await expect(status).toBeVisible({ timeout: 20_000 });
     const qa = status.getByRole("article", { name: "Game QA wants to run pnpm test." });
-    await expect(qa.locator("[data-supervisor-pick]")).toHaveText("My pick: allow");
+    await expect(qa.locator("[data-supervisor-pick]")).toHaveText(
+      "My pick: allow. It only runs a check in its workspace.",
+    );
+    // Headings as the List's group headers, 13px and medium.
+    const needYou = status.locator('[data-status-group="need-you"]');
+    await expect(needYou.getByRole("heading")).toHaveCSS("font-size", "13px");
+    await expect(needYou.getByRole("heading")).toHaveCSS("font-weight", "500");
+    await expect(needYou.getByRole("heading").locator("[data-needs-you-count]")).toBeVisible();
     await expect(
       status
         .locator('[data-status-group="your-call"]')
         .getByRole("article", { name: "Release editor wants to run git push origin main." }),
     ).toBeVisible();
-    // Every answer is a 44pt target, Allow all too; nothing hides behind a hover.
-    const allowAll = status.getByRole("button", { name: "Allow all", exact: true });
+    // Every answer is a 44pt target, "Allow N" too, at the end of "need you"; nothing hides
+    // behind a hover.
+    const allowAll = needYou.locator("[data-allow-all]");
+    await expect(allowAll).toHaveText(/^Allow \d+$/);
     expect((await allowAll.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     // Opened as a tap would (the chat keeps its latest message in view while it is followed).
     await qa.locator("[data-status-text]").dispatchEvent("click");

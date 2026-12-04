@@ -16,6 +16,7 @@ import { chatDot } from "@/agents/agent-status";
 import { approvalParts } from "@/agents/approval-summary";
 import { overviewRows, pendingNeeds } from "@/supervisor/overview-model";
 import { GroupIcon } from "@/supervisor/overview-card";
+import { NeedsYouCount } from "@/supervisor/nav";
 import { OverviewReview } from "@/supervisor/overview-review";
 import { requestWords } from "@/supervisor/plain-status";
 import { DiffLines } from "@/agents/pending-input";
@@ -836,10 +837,11 @@ function WatchNotice({ item }: { item: TimelineEntry }) {
 }
 
 /**
- * The Supervisor's status message: under headings with their counts, what needs the person (safe
- * approvals and questions, with its pick), what needs their call (risky requests, with why and what
- * to do), each numbered and opening as an open Overview row does, then one line per chat that
- * finished. Under it, "Allow all" while it lists a safe approval, then what it did.
+ * The Supervisor's status message: under headings with their counts, drawn as Overview's List group
+ * headers, what needs the person (safe approvals and questions, with its pick), what needs their call
+ * (risky requests, with why and what to do), each numbered and opening as an open Overview row does,
+ * then one line per chat that finished. "Allow N" ends the "need you" section while it lists a safe
+ * approval, then what it did takes its place.
  */
 function StatusMessage({ item }: { item: TimelineEntry }) {
   const status = useMemo(() => {
@@ -856,18 +858,22 @@ function StatusMessage({ item }: { item: TimelineEntry }) {
       </article>
     );
   const sections = supervisorStatusGroups(status.items);
+  const allowAllShown = sections.some((section) => section.group === "need-you");
   let number = 0;
   return (
-    <article aria-label="Supervisor status" data-status-message="" className="space-y-3.5 text-ui">
+    <article aria-label="Supervisor status" data-status-message="" className="space-y-3 text-ui">
       {!sections.length && <p className="text-muted-foreground">{SUPERVISOR_STATUS_EMPTY}</p>}
       {sections.map((section) => (
-        <section
-          key={section.group}
-          aria-label={section.heading}
-          data-status-group={section.group}
-          className="space-y-2.5"
-        >
-          <h3 className="text-xs text-muted-foreground">{section.heading}</h3>
+        <section key={section.group} aria-label={section.heading} data-status-group={section.group}>
+          <StatusHeading
+            count={section.group === "finished" ? null : section.items.length}
+            needsYou={section.group === "need-you"}
+            words={
+              section.group === "finished"
+                ? section.heading
+                : section.heading.slice(String(section.items.length).length + 1)
+            }
+          />
           <div className="space-y-3.5">
             {section.items.map((entry) => (
               // Which chat each item is about, for the message that lists it to be found.
@@ -879,16 +885,48 @@ function StatusMessage({ item }: { item: TimelineEntry }) {
               </div>
             ))}
           </div>
+          {section.group === "need-you" && (
+            <div className="mt-3 empty:hidden">
+              <AllowAll itemId={item.id} status={status} />
+            </div>
+          )}
         </section>
       ))}
-      <AllowAll itemId={item.id} status={status} />
+      {!allowAllShown && <AllowAll itemId={item.id} status={status} />}
     </article>
   );
 }
 
 /**
- * What "Allow all" left for the person, as the status message lists it: under "Left for you", each
- * risky item with why, opening as it does there while it still waits.
+ * A status message's heading, as an Overview List group header: medium, in the foreground colour,
+ * at the body size; the count before its words, "need you"'s in the yellow pill and the others
+ * muted, as the List has them. 8px under it to its first item.
+ */
+function StatusHeading({
+  count,
+  needsYou = false,
+  words,
+}: {
+  count: number | null;
+  needsYou?: boolean;
+  words: string;
+}) {
+  return (
+    <h3 className="mb-2 flex items-center gap-1.5 text-ui font-medium text-foreground">
+      {count !== null &&
+        (needsYou ? (
+          <NeedsYouCount count={count} />
+        ) : (
+          <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
+        ))}{" "}
+      <span>{words}</span>
+    </h3>
+  );
+}
+
+/**
+ * What "Allow all" left for the person: under "Left for you", one compact row per risky item, the
+ * waiting mark and "Workspace / Chat", then what it asks and why, muted.
  */
 function LeftForYou({ item }: { item: TimelineEntry }) {
   const left = useMemo(() => {
@@ -905,18 +943,42 @@ function LeftForYou({ item }: { item: TimelineEntry }) {
       </article>
     );
   return (
-    <article aria-label="Left for you" data-left-for-you="" className="space-y-2.5 text-ui">
-      <h3 className="text-xs text-muted-foreground">Left for you</h3>
+    <article aria-label="Left for you" data-left-for-you="" className="text-ui">
+      <StatusHeading count={null} words="Left for you" />
       <div className="space-y-3.5">
         {left.items.map((entry) => (
           <div key={entry.id} data-status-session={entry.sessionId}>
-            <StatusEntry entry={entry} number={null} waiting />
+            <NoticeRow
+              label={`${entry.chat} ${entry.text}`}
+              mark={<NoticeMark state={entry.kind === "failure" ? "failed" : "waiting"} />}
+              chat={{
+                id: entry.sessionId,
+                kind: "Agent",
+                label: entry.chat,
+                ...(entry.workspace ? { workspace: entry.workspace } : {}),
+              }}
+              sessionId={entry.sessionId}
+            >
+              <p data-left-line="" className="text-xs break-words text-muted-foreground">
+                {[shortRequest(entry.text), entry.why].filter(Boolean).join(" ")}
+              </p>
+            </NoticeRow>
           </div>
         ))}
       </div>
     </article>
   );
 }
+
+/** What an item asks, short: "git push origin main." for "wants to run git push origin main." */
+function shortRequest(text: string) {
+  const command = /^wants to run (.+)$/i.exec(text)?.[1];
+  // A command keeps its own case.
+  return stop(command ?? sentence(text));
+}
+
+/** A sentence's full stop, unless it has one. */
+const stop = (text: string) => (/[.!?…"”]$/.test(text) ? text : `${text}.`);
 
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -926,16 +988,7 @@ const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
  * sentence, then the Supervisor's pick and why, muted. While it still waits, it opens as an open
  * Overview row: the explanation, what it asks shown at once, and its answers.
  */
-function StatusEntry({
-  entry,
-  number,
-  waiting = false,
-}: {
-  entry: SupervisorStatusItem;
-  number: number | null;
-  /** Unnumbered, with the mark of what waits on the person ("Left for you"). */
-  waiting?: boolean;
-}) {
+function StatusEntry({ entry, number }: { entry: SupervisorStatusItem; number: number | null }) {
   const agent = useAgents().find((a) => a.id === entry.sessionId);
   const request = entry.pendingId
     ? agent?.pending.find((p) => p.id === entry.pendingId)
@@ -972,9 +1025,7 @@ function StatusEntry({
     <NoticeRow
       label={`${entry.chat} ${entry.text}`}
       mark={
-        waiting ? (
-          <NoticeMark state={entry.kind === "failure" ? "failed" : "waiting"} />
-        ) : number === null ? (
+        number === null ? (
           <NoticeMark state={agent && chatDot(agent) === "done" ? "review" : "done"} />
         ) : (
           <span
@@ -1000,14 +1051,13 @@ function StatusEntry({
           <p data-status-text="" className="break-words text-foreground">
             {sentence(entry.text)}
           </p>
-          {entry.pick && (
-            <p data-supervisor-pick="" className="text-xs text-muted-foreground">
-              My pick: {entry.pick}
-            </p>
-          )}
-          {entry.why && (
-            <p data-status-why="" className="text-xs break-words text-muted-foreground">
-              {entry.why}
+          {/* The pick and its reason, one muted line: "My pick: allow. It only runs a check." */}
+          {(entry.pick || entry.why) && (
+            <p
+              {...(entry.pick ? { "data-supervisor-pick": "" } : { "data-status-why": "" })}
+              className="text-xs break-words text-muted-foreground"
+            >
+              {[entry.pick && stop(`My pick: ${entry.pick}`), entry.why].filter(Boolean).join(" ")}
             </p>
           )}
         </div>
@@ -1073,7 +1123,7 @@ function StatusEntryBody({
 }
 
 /**
- * "Allow all" under a status message that lists a safe approval: it allows exactly those listed
+ * "Allow N" at the end of a status message's "need you" section while it lists a safe approval: it allows exactly those listed
  * (see `allowAllItems`), never a question or a risky one, and nothing that arrived since. Once it
  * has run, the message says what it did in one line instead.
  */
@@ -1115,7 +1165,7 @@ function AllowAll({ itemId, status }: { itemId: string; status: SupervisorStatus
         disabled={busy}
         onClick={() => void run()}
       >
-        Allow all
+        Allow {allowAllItems(status).length}
       </Button>
       {error && <span className="text-xs text-destructive">{error}</span>}
     </div>

@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { DaemonConnection, describeDaemonEndpoint } from "../packages/daemon-client/src/index.ts";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { seedSupervisorWorkspaces } from "./support/supervisor-fixture.ts";
@@ -29,6 +29,30 @@ async function connect() {
       control.disconnect();
     },
   };
+}
+
+/** Drawn as Overview's List group headers: medium, in the foreground colour, 13px. */
+async function expectHeaderStyle(heading: Locator) {
+  await expect(heading).toHaveCSS("font-size", "13px");
+  await expect(heading).toHaveCSS("font-weight", "500");
+  const [color, foreground] = await heading.evaluate((node) => {
+    const probe = document.createElement("span");
+    probe.className = "text-foreground";
+    node.append(probe);
+    const colors = [getComputedStyle(node).color, getComputedStyle(probe).color];
+    probe.remove();
+    return colors;
+  });
+  expect(color).toBe(foreground);
+}
+
+/** "Allow N" in a "need you" section, N its items picked to allow; returns N. */
+async function expectAllowCount(needYou: Locator) {
+  const picks = await needYou.locator("[data-supervisor-pick]").allTextContents();
+  const safe = picks.filter((text) => text.startsWith("My pick: allow.")).length;
+  expect(safe).toBeGreaterThan(0);
+  await expect(needYou.locator("[data-allow-all]")).toHaveText(`Allow ${safe}`);
+  return safe;
 }
 
 /** Overview with the Supervisor's popup open over it. */
@@ -66,28 +90,44 @@ test("opening the Supervisor posts one status message with its picks, and answer
       })
       .last();
     await expect(status).toBeVisible({ timeout: 20_000 });
-    // Headings with their counts, then numbered one-sentence items.
+    // Headings with their counts, as Overview's List group headers, then numbered one-sentence
+    // items.
     const needYou = status.locator('[data-status-group="need-you"]');
     const yourCall = status.locator('[data-status-group="your-call"]');
     await expect(needYou.getByRole("heading")).toHaveText(/^\d+ needs? you$/);
     await expect(yourCall.getByRole("heading")).toHaveText(/^\d+ needs? your call$/);
+    await expectHeaderStyle(needYou.getByRole("heading"));
+    await expectHeaderStyle(yourCall.getByRole("heading"));
+    // "need you"'s count is the yellow pill the List gives Needs you.
+    await expect(needYou.getByRole("heading").locator("[data-needs-you-count]")).toBeVisible();
+    await expect(yourCall.getByRole("heading").locator("[data-needs-you-count]")).toHaveCount(0);
     const qa = needYou.getByRole("article", { name: "Game QA wants to run pnpm test." });
     await expect(qa.locator("[data-status-number]")).toHaveText(/^\d+\.$/);
     await expect(qa.locator("[data-status-text]")).toHaveText("Wants to run pnpm test.");
-    await expect(qa.locator("[data-supervisor-pick]")).toHaveText("My pick: allow");
+    // The pick and its reason are one muted line.
+    await expect(qa.locator("[data-supervisor-pick]")).toHaveText(
+      "My pick: allow. It only runs a check in its workspace.",
+    );
+    await expect(qa.locator("[data-status-why]")).toHaveCount(0);
     // The risky one says why and what to do, and is never picked to allow.
     const push = yourCall.getByRole("article", {
       name: "Release editor wants to run git push origin main.",
     });
-    await expect(push.locator("[data-status-why]")).toHaveText(
-      "It changes git history or the remote, so check the branch before you answer.",
+    await expect(push.locator("[data-supervisor-pick]")).toHaveText(
+      "My pick: decline. It changes git history or the remote, so check the branch before you answer.",
     );
-    await expect(push.locator("[data-supervisor-pick]")).toHaveText("My pick: decline");
-    // Only 12px and 13px type, as every Supervisor update.
+    await expect(push.locator("[data-status-why]")).toHaveCount(0);
+    // "Allow N" ends the "need you" section, N the safe approvals it lists.
+    await expectAllowCount(needYou);
+    await expect(yourCall.locator("[data-allow-all]")).toHaveCount(0);
+    // Only 12px and 13px type, as every Supervisor update (the List's yellow count pill aside).
     const sizes = await status.evaluate((root) => {
       const found = new Set<string>();
       for (const node of [root, ...root.querySelectorAll("*")])
-        if ([...node.childNodes].some((c) => c.nodeType === 3 && c.textContent?.trim()))
+        if (
+          !node.closest("[data-needs-you-count]") &&
+          [...node.childNodes].some((c) => c.nodeType === 3 && c.textContent?.trim())
+        )
           found.add(getComputedStyle(node).fontSize);
       return [...found];
     });
@@ -216,20 +256,34 @@ test("Allow all answers only the safe approvals the message listed, and leaves t
     await daemon.send(cleanup.ui, "Please approve the lint");
     await expect.poll(() => daemon.agent(cleanup.ui)?.pending.length).toBe(1);
 
-    await status.getByRole("button", { name: "Allow all", exact: true }).click();
-    await expect(status.locator("[data-allow-all-result]")).toHaveText(/^Allowed \d+\./);
-    await expect(status.getByRole("button", { name: "Allow all" })).toHaveCount(0);
+    const needYou = status.locator('[data-status-group="need-you"]');
+    const safe = await expectAllowCount(needYou);
+    await needYou.getByRole("button", { name: `Allow ${safe}`, exact: true }).click();
+    // What it did takes the button's place, at the end of the "need you" section.
+    await expect(needYou.locator("[data-allow-all-result]")).toHaveText(
+      new RegExp(`^Allowed ${safe}\\.`),
+    );
+    await expect(status.locator("[data-allow-all]")).toHaveCount(0);
     await expect(qa.getByText("Allowed", { exact: true })).toBeVisible();
     await expect.poll(() => daemon.agent(cleanup.tests)?.pending.length).toBe(0);
     // The risky push and the later approval still wait on the person.
     expect(daemon.agent(cleanup.notes)?.pending).toHaveLength(1);
     expect(daemon.agent(cleanup.ui)?.pending).toHaveLength(1);
-    // And the push is recorded as left for them, with why.
+    // And the push is recorded as left for them, with why: one compact row, the waiting mark,
+    // "Workspace / Chat", then the request and why, muted. No pick, nothing to open.
     const left = log.locator("[data-left-for-you]").last();
     await expect(left.getByRole("heading")).toHaveText("Left for you");
+    await expectHeaderStyle(left.getByRole("heading"));
+    const row = left.getByRole("article", {
+      name: "Release editor wants to run git push origin main.",
+    });
+    await expect(row.locator("[data-left-line]")).toHaveText(
+      "git push origin main. It changes git history or the remote, so check the branch before you answer.",
+    );
     await expect(
-      left.getByRole("article", { name: "Release editor wants to run git push origin main." }),
-    ).toContainText("It changes git history or the remote, so check the branch before you answer.");
+      row.locator("[data-supervisor-pick], [data-status-body], button[aria-expanded]"),
+    ).toHaveCount(0);
+    await expect(row.locator("[data-left-line]")).toHaveCSS("font-size", "12px");
   } finally {
     daemon.close();
     await cleanup();
