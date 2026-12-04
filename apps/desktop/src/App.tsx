@@ -1,6 +1,4 @@
-import { SupervisorViewSwitch } from "@/supervisor/overview";
-import { SupervisorPage } from "@/supervisor/page";
-import { SupervisorActions } from "@/supervisor/actions";
+import { OverviewPage } from "@/supervisor/overview-page";
 import { X } from "lucide-react";
 import { SchedulesPage } from "@/schedules/page";
 import { WebhooksPage } from "@/webhooks/page";
@@ -104,10 +102,6 @@ export function App() {
 }
 function AppContent() {
   const windowChrome = useWindowChrome();
-  // The original Supervisor's board, kept apart from the bots' Overview panel.
-  const [supervisorBoard, setSupervisorBoard] = useState(false);
-  // Where the Supervisor page puts its title: the Supervisor's avatar and name over its Kanban.
-  const [supervisorTitle, setSupervisorTitle] = useState<HTMLDivElement | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const toggleSidebar = (collapsed: boolean) => {
     setSidebarCollapsed(collapsed);
@@ -123,14 +117,14 @@ function AppContent() {
       ? "settings"
       : new URLSearchParams(window.location.search).get("view") === "workspaces"
         ? "projects"
-        : "supervisor",
+        : "overview",
   );
   const [pullRequestsView, setPullRequestsView] = useState<PullRequestsView>(allPullRequests);
   const [focusedCloudMachineId, setFocusedCloudMachineId] = useState<string | null>(null);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>(() =>
     window.location.pathname === "/settings/billing" ? "billing" : "account",
   );
-  const settingsReturnView = useRef<Exclude<View, "settings">>("supervisor");
+  const settingsReturnView = useRef<Exclude<View, "settings">>("overview");
   const [searchOpen, setSearchOpen] = useState(false);
   const [startedEndpoint, setLocalEndpoint] = useState<{
     readonly user: string;
@@ -212,8 +206,6 @@ function AppContent() {
     hostScope,
   );
   const workspace = connection.workspace;
-  // The Supervisor's chat view, which has no header bar of its own.
-  const supervisorChat = view === "supervisor" && !supervisorBoard;
   const background = useBackgroundTerminals(connection, {
     onReopen: () => setView("projects"),
     onError: setError,
@@ -352,9 +344,9 @@ function AppContent() {
   const openAgent = useCallback(
     (id: string) => {
       const supervisor = transport?.agents.find((a) => a.id === id && a.supervisor);
-      // There is one Supervisor: a hidden bot's conversation opens the Supervisor's.
+      // The Supervisor's chat is on Overview; a hidden bot's conversation opens it too.
       if (supervisor) {
-        setView("supervisor");
+        setView("overview");
         return;
       }
       const target = findSessionPane(transport?.workspace ?? null, id);
@@ -539,7 +531,7 @@ function AppContent() {
                           onSelectTab={selectTab}
                           view={view}
                           onOpenSettings={() => openSettings("account")}
-                          onOpenSupervisor={() => setView("supervisor")}
+                          onOpenOverview={() => setView("overview")}
                           onOpenSchedules={() => {
                             setView("schedules");
                           }}
@@ -586,28 +578,16 @@ function AppContent() {
                             data-tauri-drag-region={
                               windowChrome.enabled || windowChrome.inset ? "deep" : undefined
                             }
-                            // The original Supervisor's chat has no bar: its chat runs to the top
-                            // of the page, and the bar's controls float over it where they stand
-                            // on its Kanban, still dragging the window from the top strip.
-                            data-floating-title-bar={supervisorChat ? "" : undefined}
                             className={cn(
-                              "title-bar-row flex shrink-0 items-center gap-2 border-b select-none",
-                              view === "supervisor" ? "px-2" : "border-transparent pr-2 pl-4",
-                              supervisorChat && "absolute inset-x-0 top-0 z-20 border-transparent",
+                              "title-bar-row flex shrink-0 items-center gap-2 border-b pr-2 pl-4 select-none",
+                              view !== "overview" && "border-transparent",
                               windowChrome.inset ? "h-11" : "min-h-9 py-1",
                             )}
                           >
                             {titleBarToggle}
-                            {view === "supervisor" ? (
-                              // The Supervisor's avatar and name go here over its Kanban; over its
-                              // chat they are centred on the page.
-                              <>
-                                <h1 className="sr-only">Supervisor</h1>
-                                <div
-                                  ref={setSupervisorTitle}
-                                  className="flex min-w-0 items-center"
-                                />
-                              </>
+                            {view === "overview" ? (
+                              // Overview names itself in the bar, over the board it shows.
+                              <h1 className="min-w-0 truncate text-ui font-medium">Overview</h1>
                             ) : (
                               <>
                                 {/* Match the tab bar's height on pages that title themselves. */}
@@ -625,15 +605,6 @@ function AppContent() {
                               </>
                             )}
                             <span className="flex-1" aria-hidden="true" />
-                            {view === "supervisor" && (
-                              <>
-                                <SupervisorViewSwitch
-                                  board={supervisorBoard}
-                                  onChange={setSupervisorBoard}
-                                />
-                                <SupervisorActions workspace={workspace} />
-                              </>
-                            )}
                             <WindowControls />
                           </header>
                         )}
@@ -732,17 +703,14 @@ function AppContent() {
                                   .catch((cause: unknown) => setError(describeAuthError(cause)));
                               }}
                             />
-                          ) : view === "supervisor" ? (
-                            <SupervisorPage
+                          ) : view === "overview" ? (
+                            <OverviewPage
                               key={workspace?.machineId ?? endpoint?.url}
                               workspace={workspace}
                               connected={
                                 connection.workspaceReady && connection.state.status === "ready"
                               }
                               onOpenAgent={openAgent}
-                              boardOpen={supervisorBoard}
-                              onCloseBoard={() => setSupervisorBoard(false)}
-                              titleSlot={supervisorTitle}
                               onOpenProject={selectProject}
                             />
                           ) : view === "schedules" ? (

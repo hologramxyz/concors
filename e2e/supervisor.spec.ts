@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DaemonConnection, describeDaemonEndpoint } from "../packages/daemon-client/src/index.ts";
 import { test, expect, signedIn } from "./signed-in.ts";
+import { needsYouCount, overviewNav } from "./support/overview.ts";
 import { chooseProvider } from "./support/agents.ts";
 import { mockDictation } from "./support/dictation.ts";
 import { reportNonMac } from "./support/platform.ts";
@@ -42,7 +43,7 @@ test("Supervisor uses the unified chat and retains its selected harness after na
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(page.getByRole("log")).toContainText("Coordinate two projects");
   await page.getByRole("button", { name: "Schedules", exact: true }).click();
-  await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+  await overviewNav(page).click();
   await expect(
     page.getByRole("textbox", { name: "Message Claude Code", exact: true }),
   ).toBeVisible();
@@ -140,7 +141,7 @@ test("a file the Supervisor names inside an open workspace opens in that workspa
     await signedIn(page);
     await page.goto("/");
     await seedProject(page, "Supervisor files", directory);
-    await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+    await overviewNav(page).click();
     const supervisor = page.getByTestId("supervisor-page");
     await chooseProvider(page);
     armed = true;
@@ -166,7 +167,7 @@ test("a file the Supervisor names inside an open workspace opens in that workspa
       "Release plan",
     );
     // A path named in plain text opens the same way.
-    await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+    await overviewNav(page).click();
     await supervisor.getByRole("link", { name: `${directory}/src/main.ts:1`, exact: true }).click();
     await expect(page.getByRole("textbox", { name: "Code editor: src/main.ts" })).toBeVisible();
   } finally {
@@ -174,7 +175,7 @@ test("a file the Supervisor names inside an open workspace opens in that workspa
   }
 });
 
-test("the sidebar marks the Supervisor while it works, waits for an answer, or has news", async ({
+test("Overview's sidebar row counts the Supervisor's own question, wherever the person is", async ({
   page,
 }) => {
   test.setTimeout(60_000);
@@ -202,45 +203,20 @@ test("the sidebar marks the Supervisor while it works, waits for an answer, or h
       );
       expect(result.outcome.status).toBe("ok");
     };
-    const nav = page.getByRole("button", { name: "Supervisor", exact: true });
-    const mark = nav.locator("[data-row-state]");
+    const count = needsYouCount(page);
     const schedules = page.getByRole("button", { name: "Schedules", exact: true });
-    await expect(mark).toHaveCount(0);
-
-    await schedules.click();
-    await send("hold this while I look elsewhere");
-    await expect(nav.getByRole("img", { name: "Agent status: Working" })).toHaveAttribute(
-      "data-row-state",
-      "working",
-    );
-    await nav.click();
-    await supervisor.getByRole("button", { name: "Interrupt agent", exact: true }).click();
-    await expect(mark).toHaveCount(0);
-
+    const before = await count();
+    // Its own question counts on Overview's row from any page, in the Needs you colour.
     await schedules.click();
     await send("question");
-    await expect(nav.getByRole("img", { name: "Agent status: Needs input" })).toHaveAttribute(
-      "data-row-state",
-      "attention",
-    );
-    await page.screenshot({ path: test.info().outputPath("supervisor-needs-input-mark.png") });
-    await nav.click();
-    // Selected, its row shows no mark while the question is open: its page's header says so.
-    await expect(page.locator("[data-bot-header] [data-bot-needs-you]")).toBeVisible();
-    await expect(mark).toHaveCount(0);
+    await expect.poll(count, { timeout: 20000 }).toBe(before + 1);
+    await expect(overviewNav(page).locator("[data-needs-you-count]")).toHaveClass(/bg-warning/);
+    await page.screenshot({ path: test.info().outputPath("overview-needs-you-count.png") });
+    await overviewNav(page).click();
+    await expect(overviewNav(page)).toHaveAttribute("aria-current", "page");
     await supervisor.getByRole("radio", { name: "Blue Use blue", exact: true }).click();
     await supervisor.getByRole("button", { name: "Submit answer", exact: true }).click();
-    await expect(mark).toHaveCount(0);
-
-    await schedules.click();
-    await send("finish while I look elsewhere");
-    await expect(nav.getByRole("img", { name: "Agent status: Done" })).toHaveAttribute(
-      "data-row-state",
-      "done",
-    );
-    await nav.click();
-    await expect(supervisor.getByRole("log")).toContainText("finish while I look elsewhere");
-    await expect(mark).toHaveCount(0);
+    await expect.poll(count).toBe(before);
   } finally {
     // The Supervisor outlives each spec's cleanup; a turn left going would refuse the next one.
     const agent = control.agents.find((item) => item.id === sessionId());
@@ -254,7 +230,7 @@ test("the sidebar marks the Supervisor while it works, waits for an answer, or h
   }
 });
 
-test("the Supervisor's MCP servers open from its title bar, as a chat's do from its pane", async ({
+test("the Supervisor's MCP servers open from its header's menu, as a chat's do from its pane", async ({
   page,
 }) => {
   await signedIn(page, undefined, undefined, { supervisorLanding: true });
@@ -290,7 +266,7 @@ test("the Supervisor's MCP servers open from its title bar, as a chat's do from 
   await expect(status.getByRole("button", { name: "Sign in to github" })).toBeEnabled();
   await page.keyboard.press("Escape");
   await expect(status).toHaveCount(0);
-  // Elsewhere the title bar has no Supervisor menu.
+  // Elsewhere there is no Supervisor menu.
   await page.getByRole("button", { name: "Schedules", exact: true }).click();
   await expect(page.getByRole("button", { name: "Supervisor actions" })).toHaveCount(0);
 });
@@ -456,7 +432,8 @@ test("a finished chat's reply folds to two lines in Supervisor, and opens in pla
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(row.getByRole("list")).toBeVisible();
     await expect(row).toContainText("All ten steps pass.");
-    await toggle.click();
+    // The chat's name lies over the middle of the narrow column's line: pressed from the keyboard.
+    await toggle.press("Enter");
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(row.getByRole("list")).toHaveCount(0);
     // Copy gives the whole reply, folded or not.
@@ -523,7 +500,7 @@ test("a run of one chat's Finished rows folds to the latest, under one line for 
 
     // Opening the latest row, then a new arrival: it joins the fold still open, and the count rises.
     const latest = rows.last();
-    await latest.getByRole("button", { name: "Finished", exact: true }).click();
+    await latest.getByRole("button", { name: "Finished", exact: true }).press("Enter");
     await finish(10);
     await expect(rows).toHaveCount(1);
     await summary.click();
@@ -622,4 +599,27 @@ test("the Supervisor's chat column never overflows, whatever the live line says"
     if (await interrupt.count()) await interrupt.click();
     await cleanup();
   }
+});
+
+test("the app opens on Overview, first in the sidebar, with the Supervisor beside its board", async ({
+  page,
+}) => {
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+  const sidebar = page.getByRole("navigation", { name: "Primary" });
+  await expect(overviewNav(page)).toHaveAttribute("aria-current", "page");
+  // First, above Schedules; the Supervisor has no row of its own.
+  const rows = await sidebar.getByRole("button").allTextContents();
+  expect(rows.findIndex((text) => text.startsWith("Overview"))).toBeLessThan(
+    rows.findIndex((text) => text === "Schedules"),
+  );
+  await expect(sidebar.getByRole("button", { name: "Supervisor", exact: true })).toHaveCount(0);
+  await expect(sidebar.getByRole("region", { name: "Bots" })).toHaveCount(0);
+  await expect(page.locator("[data-board]")).toBeVisible();
+  await expect(page.getByTestId("supervisor-page")).toBeVisible();
+  // Leaving and coming back lands on it again.
+  await page.getByRole("button", { name: "Schedules", exact: true }).click();
+  await overviewNav(page).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
 });

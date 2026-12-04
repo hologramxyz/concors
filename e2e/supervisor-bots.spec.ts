@@ -1,5 +1,6 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
+import { needsYouCount } from "./support/overview.ts";
 import { chooseProvider } from "./support/agents.ts";
 import { delegationPrompt, seedSupervisorWorkspaces } from "./support/supervisor-fixture.ts";
 
@@ -9,7 +10,7 @@ test("the Supervisor's avatar blinks, glances while it works, and keeps still wi
   test.setTimeout(60000);
   await signedIn(page, undefined, undefined, { supervisorLanding: true });
   await page.goto("/");
-  const eyes = page.locator("[data-bot-header] [data-bot-eyes]");
+  const eyes = page.locator("[data-supervisor-header] [data-bot-eyes]");
   // Idle, it only blinks: once within three to six seconds, a 150ms close and open.
   await expect(eyes).not.toHaveAttribute("data-glance");
   await expect(eyes.locator("[data-blink]")).toHaveCount(1, { timeout: 8000 });
@@ -35,114 +36,42 @@ test("the Supervisor's avatar blinks, glances while it works, and keeps still wi
   await bot.getByRole("button", { name: "Interrupt agent", exact: true }).click();
 });
 
-test("the Supervisor's header says what needs you and opens the review on the oldest", async ({
-  page,
-}) => {
+test("Overview counts what needs you, and its board's card opens the review", async ({ page }) => {
   test.setTimeout(60000);
   await signedIn(page, undefined, undefined, { supervisorLanding: true });
   await page.goto("/");
   const start = page.getByTestId("supervisor-page");
   await expect(start).toBeVisible();
   await chooseProvider(start);
-  const header = page.locator("[data-bot-header]");
-  await expect(header.locator("[data-bot-name]")).toHaveText("Supervisor");
-  // It counts the whole team, so what other tests left waiting counts too.
-  const line = header.locator("[data-bot-needs-you]");
-  const shown = async () =>
-    (await line.count()) ? Number((await line.textContent())?.split(" ")[0]) : 0;
-  const before = await shown();
-  // No header bar and no line: the chat runs to the top of the page, the avatar at its top with
-  // a small gap, and the bar's controls float over it.
-  const bar = page.locator("header[data-floating-title-bar]");
-  await expect(bar).toHaveCount(1);
-  await expect(bar).toHaveCSS("border-bottom-color", "rgba(0, 0, 0, 0)");
-  const [barBox, pageBox, avatarBox] = [
-    await bar.boundingBox(),
-    await start.boundingBox(),
-    await header.locator("svg[data-bot-mark]").boundingBox(),
-  ];
-  expect(barBox && pageBox && Math.abs(pageBox.y - barBox.y)).toBeLessThan(1);
-  expect(pageBox && avatarBox && avatarBox.y - pageBox.y).toBeLessThanOrEqual(10);
-  // A short fade over the chat's column only: the page's colour at the very top, gone 56px down,
-  // ending about the avatar's foot and above the name card's lower half. The name card keeps its
-  // own surface and shadow.
-  const fade = header.locator("[data-bot-header-column]");
-  await expect(fade).toHaveCSS("background-image", /linear-gradient/);
-  const [fadeBox, nameCard, messages] = [
-    await fade.boundingBox(),
-    await header.locator("[data-bot-name]").locator("..").boundingBox(),
-    await start.getByRole("log").locator("> div").first().boundingBox(),
-  ];
-  expect(fadeBox && pageBox && Math.abs(fadeBox.y - pageBox.y)).toBeLessThan(1);
-  expect(fadeBox && Math.abs(fadeBox.height - 56)).toBeLessThan(1);
-  expect(
-    fadeBox && avatarBox && Math.abs(fadeBox.y + fadeBox.height - (avatarBox.y + avatarBox.height)),
-  ).toBeLessThanOrEqual(10);
-  expect(fadeBox && nameCard && fadeBox.y + fadeBox.height < nameCard.y + nameCard.height / 2).toBe(
-    true,
-  );
-  expect(fadeBox && messages && Math.abs(fadeBox.x - messages.x)).toBeLessThan(1);
-  expect(fadeBox && messages && Math.abs(fadeBox.width - messages.width)).toBeLessThan(1);
-  expect(fadeBox && pageBox && fadeBox.width).toBeLessThan(pageBox?.width ?? 0);
-  await expect(header).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  await expect(header.locator("[data-bot-name]").locator("..")).not.toHaveCSS("box-shadow", "none");
-  await expect(header.locator("[data-bot-name]").locator("..")).toHaveClass(/bg-popover/);
-  // It floats over the chat, so text behind it is blurred, as behind a tooltip.
-  await expect(header.locator("[data-bot-name]").locator("..")).toHaveCSS(
-    "backdrop-filter",
-    /blur\(/,
-  );
-  // The Supervisor's own approval, on its own turn, is its count's.
+  // It counts everything, so what other tests left waiting counts too.
+  const count = needsYouCount(page);
+  const before = await count();
+  // The Supervisor's own approval, on its own turn, counts.
   await start
     .getByRole("textbox", { name: "Message Codex", exact: true })
     .fill("Please approve the haiku write");
   await start.getByRole("button", { name: "Send message", exact: true }).click();
-  await expect.poll(shown, { timeout: 20000 }).toBe(before + 1);
+  await expect.poll(count, { timeout: 20000 }).toBe(before + 1);
   const total = before + 1;
-  // The same number the Kanban's Needs you column holds, the one number on that page: the
-  // switch carries none, and the header there is the Supervisor's avatar and name only.
-  await expect(page.locator("[data-supervisor-switch] .rounded-full")).toHaveCount(0);
-  const switchAt = await page.locator("[data-supervisor-switch]").boundingBox();
-  await page.getByRole("tab", { name: "Kanban" }).click();
-  // The Kanban keeps its header bar and its line; the switch stands where it stood.
-  await expect(page.locator("header[data-floating-title-bar]")).toHaveCount(0);
-  expect(await page.locator("[data-supervisor-switch]").boundingBox()).toEqual(switchAt);
+  // The same number the board's Needs you column holds.
   await expect(page.locator('[data-board-column="Needs you"] [data-board-card]')).toHaveCount(
     total,
   );
   await expect(page.locator("[data-board-needs-count]")).toHaveText(String(total));
-  await expect(page.getByRole("tab", { name: "Kanban" })).toHaveAccessibleName("Kanban");
-  await expect(page.locator("[data-bot-title] [data-bot-name]")).toHaveText("Supervisor");
-  await expect(page.locator("[data-bot-title] [data-bot-needs-you]")).toHaveCount(0);
-  await page.getByRole("tab", { name: "Chat" }).click();
-  // Under its name, centred under the large avatar.
-  const [avatar, text] = [
-    await header.locator("svg[data-bot-mark]").boundingBox(),
-    await line.boundingBox(),
-  ];
-  expect(
-    avatar && text && Math.abs(avatar.x + avatar.width / 2 - (text.x + text.width / 2)),
-  ).toBeLessThan(1);
-  expect(avatar && text && text.y > avatar.y + avatar.height).toBe(true);
-  // It opens the review on the chat page, on the oldest item, and steps through every item to
-  // the newest: the Supervisor's own approval.
-  await line.click();
+  // Its card opens the review on it.
+  await page
+    .locator('[data-board-column="Needs you"] [data-board-card]')
+    .filter({ hasText: "haiku.txt" })
+    .getByRole("button", { name: /^Review / })
+    // Its title, clear of the answers the card carries.
+    .click({ position: { x: 12, y: 12 } });
   const card = page.getByRole("dialog", { name: "Review Needs you item" });
-  await expect(card.getByRole("status")).toHaveText(`Needs you 1 of ${total}`);
-  await expect(page.locator("[data-board]")).toHaveCount(0);
-  const next = card.getByRole("button", { name: "Next item" });
-  for (let i = 2; i <= total; i++) {
-    await next.click();
-    await expect(card.getByRole("status")).toHaveText(`Needs you ${i} of ${total}`);
-  }
-  await expect(next).toBeDisabled();
+  await expect(card.getByRole("status")).toHaveText(new RegExp(`^Needs you \\d+ of ${total}$`));
   // Its short title, no "Approve:" and no path. Its own item, so no chat line; in the box, the
   // file, the full path only in the tooltip.
   await expect(card.getByRole("heading")).toHaveText("Write haiku.txt");
-  await expect(card.locator("[data-overview-review-owner]")).toHaveCount(0);
   await expect(card.getByRole("link")).toHaveCount(0);
   const file = card.locator("[data-overview-review-details] p[title]");
-  // Its own folder's name is only its ID: the file reads from inside it.
   await expect(file).toHaveText("haiku.txt");
   await expect(file).toHaveAttribute("title", /^\/.*\/haiku\.txt$/);
   expect(await card.evaluate((el) => el.innerText)).not.toMatch(/\/(Users|tmp|var|private)\//);
@@ -154,8 +83,9 @@ test("the Supervisor's header says what needs you and opens the review on the ol
   );
   expect([...tops].sort((a, b) => a - b)).toEqual(tops);
   await card.getByRole("button", { name: "Allow once" }).click();
+  if (await card.count()) await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
-  await expect.poll(shown).toBe(before);
+  await expect.poll(count).toBe(before);
 });
 
 test("chats the person started stay off the board until the Supervisor sends them work", async ({
@@ -179,37 +109,27 @@ test("chats the person started stay off the board until the Supervisor sends the
     // board and in no count.
     await expect(qa).toBeVisible();
     await expect(qa.getByRole("img", { name: /^Agent status/ })).toBeVisible();
-    const supervisorRow = sidebar.getByRole("button", { name: "Supervisor", exact: true });
-    // Its page is selected, so its header, not its row, counts.
-    const line = page.locator("[data-bot-header] [data-bot-needs-you]");
-    const before = (await line.count()) ? Number((await line.textContent())?.split(" ")[0]) : 0;
-    const views = page.getByRole("tablist", { name: "Supervisor view" });
-    await views.getByRole("tab", { name: /^Kanban/ }).click();
+    const count = needsYouCount(page);
+    const before = await count();
     const board = page.locator("[data-board]");
     await expect(board).toBeVisible();
     for (const chat of ["Game QA", "HUD polish", "Release editor"])
       await expect(board.locator("[data-board-card]", { hasText: chat })).toHaveCount(0);
 
-    // Once the Supervisor sends them work, they are the Supervisor's, on the board under it.
-    await views.getByRole("tab", { name: "Chat" }).click();
+    // Once the Supervisor sends them work, they are the Supervisor's, on the board.
     const composer = start.getByRole("textbox", { name: "Message Codex", exact: true });
     await composer.fill(delegationPrompt);
     await start.getByRole("button", { name: "Send message", exact: true }).click();
-    await expect(line).toHaveText(new RegExp(`^${before + 1} needs? you$`), { timeout: 20000 });
-    await expect(supervisorRow.getByLabel(/need you/)).toHaveCount(0);
-    await views.getByRole("tab", { name: /^Kanban/ }).click();
+    await expect.poll(count, { timeout: 20000 }).toBe(before + 1);
     const card = board.locator("[data-board-card]", { hasText: "Game QA" });
     await expect(card).toHaveCount(1);
 
     // A sub chat the Supervisor starts is the Supervisor's from the start.
-    await views.getByRole("tab", { name: "Chat" }).click();
     await composer.fill(`Start a sub chat named ${sub}`);
     await start.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(start.getByRole("log")).toContainText(`I started ${sub}.`, { timeout: 20000 });
-    await views.getByRole("tab", { name: /^Kanban/ }).click();
     const subCard = board.locator("[data-board-card]", { hasText: sub });
     await expect(subCard).toHaveCount(1, { timeout: 20000 });
-    await views.getByRole("tab", { name: "Chat" }).click();
   } finally {
     await cleanup();
   }
@@ -227,12 +147,10 @@ test("a question card on the board answers from the Needs you review", async ({ 
     .getByRole("textbox", { name: "Message Codex", exact: true })
     .fill("Please ask me a question");
   await start.getByRole("button", { name: "Send message", exact: true }).click();
-  await expect(page.locator("[data-bot-header] [data-bot-needs-you]")).toBeVisible({
+  // In its own chat, its question block names it, not its agent.
+  await expect(page.locator("[data-pending-input] h3")).toHaveText("Supervisor needs your input", {
     timeout: 20000,
   });
-  // In its own chat, its question block names it, not its agent.
-  await expect(page.locator("[data-pending-input] h3")).toHaveText("Supervisor needs your input");
-  await page.getByRole("tab", { name: /^Kanban/ }).click();
   const card = page
     .locator('[data-board-column="Needs you"] [data-board-card]')
     .filter({ hasText: "Which color?" });
@@ -265,7 +183,6 @@ test("a question card on the board answers from the Needs you review", async ({ 
     }),
   ).toBe(1);
   await composer.fill("");
-  await page.getByRole("tab", { name: /^Kanban/ }).click();
   await answer.click();
   const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
   await expect(dialog.getByRole("heading")).toHaveText("Which color?");
@@ -276,99 +193,7 @@ test("a question card on the board answers from the Needs you review", async ({ 
   if (await dialog.count()) await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   // The answer reaches the chat.
-  await page.getByRole("tab", { name: /^Chat/ }).click();
   await expect(start.getByRole("log")).toContainText("Blue");
-});
-
-test("Chat and Kanban switch with the Supervisor's avatar gliding between centre and header", async ({
-  page,
-}) => {
-  test.setTimeout(60000);
-  await signedIn(page, undefined, undefined, { supervisorLanding: true });
-  await page.goto("/");
-  const start = page.getByTestId("supervisor-page");
-  await expect(start).toBeVisible();
-  await chooseProvider(start);
-  const views = page.getByRole("tablist", { name: "Supervisor view" });
-  await expect(views.getByRole("tab")).toHaveText(["Chat", /^Kanban/]);
-  await expect(page.locator("[data-bot-header] svg[data-bot-mark]")).toBeVisible();
-  // Clicks a view and records the gliding avatar on every frame for 400ms.
-  const glide = (view: string) =>
-    page.evaluate(async (view) => {
-      const tab = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) =>
-        t.textContent?.startsWith(view),
-      );
-      tab?.click();
-      const frames: ({ width: number; top: number; eyes: boolean } | null)[] = [];
-      const begun = performance.now();
-      while (performance.now() - begun < 400) {
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-        const avatar = document.querySelector("[data-kanban-glide]");
-        const box = avatar?.getBoundingClientRect();
-        frames.push(
-          box
-            ? {
-                width: box.width,
-                top: box.top,
-                eyes: !!avatar?.querySelector("[data-bot-eyes] rect"),
-              }
-            : null,
-        );
-      }
-      return frames;
-    }, view);
-  interface Frame {
-    width: number;
-    top: number;
-    eyes: boolean;
-  }
-  const flight = (frames: (Frame | null)[]) => frames.filter((frame): frame is Frame => !!frame);
-  const ends = (frames: Frame[]) => {
-    const [first, last] = [frames[0], frames.at(-1)];
-    if (!first || !last) throw new Error("The avatar did not glide");
-    return { first, last };
-  };
-  // To Kanban: from the large centred avatar (40px) at the top of the chat into the header beside
-  // its name (20px), where it comes to rest.
-  const up = flight(await glide("Kanban"));
-  expect(up.length).toBeGreaterThan(3);
-  const climb = ends(up);
-  expect(climb.first.width).toBeGreaterThan(30);
-  expect(climb.last.width).toBeLessThan(26);
-  const resting = await page.locator("[data-bot-title] svg[data-bot-mark]").boundingBox();
-  expect(resting && Math.abs(climb.last.top - resting.y)).toBeLessThan(2);
-  // Smoothly: it only ever shrinks on the way.
-  expect(up.every((frame, i) => i === 0 || frame.width <= (up[i - 1]?.width ?? 0) + 0.5)).toBe(
-    true,
-  );
-  // Its eyes are there all the way, the blinking kind.
-  expect(up.every((frame) => frame.eyes)).toBe(true);
-  // Then it is gone, and the header's own avatar, which blinks too, is showing.
-  await expect(page.locator("[data-kanban-glide]")).toHaveCount(0);
-  await expect(page.locator("[data-board]")).toBeVisible();
-  await expect(page.locator("[data-glide-leaving]")).toHaveCount(0);
-  const header = page.locator("[data-bot-title] svg[data-bot-mark]");
-  await expect(header).toHaveCSS("visibility", "visible");
-  await expect(header.locator("[data-bot-eyes] [data-blink]")).toHaveCount(1, { timeout: 8000 });
-  // Back to Chat: the same way down.
-  const down = flight(await glide("Chat"));
-  expect(down.length).toBeGreaterThan(3);
-  const fall = ends(down);
-  expect(fall.first.width).toBeLessThan(26);
-  expect(fall.last.width).toBeGreaterThan(30);
-  await expect(page.locator("[data-kanban-glide]")).toHaveCount(0);
-  await expect(page.locator("[data-board]")).toHaveCount(0);
-  await expect(page.locator("[data-bot-header] svg[data-bot-mark]")).toHaveCSS(
-    "visibility",
-    "visible",
-  );
-  // With Reduce Motion on, the switch is instant: nothing glides or fades.
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  expect(flight(await glide("Kanban"))).toHaveLength(0);
-  await expect(page.locator("[data-glide-leaving]")).toHaveCount(0);
-  await expect(page.locator("[data-board]")).toBeVisible();
-  expect(flight(await glide("Chat"))).toHaveLength(0);
-  await expect(page.locator("[data-board]")).toHaveCount(0);
 });
 
 test("needs you is yellow everywhere, with readable counts, and red only for failures", async ({
@@ -384,17 +209,12 @@ test("needs you is yellow everywhere, with readable counts, and red only for fai
     .getByRole("textbox", { name: "Message Codex", exact: true })
     .fill("Please approve the haiku write");
   await start.getByRole("button", { name: "Send message", exact: true }).click();
-  const line = page.locator("[data-bot-header] [data-bot-needs-you]");
-  await expect(line).toHaveText("1 needs you", { timeout: 20000 });
-  // The header's line: normal text after a yellow dot.
-  await expect(line).toHaveClass(/text-foreground/);
-  await expect(line.locator("> span")).toHaveClass(/bg-warning/);
-  // The Supervisor's sidebar row is selected, so it shows no dot; the header has it.
-  const row = page.getByRole("button", { name: "Supervisor", exact: true });
-  await expect(row.locator("[data-row-state]")).toHaveCount(0);
-  // The Kanban's Needs you column's count: yellow, with dark text that reads in both themes.
-  await page.getByRole("tab", { name: /^Kanban/ }).click();
-  const badges = [page.locator("[data-board-needs-count]")];
+  // Overview's row and the board's Needs you column count it: yellow, with dark text that reads
+  // in both themes.
+  const pill = page.locator("[data-overview-nav] [data-needs-you-count]");
+  await expect(pill).toBeVisible({ timeout: 20000 });
+  const before = Number(await pill.textContent());
+  const badges = [pill, page.locator("[data-board-needs-count]")];
   const contrast = (badge: (typeof badges)[number]) =>
     badge.evaluate((element) => {
       const rgb = (color: string) => {
@@ -428,54 +248,13 @@ test("needs you is yellow everywhere, with readable counts, and red only for fai
       expect(await contrast(badge)).toBeGreaterThan(4.5);
     }
   }
-  // Nothing that waits on the person is red on the Kanban; only a failure is.
+  // Nothing that waits on the person is red on the board; only a failure is.
   await expect(page.locator("[data-board] .bg-destructive")).toHaveCount(0);
   const card = page
     .locator('[data-board-column="Needs you"] [data-board-card]')
     .filter({ hasText: "Write" });
   await card.getByRole("button", { name: "Allow once" }).first().click();
-  await expect(line).toHaveCount(0);
-});
-
-test("the Chat and Kanban switch shows its focus ring only for the keyboard", async ({ page }) => {
-  await signedIn(page, undefined, undefined, { supervisorLanding: true });
-  await page.goto("/");
-  await expect(page.getByTestId("supervisor-page")).toBeVisible();
-  const views = page.getByRole("tablist", { name: "Supervisor view" });
-  const [chat, kanban] = [
-    views.getByRole("tab", { name: "Chat" }),
-    views.getByRole("tab", { name: "Kanban" }),
-  ];
-  // Whether it draws the app's ring: keyboard focus only, and never the browser's outline.
-  const ringed = (tab: Locator) =>
-    tab.evaluate(
-      (el) =>
-        el.matches(":focus-visible:not([data-pointer-focus])") &&
-        getComputedStyle(el).boxShadow.includes("0px 0px 0px 2px"),
-    );
-  const outline = (tab: Locator) => tab.evaluate((el) => getComputedStyle(el).outlineStyle);
-  await kanban.click();
-  await expect(kanban).toHaveAttribute("aria-selected", "true");
-  expect(await ringed(kanban)).toBe(false);
-  expect(await outline(kanban)).toBe("none");
-  // Pressed with no pointer event, as an accessibility press does: still no ring.
-  await chat.evaluate((el: HTMLElement) => {
-    el.focus();
-    el.click();
-  });
-  await expect(chat).toHaveAttribute("aria-selected", "true");
-  expect(await ringed(chat)).toBe(false);
-  expect(await outline(chat)).toBe("none");
-  // From the keyboard, the ring.
-  await page.keyboard.press("Tab");
-  await expect(kanban).toBeFocused();
-  expect(await ringed(kanban)).toBe(true);
-  await page.keyboard.press(" ");
-  await expect(kanban).toHaveAttribute("aria-selected", "true");
-  expect(await ringed(kanban)).toBe(true);
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Enter");
-  await expect(chat).toHaveAttribute("aria-selected", "true");
+  await expect.poll(needsYouCount(page)).toBe(before - 1);
 });
 
 test("a failed step in the Supervisor's chat says what happened in plain words, its output behind the chevron", async ({
@@ -673,27 +452,27 @@ test("an answered request shrinks to one line saying how, wherever it was answer
       .getByRole("button", { name: "Allow once", exact: true })
       .click();
     await shrunk(first, "Allowed once");
-    // From the Needs you dialog, opened from the header.
+    // From the Needs you dialog, opened from its card.
     const second = `Dialog ${stamp}`;
     await approvalFrom(page, second);
-    await page.locator("[data-bot-header] [data-bot-needs-you]").click();
+    await page
+      .locator('[data-board-column="Needs you"] [data-board-card]')
+      .filter({ hasText: second })
+      .getByRole("button", { name: /^Review / })
+      .click({ position: { x: 12, y: 12 } });
     const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
-    const next = dialog.getByRole("button", { name: "Next item" });
-    while (!(await dialog.getByRole("link", { name: second }).count()) && (await next.isEnabled()))
-      await next.click();
+    await expect(dialog.getByRole("link", { name: second })).toBeVisible();
     await dialog.getByRole("button", { name: "Decline", exact: true }).click();
     if (await dialog.count()) await page.keyboard.press("Escape");
     await shrunk(second, "Declined");
-    // From the Kanban.
+    // From the board.
     const third = `Board ${stamp}`;
     await approvalFrom(page, third);
-    await page.getByRole("tab", { name: /^Kanban/ }).click();
     await page
       .locator('[data-board-column="Needs you"] [data-board-card]')
       .filter({ hasText: third })
       .getByRole("button", { name: "Allow once" })
       .click();
-    await page.getByRole("tab", { name: /^Chat/ }).click();
     await shrunk(third, "Allowed once");
   } finally {
     await cleanup();

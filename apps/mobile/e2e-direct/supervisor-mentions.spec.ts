@@ -7,7 +7,8 @@ import { mobileDesktopSocket } from "../../../e2e/support/mobile-direct-ports.cj
 import { seedSupervisorWorkspaces } from "../../../e2e/support/supervisor-fixture.ts";
 
 // Already failing on prototype-supervisor-bots (its button lost the count, and the drawer lists
-// only the Supervisor's chats). Rewritten for the phone's Overview page in "Overview is the main page".
+// only the Supervisor's chats). Rewritten for the phone's Overview page once it lists every chat
+// ("List and Board views on Overview").
 test.fixme("the phone shows Overview in a drawer and mentions an agent with @", async ({
   page,
 }) => {

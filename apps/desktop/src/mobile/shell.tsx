@@ -1,6 +1,7 @@
-import { SupervisorOverviewButton } from "@/supervisor/overview";
-import { SupervisorNav } from "@/supervisor/nav";
+import { SupervisorOverview } from "@/supervisor/overview";
+import { OverviewNav, SupervisorNav } from "@/supervisor/nav";
 import { SupervisorPage } from "@/supervisor/page";
+import { useSupervisor } from "@/supervisor/use-supervisor";
 import { SchedulesNav } from "@/schedules/nav";
 import { SchedulesPage } from "@/schedules/page";
 import { WebhooksNav } from "@/webhooks/nav";
@@ -157,11 +158,11 @@ function MobileWorkspaceContent({
   connection: DaemonConnection | null;
 }) {
   const files = useFiles();
-  const [supervisorOverview, setSupervisorOverview] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** A full-height page over the workspace; Pull requests may show one workspace. */
   const [page, setPage] = useState<
+    | { kind: "overview" }
     | { kind: "supervisor" }
     | { kind: "schedules" }
     | { kind: "webhooks" }
@@ -174,7 +175,7 @@ function MobileWorkspaceContent({
     host.target.paneId ||
     host.target.sessionId
       ? null
-      : { kind: "supervisor" },
+      : { kind: "overview" },
   );
   const [resourcesOpen, setResourcesOpen] = useState(false);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>("account");
@@ -210,6 +211,8 @@ function MobileWorkspaceContent({
   const sidebar = useRef<HTMLElement>(null);
   const workspace = replica?.machineId === host.machineId ? replica.workspace : null;
   const ready = host.phase === "ready" && connection?.state.status === "ready" && !!workspace;
+  // The Supervisor's one conversation: Overview asks it about a chat, its page shows it.
+  const supervisor = useSupervisor(workspace, !!ready);
   const canEdit = !!ready && !pending;
   // As on desktop, a reconnect that settles within two seconds never flashes a notice.
   const [reconnectNotice, setReconnectNotice] = useState(false);
@@ -712,6 +715,14 @@ function MobileWorkspaceContent({
                     </div>
                     <nav aria-label="Primary" className="mobile-sidebar-content">
                       <div className="space-y-0.5">
+                        <OverviewNav
+                          workspace={workspace}
+                          selected={page?.kind === "overview"}
+                          onClick={() => {
+                            setPage({ kind: "overview" });
+                            setSidebarOpen(false);
+                          }}
+                        />
                         <SupervisorNav
                           workspace={workspace}
                           selected={page?.kind === "supervisor"}
@@ -852,11 +863,13 @@ function MobileWorkspaceContent({
                             >
                               {page.kind === "supervisor"
                                 ? "Supervisor"
-                                : page.kind === "schedules"
-                                  ? "Schedules"
-                                  : page.kind === "webhooks"
-                                    ? "Webhooks"
-                                    : "Pull requests"}
+                                : page.kind === "overview"
+                                  ? "Overview"
+                                  : page.kind === "schedules"
+                                    ? "Schedules"
+                                    : page.kind === "webhooks"
+                                      ? "Webhooks"
+                                      : "Pull requests"}
                             </h1>
                           ) : project && workspace ? (
                             <WorkspaceSwitcher
@@ -870,16 +883,6 @@ function MobileWorkspaceContent({
                             <h1 className="min-w-0 flex-1 truncate text-base font-medium">
                               Workspace
                             </h1>
-                          )}
-                          {page?.kind === "supervisor" && (
-                            <div className="pointer-events-auto relative z-30">
-                              <SupervisorOverviewButton
-                                workspace={workspace}
-                                compact
-                                open={supervisorOverview}
-                                onClick={() => setSupervisorOverview(!supervisorOverview)}
-                              />
-                            </div>
                           )}
                           <NativeHeaderButton
                             icon="files"
@@ -962,14 +965,32 @@ function MobileWorkspaceContent({
                                   : pane?.profile
                             }
                           >
-                            {page?.kind === "supervisor" ? (
+                            {page?.kind === "overview" ? (
+                              <SupervisorOverview
+                                key={host.machineId}
+                                page
+                                compact
+                                open
+                                onClose={() => undefined}
+                                workspace={workspace}
+                                reviewing={null}
+                                onReview={() => undefined}
+                                onOpenAgent={openAgent}
+                                supervisorId={supervisor.supervisorId}
+                                canAsk={supervisor.canAsk}
+                                onAsk={(agent, quote) => {
+                                  supervisor.ask(agent, quote);
+                                  setPage({ kind: "supervisor" });
+                                }}
+                                focusComposer={supervisor.focusComposer}
+                              />
+                            ) : page?.kind === "supervisor" ? (
                               <SupervisorPage
                                 key={host.machineId}
                                 workspace={workspace}
                                 connected={!!ready}
+                                session={supervisor}
                                 onOpenAgent={openAgent}
-                                overviewOpen={supervisorOverview}
-                                onCloseOverview={() => setSupervisorOverview(false)}
                                 onOpenProject={selectProject}
                               />
                             ) : page?.kind === "schedules" ? (
@@ -1181,8 +1202,8 @@ function MobileWorkspaceContent({
                   onOpenChange={setSearchOpen}
                   onNavigate={(view) => {
                     if (view === "settings") openSettings();
-                    else if (view === "supervisor") {
-                      setPage({ kind: "supervisor" });
+                    else if (view === "overview") {
+                      setPage({ kind: "overview" });
                       setSidebarOpen(false);
                     } else if (view === "schedules") {
                       setPage({ kind: "schedules" });

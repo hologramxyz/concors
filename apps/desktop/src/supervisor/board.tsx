@@ -30,11 +30,8 @@ export function SupervisorBoard({
   onAsk,
   onAskSupervisor,
   canAsk,
-  leaving = false,
 }: {
   workspace: WorkspaceSnapshot | null;
-  /** Fading out as the chat comes back: on screen, out of reach. */
-  leaving?: boolean;
   /** What it shows, read by the page, which also reviews its Needs you items. */
   board: ReturnType<typeof useBoard>;
   onOpenAgent: (sessionId: string) => void;
@@ -55,12 +52,7 @@ export function SupervisorBoard({
   return (
     <div
       data-board=""
-      data-glide-leaving={leaving ? "" : undefined}
-      aria-hidden={leaving || undefined}
-      className={cn(
-        "chat-scroll flex min-h-0 min-w-0 flex-1 gap-4 overflow-x-auto px-4 pt-3 pb-4",
-        leaving && "pointer-events-none absolute inset-0",
-      )}
+      className="chat-scroll flex min-h-0 min-w-0 flex-1 gap-4 overflow-x-auto px-4 pt-3 pb-4"
     >
       {overviewGroups.map((title) => {
         const all = rows.filter((row) => row.group === title);

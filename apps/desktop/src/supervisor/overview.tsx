@@ -1,6 +1,5 @@
-import { Columns3 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import { ChevronRight, ListChecks, MessageCircle } from "lucide-react";
+import { ChevronRight, MessageCircle } from "lucide-react";
 import {
   agentProviderName,
   modelName,
@@ -15,7 +14,6 @@ import { NoticeChat, RowWorkspace } from "@/agents/timeline-item";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { Button } from "@/components/ui/button";
 import { SidebarEmpty, SidebarSection } from "@/components/sidebar-section";
-import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import {
   Dialog,
   DialogContent,
@@ -41,7 +39,7 @@ import {
 } from "./overview-model";
 import { ellipsisTrim } from "./finished-notice";
 import { fromWorkspace } from "./card-path";
-import { supervisorPane, supervisorProject } from "./pane";
+import { supervisorProject } from "./pane";
 import { ApprovalAction, QuickApproval } from "./quick-approval";
 import { shortPath } from "@/agents/short-path";
 import { useHomePath } from "@/workspace/home-path";
@@ -53,131 +51,6 @@ import {
   useSupervisorDeliveries,
 } from "./use-overview";
 
-/**
- * Opens Overview. A finish nobody has seen is a dot on it, from the rows Overview lists, so a
- * closed chat it leaves out raises none. What needs you is counted once on the page, by the
- * header's line, so it carries no count. A phone names it too, in the weight of the title beside
- * it, so it is not taken for the round button below that lists your messages.
- */
-export function SupervisorOverviewButton({
-  workspace,
-  open,
-  compact = false,
-  onClick,
-  botId = null,
-}: {
-  workspace: WorkspaceSnapshot | null;
-  open: boolean;
-  compact?: boolean;
-  onClick: () => void;
-  /** The bot whose page this is; null for the original Supervisor. Its count stays machine-wide. */
-  botId?: string | null;
-}) {
-  const all = useAgents();
-  // Only this Supervisor's chats. (The original's page on a desktop switches to its board
-  // instead; see `SupervisorViewSwitch`.)
-  const project = supervisorProject(workspace, botId)?.id ?? "";
-  const mine = useSupervisorChats(workspace).get(project);
-  const agents = workspaceAgents(all, workspace).filter((agent) => !!mine?.has(agent.id));
-  const { deliveries } = useSupervisorDeliveries(
-    supervisorPane(workspace, botId)?.sessionId ?? null,
-  );
-  const { shown, closed } = overviewChats(workspace, all);
-  const now = useMinuteClock();
-  const rows = overviewRows(agents, deliveries, shown, null, now, closed);
-  const unseen = rows.some(unseenDone);
-  const label = unseen ? "Overview, new" : "Overview";
-  return (
-    <SidebarTooltip place="title-bar" content={compact ? null : "Your sessions at a glance"}>
-      <Button
-        type="button"
-        variant={open ? "secondary" : "ghost"}
-        size="sm"
-        aria-expanded={open}
-        aria-label={label}
-        id="supervisor-overview-toggle"
-        onClick={onClick}
-        className={cn(
-          "relative text-muted-foreground hover:text-foreground",
-          compact && "font-normal",
-        )}
-      >
-        <ListChecks className="size-4" />
-        Overview
-        {unseen && (
-          <span>
-            <SidebarDot dot="done" />
-          </span>
-        )}
-      </Button>
-    </SidebarTooltip>
-  );
-}
-
-/**
- * The original Supervisor's page shows its chat or the board of every bot's work: a two-part
- * switch, as the Pull requests page switches states, with the current view selected. What needs
- * you is counted by the chat's header and the Kanban's Needs you column, not here.
- */
-export function SupervisorViewSwitch({
-  board,
-  onChange,
-}: {
-  board: boolean;
-  onChange: (board: boolean) => void;
-}) {
-  const tab = (selected: boolean) =>
-    cn(
-      "mobile-hit-area flex h-7 items-center gap-1.5 rounded-md px-2.5 text-ui outline-none focus-visible:ring-2 focus-visible:ring-ring",
-      selected
-        ? "bg-background text-foreground shadow-xs"
-        : "text-muted-foreground hover:text-foreground",
-    );
-  // Its ring is the app's, shown only for the keyboard. Pressed any other way (a click, or an
-  // accessibility press, which focuses it with no pointer event), its focus counts as the
-  // pointer's; Enter or Space keeps the ring.
-  const keyed = useRef(false);
-  const press = (next: boolean) => ({
-    onKeyDown: (event: React.KeyboardEvent) => {
-      if (event.key === "Enter" || event.key === " ") keyed.current = true;
-    },
-    onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
-      if (!keyed.current) event.currentTarget.setAttribute("data-pointer-focus", "");
-      keyed.current = false;
-      onChange(next);
-    },
-  });
-  return (
-    <div
-      role="tablist"
-      aria-label="Supervisor view"
-      data-supervisor-switch=""
-      className="inline-flex rounded-[calc(var(--radius-md)+(0.125rem+1px)*var(--concentric))] border bg-muted/50 p-0.5"
-    >
-      <button
-        type="button"
-        role="tab"
-        aria-selected={!board}
-        {...press(false)}
-        className={tab(!board)}
-      >
-        <MessageCircle className="size-3.5" aria-hidden="true" />
-        Chat
-      </button>
-      <button
-        type="button"
-        role="tab"
-        aria-selected={board}
-        {...press(true)}
-        className={tab(board)}
-      >
-        <Columns3 className="size-3.5" aria-hidden="true" />
-        Kanban
-      </button>
-    </div>
-  );
-}
-
 /** Whether Done lists every row: kept while the app is open, as the panel opens and closes. */
 let doneAllKept = false;
 
@@ -186,13 +59,15 @@ let doneAllKept = false;
  * panel's own background (`ground`) so rows do not show through; the header's hover and focus tint
  * is laid over that ground as an image, since the tint alone is see-through.
  */
-const pinnedHeaders = (ground: "bg-sidebar" | "bg-popover") =>
+const pinnedHeaders = (ground: "bg-sidebar" | "bg-popover" | "bg-background") =>
   cn(
     "[&>section>div:first-child]:sticky [&>section>div:first-child]:top-0 [&>section>div:first-child]:z-10",
     ground === "bg-sidebar"
       ? "[--header-tint:color-mix(in_oklab,var(--sidebar-accent)_70%,transparent)] [&>section>div:first-child]:bg-sidebar [&>section>div:first-child:has(:focus-visible:not([data-pointer-focus]))]:[background-image:linear-gradient(var(--header-tint),var(--header-tint))] [&>section>div:first-child:hover]:[background-image:linear-gradient(var(--header-tint),var(--header-tint))]"
       : // Square on a phone, where it has no hover tint, so rows do not show at its corners.
-        "[&>section>div:first-child]:rounded-none [&>section>div:first-child]:bg-popover",
+        ground === "bg-popover"
+        ? "[&>section>div:first-child]:rounded-none [&>section>div:first-child]:bg-popover"
+        : "[&>section>div:first-child]:rounded-none [&>section>div:first-child]:bg-background",
   );
 
 /**
@@ -216,7 +91,10 @@ export function SupervisorOverview({
   reviewing,
   onReview,
   askLabel = "Ask Supervisor",
+  page = false,
 }: {
+  /** The phone's Overview page: the list fills it, rather than a drawer over the Supervisor. */
+  page?: boolean;
   workspace: WorkspaceSnapshot | null;
   /** The bot whose chats this lists; null for the original Supervisor. */
   botId?: string | null;
@@ -239,7 +117,7 @@ export function SupervisorOverview({
   const asked = useRef(false);
   const ask = (agent: AgentInfo, quote?: string) => {
     onAsk(agent, quote);
-    if (!compact) return requestAnimationFrame(focusComposer);
+    if (!compact || page) return requestAnimationFrame(focusComposer);
     asked.current = true;
     onClose();
   };
@@ -282,12 +160,17 @@ export function SupervisorOverview({
   useListedAgents(visible ? rows.map((row) => row.agent.id).sort() : []);
   const open = (agent: AgentInfo) => {
     // On a phone the drawer covers the session being opened; beside a desktop chat it stays.
-    if (compact) onClose();
+    if (compact && !page) onClose();
     onOpenAgent(agent.id);
   };
   const list = (
     // Rows stand apart by space alone, and groups further apart than rows.
-    <div className={cn("space-y-3", pinnedHeaders(compact ? "bg-popover" : "bg-sidebar"))}>
+    <div
+      className={cn(
+        "space-y-3",
+        pinnedHeaders(page ? "bg-background" : compact ? "bg-popover" : "bg-sidebar"),
+      )}
+    >
       {warning && <SidebarEmpty tone="alert">{warning}</SidebarEmpty>}
       {loading && (
         <p role="status" className="flex items-center gap-2 px-2 py-2 text-muted-foreground">
@@ -407,6 +290,13 @@ export function SupervisorOverview({
       })}
     </div>
   );
+
+  if (page)
+    return (
+      <div data-overview-list="" className="chat-scroll h-full overflow-y-auto px-2 pt-2 pb-3">
+        {list}
+      </div>
+    );
 
   if (compact)
     return (

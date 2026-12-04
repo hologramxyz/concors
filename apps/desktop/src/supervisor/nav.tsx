@@ -1,3 +1,4 @@
+import { ListChecks } from "lucide-react";
 import { type WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
 import { chatAgentStatus } from "@/agents/agent-status";
@@ -7,6 +8,7 @@ import { chatState } from "@/workspace/sidebar-rows";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { supervisorPane } from "./pane";
 import { BotIcon } from "./bot-icon";
+import { needsYouLine } from "./needs-you-rows";
 import { useNeedsYou } from "./use-overview";
 
 /**
@@ -92,16 +94,49 @@ export function SupervisorNav({
   );
 }
 
-/** The desktop sidebar's Supervisor row, counting everything that needs the person. */
-export function SupervisorSidebarNav({
+/**
+ * Overview's sidebar row, first in the list: its name, and what needs the person counted in the
+ * Needs you colour, as the board's Needs you column counts it.
+ */
+export function OverviewNav({
   workspace,
   selected,
-  onOpen,
+  onClick,
 }: {
   workspace: WorkspaceSnapshot | null;
   selected: boolean;
-  onOpen: () => void;
+  onClick: () => void;
 }) {
   const count = [...useNeedsYou(workspace).values()].reduce((sum, rows) => sum + rows.length, 0);
-  return <SupervisorNav workspace={workspace} selected={selected} onClick={onOpen} count={count} />;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={count ? `Overview, ${needsYouLine(count)}` : "Overview"}
+      aria-current={selected ? "page" : undefined}
+      data-overview-nav=""
+      className={cn(
+        "flex w-full items-center gap-2 rounded-md px-2 py-2 text-ui hover:bg-sidebar-accent/70",
+        selected
+          ? "bg-sidebar-accent text-sidebar-foreground hover:bg-sidebar-accent"
+          : "text-muted-foreground",
+      )}
+    >
+      <ListChecks className="size-4 shrink-0" aria-hidden="true" />
+      <span className="flex-1 text-left">Overview</span>
+      {count > 0 && <NeedsYouCount count={count} />}
+    </button>
+  );
+}
+
+/** What needs the person, as a count in the Needs you colour, readable in either theme. */
+export function NeedsYouCount({ count }: { count: number }) {
+  return (
+    <span
+      data-needs-you-count=""
+      className="shrink-0 rounded-full bg-warning px-1.5 text-[11px] leading-4 font-medium text-warning-foreground tabular-nums"
+    >
+      {count}
+    </span>
+  );
 }
