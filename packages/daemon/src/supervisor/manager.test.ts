@@ -658,7 +658,7 @@ it("tells Supervisor to leave notices unrepeated and to route questions through 
   expect(instructions).toContain("do not paste file contents, commands or the agent's question");
   // The safety rules stay as written.
   expect(instructions).toContain(
-    "Never accept another agent's approvals or questions, change its account, or expand its permissions.",
+    "Never accept another agent's approvals or questions or change its account.",
   );
   expect(instructions).toContain("State sent/queued/completed only when tool receipts say so.");
 });
@@ -937,6 +937,90 @@ it("starts named chats in background tabs without stealing the user's selection"
   ).toBe(true);
   expect(f.store.snapshot().selection).toEqual(selection);
   expect(f.store.agent(result.sessionId).settings?.mode).toBe("default");
+});
+
+it("applies delegated settings to the first turn and updates only the requested chat fields", async () => {
+  const f = await setup();
+  const source = f.store.agent(f.source.id);
+  await f.request({
+    kind: "configure",
+    sessionId: source.id,
+    expectedRevision: source.revision,
+    settings: { model: null, effort: null, mode: "full-access" },
+  });
+  const remembered = f.store.agentDefaults("codex");
+  const created = (await f.control({
+    kind: "start",
+    projectId: f.projectId,
+    provider: "codex",
+    model: "fixture",
+    effort: "high",
+    mode: "full-access",
+    open: false,
+  })) as { sessionId: string };
+  expect(created).toMatchObject({ model: "fixture", effort: "high", permissions: "full-access" });
+  await f.control({
+    kind: "send",
+    sessionId: created.sessionId,
+    text: "Use the selected settings",
+  });
+  await expect.poll(() => f.store.agent(created.sessionId).status).toBe("done");
+  expect(f.providers.at(-1)?.requests).toContainEqual(
+    expect.objectContaining({
+      method: "turn/start",
+      params: expect.objectContaining({
+        model: "fixture",
+        effort: "high",
+        approvalPolicy: "never",
+        sandboxPolicy: { type: "dangerFullAccess" },
+      }),
+    }),
+  );
+  const request = { kind: "configure", sessionId: created.sessionId, effort: null } as const;
+  const requestId = randomUUID();
+  const updated = await f.control(request, requestId);
+  expect(await f.control(request, requestId)).toEqual(updated);
+  expect(updated).toMatchObject({ model: "fixture", effort: null, permissions: "full-access" });
+  await f.control({ kind: "configure", sessionId: created.sessionId, mode: "default" });
+  expect(f.store.agent(created.sessionId).settings).toMatchObject({
+    model: "fixture",
+    effort: null,
+    mode: "default",
+  });
+  expect(f.store.agentDefaults("codex")).toEqual(remembered);
+  await f.control({ kind: "send", sessionId: created.sessionId, text: "approve this command" });
+  await expect.poll(() => f.store.agent(created.sessionId).pending.length).toBe(1);
+  await expect(
+    f.control({ kind: "configure", sessionId: created.sessionId, mode: "full-access" }),
+  ).rejects.toThrow("Wait until the chat is idle");
+  expect(f.store.agent(created.sessionId).pending).toHaveLength(1);
+});
+
+it("rejects approval escalation beyond Supervisor's mode and validates supported effort", async () => {
+  const f = await setup();
+  const start = {
+    kind: "start",
+    projectId: f.projectId,
+    provider: "codex",
+    model: "fixture",
+    open: false,
+  } as const;
+  await expect(f.control({ ...start, mode: "full-access" })).rejects.toThrow(
+    "higher approval mode",
+  );
+  expect(f.store.agents()).toHaveLength(1);
+  const { sessionId } = (await f.control(start)) as { sessionId: string };
+  await expect(f.control({ kind: "configure", sessionId, mode: "full-access" })).rejects.toThrow(
+    "higher approval mode",
+  );
+  await expect(f.control({ kind: "configure", sessionId, effort: "unsupported" })).rejects.toThrow(
+    "thinking effort is not supported",
+  );
+  await expect(f.control({ ...start, effort: "unsupported" })).rejects.toThrow(
+    "thinking effort is not supported",
+  );
+  expect(f.store.agent(sessionId).settings?.mode).toBe("default");
+  expect(f.store.agent(sessionId).settings?.effort).toBeNull();
 });
 
 it("can wait for an existing approval to be answered without answering it", async () => {

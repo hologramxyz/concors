@@ -1,8 +1,10 @@
 import {
+  AgentApprovalModeSchema,
   SupervisorControlSchema,
   SupervisorDeliverySchema,
   type AgentInfo,
   type AgentRequest,
+  type AgentSettings,
   type AgentEvent,
   type SupervisorBrief,
   type SupervisorControl,
@@ -13,7 +15,15 @@ import {
 } from "@concors/protocol";
 import type { WorkspaceStore } from "../workspace/store.ts";
 import type { AgentManager } from "../agents/manager.ts";
-import { SupervisorWatches, busy, latestReply, permissionMode, sessionReport } from "./watch.ts";
+import { defaultSettings } from "../agents/controls.ts";
+import {
+  SupervisorWatches,
+  busy,
+  latestReply,
+  permissionMode,
+  sessionReport,
+  thinkingSettings,
+} from "./watch.ts";
 import type { ProviderRegistry } from "../agents/providers/registry.ts";
 import { randomUUID } from "node:crypto";
 
@@ -33,11 +43,33 @@ const finished = (status: SupervisorDelivery["status"]) =>
 const CHANGES: readonly SupervisorControl["operation"]["kind"][] = [
   "send",
   "start",
+  "configure",
   "workspace",
   "interrupt",
   "queue-remove",
   "open-session",
 ];
+const approvalModes = AgentApprovalModeSchema.options;
+function approvalLevel(agent: AgentInfo) {
+  if ((agent.engine ?? agent.provider) !== "codex" || agent.settings?.planMode) return 0;
+  return approvalModes.indexOf(agent.settings?.mode ?? "default");
+}
+
+function checkApprovalMode(
+  source: AgentInfo,
+  engine: string,
+  mode: AgentSettings["mode"],
+  target?: AgentInfo,
+) {
+  if (engine !== "codex") throw new Error("This provider uses its own approval modes.");
+  if (
+    approvalModes.indexOf(mode) >
+    Math.max(approvalLevel(source), target ? approvalLevel(target) : 0)
+  )
+    throw new Error(
+      "Supervisor cannot grant a higher approval mode than its own. Change Supervisor's permissions in Concors first.",
+    );
+}
 interface Receipt {
   sessionId: string;
   request: SupervisorControl;
@@ -380,6 +412,7 @@ export class SupervisorManager {
           pending: a.pending.length,
           pendingRequests: sessionReport(this.store, a, false).pending,
           permissions: permissionMode(a),
+          ...thinkingSettings(a),
           queued: a.queue?.length ?? 0,
           updatedAt: a.updatedAt,
           historyRevision: a.historyRevision ?? 0,
@@ -429,8 +462,9 @@ export class SupervisorManager {
       return {
         machineId: snapshot.machineId,
         permissions: permissionMode(source),
+        codexApprovalModes: approvalModes.slice(0, approvalLevel(source) + 1),
         providers: this.providers.statuses(),
-        note: "Your existing chat permission picker controls Supervisor. Targets retain their own permissions. Approval and question requests are reported here with links; only the user can answer them in the target chat.",
+        note: "Set Codex approval modes when starting or configuring a chat. Supervisor cannot grant more access than it has. Only the user can answer approval and question requests.",
       };
     if (op.kind === "watch") {
       if (!op.enabled) {
@@ -467,12 +501,19 @@ export class SupervisorManager {
     }
     if (op.kind === "start") {
       this.recipient(source, op.provider);
+      if (op.mode !== undefined)
+        checkApprovalMode(source, this.providers.config(op.provider).engine, op.mode);
+      const controls = {
+        ...(op.effort === undefined ? {} : { effort: op.effort }),
+        ...(op.mode === undefined ? {} : { mode: op.mode }),
+      };
       const agent = await this.agents.startScheduled(
         receipt.id,
         op.projectId,
         op.provider,
         op.model ?? null,
         op.name,
+        Object.keys(controls).length ? controls : undefined,
       );
       if (op.open) {
         const opened = await this.agents.request(
@@ -486,7 +527,13 @@ export class SupervisorManager {
         if (opened.outcome.status === "error") throw new Error(opened.outcome.message);
       }
       this.watches.track(source.id, agent.id, receipt.id);
-      return { sessionId: agent.id, projectId: agent.projectId, status: agent.status };
+      return {
+        sessionId: agent.id,
+        projectId: agent.projectId,
+        status: agent.status,
+        permissions: permissionMode(agent),
+        ...thinkingSettings(agent),
+      };
     }
     const target = this.target(op.sessionId);
     if (op.kind === "send") {
@@ -532,6 +579,24 @@ export class SupervisorManager {
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         });
+      } else if (op.kind === "configure") {
+        if (["starting", "working", "needs_input"].includes(target.status) || target.pending.length)
+          throw new Error("Wait until the chat is idle before changing its settings.");
+        if (op.mode !== undefined)
+          checkApprovalMode(source, target.engine ?? target.provider, op.mode, target);
+        const settings = { ...(target.settings ?? defaultSettings) };
+        if (op.effort !== undefined) settings.effort = op.effort;
+        if (op.mode !== undefined) settings.mode = op.mode;
+        receipt.agentRequest = {
+          type: "agent.request",
+          requestId: receipt.id,
+          operation: {
+            kind: "configure",
+            sessionId: target.id,
+            expectedRevision: target.revision,
+            settings,
+          },
+        };
       } else
         receipt.agentRequest = {
           type: "agent.request",
@@ -547,7 +612,8 @@ export class SupervisorManager {
         this.saveDelivery({ ...delivery, status: "failed", error: result.outcome.message });
       throw new Error(result.outcome.message);
     }
-    this.observe({ type: "agent.state", agent: this.store.agent(target.id) });
+    const updated = this.store.agent(target.id);
+    this.observe({ type: "agent.state", agent: updated });
     const kind = receipt.agentRequest.operation.kind;
     return {
       sessionId: target.id,
@@ -556,6 +622,12 @@ export class SupervisorManager {
       status: result.outcome.conversation?.agent.status,
       ...(op.kind === "send"
         ? { delivered: kind === "steer" ? "steered" : kind === "queue-add" ? "queued" : "sent" }
+        : {}),
+      ...(op.kind === "configure"
+        ? {
+            ...thinkingSettings(updated),
+            permissions: permissionMode(updated),
+          }
         : {}),
     };
   }

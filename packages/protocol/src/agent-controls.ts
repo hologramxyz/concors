@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+export const AgentApprovalModeSchema = z.enum(["default", "auto-review", "full-access"]);
+export const AgentThinkingEffortSchema = z.string().min(1).max(100).nullable();
+
 export const AgentCommandSchema = z.object({
   name: z.string().min(1).max(128),
   description: z.string().max(4000),

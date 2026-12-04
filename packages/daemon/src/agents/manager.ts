@@ -972,6 +972,7 @@ export class AgentManager {
     providerId: string,
     model: string | null,
     name?: string,
+    controls?: Partial<Pick<AgentSettings, "mode" | "effort">>,
   ): Promise<AgentInfo> {
     let info = this.#store.agents().find((agent) => agent.id === id);
     if (!info) {
@@ -1010,8 +1011,14 @@ export class AgentManager {
     }
     try {
       await this.provider(info.id);
-      if (this.#store.agent(info.id).status === "starting")
-        this.update(info.id, { status: "idle" });
+      const current = this.#store.agent(info.id);
+      if (current.status === "starting") {
+        const settings = { ...(current.settings ?? defaultSettings), ...controls };
+        const selected = findAgentModel(current.models ?? [], settings.model ?? current.model);
+        if (controls?.effort && selected && !selected.efforts.includes(controls.effort))
+          throw new Error("That thinking effort is not supported by this model.");
+        this.update(info.id, { status: "idle", ...(controls ? { settings } : {}) });
+      }
       return this.#store.agent(info.id);
     } catch (error) {
       this.fail(info.id, error);
@@ -1829,7 +1836,9 @@ export class AgentManager {
         });
         // The user's choice wins over remembered settings still waiting for the provider.
         this.#remembered.delete(info.id);
-        this.#store.saveAgentDefaults(info.provider, rememberable(op.settings));
+        // Supervisor is setting one chat, rather than choosing defaults for future chats.
+        if (!owner.startsWith("supervisor:"))
+          this.#store.saveAgentDefaults(info.provider, rememberable(op.settings));
         this.#emit({ type: "agent.state", agent: this.#store.agent(info.id) });
         return this.result(request, info.id);
       }
