@@ -1010,11 +1010,32 @@ test("Overview's toolbar holds still between List and Board, which start at one 
     for (const header of await headers.all())
       expect(Math.round((await header.boundingBox())?.height ?? 0)).toBe(36);
     for (const section of await list(page).locator("section").all()) {
-      const headerMark = await section.locator("h2 button > span").first().boundingBox();
+      const band = await section.locator("> div").first().boundingBox();
+      const toggle = section.locator("h2 button");
+      const headerMark = await toggle.locator("> span").first().boundingBox();
+      const label = await toggle.locator("> span").nth(1).boundingBox();
+      // Nothing left of the mark: the chevron comes after the count.
+      const count = await toggle.locator("> span").nth(2).boundingBox();
+      const chevron = await toggle.locator("> svg").boundingBox();
+      expect((chevron?.x ?? 0) >= (count?.x ?? 0) + (count?.width ?? 0)).toBe(true);
+      expect(Math.round((headerMark?.x ?? 0) - (band?.x ?? 0))).toBeGreaterThan(0);
       for (const row of await section.locator('[data-overview-card="row"]').all()) {
-        expect(Math.round((await row.boundingBox())?.height ?? 0)).toBe(36);
-        const mark = await row.locator("span[aria-hidden]").nth(1).boundingBox();
+        const box = await row.boundingBox();
+        expect(Math.round(box?.height ?? 0)).toBe(36);
+        // The row's mark under the header's, its "Workspace / Chat" under the header's label,
+        // and the band, the row and the header spanning the same edges.
+        const mark = await row.locator("span[aria-hidden]").first().boundingBox();
         expect(Math.abs((mark?.x ?? 0) - (headerMark?.x ?? -10))).toBeLessThan(1);
+        const name = await row.locator("h3").boundingBox();
+        expect(Math.abs((name?.x ?? 0) - (label?.x ?? -10))).toBeLessThan(1);
+        expect(Math.abs((box?.x ?? 0) - (band?.x ?? -10))).toBeLessThan(1);
+        expect(Math.abs((box?.width ?? 0) - (band?.width ?? -10))).toBeLessThan(1);
+        // As far from the left edge to the mark as from the age to the right edge.
+        const age = await row.locator("span").last().boundingBox();
+        const left = (mark?.x ?? 0) - (box?.x ?? 0);
+        const right = (box?.x ?? 0) + (box?.width ?? 0) - ((age?.x ?? 0) + (age?.width ?? 0));
+        expect(Math.abs(left - right)).toBeLessThan(1);
+        expect(Math.abs((headerMark?.x ?? 0) - (band?.x ?? 0) - left)).toBeLessThan(1);
       }
     }
     // Two text sizes only, on the List and on the Board: the body size and the small one. The

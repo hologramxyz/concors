@@ -23,10 +23,13 @@ let doneAllKept = false;
 
 /**
  * A group's header in the List: a band the list's width, pinned to the top of the scroll area while
- * its rows scroll under it. The Board's card surface, radius and shadow, opaque so rows never show
- * through; hovered or focused, the sidebar's row tint laid over it.
+ * its rows scroll under it. The subtle fill the view switch sits on, laid over the page's ground so
+ * rows never show through, so the open row stays the one card on the page; hovered or focused, the
+ * sidebar's row tint. On a phone, the card surface it has had.
  */
 const BAND =
+  "sticky top-0 z-10 rounded-lg bg-background hover:bg-background has-[:focus-visible:not([data-pointer-focus])]:bg-background [background-image:linear-gradient(var(--band),var(--band))] [--band:color-mix(in_oklab,var(--muted)_50%,transparent)] hover:[--band:color-mix(in_oklab,var(--sidebar-accent)_70%,transparent)] has-[:focus-visible:not([data-pointer-focus])]:[--band:color-mix(in_oklab,var(--sidebar-accent)_70%,transparent)]";
+const PHONE_BAND =
   "sticky top-0 z-10 rounded-lg bg-card shadow-xs hover:bg-card has-[:focus-visible:not([data-pointer-focus])]:bg-card [background-image:linear-gradient(var(--band),var(--band))] [--band:transparent] hover:[--band:color-mix(in_oklab,var(--sidebar-accent)_70%,transparent)] has-[:focus-visible:not([data-pointer-focus])]:[--band:color-mix(in_oklab,var(--sidebar-accent)_70%,transparent)]";
 
 /**
@@ -153,7 +156,11 @@ export function OverviewList({
               defaultExpanded={group !== "Done"}
               lead={<GroupIcon group={group} />}
               count={<GroupCount group={group} count={grouped.length} />}
-              className={BAND}
+              className={compact ? PHONE_BAND : BAND}
+              // On a desktop, nothing left of the mark: the chevron after the count, and the
+              // header's content at the rows' edges.
+              chevronEnd={!compact}
+              inset={compact ? "px-2" : "px-3.5"}
             >
               <ul className={cn("pt-1", compact && "space-y-1")}>
                 {inView.map(item)}
@@ -165,7 +172,11 @@ export function OverviewList({
                       type="button"
                       aria-expanded={earlierOpen}
                       onClick={() => setEarlierOpen(!earlierOpen)}
-                      className="flex h-7 w-full items-center gap-2 rounded-md pr-2 pl-2 text-left text-xs text-muted-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-foreground"
+                      className={cn(
+                        "flex h-7 w-full items-center gap-2 rounded-md text-left text-xs text-muted-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-foreground",
+                        // Its chevron under the rows' marks.
+                        compact ? "px-2" : "px-3.5",
+                      )}
                     >
                       <span className="flex size-[20px] shrink-0 items-center justify-center">
                         <ChevronRight
@@ -193,10 +204,12 @@ export function OverviewList({
                       aria-expanded={doneAll}
                       onClick={() => setDoneAll(!doneAll)}
                       className={cn(
-                        "flex w-full items-center rounded-md pr-2 pl-8 text-left text-xs text-muted-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-foreground",
-                        compact ? "min-h-[44px]" : "h-7",
+                        "flex w-full items-center gap-2 rounded-md text-left text-xs text-muted-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-foreground",
+                        compact ? "min-h-[44px] pr-2 pl-8" : "h-7 px-3.5",
                       )}
                     >
+                      {/* On a desktop, its words under the rows' names, past the marks' slot. */}
+                      {!compact && <span aria-hidden="true" className="size-[20px] shrink-0" />}
                       {doneAll ? "Show fewer" : "Show all"}
                     </button>
                   </li>

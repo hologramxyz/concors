@@ -13,6 +13,8 @@ export function SidebarSection({
   count,
   className,
   group = false,
+  chevronEnd = false,
+  inset = "px-2",
 }: {
   title: string;
   /** Beside the title; given as a function, it is drawn for whether the section is open. */
@@ -35,10 +37,19 @@ export function SidebarSection({
    * the foreground colour; the chevron and count stay muted.
    */
   group?: boolean;
+  /** The chevron after the count rather than before the mark, so nothing sits left of the mark. */
+  chevronEnd?: boolean;
+  /** The toggle's side padding, where its content lines up with a list's own edges. */
+  inset?: string;
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const action = typeof actionOf === "function" ? actionOf(expanded) : actionOf;
   const id = useId();
+  const chevron = (
+    <ChevronRight
+      className={`${label && !group ? "size-3.5" : "size-4"} shrink-0 transition-transform ${expanded ? "rotate-90" : ""}`}
+    />
+  );
   return (
     <section aria-label={title}>
       <div
@@ -57,20 +68,15 @@ export function SidebarSection({
               aria-expanded={expanded}
               aria-controls={id}
               onClick={() => setExpanded(!expanded)}
-              className={`flex items-center rounded-md font-medium text-muted-foreground ${group ? "" : "group-hover/section:text-sidebar-foreground"} ${label && !group ? "text-xs" : "text-ui"} ${compact ? "sidebar-rail-control" : `${group ? "h-[36px]" : label ? "h-7" : "h-8"} w-full gap-2 px-2 py-1.5 outline-none`}`}
+              className={`flex items-center rounded-md font-medium text-muted-foreground ${group ? "" : "group-hover/section:text-sidebar-foreground"} ${label && !group ? "text-xs" : "text-ui"} ${compact ? "sidebar-rail-control" : `${group ? "h-[36px]" : label ? "h-7" : "h-8"} w-full gap-2 ${inset} py-1.5 outline-none`}`}
             >
-              {compact ? (
-                <span aria-hidden="true">{icon}</span>
-              ) : (
-                <ChevronRight
-                  className={`${label && !group ? "size-3.5" : "size-4"} shrink-0 transition-transform ${expanded ? "rotate-90" : ""}`}
-                />
-              )}
+              {compact ? <span aria-hidden="true">{icon}</span> : !chevronEnd && chevron}
               {!compact && lead}
               <span className={compact ? "sr-only" : group ? "text-foreground" : undefined}>
                 {title}
               </span>
               {!compact && count}
+              {!compact && chevronEnd && chevron}
             </button>
           </h2>
         )}

@@ -282,9 +282,9 @@ export function OverviewCard({
     );
   else
     body = (
-      <div className="pointer-events-none relative flex h-[36px] min-w-0 items-center gap-2 px-2">
-        {/* The header's chevron's room, so the mark sits under the group's own. */}
-        <span aria-hidden="true" className="size-4 shrink-0" />
+      // At the List's edges, as its group's header: the mark under the header's, the name under
+      // its label, the age as far from the right edge.
+      <div className="pointer-events-none relative flex h-[36px] min-w-0 items-center gap-2 px-3.5">
         <GroupIcon group={row.group} failed={failed} />
         {nameLine("max-w-1/2 shrink-0 text-ui")}
         <p data-overview-sentence="" className={cn("min-w-0 flex-1 truncate text-ui", stands)}>
@@ -341,8 +341,7 @@ export function OverviewCard({
           <Collapse open={open}>
             {/* From the "Workspace / Chat" text's edge to the age's; the line above keeps its own
                 room at the top, and the card ends as far below. */}
-            <div className="flex gap-2 px-2 pb-3.5">
-              <span aria-hidden="true" className="size-4 shrink-0" />
+            <div className="flex gap-2 px-3.5 pb-3.5">
               <span aria-hidden="true" className="w-[20px] shrink-0" />
               <div className="min-w-0 flex-1">
                 <OverviewReview
