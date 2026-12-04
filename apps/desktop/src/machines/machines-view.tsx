@@ -61,6 +61,7 @@ import {
   isExternal,
   isRelayed,
   isSettingUp,
+  setupProblem,
   sizeName,
   statusTone,
   isUndeployed,
@@ -663,10 +664,12 @@ function MachineCard({
       ) : isSettingUp(machine) ? (
         <div className="border-t p-5 sm:p-6">
           <SetupPanel
-            problem={machine.agentError ?? null}
-            title={machine.agentError ? "Installing Concors hit a problem" : "Installing Concors"}
+            problem={setupProblem(machine)}
+            title={
+              setupProblem(machine) ? "Installing Concors hit a problem" : "Installing Concors"
+            }
             detail={
-              machine.agentError
+              setupProblem(machine)
                 ? "Concors tries again by itself in a few minutes."
                 : isExternal(machine)
                   ? "Your server is connected. This takes a few minutes; nothing to do on your side."
