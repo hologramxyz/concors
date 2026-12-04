@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentInfo } from "@concors/protocol";
 import { SessionChangeTracker } from "./tracker.ts";
 import { runGit } from "./git.ts";
+import * as repositories from "../projects/repositories.ts";
 import * as git from "./git.ts";
 import { agent, gitRepo, host } from "./testing.ts";
 import { diffBody, parseNumstat, parseStatus } from "./git.ts";
@@ -474,34 +475,128 @@ describe("SessionChangeTracker", () => {
     }
   });
 
-  it.each(["fails", "stalls"])("sends the prompt when the start snapshot %s", async (outcome) => {
+  it("sends the prompt when the start snapshot fails", async () => {
     const root = gitRepo();
     roots.push(root);
     const session = agent(root);
     const working = { ...session, status: "working", turnId: "pending:prompt" } as const;
     const fake = host([working]);
-    let release: () => void = () => undefined;
-    const gate = new Promise<void>((resolve) => (release = resolve));
     let snapshotStarted = false;
     const tracker = new SessionChangeTracker(fake, async (cwd, args, options) => {
       if (args[0] === "status" && !snapshotStarted) {
         snapshotStarted = true;
-        if (outcome === "fails") throw new Error("Git unavailable");
-        await gate;
+        throw new Error("Git unavailable");
       }
       return runGit(cwd, args, options);
     });
     trackers.push(tracker);
+    await tracker.beforeTurn(working);
+    expect(snapshotStarted).toBe(true);
+    writeFileSync(join(root, "app.ts"), "shell edit without a baseline\n");
+    const done = { ...working, status: "done" } as const;
+    fake.byId.set(session.id, done);
+    await tracker.observe(working, done);
+    expect(tracker.files(session.id)).toBeNull();
+  });
+
+  it.each(["resolves", "fails"])(
+    "keeps a finished chat's shell deletion when a different checkout probe slowly %s",
+    async (outcome) => {
+      const root = gitRepo();
+      const otherRoot = gitRepo();
+      roots.push(root, otherRoot);
+      const first = agent(root);
+      const second = agent(otherRoot);
+      const fake = host([first, second]);
+      const lookup = Promise.withResolvers<string | null>();
+      const workTreeRoot = repositories.workTreeRoot;
+      const probe = vi
+        .spyOn(repositories, "workTreeRoot")
+        .mockImplementation((directory) =>
+          directory === otherRoot ? lookup.promise : workTreeRoot(directory),
+        );
+      const scan = Promise.withResolvers<undefined>();
+      const releaseScan = Promise.withResolvers<undefined>();
+      let scans = 0;
+      const tracker = new SessionChangeTracker(fake, async (cwd, args, options) => {
+        if (cwd === root && args[0] === "status" && ++scans === 2) {
+          scan.resolve(undefined);
+          await releaseScan.promise;
+        }
+        return runGit(cwd, args, options);
+      });
+      trackers.push(tracker);
+      try {
+        const ended = turn(tracker, fake, first.id, () => unlinkSync(join(root, "app.ts")));
+        await scan.promise;
+        const working = { ...second, status: "working", turnId: "pending:second" } as const;
+        fake.byId.set(second.id, working);
+        await tracker.beforeTurn(working);
+        releaseScan.resolve(undefined);
+        lookup.resolve(outcome === "resolves" ? otherRoot : null);
+        await ended;
+        expect(
+          tracker.files(first.id)?.files.map(({ path, status }) => ({ path, status })),
+        ).toEqual([{ path: "app.ts", status: "deleted" }]);
+      } finally {
+        releaseScan.resolve(undefined);
+        lookup.resolve(outcome === "resolves" ? otherRoot : null);
+        probe.mockRestore();
+      }
+    },
+  );
+
+  it("credits edits within a turn with a late baseline and excludes a later chat's edit", async () => {
+    const root = gitRepo();
+    roots.push(root);
+    const first = agent(root);
+    const second = agent(root);
+    const fake = host([first, second]);
+    const releaseBaseline = Promise.withResolvers<undefined>();
+    const finalScan = Promise.withResolvers<undefined>();
+    const releaseFinalScan = Promise.withResolvers<undefined>();
+    let scans = 0;
+    const tracker = new SessionChangeTracker(fake, async (cwd, args, options) => {
+      if (args[0] === "status") {
+        const scan = ++scans;
+        if (scan === 1) {
+          await releaseBaseline.promise;
+          return runGit(cwd, args, options);
+        }
+        if (scan === 2) {
+          finalScan.resolve(undefined);
+          await releaseFinalScan.promise;
+        }
+      }
+      return runGit(cwd, args, options);
+    });
+    trackers.push(tracker);
+    const working = { ...first, status: "working", turnId: "pending:first" } as const;
+    fake.byId.set(first.id, working);
     try {
       await tracker.beforeTurn(working);
-      expect(snapshotStarted).toBe(true);
-      writeFileSync(join(root, "app.ts"), "shell edit without a baseline\n");
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      writeFileSync(join(root, "first.ts"), "first edit after dispatch\n");
+      await new Promise((resolve) => setTimeout(resolve, 10));
       const done = { ...working, status: "done" } as const;
-      fake.byId.set(session.id, done);
-      await tracker.observe(working, done);
-      expect(tracker.files(session.id)).toBeNull();
+      fake.byId.set(first.id, done);
+      const ended = tracker.observe(working, done);
+      releaseBaseline.resolve(undefined);
+      // An implementation that skips the final scan must still reach the attribution assertion.
+      await Promise.race([
+        finalScan.promise,
+        ended.then(() => releaseFinalScan.resolve(undefined)),
+      ]);
+      await turn(tracker, fake, second.id, async () => {
+        writeFileSync(join(root, "app.ts"), "second edit\n");
+        releaseFinalScan.resolve(undefined);
+        await ended;
+      });
+      expect(tracker.files(first.id)?.files.map(({ path }) => path)).toEqual(["first.ts"]);
+      expect(tracker.files(second.id)?.files.map(({ path }) => path)).toEqual(["app.ts"]);
     } finally {
-      release();
+      releaseBaseline.resolve(undefined);
+      releaseFinalScan.resolve(undefined);
     }
   });
 
