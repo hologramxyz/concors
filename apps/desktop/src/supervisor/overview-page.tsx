@@ -135,11 +135,12 @@ export function Overview({
         <SupervisorBoard
           workspace={workspace}
           rows={rows}
+          now={now}
+          reviewing={review?.key ?? null}
           onOpenAgent={onOpenAgent}
           onReview={onReview}
           canAsk={session.canAsk}
           onAsk={(worker) => ask(worker)}
-          onAskSupervisor={showSupervisor}
         />
       )}
       {onOpenSupervisor ? (

@@ -1,0 +1,63 @@
+import { failureWords } from "@/agents/failure-words";
+import { briefLine } from "./brief";
+import type { OverviewRow } from "./overview-model";
+
+/**
+ * The one plain sentence an Overview row or card shows under its chat's name when there is no
+ * written explanation: what it needs or where it stands, in everyday words. Never a tool's name, a
+ * command, a path or a status label ("Queue paused: 1 instruction waiting", "Finished"). Every
+ * wording here is listed in the notes, as each replaced a label the rows showed before.
+ */
+export function plainStatus(
+  row: Pick<OverviewRow, "group" | "needs" | "update" | "queued" | "agent">,
+): string {
+  const { needs, agent } = row;
+  if (row.group === "Needs you") {
+    if (!needs) return "Waiting for you";
+    if (needs.action === "Failed") return failureWords(agent.error);
+    if (needs.action === "Queue paused") return pausedWords(row.queued);
+    if (needs.action === "Respond") return "Waiting for your answer";
+    // A question reads as what it asks.
+    if (!needs.action) return needs.text || "Waiting for your answer";
+    // An approval: in its own words when it has them, else what it would do, in plain words.
+    if (needs.description && needs.description !== needs.verb)
+      return `Wants to ${lowerFirst(needs.description.replace(/[.!]+$/, ""))}`;
+    if (needs.verb)
+      return `Wants to ${plainVerb(needs.verb)} ${needs.path ? fileName(needs.text) : needs.text}`;
+    if (needs.code) return "Wants to run a command";
+    return "Wants your OK to carry on";
+  }
+  if (row.group === "Working") return firstSentence(row.update) || "Working on it";
+  if (agent.status === "failed") return failureWords(agent.error);
+  if (agent.status === "interrupted") return "Stopped before it finished";
+  return firstSentence(row.update) || "Finished without a reply";
+}
+
+/** A paused queue: what waits in it, said as what did not happen. */
+export function pausedWords(count: number): string {
+  return count > 1
+    ? `Stopped before your next ${count} messages were sent`
+    : "Stopped before your next message was sent";
+}
+
+/** The first sentence of a reply's gist, as written: up to its first stop, or its first line. */
+export function firstSentence(text: string): string {
+  const line = briefLine(text);
+  const stop = /[.!?](?=\s|$)/.exec(line);
+  return (stop ? line.slice(0, stop.index + 1) : line).trim();
+}
+
+const lowerFirst = (text: string) =>
+  // An acronym or a name keeps its capitals: "PR", "README".
+  /^[A-Z][a-z]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
+
+const fileName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+
+/** A tool's verb in everyday words: "Write" → "write", "MultiEdit" → "edit", "Bash" → "run". */
+function plainVerb(verb: string): string {
+  const word = verb.toLowerCase();
+  if (word.includes("edit") || word === "str_replace" || word === "apply_patch") return "edit";
+  if (word === "bash" || word === "shell") return "run";
+  if (word === "fetch" || word === "webfetch") return "open";
+  return word;
+}

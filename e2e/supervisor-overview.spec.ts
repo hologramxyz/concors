@@ -67,7 +67,10 @@ test("Overview shows each session's status, what it needs, and the gist of its o
     const overview = list(page);
     const needsYou = overview.getByRole("region", { name: "Needs you" });
     await expect(needsYou).toContainText("Game QA");
-    await expect(needsYou).toContainText("pnpm test");
+    // What it needs in one plain sentence (here, the written explanation, which names the
+    // chat), never the command itself.
+    await expect(needsYou).toContainText("Game QA is waiting on you");
+    await expect(needsYou.locator("code, pre")).toHaveCount(0);
     // A row with a review card opens the card; its chat's name is the way to the chat.
     await expect(needsYou.getByRole("button", { name: "Review Game QA" })).toBeVisible();
     await expect(needsYou.getByRole("link", { name: "Game QA", exact: true })).toBeVisible();
@@ -87,13 +90,16 @@ test("Overview shows each session's status, what it needs, and the gist of its o
 
     // Ask Supervisor mentions the chat; it is not sent, as later specs share this conversation.
     const composer = page.getByRole("textbox", { name: "Message Codex", exact: true });
-    await needsYou.getByRole("button", { name: "Ask Supervisor" }).click();
+    const gameQa = needsYou
+      .locator("[data-overview-needs-row]")
+      .filter({ has: page.getByRole("button", { name: "Review Game QA" }) });
+    await gameQa.getByRole("button", { name: "Ask Supervisor" }).click();
     await expect(composer).toBeFocused();
     await expect(composer).toHaveValue("@Game QA ");
     await composer.fill("");
 
     // The approval is answered on its row; its result then reads in Ready for review.
-    await needsYou.getByRole("button", { name: "Allow once", exact: true }).click();
+    await gameQa.getByRole("button", { name: "Allow once", exact: true }).click();
     await expect(page.getByTestId("supervisor-page")).toBeVisible();
     await expect(
       overview.locator("[data-overview-needs-row]").filter({ hasText: "Game QA" }),
@@ -163,9 +169,9 @@ test("Needs you reviews and answers approvals and questions in a dialog", async 
     const review = row.getByRole("button", { name: "Review Release editor" });
     await expect(needsYou.getByRole("group", { name: "Approvals" })).toHaveCount(0);
     await expect(needsYou.getByText("Which color?", { exact: true })).toBeVisible();
-    await expect(needsYou.getByRole("button", { name: "Allow once" })).toBeVisible();
+    await expect(row.getByRole("button", { name: "Allow once" })).toBeVisible();
     // On its first line: the row's middle holds its answers.
-    await review.click({ position: { x: 30, y: 12 } });
+    await review.click({ position: { x: 8, y: 6 } });
 
     const card = page.getByRole("dialog", { name: "Review Needs you item" });
     await expect(card.getByRole("status")).toHaveText(/Needs you [12] of 2/);
@@ -183,7 +189,7 @@ test("Needs you reviews and answers approvals and questions in a dialog", async 
       await expect(row.getByRole("button", { name, exact: true })).toBeVisible();
 
     const question = needsYou.getByRole("button", { name: "Review Game QA" });
-    await question.click({ position: { x: 30, y: 12 } });
+    await question.click({ position: { x: 8, y: 6 } });
     await expect(card.getByRole("radio").first()).toBeVisible();
     // The question is the card's title, so its answers do not say it again; their label stays.
     await expect(card.getByRole("heading")).toHaveText("Which color?");
@@ -216,7 +222,7 @@ test("Needs you reviews and answers approvals and questions in a dialog", async 
           (await card.count()) === 0 || !!(await card.textContent())?.includes("Which color?"),
       )
       .toBe(true);
-    if (!(await card.count())) await question.click({ position: { x: 30, y: 12 } });
+    if (!(await card.count())) await question.click({ position: { x: 8, y: 6 } });
     // One row of actions: the question's answer, then asking the Supervisor. Dismissing and
     // cancelling stay in the chat's own form.
     await expect(card.locator("[data-overview-review-actions]").getByRole("button")).toHaveText([
@@ -292,7 +298,7 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     // the dimmed page around it closes it.
     const box = await target.boundingBox();
     if (!box) throw new Error("Row has no box");
-    await target.click({ position: { x: 30, y: 12 } });
+    await target.click({ position: { x: 8, y: 6 } });
     await expect(card).toBeVisible();
     // With no words of its own, the title is the request's short form, and its box has the
     // command with where it runs.
@@ -342,7 +348,7 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
       );
     await needsYou
       .getByRole("button", { name: listed.at(-1) ?? "" })
-      .click({ position: { x: 30, y: 12 } });
+      .click({ position: { x: 8, y: 6 } });
     const status = card.getByRole("status");
     const next = card.getByRole("button", { name: "Next item" });
     const reached: string[] = [];
@@ -368,7 +374,7 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     await expect(paused.getByRole("link", { name: "HUD polish", exact: true })).toBeVisible();
     await paused
       .getByRole("button", { name: "Review HUD polish" })
-      .click({ position: { x: 30, y: 12 } });
+      .click({ position: { x: 8, y: 6 } });
     await expect(card.getByRole("heading")).toHaveText("Queue paused");
     await expect(card).toContainText("Star Catcher / HUD polish");
     const waiting = card.locator("[data-overview-review-details]");
@@ -423,12 +429,16 @@ async function replies(page: Page, url: string, said: (sessionId: string) => str
 }
 
 test("the review card says what the agent last said, and nothing twice", async ({ page }) => {
-  // Its explanations fail (the test daemon writes none for this bot's items), so the card shows
-  // what it showed before them: the dialog still opens and works.
-  const bot = `EXPLAIN-FAIL ${crypto.randomUUID().slice(0, 4)}`;
+  // Its explanations fail (the test daemon writes none for items in a workspace so named), so the
+  // card shows what it showed before them: the dialog still opens and works.
+  const bot = botName();
   test.setTimeout(90_000);
   const url = "ws://127.0.0.1:7429/ws";
-  const cleanup = await seedSupervisorWorkspaces(url, { bot, delegate: false });
+  const cleanup = await seedSupervisorWorkspaces(url, {
+    bot,
+    delegate: false,
+    workspaceSuffix: "EXPLAIN-FAIL",
+  });
   const control = new DaemonConnection({
     endpoint: describeDaemonEndpoint(url),
     client: { kind: "test", name: "Needs you context", version: "0.0.0" },
@@ -472,7 +482,7 @@ test("the review card says what the agent last said, and nothing twice", async (
     const open = async (chat: string) => {
       await needsYou
         .getByRole("button", { name: `Review ${chat}` })
-        .click({ position: { x: 30, y: 12 } });
+        .click({ position: { x: 8, y: 6 } });
       await expect(card).toBeVisible();
     };
     const times = async (text: string) => ((await card.textContent()) ?? "").split(text).length - 1;
@@ -548,27 +558,27 @@ test("the review card says what the agent last said, and nothing twice", async (
     await expect(rowActions).toHaveText(order);
     const rowBoxes = await lefts(rowActions);
     expect([...rowBoxes].sort((a, b) => a - b)).toEqual(rowBoxes);
-    // On the row too: the answers at the left under the chat's line, asking at the right edge,
-    // under the time.
+    // On the row too: the answers at the left under its sentence, asking at the right edge of the
+    // card's content.
     const rowSides = await ownRow.evaluate((li, askLabel) => {
       const named = (name: string) =>
         [...li.querySelectorAll("button")]
           .find((button) => button.textContent?.trim() === name)
           ?.getBoundingClientRect();
-      const age = [...li.querySelectorAll("span")].find(
-        (span) => span.textContent?.trim() === "now",
-      );
-      const sentence = [...li.querySelectorAll("span")].find(
-        (span) => span.textContent?.trim() === "Approve: pnpm test",
-      );
+      const sentence = li.querySelector("[data-overview-sentence]");
       return {
-        timeRight: Math.round(age?.getBoundingClientRect().right ?? 0),
+        contentRight: (() => {
+          const content = li.querySelector(":scope > div");
+          if (!content) return -1;
+          const box = content.getBoundingClientRect();
+          return Math.round(box.right - parseFloat(getComputedStyle(content).paddingRight));
+        })(),
         askRight: Math.round(named(askLabel)?.right ?? 0),
         allowLeft: Math.round(named("Allow once")?.left ?? 0),
         lineLeft: Math.round(sentence?.getBoundingClientRect().left ?? -1),
       };
     }, "Ask Supervisor");
-    expect(rowSides.askRight).toBe(rowSides.timeRight);
+    expect(rowSides.askRight).toBe(rowSides.contentRight);
     expect(rowSides.allowLeft).toBe(rowSides.lineLeft);
     await open("Game QA");
     await expect(card.getByRole("button", { name: "Open chat" })).toHaveCount(0);
@@ -668,7 +678,7 @@ test("each waiting item has a written explanation in place of the agent's messag
     const open = async (chat: string) => {
       await needsYou
         .getByRole("button", { name: `Review ${chat}` })
-        .click({ position: { x: 30, y: 12 } });
+        .click({ position: { x: 8, y: 6 } });
       await expect(card).toBeVisible();
     };
     // The dialog opens at once, with a loading line while the explanation is written, which then
@@ -677,7 +687,7 @@ test("each waiting item has a written explanation in place of the agent's messag
     await open("Game QA");
     await expect(loading).toBeVisible();
     await expect(card.getByRole("button", { name: "Allow once" })).toBeVisible();
-    await expect(explanation).toHaveText(new RegExp(`^${bot} is waiting on you: Approval`));
+    await expect(explanation).toHaveText(/^Game QA is waiting on you: Approval/);
     await expect(loading).toHaveCount(0);
     await expect(card.locator("[data-overview-review-message]")).toHaveCount(0);
     const tops = await card.evaluate((el) =>

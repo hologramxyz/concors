@@ -6,6 +6,7 @@ import {
   BOT_DELETED,
   emptyReply,
   type AgentInfo,
+  type AgentItem,
   type AgentRequest,
   type AgentEvent,
   type SupervisorBrief,
@@ -210,6 +211,7 @@ export class SupervisorManager {
                 turnId: agent.turnId,
                 prompt: prompt.slice(0, 600),
                 reply: reply.slice(0, 1200),
+                files: changedFiles(items),
               },
             ];
           } catch {
@@ -1320,16 +1322,18 @@ export class SupervisorManager {
 
   /** All adapters already normalize their native turn hooks into these events. */
   /**
-   * The explanation of what waits on the person, asked for as an item starts waiting: in a bot's
-   * own conversation or a chat a bot owns, never a chat only the person has used.
+   * The explanation of what waits on the person, asked for as an item starts waiting: in a
+   * Supervisor's own conversation or any chat in a workspace, since Overview lists every chat. A
+   * chat no Supervisor owns is explained as the original Supervisor's.
    */
   private explainWaiting(agent: AgentInfo, key = explainKey(agent)): boolean {
     if (!key || this.explanations.known(key)) return !!key;
     const owner = agent.supervisor
       ? agent.projectId
-      : this.owners().find((item) => item.sessionId === agent.id)?.projectId;
+      : (this.owners().find((item) => item.sessionId === agent.id)?.projectId ??
+        this.store.snapshot().supervisor?.id);
     if (!owner) return false;
-    this.explanations.start(key, agent.provider, () => this.explainContext(agent, owner));
+    this.explanations.start(key, agent.provider, () => this.explainContext(agent));
     return true;
   }
 
@@ -1337,7 +1341,7 @@ export class SupervisorManager {
    * Only what the explanation is written from: what waits, the exact message that started the
    * turn labelled by who wrote it, and what was last said.
    */
-  private explainContext(agent: AgentInfo, owner: string) {
+  private explainContext(agent: AgentInfo) {
     const items = agent.turnId ? this.store.agentTurnItems(agent.id, agent.turnId) : [];
     const first = items.find((item) => item.kind === "user");
     const prompt = first?.text.split(SUPERVISOR_REFERENCES_MARKER)[0]?.trim() ?? "";
@@ -1366,7 +1370,9 @@ export class SupervisorManager {
       : (this.store.snapshot().projects.find((project) => project.id === agent.projectId)?.name ??
         "");
     return {
-      bot: this.botName(owner),
+      // The app shows one Supervisor: a chat is named by its own name, as its row is, and a
+      // Supervisor's own conversation as "Supervisor", never a bot the app no longer shows.
+      bot: agent.supervisor ? "Supervisor" : agent.paneName || agent.tabName || agent.name,
       place: agent.supervisor
         ? "its own conversation"
         : `a chat named "${agent.paneName || agent.tabName || agent.name}"${workspace ? ` in the ${workspace} workspace` : ""}`,
@@ -1538,3 +1544,20 @@ export class SupervisorManager {
 
 /** A reply that says nothing (see the protocol's `emptyReply`), kept here for its callers. */
 export { emptyReply };
+
+/**
+ * How many files a turn changed: the distinct paths its file steps wrote or edited, reads left
+ * out. Overview's rows say it under what the chat said.
+ */
+export function changedFiles(items: readonly AgentItem[]): number {
+  const paths = new Set<string>();
+  for (const item of items)
+    if (
+      item.kind === "tool" &&
+      item.presentation?.type === "files" &&
+      item.presentation.fileOperation !== "read" &&
+      item.status !== "failed"
+    )
+      for (const file of item.presentation.files ?? []) paths.add(file.path);
+  return paths.size;
+}

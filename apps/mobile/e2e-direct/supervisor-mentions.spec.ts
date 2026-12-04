@@ -23,7 +23,7 @@ test("the phone opens on Overview's list and mentions an agent with @ in the Sup
     // Overview is the first screen: its list, every chat in it, and no Board on a phone.
     await expect(ui.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
     const list = ui.locator("[data-overview-list]");
-    await expect(list.getByRole("region", { name: "Needs you" })).toContainText("pnpm test");
+    await expect(list.getByRole("region", { name: "Needs you" })).toContainText("Game QA");
     await expect(list.getByRole("region", { name: "Working" })).toContainText("HUD polish");
     const ready = list.getByRole("region", { name: "Ready for review" });
     await expect(ready).toContainText("Hello from Codex");
@@ -50,7 +50,9 @@ test("the phone opens on Overview's list and mentions an agent with @ in the Sup
   }
 });
 
-test("the phone expands a long command and answers directly in Overview", async ({ page }) => {
+test("the phone shows waiting items in plain words and answers directly in Overview", async ({
+  page,
+}) => {
   test.setTimeout(180_000);
   const cleanup = await seedSupervisorWorkspaces(mobileDesktopSocket, {
     delegate: false,
@@ -64,7 +66,7 @@ test("the phone expands a long command and answers directly in Overview", async 
   try {
     await control.connect();
     await expect.poll(() => control.workspace).not.toBeNull();
-    // Release editor asks to run a command too long for one line; Game QA's "pnpm test" fits.
+    // Release editor asks to run a long command; Game QA asks to run "pnpm test".
     const sent = await control.requestAgent(
       { kind: "send", sessionId: cleanup.notes, text: "Please approve the long command" },
       crypto.randomUUID(),
@@ -88,13 +90,12 @@ test("the phone expands a long command and answers directly in Overview", async 
       .locator("[data-overview-needs-row]")
       .filter({ hasText: "Game QA" })
       .first();
-    const long = longRow.locator("[data-overview-fold]");
-    await expect(shortRow).toContainText("pnpm test");
-    await long.click();
-    const card = ui.getByRole("dialog", { name: "Review Needs you item" });
-    await expect(card).toHaveCount(0);
-    await expect(long).toHaveAttribute("aria-expanded", "true");
-    await expect(long).toContainText("echo TIMEOUT");
+    // Each says what it needs in a plain sentence, never the command itself.
+    await expect(shortRow.locator("[data-overview-sentence]")).toBeVisible();
+    await expect(shortRow).not.toContainText("pnpm test");
+    await expect(longRow.locator("[data-overview-sentence]")).toBeVisible();
+    await expect(longRow).not.toContainText("echo TIMEOUT");
+    await expect(longRow.locator("pre, code")).toHaveCount(0);
     await longRow.getByRole("button", { name: "Decline" }).click();
     await expect(longRow).toHaveCount(0);
     await shortRow.getByRole("button", { name: "Open Game QA" }).click();

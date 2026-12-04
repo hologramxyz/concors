@@ -23,11 +23,17 @@ export async function seedSupervisorWorkspaces(
     delegate = true,
     work = false,
     bot,
+    names = {},
+    workspaceSuffix = "",
   }: {
     delegate?: boolean;
     work?: boolean;
     /** A bot to make, which owns the chats: it sends the delegation, or is given them. */
     bot?: string;
+    /** Names in place of "Game QA", "HUD polish" and "Release editor". */
+    names?: { tests?: string; ui?: string; notes?: string };
+    /** Words after each workspace's name ("Star Catcher …", "Release Notes …"). */
+    workspaceSuffix?: string;
   } = {},
 ) {
   const directory = await mkdtemp(join(tmpdir(), "concors-supervisor-fixture-"));
@@ -123,11 +129,12 @@ export async function seedSupervisorWorkspaces(
       });
       return start(projectId, tabId, paneId);
     };
-    const game = await addProject("Star Catcher", "star-catcher");
-    const docs = await addProject("Release Notes", "release-notes");
-    const tests = await startWorker(game, "Game QA");
-    const ui = await startWorker(game, "HUD polish");
-    const notes = await startWorker(docs, "Release editor");
+    const suffix = workspaceSuffix ? ` ${workspaceSuffix}` : "";
+    const game = await addProject(`Star Catcher${suffix}`, "star-catcher");
+    const docs = await addProject(`Release Notes${suffix}`, "release-notes");
+    const tests = await startWorker(game, names.tests ?? "Game QA");
+    const ui = await startWorker(game, names.ui ?? "HUD polish");
+    const notes = await startWorker(docs, names.notes ?? "Release editor");
     const opened = await transport.requestSupervisor({ kind: "open" }, crypto.randomUUID());
     if (opened.outcome.status !== "ok" || !opened.outcome.project)
       throw new Error("Supervisor fixture did not open");

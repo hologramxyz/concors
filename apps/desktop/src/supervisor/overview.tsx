@@ -1,37 +1,20 @@
-import { useLayoutEffect, useState } from "react";
-import { ChevronRight, MessageCircle } from "lucide-react";
-import {
-  agentProviderName,
-  modelName,
-  type AgentInfo,
-  type WorkspaceSnapshot,
-} from "@concors/protocol";
+import { useState } from "react";
+import { ChevronRight } from "lucide-react";
+import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
 import { AgentLoadingIcon } from "@/agents/activity";
 import { useListedAgents } from "@/notifications/context";
-import { NoticeChat, RowWorkspace } from "@/agents/timeline-item";
-import { ProviderIcon } from "@/agents/provider-icon";
-import { Button } from "@/components/ui/button";
 import { SidebarEmpty, SidebarSection } from "@/components/sidebar-section";
-import { shortAge } from "@/lib/format-date";
-import { RowWorking, SidebarDot } from "@/workspace/sidebar-tabs";
-import { chatState } from "@/workspace/sidebar-rows";
-import { briefLine } from "./brief";
 import {
   canReview,
   doneInView,
   earlierFold,
   overviewGroups,
   reviewKey,
-  unseenDone,
+  severalWorkspaces,
   type OverviewRow,
 } from "./overview-model";
-import { ellipsisTrim } from "./finished-notice";
-import { fromWorkspace } from "./card-path";
-import { ApprovalAction, QuickApproval } from "./quick-approval";
-import { shortPath } from "@/agents/short-path";
-import { useHomePath } from "@/workspace/home-path";
-import { supervisorAgentName } from "./reference-context";
+import { OverviewCard } from "./overview-card";
 
 /** Whether Done lists every row: kept while the app is open, as the panel opens and closes. */
 let doneAllKept = false;
@@ -93,7 +76,6 @@ export function OverviewList({
       project.name,
     ]),
   );
-  const roots = (workspace?.projects ?? []).map((project) => project.directory);
   const [earlierOpen, setEarlierOpen] = useState(false);
   const [doneAll, setDoneAllState] = useState(doneAllKept);
   const setDoneAll = (next: boolean) => {
@@ -104,9 +86,11 @@ export function OverviewList({
   useListedAgents(rows.map((row) => row.agent.id).sort());
   const open = (agent: AgentInfo) => onOpenAgent(agent.id);
   const ask = onAsk;
+  // A row names its workspace only when rows from several are on screen.
+  const several = severalWorkspaces(rows);
   const list = (
-    // Rows stand apart by space alone, and groups further apart than rows.
-    <div className={cn("space-y-3", pinnedHeaders("bg-background"))}>
+    // Each row a card of its own, and groups further apart than rows.
+    <div className={cn("space-y-6", pinnedHeaders("bg-background"))}>
       {warning && <SidebarEmpty tone="alert">{warning}</SidebarEmpty>}
       {loading && (
         <p role="status" className="flex items-center gap-2 px-2 py-2 text-muted-foreground">
@@ -128,11 +112,11 @@ export function OverviewList({
         const more = folded.hidden > 0;
         const inView = more && doneAll ? recent : folded.shown;
         const item = (row: OverviewRow) => (
-          <OverviewItem
+          <OverviewCard
             key={row.agent.id}
             row={row}
-            workspace={names.get(row.agent.projectId) ?? ""}
-            roots={roots}
+            layout="row"
+            workspace={several ? (names.get(row.agent.projectId) ?? "") : ""}
             now={now}
             onOpen={() => open(row.agent)}
             selected={!compact && reviewing === reviewKey(row)}
@@ -141,8 +125,7 @@ export function OverviewList({
                 ? () => onReview(reviewKey(row))
                 : undefined
             }
-            onAsk={row.agent.pending[0]?.kind === "approval" ? () => ask(row.agent) : undefined}
-            askLabel="Ask Supervisor"
+            onAsk={() => ask(row.agent)}
             canAsk={canAsk}
           />
         );
@@ -161,7 +144,7 @@ export function OverviewList({
                 </span>
               }
             >
-              <ul className="space-y-2">
+              <ul className="space-y-3 pt-1">
                 {inView.map(item)}
                 {earlier.length > 0 && (!more || doneAll) && (
                   // Finishes from past days, folded as the sidebar folds closed chats: history,
@@ -185,7 +168,7 @@ export function OverviewList({
                       <span className="flex-1">Earlier</span>
                     </button>
                     {earlierOpen && (
-                      <ul aria-label="Earlier" className="mt-1 space-y-1">
+                      <ul aria-label="Earlier" className="mt-2 space-y-3">
                         {earlier.map(item)}
                       </ul>
                     )}
@@ -224,404 +207,4 @@ export function OverviewList({
       <div className="mx-auto w-full max-w-chat">{list}</div>
     </div>
   );
-}
-
-/**
- * One session, led by the Supervisor chat's notice line so the two read as one row: its provider's
- * mark, "Workspace / Chat" with the chat's name in the stronger weight, how it ended or what is
- * queued, then its age (a spinner while it works, the unseen dot before an unopened finish). Under
- * it, in the text's column, its one-liners, because they are the reason to look: what it needs from
- * you, what it is doing or what it did, two lines at most; last, its model, quietest of all. A
- * paused queue offers "Review queue", which opens the session where it is resumed. An approval says only what it
- * would do, on one line so several fit at once and each starts where the others do; a longer one
- * unfolds in place from the chevron after its cut, since nobody should approve what they cannot
- * read in full.
- */
-function OverviewItem({
-  row,
-  workspace,
-  roots,
-  now,
-  onOpen,
-  selected,
-  onReview,
-  onAsk,
-  askLabel,
-  canAsk,
-}: {
-  row: OverviewRow;
-  workspace: string;
-  /** The machine's workspace folders. */
-  roots: readonly string[];
-  now: number;
-  onOpen: () => void;
-  selected: boolean;
-  onReview?: (() => void) | undefined;
-  onAsk: (() => void) | undefined;
-  askLabel: string;
-  canAsk: boolean;
-}) {
-  const { agent } = row;
-  const home = useHomePath();
-  // A file the request names, written from the session's folder; a bot's request on a workspace's
-  // file from that workspace's folder down, as its cards write it; else with "~" for home.
-  const short = (path: string) => {
-    const relative = shortPath(path, [agent.directory], null);
-    if (relative !== path) return relative;
-    return (agent.supervisor && fromWorkspace(path, roots)) || home(path);
-  };
-  // An approval is answered here as in its chat; anything else is answered by opening it.
-  const request = agent.pending[0]?.kind === "approval" ? agent.pending[0] : undefined;
-  const approval = request && row.needs ? row.needs : null;
-  const [unfolded, setUnfolded] = useState(false);
-  const [cut, setCut] = useState(false);
-  // Held as state, not a ref: the line becomes a button once it is cut, which mounts it afresh.
-  const [action, setAction] = useState<HTMLSpanElement | null>(null);
-  // Whether one line cuts what the approval would do short, measured again as the panel or the
-  // text changes; a cut one's "…" follows a word, never a stop (see `trimTruncateEnd`).
-  const approvalText = approval ? `${approval.verb ?? ""} ${approval.text}` : "";
-  useLayoutEffect(() => {
-    const element = action;
-    if (!element || unfolded) return;
-    let restore: (() => void) | null = null;
-    const check = () => {
-      restore?.();
-      const over = element.scrollWidth > element.clientWidth + 0.5;
-      setCut(over);
-      restore = over ? trimTruncateEnd(element) : null;
-    };
-    check();
-    const observer = new ResizeObserver(check);
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-      restore?.();
-    };
-  }, [action, unfolded, approvalText]);
-  const foldable = !!approval && (cut || unfolded);
-  const name = supervisorAgentName(agent);
-  const task = briefLine(row.task);
-  const state = chatState(agent);
-  const finished = row.group === "Done" || row.group === "Ready for review";
-  const outcome =
-    finished && agent.status === "failed"
-      ? "Failed"
-      : finished && agent.status === "interrupted"
-        ? "Stopped"
-        : "";
-  const model = agent.model
-    ? modelName(agent.model)
-    : (agent.providerLabel ?? agentProviderName(agent.provider));
-  // A paused queue says what waits in its own line, with the action that resumes it.
-  const paused = row.needs?.action === "Queue paused";
-  const extras = [row.queued && !paused ? `${row.queued} queued` : "", outcome].filter(Boolean);
-  // The latest update leads; before a session has said anything, what it was asked stands in,
-  // quieter, since it is the request rather than anything the session said. An approval or a
-  // paused queue says what it needs and nothing more, as the Supervisor chat's rows do.
-  const said = row.group === "Needs you" ? "" : row.update || (finished ? "" : task);
-  // The whole row is one target, as a notice row's toggle lies under its line: the button spans
-  // the row and the row's own controls sit above it. A row with a review card opens the card, and
-  // its chat's name is then the way to the chat; any other row opens its session.
-  const control = "pointer-events-auto";
-  return (
-    <li
-      data-overview-needs-row={row.group === "Needs you" ? "" : undefined}
-      className={cn(
-        "relative rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70",
-        selected && "bg-sidebar-accent",
-      )}
-    >
-      {onReview ? (
-        <button
-          type="button"
-          onClick={onReview}
-          aria-label={`Review ${name}`}
-          aria-haspopup="dialog"
-          aria-expanded={selected}
-          data-overview-row={row.group}
-          data-overview-review={reviewKey(row)}
-          className="absolute inset-0 rounded-md outline-none"
-        />
-      ) : (
-        <button
-          type="button"
-          onClick={onOpen}
-          aria-label={`Open ${name}`}
-          data-overview-row={row.group}
-          className="absolute inset-0 rounded-md outline-none"
-        />
-      )}
-      <div className="pointer-events-none relative flex min-w-0 items-start gap-2 px-2 py-2 text-ui">
-        <span className="flex h-5 shrink-0 items-center">
-          <RowWorkspace sessionId={agent.id} />
-        </span>
-        <div className="min-w-0 flex-1">
-          {/* The Supervisor chat's notice line: "Workspace / Chat", then how it ended or what waits. */}
-          <div className="flex h-5 min-w-0 items-center gap-2">
-            <NoticeChat
-              title
-              chat={{ workspace, label: name }}
-              sessionId={agent.id}
-              onOpen={onReview ? onOpen : undefined}
-              className="flex-1"
-            >
-              {extras.length > 0 &&
-                extras.map((part) => (
-                  <span
-                    key={part}
-                    className={cn(
-                      "text-xs [text-box:trim-both_cap_alphabetic]",
-                      part === "Failed" ? "text-destructive" : "text-muted-foreground",
-                    )}
-                  >
-                    {part}
-                  </span>
-                ))}
-            </NoticeChat>
-            {row.group === "Working" && state === "working" ? (
-              <span className="ml-auto flex shrink-0">
-                <RowWorking />
-              </span>
-            ) : (
-              <span className="ml-auto flex shrink-0 items-center gap-2">
-                {state === "done" && (
-                  // Level with the middle of the time's lowercase letters, not its capitals: it
-                  // rests on the time's baseline, raised by half the x-height less half its size.
-                  <span className="mb-[calc(0.5ex-2.5px)] flex self-end text-xs">
-                    <SidebarDot dot="done" />
-                  </span>
-                )}
-                <span className="text-xs text-muted-foreground tabular-nums [text-box:trim-both_cap_alphabetic]">
-                  {shortAge(row.updatedAt, now)}
-                </span>
-              </span>
-            )}
-          </div>
-          {row.needs?.text && (!approval || approval.description) && (
-            <span className="mt-1 block leading-5 break-words text-muted-foreground">
-              <NeedsText needs={row.needs} short={short} />
-            </span>
-          )}
-          {approval &&
-            !approval.description &&
-            (() => {
-              // Every approval reads the same way, so the dot and "Approve:" stand at the same place
-              // in each row: what it would do on one line after them, cut with "…" when too long,
-              // and then, right after it, the chevron that unfolds it in place, wrapped under its
-              // own first letter, since nobody should approve what they cannot read in full. A line
-              // that fits, or one in a row with a review card, which shows it whole, leaves the row's
-              // own button under it.
-              const content = (
-                <>
-                  <span className="shrink-0 whitespace-pre">
-                    <NeedsText needs={approval} short={short} lead />{" "}
-                  </span>
-                  <span
-                    ref={setAction}
-                    className={cn("min-w-0", unfolded ? "break-words" : "truncate")}
-                  >
-                    <ApprovalAction needs={approval} short={short} />
-                  </span>
-                  {foldable && (
-                    // As the chevron after "Finished" on a Supervisor chat row, right after its word.
-                    <span className="flex h-5 shrink-0 items-center">
-                      <ChevronRight
-                        aria-hidden="true"
-                        className={cn(
-                          "size-3 text-muted-foreground transition-transform motion-reduce:transition-none",
-                          unfolded && "rotate-90",
-                        )}
-                      />
-                    </span>
-                  )}
-                </>
-              );
-              const line = "mt-1 flex w-full min-w-0 items-start leading-5 text-muted-foreground";
-              return foldable && !onReview ? (
-                <button
-                  type="button"
-                  data-overview-fold=""
-                  aria-expanded={unfolded}
-                  onClick={() => setUnfolded(!unfolded)}
-                  className={cn(
-                    control,
-                    line,
-                    "mobile-hit-area rounded text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  )}
-                >
-                  {content}
-                </button>
-              ) : (
-                <span className={line}>{content}</span>
-              );
-            })()}
-          {said && (
-            <span
-              className={cn(
-                // A step smaller than the title above it, so the title reads as one.
-                "mt-1 block text-xs leading-5 break-words text-muted-foreground",
-                // Needs you keeps its line as it is; an unopened finish keeps two lines, as it is
-                // news; the rest say their gist in one.
-                row.needs ? "" : unseenDone(row) ? "line-clamp-2" : "truncate",
-              )}
-            >
-              {said}
-            </span>
-          )}
-          {paused && (
-            <div className="my-2.5 flex">
-              {/* Outlined as the Supervisor chat's "Review queue" and the approval card's Decline. */}
-              <Button size="xs" variant="outline" className={control} onClick={onOpen}>
-                Review queue
-              </Button>
-            </div>
-          )}
-          {/* While its card is open, the card holds these answers; the row keeps only what it says. */}
-          {onAsk && !selected && (
-            // Asking is not an answer: it stands apart at the row's right edge, under the time,
-            // and on a line of its own there when the row is too narrow for both.
-            <div className="my-2.5 flex flex-wrap items-center gap-x-5 gap-y-2">
-              {request && <QuickApproval agent={agent} pending={request} className={control} />}
-              <button
-                type="button"
-                disabled={!canAsk}
-                onClick={onAsk}
-                className={cn(
-                  control,
-                  "mobile-hit-area ml-auto flex items-center gap-1 rounded text-xs text-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
-                )}
-              >
-                <MessageCircle className="size-3.5" />
-                {/* Trimmed to its capitals, so the icon centres on the letters rather than on a line
-                    box that runs below them. */}
-                <span className="[text-box:trim-both_cap_alphabetic]">{askLabel}</span>
-              </button>
-            </div>
-          )}
-          {/* The provider's mark before the model's name, as the composer's model picker has them;
-              set off from the line above it as lines in a row are, unless actions already are. */}
-          <span
-            className={cn(
-              "flex min-w-0 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground",
-              !paused && (!onAsk || selected) && "mt-1",
-            )}
-          >
-            <span className="flex size-3.5 shrink-0 items-center justify-center opacity-80">
-              <ProviderIcon provider={agent.provider} size={12} />
-            </span>
-            <span className="min-w-0 truncate">{model}</span>
-          </span>
-        </div>
-      </div>
-    </li>
-  );
-}
-
-/**
- * What a session needs. The action leads in full ink and what it is about follows a step quieter;
- * only a failure keeps the error colour, since a request is not an error. A command reads as code
- * by its font alone: a highlight would turn a long one into a block, and a clamped one would show
- * the next line's edge.
- */
-export function NeedsText({
-  needs,
-  short,
-  lead = false,
-  dot = true,
-  title = false,
-}: {
-  needs: NonNullable<OverviewRow["needs"]>;
-  short: (path: string) => string;
-  /** Only the dot and the action, for a line that sets what it is about apart. */
-  lead?: boolean;
-  dot?: boolean;
-  /** The review card's title, which keeps its own weight. */
-  title?: boolean;
-}) {
-  // A whole sentence, a request's own words or a question, reads in the regular weight and full
-  // ink, so the chat's name above it stays the row's one bold line; a label ("Approve:") stays
-  // bold before its detail.
-  const sentence = (text: React.ReactNode) =>
-    title ? text : <span className="text-sidebar-foreground">{text}</span>;
-  return (
-    <>
-      {/* Everything under Needs you waits on a person, so its state wears the attention dot, as the
-          Supervisor chat's Needs block does, even when the chat's own state is quiet. */}
-      {dot && (
-        <span className="mr-1.5 inline-flex h-5 items-center align-top">
-          <SidebarDot dot="attention" />
-        </span>
-      )}
-      {needs.description && !title ? (
-        sentence(needs.description)
-      ) : (
-        <span
-          className={
-            needs.action === "Failed"
-              ? "font-medium text-destructive"
-              : "font-semibold text-sidebar-foreground"
-          }
-        >
-          {needs.description ?? (needs.action ? `${needs.action}:` : "")}
-        </span>
-      )}
-      {!lead && !needs.description && (
-        <>
-          {needs.action && " "}
-          {needs.action ? (
-            <ApprovalAction needs={needs} short={short} />
-          ) : (
-            sentence(<ApprovalAction needs={needs} short={short} />)
-          )}
-        </>
-      )}
-    </>
-  );
-}
-
-/**
- * Takes the stops a one-line cut would leave before its "…" (see `ellipsisTrim`) out of the shown
- * text, writing the "…" itself after the word, so a cut path never reads "permission-3.…". Only
- * when the cut falls in the last text, so nothing after it shows; left alone if the line would still
- * overflow. Returns what puts the text back, unless React has since rewritten it.
- */
-function trimTruncateEnd(element: HTMLElement): (() => void) | null {
-  const style = getComputedStyle(element);
-  const context = document.createElement("canvas").getContext("2d");
-  if (!context) return null;
-  context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-  // The line ends where its "…" begins.
-  const edge =
-    element.getBoundingClientRect().right -
-    parseFloat(style.paddingRight) -
-    context.measureText("…").width;
-  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-  const range = document.createRange();
-  let end: { node: Text; offset: number } | null = null;
-  let last: Text | null = null;
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = node as Text;
-    last = text;
-    for (let offset = 0; offset < text.length; offset++) {
-      range.setStart(text, offset);
-      range.setEnd(text, offset + 1);
-      const rect = range.getClientRects()[0];
-      if (rect?.width && rect.right <= edge + 0.5) end = { node: text, offset: offset + 1 };
-    }
-  }
-  if (!end || end.node !== last) return null;
-  const { node, offset } = end;
-  const original = node.data;
-  const drop = ellipsisTrim(original.slice(0, offset));
-  if (!drop) return null;
-  const trimmed = `${original.slice(0, offset - drop)}…`;
-  node.data = trimmed;
-  const restore = () => {
-    if (node.data === trimmed) node.data = original;
-  };
-  if (element.scrollWidth > element.clientWidth + 0.5) {
-    restore();
-    return null;
-  }
-  return restore;
 }

@@ -69,6 +69,8 @@ export interface OverviewRow {
   task: string;
   /** Follow-ups waiting behind the current turn. */
   queued: number;
+  /** How many files the current turn changed, from its brief; absent until the brief arrives. */
+  files?: number | undefined;
   /** A seen finish from before the last day, folded under Earlier in Done. */
   earlier: boolean;
   updatedAt: string;
@@ -247,6 +249,7 @@ export function overviewRows(
         reply: turn?.reply ?? "",
         task: firstLine(turn?.prompt ?? "") || firstLine(delivery?.text ?? ""),
         queued,
+        ...(turn?.files !== undefined ? { files: turn.files } : {}),
         earlier: group === "Done" && now - Date.parse(agent.updatedAt) > RECENT_MS,
         updatedAt: agent.updatedAt,
       },
@@ -284,4 +287,13 @@ export function doneInView(rows: readonly OverviewRow[], all: boolean) {
     ? [...rows]
     : rows.filter((row, index) => index < DONE_SHOWN || unseenDone(row));
   return { shown, hidden: rows.length - shown.length };
+}
+
+/** Whether the rows on screen come from more than one workspace, so each names its own. */
+export function severalWorkspaces(
+  rows: readonly { agent: Pick<AgentInfo, "projectId" | "supervisor"> }[],
+): boolean {
+  return (
+    new Set(rows.filter((row) => !row.agent.supervisor).map((row) => row.agent.projectId)).size > 1
+  );
 }

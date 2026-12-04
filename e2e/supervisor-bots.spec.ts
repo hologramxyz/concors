@@ -71,10 +71,11 @@ test("Overview counts what needs you, and its board's card opens the review", as
   // Its card opens the review on it.
   await page
     .locator('[data-board-column="Needs you"] [data-board-card]')
-    .filter({ hasText: "haiku.txt" })
+    // The Supervisor's own item: its card is named for it.
+    .filter({ has: page.getByRole("heading", { name: "Supervisor", exact: true }) })
     .getByRole("button", { name: /^Review / })
     // Its title, clear of the answers the card carries.
-    .click({ position: { x: 12, y: 12 } });
+    .click({ position: { x: 6, y: 6 } });
   const card = page.getByRole("dialog", { name: "Review Needs you item" });
   await expect(card.getByRole("status")).toHaveText(new RegExp(`^Needs you \\d+ of ${total}$`));
   // Its short title, no "Approve:" and no path. Its own item, so no chat line; in the box, the
@@ -473,7 +474,7 @@ test("an answered request shrinks to one line saying how, wherever it was answer
       .locator('[data-board-column="Needs you"] [data-board-card]')
       .filter({ hasText: second })
       .getByRole("button", { name: /^Review / })
-      .click({ position: { x: 12, y: 12 } });
+      .click({ position: { x: 6, y: 6 } });
     const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
     await expect(dialog.getByRole("link", { name: second })).toBeVisible();
     await dialog.getByRole("button", { name: "Decline", exact: true }).click();

@@ -14,7 +14,13 @@ import { WorkspaceStore } from "../workspace/store.ts";
 import { AgentManager } from "../agents/manager.ts";
 import { ProviderRegistry } from "../agents/providers/registry.ts";
 import { TestAgentProvider } from "../agents/testing/provider.ts";
-import { HANDOFF_DEDUPE_RECORD, SupervisorManager, emptyReply, handoffRepeats } from "./manager.ts";
+import {
+  HANDOFF_DEDUPE_RECORD,
+  SupervisorManager,
+  changedFiles,
+  emptyReply,
+  handoffRepeats,
+} from "./manager.ts";
 import { MANAGER, SupervisorTools, teamInstructions, workspaceWorkInstructions } from "./tools.ts";
 import type { ExplainModel } from "./explain.ts";
 import { WATCH_LIMIT, busy } from "./watch.ts";
@@ -614,6 +620,7 @@ it("briefs each session's latest reply for Overview without reaching a model", a
       turnId: f.store.agent(target.id).turnId,
       prompt: "Summarize the release",
       reply: expect.stringMatching(/\S/),
+      files: 0,
     },
   ]);
   expect(f.providers.flatMap((p) => p.requests)).toHaveLength(calls);
@@ -2361,8 +2368,11 @@ describe("bots", () => {
           text: "Please approve the notes write\nKeep it to one line.",
         },
       });
-      await expect.poll(() => prompts.find((p) => p.includes("Bot: Checker"))).toBeTruthy();
-      const handoff = prompts.find((p) => p.includes("Bot: Checker"))!;
+      // A bot's own conversation is explained as the Supervisor's: the app shows no other bot.
+      const asked = (p: string) => p.includes("The hand-off request Builder sent");
+      await expect.poll(() => prompts.find(asked)).toBeTruthy();
+      const handoff = prompts.find(asked)!;
+      expect(handoff).toContain("Bot: Supervisor");
       expect(handoff).toContain(
         "Trigger: The hand-off request Builder sent, exactly as written: Please approve the notes write\nKeep it to one line.",
       );
@@ -2482,5 +2492,34 @@ describe("bots", () => {
       );
       expect(teamInstructions([])).toBe("");
     });
+  });
+});
+
+describe("changedFiles", () => {
+  const step = (patch: Record<string, unknown>) =>
+    ({
+      id: randomUUID(),
+      kind: "tool",
+      status: "completed",
+      title: "Edit",
+      text: "",
+      ...patch,
+    }) as never;
+  it("counts the distinct files a turn wrote or edited, leaving out reads and failed steps", () => {
+    const files = (operation: string | undefined, ...paths: string[]) => ({
+      type: "files",
+      ...(operation ? { fileOperation: operation } : {}),
+      files: paths.map((path) => ({ path, diff: "" })),
+    });
+    expect(
+      changedFiles([
+        step({ presentation: files(undefined, "/w/a.ts", "/w/b.ts") }),
+        step({ presentation: files("edit", "/w/a.ts") }),
+        step({ presentation: files("read", "/w/c.ts") }),
+        step({ presentation: files(undefined, "/w/d.ts"), status: "failed" }),
+        step({ presentation: { type: "shell", command: "ls" } }),
+      ]),
+    ).toBe(2);
+    expect(changedFiles([])).toBe(0);
   });
 });
