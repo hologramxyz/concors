@@ -165,7 +165,8 @@ export function BotDialog({
       maxLength={60}
       disabled={pending}
       autoComplete="off"
-      // The input's one height, with the larger of the text sizes it takes.
+      // Large on a desktop, as the main button under it; the phone's sheet sets its own height.
+      size={phone ? "default" : "xl"}
       className="w-full max-w-[280px] text-center md:text-base"
       onChange={(event) => setName(event.target.value)}
     />
@@ -173,7 +174,7 @@ export function BotDialog({
   const submitButton = (
     <Button
       type="submit"
-      size="lg"
+      size={phone ? "lg" : "xl"}
       disabled={submitDisabled}
       className={phone ? "w-full" : "w-full max-w-[280px]"}
     >

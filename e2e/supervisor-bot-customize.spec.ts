@@ -72,6 +72,8 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(page.getByTestId("supervisor-page")).toBeVisible();
       const shot = async (dialog: Locator, name: string) => {
         const started = Date.now();
+        // No hover state in a picture: the pointer rests outside the dialog.
+        await page.mouse.move(0, 0);
         await drawn(dialog);
         test
           .info()
@@ -103,6 +105,17 @@ for (const scheme of ["light", "dark"] as const) {
       expect(picksBox.y).toBeGreaterThan(nameBox.y + nameBox.height - 1);
       expect(createBox.y).toBeGreaterThan(picksBox.y + picksBox.height - 1);
       expect(Math.abs(createBox.width - nameBox.width)).toBeLessThanOrEqual(1);
+      // Both in the large size: 40px tall.
+      expect(Math.round(nameBox.height)).toBe(40);
+      expect(Math.round(createBox.height)).toBe(40);
+      // Even spacing between the name, the role picks and the button.
+      expect(
+        Math.abs(
+          picksBox.y -
+            (nameBox.y + nameBox.height) -
+            (createBox.y - (picksBox.y + picksBox.height)),
+        ),
+      ).toBeLessThanOrEqual(1);
       expect(Math.abs(createBox.x - nameBox.x)).toBeLessThanOrEqual(1);
       // Pinned at the bottom of the board, with the board's padding under it.
       expect(boardBox.y + boardBox.height - (createBox.y + createBox.height)).toBeLessThanOrEqual(
@@ -121,6 +134,29 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(dialog).toBeVisible();
       await expect(nameField).toBeFocused();
       await expect(nameField).toHaveValue("");
+      // And it is the full primary colour, not a faded one, while it is not hovered.
+      await page.mouse.move(0, 0);
+      // The button's colour fades back from its hover colour, so wait for it to settle.
+      const fillOf = () =>
+        create.evaluate((button) => {
+          const probe = document.createElement("span");
+          probe.style.background = "var(--primary)";
+          button.parentElement?.append(probe);
+          const primary = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          const style = getComputedStyle(button);
+          return { primary, background: style.backgroundColor, opacity: style.opacity };
+        });
+      await expect
+        .poll(async () => {
+          const now = await fillOf();
+          return now.background === now.primary && now.opacity === "1";
+        })
+        .toBe(true);
+      const fill = await fillOf();
+      expect(fill.primary).toMatch(
+        scheme === "light" ? /^rgb\(32, 33, 31\)$/ : /^rgb\(237, 237, 237\)$/,
+      );
       await expect(dialog.getByRole("textbox", { name: "Role" })).toHaveCount(0);
       for (const [group, count] of Object.entries({ Body: 12, Color: 12, Material: 3, Face: 9 })) {
         const radios = dialog.getByRole("radiogroup", { name: group }).getByRole("radio");
