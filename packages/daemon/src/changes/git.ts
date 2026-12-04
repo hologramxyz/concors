@@ -280,6 +280,10 @@ async function readBlobBatch(
     if (end === -1) throw new Error("Incomplete Git object header");
     const header = output.slice(offset, end);
     offset = end + 1;
+    if (/^[a-f0-9]+ submodule$/.test(header)) {
+      entries.set(path, null);
+      continue;
+    }
     const match = /^(\w+) (\d+)$/.exec(header);
     const size = Number(match?.[2]);
     if (!Number.isSafeInteger(size) || (contents && output[offset + size] !== "\n"))

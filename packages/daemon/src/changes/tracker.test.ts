@@ -211,6 +211,7 @@ describe("working-tree line counts", () => {
       roots.push(root, origin);
       const path = "sub module";
       const directory = join(root, path);
+      await runGit(origin, ["commit", "--allow-empty", "-m", "Submodule-only commit"]);
       await runGit(root, ["-c", "protocol.file.allow=always", "submodule", "add", origin, path]);
       if (change !== "added") await runGit(root, ["commit", "-m", "Add submodule"]);
       if (change === "modified" || change === "dirty") {
