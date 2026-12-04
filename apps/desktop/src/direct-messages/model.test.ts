@@ -7,6 +7,7 @@ import {
   mentionQuery,
   mergeConversations,
   mergeMessages,
+  ownChats,
   tagStatusLabel,
   unreadTotal,
 } from "./model";
@@ -64,5 +65,21 @@ describe("direct messages model", () => {
   it("says how far a tagged bot got", () => {
     expect(tagStatusLabel("Growthooor", "delivered")).toBe("Growthooor is answering");
     expect(tagStatusLabel("Growthooor", "answered")).toBeNull();
+  });
+
+  it("offers only this person's own chats to share, never a teammate's they can only watch", () => {
+    const old = { id: "before-sharing" };
+    const tongs = { id: "tongs", createdBy: { id: "u-tong" } };
+    const dashks = { id: "dashks", createdBy: { id: "u-dashk" } };
+    const all: { id: string; createdBy?: { id: string } }[] = [old, tongs, dashks];
+    expect(ownChats(all, "u-tong", true).map((c) => c.id)).toEqual(["before-sharing", "tongs"]);
+    expect(ownChats(all, "u-dashk", false).map((c) => c.id)).toEqual(["dashks"]);
+    expect(ownChats(all, undefined, true)).toEqual([]);
+  });
+
+  it("offers chats saved under the local owner identity only to the machine owner", () => {
+    const local = { id: "saved-locally", createdBy: { id: "local", name: "", owner: true } };
+    expect(ownChats([local], "u-tong", true)).toEqual([local]);
+    expect(ownChats([local], "u-dashk", false)).toEqual([]);
   });
 });

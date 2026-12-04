@@ -360,3 +360,76 @@ test("rows merge and close in place, and tabs show merged and closed pull reques
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("merged and closed history loads in pages on demand", async ({ page }) => {
+  const root = await mkdtemp(join(tmpdir(), "concors-pull-request-history-"));
+  try {
+    repository(join(root, "history"), "https://github.com/hologram/history.git");
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "History", root);
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: "Pull requests", exact: true })
+      .click();
+
+    const merged = page.getByRole("tab", { name: /^Merged/ });
+    const closed = page.getByRole("tab", { name: /^Closed/ });
+    const repositoryCard = page.getByRole("article", { name: "hologram/history" });
+    const rows = repositoryCard.locator("[data-pull-request]");
+    const more = repositoryCard.getByRole("button", { name: "Load more" });
+
+    await merged.click();
+    await expect(rows).toHaveCount(10);
+    await expect(repositoryCard).toContainText("Showing 10 of 23 merged.");
+    await expect(rows.first()).toHaveAttribute("data-pull-request", "35");
+    await expect(rows.last()).toHaveAttribute("data-pull-request", "26");
+    await more.click();
+    await expect(rows).toHaveCount(20);
+    await expect(rows.last()).toHaveAttribute("data-pull-request", "16");
+    await more.click();
+    await expect(rows).toHaveCount(23);
+    await expect(rows.first()).toHaveAttribute("data-pull-request", "35");
+    await expect(rows.last()).toHaveAttribute("data-pull-request", "13");
+    await expect(more).toHaveCount(0);
+
+    await closed.click();
+    await expect(rows).toHaveCount(10);
+    await expect(rows.first()).toHaveAttribute("data-pull-request", "12");
+    await more.click();
+    await expect(rows).toHaveCount(12);
+    await expect(more).toHaveCount(0);
+
+    await merged.click();
+    await expect(rows).toHaveCount(23);
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await expect(rows).toHaveCount(10);
+    await expect(more).toBeEnabled();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("history loads more when the checkout still uses a repository's old name", async ({
+  page,
+}) => {
+  const root = await mkdtemp(join(tmpdir(), "concors-pull-request-renamed-"));
+  try {
+    repository(join(root, "history"), "https://github.com/hologram/old-history.git");
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Renamed history", root);
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: "Pull requests", exact: true })
+      .click();
+    await page.getByRole("tab", { name: /^Merged/ }).click();
+    const card = page.getByRole("article", { name: "hologram/history" });
+    const rows = card.locator("[data-pull-request]");
+    await expect(rows).toHaveCount(10);
+    await card.getByRole("button", { name: "Load more" }).click();
+    await expect(rows).toHaveCount(20);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

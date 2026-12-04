@@ -89,8 +89,10 @@ function TextFileTab({ file }: { file: OpenFile }) {
   const [mode, setMode] = useState({
     preview: page && !file.location.line,
     navigation: file.navigation,
+    readOnlySource: false,
   });
   const preview = file.location.line && mode.navigation !== file.navigation ? false : mode.preview;
+  const readOnlySource = !preview && mode.readOnlySource;
   const [compare, setCompare] = useState(false);
   const [searchRequest, setSearchRequest] = useState(0);
   const [wrap, setWrap] = useState(compact);
@@ -111,10 +113,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
   const originAt = target.directory ? undefined : origin?.at;
   // A page follows the disk: soon after an agent's edit tool writes it, and every moment or so
   // for anything else that writes it (a command, another editor).
-  const check = useCallback(
-    () => file.document.check(request, { follow: page }),
-    [file.document, request, page],
-  );
+  const check = useCallback(() => file.document.check(request), [file.document, request]);
   useEffect(() => {
     if (!available) return;
     if (!file.document.getSnapshot().base) void file.document.load(request);
@@ -151,12 +150,13 @@ function TextFileTab({ file }: { file: OpenFile }) {
     request,
     available,
     supported: pagesSupported,
-    wanted: page && mayEdit && (dirty || cellOpen || (markdown && !mode.preview)),
+    wanted:
+      page && mayEdit && (dirty || cellOpen || (markdown && !mode.preview && !readOnlySource)),
   });
   const blockedBy = othersEditing
     ? `${personName(othersEditing.person, access)} is editing this page.`
     : claim.refused;
-  const pageLocked = page && (!mayEdit || !!blockedBy);
+  const pageLocked = page && (!mayEdit || !!blockedBy || readOnlySource);
   const editablePage = page && !pageLocked && available;
   // Who changed the page while this person had a draft: the chat, when its tool wrote it.
   const changedBy =
@@ -185,7 +185,11 @@ function TextFileTab({ file }: { file: OpenFile }) {
             onClick={() => {
               // Done saves the page's draft and shows the page again.
               if (!preview && markdown && dirty && available) void file.document.save(request);
-              setMode({ preview: !preview, navigation: file.navigation });
+              setMode({
+                preview: !preview,
+                navigation: file.navigation,
+                readOnlySource: preview && pageLocked,
+              });
             }}
           >
             {preview ? (pageLocked ? "View source" : "Edit source") : markdown ? "Done" : "Table"}
@@ -199,7 +203,11 @@ function TextFileTab({ file }: { file: OpenFile }) {
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuItem
                 onSelect={() => {
-                  setMode({ preview: false, navigation: file.navigation });
+                  setMode({
+                    preview: false,
+                    navigation: file.navigation,
+                    readOnlySource: pageLocked,
+                  });
                   setSearchRequest((value) => value + 1);
                 }}
               >
@@ -404,7 +412,12 @@ function TextFileTab({ file }: { file: OpenFile }) {
               content={state.content}
               onEdit={
                 editablePage
-                  ? () => setMode({ preview: false, navigation: file.navigation })
+                  ? () =>
+                      setMode({
+                        preview: false,
+                        navigation: file.navigation,
+                        readOnlySource: false,
+                      })
                   : undefined
               }
             />
@@ -447,7 +460,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
       <div className="shrink-0 border-t px-3 py-1 font-mono text-xs text-muted-foreground">
         {dirty ? "Unsaved changes" : state.base ? "Saved on machine" : "File preview"}.{" "}
         {/* A phone saves with the Save button; it has no keyboard for these. */}
-        {!compact && (vimEnabled ? "Vim: :w to save" : "⌘/Ctrl+S to save")}
+        {!compact && !pageLocked && (vimEnabled ? "Vim: :w to save" : "⌘/Ctrl+S to save")}
       </div>
     </section>
   );

@@ -76,7 +76,7 @@ export function ReviewChangesPanel({
   const [busy, setBusy] = useState<"commit" | "pull-request" | "clear" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
-  const version = `${agent.changes?.files ?? 0}:${agent.changes?.added ?? 0}:${agent.changes?.removed ?? 0}:${agent.changes?.updatedAt ?? ""}:${agent.changes?.inPullRequest ?? 0}`;
+  const version = `${agent.changes?.files ?? 0}:${agent.changes?.added ?? 0}:${agent.changes?.removed ?? 0}:${agent.changes?.lineCountsUnavailable ?? false}:${agent.changes?.updatedAt ?? ""}:${agent.changes?.inPullRequest ?? 0}`;
   const loads = useRef(0);
 
   const request = async (operation: SessionChangesOperation) => {
@@ -241,6 +241,9 @@ export function ReviewChangesPanel({
               </span>
               <span className="flex shrink-0 gap-1 tabular-nums">
                 <span className="text-muted-foreground">{changedFilesLabel(files.length)}</span>
+                {files.some((file) => file.lineCountsUnavailable) && (
+                  <span className="text-muted-foreground">Partial line counts</span>
+                )}
                 {stat.added && <span className="text-emerald-600">{stat.added}</span>}
                 {stat.removed && <span className="text-red-500">{stat.removed}</span>}
               </span>
@@ -419,6 +422,9 @@ function FileRow({
               {file.status === "added" ? "New" : "Deleted"}
             </span>
           )
+        )}
+        {file.lineCountsUnavailable && (
+          <span className="shrink-0 text-xs text-muted-foreground">Line counts unavailable</span>
         )}
         <span className="flex shrink-0 gap-1 font-mono text-xs tabular-nums">
           {stat.added && <span className="text-emerald-600">{stat.added}</span>}

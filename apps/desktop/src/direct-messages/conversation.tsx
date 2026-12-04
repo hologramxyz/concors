@@ -25,7 +25,7 @@ import {
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { MemberAvatar } from "./avatars";
 import { BotLabel } from "@/bots/bot-label";
-import { useTeamAccess } from "@/team/access";
+import { isMachineOwner, useTeamAccess } from "@/team/access";
 import { memberRoleOnMachine } from "@/team/member-chats";
 import { MemberMenu } from "@/team/member-panel";
 import { RemoteChatsContext, useSharedWithMe } from "@/team/remote-connection";
@@ -35,7 +35,14 @@ import { knownWorkspace } from "@/files/context";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { useDirectMessages, useDmSnapshot } from "./use-direct-messages";
 import { withMentions } from "./mentions";
-import { keptMentions, matchNames, membersSummary, mentionQuery, tagStatusLabel } from "./model";
+import {
+  keptMentions,
+  matchNames,
+  membersSummary,
+  mentionQuery,
+  ownChats,
+  tagStatusLabel,
+} from "./model";
 import { SessionCard } from "./session-card";
 import { cardKey } from "./chat-panel-state";
 
@@ -396,6 +403,7 @@ export function MessageComposer({
   focusKey?: number;
 }) {
   const context = useDirectMessages();
+  const access = useTeamAccess();
   const agents = useAgents();
   const [draft, setDraft] = useState("");
   const [caret, setCaret] = useState(0);
@@ -425,14 +433,17 @@ export function MessageComposer({
   const open = !!query && dismissed !== query.start;
   const meId = context?.me.id;
   // Your chats on this cloud machine, newest first: what you can post as a live card.
+  const ownsMachine = isMachineOwner(access);
   const chats = useMemo(
     () =>
       context?.machineId
-        ? agents
-            .filter((a) => !a.supervisor && !a.botId && !a.dmThread)
-            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        ? ownChats(
+            agents.filter((a) => !a.supervisor && !a.botId && !a.dmThread),
+            meId,
+            ownsMachine,
+          ).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
         : [],
-    [agents, context?.machineId],
+    [agents, context?.machineId, meId, ownsMachine],
   );
   const groups = useMemo(() => {
     if (!query) return [];

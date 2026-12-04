@@ -1103,7 +1103,7 @@ function MobileWorkspaceContent({
                                   tabLimitReached={project.tabs.length >= 32}
                                   onCreate={createTab}
                                   onResume={() => setResumeOpen(true)}
-                                  botProjectId={project.id}
+                                  projectId={project.id}
                                   renderTrigger={(open) => {
                                     openNewTab.current = open;
                                     return (
@@ -1338,7 +1338,7 @@ function MobileWorkspaceContent({
                                           disabled={!canEdit}
                                           onCreate={createTab}
                                           onResume={() => setResumeOpen(true)}
-                                          botProjectId={project.id}
+                                          projectId={project.id}
                                         />
                                       ) : (
                                         <div className="mobile-empty-actions">

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { realpath } from "node:fs/promises";
+import { lstat, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { z } from "zod";
 import {
@@ -12,6 +12,7 @@ import {
 } from "@concors/protocol";
 import { workTreeRoot } from "../projects/repositories.ts";
 import {
+  changesSincePublication,
   checkoutStatus,
   fingerprint,
   lineCounts,
@@ -34,7 +35,7 @@ import {
  *   files are not credited to either; their tool edits still are.
  *
  * Git then keeps every list honest: a file that is no longer changed (committed, reverted, or
- * ignored) leaves the lists, and line counts are always Git's, against the last commit. Folders
+ * ignored) leaves the lists, and available line counts are against the last commit. Folders
  * outside a Git checkout are not tracked. Lists are saved with the session and survive restarts.
  *
  * When a session changes a file another active session also has uncommitted changes to, both get
@@ -46,6 +47,7 @@ export interface TrackedFile {
   status: GitStatus;
   added: number;
   removed: number;
+  lineCountsUnavailable?: boolean | undefined;
   changedAt: string;
   /** The pull request this change was sent in; a newer edit is not in it, so it clears this. */
   pullRequest?: ChangePullRequest | undefined;
@@ -58,8 +60,10 @@ const RecordSchema = z.object({
       status: z.enum(["modified", "added", "deleted"]),
       added: z.number(),
       removed: z.number(),
+      lineCountsUnavailable: z.boolean().optional(),
       changedAt: z.string(),
       pullRequest: z.object({ number: z.number(), url: z.string(), branch: z.string() }).optional(),
+      publishedRevision: z.string().optional(),
     }),
   ),
 });
@@ -80,28 +84,51 @@ const ACTIVE = ["starting", "working", "needs_input"];
 const active = (status: string) => ACTIVE.includes(status);
 /** Past this many changed files, a checkout is too busy for turn-end comparisons to mean much. */
 const MAX_SCANNED = 2000;
+const PROMPT_BASELINE_MS = 500;
 /** How often lists are checked against Git while nothing else prompts it (commits in a terminal). */
 const REFRESH_MS = 60_000;
 /** Folders found not to be checkouts are asked again after this, in case of `git init`. */
 const NOT_CHECKOUT_TTL_MS = 30_000;
 
 interface Turn {
-  root: string;
-  /** When its prompt was sent, in milliseconds. */
+  directory: string;
+  root: string | null;
+  checkout: Promise<string | null>;
+  /** When the start snapshot was requested, in milliseconds. */
   since: number;
-  /** Each changed file's fingerprint at the start; null when too many to compare. */
+  /** Each changed file's fingerprint at the start; null when the snapshot is unavailable. */
   dirty: Map<string, string> | null;
-  /** Another session in the checkout worked during this turn. */
-  shared: boolean;
+  /** When the prompt was released without a reliable pre-dispatch snapshot. */
+  dispatchedWithoutBaseline?: number;
+  /** Checkouts of prompts that ran concurrently, including ones still resolving their root. */
+  overlapping: Map<Promise<string | null>, string>;
+}
+
+interface Baseline {
+  turn: Turn;
+  ready: Promise<void>;
+}
+
+interface TurnEnd {
+  sequence: number;
+  at: number;
+  later: Turn[];
+}
+
+interface PendingEdit {
+  directory: string;
+  paths: Map<string, { reported: Promise<string | null>; retry: boolean }>;
 }
 
 export class SessionChangeTracker {
   readonly #host: ChangeTrackerHost;
   readonly #run: GitRun;
   readonly #records = new Map<string, SessionRecord>();
-  readonly #turns = new Map<string, Turn>();
-  readonly #starting = new Map<string, Promise<void>>();
+  readonly #baselines = new Map<string, Baseline>();
+  readonly #ending = new Set<TurnEnd>();
+  readonly #lastTurnEnd = new Map<string, number>();
   readonly #roots = new Map<string, { at: number; root: Promise<string | null> }>();
+  readonly #pendingEdits = new Map<string, PendingEdit>();
   readonly #reconciling = new Map<string, Promise<void>>();
   readonly #pending = new Map<string, ReturnType<typeof setTimeout>>();
   readonly #inFlight = new Set<Promise<unknown>>();
@@ -164,31 +191,94 @@ export class SessionChangeTracker {
 
   /** The checkout a session's folder is in, or null. */
   root(directory: string): Promise<string | null> {
+    return this.#probeRoot(directory).catch(() => null);
+  }
+
+  #probeRoot(directory: string): Promise<string | null> {
     if (this.#closing) return Promise.resolve(null);
     const cached = this.#roots.get(directory);
     if (cached && Date.now() - cached.at < NOT_CHECKOUT_TTL_MS) return cached.root;
-    const root = this.#trackWork(workTreeRoot(directory).catch(() => null));
+    const root = this.#trackWork(workTreeRoot(directory));
     this.#roots.set(directory, { at: Date.now(), root });
     // A checkout stays one; only a missing one is asked again.
-    void root.then((top) => {
-      if (top) this.#roots.set(directory, { at: Number.POSITIVE_INFINITY, root });
-    });
+    void root.then(
+      (top) => {
+        if (top) this.#roots.set(directory, { at: Number.POSITIVE_INFINITY, root });
+      },
+      () => {
+        if (this.#roots.get(directory)?.root === root) this.#roots.delete(directory);
+      },
+    );
     return root;
   }
 
   /** The agent's own tools reported writing these files. */
   edited(sessionId: string, directory: string, paths: readonly string[]): Promise<void> {
-    if (this.#closing) return Promise.resolve();
-    return this.#trackWork(this.#edited(sessionId, directory, paths));
+    if (this.#closing || !paths.length) return Promise.resolve();
+    let pending = this.#pendingEdits.get(sessionId);
+    if (pending?.directory !== directory) {
+      pending = { directory, paths: new Map() };
+      this.#pendingEdits.set(sessionId, pending);
+    }
+    for (const path of paths) {
+      pending.paths.delete(path);
+      // Capture the reported version before Git can time out and the path can change hands.
+      pending.paths.set(path, {
+        reported: editVersion(isAbsolute(path) ? path : join(directory, path)),
+        retry: false,
+      });
+    }
+    for (const path of pending.paths.keys()) {
+      if (pending.paths.size <= MAX_SESSION_CHANGE_FILES) break;
+      pending.paths.delete(path);
+    }
+    return this.#flushEdit(sessionId);
   }
 
-  async #edited(sessionId: string, directory: string, paths: readonly string[]): Promise<void> {
-    const root = await this.root(directory);
+  #flushEdit(sessionId: string): Promise<void> {
+    const pending = this.#pendingEdits.get(sessionId);
+    if (!pending || this.#closing) return Promise.resolve();
+    if (this.#host.agent(sessionId)?.directory !== pending.directory) {
+      this.#pendingEdits.delete(sessionId);
+      return Promise.resolve();
+    }
+    return this.#trackWork(this.#recordEdit(sessionId, pending));
+  }
+
+  async #recordEdit(sessionId: string, pending: PendingEdit): Promise<void> {
+    const { directory, paths } = pending;
+    let root: string | null;
+    try {
+      root = await this.#probeRoot(directory);
+    } catch {
+      const edits = [...paths.values()];
+      for (const edit of edits) edit.retry = true;
+      await Promise.all(edits.map((edit) => edit.reported));
+      return;
+    }
+    let status: Map<string, GitStatus> | undefined;
+    if (root && [...paths.values()].some((edit) => edit.retry)) {
+      try {
+        status = await checkoutStatus(root, this.#run);
+      } catch {
+        return;
+      }
+    }
+    if (this.#pendingEdits.get(sessionId) !== pending) return;
+    this.#pendingEdits.delete(sessionId);
     if (!root || this.#closing) return;
     const now = new Date().toISOString();
     const relativePaths = (
       await Promise.all(
-        paths.map((path) => inside(root, isAbsolute(path) ? path : join(directory, path))),
+        [...paths].map(async ([path, edit]) => {
+          const relativePath = await inside(root, isAbsolute(path) ? path : join(directory, path));
+          if (!relativePath || !edit.retry) return relativePath;
+          if (!status?.has(relativePath)) return null;
+          const reported = await edit.reported;
+          return reported !== null && reported === (await editVersion(join(root, relativePath)))
+            ? relativePath
+            : null;
+        }),
       )
     ).filter((path): path is string => !!path);
     if (!relativePaths.length || this.#closing) return;
@@ -202,21 +292,34 @@ export class SessionChangeTracker {
   observe(prior: AgentInfo, next: AgentInfo): Promise<void> {
     if (this.#closing) return Promise.resolve();
     const work: Promise<void>[] = [];
-    // A prompt's turn was read before it was sent (beforeTurn); its real id arriving changes nothing.
+    // A prompt already requested a baseline; its real id arriving changes nothing.
     if (
       next.status === "working" &&
       (!active(prior.status) || prior.turnId !== next.turnId) &&
-      !(
-        prior.turnId?.startsWith("pending:") &&
-        (this.#turns.has(next.id) || this.#starting.has(next.id))
-      )
+      !(prior.turnId?.startsWith("pending:") && this.#baselines.has(next.id))
     )
-      work.push(this.#turnStarted(next).catch(() => undefined));
+      work.push(this.#turnStarted(next));
     if (active(prior.status) && !active(next.status)) {
+      const end: TurnEnd = { sequence: ++this.#clock, at: Date.now(), later: [] };
+      const baseline = this.#baselines.get(next.id);
+      const root = baseline?.turn.root;
+      if (root) this.#lastTurnEnd.set(root, end.sequence);
+      else
+        void this.#roots.get(prior.directory)?.root.then(
+          (root) => {
+            if (root && end.sequence > (this.#lastTurnEnd.get(root) ?? 0))
+              this.#lastTurnEnd.set(root, end.sequence);
+          },
+          () => undefined,
+        );
+      this.#ending.add(end);
+      this.#baselines.delete(next.id);
       this.#releaseWaiting(next.id);
-      // After the start's snapshot, when a turn was quicker than reading it.
-      const started = this.#starting.get(next.id) ?? Promise.resolve();
-      work.push(started.then(() => this.#turnEnded(next.id)).catch(() => undefined));
+      work.push(
+        this.#turnEnded(next.id, baseline, end)
+          .catch(() => undefined)
+          .finally(() => this.#ending.delete(end)),
+      );
     }
     return this.#trackWork(Promise.all(work).then(() => undefined));
   }
@@ -225,25 +328,61 @@ export class SessionChangeTracker {
    * A prompt is being sent: note when, and what the checkout looks like, so that whatever its
    * commands change is told apart from what was there before.
    */
-  beforeTurn(agent: AgentInfo): Promise<void> {
-    if (this.#closing) return Promise.resolve();
-    return this.#turnStarted(agent).catch(() => undefined);
+  async beforeTurn(agent: AgentInfo): Promise<void> {
+    if (this.#closing) return;
+    const deadline = performance.now() + PROMPT_BASELINE_MS;
+    let remaining = PROMPT_BASELINE_MS;
+    for (;;) {
+      const asked = this.#clock;
+      const baseline = this.#captureBaseline(agent);
+      const { turn, ready } = baseline;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timedOut = await Promise.race([
+        ready.then(() => false),
+        new Promise<boolean>((resolve) => {
+          timer = setTimeout(() => resolve(true), remaining);
+        }),
+      ]).finally(() => clearTimeout(timer));
+      const current = this.#host.agent(agent.id);
+      if (this.#closing || !current || current.turnId !== agent.turnId || !active(current.status))
+        return;
+      // A turn that finished during capture may have written after Git read the checkout.
+      const stale = !!turn.root && (this.#lastTurnEnd.get(turn.root) ?? 0) > asked;
+      if (!timedOut && stale) {
+        remaining = deadline - performance.now();
+        if (remaining > 0) continue;
+      }
+      if (timedOut || stale) turn.dispatchedWithoutBaseline = Date.now();
+      this.#activateTurn(agent.id, baseline);
+      return;
+    }
   }
 
   /**
    * These files' changes went out in a pull request from a branch made behind the scenes. They
    * stay changed in the folder, and listed, until it is updated or the person clears them.
    */
-  sentInPullRequest(sessionId: string, paths: readonly string[], pull: ChangePullRequest): void {
+  sentInPullRequest(
+    sessionId: string,
+    paths: readonly string[],
+    pull: ChangePullRequest,
+    revision: string,
+  ): void {
     const record = this.#records.get(sessionId);
     if (!record) return;
     const sent = new Set(paths);
-    for (const file of record.files) if (sent.has(file.path)) file.pullRequest = pull;
+    for (const file of record.files) {
+      if (!sent.has(file.path)) continue;
+      file.pullRequest = pull;
+      file.publishedRevision = revision;
+    }
     this.#save(sessionId);
+    this.#schedule(record.root);
   }
 
   /** Stops tracking `paths` (or all) for a session; the files are left as they are. */
   forget(sessionId: string, paths?: readonly string[]): void {
+    if (!paths) this.#pendingEdits.delete(sessionId);
     const record = this.#records.get(sessionId);
     if (!record) return;
     const drop = paths ? new Set(paths) : null;
@@ -288,6 +427,7 @@ export class SessionChangeTracker {
   }
 
   async refreshAll(): Promise<void> {
+    await Promise.allSettled([...this.#pendingEdits.keys()].map((id) => this.#flushEdit(id)));
     await Promise.all(
       [...new Set([...this.#records.values()].map((r) => r.root))].map((root) =>
         this.reconcile(root),
@@ -306,7 +446,7 @@ export class SessionChangeTracker {
     const existing = record.files.find((file) => file.path === path);
     if (existing) {
       existing.changedAt = at;
-      delete existing.pullRequest;
+      if (!existing.publishedRevision) delete existing.pullRequest;
     } else record.files.push({ path, status: "modified", added: 0, removed: 0, changedAt: at });
     if (record.files.length > MAX_SESSION_CHANGE_FILES) {
       record.files.sort((a, b) => b.changedAt.localeCompare(a.changedAt));
@@ -359,12 +499,24 @@ export class SessionChangeTracker {
       return;
     }
     const owned = new Map<string, GitStatus>();
+    const published = new Map<string, Set<string>>();
     for (const [, record] of sessions)
       for (const file of record.files) {
         const now = status.get(file.path);
         if (now) owned.set(file.path, now);
+        if (!now || !file.pullRequest || !file.publishedRevision) continue;
+        const paths = published.get(file.publishedRevision) ?? new Set<string>();
+        paths.add(file.path);
+        published.set(file.publishedRevision, paths);
       }
     const counts = await lineCounts(root, owned, this.#run).catch(() => null);
+    const unpublished = new Map<string, Set<string>>();
+    for (const [revision, paths] of published) {
+      const changed = await changesSincePublication(root, [...paths], revision, this.#run).catch(
+        () => null,
+      );
+      if (changed) unpublished.set(revision, changed);
+    }
     for (const [sessionId, record] of sessions) {
       const files = record.files.flatMap((file) => {
         const now = status.get(file.path);
@@ -376,14 +528,20 @@ export class SessionChangeTracker {
           return [];
         }
         const count = counts?.get(file.path);
-        return [
-          {
-            ...file,
-            status: now,
-            added: count?.added ?? file.added,
-            removed: count?.removed ?? file.removed,
-          },
-        ];
+        const updated = {
+          ...file,
+          status: now,
+          added: count?.added ?? 0,
+          removed: count?.removed ?? 0,
+        };
+        if (!count || count.unavailable) updated.lineCountsUnavailable = true;
+        else delete updated.lineCountsUnavailable;
+        if (file.publishedRevision && unpublished.get(file.publishedRevision)?.has(file.path)) {
+          delete updated.pullRequest;
+          delete updated.publishedRevision;
+          updated.changedAt = new Date().toISOString();
+        }
+        return [updated];
       });
       if (this.#records.get(sessionId) !== record) continue;
       if (JSON.stringify(files) !== JSON.stringify(record.files)) {
@@ -395,27 +553,30 @@ export class SessionChangeTracker {
   }
 
   #turnStarted(agent: AgentInfo): Promise<void> {
-    const started = this.#trackWork(this.#snapshot(agent, Date.now()));
-    this.#starting.set(agent.id, started);
-    const remove = () => {
-      if (this.#starting.get(agent.id) === started) this.#starting.delete(agent.id);
-    };
-    void started.then(remove, remove);
-    return started;
+    const baseline = this.#captureBaseline(agent);
+    this.#activateTurn(agent.id, baseline);
+    return baseline.ready;
   }
 
-  async #snapshot(agent: AgentInfo, since: number) {
-    const root = await this.root(agent.directory);
+  #captureBaseline(agent: AgentInfo): Baseline {
+    const turn: Turn = {
+      directory: agent.directory,
+      root: null,
+      checkout: this.root(agent.directory),
+      since: Date.now(),
+      dirty: null,
+      overlapping: new Map(),
+    };
+    return {
+      turn,
+      ready: this.#trackWork(this.#snapshot(turn).catch(() => undefined)),
+    };
+  }
+
+  async #snapshot(turn: Turn): Promise<void> {
+    const root = await turn.checkout;
     if (!root || this.#closing) return;
-    let shared = false;
-    for (const [id, turn] of this.#turns)
-      // A turn whose end is still being processed is over: it no longer shares this one.
-      if (id !== agent.id && turn.root === root && active(this.#host.agent(id)?.status ?? "idle")) {
-        turn.shared = true;
-        shared = true;
-      }
-    const turn: Turn = { root, since, dirty: null, shared };
-    this.#turns.set(agent.id, turn);
+    turn.root = root;
     const status = await checkoutStatus(root, this.#run).catch(() => null);
     if (!status || status.size > MAX_SCANNED) return;
     const dirty = new Map<string, string>();
@@ -423,16 +584,62 @@ export class SessionChangeTracker {
     turn.dirty = dirty;
   }
 
-  async #turnEnded(sessionId: string) {
+  #activateTurn(sessionId: string, baseline: Baseline) {
+    const { turn } = baseline;
+    for (const [id, { turn: other }] of this.#baselines) {
+      if (id === sessionId || !active(this.#host.agent(id)?.status ?? "idle")) continue;
+      other.overlapping.set(turn.checkout, turn.directory);
+      turn.overlapping.set(other.checkout, other.directory);
+    }
+    this.#baselines.set(sessionId, baseline);
+    for (const end of this.#ending) end.later.push(turn);
+  }
+
+  async #turnEnded(sessionId: string, baseline: Baseline | undefined, end: TurnEnd) {
     if (this.#closing) return;
-    const turn = this.#turns.get(sessionId);
-    this.#turns.delete(sessionId);
+    if (this.#pendingEdits.has(sessionId)) await this.#flushEdit(sessionId).catch(() => undefined);
+    const turn = baseline?.turn;
+    await baseline?.ready;
+    if (this.#closing) return;
     const agent = this.#host.agent(sessionId);
     const root = turn?.root ?? (agent ? await this.root(agent.directory) : null);
     if (!root || this.#closing) return;
-    if (turn?.dirty && !turn.shared && agent) {
+    const shared =
+      turn &&
+      (
+        await Promise.all(
+          Array.from(turn.overlapping, async ([checkout, directory]) =>
+            matchesCheckout(root, await checkout, directory),
+          ),
+        )
+      ).includes(true);
+    if (this.#closing) return;
+    if (turn?.dirty && !shared && agent) {
       const status = await checkoutStatus(root, this.#run).catch(() => null);
       if (status && status.size <= MAX_SCANNED) {
+        const candidates = new Map<string, { print: string; modified: number }>();
+        for (const path of status.keys()) {
+          // Changed since the start, or written after the prompt went out: the snapshot is read
+          // while the turn begins, so a quick command can beat it.
+          const { print, modified } = await fingerprint(root, path);
+          const dispatched = turn.dispatchedWithoutBaseline;
+          if (dispatched !== undefined) {
+            // The late snapshot can include this turn's edits. Only a write inside the
+            // dispatch-to-end window is evidence, and a deletion has no timestamp.
+            if (modified < dispatched || modified >= end.at) continue;
+          } else if (turn.dirty.get(path) === print && modified < turn.since) continue;
+          candidates.set(path, { print, modified });
+        }
+        let next: Turn | undefined;
+        if (candidates.size) {
+          // Only the next prompt in this checkout bounds the scan. Root probes have their own
+          // deadline, so a different checkout's slow status scan never holds up attribution.
+          for (const later of end.later.slice()) {
+            if (!(await matchesCheckout(root, await later.checkout, later.directory))) continue;
+            next = later;
+            break;
+          }
+        }
         const others = new Set(
           [...this.#records]
             .filter(([id, record]) => id !== sessionId && record.root === root)
@@ -440,18 +647,25 @@ export class SessionChangeTracker {
         );
         const now = new Date().toISOString();
         let changed = false;
-        for (const path of status.keys()) {
-          if (others.has(path)) continue;
-          // Changed since the start, or written after the prompt went out: the snapshot is read
-          // while the turn begins, so a quick command can beat it.
-          const { print, modified } = await fingerprint(root, path);
-          if (turn.dirty.get(path) === print && modified < turn.since) continue;
+        for (const [path, { print, modified }] of candidates) {
+          if (others.has(path) || (this.#touched.get(`${sessionId}\0${path}`) ?? 0) > end.sequence)
+            continue;
+          if (next) {
+            if (!next.dirty || next.dispatchedWithoutBaseline !== undefined) {
+              // Without a usable boundary snapshot, a write before this turn ended still counts.
+              if (modified === 0 || modified >= end.at) continue;
+            } else {
+              const nextPrint = next.dirty.get(path);
+              if (nextPrint !== print && nextPrint === turn.dirty.get(path)) continue;
+            }
+          }
           this.#track(sessionId, root, path, now);
           changed = true;
         }
         if (changed) this.#save(sessionId);
       }
     }
+    this.#ending.delete(end);
     await this.reconcile(root);
   }
 
@@ -528,6 +742,9 @@ export function summarize(record: SessionRecord | undefined): SessionChangesSumm
     files: record.files.length,
     added: record.files.reduce((sum, file) => sum + file.added, 0),
     removed: record.files.reduce((sum, file) => sum + file.removed, 0),
+    ...(record.files.some((file) => file.lineCountsUnavailable)
+      ? { lineCountsUnavailable: true }
+      : {}),
     updatedAt: record.files.reduce(
       (latest, file) => (file.changedAt > latest ? file.changedAt : latest),
       record.files[0]?.changedAt ?? new Date(0).toISOString(),
@@ -536,6 +753,23 @@ export function summarize(record: SessionRecord | undefined): SessionChangesSumm
       ? { inPullRequest: record.files.filter((file) => file.pullRequest).length }
       : {}),
   };
+}
+
+/** A cheap version stamp for a reported edit, including deletions. Unknown versions cannot be retried safely. */
+async function editVersion(file: string): Promise<string | null> {
+  try {
+    const stat = await lstat(file, { bigint: true });
+    return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : null;
+  }
+}
+
+/** A failed probe can only affect the earlier scan if the folder may be in its checkout. */
+async function matchesCheckout(root: string, resolved: string | null, directory: string) {
+  if (resolved !== null) return resolved === root;
+  const path = relative(root, await realpath(directory).catch(() => directory));
+  return path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path);
 }
 
 /** `file` relative to `root` with forward slashes, or null when it is outside the checkout. */

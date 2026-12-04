@@ -9,8 +9,14 @@ export const PullRequestStateSchema = z.enum(["open", "merged", "closed"]);
 export type PullRequestState = z.infer<typeof PullRequestStateSchema>;
 /** Each repository lists its most recently updated open pull requests; `openCount` has the rest. */
 export const MAX_PULL_REQUESTS_PER_REPOSITORY = 25;
+export const PULL_REQUEST_HISTORY_PAGE_SIZE = 10;
 export const MAX_WORKSPACE_REPOSITORIES = 32;
 const Id = z.string().uuid();
+const PullRequestCursor = z.string().min(1).max(1024);
+const GitHubRepositoryName = z
+  .string()
+  .max(200)
+  .regex(/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/);
 const GitHubUrl = z
   .string()
   .max(2048)
@@ -43,6 +49,10 @@ export const PullRequestRepositorySchema = z.object({
   /** Pull requests in the listed state: open (drafts included) unless merged or closed was asked. */
   openCount: z.number().int().nonnegative(),
   pullRequests: z.array(PullRequestSchema).max(MAX_PULL_REQUESTS_PER_REPOSITORY),
+  /** Returned for merged or closed history when GitHub has another page. */
+  nextCursor: PullRequestCursor.optional(),
+  /** Checkout's remote name when it differs from the name GitHub now reports. */
+  nextPageRepository: GitHubRepositoryName.optional(),
   error: z.string().max(500).nullable(),
   /** The machine's GitHub access, which decides whether rows offer Merge and Close. */
   permission: z.enum(["admin", "maintain", "write", "triage", "read"]).nullable().optional(),
@@ -136,10 +146,7 @@ const PullRequestTarget = {
   projectId: Id,
   directory: z.string().min(1).max(4096).optional(),
   /** `owner/name`; it must be one of the workspace's repositories. */
-  repository: z
-    .string()
-    .max(200)
-    .regex(/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/),
+  repository: GitHubRepositoryName,
   number: z.number().int().positive(),
 };
 
@@ -154,6 +161,10 @@ export const PullRequestOperationSchema = z.discriminatedUnion("kind", [
     refresh: z.boolean().optional(),
     /** Open when absent. Merged and closed need PULL_REQUEST_STATES_CAPABILITY. */
     state: PullRequestStateSchema.optional(),
+    /** Opt into smaller first pages; clients without Load more get the legacy history limit. */
+    paginate: z.boolean().optional(),
+    /** Continue one repository's merged or closed history, scoped to a single project. */
+    page: z.object({ repository: GitHubRepositoryName, after: PullRequestCursor }).optional(),
   }),
   z.object({ kind: z.literal("detail"), ...PullRequestTarget }),
   z.object({

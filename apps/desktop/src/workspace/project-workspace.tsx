@@ -611,7 +611,7 @@ export function ProjectWorkspace({
               disabled={!canEdit || launching || project.tabs.length >= 32}
               onCreate={createTab}
               onResume={() => setResuming(true)}
-              botProjectId={project.id}
+              projectId={project.id}
             />
           </div>
           {titleBar && <div data-tauri-drag-region className="h-7 w-8 shrink-0" />}
@@ -676,7 +676,7 @@ export function ProjectWorkspace({
                   disabled={!canEdit || launching}
                   onCreate={createTab}
                   onResume={() => setResuming(true)}
-                  botProjectId={project.id}
+                  projectId={project.id}
                 />
               </div>
             )}

@@ -26,7 +26,7 @@ try {
   if (release) {
     if (!inPlace) await cp(source, isolated, { recursive: true });
   } else {
-    for (const file of ["cli.js", "package.json", "node_modules"])
+    for (const file of ["cli.js", "line-count-worker.js", "package.json", "node_modules"])
       await cp(join(source, file), join(isolated, file), { recursive: true });
   }
   const lib = release ? join(isolated, "lib") : isolated;
