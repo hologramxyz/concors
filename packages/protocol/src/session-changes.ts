@@ -30,6 +30,8 @@ export const SessionChangesSummarySchema = z.object({
   files: z.number().int().nonnegative(),
   added: z.number().int().nonnegative(),
   removed: z.number().int().nonnegative(),
+  /** True when the totals omit at least one file with unavailable counts. */
+  lineCountsUnavailable: z.boolean().optional(),
   updatedAt: z.string().datetime(),
   /**
    * Of `files`, those already sent in a pull request from a branch made behind the scenes: they
@@ -70,6 +72,8 @@ export const SessionChangeFileSchema = z.object({
   status: z.enum(["modified", "added", "deleted", "renamed"]),
   added: z.number().int().nonnegative(),
   removed: z.number().int().nonnegative(),
+  /** True when line counts could not be computed within the read or diff limits. */
+  lineCountsUnavailable: z.boolean().optional(),
   changedAt: z.string().datetime(),
   /** The file's unified diff against the last commit, without Git's header lines. */
   diff: z.string().max(MAX_CHANGE_DIFF),

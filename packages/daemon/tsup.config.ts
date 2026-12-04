@@ -11,7 +11,7 @@ const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
 
 /** JS dependencies are inlined; only the current platform's native PTY and speech packages stay external. */
 export default defineConfig({
-  entry: { cli: "src/cli.ts" },
+  entry: { cli: "src/cli.ts", "line-count-worker": "src/changes/line-count-worker.ts" },
   format: ["esm"],
   platform: "node",
   target: "node24",

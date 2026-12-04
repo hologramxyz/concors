@@ -111,7 +111,9 @@ export function bringOptions(input: {
         `# File: ${file.path}`,
         "",
         `Changed by the chat "${card.name}", shown in #${input.channel.name}` +
-          ` (${file.status}, +${file.added} -${file.removed}).`,
+          (file.lineCountsUnavailable
+            ? ` (${file.status}, line counts unavailable).`
+            : ` (${file.status}, +${file.added} -${file.removed}).`),
         "",
         ...(file.binary
           ? ["A binary file; its change is not shown."]
