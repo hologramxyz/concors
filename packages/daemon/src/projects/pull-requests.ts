@@ -42,7 +42,7 @@ export interface WorkspaceCheckout {
 }
 
 export async function workspaceCheckouts(root: string): Promise<WorkspaceCheckout[]> {
-  const top = await workTreeRoot(root);
+  const top = await workTreeRoot(root).catch(() => null);
   const folders = top ? [""] : await childRepositories(root);
   const checkouts = await Promise.all(
     folders.map(async (folder) => {

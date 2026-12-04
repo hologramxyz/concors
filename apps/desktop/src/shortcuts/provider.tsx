@@ -50,7 +50,7 @@ function ShortcutHandler({ children }: { children: ReactNode }) {
   const [sequence, setSequence] = useState<readonly KeymapEntry[] | null>(null);
   const armed = useRef<readonly KeymapEntry[] | null>(null);
   const [lastSequence, setLastSequence] = useState<readonly KeymapEntry[]>([]);
-  const returnFocus = useRef<HTMLElement | null>(null);
+  const origin = useRef<{ element: HTMLElement | null; paneId: string | undefined } | null>(null);
   const action = useRef<CommandId | null>(null);
   const dialog = useRef<HTMLDivElement | null>(null);
   const cancel = () => {
@@ -145,8 +145,12 @@ function ShortcutHandler({ children }: { children: ReactNode }) {
         if (!matches.some((binding) => commands.snapshot().includes(binding.id))) return;
         armed.current = matches;
         action.current = null;
-        returnFocus.current =
+        const element =
           document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        origin.current = {
+          element,
+          paneId: element?.closest<HTMLElement>("[data-pane-id]")?.dataset.paneId,
+        };
         setSequenceKeymap(keymap);
         setLastSequence(matches);
         setSequence(matches);
@@ -180,6 +184,7 @@ function ShortcutHandler({ children }: { children: ReactNode }) {
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             const next = action.current;
+            const { element, paneId } = origin.current ?? {};
             action.current = null;
             // Wait for the focus trap to release before opening a menu or focusing another pane.
             requestAnimationFrame(() => {
@@ -187,13 +192,10 @@ function ShortcutHandler({ children }: { children: ReactNode }) {
               if (next && commands.snapshot().includes(next)) {
                 // Tab-scoped sequences must act on the original focused tab, which can
                 // differ from the selected tab while keyboard-navigating the tab strip.
-                if (
-                  returnFocus.current?.isConnected &&
-                  returnFocus.current.closest("[data-shortcut-tab-id]")
-                )
-                  returnFocus.current.focus({ preventScroll: true });
-                commands.run(next);
-              } else if (returnFocus.current?.isConnected) returnFocus.current.focus();
+                if (element?.isConnected && element.closest("[data-shortcut-tab-id]"))
+                  element.focus({ preventScroll: true });
+                commands.run(next, paneId);
+              } else if (element?.isConnected) element.focus();
             });
           }}
         >

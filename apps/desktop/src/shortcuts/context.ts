@@ -7,17 +7,19 @@ import {
   useSyncExternalStore,
 } from "react";
 import { BINDINGS, type CommandId } from "./bindings";
+type CommandHandler = (originPaneId?: string) => void;
+
 export function createCommands() {
   // Several visible panes can provide the same command. Resolve its scope at keydown time,
   // so rapid pane navigation cannot run the previous pane's action before React re-renders.
-  const handlers = new Map<CommandId, Set<{ handler: () => void; scope: () => boolean }>>();
+  const handlers = new Map<CommandId, Set<{ handler: CommandHandler; scope: () => boolean }>>();
   const listeners = new Set<() => void>();
   let available: readonly CommandId[] = [];
   const update = () => {
     available = [...handlers.keys()];
     for (const listener of listeners) listener();
   };
-  const getAction = (id: CommandId) =>
+  const resolve = (id: CommandId) =>
     [...(handlers.get(id) ?? [])].findLast((entry) => entry.scope())?.handler;
   return {
     subscribe: (listener: () => void) => {
@@ -27,9 +29,12 @@ export function createCommands() {
       };
     },
     snapshot: () => available,
-    run: (id: CommandId) => getAction(id)?.(),
-    getAction,
-    register: (id: CommandId, handler: () => void, scope = () => true) => {
+    run: (id: CommandId, originPaneId?: string) => resolve(id)?.(originPaneId),
+    getAction: (id: CommandId) => {
+      const action = resolve(id);
+      return action && (() => action());
+    },
+    register: (id: CommandId, handler: CommandHandler, scope = () => true) => {
       const entries = handlers.get(id) ?? new Set();
       const entry = { handler, scope };
       entries.add(entry);
@@ -47,7 +52,7 @@ export const Context = createContext<ReturnType<typeof createCommands> | null>(n
 export function useCommand(
   id: CommandId,
   enabled: boolean,
-  handler: () => void,
+  handler: CommandHandler,
   scope?: () => boolean,
 ) {
   const commands = useContext(Context);
@@ -60,7 +65,7 @@ export function useCommand(
     if (enabled)
       return commands.register(
         id,
-        () => latest.current.handler(),
+        (originPaneId) => latest.current.handler(originPaneId),
         () => latest.current.scope?.() ?? true,
       );
   }, [commands, id, enabled]);

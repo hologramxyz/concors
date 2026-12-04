@@ -2111,8 +2111,9 @@ export class AgentManager {
           detail: "",
           status: "completed",
         });
-        // What the folder looked like before, so the turn's own changes can be told apart.
-        void this.changes.beforeTurn(next);
+        await this.changes.beforeTurn(next);
+        if (this.#closed || this.#store.agent(info.id).turnId !== turnId)
+          throw new Error("The turn is no longer active");
         void this.send(info.id, op.text, op, next.settings).catch((error) =>
           this.fail(info.id, error),
         );

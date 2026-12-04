@@ -17,25 +17,43 @@ export function gitEnvironment(): NodeJS.ProcessEnv {
   return env;
 }
 
-export async function git(directory: string, args: string[], maxBuffer = 4096): Promise<string> {
+export async function git(
+  directory: string,
+  args: string[],
+  maxBuffer = 4096,
+  env = gitEnvironment(),
+): Promise<string> {
   const { stdout } = await exec("git", ["-C", directory, ...args], {
     timeout: 1500,
     maxBuffer,
     windowsHide: true,
-    env: gitEnvironment(),
+    env,
   });
   return stdout;
 }
 
 /** The work tree containing `directory`, or null for ordinary folders and bare repositories. */
 export async function workTreeRoot(directory: string): Promise<string | null> {
+  const env = { ...gitEnvironment(), LC_ALL: "C" };
+  let inside: string;
   try {
-    if ((await git(directory, ["rev-parse", "--is-inside-work-tree"])).trim() !== "true")
+    inside = await git(directory, ["rev-parse", "--is-inside-work-tree"], undefined, env);
+  } catch (cause) {
+    const error = cause as { code?: number | string; killed?: boolean; stderr?: string };
+    if (error?.code === "ENOENT") return null;
+    if (
+      error?.code === 128 &&
+      !error.killed &&
+      error.stderr?.startsWith("fatal: not a git repository")
+    )
       return null;
-    return (await git(directory, ["rev-parse", "--show-toplevel"])).trim() || null;
-  } catch {
-    return null;
+    throw cause;
   }
+  if (inside.trim() === "false") return null;
+  if (inside.trim() !== "true") throw new Error("Git did not report whether this is a worktree");
+  const root = (await git(directory, ["rev-parse", "--show-toplevel"], undefined, env)).trim();
+  if (!root) throw new Error("Git did not report the worktree root");
+  return root;
 }
 
 /**

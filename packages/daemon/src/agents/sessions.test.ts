@@ -15,6 +15,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { createDaemonServer, type DaemonServer } from "../server.ts";
 import { loadDaemonConfig } from "../config.ts";
+import { SessionChangeTracker } from "../changes/tracker.ts";
 import { TestAgentProvider } from "./testing/provider.ts";
 import { TestAccountBackend } from "./testing/account.ts";
 import { ProviderRegistry } from "./providers/registry.ts";
@@ -120,8 +121,41 @@ async function setup(resumeError?: string) {
   const id = a.agents[0]!.id;
   expect((await action(b, start, requestId)).outcome.status).toBe("ok");
   expect(providers).toHaveLength(1);
-  return { a, b, id, url };
+  return { a, b, id, url, projectId, tabId, paneId };
 }
+it("does not dispatch a prompt if its chat is deleted while taking the baseline", async () => {
+  const { a, b, id, projectId, tabId, paneId } = await setup();
+  let enter: () => void = () => undefined;
+  const entered = new Promise<void>((resolve) => (enter = resolve));
+  let release: () => void = () => undefined;
+  const baseline = new Promise<void>((resolve) => (release = resolve));
+  vi.spyOn(SessionChangeTracker.prototype, "beforeTurn").mockImplementation(() => {
+    enter();
+    return baseline;
+  });
+  const sent = action(a, { kind: "send", sessionId: id, text: "hold" });
+  try {
+    await entered;
+    const closed = await b.executeWorkspace({
+      type: "workspace.command",
+      commandId: randomUUID(),
+      epoch: b.workspace!.epoch,
+      operation: {
+        kind: "pane.close",
+        projectId,
+        tabId,
+        paneId,
+        expectedVersion: b.workspace!.projects[0]!.version,
+      },
+    });
+    expect(closed.outcome.status).toBe("accepted");
+    expect((await action(b, { kind: "delete", sessionId: id })).outcome.status).toBe("ok");
+  } finally {
+    release();
+  }
+  expect((await sent).outcome.status).toBe("error");
+  expect(providers[0]?.requests.some(({ method }) => method === "turn/start")).toBe(false);
+});
 it("never starts a chat of its own in a pane that shows another machine's chat", async () => {
   directory = await mkdtemp(join(tmpdir(), "concors-chat-"));
   const a = await open(await boot());
