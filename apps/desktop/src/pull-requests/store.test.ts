@@ -258,15 +258,50 @@ it("appends history across shared checkouts, retries errors, and keeps earlier r
     ).toBe(2),
   );
   expect(app()?.pullRequests.map((item) => item.number)).toEqual([3, 2, 1]);
+  expect(app()?.nextCursor).toBeUndefined();
 
   vi.spyOn(Date, "now").mockReturnValue(future + 60_001);
   connection.requestPullRequests.mockResolvedValueOnce(
-    listed([listing([{ ...first, pullRequests: [row(4), row(3)] }])]),
+    listed([listing([{ ...first, openCount: 4, pullRequests: [row(4), row(3)] }])]),
   );
   store.refresh(layout);
   await vi.waitFor(() =>
     expect(app()?.pullRequests.map((item) => item.number)).toEqual([4, 3, 2, 1]),
   );
+
+  // More than a page arrived since we reached the end. The fresh page and the
+  // retained history leave #5 missing, so paging must resume from the fresh page.
+  vi.spyOn(Date, "now").mockReturnValue(future + 120_002);
+  connection.requestPullRequests.mockResolvedValueOnce(
+    listed([
+      listing([{ ...first, openCount: 7, pullRequests: [row(7), row(6)], nextCursor: "new" }]),
+    ]),
+  );
+  store.refresh(layout);
+  await vi.waitFor(() => expect(store.getSnapshot().refreshing).toBe(false));
+  expect(app()).toMatchObject({ pullRequests: [row(7), row(6)], nextCursor: "new" });
+  connection.requestPullRequests.mockResolvedValueOnce(
+    listed([
+      listing([{ ...first, openCount: 7, pullRequests: [row(5), row(4)], nextCursor: "older" }]),
+    ]),
+  );
+  await store.loadMore(layout, project, first.name);
+  expect(connection.requestPullRequests.mock.lastCall?.[0]).toMatchObject({
+    page: { repository: first.name, after: "new" },
+  });
+  expect(app()?.pullRequests.map((item) => item.number)).toEqual([7, 6, 5, 4]);
+  connection.requestPullRequests.mockResolvedValueOnce(
+    listed([
+      listing([{ ...first, openCount: 7, pullRequests: [row(3), row(2)], nextCursor: "last" }]),
+    ]),
+  );
+  await store.loadMore(layout, project, first.name);
+  connection.requestPullRequests.mockResolvedValueOnce(
+    listed([listing([{ ...first, openCount: 7, pullRequests: [row(1)], nextCursor: undefined }])]),
+  );
+  await store.loadMore(layout, project, first.name);
+  expect(app()?.pullRequests.map((item) => item.number)).toEqual([7, 6, 5, 4, 3, 2, 1]);
+  expect(app()?.nextCursor).toBeUndefined();
 
   store.invalidate();
   connection.requestPullRequests.mockResolvedValueOnce(

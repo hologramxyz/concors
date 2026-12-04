@@ -124,6 +124,14 @@ export class PullRequestStore {
         const pullRequests =
           refreshed.get(name) ?? joinPages(repository.pullRequests, previous.pullRequests);
         refreshed.set(name, pullRequests);
+        // The exhausted cursor cannot reach rows between a fresh first page and retained history.
+        // Restart at the first page so Load more can fill the gap in GitHub's order.
+        if (
+          !previous.nextCursor &&
+          repository.nextCursor &&
+          pullRequests.length < repository.openCount
+        )
+          return repository;
         const current = {
           ...repository,
           pullRequests,
