@@ -2,11 +2,11 @@
 
 For the current surface-by-surface audit and stale-preview finding, see
 [September mobile parity audit](mobile-parity-audit.md). Dated sections below retain
-historical implementation notes. Onboarding has no AI-sharing step. Instead, on iPhone, the app asks
-"Share with AI?" the first time agent work on a machine would send prompts, code or files to an AI
-service, saves the answer for that account and machine, and asks again when those services change
-(`apps/mobile/src/workspace/ai-sharing.ts`). Permission can be withdrawn in Settings → Account → AI
-data sharing.
+historical implementation notes. Onboarding has no AI-sharing step. On iPhone, connecting to a
+machine with configured AI services can show "Share with AI?" before opening a chat or sending a
+prompt. An approval is saved on the device for that account and machine, and the app asks again if
+the configured recipients change or sharing has yet to be approved. Permission can be withdrawn in
+Settings → Account → AI data sharing.
 
 The mobile client uses a bundled, offline rendering of the actual Concors React UI,
 inside the Expo native host. Chat, composer business logic, markdown, tool calls, plans, terminal,
