@@ -282,6 +282,62 @@ test("a lone pane finds no place in its own tab, and a split one still renames b
   }
 });
 
+test("a late terminal claim leaves the pane name editor focused", async ({ page }) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-pane-rename-"));
+  let holding = false;
+  const claims = new Set<string>();
+  const held: (() => void)[] = [];
+  let sent = "";
+  await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((raw) => {
+      const event = JSON.parse(String(raw));
+      if (holding && event.type === "terminal.request" && event.operation.kind === "claim")
+        claims.add(event.requestId);
+      if (event.type === "terminal.input") sent += event.data;
+      server.send(raw);
+    });
+    server.onMessage((raw) => {
+      const event = JSON.parse(String(raw));
+      if (holding && event.type === "terminal.result" && claims.delete(event.requestId))
+        held.push(() => socket.send(raw));
+      else socket.send(raw);
+    });
+  });
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Late terminal claim", directory);
+    await page.getByRole("button", { name: "New tab options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Terminal", exact: true }).click();
+    await expect(tab(page, 1)).toHaveAttribute("aria-pressed", "true");
+    const panes = page.locator("[data-pane-id]").filter({ visible: true });
+    await page.getByRole("button", { name: "Pane actions" }).click();
+    holding = true;
+    await page.getByRole("menuitem", { name: "Split horizontally" }).click();
+    await expect(panes).toHaveCount(2);
+    const pane = panes.first();
+    await expect.poll(() => held.length).toBe(2);
+    await pane.getByRole("textbox", { name: "Terminal input" }).focus();
+    await page.keyboard.type("queued");
+    expect(sent).toBe("");
+
+    await pane.locator("header span.truncate").dblclick();
+    const name = pane.getByRole("textbox", { name: "Pane name" });
+    await expect(name).toBeFocused();
+    holding = false;
+    for (const release of held) release();
+    // The claim callback sends the queued keys, so check focus only after it has run.
+    await expect.poll(() => sent).toBe("queued");
+    await expect(name).toBeFocused();
+    await page.keyboard.type("Renamed terminal");
+    await page.keyboard.press("Enter");
+    await expect(pane.locator("header span.truncate")).toHaveText("Renamed terminal");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("with three panes the outline shows the half of the workspace the pane lands on", async ({
   page,
 }) => {
