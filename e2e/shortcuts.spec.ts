@@ -108,6 +108,7 @@ test("workspace shortcuts create, search, split and close the active pane withou
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await panes.first().locator("textarea").focus();
     await page.keyboard.press("Control+Shift+p");
+    await expect(page.locator("[data-shortcut-dialog]")).toBeVisible();
     await page.keyboard.press("ArrowRight");
     await expect(panes).toHaveCount(2);
     await expect(page.getByRole("separator", { name: /Resize/ })).toHaveAttribute(
