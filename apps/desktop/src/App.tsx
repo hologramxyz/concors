@@ -112,6 +112,8 @@ function AppContent() {
   const lastTabs = useRef(new Map<string, string>());
   const lastPanes = useRef(new Map<string, string>());
   const [paneFocus, setPaneFocus] = useState<PaneFocusRequest | null>(null);
+  // Counts requests to open the Supervisor's quick chat on Overview.
+  const [openSupervisor, setOpenSupervisor] = useState(0);
   const [view, setView] = useState<View>(() =>
     window.location.pathname === "/settings/billing"
       ? "settings"
@@ -344,9 +346,10 @@ function AppContent() {
   const openAgent = useCallback(
     (id: string) => {
       const supervisor = transport?.agents.find((a) => a.id === id && a.supervisor);
-      // The Supervisor's chat is on Overview; a hidden bot's conversation opens it too.
+      // The Supervisor's chat is Overview's quick chat; a hidden bot's conversation opens it too.
       if (supervisor) {
         setView("overview");
+        setOpenSupervisor((n) => n + 1);
         return;
       }
       const target = findSessionPane(transport?.workspace ?? null, id);
@@ -712,6 +715,7 @@ function AppContent() {
                               }
                               onOpenAgent={openAgent}
                               onOpenProject={selectProject}
+                              openSupervisor={openSupervisor}
                             />
                           ) : view === "schedules" ? (
                             <SchedulesPage

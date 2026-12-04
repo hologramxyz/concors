@@ -53,6 +53,8 @@ test("Overview counts what needs you, and its board's card opens the review", as
   await start.getByRole("button", { name: "Send message", exact: true }).click();
   await expect.poll(count, { timeout: 20000 }).toBe(before + 1);
   const total = before + 1;
+  // The Supervisor's button carries a dot in the Needs you colour while anything waits.
+  await expect(page.locator("[data-supervisor-button-dot] > span")).toHaveClass(/bg-warning/);
   // The same number the board's Needs you column holds.
   await expect(page.locator('[data-board-column="Needs you"] [data-board-card]')).toHaveCount(
     total,
@@ -169,8 +171,13 @@ test("a question card on the board answers from the Needs you review", async ({ 
   expect(cardBox && askBox && cardBox.x + cardBox.width - (askBox.x + askBox.width)).toBeLessThan(
     16,
   );
-  // Asking about it names the bot's own conversation in the message, by the bot's avatar.
+  // Asking about it opens the Supervisor's quick chat, closed or not, with its own conversation
+  // named in the message by its avatar.
+  const popup = page.getByRole("region", { name: "Supervisor", exact: true });
+  await page.locator("[data-supervisor-button]").click();
+  await expect(popup).toBeHidden();
   await ask.click();
+  await expect(popup).toBeVisible();
   const composer = start.getByRole("textbox", { name: "Message Codex", exact: true });
   await expect(composer).toHaveValue(/^@\S/);
   await expect(start.locator("[data-mention-marks] svg[data-bot-mark]")).toBeVisible();
@@ -205,15 +212,16 @@ test("needs you is yellow everywhere, with readable counts, and red only for fai
   const start = page.getByTestId("supervisor-page");
   await expect(start).toBeVisible();
   await chooseProvider(start);
+  const count = needsYouCount(page);
+  const before = await count();
   await start
     .getByRole("textbox", { name: "Message Codex", exact: true })
     .fill("Please approve the haiku write");
   await start.getByRole("button", { name: "Send message", exact: true }).click();
   // Overview's row and the board's Needs you column count it: yellow, with dark text that reads
   // in both themes.
+  await expect.poll(count, { timeout: 20000 }).toBe(before + 1);
   const pill = page.locator("[data-overview-nav] [data-needs-you-count]");
-  await expect(pill).toBeVisible({ timeout: 20000 });
-  const before = Number(await pill.textContent());
   const badges = [pill, page.locator("[data-board-needs-count]")];
   const contrast = (badge: (typeof badges)[number]) =>
     badge.evaluate((element) => {
@@ -254,7 +262,7 @@ test("needs you is yellow everywhere, with readable counts, and red only for fai
     .locator('[data-board-column="Needs you"] [data-board-card]')
     .filter({ hasText: "Write" });
   await card.getByRole("button", { name: "Allow once" }).first().click();
-  await expect.poll(needsYouCount(page)).toBe(before - 1);
+  await expect.poll(count).toBe(before);
 });
 
 test("a failed step in the Supervisor's chat says what happened in plain words, its output behind the chevron", async ({

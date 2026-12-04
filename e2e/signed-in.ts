@@ -162,6 +162,16 @@ export async function signedIn(
     },
     [TOKEN_KEY, "e2e-session-token"] as [string, string],
   );
+  // Overview's quick chat starts open, as most Supervisor specs work in it; a spec that closes it
+  // keeps it closed across reloads, as a person's choice is kept.
+  await page.addInitScript(() => {
+    try {
+      if (window === window.top && localStorage.getItem("concors.supervisor-open") === null)
+        localStorage.setItem("concors.supervisor-open", "open");
+    } catch {
+      /* No storage. */
+    }
+  });
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const origin = request.headers()["origin"] ?? "*";

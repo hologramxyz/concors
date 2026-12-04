@@ -293,7 +293,11 @@ export function SupervisorOverview({
 
   if (page)
     return (
-      <div data-overview-list="" className="chat-scroll h-full overflow-y-auto px-2 pt-2 pb-3">
+      <div
+        data-overview-list=""
+        // Room at the end for the Supervisor's button, so it never covers a row's actions.
+        className="chat-scroll h-full overflow-y-auto px-2 pt-2 pb-[calc(var(--mobile-safe-bottom,0px)+88px)]"
+      >
         {list}
       </div>
     );

@@ -10,11 +10,20 @@ test("mobile Supervisor uses the shared chat and composer through the native rel
   // The phone opens on Overview, first in its sidebar.
   await expect(ui.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await expect(
-    ui.getByRole("navigation", { name: "Primary" }).getByRole("button").first(),
-  ).toHaveAccessibleName(/^Overview/);
-  await ui.getByRole("button", { name: "Supervisor", exact: true }).click();
+  const sidebar = ui.getByRole("navigation", { name: "Primary" });
+  await expect(sidebar.getByRole("button").first()).toHaveAccessibleName(/^Overview/);
+  // The Supervisor has no row: its round button floats over Overview, above the safe area, and
+  // opens it as a sheet.
+  await expect(sidebar.getByRole("button", { name: "Supervisor", exact: true })).toHaveCount(0);
+  await sidebar.getByRole("button", { name: /^Overview/ }).click();
+  const button = ui.locator("[data-supervisor-button]");
+  const round = await button.boundingBox();
+  expect(round && round.width).toBeGreaterThanOrEqual(44);
+  expect(round && round.height).toBeGreaterThanOrEqual(44);
+  await page.screenshot({ path: test.info().outputPath("overview-mobile.png") });
+  await button.click();
   await expect(ui.getByTestId("supervisor-page")).toBeVisible();
+  await expect(ui.getByRole("heading", { name: "Supervisor" })).toBeVisible();
   const composer = ui.getByRole("textbox", { name: /Message / });
   await expect(composer).toBeVisible();
   await composer.fill("Find the chat about our mobile release");
@@ -30,11 +39,12 @@ test("mobile Supervisor uses the shared chat and composer through the native rel
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: test.info().outputPath("supervisor-mobile.png") });
-  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await page.screenshot({ path: test.info().outputPath("supervisor-mobile-sidebar.png") });
-  await ui.getByRole("button", { name: "Schedules", exact: true }).click();
-  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await ui.getByRole("button", { name: "Supervisor", exact: true }).click();
+  // A sheet, it has no sidebar button: it closes back down to Overview, and opens again where it
+  // was.
+  await expect(ui.getByRole("button", { name: "Open sidebar" })).toHaveCount(0);
+  await ui.getByRole("button", { name: "Close Supervisor", exact: true }).click();
+  await expect(ui.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+  await ui.locator("[data-supervisor-button]").click();
   await expect(ui.getByRole("log")).toContainText("Find the chat about our mobile release");
   await expect(composer).toBeVisible();
 });
@@ -90,7 +100,12 @@ test("Supervisor exposes its composer to the native mobile host", async ({ page 
       event: { kind: "press", control: "activate" },
     } satisfies MobileHostMessage,
   );
-  await ui.getByRole("button", { name: "Supervisor", exact: true }).click();
+  // Overview, first in the sidebar, then the Supervisor's button floating over it.
+  await ui
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: /^Overview/ })
+    .click();
+  await ui.locator("[data-supervisor-button]").click();
   await expect
     .poll(async () =>
       (await snapshot())?.surfaces.some((s) => s.content.kind === "composer" && s.content.editable),

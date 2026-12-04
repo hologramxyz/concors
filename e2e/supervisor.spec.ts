@@ -623,3 +623,92 @@ test("the app opens on Overview, first in the sidebar, with the Supervisor besid
   await overviewNav(page).click();
   await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
 });
+
+test("the Supervisor's quick chat floats over Overview, opens, closes and is remembered", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  // Closed to begin with, once: a reload keeps whatever the test leaves.
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem("quick-chat-spec")) {
+      sessionStorage.setItem("quick-chat-spec", "1");
+      localStorage.setItem("concors.supervisor-open", "closed");
+    }
+  });
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  const button = page.locator("[data-supervisor-button]");
+  const popup = page.getByRole("region", { name: "Supervisor", exact: true });
+  const page_ = page.locator("[data-overview-page]");
+  await expect(button).toBeVisible();
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await expect(popup).toBeHidden();
+  // At the page's bottom right, round, on the elevated surface, its eyes blinking.
+  const [area, round] = [await page_.boundingBox(), await button.boundingBox()];
+  if (!area || !round) throw new Error("Missing Overview or its button");
+  for (const gap of [
+    area.x + area.width - (round.x + round.width),
+    area.y + area.height - (round.y + round.height),
+  ]) {
+    expect(gap).toBeGreaterThan(8);
+    expect(gap).toBeLessThan(24);
+  }
+  await expect(button).toHaveCSS("border-radius", /px/);
+  await expect(button).toHaveClass(/bg-popover/);
+  await expect(button).not.toHaveCSS("box-shadow", "none");
+  await expect(button.locator("[data-bot-eyes] [data-blink]")).toHaveCount(1, { timeout: 8000 });
+
+  // Open: about 400 by 600, above the button and on its right edge, with its header.
+  await button.click();
+  await expect(popup).toBeVisible();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  // Measured once its short zoom in has settled.
+  await expect.poll(async () => Math.round((await popup.boundingBox())?.width ?? 0)).toBe(400);
+  const box = await popup.boundingBox();
+  if (!box) throw new Error("Missing popup");
+  expect(box.width).toBeCloseTo(400, 0);
+  expect(box.height).toBeCloseTo(600, 0);
+  expect(box.y + box.height).toBeLessThan(round.y);
+  expect(box.x + box.width).toBeCloseTo(round.x + round.width, 0);
+  await expect(popup).toHaveClass(/bg-popover/);
+  await expect(popup.getByRole("heading", { name: "Supervisor" })).toBeVisible();
+  await expect(popup.locator("[data-supervisor-header] svg[data-bot-mark]")).toBeVisible();
+  await expect(popup.getByTestId("supervisor-page")).toBeVisible();
+  await chooseProvider(popup);
+  await expect(popup.getByRole("button", { name: "Supervisor actions" })).toBeVisible();
+  // The page stays live under it: clicking the board leaves it open.
+  await page.locator("[data-board]").click({ position: { x: 8, y: 8 } });
+  await expect(popup).toBeVisible();
+  await expect(page.locator("[data-slot=dialog-overlay]")).toHaveCount(0);
+
+  // Its close button, the button again, and Escape each close it.
+  await popup.getByRole("button", { name: "Close Supervisor" }).click();
+  await expect(popup).toBeHidden();
+  await expect(button).toBeFocused();
+  await button.click();
+  await expect(popup).toBeVisible();
+  await button.click();
+  await expect(popup).toBeHidden();
+  await button.click();
+  await popup.getByRole("textbox", { name: "Message Codex", exact: true }).focus();
+  await page.keyboard.press("Escape");
+  await expect(popup).toBeHidden();
+  await expect(button).toBeFocused();
+
+  // Remembered on this device, open or closed.
+  await button.click();
+  await page.reload();
+  await expect(popup).toBeVisible();
+  await button.click();
+  await page.reload();
+  await expect(button).toBeVisible();
+  await expect(popup).toBeHidden();
+
+  // Never taller than the window allows.
+  await page.setViewportSize({ width: 1100, height: 520 });
+  await button.click();
+  const short = await popup.boundingBox();
+  const shortArea = await page_.boundingBox();
+  expect(short && shortArea && short.y).toBeGreaterThanOrEqual(shortArea?.y ?? Infinity);
+  await button.click();
+});

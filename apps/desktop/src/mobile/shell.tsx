@@ -1,5 +1,9 @@
 import { SupervisorOverview } from "@/supervisor/overview";
-import { OverviewNav, SupervisorNav } from "@/supervisor/nav";
+import { OverviewNav } from "@/supervisor/nav";
+import { SupervisorActions } from "@/supervisor/actions";
+import { BotIcon } from "@/supervisor/bot-icon";
+import { useNeedsYouRows } from "@/supervisor/needs-you-rows";
+import { SupervisorButton } from "@/supervisor/quick-chat";
 import { SupervisorPage } from "@/supervisor/page";
 import { useSupervisor } from "@/supervisor/use-supervisor";
 import { SchedulesNav } from "@/schedules/nav";
@@ -21,7 +25,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from "react";
-import { FolderOpen, LoaderCircle, Menu, Search } from "lucide-react";
+import { ChevronDown, FolderOpen, LoaderCircle, Menu, Search } from "lucide-react";
 import type { DaemonConnection } from "@concors/daemon-client";
 import type { MobileState, MobileTarget } from "@concors/client-core";
 import type {
@@ -213,6 +217,7 @@ function MobileWorkspaceContent({
   const ready = host.phase === "ready" && connection?.state.status === "ready" && !!workspace;
   // The Supervisor's one conversation: Overview asks it about a chat, its page shows it.
   const supervisor = useSupervisor(workspace, !!ready);
+  const waiting = useNeedsYouRows(workspace);
   const canEdit = !!ready && !pending;
   // As on desktop, a reconnect that settles within two seconds never flashes a notice.
   const [reconnectNotice, setReconnectNotice] = useState(false);
@@ -723,14 +728,6 @@ function MobileWorkspaceContent({
                             setSidebarOpen(false);
                           }}
                         />
-                        <SupervisorNav
-                          workspace={workspace}
-                          selected={page?.kind === "supervisor"}
-                          onClick={() => {
-                            setPage({ kind: "supervisor" });
-                            setSidebarOpen(false);
-                          }}
-                        />
                         <SchedulesNav
                           selected={page?.kind === "schedules"}
                           onClick={() => {
@@ -846,30 +843,49 @@ function MobileWorkspaceContent({
                     >
                       <header className="mobile-header">
                         <div className="mobile-header-row">
-                          <NativeHeaderButton
-                            icon="menu"
-                            id="mobile-sidebar-toggle"
-                            className="mobile-icon mobile-glass"
-                            aria-label="Open sidebar"
-                            aria-controls="mobile-sidebar"
-                            aria-expanded={sidebarOpen}
-                            onClick={() => setSidebarOpen(true)}
-                          >
-                            <Menu />
-                          </NativeHeaderButton>
-                          {page ? (
-                            <h1
-                              className={`min-w-0 flex-1 truncate ${page.kind === "supervisor" ? "relative z-30 text-ui" : "text-base font-medium"}`}
+                          {page?.kind === "supervisor" ? (
+                            // A sheet over Overview: it closes back down to it.
+                            <NativeHeaderButton
+                              icon="chevron"
+                              className="mobile-icon mobile-glass"
+                              aria-label="Close Supervisor"
+                              onClick={() => setPage({ kind: "overview" })}
                             >
-                              {page.kind === "supervisor"
-                                ? "Supervisor"
-                                : page.kind === "overview"
-                                  ? "Overview"
-                                  : page.kind === "schedules"
-                                    ? "Schedules"
-                                    : page.kind === "webhooks"
-                                      ? "Webhooks"
-                                      : "Pull requests"}
+                              <ChevronDown />
+                            </NativeHeaderButton>
+                          ) : (
+                            <NativeHeaderButton
+                              icon="menu"
+                              id="mobile-sidebar-toggle"
+                              className="mobile-icon mobile-glass"
+                              aria-label="Open sidebar"
+                              aria-controls="mobile-sidebar"
+                              aria-expanded={sidebarOpen}
+                              onClick={() => setSidebarOpen(true)}
+                            >
+                              <Menu />
+                            </NativeHeaderButton>
+                          )}
+                          {page?.kind === "supervisor" ? (
+                            <h1 className="flex min-w-0 flex-1 items-center gap-2 text-base font-medium">
+                              <BotIcon
+                                shape="supervisor"
+                                animate
+                                working={supervisor.working}
+                                className="size-[22px] shrink-0 text-foreground"
+                                aria-hidden="true"
+                              />
+                              <span className="truncate">Supervisor</span>
+                            </h1>
+                          ) : page ? (
+                            <h1 className="min-w-0 flex-1 truncate text-base font-medium">
+                              {page.kind === "overview"
+                                ? "Overview"
+                                : page.kind === "schedules"
+                                  ? "Schedules"
+                                  : page.kind === "webhooks"
+                                    ? "Webhooks"
+                                    : "Pull requests"}
                             </h1>
                           ) : project && workspace ? (
                             <WorkspaceSwitcher
@@ -883,6 +899,9 @@ function MobileWorkspaceContent({
                             <h1 className="min-w-0 flex-1 truncate text-base font-medium">
                               Workspace
                             </h1>
+                          )}
+                          {page?.kind === "supervisor" && (
+                            <SupervisorActions workspace={workspace} />
                           )}
                           <NativeHeaderButton
                             icon="files"
@@ -966,24 +985,34 @@ function MobileWorkspaceContent({
                             }
                           >
                             {page?.kind === "overview" ? (
-                              <SupervisorOverview
-                                key={host.machineId}
-                                page
-                                compact
-                                open
-                                onClose={() => undefined}
-                                workspace={workspace}
-                                reviewing={null}
-                                onReview={() => undefined}
-                                onOpenAgent={openAgent}
-                                supervisorId={supervisor.supervisorId}
-                                canAsk={supervisor.canAsk}
-                                onAsk={(agent, quote) => {
-                                  supervisor.ask(agent, quote);
-                                  setPage({ kind: "supervisor" });
-                                }}
-                                focusComposer={supervisor.focusComposer}
-                              />
+                              <>
+                                <SupervisorOverview
+                                  key={host.machineId}
+                                  page
+                                  compact
+                                  open
+                                  onClose={() => undefined}
+                                  workspace={workspace}
+                                  reviewing={null}
+                                  onReview={() => undefined}
+                                  onOpenAgent={openAgent}
+                                  supervisorId={supervisor.supervisorId}
+                                  canAsk={supervisor.canAsk}
+                                  onAsk={(agent, quote) => {
+                                    supervisor.ask(agent, quote);
+                                    setPage({ kind: "supervisor" });
+                                  }}
+                                  focusComposer={supervisor.focusComposer}
+                                />
+                                {/* Above the home indicator and the list's last row's actions. */}
+                                <SupervisorButton
+                                  open={false}
+                                  count={waiting.length}
+                                  working={supervisor.working}
+                                  onClick={() => setPage({ kind: "supervisor" })}
+                                  className="fixed right-[max(16px,var(--mobile-safe-right))] bottom-[calc(var(--mobile-safe-bottom)+16px)]"
+                                />
+                              </>
                             ) : page?.kind === "supervisor" ? (
                               <SupervisorPage
                                 key={host.machineId}

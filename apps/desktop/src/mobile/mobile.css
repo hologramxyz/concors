@@ -2038,3 +2038,13 @@ body {
   inset: auto 16px calc(var(--mobile-safe-bottom) + 16px);
   z-index: 1;
 }
+
+/* The Supervisor rises over Overview as a sheet, with the drawers' motion. */
+.mobile-supervisor-sheet {
+  animation: mobile-drawer-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mobile-supervisor-sheet {
+    animation: none;
+  }
+}
