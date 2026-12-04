@@ -92,6 +92,10 @@ export function BotDialog({
   );
   const changed = name.trim() !== initialName.trim() || role.trim() !== initialRole.trim();
   const ready = !!name.trim() && changed && !pending;
+  // Making a bot, the main button always looks ready: pressed without a name it asks for one by
+  // moving focus to Name. Changing a bot, Save waits for a change. Both wait while saving.
+  const editing = !!initialName.trim();
+  const submitDisabled = pending || (editing && !ready);
   const picked = botRole(role);
   const choose = (patch: Partial<CharacterAppearance>) =>
     setAppearance((current) => ({ ...current, ...patch }));
@@ -152,31 +156,57 @@ export function BotDialog({
       ))}
     </div>
   );
-  const board = (
+  const nameField = (
+    <Input
+      ref={first}
+      aria-label="Name"
+      placeholder="Name"
+      value={name}
+      maxLength={60}
+      disabled={pending}
+      autoComplete="off"
+      // The input's one height, with the larger of the text sizes it takes.
+      className="w-full max-w-[280px] text-center md:text-base"
+      onChange={(event) => setName(event.target.value)}
+    />
+  );
+  const submitButton = (
+    <Button
+      type="submit"
+      size="lg"
+      disabled={submitDisabled}
+      className={phone ? "w-full" : "w-full max-w-[280px]"}
+    >
+      {submit}
+    </Button>
+  );
+  const errorMessage = error && (
+    <p role="alert" className="text-sm text-destructive">
+      {error}
+    </p>
+  );
+  // The character centred in the room above the name; under it the role picks and, at the
+  // bottom, the main button as wide as the name.
+  const board = phone ? (
     <div
       data-bot-board=""
-      className={cn(
-        "flex min-w-0 flex-col items-center justify-center rounded-lg bg-muted/50",
-        phone ? "max-h-[140px] shrink-0 gap-1 p-2" : "gap-4 p-6",
-      )}
+      className="flex max-h-[140px] min-w-0 shrink-0 flex-col items-center justify-center gap-1 rounded-lg bg-muted/50 p-2"
     >
-      <BotCharacterPreview
-        appearance={appearance}
-        size={phone ? 72 : 200}
-        onMaterialStatus={onBoardStatus}
-      />
-      <Input
-        ref={first}
-        aria-label="Name"
-        placeholder="Name"
-        value={name}
-        maxLength={60}
-        disabled={pending}
-        autoComplete="off"
-        className="max-w-[280px] text-center"
-        onChange={(event) => setName(event.target.value)}
-      />
-      {!phone && roleChoices}
+      <BotCharacterPreview appearance={appearance} size={72} onMaterialStatus={onBoardStatus} />
+      {nameField}
+    </div>
+  ) : (
+    <div
+      data-bot-board=""
+      className="flex min-h-0 min-w-0 flex-col items-center gap-4 rounded-lg bg-muted/50 p-6"
+    >
+      <div className="flex min-h-0 w-full flex-1 items-center justify-center">
+        <BotCharacterPreview appearance={appearance} size={200} onMaterialStatus={onBoardStatus} />
+      </div>
+      {nameField}
+      {roleChoices}
+      {errorMessage}
+      {submitButton}
     </div>
   );
 
@@ -280,17 +310,6 @@ export function BotDialog({
     </div>
   );
 
-  const submitButton = (
-    <Button type="submit" disabled={!ready}>
-      {submit}
-    </Button>
-  );
-  const errorMessage = error && (
-    <p role="alert" className="text-sm text-destructive">
-      {error}
-    </p>
-  );
-
   return (
     <Dialog
       open
@@ -329,6 +348,11 @@ export function BotDialog({
           }}
           onSubmit={(event) => {
             event.preventDefault();
+            if (pending) return;
+            if (!name.trim()) {
+              first.current?.focus();
+              return;
+            }
             if (!ready) return;
             setPending(true);
             setError(null);
@@ -369,8 +393,6 @@ export function BotDialog({
                 <DialogBody data-bot-dialog-scroll="" className="-m-1 flex-1 p-1">
                   {groups}
                 </DialogBody>
-                {errorMessage}
-                <div className="flex justify-end">{submitButton}</div>
               </div>
             </>
           )}

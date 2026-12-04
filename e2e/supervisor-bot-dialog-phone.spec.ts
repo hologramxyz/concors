@@ -89,6 +89,25 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(nameField).toBeFocused();
       const create = dialog.getByRole("button", { name: "Create", exact: true });
       await expect(create).toBeInViewport();
+      // Create fills the footer's width, and without a name it makes nothing and asks for one.
+      const footerArea = dialog.locator('[data-slot="dialog-footer"]');
+      await expect(footerArea.getByRole("button", { name: "Create", exact: true })).toHaveCount(1);
+      const [createBox, footerInner] = [
+        await create.boundingBox(),
+        await footerArea.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          return (
+            box.width - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight)
+          );
+        }),
+      ];
+      expect(Math.abs((createBox?.width ?? 0) - footerInner)).toBeLessThanOrEqual(1);
+      await expect(create).toBeEnabled();
+      await create.tap();
+      await expect(dialog).toBeVisible();
+      await expect(nameField).toBeFocused();
+      await expect.poll(() => page.evaluate(() => window.botDialogSubmitted)).toBeUndefined();
 
       // Every choice is at least 44pt each way.
       for (const group of ["Body", "Color", "Material", "Face"]) {
@@ -149,7 +168,20 @@ for (const scheme of ["light", "dark"] as const) {
       expect(
         scrollBox && footerBox && Math.abs(scrollBox.y + scrollBox.height - footerBox.y),
       ).toBeLessThanOrEqual(1);
-      await expect(character).toHaveAttribute("data-material-status", "ready", { timeout: 15000 });
+      // Every character has drawn its look before the picture.
+      const allDrawn = () =>
+        expect
+          .poll(
+            () =>
+              dialog
+                .locator(".supervisor-character")
+                .evaluateAll((all) =>
+                  all.every((el) => el.getAttribute("data-material-status") === "ready"),
+                ),
+            { timeout: 20000 },
+          )
+          .toBe(true);
+      await allDrawn();
       await page.screenshot({ path: test.info().outputPath(`phone-sheet-top-${scheme}.png`) });
 
       const before = await board.boundingBox();

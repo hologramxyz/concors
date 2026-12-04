@@ -86,7 +86,41 @@ for (const scheme of ["light", "dark"] as const) {
       const create = dialog.getByRole("button", { name: "Create", exact: true });
       const nameField = dialog.getByRole("textbox", { name: "Name", exact: true });
       await expect(nameField).toBeFocused();
-      await expect(create).toBeDisabled();
+      // Create sits at the bottom of the board, under the role picks and as wide as the name.
+      const picks = dialog.getByRole("group", { name: "Role choices" }).getByRole("button");
+      const boardArea = dialog.locator("[data-bot-board]");
+      await expect(boardArea.getByRole("button", { name: "Create", exact: true })).toHaveCount(1);
+      await expect(
+        dialog.locator("[data-bot-dialog-side]").getByRole("button", { name: "Create" }),
+      ).toHaveCount(0);
+      const [nameBox, picksBox, createBox, boardBox] = [
+        await nameField.boundingBox(),
+        await dialog.getByRole("group", { name: "Role choices" }).boundingBox(),
+        await create.boundingBox(),
+        await boardArea.boundingBox(),
+      ];
+      if (!nameBox || !picksBox || !createBox || !boardBox) throw new Error("Board not laid out");
+      expect(picksBox.y).toBeGreaterThan(nameBox.y + nameBox.height - 1);
+      expect(createBox.y).toBeGreaterThan(picksBox.y + picksBox.height - 1);
+      expect(Math.abs(createBox.width - nameBox.width)).toBeLessThanOrEqual(1);
+      expect(Math.abs(createBox.x - nameBox.x)).toBeLessThanOrEqual(1);
+      // Pinned at the bottom of the board, with the board's padding under it.
+      expect(boardBox.y + boardBox.height - (createBox.y + createBox.height)).toBeLessThanOrEqual(
+        25,
+      );
+      // The name is centred, in the larger text size.
+      await expect(nameField).toHaveCSS("text-align", "center");
+      await expect(nameField).toHaveCSS("font-size", "16px");
+      // Without a name, Create stays a normal button: pressing it, or Enter, makes nothing and
+      // asks for the name.
+      await expect(create).toBeEnabled();
+      await create.click();
+      await expect(dialog).toBeVisible();
+      await expect(nameField).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(dialog).toBeVisible();
+      await expect(nameField).toBeFocused();
+      await expect(nameField).toHaveValue("");
       await expect(dialog.getByRole("textbox", { name: "Role" })).toHaveCount(0);
       for (const [group, count] of Object.entries({ Body: 12, Color: 12, Material: 3, Face: 9 })) {
         const radios = dialog.getByRole("radiogroup", { name: group }).getByRole("radio");
@@ -126,6 +160,37 @@ for (const scheme of ["light", "dark"] as const) {
       expect(board && side && Math.abs(board.y - side.y)).toBeLessThanOrEqual(1);
       await shot(dialog, "create-default");
 
+      // Tab follows the screen: Name, the role picks, Create, the four groups, then Close.
+      await nameField.focus();
+      const order: string[] = [];
+      for (let step = 0; step < 10; step += 1) {
+        await page.keyboard.press("Tab");
+        order.push(
+          await page.evaluate(() => {
+            const el = document.activeElement;
+            if (!(el instanceof HTMLElement)) return "";
+            const group = el.closest('[role="radiogroup"]');
+            const title = group?.getAttribute("aria-labelledby");
+            return group && title
+              ? `group:${document.getElementById(title)?.textContent ?? ""}`
+              : (el.getAttribute("aria-label") ?? el.textContent ?? "").trim();
+          }),
+        );
+      }
+      expect(order).toEqual([
+        "Engineer",
+        "Designer",
+        "Reviewer",
+        "Writer",
+        "Create",
+        "group:Body",
+        "group:Color",
+        "group:Material",
+        "group:Face",
+        "Close",
+      ]);
+      await nameField.focus();
+
       const tiles = dialog
         .getByRole("radiogroup", { name: "Material", exact: true })
         .locator(".supervisor-character");
@@ -157,7 +222,6 @@ for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ reducedMotion: "reduce" });
 
       // A pick sets the role, and names the bot while its name is empty.
-      const picks = dialog.getByRole("group", { name: "Role choices" }).getByRole("button");
       await picks.filter({ hasText: "Designer" }).click();
       await expect(nameField).toHaveValue("Designer");
       await expect(picks.filter({ hasText: "Designer" })).toHaveAttribute("aria-pressed", "true");
