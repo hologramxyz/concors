@@ -168,7 +168,9 @@ for (const scheme of ["light", "dark"] as const) {
       expect(board && side && Math.abs(board.y - side.y)).toBeLessThanOrEqual(1);
       await shot(dialog, "create-default");
 
-      // Tab follows the screen: Name, the role picks, Create, the four groups, then Close.
+      // Tab follows the screen: Name, the role picks, Create (once there is a name to create
+      // with), the four groups, then Close.
+      await nameField.fill("Tab order");
       await nameField.focus();
       const order: string[] = [];
       for (let step = 0; step < 10; step += 1) {
@@ -197,6 +199,7 @@ for (const scheme of ["light", "dark"] as const) {
         "group:Face",
         "Close",
       ]);
+      await nameField.fill("");
       await nameField.focus();
 
       const tiles = dialog
@@ -274,7 +277,53 @@ for (const scheme of ["light", "dark"] as const) {
           }),
         ),
       ]);
-      expect(greys).toEqual([expect.stringMatching(/ 0\.5$/)]);
+      expect(greys).toEqual([expect.stringMatching(/ 0\.35$/)]);
+      // A face's black parts keep at least 3:1 on the grey, on chosen and unchosen tiles alike.
+      const contrast = await dialog
+        .getByRole("radiogroup", { name: "Face", exact: true })
+        .locator("label")
+        .evaluateAll((labels) => {
+          const canvas = document.createElement("canvas");
+          canvas.width = 1;
+          canvas.height = 1;
+          const context = canvas.getContext("2d", { willReadFrequently: true });
+          const surface = labels[0]?.closest('[role="dialog"]');
+          if (!context || !surface) return [];
+          const paint = (color: string, alpha = 1) => {
+            context.globalAlpha = alpha;
+            context.fillStyle = color;
+            context.fillRect(0, 0, 1, 1);
+          };
+          const luminance = ([r, g, b]: number[]) =>
+            [r ?? 0, g ?? 0, b ?? 0]
+              .map((value) => value / 255)
+              .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+              .reduce((sum, c, index) => sum + c * ([0.2126, 0.7152, 0.0722][index] ?? 0), 0);
+          const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+          return labels.map((label) => {
+            const path = label.querySelector("svg > path");
+            context.clearRect(0, 0, 1, 1);
+            paint(getComputedStyle(surface).backgroundColor);
+            paint(getComputedStyle(label).backgroundColor);
+            if (path)
+              paint(getComputedStyle(path).fill, Number(path.getAttribute("fill-opacity") ?? 1));
+            const grey = luminance([...context.getImageData(0, 0, 1, 1).data]);
+            return {
+              chosen: label.querySelector("input")?.checked ?? false,
+              black: ratio(grey, 0),
+              white: ratio(grey, 1),
+            };
+          });
+        });
+      expect(contrast).toHaveLength(9);
+      for (const tile of contrast) expect(tile.black).toBeGreaterThanOrEqual(3);
+      for (const chosen of [false, true]) {
+        const tile = contrast.find((entry) => entry.chosen === chosen);
+        test.info().annotations.push({
+          type: "contrast",
+          description: `${scheme} ${chosen ? "selected" : "unselected"}: white ${tile?.white.toFixed(2)}, black ${tile?.black.toFixed(2)}`,
+        });
+      }
       const tileSizes = await glyphs.evaluateAll((all) => [
         ...new Set(
           all.map((svg) => {
