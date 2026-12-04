@@ -507,7 +507,17 @@ export async function changesSincePublication(
       const chunk = paths.slice(i, i + 200).map(literal);
       const tracked = await run(
         root,
-        ["diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", "--", ...chunk],
+        [
+          "-c",
+          "diff.autoRefreshIndex=true",
+          "diff",
+          "--name-only",
+          "--no-renames",
+          "--no-ext-diff",
+          "-z",
+          "--",
+          ...chunk,
+        ],
         { env },
       );
       const added = await run(root, ["ls-files", "--others", "-z", "--", ...chunk], { env });
