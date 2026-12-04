@@ -32,3 +32,13 @@ it("keeps surviving separators across disjoint line insertions and deletions", (
 
   expect(serializeEditorSource(edited)).toBe("a\nnew\r\nbc\rd");
 });
+
+it("keeps a line cleared between a bare CR and an LF", () => {
+  const state = EditorState.create(openEditorSource("first\rsecond\nlast"));
+  const line = state.doc.line(2);
+  const edited = state.update({ changes: { from: line.from, to: line.to } }).state;
+  const reopened = EditorState.create(openEditorSource(serializeEditorSource(edited)));
+
+  expect(edited.doc.toString()).toBe("first\n\nlast");
+  expect(reopened.doc.toString()).toBe(edited.doc.toString());
+});
