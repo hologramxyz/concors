@@ -42,6 +42,7 @@ import {
   MAX_AGENT_IMAGE_BYTES,
   MAX_MESSAGE_ATTACHMENTS,
   MAX_UPLOAD_BYTES,
+  SUPERVISOR_AGENT_SETTINGS_CAPABILITY,
   type AgentInfo,
   type AgentSettings,
   type AgentAttachment,
@@ -71,7 +72,12 @@ import { useClippedControls } from "./use-clipped-controls";
 import { useComposerWheel } from "./composer-wheel";
 import { useTextareaAutosize } from "./use-textarea-autosize";
 import { FastModeToggle } from "./fast-mode-toggle";
-import { codexPermissionModes, effortName, hasComposerOptions } from "./composer-options";
+import {
+  codexPermissionModes,
+  effortName,
+  hasComposerOptions,
+  supervisorApprovalOption,
+} from "./composer-options";
 import { isNewChatStarting } from "./context";
 import { findAgentModel } from "@concors/protocol";
 import { useAgentModelSelection } from "./use-model-selection";
@@ -821,6 +827,13 @@ export function AgentComposer({
     : undefined;
   const effortModel = findAgentModel(nativeModels.currentModels, nativeModels.selection.value);
   const controlsDisabled = !advanced || !connected || busy || configuring;
+  const canDelegateApprovals =
+    !!agent.supervisor &&
+    (agent.engine ?? agent.provider) === "codex" &&
+    connection?.state.status === "ready" &&
+    !!connection.state.daemon.capabilities?.includes(SUPERVISOR_AGENT_SETTINGS_CAPABILITY);
+  const toggleApprovalDelegation = () =>
+    void configure({ ...settings, delegateApprovals: !settings.delegateApprovals });
   // Same conditions as the attach button; while they fail, the window refuses the drop.
   const canDrop =
     !!advanced &&
@@ -869,6 +882,7 @@ export function AgentComposer({
         settings,
         effortModel,
         disabled: controlsDisabled,
+        canDelegateApprovals,
         modelDisabled: controlsDisabled || agent.status === "starting" || nativeModels.switching,
         providers: nativeModels.providers,
         page: nativeProvider,
@@ -982,6 +996,12 @@ export function AgentComposer({
             (!value || effortModel?.efforts?.includes(value))
           )
             void configure({ ...settings, effort: value || null });
+          else if (
+            event.control === "mode" &&
+            value === "delegate-approvals" &&
+            canDelegateApprovals
+          )
+            toggleApprovalDelegation();
           else if (
             event.control === "mode" &&
             (agent.engine ?? agent.provider) === "codex" &&
@@ -1154,18 +1174,24 @@ export function AgentComposer({
             )
           }
           disabled={!advanced || !connected || busy || configuring}
-          options={codexPermissionModes.map((mode) => ({
-            ...mode,
-            icon:
-              mode.id === "auto-review" ? (
-                <ShieldCheck className="size-4" />
-              ) : mode.id === "full-access" ? (
-                <ShieldOff className="size-4 text-amber-500" />
-              ) : (
-                <Shield className="size-4" />
-              ),
-          }))}
-          onSelect={(mode) => void configure({ ...settings, mode: mode as AgentSettings["mode"] })}
+          options={[
+            ...codexPermissionModes.map((mode) => ({
+              ...mode,
+              icon:
+                mode.id === "auto-review" ? (
+                  <ShieldCheck className="size-4" />
+                ) : mode.id === "full-access" ? (
+                  <ShieldOff className="size-4 text-amber-500" />
+                ) : (
+                  <Shield className="size-4" />
+                ),
+            })),
+            ...(canDelegateApprovals ? [supervisorApprovalOption(settings.delegateApprovals)] : []),
+          ]}
+          onSelect={(mode) => {
+            if (mode === "delegate-approvals" && canDelegateApprovals) toggleApprovalDelegation();
+            else void configure({ ...settings, mode: mode as AgentSettings["mode"] });
+          }}
         />
       )}
     </>

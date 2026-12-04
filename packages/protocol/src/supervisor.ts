@@ -1,9 +1,15 @@
 import { z } from "zod";
 import { WorkspaceCommandSchema, WorkspaceProjectSchema } from "./workspace.ts";
+import { AgentApprovalModeSchema, AgentThinkingEffortSchema } from "./agent-controls.ts";
 
 const Id = z.string().uuid();
+const supervisorAgentSettings = {
+  effort: AgentThinkingEffortSchema.optional(),
+  mode: AgentApprovalModeSchema.optional(),
+};
 /** Daemons that answer "briefs": each session's latest reply, which Overview summarizes. */
 export const SUPERVISOR_BRIEFS_CAPABILITY = "supervisor-briefs-v1";
+export const SUPERVISOR_AGENT_SETTINGS_CAPABILITY = "supervisor-agent-settings-v1";
 /**
  * The start of a session's latest turn: what it was asked and the last thing it replied, enough
  * for a line each, never the transcript.
@@ -104,9 +110,19 @@ export const SupervisorControlSchema = z.object({
       projectId: Id,
       provider: z.string().min(1).max(128),
       model: z.string().max(1024).optional(),
+      ...supervisorAgentSettings,
       name: z.string().trim().min(1).max(120).optional(),
       open: z.boolean().default(true),
     }),
+    z
+      .object({
+        kind: z.literal("configure"),
+        sessionId: Id,
+        ...supervisorAgentSettings,
+      })
+      .refine((op) => op.effort !== undefined || op.mode !== undefined, {
+        message: "Choose a thinking effort or approval mode to change.",
+      }),
     z.object({ kind: z.literal("workspace"), command: WorkspaceCommandSchema }),
     z.object({ kind: z.literal("open-session"), sessionId: Id }),
     z.object({

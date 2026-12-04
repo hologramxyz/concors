@@ -1011,10 +1011,14 @@ export class WorkspaceStore {
       .run(provider, JSON.stringify(AgentSettingsSchema.parse(settings)), Date.now());
   }
 
-  createBackgroundAgent(info: AgentInfo): void {
+  createBackgroundAgent(info: AgentInfo, { retire = true } = {}): void {
     if (!sessionProjects(this.snapshot()).some((p) => p.id === info.projectId))
       throw new Error("Project no longer exists");
-    this.makeRoomForAgent();
+    if (retire) this.makeRoomForAgent();
+    else if (this.agents().length >= AGENT_SESSION_LIMIT)
+      throw new Error(
+        `The machine already has ${AGENT_SESSION_LIMIT} chats. Free a slot before starting a chat with custom settings.`,
+      );
     this.#db
       .prepare("INSERT INTO agents (id,info) VALUES (?,?)")
       .run(info.id, JSON.stringify(AgentInfoSchema.parse(info)));
