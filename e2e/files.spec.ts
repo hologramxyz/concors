@@ -244,26 +244,6 @@ test("an open file shows an agent's edit by itself while nothing is typed in it"
   }
 });
 
-test("an open file shows an agent's edit by itself while nothing is typed in it", async ({
-  page,
-}) => {
-  const root = await project(page);
-  try {
-    await openSource(page);
-    const code = page.getByRole("textbox", { name: "Code editor: src/main.ts" });
-    await expect(code).toContainText("export const answer = 42;");
-    writeFileSync(join(root, "src/main.ts"), "export const answer = 43;\n");
-    // No "changed on the machine" notice to act on: the tab now shows the file as it is.
-    await expect(code).toContainText("export const answer = 43;", { timeout: 10_000 });
-    await expect(
-      page.getByText("This file changed on the machine. Your version is kept."),
-    ).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
 test("a clean file refresh does not expand the editor selection", async ({ page }) => {
   const root = await project(page);
   try {
