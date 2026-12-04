@@ -53,6 +53,7 @@ export class TestAgentProvider implements AgentProvider {
   readonly requests: { method: string; params: unknown }[] = [];
   threadId = "fixture-thread";
   cwd = process.cwd();
+  beforeShellFiles?: () => Promise<void>;
   turnId = "";
   closed = false;
   private childReads = 0;
@@ -418,6 +419,7 @@ export class TestAgentProvider implements AgentProvider {
       const [verb = "", ...paths] = text.split(/\s+/);
       const hold = paths.at(-1) === "hold";
       const files = paths.filter((path) => path !== "hold");
+      if (verb.startsWith("shell")) await this.beforeShellFiles?.();
       for (const path of files) {
         const file = join(this.cwd, path);
         mkdirSync(dirname(file), { recursive: true });

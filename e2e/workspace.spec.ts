@@ -144,8 +144,14 @@ test("two devices share workspace edits, reconnect, and switch isolated machines
     });
     await first.getByRole("button", { name: "New tab options", exact: true }).click();
     await first.getByRole("menuitem", { name: "Terminal", exact: true }).click();
-    const remoteTerminal = first.getByLabel("Terminal output").filter({ visible: true });
+    await expect(tab(first, 1)).toHaveAttribute("aria-pressed", "true");
+    const remotePaneId = await first
+      .getByRole("region", { name: "Terminal pane", exact: true })
+      .getAttribute("data-pane-id");
+    const remotePane = first.locator(`[data-pane-id="${remotePaneId}"]`);
+    const remoteTerminal = remotePane.getByLabel("Terminal output");
     await expect(remoteTerminal).toBeVisible();
+    await expect(remoteTerminal).toHaveAttribute("aria-busy", "false");
     await remoteTerminal.click();
     await first.keyboard.type("printf 'managed-%s\\n' terminal");
     await first.keyboard.press("Enter");
@@ -153,7 +159,7 @@ test("two devices share workspace edits, reconnect, and switch isolated machines
     await first.keyboard.type("exit");
     await first.keyboard.press("Enter");
     await expect(
-      first.getByRole("button", { name: "Start new session", exact: true }),
+      remotePane.getByRole("button", { name: "Start new session", exact: true }),
     ).toBeVisible();
     await first.getByRole("button", { name: "Switch machine", exact: true }).click();
     await first.getByRole("menuitem", { name: "This computer", exact: true }).click();

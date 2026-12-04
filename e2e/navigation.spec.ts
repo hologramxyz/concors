@@ -131,9 +131,14 @@ test("directional pane sequences, tab cycling, project memory and immediate Agen
     await expect.poll(() => focusedPane(page)).toBe(left);
     // The new-tab sequence opens a tab on the start screen, a new chat.
     await sequence(page, "t", "Enter");
-    await chooseProvider(page);
+    await expect(tab(page, 1)).toHaveAttribute("aria-pressed", "true");
+    const newPaneId = await page
+      .getByRole("region", { name: "Agent pane", exact: true })
+      .getAttribute("data-pane-id");
+    const newPane = page.locator(`[data-pane-id="${newPaneId}"]`);
+    await chooseProvider(newPane, "Codex", page);
     await expect(page.getByRole("menu")).toHaveCount(0);
-    const input = page.getByRole("textbox", { name: "Message Codex" });
+    const input = newPane.getByRole("textbox", { name: "Message Codex" });
     await expect(input).toBeEnabled();
     await input.fill("keep these words");
     await page.keyboard.press("Control+Shift+ArrowLeft");

@@ -16,6 +16,7 @@ import {
 } from "../packages/daemon/src/access/identity.ts";
 import { FakeDirectMessages, type FakePerson } from "./support/direct-messages.ts";
 import { FakeChannels } from "./support/channels.ts";
+import { useTestCodex } from "./support/codex-path.ts";
 import { test, expect, signedIn } from "./signed-in.ts";
 
 const NodeSocket = createRequire(new URL("../packages/daemon/package.json", import.meta.url))(
@@ -36,9 +37,11 @@ const SHOTS = process.env["CONCORS_E2E_SHOTS"] ?? "/dev/shm/pw-channel-shots";
 let daemon: DaemonServer;
 let daemonUrl = "";
 let directory = "";
+let restorePath: (() => void) | undefined;
 
 test.beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), "concors-channels-"));
+  restorePath = useTestCodex(directory);
   daemon = createDaemonServer(loadDaemonConfig({ port: 0, logLevel: "warn" }, {}), {
     workspacePath: join(directory, "workspace.sqlite"),
     internalToken: SECRET,
@@ -57,7 +60,11 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  await daemon?.close();
+  try {
+    await daemon?.close();
+  } finally {
+    restorePath?.();
+  }
   if (directory) await rm(directory, { recursive: true, force: true });
 });
 

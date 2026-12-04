@@ -76,15 +76,18 @@ test("Codex and Claude panes reconnect to the same processes, then recover lost 
     await page.getByRole("menuitemradio", { name: "Claude Code", exact: true }).click();
     const terminals = page.getByLabel("Terminal output").filter({ visible: true });
     await expect(terminals).toHaveCount(2);
-    // The label can be on screen before its number, and the split remounts the first terminal,
-    // which repaints its screen a moment later: read the IDs once both are complete.
-    let pids: string[] = [];
-    await expect
-      .poll(async () => {
-        pids = await terminals.allTextContents();
-        return pids.every((text) => /SESSION_PID:\d+/.test(text));
-      })
-      .toBe(true);
+    const panes = ["Codex", "Claude Code"].map((profile) =>
+      page.getByRole("region", { name: `${profile} pane`, exact: true }),
+    );
+    // The split starts a second Codex pane until the profile change is applied.
+    await Promise.all(panes.map((pane) => expect(pane).toHaveCount(1)));
+    const sessions = await Promise.all(
+      panes.map(async (pane) => {
+        const pid = pane.getByLabel("Terminal output").getByText(/^SESSION_PID:\d+$/);
+        await expect(pid).toBeVisible();
+        return { pane, pid: await pid.innerText() };
+      }),
+    );
     const paneIds = await page
       .locator("[data-pane-id]")
       .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-pane-id")));
@@ -100,10 +103,10 @@ test("Codex and Claude panes reconnect to the same processes, then recover lost 
     await expect(page.getByRole("status").filter({ hasText: "Reconnecting" })).toHaveCount(0);
     await page.reload();
     await expect(terminals).toHaveCount(2);
-    for (const [index, text] of pids.entries()) {
-      const pid = /SESSION_PID:\d+/.exec(text)?.[0];
-      if (!pid) throw new Error("Test terminal did not report its process ID");
-      await expect(terminals.nth(index)).toContainText(pid);
+    for (const { pane, pid } of sessions) {
+      await expect(
+        pane.getByLabel("Terminal output").getByText(pid, { exact: true }),
+      ).toBeVisible();
     }
     expect(
       await page

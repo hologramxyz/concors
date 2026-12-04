@@ -196,6 +196,7 @@ export class AgentManager {
    */
   readonly #usage = new Map<string, { at: number; usage: Promise<AgentPlanUsage> }>();
   #closed = false;
+  #closing: Promise<void> | undefined;
   #memoryTimer: ReturnType<typeof setInterval> | undefined;
   private mutations = new Set<string>();
   /** Async questions whose answer is being steered into the running turn. */
@@ -2111,7 +2112,7 @@ export class AgentManager {
           status: "completed",
         });
         // What the folder looked like before, so the turn's own changes can be told apart.
-        this.changes.beforeTurn(next);
+        void this.changes.beforeTurn(next);
         void this.send(info.id, op.text, op, next.settings).catch((error) =>
           this.fail(info.id, error),
         );
@@ -3308,12 +3309,15 @@ export class AgentManager {
       void runtime.provider.close().catch(() => undefined);
     }
   }
-  async close(): Promise<void> {
-    if (this.#closed) return;
+  close(): Promise<void> {
+    return (this.#closing ??= this.#shutdown());
+  }
+
+  async #shutdown(): Promise<void> {
     this.#closed = true;
     clearInterval(this.#memoryTimer);
-    this.changes.close();
     this.stopVersionWatch();
+    await this.changes.close();
     await this.nativeSessions.close();
     await this.accounts.close();
     await Promise.all(

@@ -1,5 +1,15 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync, unlinkSync, mkdirSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -12,8 +22,8 @@ import { diffBody, parseNumstat, parseStatus } from "./git.ts";
 
 const roots: string[] = [];
 const trackers: SessionChangeTracker[] = [];
-afterEach(() => {
-  for (const tracker of trackers.splice(0)) tracker.close();
+afterEach(async () => {
+  for (const tracker of trackers.splice(0)) await tracker.close();
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 function setup(count = 1) {
@@ -64,6 +74,85 @@ describe("Git output", () => {
 });
 
 describe("SessionChangeTracker", () => {
+  it.skipIf(process.platform === "win32")(
+    "closes while reconciling a symlink to a FIFO",
+    async () => {
+      const root = gitRepo();
+      roots.push(root);
+      const pipe = join(root, "pipe");
+      execFileSync("mkfifo", [pipe]);
+      symlinkSync("pipe", join(root, "link"));
+      const session = agent(root);
+      let didReadDiff: () => void = () => undefined;
+      const readDiff = new Promise<void>((resolve) => (didReadDiff = resolve));
+      const tracker = new SessionChangeTracker(host([session]), async (cwd, args, options) => {
+        const output = await runGit(cwd, args, options);
+        if (args[0] === "diff") didReadDiff();
+        return output;
+      });
+      trackers.push(tracker);
+      await tracker.edited(session.id, root, ["link"]);
+      const reconciling = tracker.reconcile(root);
+      await readDiff;
+      const close = tracker.close();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise((resolve) => (timer = setTimeout(resolve, 2_000, "blocked")));
+      const result = await Promise.race([close, timeout]).finally(() => clearTimeout(timer));
+      if (result === "blocked") {
+        // Unblock a regressed reader so the failed test can still tear down.
+        try {
+          closeSync(openSync(pipe, constants.O_WRONLY | constants.O_NONBLOCK));
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENXIO") throw error;
+        }
+      }
+      expect(result).toBeUndefined();
+      await reconciling;
+      expect(tracker.files(session.id)?.files).toMatchObject([
+        { path: "link", added: 0, removed: 0 },
+      ]);
+    },
+  );
+
+  it("drains a running reconciliation and does not start a queued one after close", async () => {
+    const root = gitRepo();
+    roots.push(root);
+    const session = agent(root);
+    const fake = host([session]);
+    let didStart: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => (didStart = resolve));
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let scans = 0;
+    const tracker = new SessionChangeTracker(fake, async (cwd, args, options) => {
+      if (args[0] === "status") {
+        scans++;
+        didStart();
+        await gate;
+      }
+      return runGit(cwd, args, options);
+    });
+    trackers.push(tracker);
+    try {
+      writeFileSync(join(root, "app.ts"), "changed\n");
+      await tracker.edited(session.id, root, ["app.ts"]);
+      const running = tracker.reconcile(root);
+      await started;
+      const queued = tracker.reconcile(root);
+      const close = tracker.close();
+      const pending = Symbol();
+      const nextTick = new Promise((resolve) => setImmediate(resolve, pending));
+      expect(await Promise.race([close, nextTick])).toBe(pending);
+      release();
+      await close;
+      await Promise.all([running, queued]);
+      await tracker.reconcile(root);
+      expect(scans).toBe(1);
+    } finally {
+      release();
+    }
+  });
+
   it("records files the agent's tools edited, with Git's line counts", async () => {
     const { root, sessions, fake, tracker } = setup();
     const id = sessions[0]!.id;
@@ -166,7 +255,7 @@ describe("SessionChangeTracker", () => {
     writeFileSync(join(root, "app.ts"), "changed\n");
     await tracker.edited(id, root, ["app.ts"]);
     await tracker.reconcile(root);
-    tracker.close();
+    await tracker.close();
     const again = new SessionChangeTracker(host([...fake.byId.values()], fake.saved));
     trackers.push(again);
     expect(again.files(id)?.files.map((file) => file.path)).toEqual(["app.ts"]);

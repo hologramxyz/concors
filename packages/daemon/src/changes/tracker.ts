@@ -104,11 +104,12 @@ export class SessionChangeTracker {
   readonly #roots = new Map<string, { at: number; root: Promise<string | null> }>();
   readonly #reconciling = new Map<string, Promise<void>>();
   readonly #pending = new Map<string, ReturnType<typeof setTimeout>>();
+  readonly #inFlight = new Set<Promise<unknown>>();
   #timer: ReturnType<typeof setInterval> | undefined;
   /** Orders recording a file against asking Git, which a timestamp's millisecond cannot. */
   #clock = 0;
   readonly #touched = new Map<string, number>();
-  #closed = false;
+  #closing: Promise<void> | undefined;
 
   constructor(host: ChangeTrackerHost, run: GitRun = runGit) {
     this.#host = host;
@@ -121,6 +122,7 @@ export class SessionChangeTracker {
     // A wait a restart cut short: the turn it waited for was stopped. The warning goes, and the
     // queue stays paused, as every queue does after a restart, until the person resumes it.
     queueMicrotask(() => {
+      if (this.#closing) return;
       for (const agent of host.agents()) {
         const overlaps = agent.fileOverlaps ?? [];
         const left = overlaps.filter(
@@ -133,10 +135,21 @@ export class SessionChangeTracker {
     this.#timer.unref();
   }
 
-  close(): void {
-    this.#closed = true;
-    clearInterval(this.#timer);
-    for (const timer of this.#pending.values()) clearTimeout(timer);
+  close(): Promise<void> {
+    if (!this.#closing) {
+      clearInterval(this.#timer);
+      for (const timer of this.#pending.values()) clearTimeout(timer);
+      this.#pending.clear();
+      this.#closing = Promise.allSettled(this.#inFlight).then(() => undefined);
+    }
+    return this.#closing;
+  }
+
+  #trackWork<T>(work: Promise<T>): Promise<T> {
+    this.#inFlight.add(work);
+    const remove = () => this.#inFlight.delete(work);
+    void work.then(remove, remove);
+    return work;
   }
 
   /** The session's tracked files, newest change first. */
@@ -151,12 +164,10 @@ export class SessionChangeTracker {
 
   /** The checkout a session's folder is in, or null. */
   root(directory: string): Promise<string | null> {
+    if (this.#closing) return Promise.resolve(null);
     const cached = this.#roots.get(directory);
     if (cached && Date.now() - cached.at < NOT_CHECKOUT_TTL_MS) return cached.root;
-    const root = workTreeRoot(directory).then(
-      (top) => top,
-      () => null,
-    );
+    const root = this.#trackWork(workTreeRoot(directory).catch(() => null));
     this.#roots.set(directory, { at: Date.now(), root });
     // A checkout stays one; only a missing one is asked again.
     void root.then((top) => {
@@ -166,16 +177,21 @@ export class SessionChangeTracker {
   }
 
   /** The agent's own tools reported writing these files. */
-  async edited(sessionId: string, directory: string, paths: readonly string[]): Promise<void> {
+  edited(sessionId: string, directory: string, paths: readonly string[]): Promise<void> {
+    if (this.#closing) return Promise.resolve();
+    return this.#trackWork(this.#edited(sessionId, directory, paths));
+  }
+
+  async #edited(sessionId: string, directory: string, paths: readonly string[]): Promise<void> {
     const root = await this.root(directory);
-    if (!root || this.#closed) return;
+    if (!root || this.#closing) return;
     const now = new Date().toISOString();
     const relativePaths = (
       await Promise.all(
         paths.map((path) => inside(root, isAbsolute(path) ? path : join(directory, path))),
       )
     ).filter((path): path is string => !!path);
-    if (!relativePaths.length) return;
+    if (!relativePaths.length || this.#closing) return;
     for (const path of relativePaths) this.#track(sessionId, root, path, now);
     this.#save(sessionId);
     for (const path of new Set(relativePaths)) this.#checkOverlap(sessionId, root, path);
@@ -184,6 +200,7 @@ export class SessionChangeTracker {
 
   /** Follows each session's status: a turn starting or ending. */
   observe(prior: AgentInfo, next: AgentInfo): Promise<void> {
+    if (this.#closing) return Promise.resolve();
     const work: Promise<void>[] = [];
     // A prompt's turn was read before it was sent (beforeTurn); its real id arriving changes nothing.
     if (
@@ -201,15 +218,16 @@ export class SessionChangeTracker {
       const started = this.#starting.get(next.id) ?? Promise.resolve();
       work.push(started.then(() => this.#turnEnded(next.id)).catch(() => undefined));
     }
-    return Promise.all(work).then(() => undefined);
+    return this.#trackWork(Promise.all(work).then(() => undefined));
   }
 
   /**
    * A prompt is being sent: note when, and what the checkout looks like, so that whatever its
    * commands change is told apart from what was there before.
    */
-  beforeTurn(agent: AgentInfo): void {
-    void this.#turnStarted(agent).catch(() => undefined);
+  beforeTurn(agent: AgentInfo): Promise<void> {
+    if (this.#closing) return Promise.resolve();
+    return this.#turnStarted(agent).catch(() => undefined);
   }
 
   /**
@@ -259,13 +277,14 @@ export class SessionChangeTracker {
 
   /** Checks one checkout's lists against Git now. */
   reconcile(root: string): Promise<void> {
+    if (this.#closing) return Promise.resolve();
     const previous = this.#reconciling.get(root) ?? Promise.resolve();
     const next = previous.then(() => this.#reconcile(root)).catch(() => undefined);
     this.#reconciling.set(root, next);
     void next.finally(() => {
       if (this.#reconciling.get(root) === next) this.#reconciling.delete(root);
     });
-    return next;
+    return this.#trackWork(next);
   }
 
   async refreshAll(): Promise<void> {
@@ -327,7 +346,7 @@ export class SessionChangeTracker {
   }
 
   async #reconcile(root: string): Promise<void> {
-    if (this.#closed) return;
+    if (this.#closing) return;
     const sessions = [...this.#records].filter(([, record]) => record.root === root);
     if (!sessions.length) return this.#cleanOverlaps(root);
     // A file recorded after Git was asked may not show in its answer yet.
@@ -376,17 +395,18 @@ export class SessionChangeTracker {
   }
 
   #turnStarted(agent: AgentInfo): Promise<void> {
-    const started = this.#snapshot(agent, Date.now());
+    const started = this.#trackWork(this.#snapshot(agent, Date.now()));
     this.#starting.set(agent.id, started);
-    void started.finally(() => {
+    const remove = () => {
       if (this.#starting.get(agent.id) === started) this.#starting.delete(agent.id);
-    });
+    };
+    void started.then(remove, remove);
     return started;
   }
 
   async #snapshot(agent: AgentInfo, since: number) {
     const root = await this.root(agent.directory);
-    if (!root || this.#closed) return;
+    if (!root || this.#closing) return;
     let shared = false;
     for (const [id, turn] of this.#turns)
       // A turn whose end is still being processed is over: it no longer shares this one.
@@ -404,11 +424,12 @@ export class SessionChangeTracker {
   }
 
   async #turnEnded(sessionId: string) {
+    if (this.#closing) return;
     const turn = this.#turns.get(sessionId);
     this.#turns.delete(sessionId);
     const agent = this.#host.agent(sessionId);
     const root = turn?.root ?? (agent ? await this.root(agent.directory) : null);
-    if (!root) return;
+    if (!root || this.#closing) return;
     if (turn?.dirty && !turn.shared && agent) {
       const status = await checkoutStatus(root, this.#run).catch(() => null);
       if (status && status.size <= MAX_SCANNED) {

@@ -66,9 +66,11 @@ test("MCP servers are set once for the machine, keep their secrets there, and sh
     ]);
     // A server that needs sign-in opens its page in the browser. This one returns to the machine,
     // so the address the browser ends on can be pasted back to finish.
+    const oauthUrl = "https://example.com/oauth/github";
+    await page.context().route(oauthUrl, (route) => route.fulfill({ body: "GitHub sign-in" }));
     const signInPage = page.context().waitForEvent("page");
     await status.getByRole("button", { name: "Sign in to github" }).click();
-    expect((await signInPage).url()).toBe("https://example.com/oauth/github");
+    await expect(await signInPage).toHaveURL(oauthUrl);
     const progress = page.getByRole("group", { name: "Signing in to github" });
     const address = progress.getByLabel("Address your browser ended on for github");
     await address.fill("http://localhost:4567/callback?code=wrong");

@@ -407,6 +407,14 @@ export function MessageComposer({
   const [error, setError] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const form = useRef<HTMLFormElement>(null);
+  const pendingCaret = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const position = pendingCaret.current;
+    if (position === null) return;
+    pendingCaret.current = null;
+    field.current?.focus();
+    field.current?.setSelectionRange(position, position);
+  });
   useLayoutEffect(() => {
     const element = field.current;
     if (!element) return;
@@ -455,10 +463,7 @@ export function MessageComposer({
     setDraft(draft.slice(0, at) + prefix + draft.slice(at));
     setCaret(at + prefix.length);
     setDismissed(null);
-    requestAnimationFrame(() => {
-      element?.focus();
-      element?.setSelectionRange(at + prefix.length, at + prefix.length);
-    });
+    pendingCaret.current = at + prefix.length;
   };
   const mentionFrom = useRef(startMention);
   useEffect(() => {
@@ -481,18 +486,15 @@ export function MessageComposer({
       const next = before + after.replace(/^ /, "");
       setDraft(next);
       setCaret(before.length);
-      requestAnimationFrame(() => field.current?.setSelectionRange(before.length, before.length));
+      pendingCaret.current = before.length;
     } else {
       const text = `@${pick.name} `;
       setMentions((current) => [...current, pick]);
       setDraft(before + text + after);
       setCaret(before.length + text.length);
-      requestAnimationFrame(() =>
-        field.current?.setSelectionRange(before.length + text.length, before.length + text.length),
-      );
+      pendingCaret.current = before.length + text.length;
     }
     setActive(0);
-    field.current?.focus();
   };
 
   const send = async () => {

@@ -73,7 +73,6 @@ const MACHINE = {
   updatedAt: new Date().toISOString(),
   deletedAt: null,
   hostname: HOST,
-  agentSeenAt: new Date().toISOString(),
   agentVersion: "0.2.0",
 };
 export const SHARED_MACHINE = {

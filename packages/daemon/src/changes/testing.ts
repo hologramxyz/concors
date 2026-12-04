@@ -18,7 +18,7 @@ export function gitRepo(): string {
   writeFileSync(join(root, ".gitignore"), "dist/\n");
   git("add", ".");
   git("commit", "-q", "-m", "First");
-  return root;
+  return git("rev-parse", "--show-toplevel").toString().trim();
 }
 
 export function agent(directory: string, patch: Partial<AgentInfo> = {}): AgentInfo {

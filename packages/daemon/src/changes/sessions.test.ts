@@ -10,22 +10,26 @@ import {
   type AgentOperation,
   type WorkspaceOperation,
 } from "@concors/protocol";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { createDaemonServer, type DaemonServer } from "../server.ts";
 import { loadDaemonConfig } from "../config.ts";
 import { TestAgentProvider } from "../agents/testing/provider.ts";
 import { TestAccountBackend } from "../agents/testing/account.ts";
 import { gitRepo } from "./testing.ts";
+import { SessionChangeTracker } from "./tracker.ts";
 
 /** Change tracking end to end: a real daemon, the fixture agent, and a real Git checkout. */
 let server: DaemonServer | undefined;
 let state = "";
 let directory = "";
 const clients: DaemonConnection[] = [];
+let snapshot: Promise<void> | undefined;
 afterEach(async () => {
   for (const c of clients.splice(0)) c.disconnect();
   await server?.close();
   server = undefined;
+  snapshot = undefined;
+  vi.restoreAllMocks();
   for (const path of [state, directory]) if (path) rmSync(path, { recursive: true, force: true });
 });
 
@@ -36,6 +40,10 @@ async function boot() {
     agentProviderFactory: (cwd, handler, id) => {
       const provider = new TestAgentProvider(handler, id);
       provider.cwd = cwd;
+      provider.beforeShellFiles = async () => {
+        expect(snapshot).toBeDefined();
+        await snapshot;
+      };
       return provider;
     },
   });
@@ -92,6 +100,24 @@ const send = (c: DaemonConnection, sessionId: string, text: string) =>
 const agentOf = (c: DaemonConnection, id: string) => c.agents.find((agent) => agent.id === id);
 
 it("tracks each chat's own files, commits them, and keeps the lists across a restart", async () => {
+  const turnsEnded = new Map<string, Promise<void>>();
+  const observe = SessionChangeTracker.prototype.observe;
+  vi.spyOn(SessionChangeTracker.prototype, "observe").mockImplementation(function (
+    this: SessionChangeTracker,
+    prior,
+    next,
+  ) {
+    const observed = observe.call(this, prior, next);
+    if (next.status === "done") turnsEnded.set(next.id, observed);
+    return observed;
+  });
+  const beforeTurn = SessionChangeTracker.prototype.beforeTurn;
+  vi.spyOn(SessionChangeTracker.prototype, "beforeTurn").mockImplementation(function (
+    this: SessionChangeTracker,
+    agent,
+  ) {
+    return (snapshot = beforeTurn.call(this, agent));
+  });
   state = mkdtempSync(join(tmpdir(), "concors-changes-state-"));
   directory = gitRepo();
   let c = await boot();
@@ -111,6 +137,9 @@ it("tracks each chat's own files, commits them, and keeps the lists across a res
   await send(c, first, "edit-file src/header.ts");
   await expect.poll(() => agentOf(c, first)?.changes?.files).toBe(1);
   await expect.poll(() => agentOf(c, first)?.status).toBe("done");
+  const firstEnded = turnsEnded.get(first);
+  expect(firstEnded).toBeDefined();
+  await firstEnded;
   expect(readyForReview(agentOf(c, first)!)).toBe(true);
   // A command's change is credited to the chat whose turn made it.
   await send(c, second, "shell-file app.ts");

@@ -13,6 +13,7 @@ import { createLogger } from "../managed/log.ts";
 import { createPersistentGateway } from "./gateway.ts";
 import { ensureSessionHost } from "./session-host.ts";
 import { decodeIdentity, IDENTITY_HEADER } from "../access/identity.ts";
+import { ProcessInventory } from "../host/processes.ts";
 
 vi.mock("./session-host.ts", () => ({
   ensureSessionHost: vi.fn(),
@@ -496,6 +497,10 @@ it("opens a preview to a teammate only when it runs in what was shared with them
   );
   const address = previewServer.address();
   if (!address || typeof address === "string") throw new Error("Preview fixture did not listen");
+  const listenerDirectory = vi
+    .spyOn(ProcessInventory.prototype, "listenerDirectory")
+    .mockImplementation(async (port) => (port === address.port ? process.cwd() : undefined));
+  cleanups.push(async () => listenerDirectory.mockRestore());
   const here = "11111111-1111-4111-8111-111111111111";
   const elsewhere = "22222222-2222-4222-8222-222222222222";
   const owner = new DaemonConnection({
