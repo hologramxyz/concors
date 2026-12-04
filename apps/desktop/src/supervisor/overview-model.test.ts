@@ -108,7 +108,7 @@ it("lists each session once, under what it needs, with what it needs said in ful
     ],
     [
       "HUD polish",
-      "In progress",
+      "Working",
       null,
       "I compared both layouts. The left rail clips at 320 px.",
       "Review the HUD",
@@ -203,9 +203,9 @@ describe("a paused queue with instructions waiting", () => {
   });
 
   it.each([
-    ["resumed", { queuePaused: false }, "In progress"],
+    ["resumed", { queuePaused: false }, "Working"],
     ["emptied", { queue: [] }, "Done"],
-    ["resumed while working", { queuePaused: false, status: "working" as const }, "In progress"],
+    ["resumed while working", { queuePaused: false, status: "working" as const }, "Working"],
   ])("goes back where it belongs once %s", (_, patch, group) => {
     const qa = paused(patch);
     expect(overviewRows([qa], [delivered(qa, "Run QA", "done")])[0]?.group).toBe(group);
@@ -233,7 +233,7 @@ it("lists open sessions that replied, with the prompt of a session nobody delega
   );
   expect(rows.map((row) => [row.agent.name, row.group, row.task, row.update])).toEqual([
     ["Docs", "Done", "", "Rewrote the README intro"],
-    ["Builder", "In progress", "Port the build to Vite", ""],
+    ["Builder", "Working", "Port the build to Vite", ""],
   ]);
   // A brief of an earlier turn says nothing about the current one.
   const stale = new Map([
@@ -277,32 +277,28 @@ describe("Done in view", () => {
     const at = `2026-11-18T10:${String(index).padStart(2, "0")}:00.000Z`;
     return agent(`Agent ${index}`, { updatedAt: at, ...(index < 2 ? unseen(at) : {}) });
   });
-  const rows = overviewRows(
+  const all = overviewRows(
     finished,
     finished.map((item) => delivered(item, "Task", "done")),
   );
+  const rows = all.filter((row) => row.group === "Done");
   const names = (list: readonly { agent: AgentInfo }[]) => list.map((row) => row.agent.name);
 
-  it("shows the five most recent, in order, and every finish not yet opened", () => {
-    expect(rows.every((row) => row.group === "Done")).toBe(true);
+  it("keeps a finish not yet opened apart, ready for review", () => {
+    expect(names(all.filter(unseenDone))).toEqual(["Agent 1", "Agent 0"]);
+    expect(all.filter(unseenDone).every((row) => row.group === "Ready for review")).toBe(true);
+  });
+
+  it("shows the five most recent seen finishes, in order", () => {
     const { shown, hidden } = doneInView(rows, false);
     expect(DONE_SHOWN).toBe(5);
-    expect(names(shown)).toEqual([
-      "Agent 8",
-      "Agent 7",
-      "Agent 6",
-      "Agent 5",
-      "Agent 4",
-      "Agent 1",
-      "Agent 0",
-    ]);
-    expect(shown.filter(unseenDone).map((row) => row.agent.name)).toEqual(["Agent 1", "Agent 0"]);
+    expect(names(shown)).toEqual(["Agent 8", "Agent 7", "Agent 6", "Agent 5", "Agent 4"]);
     expect(hidden).toBe(2);
   });
 
   it("shows every row once expanded, and folds back to the same rows", () => {
     expect(doneInView(rows, true)).toEqual({ shown: rows, hidden: 0 });
-    expect(names(doneInView(rows, false).shown)).toHaveLength(7);
+    expect(names(doneInView(rows, false).shown)).toHaveLength(5);
   });
 
   it("hides nothing when there are five or fewer", () => {
@@ -391,7 +387,7 @@ it("folds seen finishes from before the last day under Earlier, never news or wo
   expect(rows.map((row) => [row.agent.name, row.group, row.earlier])).toEqual([
     ["Today", "Done", false],
     ["Old", "Done", true],
-    ["Unread", "Done", false],
+    ["Unread", "Ready for review", false],
     ["Blocked", "Needs you", false],
   ]);
 });
@@ -464,8 +460,8 @@ describe("closed chats", () => {
     const groups = Object.fromEntries(rows.map((row) => [row.agent.name, row.group]));
     expect(groups).toEqual({
       "Closed approval": "Needs you",
-      "Closed but sent work": "Done",
-      "Open finish": "Done",
+      "Closed but sent work": "Ready for review",
+      "Open finish": "Ready for review",
     });
     // What the Overview button counts and dots is what the groups list.
     expect(rows.filter((row) => row.group === "Needs you")).toHaveLength(1);

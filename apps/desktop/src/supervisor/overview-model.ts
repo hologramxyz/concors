@@ -17,14 +17,19 @@ import { waitingWords } from "./paused-notice";
  * Overview lists sessions, not tasks: one row each, under the group a person acts on, saying what
  * it needs and what it last said, so nobody has to open sessions one by one to triage them. A
  * question, approval, unseen failure or paused queue with instructions waiting needs you, as the
- * Supervisor chat marks them; a reply in progress or queued work is in progress; everything else
- * that has replied, in an open tab or sent work by Supervisor, is done. Chats that never replied
- * stay out, and so do closed chats (no open pane shows them) unless they need you or Supervisor
- * sent them work: someone who closed a chat is done with it, but an agent waiting on a person
- * must not be left stuck where nobody looks.
+ * Supervisor chat marks them; a reply in progress or queued work is working; a finish nobody has
+ * opened yet is ready for review; everything else that has replied, in an open tab or sent work by
+ * Supervisor, is done. Chats that never replied stay out, and so do closed chats (no open pane
+ * shows them) unless they need you or Supervisor sent them work: someone who closed a chat is done
+ * with it, but an agent waiting on a person must not be left stuck where nobody looks.
  */
-export type OverviewGroup = "Needs you" | "In progress" | "Done";
-export const overviewGroups: readonly OverviewGroup[] = ["Needs you", "In progress", "Done"];
+export type OverviewGroup = "Needs you" | "Working" | "Ready for review" | "Done";
+export const overviewGroups: readonly OverviewGroup[] = [
+  "Needs you",
+  "Working",
+  "Ready for review",
+  "Done",
+];
 /** Done is history: the most recent rows are what is worth a glance beside the chat. */
 export const DONE_LIMIT = 20;
 /**
@@ -223,10 +228,12 @@ export function overviewRows(
         : closed.has(agent.id) && !delivery
           ? null
           : state === "working" || queued
-            ? "In progress"
-            : delivery || state === "done" || (shown.has(agent.id) && agent.turnId)
-              ? "Done"
-              : null;
+            ? "Working"
+            : state === "done"
+              ? "Ready for review"
+              : delivery || (shown.has(agent.id) && agent.turnId)
+                ? "Done"
+                : null;
     if (!group) return [];
     // A brief describes one turn; an earlier turn's says nothing about the current one.
     const brief = briefs?.get(agent.id);
@@ -240,17 +247,14 @@ export function overviewRows(
         reply: turn?.reply ?? "",
         task: firstLine(turn?.prompt ?? "") || firstLine(delivery?.text ?? ""),
         queued,
-        earlier:
-          group === "Done" && state !== "done" && now - Date.parse(agent.updatedAt) > RECENT_MS,
+        earlier: group === "Done" && now - Date.parse(agent.updatedAt) > RECENT_MS,
         updatedAt: agent.updatedAt,
       },
     ];
   });
   rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   // A finish nobody has opened is news however old, so the limit only drops seen ones.
-  const done = rows
-    .filter((row) => row.group === "Done" && chatState(row.agent) !== "done")
-    .slice(DONE_LIMIT);
+  const done = rows.filter((row) => row.group === "Done").slice(DONE_LIMIT);
   return rows.filter((row) => !done.includes(row));
 }
 
@@ -268,9 +272,8 @@ export function earlierFold(rows: readonly OverviewRow[]) {
 /** How many of Done's rows show until it is expanded: enough for a glance at what just finished. */
 export const DONE_SHOWN = 5;
 
-/** A finish nobody has opened yet, which keeps its dot. */
-export const unseenDone = (row: OverviewRow) =>
-  row.group === "Done" && chatState(row.agent) === "done";
+/** A finish nobody has opened yet, which keeps its dot: ready for review. */
+export const unseenDone = (row: OverviewRow) => row.group === "Ready for review";
 
 /**
  * The Done rows in view, in the order given: the most recent few until `all` is asked for, plus

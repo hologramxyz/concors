@@ -6,10 +6,7 @@ import { test, expect } from "./fixtures";
 import { mobileDesktopSocket } from "../../../e2e/support/mobile-direct-ports.cjs";
 import { seedSupervisorWorkspaces } from "../../../e2e/support/supervisor-fixture.ts";
 
-// Already failing on prototype-supervisor-bots (its button lost the count, and the drawer lists
-// only the Supervisor's chats). Rewritten for the phone's Overview page once it lists every chat
-// ("List and Board views on Overview").
-test.fixme("the phone shows Overview in a drawer and mentions an agent with @", async ({
+test("the phone opens on Overview's list and mentions an agent with @ in the Supervisor's sheet", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -23,23 +20,21 @@ test.fixme("the phone shows Overview in a drawer and mentions an agent with @", 
     const ui = page.frameLocator('iframe[title="Concors workspace"]');
     const dismissAccount = ui.getByRole("button", { name: "Dismiss account connection" });
     if (await dismissAccount.isVisible()) await dismissAccount.click();
-    await ui.getByRole("button", { name: "Overview, 1 need you" }).click();
-    const drawer = ui.getByRole("dialog", { name: "Overview" });
-    await expect(drawer).toHaveAttribute("data-mobile-drawer", "true");
-    await expect(drawer.getByRole("region", { name: "Needs you" })).toContainText("pnpm test");
-    // Done starts folded to its header, its dot standing for the finish nobody has opened.
-    const done = drawer.getByRole("region", { name: "Done" });
-    const doneToggle = done.getByRole("button", { name: "Done", exact: true });
-    await expect(doneToggle).toHaveAttribute("aria-expanded", "false");
-    await expect(done.locator("[data-header-unseen]")).toBeVisible();
-    await doneToggle.click();
-    await expect(done.locator("[data-header-unseen]")).toHaveCount(0);
-    await expect(done.getByText("Hello from Codex").first()).toBeVisible();
+    // Overview is the first screen: its list, every chat in it, and no Board on a phone.
+    await expect(ui.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+    const list = ui.locator("[data-overview-list]");
+    await expect(list.getByRole("region", { name: "Needs you" })).toContainText("pnpm test");
+    await expect(list.getByRole("region", { name: "Working" })).toContainText("HUD polish");
+    const ready = list.getByRole("region", { name: "Ready for review" });
+    await expect(ready).toContainText("Hello from Codex");
+    await expect(ui.getByRole("tablist", { name: "Overview view" })).toHaveCount(0);
+    await expect(ui.getByRole("button", { name: /^Workspaces shown:/ })).toBeVisible();
     await page.screenshot({
       path: test.info().outputPath("mobile-overview.png"),
       animations: "disabled",
     });
-    await drawer.getByRole("button", { name: "Close", exact: true }).click();
+    // The Supervisor's sheet, from its button, mentions a chat with @.
+    await ui.locator("[data-supervisor-button]").click();
     const composer = ui.getByRole("textbox", { name: "Message Codex", exact: true });
     await composer.fill("Ask @ga");
     await expect(ui.getByRole("listbox", { name: "Mention" })).toContainText("Game QA");
@@ -49,14 +44,13 @@ test.fixme("the phone shows Overview in a drawer and mentions an agent with @", 
     });
     await ui.getByRole("option", { name: /Game QA/ }).click();
     await expect(composer).toHaveValue("Ask @Game QA ");
+    await composer.fill("");
   } finally {
     await cleanup();
   }
 });
 
-test.fixme("the phone expands a long command and answers directly in Overview", async ({
-  page,
-}) => {
+test("the phone expands a long command and answers directly in Overview", async ({ page }) => {
   test.setTimeout(180_000);
   const cleanup = await seedSupervisorWorkspaces(mobileDesktopSocket, {
     delegate: false,
@@ -84,10 +78,9 @@ test.fixme("the phone expands a long command and answers directly in Overview", 
     const ui = page.frameLocator('iframe[title="Concors workspace"]');
     const dismissAccount = ui.getByRole("button", { name: "Dismiss account connection" });
     if (await dismissAccount.isVisible()) await dismissAccount.click();
-    // The phone's daemon keeps the earlier test's chats, so it counts theirs too.
-    await ui.getByRole("button", { name: /^Overview, \d+ need you$/ }).click();
-    const drawer = ui.getByRole("dialog", { name: "Overview", exact: true });
-    const needsYou = drawer.getByRole("region", { name: "Needs you" });
+    // Overview is the first screen.
+    const overview = ui.locator("[data-overview-list]");
+    const needsYou = overview.getByRole("region", { name: "Needs you" });
     const longRow = needsYou
       .locator("[data-overview-needs-row]")
       .filter({ hasText: "Release editor" });
@@ -105,7 +98,7 @@ test.fixme("the phone expands a long command and answers directly in Overview", 
     await longRow.getByRole("button", { name: "Decline" }).click();
     await expect(longRow).toHaveCount(0);
     await shortRow.getByRole("button", { name: "Open Game QA" }).click();
-    await expect(drawer).toHaveCount(0);
+    await expect(overview).toHaveCount(0);
     await expect(ui.getByTestId("supervisor-page")).toHaveCount(0);
     await expect(ui.getByRole("button", { name: "Allow once", exact: true })).toBeVisible();
   } finally {

@@ -1,9 +1,7 @@
-import { SupervisorOverview } from "@/supervisor/overview";
+import { Overview } from "@/supervisor/overview-page";
 import { OverviewNav } from "@/supervisor/nav";
 import { SupervisorActions } from "@/supervisor/actions";
 import { BotIcon } from "@/supervisor/bot-icon";
-import { useNeedsYouRows } from "@/supervisor/needs-you-rows";
-import { SupervisorButton } from "@/supervisor/quick-chat";
 import { SupervisorPage } from "@/supervisor/page";
 import { useSupervisor } from "@/supervisor/use-supervisor";
 import { SchedulesNav } from "@/schedules/nav";
@@ -217,7 +215,6 @@ function MobileWorkspaceContent({
   const ready = host.phase === "ready" && connection?.state.status === "ready" && !!workspace;
   // The Supervisor's one conversation: Overview asks it about a chat, its page shows it.
   const supervisor = useSupervisor(workspace, !!ready);
-  const waiting = useNeedsYouRows(workspace);
   const canEdit = !!ready && !pending;
   // As on desktop, a reconnect that settles within two seconds never flashes a notice.
   const [reconnectNotice, setReconnectNotice] = useState(false);
@@ -985,34 +982,15 @@ function MobileWorkspaceContent({
                             }
                           >
                             {page?.kind === "overview" ? (
-                              <>
-                                <SupervisorOverview
-                                  key={host.machineId}
-                                  page
-                                  compact
-                                  open
-                                  onClose={() => undefined}
-                                  workspace={workspace}
-                                  reviewing={null}
-                                  onReview={() => undefined}
-                                  onOpenAgent={openAgent}
-                                  supervisorId={supervisor.supervisorId}
-                                  canAsk={supervisor.canAsk}
-                                  onAsk={(agent, quote) => {
-                                    supervisor.ask(agent, quote);
-                                    setPage({ kind: "supervisor" });
-                                  }}
-                                  focusComposer={supervisor.focusComposer}
-                                />
-                                {/* Above the home indicator and the list's last row's actions. */}
-                                <SupervisorButton
-                                  open={false}
-                                  count={waiting.length}
-                                  working={supervisor.working}
-                                  onClick={() => setPage({ kind: "supervisor" })}
-                                  className="fixed right-[max(16px,var(--mobile-safe-right))] bottom-[calc(var(--mobile-safe-bottom)+16px)]"
-                                />
-                              </>
+                              <Overview
+                                key={host.machineId}
+                                workspace={workspace}
+                                connected={!!ready}
+                                session={supervisor}
+                                onOpenAgent={openAgent}
+                                onOpenProject={selectProject}
+                                onOpenSupervisor={() => setPage({ kind: "supervisor" })}
+                              />
                             ) : page?.kind === "supervisor" ? (
                               <SupervisorPage
                                 key={host.machineId}

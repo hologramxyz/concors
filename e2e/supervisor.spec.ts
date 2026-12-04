@@ -216,7 +216,10 @@ test("Overview's sidebar row counts the Supervisor's own question, wherever the 
     await expect(overviewNav(page)).toHaveAttribute("aria-current", "page");
     await supervisor.getByRole("radio", { name: "Blue Use blue", exact: true }).click();
     await supervisor.getByRole("button", { name: "Submit answer", exact: true }).click();
-    await expect.poll(count).toBe(before);
+    // Answered, it leaves the count. Other specs' chats on the shared daemon may move it too, so
+    // only its own step down is checked.
+    await expect(supervisor.locator("[data-pending-input]")).toHaveCount(0);
+    await expect.poll(count).toBeLessThanOrEqual(before);
   } finally {
     // The Supervisor outlives each spec's cleanup; a turn left going would refuse the next one.
     const agent = control.agents.find((item) => item.id === sessionId());
@@ -601,9 +604,7 @@ test("the Supervisor's chat column never overflows, whatever the live line says"
   }
 });
 
-test("the app opens on Overview, first in the sidebar, with the Supervisor beside its board", async ({
-  page,
-}) => {
+test("the app opens on Overview, first in the sidebar", async ({ page }) => {
   await signedIn(page, undefined, undefined, { supervisorLanding: true });
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
@@ -616,7 +617,7 @@ test("the app opens on Overview, first in the sidebar, with the Supervisor besid
   );
   await expect(sidebar.getByRole("button", { name: "Supervisor", exact: true })).toHaveCount(0);
   await expect(sidebar.getByRole("region", { name: "Bots" })).toHaveCount(0);
-  await expect(page.locator("[data-board]")).toBeVisible();
+  await expect(page.locator("[data-overview-list]")).toBeVisible();
   await expect(page.getByTestId("supervisor-page")).toBeVisible();
   // Leaving and coming back lands on it again.
   await page.getByRole("button", { name: "Schedules", exact: true }).click();
@@ -676,8 +677,8 @@ test("the Supervisor's quick chat floats over Overview, opens, closes and is rem
   await expect(popup.getByTestId("supervisor-page")).toBeVisible();
   await chooseProvider(popup);
   await expect(popup.getByRole("button", { name: "Supervisor actions" })).toBeVisible();
-  // The page stays live under it: clicking the board leaves it open.
-  await page.locator("[data-board]").click({ position: { x: 8, y: 8 } });
+  // The page stays live under it: clicking the list leaves it open.
+  await page.locator("[data-overview-list]").click({ position: { x: 8, y: 8 } });
   await expect(popup).toBeVisible();
   await expect(page.locator("[data-slot=dialog-overlay]")).toHaveCount(0);
 

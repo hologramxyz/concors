@@ -11,20 +11,19 @@ import { QuickApproval } from "./quick-approval";
 import { TryAgain } from "./try-again";
 import { cardPath, insideOwn, shortenPaths } from "./card-path";
 import { supervisorAgentName } from "./reference-context";
-import type { useBoard } from "./use-overview";
 
 /** Done shows the newest this many cards. */
 const DONE_LIMIT = 20;
 
 /**
- * The Supervisor's work, in place of its chat: what needs the person, what is in progress and what
- * is done, side by side. A card is a chat the Supervisor owns, or the Supervisor's own conversation
- * while it waits on the person. Needs you cards answer as Overview's rows do and open the Needs you
- * review; any other card opens its chat.
+ * Overview's Board: the List's groups side by side (Needs you, Working, Ready for review, Done),
+ * one card per chat, and the Supervisor's own conversation while it waits on the person. Needs you
+ * cards answer as the List's rows do and open the Needs you review; any other card opens its chat.
+ * Cards are not dragged: a chat's column comes from what it is doing.
  */
 export function SupervisorBoard({
   workspace,
-  board,
+  rows,
   onOpenAgent,
   onReview,
   onAsk,
@@ -32,8 +31,8 @@ export function SupervisorBoard({
   canAsk,
 }: {
   workspace: WorkspaceSnapshot | null;
-  /** What it shows, read by the page, which also reviews its Needs you items. */
-  board: ReturnType<typeof useBoard>;
+  /** What it shows, already filtered to the workspaces chosen (see `useOverviewRows`). */
+  rows: readonly OverviewRow[];
   onOpenAgent: (sessionId: string) => void;
   onReview: (key: string) => void;
   onAsk: (agent: AgentInfo) => void;
@@ -41,7 +40,6 @@ export function SupervisorBoard({
   onAskSupervisor: () => void;
   canAsk: boolean;
 }) {
-  const { rows } = board;
   const names = new Map(
     [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])].map((project) => [
       project.id,
@@ -61,7 +59,8 @@ export function SupervisorBoard({
           <div
             key={title}
             data-board-column={title}
-            className="chat-scroll min-h-0 min-w-[220px] flex-1 basis-0 overflow-y-auto"
+            // Room at each column's end for the Supervisor's button, so it never covers a card.
+            className="chat-scroll min-h-0 min-w-[220px] flex-1 basis-0 overflow-y-auto pb-[72px]"
           >
             <SidebarSection
               title={title}

@@ -1,29 +1,29 @@
 import { DaemonConnection, describeDaemonEndpoint } from "../packages/daemon-client/src/index.ts";
 import type { Locator, Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
-import { makeBot, seedSupervisorWorkspaces } from "./support/supervisor-fixture.ts";
-
-/** Opens a bot's Overview panel unless it already shows (it opens with the page by default). */
-async function openOverview(toggle: Locator) {
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-}
+import { seedSupervisorWorkspaces } from "./support/supervisor-fixture.ts";
+import { overviewNav } from "./support/overview.ts";
 
 /**
- * Parked while Overview has no page of its own: change 2 of "Overview first" makes it the main
- * page, and these specs move there. They used a bot's page, which is gone.
+ * A hidden bot owns the fixture's chats, so the daemon writes their explanations (it writes none
+ * for a chat no Supervisor owns) and names the bot in them.
  */
 const botName = () => `Ov ${crypto.randomUUID().slice(0, 6)}`;
-async function openBot(page: Page, name: string) {
-  await page
-    .getByRole("navigation", { name: "Primary" })
-    .getByRole("button", { name, exact: true })
-    .click();
-  await expect(page.getByRole("heading", { level: 1, name })).toBeAttached();
-}
 
-test.fixme("Overview loads activity before showing its empty state", async ({ page }) => {
-  const bot = botName();
-  await makeBot("ws://127.0.0.1:7429/ws", bot);
+// The Supervisor's quick chat starts closed here: open, it sits over the List's right edge.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem("overview-spec")) {
+      sessionStorage.setItem("overview-spec", "1");
+      localStorage.setItem("concors.supervisor-open", "closed");
+    }
+  });
+});
+
+/** Overview's List, where these specs look. */
+const list = (page: Page) => page.locator("[data-overview-list]");
+
+test("Overview loads activity before showing its empty state", async ({ page }) => {
   const release = Promise.withResolvers<undefined>();
   await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
     const server = socket.connectToServer();
@@ -38,9 +38,7 @@ test.fixme("Overview loads activity before showing its empty state", async ({ pa
   });
   await signedIn(page, undefined, undefined, { supervisorLanding: true });
   await page.goto("/");
-  await openBot(page, bot);
-  await openOverview(page.getByRole("button", { name: /^Overview/ }));
-  const overview = page.getByRole("complementary", { name: "Overview" });
+  const overview = list(page);
   const loading = overview.getByRole("status").filter({ hasText: "Loading Overview…" });
   await expect(loading.locator("svg")).toBeVisible();
   await expect(overview.getByText("Sessions appear here", { exact: false })).toBeHidden();
@@ -48,12 +46,12 @@ test.fixme("Overview loads activity before showing its empty state", async ({ pa
   await expect(loading).toBeHidden();
 });
 
-test.fixme("Overview shows each session's status, what it needs, and the gist of its output", async ({
+test("Overview shows each session's status, what it needs, and the gist of its output", async ({
   page,
 }) => {
-  const bot = botName();
   test.setTimeout(90_000);
   // The agents get their work directly: the Supervisor conversation is shared by later specs.
+  const bot = botName();
   const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", {
     bot,
     delegate: false,
@@ -62,43 +60,26 @@ test.fixme("Overview shows each session's status, what it needs, and the gist of
   try {
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
-    await openBot(page, bot);
     const dismissAccount = page.getByRole("button", { name: "Dismiss account connection" });
     if (await dismissAccount.isVisible()) await dismissAccount.click();
     const dismissAnnouncement = page.getByRole("button", { name: "Dismiss iOS app announcement" });
     if (await dismissAnnouncement.isVisible()) await dismissAnnouncement.click();
-
-    await openOverview(page.locator("#supervisor-overview-toggle"));
-    const overview = page.getByRole("complementary", { name: "Overview" });
+    const overview = list(page);
     const needsYou = overview.getByRole("region", { name: "Needs you" });
     await expect(needsYou).toContainText("Game QA");
     await expect(needsYou).toContainText("pnpm test");
     // A row with a review card opens the card; its chat's name is the way to the chat.
     await expect(needsYou.getByRole("button", { name: "Review Game QA" })).toBeVisible();
     await expect(needsYou.getByRole("link", { name: "Game QA", exact: true })).toBeVisible();
-    const working = overview.getByRole("region", { name: "In progress" });
+    const working = overview.getByRole("region", { name: "Working" });
     await expect(working).toContainText("HUD polish");
     // A working session shows its latest update as it streams, refreshed while it works.
     await expect(working).toContainText("Hello from");
-    // Done starts folded to its header, which shows the rows' dot for a finish nobody opened.
-    const done = overview.getByRole("region", { name: "Done" });
-    const doneToggle = done.getByRole("button", { name: "Done", exact: true });
-    const headerDot = done.locator("[data-header-unseen]");
-    await expect(doneToggle).toHaveAttribute("aria-expanded", "false");
-    await expect(done.getByRole("button", { name: /Release editor/ })).toBeHidden();
-    await expect(headerDot).toBeVisible();
-    await page.screenshot({
-      path: test.info().outputPath("desktop-overview-done-folded.png"),
-      animations: "disabled",
-    });
-    // Its header opens it, and the open group's rows carry the dot instead.
-    await doneToggle.click();
-    await expect(doneToggle).toHaveAttribute("aria-expanded", "true");
-    await expect(headerDot).toHaveCount(0);
-    await expect(done.getByRole("button", { name: /Release editor/ })).toBeVisible();
-    // A finished session says what it produced, so it need not be opened to find out.
-    await expect(done).toContainText("Release editor");
-    await expect(done).toContainText("Hello from Codex");
+    // A finish nobody has opened yet is ready for review, with the rows' dot, and says what it
+    // produced, so it need not be opened to find out.
+    const ready = overview.getByRole("region", { name: "Ready for review" });
+    await expect(ready.getByRole("button", { name: /Release editor/ })).toBeVisible();
+    await expect(ready).toContainText("Hello from Codex");
     await page.screenshot({
       path: test.info().outputPath("desktop-overview.png"),
       animations: "disabled",
@@ -106,24 +87,33 @@ test.fixme("Overview shows each session's status, what it needs, and the gist of
 
     // Ask Supervisor mentions the chat; it is not sent, as later specs share this conversation.
     const composer = page.getByRole("textbox", { name: "Message Codex", exact: true });
-    await needsYou.getByRole("button", { name: `Ask ${bot}` }).click();
+    await needsYou.getByRole("button", { name: "Ask Supervisor" }).click();
     await expect(composer).toBeFocused();
     await expect(composer).toHaveValue("@Game QA ");
     await composer.fill("");
 
-    // The approval is answered on its row; its result then reads in Done.
+    // The approval is answered on its row; its result then reads in Ready for review.
     await needsYou.getByRole("button", { name: "Allow once", exact: true }).click();
     await expect(page.getByTestId("supervisor-page")).toBeVisible();
-    await expect(overview.getByRole("region", { name: "Needs you" })).toHaveCount(0);
-    await expect(done).toContainText("The fixture test suite finished.");
+    await expect(
+      overview.locator("[data-overview-needs-row]").filter({ hasText: "Game QA" }),
+    ).toHaveCount(0);
+    await expect(ready).toContainText("The fixture test suite finished.");
     await page.screenshot({
       path: test.info().outputPath("desktop-overview-resolved.png"),
       animations: "disabled",
     });
 
-    // A row opens its session.
-    await done.getByRole("button", { name: /Game QA/ }).click();
+    // A row opens its session; seen, it is done, and Done starts folded.
+    await ready.getByRole("button", { name: /Game QA/ }).click();
     await expect(page.getByTestId("supervisor-page")).toHaveCount(0);
+    await overviewNav(page).click();
+    const done = overview.getByRole("region", { name: "Done" });
+    const doneToggle = done.getByRole("button", { name: "Done", exact: true });
+    await expect(doneToggle).toHaveAttribute("aria-expanded", "false");
+    await expect(done.getByRole("button", { name: /Game QA/ })).toBeHidden();
+    await doneToggle.click();
+    await expect(done.getByRole("button", { name: /Game QA/ })).toBeVisible();
   } finally {
     await cleanup();
   }
@@ -139,12 +129,10 @@ async function centred(page: Page, card: Locator) {
   );
 }
 
-test.fixme("Needs you reviews and answers approvals and questions in a dialog", async ({
-  page,
-}) => {
-  const bot = botName();
+test("Needs you reviews and answers approvals and questions in a dialog", async ({ page }) => {
   test.setTimeout(90_000);
   const url = "ws://127.0.0.1:7429/ws";
+  const bot = botName();
   const cleanup = await seedSupervisorWorkspaces(url, { bot, delegate: false });
   const control = new DaemonConnection({
     endpoint: describeDaemonEndpoint(url),
@@ -170,11 +158,7 @@ test.fixme("Needs you reviews and answers approvals and questions in a dialog", 
 
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
-    await openBot(page, bot);
-    await openOverview(page.locator("#supervisor-overview-toggle"));
-    const needsYou = page
-      .getByRole("complementary", { name: "Overview" })
-      .getByRole("region", { name: "Needs you" });
+    const needsYou = list(page).getByRole("region", { name: "Needs you" });
     const row = needsYou.locator("[data-overview-needs-row]").filter({ hasText: "Release editor" });
     const review = row.getByRole("button", { name: "Review Release editor" });
     await expect(needsYou.getByRole("group", { name: "Approvals" })).toHaveCount(0);
@@ -195,7 +179,7 @@ test.fixme("Needs you reviews and answers approvals and questions in a dialog", 
     await page.keyboard.press("Escape");
     await expect(card).toHaveCount(0);
     await expect(review).toBeFocused();
-    for (const name of ["Allow once", "Decline", `Ask ${bot}`])
+    for (const name of ["Allow once", "Decline", "Ask Supervisor"])
       await expect(row.getByRole("button", { name, exact: true })).toBeVisible();
 
     const question = needsYou.getByRole("button", { name: "Review Game QA" });
@@ -237,7 +221,7 @@ test.fixme("Needs you reviews and answers approvals and questions in a dialog", 
     // cancelling stay in the chat's own form.
     await expect(card.locator("[data-overview-review-actions]").getByRole("button")).toHaveText([
       "Submit answer",
-      `Ask ${bot}`,
+      "Ask Supervisor",
     ]);
     await expect(card.getByRole("button", { name: /Dismiss|Cancel turn/ })).toHaveCount(0);
     await card.getByRole("radio").first().click();
@@ -254,12 +238,12 @@ test.fixme("Needs you reviews and answers approvals and questions in a dialog", 
   }
 });
 
-test.fixme("a Needs you row with a review card opens it from anywhere but its chat's name", async ({
+test("a Needs you row with a review card opens it from anywhere but its chat's name", async ({
   page,
 }) => {
-  const bot = botName();
   test.setTimeout(90_000);
   const url = "ws://127.0.0.1:7429/ws";
+  const bot = botName();
   const cleanup = await seedSupervisorWorkspaces(url, { bot, delegate: false });
   const control = new DaemonConnection({
     endpoint: describeDaemonEndpoint(url),
@@ -295,11 +279,8 @@ test.fixme("a Needs you row with a review card opens it from anywhere but its ch
 
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
-    await openBot(page, bot);
     const supervisor = page.getByTestId("supervisor-page");
-    const overview = page.getByRole("complementary", { name: "Overview" });
-    const toggle = page.locator("#supervisor-overview-toggle");
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    const overview = list(page);
     const needsYou = overview.getByRole("region", { name: "Needs you" });
     const row = needsYou.locator("[data-overview-needs-row]").filter({ hasText: "Game QA" });
     const target = row.getByRole("button", { name: "Review Game QA" });
@@ -319,10 +300,8 @@ test.fixme("a Needs you row with a review card opens it from anywhere but its ch
     await expect(card.locator("pre")).toHaveText("pnpm test");
     await expect(card.locator("[data-overview-review-details]")).toContainText("Runs in ");
     expect((await card.textContent())?.split("pnpm test").length).toBe(3);
-    // Whose it is, under the title: the bot that owns the chat, with its avatar.
-    const owner = card.locator("[data-overview-review-owner]");
-    await expect(owner).toHaveText(bot);
-    await expect(owner.locator("svg[data-bot-mark]")).toHaveCount(1);
+    // No owner line: there is one Supervisor.
+    await expect(card.locator("[data-overview-review-owner]")).toHaveCount(0);
     // No full path without hovering: the folder it runs in, from the workspace down, with the
     // full path in its tooltip.
     expect(await card.evaluate((el) => el.innerText)).not.toContain("/tmp/");
@@ -354,7 +333,6 @@ test.fixme("a Needs you row with a review card opens it from anywhere but its ch
 
     // The card counts what the group does, and its arrows reach every row, oldest first: the
     // list's last row is its first.
-    await expect(page.locator("#supervisor-overview-toggle")).toBeVisible();
     await expect(needsYou.getByText("3", { exact: true })).toBeVisible();
     await expect(needsYou.locator("[data-overview-needs-row]")).toHaveCount(3);
     const listed = await needsYou
@@ -413,7 +391,7 @@ test.fixme("a Needs you row with a review card opens it from anywhere but its ch
     await expect(supervisor).toHaveCount(0);
 
     // The chat's name opens the chat, without the card.
-    await openBot(page, bot);
+    await overviewNav(page).click();
     await name.click();
     await expect(supervisor).toHaveCount(0);
     await expect(card).toHaveCount(0);
@@ -444,7 +422,7 @@ async function replies(page: Page, url: string, said: (sessionId: string) => str
   });
 }
 
-test.fixme("the review card says what the agent last said, and nothing twice", async ({ page }) => {
+test("the review card says what the agent last said, and nothing twice", async ({ page }) => {
   // Its explanations fail (the test daemon writes none for this bot's items), so the card shows
   // what it showed before them: the dialog still opens and works.
   const bot = `EXPLAIN-FAIL ${crypto.randomUUID().slice(0, 4)}`;
@@ -483,12 +461,8 @@ test.fixme("the review card says what the agent last said, and nothing twice", a
 
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
-    await openBot(page, bot);
-    const toggle = page.locator("#supervisor-overview-toggle");
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-    const needsYou = page
-      .getByRole("complementary", { name: "Overview" })
-      .getByRole("region", { name: "Needs you" });
+    const needsYou = list(page).getByRole("region", { name: "Needs you" });
+    await expect(needsYou).toBeVisible();
     // A failure from before the app first ran counts as seen; this one needs the person.
     await run({ kind: "send", sessionId: cleanup.notes, text: "fail now" });
     await expect.poll(() => agent(cleanup.notes)?.status).toBe("failed");
@@ -532,7 +506,7 @@ test.fixme("the review card says what the agent last said, and nothing twice", a
     ).toEqual({ rule: "0px", indent: "0px", edge: 0 });
     await expect(card.getByRole("heading")).toHaveText("Run pnpm test");
     const actions = card.locator("[data-overview-review-actions]").getByRole("button");
-    const order = ["Allow once", "Decline", `Ask ${bot}`];
+    const order = ["Allow once", "Decline", "Ask Supervisor"];
     await expect(actions).toHaveText(order);
     // From the card's left edge, nothing pushed right; tabbing goes the same way.
     const lefts = async (buttons: typeof actions) =>
@@ -554,7 +528,7 @@ test.fixme("the review card says what the agent last said, and nothing twice", a
         right: box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight),
         askRight: ask?.right ?? 0,
       };
-    }, `Ask ${bot}`);
+    }, "Ask Supervisor");
     expect(Math.abs((boxes[0] ?? 0) - sides.left)).toBeLessThan(1);
     expect(Math.abs(sides.askRight - sides.right)).toBeLessThan(1);
     await actions.first().focus();
@@ -569,7 +543,7 @@ test.fixme("the review card says what the agent last said, and nothing twice", a
     await page.keyboard.press("Escape");
     await expect(card).toHaveCount(0);
     const rowActions = ownRow.getByRole("button", {
-      name: new RegExp(`^(Allow once|Decline|Ask ${bot})$`),
+      name: /^(Allow once|Decline|Ask Supervisor)$/,
     });
     await expect(rowActions).toHaveText(order);
     const rowBoxes = await lefts(rowActions);
@@ -593,7 +567,7 @@ test.fixme("the review card says what the agent last said, and nothing twice", a
         allowLeft: Math.round(named("Allow once")?.left ?? 0),
         lineLeft: Math.round(sentence?.getBoundingClientRect().left ?? -1),
       };
-    }, `Ask ${bot}`);
+    }, "Ask Supervisor");
     expect(rowSides.askRight).toBe(rowSides.timeRight);
     expect(rowSides.allowLeft).toBe(rowSides.lineLeft);
     await open("Game QA");
@@ -629,8 +603,10 @@ test.fixme("the review card says what the agent last said, and nothing twice", a
     // Every card can ask about its item: the chat is mentioned under the draft, nothing is sent.
     const composer = page.getByRole("textbox", { name: "Message Codex", exact: true });
     const log = page.getByTestId("supervisor-page").getByRole("log");
-    const sent = await log.textContent();
-    await card.getByRole("button", { name: `Ask ${bot}` }).click();
+    // The Supervisor's chat may not have a message yet, and then has no timeline.
+    const logText = async () => ((await log.count()) ? await log.textContent() : "");
+    const sent = await logText();
+    await card.getByRole("button", { name: "Ask Supervisor" }).click();
     await expect(card).toHaveCount(0);
     await expect(composer).toBeFocused();
     await expect(composer).toHaveValue("@HUD polish ");
@@ -638,7 +614,7 @@ test.fixme("the review card says what the agent last said, and nothing twice", a
     // With words selected in the card, they are quoted under the mention.
     await open("Game QA");
     await message.getByText("Before I run the tests:").selectText();
-    await card.getByRole("button", { name: `Ask ${bot}` }).click();
+    await card.getByRole("button", { name: "Ask Supervisor" }).click();
     await expect(card).toHaveCount(0);
     await expect(composer).toBeFocused();
     await expect(composer).toHaveValue(
@@ -648,10 +624,13 @@ test.fixme("the review card says what the agent last said, and nothing twice", a
     await open("Release editor");
     await expect(card.locator("[data-overview-review-actions]").getByRole("button")).toHaveText([
       "Try again",
-      `Ask ${bot}`,
+      "Ask Supervisor",
     ]);
     await page.keyboard.press("Escape");
-    expect(await log.textContent()).toBe(sent);
+    // Nothing was sent: the chat holds no message of the person's (the Supervisor's own rows about
+    // these chats may have arrived meanwhile).
+    expect(await logText()).not.toContain("Please look at two things.");
+    expect(sent).not.toContain("Please look at two things.");
     await composer.fill("");
   } finally {
     off();
@@ -660,12 +639,12 @@ test.fixme("the review card says what the agent last said, and nothing twice", a
   }
 });
 
-test.fixme("each waiting item has a written explanation in place of the agent's message", async ({
+test("each waiting item has a written explanation in place of the agent's message", async ({
   page,
 }) => {
-  const bot = botName();
   test.setTimeout(90_000);
   const url = "ws://127.0.0.1:7429/ws";
+  const bot = botName();
   const cleanup = await seedSupervisorWorkspaces(url, { bot, delegate: false });
   const control = new DaemonConnection({
     endpoint: describeDaemonEndpoint(url),
@@ -682,12 +661,7 @@ test.fixme("each waiting item has a written explanation in place of the agent's 
     await expect.poll(() => control.workspace).not.toBeNull();
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
-    await openBot(page, bot);
-    const toggle = page.locator("#supervisor-overview-toggle");
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-    const needsYou = page
-      .getByRole("complementary", { name: "Overview" })
-      .getByRole("region", { name: "Needs you" });
+    const needsYou = list(page).getByRole("region", { name: "Needs you" });
     const card = page.getByRole("dialog", { name: "Review Needs you item" });
     const loading = card.locator("[data-overview-review-explanation-loading]");
     const explanation = card.locator("[data-overview-review-explanation]");
@@ -707,11 +681,9 @@ test.fixme("each waiting item has a written explanation in place of the agent's 
     await expect(loading).toHaveCount(0);
     await expect(card.locator("[data-overview-review-message]")).toHaveCount(0);
     const tops = await card.evaluate((el) =>
-      [
-        "[data-overview-review-owner]",
-        "[data-overview-review-explanation]",
-        "[data-overview-review-details]",
-      ].map((selector) => el.querySelector(selector)?.getBoundingClientRect().top ?? -1),
+      ["h3", "[data-overview-review-explanation]", "[data-overview-review-details]"].map(
+        (selector) => el.querySelector(selector)?.getBoundingClientRect().top ?? -1,
+      ),
     );
     expect([...tops].sort((a, b) => a - b)).toEqual(tops);
     // Saved with the item: opened again, it shows at once.
@@ -747,11 +719,9 @@ test.fixme("each waiting item has a written explanation in place of the agent's 
   }
 });
 
-test.fixme("the review fits in the window without scrolling its answer controls", async ({
-  page,
-}) => {
-  const bot = botName();
+test("the review fits in the window without scrolling its answer controls", async ({ page }) => {
   const url = "ws://127.0.0.1:7429/ws";
+  const bot = botName();
   const cleanup = await seedSupervisorWorkspaces(url, { bot, delegate: false });
   const control = new DaemonConnection({
     endpoint: describeDaemonEndpoint(url),
@@ -778,10 +748,8 @@ test.fixme("the review fits in the window without scrolling its answer controls"
 
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
-    await openBot(page, bot);
     const dismiss = page.getByRole("button", { name: "Dismiss account connection" });
     if (await dismiss.isVisible()) await dismiss.click();
-    await openOverview(page.locator("#supervisor-overview-toggle"));
     const needs = page.getByRole("region", { name: "Needs you" });
     const card = page.getByRole("dialog", { name: "Review Needs you item" });
     const short = needs.getByRole("button", { name: "Review Game QA" });
@@ -819,7 +787,7 @@ test.fixme("the review fits in the window without scrolling its answer controls"
     await expect.poll(geometry).toEqual([true, true, true]);
     await expect(card.getByRole("button", { name: "Allow once" })).toBeInViewport({ ratio: 1 });
     await expect(card.getByRole("button", { name: "Decline" })).toBeInViewport({ ratio: 1 });
-    await expect(card.getByRole("button", { name: `Ask ${bot}` })).toBeInViewport({
+    await expect(card.getByRole("button", { name: "Ask Supervisor" })).toBeInViewport({
       ratio: 1,
     });
     await card.getByRole("button", { name: "Close review" }).click();
@@ -843,6 +811,88 @@ test.fixme("the review fits in the window without scrolling its answer controls"
   } finally {
     off();
     control.disconnect();
+    await cleanup();
+  }
+});
+
+test("Overview switches between List and Board, filters by workspace, and remembers both", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", {
+    delegate: false,
+    work: true,
+  });
+  try {
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const filter = page.getByRole("button", { name: /^Workspaces shown:/ });
+    const views = page.getByRole("tablist", { name: "Overview view" });
+    // List first, every workspace in it.
+    await expect(filter).toHaveText("In: All workspaces");
+    await expect(views.getByRole("tab")).toHaveText(["List", "Board"]);
+    await expect(views.getByRole("tab", { name: "List" })).toHaveAttribute("aria-selected", "true");
+    // Its groups in their order, each with its count; Done folded, the rest open.
+    const overview = list(page);
+    await expect(overview.getByRole("region", { name: "Needs you" })).toContainText("Game QA");
+    await expect(overview.getByRole("region", { name: "Working" })).toContainText("HUD polish");
+    const ready = overview.getByRole("region", { name: "Ready for review" });
+    await expect(ready).toContainText("Release editor");
+    const order = ["Needs you", "Working", "Ready for review", "Done"];
+    const titles = await overview
+      .locator("section[aria-label]")
+      .evaluateAll((sections) => sections.map((section) => section.getAttribute("aria-label")));
+    expect(titles).toEqual(order.filter((title) => titles.includes(title)));
+    await expect(ready.getByRole("button", { name: "Ready for review" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    // The last row is never under the Supervisor's button: the list leaves room at its end.
+    expect(
+      await overview.evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom)),
+    ).toBeGreaterThanOrEqual(88);
+
+    // One workspace: the newest Release Notes, which holds Release editor alone.
+    await filter.click();
+    await page.getByRole("menuitemradio", { name: "Release Notes" }).last().click();
+    await expect(filter).toHaveText("In: Release Notes");
+    await expect(overview).toContainText("Release editor");
+    await expect(overview).not.toContainText("Game QA");
+    await expect(overview).not.toContainText("HUD polish");
+
+    // Board: the same groups as columns, the same filter.
+    await views.getByRole("tab", { name: "Board" }).click();
+    const board = page.locator("[data-board]");
+    await expect(board.locator("[data-board-column]")).toHaveCount(4);
+    expect(
+      await board
+        .locator("[data-board-column]")
+        .evaluateAll((columns) =>
+          columns.map((column) => column.getAttribute("data-board-column")),
+        ),
+    ).toEqual(order);
+    await expect(board.locator("[data-board-card]", { hasText: "Release editor" })).toHaveCount(1);
+    await expect(board.locator("[data-board-card]", { hasText: "Game QA" })).toHaveCount(0);
+    for (const padding of await board
+      .locator("[data-board-column]")
+      .evaluateAll((columns) =>
+        columns.map((el) => parseFloat(getComputedStyle(el).paddingBottom)),
+      ))
+      expect(padding).toBeGreaterThanOrEqual(72);
+
+    // Both kept on this device.
+    await page.reload();
+    await expect(views.getByRole("tab", { name: "Board" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(filter).toHaveText("In: Release Notes");
+    await filter.click();
+    await page.getByRole("menuitemradio", { name: "All workspaces" }).click();
+    await expect(board.locator("[data-board-card]", { hasText: "Game QA" })).toHaveCount(1);
+    await views.getByRole("tab", { name: "List" }).click();
+    await expect(overview).toBeVisible();
+  } finally {
     await cleanup();
   }
 });

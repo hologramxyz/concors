@@ -107,7 +107,7 @@ export function OverviewNav({
   selected: boolean;
   onClick: () => void;
 }) {
-  const count = [...useNeedsYou(workspace).values()].reduce((sum, rows) => sum + rows.length, 0);
+  const count = useNeedsYou(workspace).length;
   return (
     <button
       type="button"

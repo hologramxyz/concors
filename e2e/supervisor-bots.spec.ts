@@ -1,8 +1,16 @@
 import type { Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { needsYouCount } from "./support/overview.ts";
+
+// These specs work on Overview's Board, which a person's first visit opens on List.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("concors.overview-view") === null)
+      localStorage.setItem("concors.overview-view", "board");
+  });
+});
 import { chooseProvider } from "./support/agents.ts";
-import { delegationPrompt, seedSupervisorWorkspaces } from "./support/supervisor-fixture.ts";
+import { seedSupervisorWorkspaces } from "./support/supervisor-fixture.ts";
 
 test("the Supervisor's avatar blinks, glances while it works, and keeps still with Reduce Motion", async ({
   page,
@@ -90,7 +98,7 @@ test("Overview counts what needs you, and its board's card opens the review", as
   await expect.poll(count).toBe(before);
 });
 
-test("chats the person started stay off the board until the Supervisor sends them work", async ({
+test("every chat shows on Overview whoever started it, and a sub chat joins it as it starts", async ({
   page,
 }) => {
   test.setTimeout(90000);
@@ -105,28 +113,24 @@ test("chats the person started stay off the board until the Supervisor sends the
     const start = page.getByTestId("supervisor-page");
     await expect(start).toBeVisible();
     await chooseProvider(start);
-    const sidebar = page.getByRole("navigation", { name: "Primary" });
-    const qa = sidebar.locator(`[data-agent-id="${cleanup.tests}"]`);
-    // Game QA waits on an approval, but only the person has used it: still its dot, and on no
-    // board and in no count.
-    await expect(qa).toBeVisible();
-    await expect(qa.getByRole("img", { name: /^Agent status/ })).toBeVisible();
-    const count = needsYouCount(page);
-    const before = await count();
+    // Only the person has used these chats: they are on the board all the same, in their
+    // columns, and Game QA's approval is counted.
     const board = page.locator("[data-board]");
     await expect(board).toBeVisible();
-    for (const chat of ["Game QA", "HUD polish", "Release editor"])
-      await expect(board.locator("[data-board-card]", { hasText: chat })).toHaveCount(0);
+    const column = (title: string) => board.locator(`[data-board-column="${title}"]`);
+    await expect(
+      column("Needs you").locator("[data-board-card]", { hasText: "Game QA" }),
+    ).toHaveCount(1);
+    await expect(
+      column("Working").locator("[data-board-card]", { hasText: "HUD polish" }),
+    ).toHaveCount(1);
+    await expect(
+      column("Ready for review").locator("[data-board-card]", { hasText: "Release editor" }),
+    ).toHaveCount(1);
+    await expect.poll(needsYouCount(page)).toBeGreaterThan(0);
 
-    // Once the Supervisor sends them work, they are the Supervisor's, on the board.
+    // A sub chat the Supervisor starts is on the board as soon as it has replied.
     const composer = start.getByRole("textbox", { name: "Message Codex", exact: true });
-    await composer.fill(delegationPrompt);
-    await start.getByRole("button", { name: "Send message", exact: true }).click();
-    await expect.poll(count, { timeout: 20000 }).toBe(before + 1);
-    const card = board.locator("[data-board-card]", { hasText: "Game QA" });
-    await expect(card).toHaveCount(1);
-
-    // A sub chat the Supervisor starts is the Supervisor's from the start.
     await composer.fill(`Start a sub chat named ${sub}`);
     await start.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(start.getByRole("log")).toContainText(`I started ${sub}.`, { timeout: 20000 });
@@ -262,7 +266,9 @@ test("needs you is yellow everywhere, with readable counts, and red only for fai
     .locator('[data-board-column="Needs you"] [data-board-card]')
     .filter({ hasText: "Write" });
   await card.getByRole("button", { name: "Allow once" }).first().click();
-  await expect.poll(count).toBe(before);
+  // Answered, it leaves Needs you and the count.
+  await expect(card).toHaveCount(0);
+  await expect.poll(count).toBeLessThanOrEqual(before);
 });
 
 test("a failed step in the Supervisor's chat says what happened in plain words, its output behind the chevron", async ({

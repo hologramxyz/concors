@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { ChevronRight, MessageCircle } from "lucide-react";
 import {
   agentProviderName,
@@ -8,48 +8,30 @@ import {
 } from "@concors/protocol";
 import { cn } from "cn";
 import { AgentLoadingIcon } from "@/agents/activity";
-import { useAgents } from "@/agents/context";
 import { useListedAgents } from "@/notifications/context";
 import { NoticeChat, RowWorkspace } from "@/agents/timeline-item";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { Button } from "@/components/ui/button";
 import { SidebarEmpty, SidebarSection } from "@/components/sidebar-section";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { shortAge } from "@/lib/format-date";
 import { RowWorking, SidebarDot } from "@/workspace/sidebar-tabs";
-import { chatState, useMinuteClock } from "@/workspace/sidebar-rows";
+import { chatState } from "@/workspace/sidebar-rows";
 import { briefLine } from "./brief";
 import {
   canReview,
   doneInView,
   earlierFold,
-  overviewChats,
   overviewGroups,
-  overviewRows,
   reviewKey,
-  workspaceAgents,
   unseenDone,
   type OverviewRow,
 } from "./overview-model";
 import { ellipsisTrim } from "./finished-notice";
 import { fromWorkspace } from "./card-path";
-import { supervisorProject } from "./pane";
 import { ApprovalAction, QuickApproval } from "./quick-approval";
 import { shortPath } from "@/agents/short-path";
 import { useHomePath } from "@/workspace/home-path";
 import { supervisorAgentName } from "./reference-context";
-import {
-  useNeedsYou,
-  useSupervisorBriefs,
-  useSupervisorChats,
-  useSupervisorDeliveries,
-} from "./use-overview";
 
 /** Whether Done lists every row: kept while the app is open, as the panel opens and closes. */
 let doneAllKept = false;
@@ -71,60 +53,40 @@ const pinnedHeaders = (ground: "bg-sidebar" | "bg-popover" | "bg-background") =>
   );
 
 /**
- * Every session at a glance, beside the Supervisor chat on desktop and in a drawer on a phone: what
- * needs you, what is in progress and what is done, each saying what it needs and what it last said,
- * so sessions need not be opened one by one to know where they stand. It is drawn with
- * the sidebar's own parts (sections, rows, dots, spinner), so the two read as one product. A row
- * opens its session, where approvals are answered; an approval also offers to ask Supervisor.
+ * Overview's List: every chat at a glance, grouped by what it needs (Needs you, Working, Ready for
+ * review, Done), each saying what it needs and what it last said, so chats need not be opened one
+ * by one to know where they stand. Done starts folded. It is drawn with the sidebar's own parts
+ * (sections, rows, dots, spinner), so the two read as one product. A Needs you row opens the
+ * review dialog on a desktop, its chat on a phone; any other row opens its chat.
  */
-export function SupervisorOverview({
+export function OverviewList({
   workspace,
+  rows,
+  loading,
+  warning,
+  now,
   compact,
-  open: visible,
-  onClose,
   onOpenAgent,
-  supervisorId,
   canAsk,
   onAsk,
-  focusComposer,
-  botId = null,
   reviewing,
   onReview,
-  askLabel = "Ask Supervisor",
-  page = false,
 }: {
-  /** The phone's Overview page: the list fills it, rather than a drawer over the Supervisor. */
-  page?: boolean;
   workspace: WorkspaceSnapshot | null;
-  /** The bot whose chats this lists; null for the original Supervisor. */
-  botId?: string | null;
-  /** The Needs you item the review card shows, which opens under the page's header. */
+  /** What it lists, already filtered to the workspaces chosen (see `useOverviewRows`). */
+  rows: readonly OverviewRow[];
+  loading: boolean;
+  warning: string | null;
+  now: number;
+  compact: boolean;
+  /** The Needs you item the review dialog shows. */
   reviewing: string | null;
   onReview: (key: string) => void;
-  /** "Ask <bot name>" on a bot's page. */
-  askLabel?: string;
-  compact: boolean;
-  open: boolean;
-  onClose: () => void;
   onOpenAgent: (sessionId: string) => void;
-  supervisorId: string | null;
   canAsk: boolean;
-  /** Mentions the item's chat in the Supervisor's message, with the words quoted from it. */
-  onAsk: (agent: AgentInfo, quote?: string) => void;
-  focusComposer: () => void;
+  /** Mentions the item's chat in the Supervisor's message. */
+  onAsk: (agent: AgentInfo) => void;
 }) {
-  // A phone's drawer returns focus to its button as it closes; after asking, the message takes it.
-  const asked = useRef(false);
-  const ask = (agent: AgentInfo, quote?: string) => {
-    onAsk(agent, quote);
-    if (!compact || page) return requestAnimationFrame(focusComposer);
-    asked.current = true;
-    onClose();
-  };
-  const all = useAgents();
-  const mine = useSupervisorChats(workspace).get(supervisorProject(workspace, botId)?.id ?? "");
-  const known = workspaceAgents(all, workspace).filter((agent) => !!mine?.has(agent.id));
-  const { deliveries, warning, loading } = useSupervisorDeliveries(supervisorId);
   const names = new Map(
     [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])].map((project) => [
       project.id,
@@ -132,45 +94,19 @@ export function SupervisorOverview({
     ]),
   );
   const roots = (workspace?.projects ?? []).map((project) => project.directory);
-  const { shown, closed } = overviewChats(workspace, all);
-  const now = useMinuteClock();
   const [earlierOpen, setEarlierOpen] = useState(false);
   const [doneAll, setDoneAllState] = useState(doneAllKept);
   const setDoneAll = (next: boolean) => {
     doneAllKept = next;
     setDoneAllState(next);
   };
-  const listed = overviewRows(known, deliveries, shown, null, now, closed);
-  // Folded rows need no gist until Earlier is opened.
-  const unopened = new Set(
-    earlierOpen ? [] : earlierFold(listed.filter((row) => row.group === "Done")).earlier,
-  );
-  const briefs = useSupervisorBriefs(
-    listed.filter((row) => !unopened.has(row)).map((row) => row.agent),
-  );
-  // Needs you is the shared list, the bot's own items included, so it agrees with every count.
-  const waiting = useNeedsYou(workspace).get(supervisorProject(workspace, botId)?.id ?? "") ?? [];
-  const rows = [
-    ...waiting,
-    ...overviewRows(known, deliveries, shown, briefs, now, closed).filter(
-      (row) => row.group !== "Needs you",
-    ),
-  ];
-  // While the panel is open, what it lists needs no card on top of it.
-  useListedAgents(visible ? rows.map((row) => row.agent.id).sort() : []);
-  const open = (agent: AgentInfo) => {
-    // On a phone the drawer covers the session being opened; beside a desktop chat it stays.
-    if (compact && !page) onClose();
-    onOpenAgent(agent.id);
-  };
+  // What it lists needs no notification card on top of it.
+  useListedAgents(rows.map((row) => row.agent.id).sort());
+  const open = (agent: AgentInfo) => onOpenAgent(agent.id);
+  const ask = onAsk;
   const list = (
     // Rows stand apart by space alone, and groups further apart than rows.
-    <div
-      className={cn(
-        "space-y-3",
-        pinnedHeaders(page ? "bg-background" : compact ? "bg-popover" : "bg-sidebar"),
-      )}
-    >
+    <div className={cn("space-y-3", pinnedHeaders("bg-background"))}>
       {warning && <SidebarEmpty tone="alert">{warning}</SidebarEmpty>}
       {loading && (
         <p role="status" className="flex items-center gap-2 px-2 py-2 text-muted-foreground">
@@ -199,14 +135,14 @@ export function SupervisorOverview({
             roots={roots}
             now={now}
             onOpen={() => open(row.agent)}
-            selected={visible && !compact && reviewing === reviewKey(row)}
+            selected={!compact && reviewing === reviewKey(row)}
             onReview={
               !compact && row.group === "Needs you" && canReview(row)
                 ? () => onReview(reviewKey(row))
                 : undefined
             }
             onAsk={row.agent.pending[0]?.kind === "approval" ? () => ask(row.agent) : undefined}
-            askLabel={askLabel}
+            askLabel="Ask Supervisor"
             canAsk={canAsk}
           />
         );
@@ -216,25 +152,13 @@ export function SupervisorOverview({
               key={group}
               title={group}
               label
-              // Done is history: it starts folded to its header so what runs and what needs you
-              // lead, and a folded Done still shows a finish nobody has opened by the rows' dot.
+              // Done is history, seen already: it starts folded to its header so what needs you,
+              // what runs and what is ready for review lead.
               defaultExpanded={group !== "Done"}
-              action={(expanded) =>
-                recent.length > 0 && (
-                  <span className="shrink-0 pr-2 text-xs text-muted-foreground tabular-nums">
-                    {/* Beside the count as a row's sits beside its time, centred on the digits'
-                        lower half: its foot is raised half the x-height less half its size. */}
-                    {!expanded && grouped.some(unseenDone) && (
-                      <span
-                        data-header-unseen=""
-                        className="mr-2 inline-flex align-[calc(0.5ex-2.5px)]"
-                      >
-                        <SidebarDot dot="done" />
-                      </span>
-                    )}
-                    {recent.length}
-                  </span>
-                )
+              action={
+                <span className="shrink-0 pr-2 text-xs text-muted-foreground tabular-nums">
+                  {grouped.length}
+                </span>
               }
             >
               <ul className="space-y-2">
@@ -291,48 +215,15 @@ export function SupervisorOverview({
     </div>
   );
 
-  if (page)
-    return (
-      <div
-        data-overview-list=""
-        // Room at the end for the Supervisor's button, so it never covers a row's actions.
-        className="chat-scroll h-full overflow-y-auto px-2 pt-2 pb-[calc(var(--mobile-safe-bottom,0px)+88px)]"
-      >
-        {list}
-      </div>
-    );
-
-  if (compact)
-    return (
-      <Dialog open onOpenChange={(next) => !next && onClose()}>
-        <DialogContent
-          // The close button stays above the strip that keeps rows out of the drawer's top padding.
-          className="gap-3 [&>[data-slot=dialog-actions]]:z-30"
-          onCloseAutoFocus={(event) => {
-            if (!asked.current) return;
-            event.preventDefault();
-            focusComposer();
-          }}
-        >
-          <DialogHeader className="relative z-20">
-            <DialogTitle>Overview</DialogTitle>
-            <DialogDescription className="sr-only">Your sessions by status</DialogDescription>
-          </DialogHeader>
-          <div className="-mx-2">
-            {/* The drawer scrolls inside its 34px top padding (mobile.css), where pinned headers
-                stop short; this strip of its background rests there so rows do not show above
-                them. It takes no room: it starts 34px above the list. */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none sticky -top-[34px] z-10 -mt-[34px] h-[34px] bg-popover"
-            />
-            {list}
-          </div>
-        </DialogContent>
-      </Dialog>
-    );
-
-  return <div className="chat-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3">{list}</div>;
+  return (
+    <div
+      data-overview-list=""
+      // Room at the end for the Supervisor's button, so it never covers a row's actions.
+      className="chat-scroll h-full min-h-0 overflow-y-auto px-2 pt-2 pb-[calc(var(--mobile-safe-bottom,0px)+88px)]"
+    >
+      <div className="mx-auto w-full max-w-chat">{list}</div>
+    </div>
+  );
 }
 
 /**
@@ -411,10 +302,11 @@ function OverviewItem({
   const name = supervisorAgentName(agent);
   const task = briefLine(row.task);
   const state = chatState(agent);
+  const finished = row.group === "Done" || row.group === "Ready for review";
   const outcome =
-    row.group === "Done" && agent.status === "failed"
+    finished && agent.status === "failed"
       ? "Failed"
-      : row.group === "Done" && agent.status === "interrupted"
+      : finished && agent.status === "interrupted"
         ? "Stopped"
         : "";
   const model = agent.model
@@ -426,7 +318,7 @@ function OverviewItem({
   // The latest update leads; before a session has said anything, what it was asked stands in,
   // quieter, since it is the request rather than anything the session said. An approval or a
   // paused queue says what it needs and nothing more, as the Supervisor chat's rows do.
-  const said = row.group === "Needs you" ? "" : row.update || (row.group === "Done" ? "" : task);
+  const said = row.group === "Needs you" ? "" : row.update || (finished ? "" : task);
   // The whole row is one target, as a notice row's toggle lies under its line: the button spans
   // the row and the row's own controls sit above it. A row with a review card opens the card, and
   // its chat's name is then the way to the chat; any other row opens its session.
@@ -486,7 +378,7 @@ function OverviewItem({
                   </span>
                 ))}
             </NoticeChat>
-            {row.group === "In progress" && state === "working" ? (
+            {row.group === "Working" && state === "working" ? (
               <span className="ml-auto flex shrink-0">
                 <RowWorking />
               </span>

@@ -4,15 +4,11 @@ import { useNeedsYou } from "./use-overview";
 
 /**
  * What waits on the person, newest first, from the shared source every count reads (see
- * `useNeedsYou`): the header counts these, and the review dialog steps through them.
+ * `useNeedsYou`): the review dialog steps through them.
  */
 export function useNeedsYouRows(workspace: WorkspaceSnapshot | null): OverviewRow[] {
-  return teamRows(useNeedsYou(workspace));
+  return useNeedsYou(workspace);
 }
-
-/** Every Needs you row in one list, newest first, as the Kanban orders its cards. */
-export const teamRows = (byBot: ReadonlyMap<string, readonly OverviewRow[]>): OverviewRow[] =>
-  [...byBot.values()].flat().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
 export const needsYouLine = (count: number) => `${count} ${count === 1 ? "needs" : "need"} you`;
 
