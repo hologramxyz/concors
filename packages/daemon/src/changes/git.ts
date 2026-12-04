@@ -176,7 +176,7 @@ export async function lineCounts(
       if (prior !== null && current?.includes("\r\n") && !isBinary(current)) {
         current = normalizeLineEndings(prior, current, mode, autoCrlf);
       }
-      counts.set(path, countLines(prior ?? "", current ?? ""));
+      counts.set(path, countLines(prior ?? "", current ?? "", mode?.["diff"]));
     }
   }
   return counts;
@@ -291,7 +291,7 @@ type LineAttributes = Record<string, string>;
 async function lineAttributes(root: string, paths: readonly string[], run: GitRun) {
   const [config, attributes] = await Promise.all([
     run(root, ["config", "--get", "core.autocrlf"]).catch(() => ""),
-    run(root, ["check-attr", "-z", "--stdin", "text", "eol", "working-tree-encoding"], {
+    run(root, ["check-attr", "-z", "--stdin", "text", "eol", "working-tree-encoding", "diff"], {
       input: paths.join("\0") + "\0",
     }),
   ]);
@@ -326,10 +326,11 @@ function normalizeLineEndings(
 
 const isBinary = (bytes: string) => bytes.slice(0, BINARY_PROBE_BYTES).includes("\0");
 
-function countLines(prior: string, current: string): LineCounts {
+function countLines(prior: string, current: string, diff: string | undefined): LineCounts {
   const counts = { added: 0, removed: 0, binary: false };
   if (prior === current) return counts;
-  if (isBinary(prior) || isBinary(current)) return { ...counts, binary: true };
+  if (diff === "unset" || (diff !== "set" && (isBinary(prior) || isBinary(current))))
+    return { ...counts, binary: true };
   const changes = diffLines(prior, current, { timeout: 100 });
   if (!changes) return { ...counts, binary: true };
   for (const change of changes) {

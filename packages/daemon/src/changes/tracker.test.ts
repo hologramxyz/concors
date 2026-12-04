@@ -179,6 +179,30 @@ describe("working-tree line counts", () => {
     expect(await lineCounts(root, await checkoutStatus(root))).toEqual(expected);
   });
 
+  it("matches numstat when diff attributes override NUL detection", async () => {
+    const root = gitRepo();
+    roots.push(root);
+    writeFileSync(join(root, ".gitattributes"), "opaque -diff\nmacro binary\nforced diff\n");
+    writeFileSync(join(root, "opaque"), "first\n");
+    writeFileSync(join(root, "macro"), "first\n");
+    writeFileSync(join(root, "forced"), "first\0\n");
+    await runGit(root, ["add", "."]);
+    await runGit(root, ["commit", "-m", "Set diff attributes"]);
+    writeFileSync(join(root, "opaque"), "changed\n");
+    unlinkSync(join(root, "macro"));
+    writeFileSync(join(root, "forced"), "changed\0\n");
+
+    const expected = parseNumstat(await runGit(root, ["diff", "HEAD", "--numstat", "-z"]));
+    expect(expected).toEqual(
+      new Map([
+        ["forced", { added: 1, removed: 1, binary: false }],
+        ["macro", { added: 0, removed: 0, binary: true }],
+        ["opaque", { added: 0, removed: 0, binary: true }],
+      ]),
+    );
+    expect(await lineCounts(root, await checkoutStatus(root))).toEqual(expected);
+  });
+
   it("returns no counts for an empty set of paths", async () => {
     const run = vi.fn<git.GitRun>();
     expect(await lineCounts("", new Map(), run)).toEqual(new Map());
