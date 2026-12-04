@@ -76,4 +76,10 @@ describe("direct messages model", () => {
     expect(ownChats(all, "u-dashk", false).map((c) => c.id)).toEqual(["dashks"]);
     expect(ownChats(all, undefined, true)).toEqual([]);
   });
+
+  it("offers chats saved under the local owner identity only to the machine owner", () => {
+    const local = { id: "saved-locally", createdBy: { id: "local", name: "", owner: true } };
+    expect(ownChats([local], "u-tong", true)).toEqual([local]);
+    expect(ownChats([local], "u-dashk", false)).toEqual([]);
+  });
 });
