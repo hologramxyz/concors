@@ -20,10 +20,13 @@ import { supervisorPane } from "./pane";
 export function SupervisorActions({
   workspace,
   botId = null,
+  className = "rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground",
 }: {
   workspace: Pick<WorkspaceSnapshot, "supervisor" | "bots"> | null;
   /** The bot whose page this is; null for the original Supervisor. */
   botId?: string | null;
+  /** The button's look: the phone's header draws it as its other round buttons. */
+  className?: string;
 }) {
   const sessionId = supervisorPane(workspace, botId)?.sessionId;
   const agent = useAgents().find((item) => item.id === sessionId);
@@ -34,10 +37,7 @@ export function SupervisorActions({
     <>
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <SidebarTooltip place="title-bar" hidden={menuOpen} content="Supervisor options">
-          <DropdownMenuTrigger
-            aria-label="Supervisor actions"
-            className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
+          <DropdownMenuTrigger aria-label="Supervisor actions" className={className}>
             <Ellipsis className="size-4" />
           </DropdownMenuTrigger>
         </SidebarTooltip>

@@ -1965,6 +1965,20 @@ body {
     transparent
   );
 }
+/* The Supervisor's sheet has no strip, but its header takes the strip's solid surface: nothing reads
+   through behind its title or its round buttons, which sit fully on it, and it eases out below
+   them as the strip's does. */
+.mobile-main:has(> .mobile-pane[data-pane-profile="chat"]):not(:has(.mobile-notice)):has(
+    [data-supervisor-sheet]
+  )
+  > .mobile-header::before {
+  background: linear-gradient(
+    to bottom,
+    var(--background),
+    var(--background) calc(100% - 20px),
+    transparent
+  );
+}
 /* Glass to match the web header's controls, so it stays on web and Android beside them.
    Rows run the full width, so a narrower chat column would cost every message for one button. */
 .mobile-main:not(:has(.mobile-header [data-native-surface="true"])) .message-list-trigger {

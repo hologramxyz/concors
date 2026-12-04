@@ -8,7 +8,6 @@ import {
   Dialog,
   DialogBody,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -292,10 +291,13 @@ export function MessageNavigation({
               </button>
             </DialogTrigger>
           )}
-          <DialogContent closeLabel="Close messages" className="overflow-hidden">
+          <DialogContent
+            closeLabel="Close messages"
+            className="overflow-hidden"
+            aria-describedby={undefined}
+          >
             <DialogHeader>
               <DialogTitle>Your messages</DialogTitle>
-              <DialogDescription>Jump to a message in this conversation.</DialogDescription>
             </DialogHeader>
             <DialogBody>
               {list}

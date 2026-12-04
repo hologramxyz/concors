@@ -912,7 +912,10 @@ function MobileWorkspaceContent({
                           )}
                           {page?.kind === "supervisor" && (
                             <div className="relative z-10 flex">
-                              <SupervisorActions workspace={workspace} />
+                              <SupervisorActions
+                                workspace={workspace}
+                                className="mobile-icon mobile-glass"
+                              />
                             </div>
                           )}
                           <NativeHeaderButton

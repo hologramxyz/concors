@@ -230,10 +230,50 @@ test("the Supervisor's sheet keeps its messages button in its header and its upd
       .getByRole("button", { name: "Close Supervisor", exact: true })
       .boundingBox();
     const more = await ui.getByRole("button", { name: "Supervisor actions" }).boundingBox();
-    expect(own && close && [own.width, own.height]).toEqual(close && [close.width, close.height]);
+    // The three header buttons are one round button, in one size.
+    for (const other of [own, more]) {
+      expect(other && close && [other.width, other.height]).toEqual(
+        close && [close.width, close.height],
+      );
+      expect(other && close && Math.abs(other.y - close.y)).toBeLessThan(1);
+    }
     expect(own && own.height).toBeGreaterThanOrEqual(44);
-    expect(own && close && Math.abs(own.y - close.y)).toBeLessThan(1);
     expect(own && more && own.x + own.width).toBeLessThanOrEqual(more?.x ?? 0);
+    // Nothing shows through the header: its band beside the title looks the same with the
+    // conversation's start under it as with the empty room above that start.
+    const timeline = sheet.locator('[aria-label="Chat timeline"]');
+    const title = await ui.getByRole("heading", { name: "Supervisor" }).boundingBox();
+    if (!title || !own || !close) throw new Error("Missing the sheet's header");
+    const band = {
+      x: title.x + title.width,
+      y: close.y,
+      width: own.x - (title.x + title.width),
+      height: close.height,
+    };
+    const scrolled = async (top: boolean) => {
+      // A wheel, as the person scrolls: the chat takes a script's scroll up back to its latest.
+      const box = await timeline.boundingBox();
+      if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.wheel(0, top ? -2000 : 2000);
+      await expect
+        .poll(() =>
+          timeline.evaluate(
+            (el, up) =>
+              up
+                ? el.scrollTop < 1
+                : el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop < 1,
+            top,
+          ),
+        )
+        .toBe(true);
+      return page.screenshot({ clip: band, animations: "disabled" });
+    };
+    const under = await scrolled(false);
+    // The person's message sits under the header there.
+    const message = await timeline.locator("[data-user-message]").first().boundingBox();
+    expect(message && message.y).toBeLessThan(close.y + close.height);
+    expect((await scrolled(true)).equals(under)).toBe(true);
+    await scrolled(false);
     // Each update is one tap target at least 44pt tall, its second line 4px under its first.
     const notices = await sheet.locator("[data-notice]").all();
     expect(notices.length).toBeGreaterThan(1);
@@ -259,6 +299,9 @@ test("the Supervisor's sheet keeps its messages button in its header and its upd
     const list = ui.getByRole("dialog", { name: "Your messages" });
     await expect(list).toBeVisible();
     await expect(list.getByRole("button", { name: /Check the game/ })).toBeVisible();
+    // The title and the list, with no line under the title.
+    await expect(list).not.toContainText("Jump to a message");
+    await expect(list).not.toHaveAttribute("aria-describedby", /./);
   } finally {
     await cleanup();
   }
