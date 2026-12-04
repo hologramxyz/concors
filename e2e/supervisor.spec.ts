@@ -68,6 +68,28 @@ test("Supervisor uses the unified chat and retains its selected harness after na
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+test("the user can opt in to approval delegation and revoke it after reload", async ({ page }) => {
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  await chooseProvider(page);
+  const permissions = page.getByLabel("Permission mode", { exact: true });
+  const allow = page.getByRole("option", { name: /Allow Supervisor to set approvals/ });
+  const revoke = page.getByRole("option", { name: /Stop delegating approvals/ });
+  await permissions.click();
+  await allow.click();
+  try {
+    await expect(permissions).toBeEnabled();
+    await page.reload();
+    await permissions.click();
+    await expect(revoke).toBeVisible();
+  } finally {
+    if (!(await revoke.isVisible())) await permissions.click();
+    await revoke.click();
+  }
+  await permissions.click();
+  await expect(allow).toBeVisible();
+});
+
 test("Escape stops the Supervisor's running turn and the dictation shortcut works in its composer", async ({
   page,
   context,
