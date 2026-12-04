@@ -189,7 +189,7 @@ for (const scheme of ["light", "dark"] as const) {
       await expect
         .poll(() => faceGlyphs.evaluateAll((all) => all.map((el) => el.dataset["bodyGlyph"])))
         .toEqual(Array(9).fill("bear"));
-      // Body and Face tiles are one family: one grey, one tile size, silhouettes about 32px.
+      // Body and Face tiles are one family: one grey, one tile size, silhouettes of 40px or more.
       const glyphs = dialog.locator("svg[data-body-glyph]");
       await expect(glyphs).toHaveCount(21);
       const greys = await glyphs.evaluateAll((all) => [
@@ -212,7 +212,36 @@ for (const scheme of ["light", "dark"] as const) {
         ),
       ]);
       expect(tileSizes).toHaveLength(1);
-      expect(tileSizes[0]).toMatch(/ 32$/);
+      expect(Number(tileSizes[0]?.split(" ")[1])).toBeGreaterThanOrEqual(40);
+      // Both grids have six columns; their full rows reach the column's right edge.
+      for (const group of ["Body", "Face"]) {
+        const rows = await dialog
+          .getByRole("radiogroup", { name: group, exact: true })
+          .locator("label")
+          .evaluateAll((labels) => {
+            const grid = labels[0]?.parentElement?.getBoundingClientRect();
+            const byRow = new Map<number, DOMRect[]>();
+            for (const label of labels) {
+              const box = label.getBoundingClientRect();
+              byRow.set(Math.round(box.top), [...(byRow.get(Math.round(box.top)) ?? []), box]);
+            }
+            return {
+              right: grid?.right ?? 0,
+              left: grid?.left ?? 0,
+              rows: [...byRow.values()].map((row) => ({
+                count: row.length,
+                left: Math.min(...row.map((box) => box.left)),
+                right: Math.max(...row.map((box) => box.right)),
+              })),
+            };
+          });
+        expect(
+          rows.rows.map((row) => row.count),
+          group,
+        ).toEqual(group === "Body" ? [6, 6] : [6, 3]);
+        for (const row of rows.rows) expect(Math.abs(row.left - rows.left)).toBeLessThanOrEqual(1);
+        expect(Math.abs((rows.rows[0]?.right ?? 0) - rows.right)).toBeLessThanOrEqual(1);
+      }
       await page.mouse.move(0, 0);
       await shot(dialog, "create-with-choices");
       await choice(dialog, "Material", "Glass").click();

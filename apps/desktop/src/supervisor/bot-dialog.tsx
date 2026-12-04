@@ -36,6 +36,12 @@ const FACES = [...defaultRegistry.faces.values()];
 /** The Body and Face tiles' silhouettes: the text colour, which `BodyGlyph` draws at half strength. */
 const GLYPH = "text-foreground";
 
+/**
+ * Body and Face share one grid: six equal columns across the whole column (Body 6 x 2, Face 6 + 3),
+ * so their tiles are one size.
+ */
+const GLYPH_GRID = "grid grid-cols-6 gap-1.5";
+
 /** How long the tiles wait for the board before following a new body anyway. */
 const TILE_BODY_WAIT_MS = 2000;
 
@@ -69,6 +75,8 @@ export function BotDialog({
   onClose: () => void;
 }) {
   const phone = useContext(CompactLayoutContext);
+  // As large as a tile allows: about 40px in a desktop tile, more in a phone's wider one.
+  const glyphSize = phone ? 44 : 40;
   const [name, setName] = useState(initialName);
   const [role, setRole] = useState(initialRole);
   // The name a role pick filled in, which the next pick may replace.
@@ -174,11 +182,7 @@ export function BotDialog({
 
   const groups = (
     <div className="flex flex-col gap-4">
-      <ChoiceGroup
-        title="Body"
-        // Four columns of the Face tiles' width (five to a row), so both grids share one tile size.
-        className="grid grid-cols-[repeat(4,calc((100%-6*var(--spacing))/5))] gap-1.5"
-      >
+      <ChoiceGroup title="Body" className={GLYPH_GRID}>
         {(group) =>
           BODIES.map((body) => (
             <ChoiceOption
@@ -188,9 +192,9 @@ export function BotDialog({
               checked={appearance.body === body.id}
               disabled={pending}
               onChoose={() => choose({ body: body.id })}
-              className={cn(TILE, "h-[48px]", GLYPH)}
+              className={cn(TILE, "h-[56px]", GLYPH)}
             >
-              <BodyGlyph shape={body} size={32} />
+              <BodyGlyph shape={body} size={glyphSize} />
             </ChoiceOption>
           ))
         }
@@ -255,7 +259,7 @@ export function BotDialog({
           ))
         }
       </ChoiceGroup>
-      <ChoiceGroup title="Face" className="grid grid-cols-5 gap-1.5">
+      <ChoiceGroup title="Face" className={GLYPH_GRID}>
         {(group) =>
           FACES.map((face) => (
             <ChoiceOption
@@ -265,10 +269,10 @@ export function BotDialog({
               checked={appearance.face === face.id}
               disabled={pending}
               onChoose={() => choose({ face: face.id })}
-              className={cn(TILE, "h-[48px]", GLYPH)}
+              className={cn(TILE, "h-[56px]", GLYPH)}
             >
               {/* The face on the chosen body, in the Body tiles' grey. */}
-              <BodyGlyph shape={tileShape} face={face} size={32} />
+              <BodyGlyph shape={tileShape} face={face} size={glyphSize} />
             </ChoiceOption>
           ))
         }
