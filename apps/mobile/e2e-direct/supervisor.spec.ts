@@ -1,5 +1,11 @@
 import type { MobileRendererMessage, MobileHostMessage } from "@concors/client-core";
+import {
+  DaemonConnection,
+  describeDaemonEndpoint,
+} from "../../../packages/daemon-client/src/index.ts";
 import { test, expect } from "./fixtures";
+import { mobileDesktopSocket } from "../../../e2e/support/mobile-direct-ports.cjs";
+import { seedSupervisorWorkspaces } from "../../../e2e/support/supervisor-fixture.ts";
 
 test("mobile Supervisor uses the shared chat and composer through the native relay", async ({
   page,
@@ -59,6 +65,56 @@ test("mobile Supervisor uses the shared chat and composer through the native rel
   await ui.locator("[data-supervisor-button]").click();
   await expect(ui.getByRole("log")).toContainText("Find the chat about our mobile release");
   await expect(composer).toBeVisible();
+});
+
+test("phone Overview rows start every line where the chat's name does", async ({ page }) => {
+  test.setTimeout(120_000);
+  const cleanup = await seedSupervisorWorkspaces(mobileDesktopSocket, {
+    delegate: false,
+    work: true,
+  });
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(mobileDesktopSocket),
+    client: { kind: "test", name: "phone overview rows", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    // A finished turn that edited a file: Ready for review, with its count on its first line.
+    await control.requestAgent(
+      { kind: "send", sessionId: cleanup.notes, text: "Tidy the notes rich" },
+      crypto.randomUUID(),
+    );
+    await expect
+      .poll(() => control.agents.find((a) => a.id === cleanup.notes)?.status, { timeout: 30_000 })
+      .not.toBe("working");
+    await page.goto("/");
+    await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
+    const ui = page.frameLocator('iframe[title="Concors workspace"]');
+    const list = ui.locator("[data-overview-list]");
+    await expect(list.getByRole("region", { name: "Needs you" })).toBeVisible();
+    await expect(list.locator("[data-overview-files]").first()).toHaveText(/^\d+ files?$/);
+    const rows = await list.locator('[data-overview-card="row"]').all();
+    expect(rows.length).toBeGreaterThan(2);
+    for (const row of rows) {
+      const name = await row.locator("h3").boundingBox();
+      const sentence = await row.locator("[data-overview-sentence]").boundingBox();
+      expect(name && sentence && Math.abs(name.x - sentence.x)).toBeLessThan(1);
+      // A Needs you row's answers and "Ask Supervisor" start there too, each easy to tap.
+      if ((await row.getAttribute("data-overview-needs-row")) === null) continue;
+      const buttons = await row.locator("[data-slot=button]").all();
+      expect(buttons.length).toBeGreaterThan(1);
+      const first = await buttons[0]?.boundingBox();
+      expect(name && first && Math.abs(name.x - first.x)).toBeLessThan(1);
+      for (const button of buttons)
+        expect((await button.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
 });
 
 // Chromium exercises the bridge contract; it does not emulate the SwiftUI keyboard.

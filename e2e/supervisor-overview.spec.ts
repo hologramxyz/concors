@@ -993,3 +993,63 @@ test("Overview's toolbar holds still between List and Board, which start at one 
     await cleanup();
   }
 });
+
+test("finished work names the files it changed just before its age, and nothing else does", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const url = "ws://127.0.0.1:7429/ws";
+  const cleanup = await seedSupervisorWorkspaces(url, {
+    delegate: false,
+    workspaceSuffix: "Files",
+    names: { notes: "Edited notes" },
+  });
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "overview-files", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    // A turn that edits one file, then finishes: Ready for review.
+    await control.requestAgent(
+      { kind: "send", sessionId: cleanup.notes, text: "Tidy the notes rich" },
+      crypto.randomUUID(),
+    );
+    await expect
+      .poll(() => control.agents.find((a) => a.id === cleanup.notes)?.status, { timeout: 30_000 })
+      .not.toBe("working");
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const views = page.getByRole("tablist", { name: "Overview view" });
+    await views.getByRole("tab", { name: "List" }).click();
+    const row = list(page)
+      .getByRole("region", { name: "Ready for review" })
+      .locator('[data-overview-card="row"]')
+      .filter({ hasText: "Edited notes" });
+    const files = row.locator("[data-overview-files]");
+    await expect(files).toHaveText("1 file");
+    // Just before the age, which keeps its slot at the row's end.
+    const [count, age] = [
+      await files.boundingBox(),
+      await row.locator("span").last().boundingBox(),
+    ];
+    expect(count && age && count.x + count.width).toBeLessThanOrEqual(age?.x ?? 0);
+    // Work still under way or waiting on the person says nothing of files.
+    for (const group of ["Needs you", "Working"])
+      await expect(
+        list(page).getByRole("region", { name: group }).locator("[data-overview-files]"),
+      ).toHaveCount(0);
+    // The Board's card says it in its footer, before the age.
+    await views.getByRole("tab", { name: "Board" }).click();
+    const card = page
+      .locator('[data-board-column="Ready for review"] [data-board-card]')
+      .filter({ hasText: "Edited notes" });
+    await expect(card.locator("[data-overview-files]")).toHaveText("1 file");
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
+});

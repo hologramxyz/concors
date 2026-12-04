@@ -43,7 +43,8 @@ export function GroupIcon({ group, failed = false }: { group: OverviewGroup; fai
  * of its own so ages line up. On the Board, a card: the workspace small and muted with the mark at
  * the top right, the chat's name and where it stands on up to two lines each, then its age and its
  * answers. On a phone, two lines (mark, name and age; where it stands), with a Needs you item's
- * answers and "Ask Supervisor" on a third. "Ask Supervisor" shows on a desktop only while the item
+ * answers and "Ask Supervisor" on a third, every line starting where the name does. Finished work
+ * (Ready for review, Done) names how many files it changed just before its age. "Ask Supervisor" shows on a desktop only while the item
  * is hovered, focused or selected; on a phone, on Needs you items. The workspace shows only when
  * several are on screen, and gives way before the chat's name. No model, no command, no path.
  * The whole item is one target: a Needs you item opens the review (on a phone, the chat), any
@@ -88,6 +89,9 @@ export function OverviewCard({
   const name = agent.supervisor ? "Supervisor" : supervisorAgentName(agent);
   const title = workspace ? `${workspace} / ${name}` : name;
   const age = shortAge(row.updatedAt, now);
+  // Finished work says how many files it changed, quietly, just before its age.
+  const finished = row.group === "Ready for review" || row.group === "Done";
+  const files = finished && row.files ? `${row.files} ${row.files === 1 ? "file" : "files"}` : "";
   // The item's own controls take clicks above the button that spans it.
   const control = "pointer-events-auto";
   // A desktop shows asking only on the item in hand; a phone, on what waits for the person.
@@ -159,6 +163,12 @@ export function OverviewCard({
     </h3>
   );
   const quiet = "text-xs text-muted-foreground tabular-nums";
+  const changed = (className?: string) =>
+    files && (
+      <span data-overview-files="" className={cn("shrink-0", quiet, className)}>
+        {files}
+      </span>
+    );
 
   let body: ReactNode;
   if (layout === "card")
@@ -187,6 +197,7 @@ export function OverviewCard({
         {/* Beside the answers a Needs you card holds, asking is its icon alone, named by its
             tooltip, so the answers keep their room in a narrow column. */}
         <div className="mt-1 flex min-h-6 min-w-0 items-center gap-2">
+          {changed()}
           <span className={quiet}>{age}</span>
           {ask(undefined, waiting)}
           {answers}
@@ -195,21 +206,25 @@ export function OverviewCard({
     );
   else if (compact)
     body = (
-      <div className="pointer-events-none relative flex min-w-0 flex-col gap-0.5 px-2 py-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <GroupIcon group={row.group} failed={failed} />
-          {nameLine("flex-1 text-ui font-medium")}
-          <span className={cn("shrink-0", quiet)}>{age}</span>
-        </div>
-        <p data-overview-sentence="" className="truncate pl-7 text-ui text-muted-foreground">
-          {sentence}
-        </p>
-        {waiting && (
-          <div className="mt-1 flex min-w-0 items-center gap-2 pl-7">
-            {answers}
-            {ask()}
+      // The mark in a column of its own, so every line starts where "Workspace / Chat" does.
+      <div className="pointer-events-none relative flex min-w-0 items-start gap-2 px-2 py-2">
+        <GroupIcon group={row.group} failed={failed} />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="flex min-h-[20px] min-w-0 items-center gap-2">
+            {nameLine("flex-1 text-ui font-medium")}
+            {changed()}
+            <span className={cn("shrink-0", quiet)}>{age}</span>
           </div>
-        )}
+          <p data-overview-sentence="" className="truncate text-ui text-muted-foreground">
+            {sentence}
+          </p>
+          {waiting && (
+            <div className="mt-1 flex min-w-0 items-center gap-2">
+              {answers}
+              {ask()}
+            </div>
+          )}
+        </div>
       </div>
     );
   else
@@ -225,6 +240,7 @@ export function OverviewCard({
         </p>
         {ask("ml-0")}
         {answers}
+        {changed()}
         {/* Ages line up in a slot of their own: "now", "5m", "12h", "3d". */}
         <span className={cn("w-8 shrink-0 text-right", quiet)}>{age}</span>
       </div>

@@ -98,7 +98,10 @@ test("the phone shows waiting items in plain words and answers directly in Overv
     await expect(longRow.locator("pre, code")).toHaveCount(0);
     await longRow.getByRole("button", { name: "Decline" }).click();
     await expect(longRow).toHaveCount(0);
-    await shortRow.getByRole("button", { name: "Open Game QA" }).click();
+    // Anywhere on the row clear of its own controls; its answers sit across the middle.
+    await shortRow
+      .getByRole("button", { name: "Open Game QA" })
+      .click({ position: { x: 6, y: 6 } });
     await expect(overview).toHaveCount(0);
     await expect(ui.getByTestId("supervisor-page")).toHaveCount(0);
     await expect(ui.getByRole("button", { name: "Allow once", exact: true })).toBeVisible();
