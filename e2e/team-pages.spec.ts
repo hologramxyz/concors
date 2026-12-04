@@ -174,6 +174,49 @@ test("pages and tables: written by a chat, edited one person at a time, and Watc
   for (const each of [simone, dashk, owner]) await each.context.close();
 });
 
+test("View source stays read-only when a teammate stops editing", async ({
+  browser,
+  page: _cleanup,
+}) => {
+  const tong = await machine.connect();
+  const folder = join(machine.directory, "read-source");
+  await mkdir(folder, { recursive: true });
+  const projectId = await addProject(tong, folder, "Read source");
+  const chat = await chatIn(tong, projectId, "Write a page");
+  await say(tong, chat, "write-page plan.md :: # Launch plan");
+  const simone = await machine.person(
+    browser,
+    guest("u-simone", "Simone", [{ p: projectId, r: "steer" }]),
+    { projectId },
+  );
+  const owner = await machine.person(browser, TONG, { projectId });
+  try {
+    await openChat(simone.page, "Write a page");
+    const simonePage = await openBeside(simone.page, "plan.md");
+    await simonePage.getByRole("button", { name: "Edit source" }).click();
+
+    await openChat(owner.page, "Write a page");
+    const ownerPage = await openBeside(owner.page, "plan.md");
+    await expect(ownerPage.getByText("Simone is editing this page.")).toBeVisible();
+    await ownerPage.getByRole("button", { name: "View source" }).click();
+    const source = ownerPage.locator(".cm-content");
+    await expect(source).toHaveAttribute("contenteditable", "false");
+
+    await simonePage.getByRole("button", { name: "Done" }).click();
+    await expect(ownerPage.getByText("Simone is editing this page.")).toHaveCount(0);
+    await expect(source).toHaveAttribute("contenteditable", "false");
+    await expect(simonePage.getByRole("button", { name: "Edit source" })).toBeVisible();
+
+    await ownerPage.getByRole("button", { name: "Done" }).click();
+    await ownerPage.getByRole("button", { name: "Edit source" }).click();
+    await expect(source).toHaveAttribute("contenteditable", "true");
+    await expect(simonePage.getByText("Tong is editing this page.")).toBeVisible();
+  } finally {
+    tong.disconnect();
+    await Promise.all([simone.context.close(), owner.context.close()]);
+  }
+});
+
 test("Artifacts says which chat made a file and opens it beside that chat; a teammate's panel lists only chats you may see", async ({
   browser,
   page: _cleanup,

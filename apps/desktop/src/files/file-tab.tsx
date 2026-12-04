@@ -89,8 +89,10 @@ function TextFileTab({ file }: { file: OpenFile }) {
   const [mode, setMode] = useState({
     preview: page && !file.location.line,
     navigation: file.navigation,
+    readOnlySource: false,
   });
   const preview = file.location.line && mode.navigation !== file.navigation ? false : mode.preview;
+  const readOnlySource = !preview && mode.readOnlySource;
   const [compare, setCompare] = useState(false);
   const [searchRequest, setSearchRequest] = useState(0);
   const [wrap, setWrap] = useState(compact);
@@ -151,12 +153,13 @@ function TextFileTab({ file }: { file: OpenFile }) {
     request,
     available,
     supported: pagesSupported,
-    wanted: page && mayEdit && (dirty || cellOpen || (markdown && !mode.preview)),
+    wanted:
+      page && mayEdit && (dirty || cellOpen || (markdown && !mode.preview && !readOnlySource)),
   });
   const blockedBy = othersEditing
     ? `${personName(othersEditing.person, access)} is editing this page.`
     : claim.refused;
-  const pageLocked = page && (!mayEdit || !!blockedBy);
+  const pageLocked = page && (!mayEdit || !!blockedBy || readOnlySource);
   const editablePage = page && !pageLocked && available;
   // Who changed the page while this person had a draft: the chat, when its tool wrote it.
   const changedBy =
@@ -185,7 +188,11 @@ function TextFileTab({ file }: { file: OpenFile }) {
             onClick={() => {
               // Done saves the page's draft and shows the page again.
               if (!preview && markdown && dirty && available) void file.document.save(request);
-              setMode({ preview: !preview, navigation: file.navigation });
+              setMode({
+                preview: !preview,
+                navigation: file.navigation,
+                readOnlySource: preview && pageLocked,
+              });
             }}
           >
             {preview ? (pageLocked ? "View source" : "Edit source") : markdown ? "Done" : "Table"}
@@ -199,7 +206,11 @@ function TextFileTab({ file }: { file: OpenFile }) {
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuItem
                 onSelect={() => {
-                  setMode({ preview: false, navigation: file.navigation });
+                  setMode({
+                    preview: false,
+                    navigation: file.navigation,
+                    readOnlySource: pageLocked,
+                  });
                   setSearchRequest((value) => value + 1);
                 }}
               >
@@ -404,7 +415,12 @@ function TextFileTab({ file }: { file: OpenFile }) {
               content={state.content}
               onEdit={
                 editablePage
-                  ? () => setMode({ preview: false, navigation: file.navigation })
+                  ? () =>
+                      setMode({
+                        preview: false,
+                        navigation: file.navigation,
+                        readOnlySource: false,
+                      })
                   : undefined
               }
             />
