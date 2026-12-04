@@ -1,5 +1,5 @@
 import type { WorkspaceSnapshot } from "@concors/protocol";
-import { needsTitle, reviewKey, type OverviewRow } from "./overview-model";
+import { reviewKey, type OverviewRow } from "./overview-model";
 import { useNeedsYou } from "./use-overview";
 
 /**
@@ -27,9 +27,4 @@ export function toggleReview(
   if (review?.key === key) return null;
   const keys = rows.map(reviewKey);
   return { key, following: keys.slice(keys.indexOf(key) + 1) };
-}
-
-/** The review's title: the short form of what the item asks (see `needsTitle`). */
-export function reviewTitle(row: OverviewRow): string {
-  return needsTitle(row.needs);
 }

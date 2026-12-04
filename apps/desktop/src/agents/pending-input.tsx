@@ -1,6 +1,6 @@
 import { approvalParts, leadPreview } from "./approval-summary";
 import { approvalDetails, reviewView, type ApprovalView } from "./approval-details";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronRight, MessageCircleQuestionMark, ShieldAlert } from "lucide-react";
 import { Collapse } from "./collapse";
@@ -487,9 +487,12 @@ function LeadText({ text, command }: { text: string; command: string | undefined
 export function ApprovalReview({
   view,
   label = "Review request details",
+  children,
 }: {
-  view: ApprovalView;
+  view?: ApprovalView;
   label?: string;
+  /** What it shows in place of one view's box: several, as the Needs you dialog's details. */
+  children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -508,7 +511,7 @@ export function ApprovalReview({
       </button>
       <Collapse open={open} className="min-h-0 shrink">
         <div className="flex min-h-0 flex-col">
-          <ApprovalDetailsView view={view} />
+          {children ?? (view && <ApprovalDetailsView view={view} />)}
         </div>
       </Collapse>
     </>

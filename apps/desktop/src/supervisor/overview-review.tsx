@@ -30,7 +30,7 @@ export function OverviewReview({
 }: {
   row: OverviewRow;
   workspace: string;
-  /** The short form of what it asks (see `reviewTitle`). */
+  /** What it needs, in one plain sentence (see `plainStatus`). */
   title: string;
   /** A path in the request box as shown; the full one stays in its tooltip. */
   short: (path: string) => string;
@@ -186,25 +186,30 @@ export function OverviewReview({
       ) : explanation.status === "skipped" ? null : (
         message && <AgentMessage key={agent.id} text={message} />
       )}
+      {/* The request itself (a command, a change, a file, what waits in a paused queue) and a
+          failure's whole error, behind "Details", closed at first: the title and the explanation
+          say what it is in plain words. */}
       {(review || fallback || waiting || error) && (
-        <div className="flex min-h-0 flex-col gap-2" data-overview-review-details="">
-          {/* A failure's whole error, as the chat gave it, behind "Details", closed at first; the
-              title only names it. */}
-          {error && <ApprovalReview view={{ kind: "input", text: error }} label="Details" />}
-          {(review || fallback || waiting) && (
-            <ApprovalDetailsView
-              view={review ?? { kind: "input", text: fallback || waiting }}
-              prose={!!waiting}
-              short={short}
-            />
-          )}
+        <div className="flex min-h-0 flex-col" data-overview-review-details="">
+          <ApprovalReview label="Details">
+            <div className="flex min-h-0 flex-col gap-2 pt-2">
+              {error && <ApprovalDetailsView view={{ kind: "input", text: error }} />}
+              {(review || fallback || waiting) && (
+                <ApprovalDetailsView
+                  view={review ?? { kind: "input", text: fallback || waiting }}
+                  prose={!!waiting}
+                  short={short}
+                />
+              )}
+              {grants.map((grant) => (
+                <p key={grant} className="text-xs break-words text-muted-foreground">
+                  {grant}
+                </p>
+              ))}
+            </div>
+          </ApprovalReview>
         </div>
       )}
-      {grants.map((grant) => (
-        <p key={grant} className="text-xs break-words text-muted-foreground">
-          {grant}
-        </p>
-      ))}
       {approval?.plan && <p className="text-sm break-words whitespace-pre-wrap">{approval.plan}</p>}
       {pending?.kind === "questions" && (
         <QuestionAnswer

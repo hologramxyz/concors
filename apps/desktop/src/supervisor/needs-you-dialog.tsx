@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
-import { reviewTitle, type ReviewState } from "./needs-you-rows";
+import type { ReviewState } from "./needs-you-rows";
+import { plainStatus } from "./plain-status";
 import { fromWorkspace, insideOwn } from "./card-path";
-import { reviewKey, type OverviewRow } from "./overview-model";
+import { reviewKey, severalWorkspaces, type OverviewRow } from "./overview-model";
 import { OverviewReview } from "./overview-review";
 
 /**
@@ -35,6 +36,9 @@ export function NeedsYouDialog({
   const keys = rows.map(reviewKey);
   const position = review ? keys.indexOf(review.key) : -1;
   const active = rows[position];
+  // Its workspace before the chat's name only when what waits comes from more than one, as on the
+  // rows.
+  const several = severalWorkspaces(rows);
   // Paths inside a workspace from its folder's name down, as is a chat's own folder; a bot's
   // own folder, whose name is only its ID, from inside it.
   const home = active?.agent.supervisor ? active.agent.directory : null;
@@ -80,8 +84,8 @@ export function NeedsYouDialog({
         {active && (
           <OverviewReview
             row={active}
-            workspace={names.get(active.agent.projectId) ?? ""}
-            title={reviewTitle(active)}
+            workspace={several ? (names.get(active.agent.projectId) ?? "") : ""}
+            title={plainStatus(active)}
             short={short}
             index={position}
             count={keys.length}

@@ -175,6 +175,9 @@ test("Needs you reviews and answers approvals and questions in a dialog", async 
 
     const card = page.getByRole("dialog", { name: "Review Needs you item" });
     await expect(card.getByRole("status")).toHaveText(/Needs you [12] of 2/);
+    // The command and where it runs only behind "Details", closed at first.
+    await expect(card).not.toContainText("echo TIMEOUT");
+    await card.getByRole("button", { name: "Details" }).click();
     await expect(card).toContainText("echo TIMEOUT");
     await expect(card).toContainText("Runs in ");
     await expect(card.getByRole("button", { name: "Decline" })).toBeVisible();
@@ -212,7 +215,9 @@ test("Needs you reviews and answers approvals and questions in a dialog", async 
     await (
       (await next.isEnabled()) ? next : card.getByRole("button", { name: "Previous item" })
     ).click();
-    await expect(card).toContainText("echo TIMEOUT");
+    // Back on the approval, its details closed again.
+    await expect(card.getByRole("heading")).toHaveText("Wants to run a command");
+    await expect(card).not.toContainText("echo TIMEOUT");
     await card.getByRole("button", { name: "Decline" }).click();
     await expect(review).toHaveCount(0);
     // The dialog moves on to an item after the answered one, or closes when there is none.
@@ -300,12 +305,18 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     if (!box) throw new Error("Row has no box");
     await target.click({ position: { x: 8, y: 6 } });
     await expect(card).toBeVisible();
-    // With no words of its own, the title is the request's short form, and its box has the
-    // command with where it runs.
-    await expect(card.getByRole("heading")).toHaveText("Run pnpm test");
+    // With no words of its own, the title says what it wants in plain words; the command, with
+    // where it runs, waits behind "Details", closed at first.
+    await expect(card.getByRole("heading")).toHaveText("Wants to run a command");
+    const details = card.getByRole("button", { name: "Details" });
+    await expect(details).toHaveAttribute("aria-expanded", "false");
+    await expect(card.locator("pre")).toHaveCount(0);
+    expect(await card.textContent()).not.toContain("pnpm test");
+    await details.click();
+    await expect(details).toHaveAttribute("aria-expanded", "true");
     await expect(card.locator("pre")).toHaveText("pnpm test");
     await expect(card.locator("[data-overview-review-details]")).toContainText("Runs in ");
-    expect((await card.textContent())?.split("pnpm test").length).toBe(3);
+    expect((await card.textContent())?.split("pnpm test").length).toBe(2);
     // No owner line: there is one Supervisor.
     await expect(card.locator("[data-overview-review-owner]")).toHaveCount(0);
     // No full path without hovering: the folder it runs in, from the workspace down, with the
@@ -375,10 +386,12 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     await paused
       .getByRole("button", { name: "Review HUD polish" })
       .click({ position: { x: 8, y: 6 } });
-    await expect(card.getByRole("heading")).toHaveText("Queue paused");
+    await expect(card.getByRole("heading")).toHaveText("Stopped before your next message was sent");
     await expect(card).toContainText("Star Catcher / HUD polish");
     const waiting = card.locator("[data-overview-review-details]");
-    await expect(waiting).toHaveText("Then the pause menu");
+    await expect(waiting).not.toContainText("Then the pause menu");
+    await waiting.getByRole("button", { name: "Details" }).click();
+    await expect(waiting.locator("pre")).toHaveText("Then the pause menu");
     // Sentences, so in the text's own font; the row keeps "Review queue", the card its one way on.
     expect(
       await waiting.locator("pre").evaluate((el) => getComputedStyle(el).fontFamily),
@@ -499,7 +512,8 @@ test("the review card says what the agent last said, and nothing twice", async (
         cut: el.scrollHeight > el.clientHeight + 1,
       })),
     ).toEqual({ clamp: "4", cut: true });
-    await expect(card.locator("[aria-expanded]")).toHaveCount(0);
+    // The only thing that opens is "Details", for the command.
+    await expect(card.locator("[aria-expanded]")).toHaveText(["Details"]);
     await expect(card.getByRole("button", { name: /message|more/i })).toHaveCount(0);
     // The agent's words start where the title does, with no rule or indent of their own.
     await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
@@ -514,7 +528,7 @@ test("the review card says what the agent last said, and nothing twice", async (
         };
       }),
     ).toEqual({ rule: "0px", indent: "0px", edge: 0 });
-    await expect(card.getByRole("heading")).toHaveText("Run pnpm test");
+    await expect(card.getByRole("heading")).toHaveText("Wants to run a command");
     const actions = card.locator("[data-overview-review-actions]").getByRole("button");
     const order = ["Allow once", "Decline", "Ask Supervisor"];
     await expect(actions).toHaveText(order);
@@ -582,7 +596,8 @@ test("the review card says what the agent last said, and nothing twice", async (
     expect(rowSides.allowLeft).toBe(rowSides.lineLeft);
     await open("Game QA");
     await expect(card.getByRole("button", { name: "Open chat" })).toHaveCount(0);
-    expect(await times("pnpm test")).toBe(2);
+    // The command only behind "Details", closed.
+    expect(await times("pnpm test")).toBe(0);
     expect(await times("Before I run the tests")).toBe(1);
     // Its words can be selected, to quote.
     await message.getByText("Before I run the tests:").selectText();
@@ -783,9 +798,10 @@ test("the review fits in the window without scrolling its answer controls", asyn
     };
 
     await press(short);
+    // Its own words are its title; the command stays behind "Details".
+    await expect(card.getByRole("heading")).toHaveText("Wants to run the test suite");
+    await card.getByRole("button", { name: "Details" }).click();
     await expect(card.locator("pre")).toHaveText("pnpm test");
-    // Its own words are its title; the command stays in the box.
-    await expect(card.getByRole("heading")).toHaveText("Run the test suite");
     await expect.poll(geometry).toEqual([true, true, true]);
     await page.keyboard.press("Escape");
     await expect(card).toBeHidden();

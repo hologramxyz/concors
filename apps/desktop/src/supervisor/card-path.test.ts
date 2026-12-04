@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { fromWorkspace, cardPath, insideOwn, shortenPaths } from "./card-path";
-import { reviewTitle } from "./needs-you-rows";
-import type { OverviewRow } from "./overview-model";
 
 const roots = ["/Users/me/sandbox"];
 
@@ -53,36 +51,6 @@ describe("fromWorkspace", () => {
     expect(fromWorkspace(`${roots[0]}/src/app.ts`, roots)).toBe("agent-sandbox-bots/src/app.ts");
     expect(fromWorkspace(roots[0] ?? "", roots)).toBe("agent-sandbox-bots");
     expect(fromWorkspace("/tmp/elsewhere/notes.md", roots)).toBeNull();
-  });
-});
-
-describe("reviewTitle", () => {
-  const row = (needs: OverviewRow["needs"]) => ({ needs }) as OverviewRow;
-  it("is the request's short form, never its full path or the row's label", () => {
-    expect(
-      reviewTitle(row({ action: "Approve", verb: "Write", text: "/a/b/REPEAT.md", path: true })),
-    ).toBe("Write REPEAT.md");
-    // Codex's reason is only the tool's name: not words of its own.
-    expect(
-      reviewTitle(
-        row({
-          action: "Approve",
-          verb: "Write",
-          text: "/a/b/haiku.txt",
-          path: true,
-          description: "Write",
-        }),
-      ),
-    ).toBe("Write haiku.txt");
-    expect(reviewTitle(row({ action: "Approve", text: "pnpm test", code: true }))).toBe(
-      "Run pnpm test",
-    );
-    expect(
-      reviewTitle(
-        row({ action: "Approve", text: "pnpm test", code: true, description: "Run the tests" }),
-      ),
-    ).toBe("Run the tests");
-    expect(reviewTitle(row({ action: "", text: "Which color?" }))).toBe("Which color?");
   });
 });
 
