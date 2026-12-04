@@ -263,7 +263,6 @@ export function SupervisorBotsNav({
       )}
       {editing && (
         <BotSettingsDialog
-          workspace={workspace}
           // The saved bot, so the dialog starts from its current name and role.
           bot={workspace?.bots?.find((bot) => bot.id === editing.id) ?? editing}
           onClose={() => setEditing(null)}
