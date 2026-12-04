@@ -89,18 +89,28 @@ const REFRESH_MS = 60_000;
 const NOT_CHECKOUT_TTL_MS = 30_000;
 
 interface Turn {
+  directory: string;
   root: string | null;
+  checkout: Promise<string | null>;
   /** When the start snapshot was requested, in milliseconds. */
   since: number;
   /** Each changed file's fingerprint at the start; null when the snapshot is unavailable. */
   dirty: Map<string, string> | null;
-  /** Another session in the checkout worked during this turn. */
-  shared: boolean;
+  /** When the prompt was released without a reliable pre-dispatch snapshot. */
+  dispatchedWithoutBaseline?: number;
+  /** Checkouts of prompts that ran concurrently, including ones still resolving their root. */
+  overlapping: Map<Promise<string | null>, string>;
+}
+
+interface Baseline {
+  turn: Turn;
+  ready: Promise<void>;
 }
 
 interface TurnEnd {
   sequence: number;
-  later: Promise<Turn | null>[];
+  at: number;
+  later: Turn[];
 }
 
 interface PendingEdit {
@@ -112,8 +122,7 @@ export class SessionChangeTracker {
   readonly #host: ChangeTrackerHost;
   readonly #run: GitRun;
   readonly #records = new Map<string, SessionRecord>();
-  readonly #turns = new Map<string, Turn>();
-  readonly #baselines = new Map<string, Promise<Turn | null>>();
+  readonly #baselines = new Map<string, Baseline>();
   readonly #ending = new Set<TurnEnd>();
   readonly #lastTurnEnd = new Map<string, number>();
   readonly #roots = new Map<string, { at: number; root: Promise<string | null> }>();
@@ -287,10 +296,11 @@ export class SessionChangeTracker {
       (!active(prior.status) || prior.turnId !== next.turnId) &&
       !(prior.turnId?.startsWith("pending:") && this.#baselines.has(next.id))
     )
-      work.push(this.#turnStarted(next).then(() => undefined));
+      work.push(this.#turnStarted(next));
     if (active(prior.status) && !active(next.status)) {
-      const end: TurnEnd = { sequence: ++this.#clock, later: [] };
-      const root = this.#turns.get(next.id)?.root;
+      const end: TurnEnd = { sequence: ++this.#clock, at: Date.now(), later: [] };
+      const baseline = this.#baselines.get(next.id);
+      const root = baseline?.turn.root;
       if (root) this.#lastTurnEnd.set(root, end.sequence);
       else
         void this.#roots.get(prior.directory)?.root.then(
@@ -301,12 +311,10 @@ export class SessionChangeTracker {
           () => undefined,
         );
       this.#ending.add(end);
-      const baseline = this.#baselines.get(next.id);
       this.#baselines.delete(next.id);
       this.#releaseWaiting(next.id);
       work.push(
-        Promise.resolve(baseline)
-          .then((turn) => this.#turnEnded(next.id, turn, end))
+        this.#turnEnded(next.id, baseline, end)
           .catch(() => undefined)
           .finally(() => this.#ending.delete(end)),
       );
@@ -324,18 +332,26 @@ export class SessionChangeTracker {
     let remaining = PROMPT_BASELINE_MS;
     for (;;) {
       const asked = this.#clock;
-      const turn = await this.#captureBaseline(agent, remaining);
+      const baseline = this.#captureBaseline(agent);
+      const { turn, ready } = baseline;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timedOut = await Promise.race([
+        ready.then(() => false),
+        new Promise<boolean>((resolve) => {
+          timer = setTimeout(() => resolve(true), remaining);
+        }),
+      ]).finally(() => clearTimeout(timer));
       const current = this.#host.agent(agent.id);
       if (this.#closing || !current || current.turnId !== agent.turnId || !active(current.status))
         return;
       // A turn that finished during capture may have written after Git read the checkout.
-      if (turn?.root && turn.dirty && (this.#lastTurnEnd.get(turn.root) ?? 0) > asked) {
+      const stale = !!turn.root && (this.#lastTurnEnd.get(turn.root) ?? 0) > asked;
+      if (!timedOut && stale) {
         remaining = deadline - performance.now();
         if (remaining > 0) continue;
-        turn.dirty = null;
       }
-      if (turn) this.#activateTurn(agent.id, turn);
-      this.#rememberBaseline(agent.id, Promise.resolve(turn));
+      if (timedOut || stale) turn.dispatchedWithoutBaseline = Date.now();
+      this.#activateTurn(agent.id, baseline);
       return;
     }
   }
@@ -532,93 +548,90 @@ export class SessionChangeTracker {
     this.#cleanOverlaps(root);
   }
 
-  #turnStarted(agent: AgentInfo): Promise<Turn | null> {
+  #turnStarted(agent: AgentInfo): Promise<void> {
     const baseline = this.#captureBaseline(agent);
-    this.#rememberBaseline(agent.id, baseline);
-    return baseline;
+    this.#activateTurn(agent.id, baseline);
+    return baseline.ready;
   }
 
-  #rememberBaseline(id: string, baseline: Promise<Turn | null>) {
-    this.#baselines.set(id, baseline);
-    for (const end of this.#ending) end.later.push(baseline);
+  #captureBaseline(agent: AgentInfo): Baseline {
+    const turn: Turn = {
+      directory: agent.directory,
+      root: null,
+      checkout: this.root(agent.directory),
+      since: Date.now(),
+      dirty: null,
+      overlapping: new Map(),
+    };
+    return {
+      turn,
+      ready: this.#trackWork(this.#snapshot(turn).catch(() => undefined)),
+    };
   }
 
-  #captureBaseline(agent: AgentInfo, timeout?: number): Promise<Turn | null> {
-    const turn: Turn = { root: null, since: Date.now(), dirty: null, shared: false };
-    const cancelled = timeout === undefined ? undefined : new AbortController();
-    const snapshot = this.#trackWork(
-      this.#snapshot(agent, turn, cancelled?.signal).catch(() => turn),
-    );
-    let baseline = snapshot;
-    if (cancelled && timeout !== undefined) {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const deadline = new Promise<Turn>((resolve) => {
-        timer = setTimeout(() => {
-          cancelled.abort();
-          resolve(turn);
-        }, timeout);
-      });
-      baseline = Promise.race([snapshot, deadline]).finally(() => clearTimeout(timer));
-    }
-    return baseline;
-  }
-
-  async #snapshot(agent: AgentInfo, turn: Turn, cancelled?: AbortSignal): Promise<Turn | null> {
-    const root = await this.root(agent.directory);
-    if (!root || this.#closing || cancelled?.aborted) return null;
+  async #snapshot(turn: Turn): Promise<void> {
+    const root = await turn.checkout;
+    if (!root || this.#closing) return;
     turn.root = root;
-    if (!cancelled) this.#activateTurn(agent.id, turn);
     const status = await checkoutStatus(root, this.#run).catch(() => null);
-    if (!status || status.size > MAX_SCANNED) return turn;
+    if (!status || status.size > MAX_SCANNED) return;
     const dirty = new Map<string, string>();
-    for (const path of status.keys()) {
-      if (cancelled?.aborted) return turn;
-      dirty.set(path, (await fingerprint(root, path)).print);
+    for (const path of status.keys()) dirty.set(path, (await fingerprint(root, path)).print);
+    turn.dirty = dirty;
+  }
+
+  #activateTurn(sessionId: string, baseline: Baseline) {
+    const { turn } = baseline;
+    for (const [id, { turn: other }] of this.#baselines) {
+      if (id === sessionId || !active(this.#host.agent(id)?.status ?? "idle")) continue;
+      other.overlapping.set(turn.checkout, turn.directory);
+      turn.overlapping.set(other.checkout, other.directory);
     }
-    if (!cancelled?.aborted) turn.dirty = dirty;
-    return turn;
+    this.#baselines.set(sessionId, baseline);
+    for (const end of this.#ending) end.later.push(turn);
   }
 
-  #activateTurn(sessionId: string, turn: Turn) {
-    if (!turn.root) return;
-    for (const [id, other] of this.#turns)
-      // A turn whose end is still being processed is over: it no longer shares this one.
-      if (
-        id !== sessionId &&
-        other.root === turn.root &&
-        active(this.#host.agent(id)?.status ?? "idle")
-      ) {
-        other.shared = true;
-        turn.shared = true;
-      }
-    this.#turns.set(sessionId, turn);
-  }
-
-  async #turnEnded(sessionId: string, turn: Turn | null | undefined, end: TurnEnd) {
+  async #turnEnded(sessionId: string, baseline: Baseline | undefined, end: TurnEnd) {
     if (this.#closing) return;
     if (this.#pendingEdits.has(sessionId)) await this.#flushEdit(sessionId).catch(() => undefined);
+    const turn = baseline?.turn;
+    await baseline?.ready;
     if (this.#closing) return;
-    if (turn && this.#turns.get(sessionId) === turn) this.#turns.delete(sessionId);
     const agent = this.#host.agent(sessionId);
     const root = turn?.root ?? (agent ? await this.root(agent.directory) : null);
     if (!root || this.#closing) return;
-    if (turn?.dirty && !turn.shared && agent) {
+    const shared =
+      turn &&
+      (
+        await Promise.all(
+          Array.from(turn.overlapping, async ([checkout, directory]) =>
+            matchesCheckout(root, await checkout, directory),
+          ),
+        )
+      ).includes(true);
+    if (this.#closing) return;
+    if (turn?.dirty && !shared && agent) {
       const status = await checkoutStatus(root, this.#run).catch(() => null);
       if (status && status.size <= MAX_SCANNED) {
-        const candidates = new Map<string, string>();
+        const candidates = new Map<string, { print: string; modified: number }>();
         for (const path of status.keys()) {
           // Changed since the start, or written after the prompt went out: the snapshot is read
           // while the turn begins, so a quick command can beat it.
           const { print, modified } = await fingerprint(root, path);
-          if (turn.dirty.get(path) === print && modified < turn.since) continue;
-          candidates.set(path, print);
+          const dispatched = turn.dispatchedWithoutBaseline;
+          if (dispatched !== undefined) {
+            // The late snapshot can include this turn's edits. Only a write inside the
+            // dispatch-to-end window is evidence, and a deletion has no timestamp.
+            if (modified < dispatched || modified >= end.at) continue;
+          } else if (turn.dirty.get(path) === print && modified < turn.since) continue;
+          candidates.set(path, { print, modified });
         }
         let next: Turn | undefined;
         if (candidates.size) {
-          // An unresolved checkout may be this one, but cannot bound the earlier scan.
-          for (const pending of end.later.slice()) {
-            const later = await pending;
-            if (!later || (later.root !== null && later.root !== root)) continue;
+          // Only the next prompt in this checkout bounds the scan. Root probes have their own
+          // deadline, so a different checkout's slow status scan never holds up attribution.
+          for (const later of end.later.slice()) {
+            if (!(await matchesCheckout(root, await later.checkout, later.directory))) continue;
             next = later;
             break;
           }
@@ -630,13 +643,17 @@ export class SessionChangeTracker {
         );
         const now = new Date().toISOString();
         let changed = false;
-        for (const [path, print] of candidates) {
+        for (const [path, { print, modified }] of candidates) {
           if (others.has(path) || (this.#touched.get(`${sessionId}\0${path}`) ?? 0) > end.sequence)
             continue;
           if (next) {
-            if (!next.dirty) continue;
-            const nextPrint = next.dirty.get(path);
-            if (nextPrint !== print && nextPrint === turn.dirty.get(path)) continue;
+            if (!next.dirty || next.dispatchedWithoutBaseline !== undefined) {
+              // Without a usable boundary snapshot, a write before this turn ended still counts.
+              if (modified === 0 || modified >= end.at) continue;
+            } else {
+              const nextPrint = next.dirty.get(path);
+              if (nextPrint !== print && nextPrint === turn.dirty.get(path)) continue;
+            }
           }
           this.#track(sessionId, root, path, now);
           changed = true;
@@ -739,6 +756,13 @@ async function editVersion(file: string): Promise<string | null> {
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : null;
   }
+}
+
+/** A failed probe can only affect the earlier scan if the folder may be in its checkout. */
+async function matchesCheckout(root: string, resolved: string | null, directory: string) {
+  if (resolved !== null) return resolved === root;
+  const path = relative(root, await realpath(directory).catch(() => directory));
+  return path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path);
 }
 
 /** `file` relative to `root` with forward slashes, or null when it is outside the checkout. */
