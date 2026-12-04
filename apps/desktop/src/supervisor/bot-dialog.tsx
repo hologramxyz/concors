@@ -92,10 +92,6 @@ export function BotDialog({
   );
   const changed = name.trim() !== initialName.trim() || role.trim() !== initialRole.trim();
   const ready = !!name.trim() && changed && !pending;
-  // Making a bot, the main button always looks ready: pressed without a name it asks for one by
-  // moving focus to Name. Changing a bot, Save waits for a change. Both wait while saving.
-  const editing = !!initialName.trim();
-  const submitDisabled = pending || (editing && !ready);
   const picked = botRole(role);
   const choose = (patch: Partial<CharacterAppearance>) =>
     setAppearance((current) => ({ ...current, ...patch }));
@@ -175,7 +171,7 @@ export function BotDialog({
     <Button
       type="submit"
       size={phone ? "lg" : "xl"}
-      disabled={submitDisabled}
+      disabled={!ready}
       className={phone ? "w-full" : "w-full max-w-[280px]"}
     >
       {submit}
@@ -349,11 +345,6 @@ export function BotDialog({
           }}
           onSubmit={(event) => {
             event.preventDefault();
-            if (pending) return;
-            if (!name.trim()) {
-              first.current?.focus();
-              return;
-            }
             if (!ready) return;
             setPending(true);
             setError(null);

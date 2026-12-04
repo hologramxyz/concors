@@ -89,7 +89,7 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(nameField).toBeFocused();
       const create = dialog.getByRole("button", { name: "Create", exact: true });
       await expect(create).toBeInViewport();
-      // Create fills the footer's width, and without a name it makes nothing and asks for one.
+      // Create fills the footer's width and waits for a name.
       const footerArea = dialog.locator('[data-slot="dialog-footer"]');
       await expect(footerArea.getByRole("button", { name: "Create", exact: true })).toHaveCount(1);
       const [createBox, footerInner] = [
@@ -103,11 +103,8 @@ for (const scheme of ["light", "dark"] as const) {
         }),
       ];
       expect(Math.abs((createBox?.width ?? 0) - footerInner)).toBeLessThanOrEqual(1);
-      await expect(create).toBeEnabled();
-      await create.tap();
-      await expect(dialog).toBeVisible();
-      await expect(nameField).toBeFocused();
-      await expect.poll(() => page.evaluate(() => window.botDialogSubmitted)).toBeUndefined();
+      // Create waits for a name.
+      await expect(create).toBeDisabled();
 
       // Every choice is at least 44pt each way.
       for (const group of ["Body", "Color", "Material", "Face"]) {

@@ -31,14 +31,10 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await page.getByRole("button", { name: "New bot", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New bot" });
   const create = dialog.getByRole("button", { name: "Create", exact: true });
-  // The name says what it is only by its placeholder. Create looks ready, and without a name it
-  // makes nothing and asks for one.
+  // The name says what it is only by its placeholder, and Create waits for a name.
   await expect(dialog.getByPlaceholder("Name", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("textbox", { name: "Role" })).toHaveCount(0);
-  await expect(create).toBeEnabled();
-  await create.click();
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("textbox", { name: "Name", exact: true })).toBeFocused();
+  await expect(create).toBeDisabled();
   // Four role picks, one at a time. A pick names an unnamed bot, and the next pick renames it.
   const nameField = dialog.getByRole("textbox", { name: "Name", exact: true });
   const choices = dialog.getByRole("group", { name: "Role choices" }).getByRole("button");

@@ -124,39 +124,11 @@ for (const scheme of ["light", "dark"] as const) {
       // The name is centred, in the larger text size.
       await expect(nameField).toHaveCSS("text-align", "center");
       await expect(nameField).toHaveCSS("font-size", "16px");
-      // Without a name, Create stays a normal button: pressing it, or Enter, makes nothing and
-      // asks for the name.
-      await expect(create).toBeEnabled();
-      await create.click();
-      await expect(dialog).toBeVisible();
-      await expect(nameField).toBeFocused();
+      // Create waits for a name: Enter without one makes nothing.
+      await expect(create).toBeDisabled();
       await page.keyboard.press("Enter");
       await expect(dialog).toBeVisible();
-      await expect(nameField).toBeFocused();
       await expect(nameField).toHaveValue("");
-      // And it is the full primary colour, not a faded one, while it is not hovered.
-      await page.mouse.move(0, 0);
-      // The button's colour fades back from its hover colour, so wait for it to settle.
-      const fillOf = () =>
-        create.evaluate((button) => {
-          const probe = document.createElement("span");
-          probe.style.background = "var(--primary)";
-          button.parentElement?.append(probe);
-          const primary = getComputedStyle(probe).backgroundColor;
-          probe.remove();
-          const style = getComputedStyle(button);
-          return { primary, background: style.backgroundColor, opacity: style.opacity };
-        });
-      await expect
-        .poll(async () => {
-          const now = await fillOf();
-          return now.background === now.primary && now.opacity === "1";
-        })
-        .toBe(true);
-      const fill = await fillOf();
-      expect(fill.primary).toMatch(
-        scheme === "light" ? /^rgb\(32, 33, 31\)$/ : /^rgb\(237, 237, 237\)$/,
-      );
       await expect(dialog.getByRole("textbox", { name: "Role" })).toHaveCount(0);
       for (const [group, count] of Object.entries({ Body: 12, Color: 12, Material: 3, Face: 9 })) {
         const radios = dialog.getByRole("radiogroup", { name: group }).getByRole("radio");
