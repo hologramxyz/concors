@@ -1,8 +1,15 @@
 import { parentPort } from "node:worker_threads";
 import { diffLines } from "diff";
 
-export type CountRequest = { id: number; prior: string; current: string };
-export type CountReply = { id: number; counts: { added: number; removed: number } | null };
+export interface CountRequest {
+  id: number;
+  prior: string;
+  current: string;
+}
+export interface CountReply {
+  id: number;
+  counts: { added: number; removed: number } | null;
+}
 
 parentPort?.on("message", ({ id, prior, current }: CountRequest) => {
   const changes = diffLines(prior, current, { timeout: 100 });
