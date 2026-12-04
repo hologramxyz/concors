@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import type { ReviewState } from "./needs-you-rows";
 import { plainStatus } from "./plain-status";
-import { fromWorkspace, insideOwn } from "./card-path";
+import { shortPaths } from "./card-path";
 import { reviewKey, severalWorkspaces, type OverviewRow } from "./overview-model";
 import { OverviewReview } from "./overview-review";
 
@@ -39,17 +39,7 @@ export function NeedsYouDialog({
   // Its workspace before the chat's name only when what waits comes from more than one, as on the
   // rows.
   const several = severalWorkspaces(rows);
-  // Paths inside a workspace from its folder's name down, as is a chat's own folder; a bot's
-  // own folder, whose name is only its ID, from inside it.
-  const home = active?.agent.supervisor ? active.agent.directory : null;
-  const roots = [
-    ...(workspace?.projects ?? []).map((project) => project.directory),
-    ...(active && !home ? [active.agent.directory] : []),
-  ];
-  const short = (path: string) => {
-    const inside = insideOwn(path, home);
-    return inside === path ? (fromWorkspace(path, roots) ?? path) : inside;
-  };
+  const short = shortPaths(workspace, active?.agent);
   // An item answered while it shows gives way to the next one still waiting.
   useLayoutEffect(() => {
     if (!review || position >= 0) return;

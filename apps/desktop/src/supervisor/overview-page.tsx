@@ -126,10 +126,9 @@ export function Overview({
           now={now}
           compact={compact}
           reviewing={review?.key ?? null}
-          onReview={onReview}
           onOpenAgent={onOpenAgent}
           canAsk={session.canAsk}
-          onAsk={(worker) => ask(worker)}
+          onAsk={ask}
         />
       ) : (
         <SupervisorBoard

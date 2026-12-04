@@ -6,6 +6,7 @@ import { approvalParts, approvalSummary } from "@/agents/approval-summary";
 import { AgentMarkdown } from "@/agents/markdown";
 import { ApprovalDetailsView, ApprovalReview, PendingInput } from "@/agents/pending-input";
 import { Button } from "@/components/ui/button";
+import { cn } from "cn";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { trimClampEnd } from "./finished-notice";
 import type { OverviewRow } from "./overview-model";
@@ -14,30 +15,39 @@ import { TryAgain } from "./try-again";
 import { useExplanation } from "./explanation";
 import { supervisorAgentName } from "./reference-context";
 
+/**
+ * What a Needs you item waits on, and its answers. In the dialog: a header that steps through the
+ * items, its title and chat, then what it is. `inline`, under its List row's own line, which already
+ * says what it needs and names its chat: only the written explanation (nothing while there is none),
+ * the same "Details", the answers, then "Open chat" and asking at the right.
+ */
 export function OverviewReview({
   row,
-  workspace,
-  title,
+  workspace = "",
+  title = "",
   short,
-  index,
-  count,
+  index = 0,
+  count = 1,
   onMove,
   onClose,
   onOpen,
   onAsk,
   canAsk,
   askLabel = "Ask Supervisor",
+  inline = false,
 }: {
   row: OverviewRow;
-  workspace: string;
+  workspace?: string;
   /** What it needs, in one plain sentence (see `plainStatus`). */
-  title: string;
+  title?: string;
   /** A path in the request box as shown; the full one stays in its tooltip. */
   short: (path: string) => string;
-  index: number;
-  count: number;
-  onMove: (direction: number) => void;
-  onClose: () => void;
+  index?: number;
+  count?: number;
+  onMove?: (direction: number) => void;
+  onClose?: () => void;
+  /** Under its List row, expanded in place, rather than in the dialog. */
+  inline?: boolean;
   /** Opens the item's chat, from its name. */
   onOpen: () => void;
   /** Mentions the item's chat in the Supervisor's message, with what was selected in the card. */
@@ -102,7 +112,10 @@ export function OverviewReview({
     <button
       type="button"
       disabled={!canAsk}
-      className="mobile-hit-area ml-auto flex items-center gap-1 rounded text-xs text-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+      className={cn(
+        "mobile-hit-area flex items-center gap-1 rounded text-xs text-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+        !inline && "ml-auto",
+      )}
       onPointerDown={takeQuote}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") takeQuote();
@@ -118,58 +131,73 @@ export function OverviewReview({
     </button>
   );
   return (
-    <div ref={root} className="flex min-h-0 min-w-0 flex-col gap-4">
-      <div className="flex shrink-0 items-center gap-1">
-        <span role="status" className="mr-auto text-sm">
-          Needs you{" "}
-          <span className="text-muted-foreground">
-            {index + 1} of {count}
+    <div ref={root} className={cn("flex min-h-0 min-w-0 flex-col", inline ? "gap-3" : "gap-4")}>
+      {!inline && (
+        <div className="flex shrink-0 items-center gap-1">
+          <span role="status" className="mr-auto text-sm">
+            Needs you{" "}
+            <span className="text-muted-foreground">
+              {index + 1} of {count}
+            </span>
           </span>
-        </span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Previous item"
-          disabled={index === 0}
-          onClick={() => onMove(-1)}
-        >
-          <ChevronUp />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Next item"
-          disabled={index === count - 1}
-          onClick={() => onMove(1)}
-        >
-          <ChevronDown />
-        </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="Close review" onClick={onClose}>
-          <X />
-        </Button>
-      </div>
-      <div className="shrink-0 space-y-1.5">
-        {title && <h3 className="line-clamp-2 text-base font-medium break-words">{title}</h3>}
-        {/* Its workspace, and the chat's name, the way to it, linked as a Supervisor chat notice
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Previous item"
+            disabled={index === 0}
+            onClick={() => onMove?.(-1)}
+          >
+            <ChevronUp />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Next item"
+            disabled={index === count - 1}
+            onClick={() => onMove?.(1)}
+          >
+            <ChevronDown />
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Close review" onClick={onClose}>
+            <X />
+          </Button>
+        </div>
+      )}
+      {!inline && (
+        <div className="shrink-0 space-y-1.5">
+          {title && <h3 className="line-clamp-2 text-base font-medium break-words">{title}</h3>}
+          {/* Its workspace, and the chat's name, the way to it, linked as a Supervisor chat notice
             row links it. The Supervisor's own item has neither. */}
-        {!agent.supervisor && (
-          <p className="text-xs break-words text-muted-foreground">
-            {workspace && `${workspace} / `}
-            <button
-              type="button"
-              role="link"
-              onClick={onOpen}
-              className="text-link rounded-sm text-left break-words underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              {supervisorAgentName(agent)}
-            </button>
-          </p>
-        )}
-      </div>
+          {!agent.supervisor && (
+            <p className="text-xs break-words text-muted-foreground">
+              {workspace && `${workspace} / `}
+              <button
+                type="button"
+                role="link"
+                onClick={onOpen}
+                className="text-link rounded-sm text-left break-words underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                {supervisorAgentName(agent)}
+              </button>
+            </p>
+          )}
+        </div>
+      )}
       {/* What it is, why and what happens next, in a small model's plain words: in place of the
           agent's last message, with a loading line while it is written. Without one, as before; none
           at all for a question whose explanation would only restate it. */}
-      {explanation.status === "pending" ? (
+      {inline ? (
+        // Under the row only what was written for it: no loading line, no fallback.
+        explanation.status === "ready" && (
+          <p
+            data-overview-review-explanation=""
+            // The List's body text, as the row above it.
+            className="selectable shrink-0 text-ui break-words text-foreground"
+          >
+            {explanation.text}
+          </p>
+        )
+      ) : explanation.status === "pending" ? (
         <span
           data-overview-review-explanation-loading=""
           aria-hidden="true"
@@ -224,12 +252,26 @@ export function OverviewReview({
           asking the Supervisor at the right edge. */}
       <div
         data-overview-review-actions=""
-        className="-mx-5 flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 border-t px-5 pt-4"
+        className={cn(
+          "flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2",
+          !inline && "-mx-5 border-t px-5 pt-4",
+        )}
       >
         {approval && <QuickApproval key={approval.id} agent={agent} pending={approval} />}
         {failed && <TryAgain key={agent.turnId ?? agent.id} agent={agent} />}
         {pending?.kind === "questions" && (
           <div ref={setAnswers} className="flex flex-wrap items-center gap-1.5" />
+        )}
+        {/* Under a row, the way to its chat at the right, before asking. */}
+        {inline && (
+          <button
+            type="button"
+            role="link"
+            onClick={onOpen}
+            className="text-link ml-auto rounded-sm text-xs underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            Open chat
+          </button>
         )}
         {ask}
       </div>

@@ -1,7 +1,8 @@
-import { useContext, type ReactNode } from "react";
+import { useContext, useId, useRef, type ReactNode } from "react";
 import { Check, XCircle } from "lucide-react";
 import { cn } from "cn";
 import { AgentLoadingIcon } from "@/agents/activity";
+import { Collapse } from "@/agents/collapse";
 import { Button } from "@/components/ui/button";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { shortAge } from "@/lib/format-date";
@@ -9,6 +10,7 @@ import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { AskButton } from "./ask-button";
 import { useExplanation } from "./explanation";
 import { reviewKey, type OverviewGroup, type OverviewRow } from "./overview-model";
+import { OverviewReview } from "./overview-review";
 import { plainStatus } from "./plain-status";
 import { QuickApproval } from "./quick-approval";
 import { supervisorAgentName } from "./reference-context";
@@ -48,7 +50,9 @@ export function GroupIcon({ group, failed = false }: { group: OverviewGroup; fai
  * is hovered, focused or selected; on a phone, on Needs you items. The workspace shows only when
  * several are on screen, and gives way before the chat's name. No model, no command, no path.
  * The whole item is one target: a Needs you item opens the review (on a phone, the chat), any
- * other its chat; its own controls sit above it.
+ * other its chat; its own controls sit above it. A desktop List's Needs you row instead expands in
+ * place, like a to-do: under its line, what it waits on, its answers (moved down from the line, so
+ * they never show twice), "Open chat" and asking. Escape inside it folds it again.
  */
 export function OverviewCard({
   row,
@@ -60,6 +64,7 @@ export function OverviewCard({
   onReview,
   onAsk,
   canAsk,
+  expand,
 }: {
   row: OverviewRow;
   /** The chat's workspace, when items from several workspaces are on screen. */
@@ -72,10 +77,23 @@ export function OverviewCard({
   onOpen: () => void;
   /** Opens the review on it; absent on a phone and for rows that need nothing. */
   onReview?: (() => void) | undefined;
-  onAsk: () => void;
+  /** With what was selected in an expanded row's review, to quote. */
+  onAsk: (quote?: string) => void;
   canAsk: boolean;
+  /** A desktop List's Needs you row: it expands in place rather than opening the review dialog. */
+  expand?:
+    | {
+        open: boolean;
+        onToggle: () => void;
+        /** A path in its details as shown, as the dialog shows it. */
+        short: (path: string) => string;
+      }
+    | undefined;
 }) {
   const compact = useContext(CompactLayoutContext);
+  const panel = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
+  const open = !!expand?.open;
   const { agent, needs } = row;
   const waiting = row.group === "Needs you";
   // The written explanation is the Needs you dialog's alone; asked for here still, as before, so the
@@ -97,12 +115,12 @@ export function OverviewCard({
   // A desktop shows asking only on the item in hand; a phone, on what waits for the person.
   const ask = (className?: string, iconOnly = false) =>
     compact ? (
-      waiting && <AskButton label="Ask Supervisor" disabled={!canAsk} onClick={onAsk} />
+      waiting && <AskButton label="Ask Supervisor" disabled={!canAsk} onClick={() => onAsk()} />
     ) : (
       <AskButton
         label="Ask Supervisor"
         disabled={!canAsk}
-        onClick={onAsk}
+        onClick={() => onAsk()}
         iconOnly={iconOnly}
         className={cn(
           "opacity-0 group-hover/item:opacity-100 group-has-[:focus-visible]/item:opacity-100",
@@ -121,9 +139,10 @@ export function OverviewCard({
         <Button size="xs" variant="outline" className={control} onClick={onOpen}>
           Review queue
         </Button>
-      ) : question && onReview ? (
-        // A question is answered in the review, which has room for its choices.
-        <Button size="xs" className={control} onClick={onReview}>
+      ) : question && (onReview ?? expand) ? (
+        // A question is answered in the review, which has room for its choices: the dialog, or the
+        // row expanded.
+        <Button size="xs" className={control} onClick={onReview ?? expand?.onToggle}>
           Answer
         </Button>
       ) : (
@@ -135,7 +154,7 @@ export function OverviewCard({
   );
   // The chat's name: on a Needs you item with a review, its own way to the chat.
   const chatName = (className: string) =>
-    onReview ? (
+    onReview || expand ? (
       <button
         type="button"
         role="link"
@@ -238,12 +257,69 @@ export function OverviewCard({
         >
           {sentence}
         </p>
-        {ask("ml-0")}
-        {answers}
+        {/* Expanded, the answers and asking move down into the row's footer. */}
+        {!open && ask("ml-0")}
+        {!open && answers}
         {changed()}
         {/* Ages line up in a slot of their own: "now", "5m", "12h", "3d". */}
         <span className={cn("w-8 shrink-0 text-right", quiet)}>{age}</span>
       </div>
+    );
+
+  if (expand)
+    return (
+      <li
+        data-overview-card={layout}
+        data-overview-needs-row=""
+        data-overview-expanded={open || undefined}
+        data-selected={selected || open || undefined}
+        className={cn(
+          "group/item min-w-0 rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70",
+          (selected || open) && "bg-sidebar-accent hover:bg-sidebar-accent",
+        )}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || !open || event.defaultPrevented) return;
+          event.preventDefault();
+          event.stopPropagation();
+          expand.onToggle();
+          toggle.current?.focus();
+        }}
+      >
+        {/* The row's own line toggles it; what opens under it is not a target, so its words can be
+            selected. */}
+        <div className="relative">
+          <button
+            ref={toggle}
+            type="button"
+            onClick={expand.onToggle}
+            aria-label={`Review ${name}`}
+            aria-expanded={open}
+            aria-controls={panel}
+            data-overview-row={row.group}
+            data-overview-review={reviewKey(row)}
+            className="absolute inset-0 rounded-md outline-none"
+          />
+          {body}
+        </div>
+        <div id={panel}>
+          <Collapse open={open}>
+            {/* From the "Workspace / Chat" text's edge to the age's. */}
+            <div className="flex gap-2 px-2 pt-1 pb-3">
+              <span aria-hidden="true" className="w-[20px] shrink-0" />
+              <div className="min-w-0 flex-1">
+                <OverviewReview
+                  inline
+                  row={row}
+                  short={expand.short}
+                  onOpen={onOpen}
+                  onAsk={onAsk}
+                  canAsk={canAsk}
+                />
+              </div>
+            </div>
+          </Collapse>
+        </div>
+      </li>
     );
 
   return (

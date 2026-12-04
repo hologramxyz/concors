@@ -16,6 +16,7 @@ import {
   type OverviewRow,
 } from "./overview-model";
 import { GroupIcon, OverviewCard } from "./overview-card";
+import { shortPaths } from "./card-path";
 
 /** Whether Done lists every row: kept while the app is open, as the panel opens and closes. */
 let doneAllKept = false;
@@ -46,8 +47,8 @@ export function GroupCount({ group, count }: { group: string; count: number }) {
  * Overview's List: every chat at a glance, grouped by what it needs (Needs you, Working, Ready for
  * review, Done), each saying what it needs and what it last said, so chats need not be opened one
  * by one to know where they stand. Done starts folded. It is drawn with the sidebar's own parts
- * (sections, rows, dots, spinner), so the two read as one product. A Needs you row opens the
- * review dialog on a desktop, its chat on a phone; any other row opens its chat.
+ * (sections, rows, dots, spinner), so the two read as one product. A Needs you row expands in
+ * place on a desktop, one at a time, and opens its chat on a phone; any other row opens its chat.
  */
 export function OverviewList({
   workspace,
@@ -60,7 +61,6 @@ export function OverviewList({
   canAsk,
   onAsk,
   reviewing,
-  onReview,
 }: {
   workspace: WorkspaceSnapshot | null;
   /** What it lists, already filtered to the workspaces chosen (see `useOverviewRows`). */
@@ -69,13 +69,12 @@ export function OverviewList({
   warning: string | null;
   now: number;
   compact: boolean;
-  /** The Needs you item the review dialog shows. */
+  /** The Needs you item the review dialog shows, opened from elsewhere (the header's count). */
   reviewing: string | null;
-  onReview: (key: string) => void;
   onOpenAgent: (sessionId: string) => void;
   canAsk: boolean;
-  /** Mentions the item's chat in the Supervisor's message. */
-  onAsk: (agent: AgentInfo) => void;
+  /** Mentions the item's chat in the Supervisor's message, with what was selected to quote. */
+  onAsk: (agent: AgentInfo, quote?: string) => void;
 }) {
   const names = new Map(
     [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])].map((project) => [
@@ -84,6 +83,8 @@ export function OverviewList({
     ]),
   );
   const [earlierOpen, setEarlierOpen] = useState(false);
+  // The one Needs you row open in place; opening another folds it.
+  const [expanded, setExpanded] = useState<string | null>(null);
   const [doneAll, setDoneAllState] = useState(doneAllKept);
   const setDoneAll = (next: boolean) => {
     doneAllKept = next;
@@ -127,13 +128,18 @@ export function OverviewList({
             now={now}
             onOpen={() => open(row.agent)}
             selected={!compact && reviewing === reviewKey(row)}
-            onReview={
+            onAsk={(quote) => ask(row.agent, quote)}
+            canAsk={canAsk}
+            expand={
               !compact && row.group === "Needs you" && canReview(row)
-                ? () => onReview(reviewKey(row))
+                ? {
+                    open: expanded === reviewKey(row),
+                    onToggle: () =>
+                      setExpanded(expanded === reviewKey(row) ? null : reviewKey(row)),
+                    short: shortPaths(workspace, row.agent),
+                  }
                 : undefined
             }
-            onAsk={() => ask(row.agent)}
-            canAsk={canAsk}
           />
         );
         return (

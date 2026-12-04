@@ -23,6 +23,20 @@ test.beforeEach(async ({ page }) => {
 /** Overview's List, where these specs look. */
 const list = (page: Page) => page.locator("[data-overview-list]");
 
+/**
+ * Overview's Board, where a Needs you card opens the review dialog (a List row expands in place
+ * instead): its Needs you column.
+ */
+const boardNeeds = async (page: Page) => {
+  await page
+    .getByRole("tablist", { name: "Overview view" })
+    .getByRole("tab", { name: "Board" })
+    .click();
+  const column = page.locator('[data-board-column="Needs you"]');
+  await expect(column).toBeVisible();
+  return column;
+};
+
 test("Overview loads activity before showing its empty state", async ({ page }) => {
   const release = Promise.withResolvers<undefined>();
   await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
@@ -76,7 +90,7 @@ test("Overview shows each session's status, what it needs, and the gist of its o
       /bg-warning/,
     );
     await expect(needsYou.locator("code, pre")).toHaveCount(0);
-    // A row with a review card opens the card; its chat's name is the way to the chat.
+    // A row with a review expands to it; its chat's name is the way to the chat.
     await expect(needsYou.getByRole("button", { name: "Review Game QA" })).toBeVisible();
     await expect(needsYou.getByRole("link", { name: "Game QA", exact: true })).toBeVisible();
     const working = overview.getByRole("region", { name: "Working" });
@@ -141,7 +155,9 @@ async function centred(page: Page, card: Locator) {
   );
 }
 
-test("Needs you reviews and answers approvals and questions in a dialog", async ({ page }) => {
+test("Needs you reviews and answers approvals and questions in a dialog from the Board", async ({
+  page,
+}) => {
   test.setTimeout(90_000);
   const url = "ws://127.0.0.1:7429/ws";
   const bot = botName();
@@ -170,7 +186,7 @@ test("Needs you reviews and answers approvals and questions in a dialog", async 
 
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
-    const needsYou = list(page).getByRole("region", { name: "Needs you" });
+    const needsYou = await boardNeeds(page);
     const row = needsYou.locator("[data-overview-needs-row]").filter({ hasText: "Release editor" });
     const review = row.getByRole("button", { name: "Review Release editor" });
     await expect(needsYou.getByRole("group", { name: "Approvals" })).toHaveCount(0);
@@ -255,7 +271,7 @@ test("Needs you reviews and answers approvals and questions in a dialog", async 
   }
 });
 
-test("a Needs you row with a review card opens it from anywhere but its chat's name", async ({
+test("a Needs you card on the Board opens its review from anywhere but its chat's name", async ({
   page,
 }) => {
   test.setTimeout(90_000);
@@ -297,8 +313,7 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
     const supervisor = page.getByTestId("supervisor-page");
-    const overview = list(page);
-    const needsYou = overview.getByRole("region", { name: "Needs you" });
+    const needsYou = await boardNeeds(page);
     const row = needsYou.locator("[data-overview-needs-row]").filter({ hasText: "Game QA" });
     const target = row.getByRole("button", { name: "Review Game QA" });
     const name = row.getByRole("link", { name: "Game QA", exact: true });
@@ -495,8 +510,7 @@ test("the review card says what the agent last said, and nothing twice", async (
 
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
-    const needsYou = list(page).getByRole("region", { name: "Needs you" });
-    await expect(needsYou).toBeVisible();
+    const needsYou = await boardNeeds(page);
     // A failure from before the app first ran counts as seen; this one needs the person.
     await run({ kind: "send", sessionId: cleanup.notes, text: "fail now" });
     await expect.poll(() => agent(cleanup.notes)?.status).toBe("failed");
@@ -573,11 +587,16 @@ test("the review card says what the agent last said, and nothing twice", async (
     }
     // Its own row, once the card is closed: one line, asking (shown while the row is in hand) just
     // left of the answers, and its age at the right end in a slot of its own.
-    const ownRow = needsYou
-      .locator("[data-overview-needs-row]")
-      .filter({ has: page.getByRole("button", { name: "Review Game QA" }) });
     await page.keyboard.press("Escape");
     await expect(card).toHaveCount(0);
+    await page
+      .getByRole("tablist", { name: "Overview view" })
+      .getByRole("tab", { name: "List" })
+      .click();
+    const ownRow = list(page)
+      .getByRole("region", { name: "Needs you" })
+      .locator("[data-overview-needs-row]")
+      .filter({ has: page.getByRole("button", { name: "Review Game QA" }) });
     const rowActions = ownRow.getByRole("button", {
       name: /^(Allow once|Decline|Ask Supervisor)$/,
     });
@@ -585,7 +604,8 @@ test("the review card says what the agent last said, and nothing twice", async (
     const rowBoxes = await lefts(rowActions);
     expect([...rowBoxes].sort((a, b) => a - b)).toEqual(rowBoxes);
     const rowSides = await ownRow.evaluate((li) => {
-      const content = li.querySelector(":scope > div") as HTMLElement;
+      // The row's own line, under its toggle.
+      const content = li.querySelector(":scope > div > div") as HTMLElement;
       const box = content.getBoundingClientRect();
       const age = content.lastElementChild?.getBoundingClientRect();
       return {
@@ -601,6 +621,7 @@ test("the review card says what the agent last said, and nothing twice", async (
       ),
     );
     expect(rowSides.ageRight).toBe(rowSides.contentRight);
+    await boardNeeds(page);
     await open("Game QA");
     await expect(card.getByRole("button", { name: "Open chat" })).toHaveCount(0);
     // The command only behind "Details", closed.
@@ -693,7 +714,7 @@ test("each waiting item has a written explanation in place of the agent's messag
     await expect.poll(() => control.workspace).not.toBeNull();
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
-    const needsYou = list(page).getByRole("region", { name: "Needs you" });
+    const needsYou = await boardNeeds(page);
     const card = page.getByRole("dialog", { name: "Review Needs you item" });
     const loading = card.locator("[data-overview-review-explanation-loading]");
     const explanation = card.locator("[data-overview-review-explanation]");
@@ -782,7 +803,7 @@ test("the review fits in the window without scrolling its answer controls", asyn
     await page.goto("/");
     const dismiss = page.getByRole("button", { name: "Dismiss account connection" });
     if (await dismiss.isVisible()) await dismiss.click();
-    const needs = page.getByRole("region", { name: "Needs you" });
+    const needs = await boardNeeds(page);
     const card = page.getByRole("dialog", { name: "Review Needs you item" });
     const short = needs.getByRole("button", { name: "Review Game QA" });
     const long = needs.getByRole("button", { name: "Review Release editor" });
@@ -1047,6 +1068,142 @@ test("finished work names the files it changed just before its age, and nothing 
       .locator('[data-board-column="Ready for review"] [data-board-card]')
       .filter({ hasText: "Edited notes" });
     await expect(card.locator("[data-overview-files]")).toHaveText("1 file");
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
+});
+
+test("a Needs you row in the List expands in place, one at a time; the Board opens the dialog", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const url = "ws://127.0.0.1:7429/ws";
+  const bot = botName();
+  const cleanup = await seedSupervisorWorkspaces(url, { bot, delegate: false });
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "Needs you expand", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  const agent = (id: string) => control.agents.find((a) => a.id === id);
+  const run = async (operation: Parameters<typeof control.requestAgent>[0]) => {
+    const result = await control.requestAgent(operation, crypto.randomUUID());
+    expect(result.outcome.status).toBe("ok");
+  };
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    await run({ kind: "send", sessionId: cleanup.tests, text: "Please approve the test command" });
+    await expect.poll(() => agent(cleanup.tests)?.status).toBe("needs_input");
+    await run({ kind: "send", sessionId: cleanup.notes, text: "Please approve the long command" });
+    await expect.poll(() => agent(cleanup.notes)?.status).toBe("needs_input");
+
+    await signedIn(page, "Simone", undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const needsYou = list(page).getByRole("region", { name: "Needs you" });
+    const row = (chat: string) =>
+      needsYou.locator("[data-overview-needs-row]").filter({
+        has: page.getByRole("button", { name: `Review ${chat}` }),
+      });
+    const toggle = (chat: string) => row(chat).getByRole("button", { name: `Review ${chat}` });
+    const qa = row("Game QA");
+    const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
+    const visibleButtons = (name: string) =>
+      qa.getByRole("button", { name, exact: true }).filter({ visible: true });
+
+    // Collapsed: one line, its answers on it.
+    await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "false");
+    await expect(visibleButtons("Allow once")).toHaveCount(1);
+
+    // A click on the row, away from its buttons, expands it in place: no dialog.
+    await toggle("Game QA").click({ position: { x: 8, y: 6 } });
+    await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "true");
+    await expect(dialog).toHaveCount(0);
+    // The written explanation, the same as the dialog's, starting where "Workspace / Chat" does.
+    const explanation = qa.locator("[data-overview-review-explanation]");
+    await expect(explanation).toHaveText(/^It wants your OK before it goes on\./);
+    const edges = await qa.evaluate((li) =>
+      ["h3", "[data-overview-review-explanation]", "[data-overview-review-actions]"].map(
+        (selector) => Math.round(li.querySelector(selector)?.getBoundingClientRect().left ?? -1),
+      ),
+    );
+    expect(new Set(edges).size).toBe(1);
+    // The command behind the same closed "Details".
+    const details = qa.getByRole("button", { name: "Details" });
+    await expect(details).toHaveAttribute("aria-expanded", "false");
+    await expect(qa.locator("pre")).toBeHidden();
+    await details.click();
+    await expect(qa.locator("pre")).toHaveText("pnpm test");
+    // The answers moved down to its footer, never shown twice; then the chat and asking at the right.
+    await expect(
+      qa.locator("[data-overview-review-actions] button").filter({ visible: true }),
+    ).toHaveText(["Allow once", "Decline", "Open chat", "Ask Supervisor"]);
+    for (const name of ["Allow once", "Decline", "Ask Supervisor"])
+      await expect(visibleButtons(name)).toHaveCount(1);
+
+    // A second click folds it.
+    await toggle("Game QA").click({ position: { x: 8, y: 6 } });
+    await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "false");
+    await expect(explanation).toBeHidden();
+    await expect(visibleButtons("Allow once")).toHaveCount(1);
+
+    // One open at a time: opening another folds the first.
+    await toggle("Game QA").click({ position: { x: 8, y: 6 } });
+    await toggle("Release editor").click({ position: { x: 8, y: 6 } });
+    await expect(toggle("Release editor")).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "false");
+    await expect(needsYou.locator("[data-overview-expanded]")).toHaveCount(1);
+
+    // Escape with focus inside folds it and gives the row its focus back.
+    await row("Release editor").getByRole("button", { name: "Details" }).focus();
+    await page.keyboard.press("Escape");
+    await expect(toggle("Release editor")).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle("Release editor")).toBeFocused();
+
+    // From the keyboard: Enter and Space toggle it; Tab goes past its name into what opened, in
+    // order.
+    await toggle("Game QA").focus();
+    await page.keyboard.press("Enter");
+    await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Tab");
+    await expect(qa.getByRole("link", { name: "Game QA", exact: true })).toBeFocused();
+    for (const name of ["Details", "Allow once", "Decline", "Open chat", "Ask Supervisor"]) {
+      await page.keyboard.press("Tab");
+      await expect(qa.getByRole(name === "Open chat" ? "link" : "button", { name })).toBeFocused();
+    }
+    await toggle("Game QA").focus();
+    await page.keyboard.press(" ");
+    await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "false");
+    await page.keyboard.press(" ");
+    await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "true");
+
+    // Answered from it, the item leaves Needs you as it always has.
+    await qa
+      .locator("[data-overview-review-actions]")
+      .getByRole("button", { name: "Decline", exact: true })
+      .click();
+    await expect(qa).toHaveCount(0);
+
+    // The Board's card still opens the dialog.
+    const column = await boardNeeds(page);
+    await column
+      .getByRole("button", { name: "Review Release editor" })
+      .click({ position: { x: 8, y: 6 } });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+
+    // "Open chat" opens the chat.
+    await page
+      .getByRole("tablist", { name: "Overview view" })
+      .getByRole("tab", { name: "List" })
+      .click();
+    await toggle("Release editor").click({ position: { x: 8, y: 6 } });
+    await row("Release editor").getByRole("link", { name: "Open chat" }).click();
+    await expect(page.getByTestId("supervisor-page")).toHaveCount(0);
+    await expect(page.getByRole("log").first()).toBeVisible();
   } finally {
     off();
     control.disconnect();

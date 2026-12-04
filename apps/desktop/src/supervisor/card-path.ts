@@ -1,4 +1,5 @@
 import { shortPath } from "@/agents/short-path";
+import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 
 /**
  * A path on a card: inside a workspace, from the workspace's own folder down
@@ -65,4 +66,20 @@ export function shortenPaths(text: string, roots: readonly string[]): string {
     const path = match.slice(0, match.length - end.length);
     return path.length > 1 ? cardPath(path, roots) + end : match;
   });
+}
+
+/**
+ * How an item's review shows a path: inside a workspace from its folder's name down, as is a chat's
+ * own folder; a bot's own folder, whose name is only its ID, from inside it.
+ */
+export function shortPaths(workspace: WorkspaceSnapshot | null, agent: AgentInfo | undefined) {
+  const home = agent?.supervisor ? agent.directory : null;
+  const roots = [
+    ...(workspace?.projects ?? []).map((project) => project.directory),
+    ...(agent && !home ? [agent.directory] : []),
+  ];
+  return (path: string) => {
+    const inside = insideOwn(path, home);
+    return inside === path ? (fromWorkspace(path, roots) ?? path) : inside;
+  };
 }
