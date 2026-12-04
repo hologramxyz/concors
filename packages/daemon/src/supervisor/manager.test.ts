@@ -4,10 +4,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type {
-  SupervisorControlSchema,
-  AgentOperation,
-  SupervisorDelivery,
+import {
+  SUPERVISOR_LEFT_TITLE,
+  SUPERVISOR_STATUS_TITLE,
+  SupervisorStatusSchema,
+  type SupervisorControlSchema,
+  type AgentOperation,
+  type SupervisorDelivery,
 } from "@concors/protocol";
 import type { z } from "zod";
 import { WorkspaceStore } from "../workspace/store.ts";
@@ -22,7 +25,8 @@ import {
   handoffRepeats,
 } from "./manager.ts";
 import { MANAGER, SupervisorTools, teamInstructions, workspaceWorkInstructions } from "./tools.ts";
-import type { ExplainModel } from "./explain.ts";
+import { explainKey, type ExplainModel } from "./explain.ts";
+import { RISK_REASONS, UNCHECKED_REASON } from "./risk.ts";
 import { WATCH_LIMIT, busy } from "./watch.ts";
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -2521,5 +2525,186 @@ describe("changedFiles", () => {
       ]),
     ).toBe(2);
     expect(changedFiles([])).toBe(0);
+  });
+});
+
+describe("status message and Allow all", () => {
+  /** A small model that picks as the prompt's request deserves, as the real one is asked to. */
+  const picker: ExplainModel = async ({ prompt }) => {
+    if (prompt.includes("EXPLAIN-FAIL")) throw new Error("No explanation");
+    if (prompt.includes("git push"))
+      return {
+        text: "It wants to push.\nPICK: decline\nRISK: risky - pushes to the remote",
+        model: "fake",
+      };
+    if (prompt.includes("Question for the person"))
+      return {
+        text: "It has a question.\nPICK: Blue\nRISK: safe - one of its choices",
+        model: "fake",
+      };
+    return {
+      text: "It wants to run a check.\nPICK: allow\nRISK: safe - only runs checks",
+      model: "fake",
+    };
+  };
+  const statuses = (f: Awaited<ReturnType<typeof setup>>) =>
+    f.store
+      .agentConversation(f.source.id)
+      .items.filter((item) => item.title === SUPERVISOR_STATUS_TITLE);
+  const opened = (f: Awaited<ReturnType<typeof setup>>) =>
+    f.manager.opened({
+      type: "supervisor.request",
+      requestId: randomUUID(),
+      operation: { kind: "opened" },
+    });
+  /** A chat in the workspace that waits on the person after `text`. */
+  async function waiting(f: Awaited<ReturnType<typeof setup>>, text: string) {
+    const target = await f.target();
+    await f.request({ kind: "send", sessionId: target.id, text });
+    await expect.poll(() => f.store.agent(target.id).pending.length).toBe(1);
+    return target;
+  }
+  const detail = (item: { detail: string }) =>
+    SupervisorStatusSchema.parse(JSON.parse(item.detail));
+
+  it("posts once when opened after a change, never on a timer, and again only for something new", async () => {
+    const f = await setup(picker);
+    const tests = await waiting(f, "Please approve the test command");
+    // Something waits, but nothing is posted until the person opens the Supervisor.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(statuses(f)).toHaveLength(0);
+    expect((await opened(f)).outcome.status).toBe("ok");
+    expect(statuses(f)).toHaveLength(1);
+    const first = detail(statuses(f)[0]!);
+    expect(first.items).toEqual([
+      expect.objectContaining({
+        sessionId: tests.id,
+        group: "need-you",
+        kind: "approval",
+        text: "wants to run pnpm test.",
+        pick: "allow",
+        why: "Only runs checks.",
+      }),
+    ]);
+    expect(statuses(f)[0]!.text).toContain("**1 needs you**");
+    expect(statuses(f)[0]!.text).toContain("My pick: allow");
+    // Opened again with nothing new: nothing more.
+    await opened(f);
+    await opened(f);
+    expect(statuses(f)).toHaveLength(1);
+    // Something new, then opened twice at once: one more message, not two.
+    await waiting(f, "Please approve the push");
+    await Promise.all([opened(f), opened(f)]);
+    expect(statuses(f)).toHaveLength(2);
+    // Nothing is answered for the person.
+    expect(f.store.agent(tests.id).pending).toHaveLength(1);
+  });
+
+  it("posts when the person asks what is going on, and the rules make a risky request their call", async () => {
+    const f = await setup(picker);
+    const push = await waiting(f, "Please approve the push");
+    await f.request({ kind: "send", sessionId: f.source.id, text: "What's going on?" });
+    await expect.poll(() => statuses(f).length).toBe(1);
+    const item = detail(statuses(f)[0]!).items.find((entry) => entry.sessionId === push.id);
+    expect(item).toMatchObject({ group: "your-call", pick: "decline", why: RISK_REASONS.git });
+    // An instruction that happens to start the same way is not the question.
+    await f.request({
+      kind: "send",
+      sessionId: f.source.id,
+      text: "What's going on with the cart total? Please fix it in the App workspace.",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(statuses(f)).toHaveLength(1);
+  });
+
+  it("leaves an item risky with no pick when the small model fails", async () => {
+    const f = await setup(async () => {
+      throw new Error("model unavailable");
+    });
+    const tests = await waiting(f, "Please approve the test command");
+    await opened(f);
+    expect(detail(statuses(f)[0]!).items[0]).toMatchObject({
+      sessionId: tests.id,
+      group: "your-call",
+      why: UNCHECKED_REASON,
+    });
+    expect(detail(statuses(f)[0]!).items[0]?.pick).toBeUndefined();
+    const key = explainKey(f.store.agent(tests.id))!;
+    const explained = await f.manager.explain({
+      type: "supervisor.request",
+      requestId: randomUUID(),
+      operation: { kind: "explain", sessionId: tests.id, key },
+    });
+    expect(explained.outcome).toMatchObject({
+      status: "ok",
+      explanation: { status: "failed", risk: "risky", why: UNCHECKED_REASON },
+    });
+  });
+
+  it("allows only the safe approvals it listed, skips answered and later ones, and records what it left", async () => {
+    const f = await setup(picker);
+    const tests = await waiting(f, "Please approve the test command");
+    const lint = await waiting(f, "Please approve the lint");
+    const answeredElsewhere = await waiting(f, "Please approve this command");
+    const push = await waiting(f, "Please approve the push");
+    const question = await waiting(f, "A question for you");
+    await opened(f);
+    const message = statuses(f)[0]!;
+    const listed = detail(message).items;
+    expect(
+      listed.filter((entry) => entry.group === "need-you").map((entry) => entry.sessionId),
+    ).toEqual(expect.arrayContaining([tests.id, lint.id, answeredElsewhere.id, question.id]));
+    expect(listed.find((entry) => entry.sessionId === question.id)).toMatchObject({
+      kind: "question",
+      pick: "Blue",
+    });
+    // Answered in its chat before Allow all runs; and a new approval arrives after the message.
+    const elsewhere = f.store.agent(answeredElsewhere.id).pending[0]!;
+    await f.request({
+      kind: "respond",
+      sessionId: answeredElsewhere.id,
+      pendingId: elsewhere.id,
+      decision: "decline",
+    });
+    await expect.poll(() => f.store.agent(answeredElsewhere.id).pending.length).toBe(0);
+    const later = await waiting(f, "Please approve the test command");
+    const ran = await f.manager.allowAll({
+      type: "supervisor.request",
+      requestId: randomUUID(),
+      operation: { kind: "allow-all", itemId: message.id },
+    });
+    expect(ran.outcome.status).toBe("ok");
+    // The two safe approvals still waiting are allowed; nothing else is answered.
+    await expect.poll(() => f.store.agent(tests.id).pending.length).toBe(0);
+    await expect.poll(() => f.store.agent(lint.id).pending.length).toBe(0);
+    expect(f.store.agent(push.id).pending).toHaveLength(1);
+    expect(f.store.agent(question.id).pending).toHaveLength(1);
+    expect(f.store.agent(later.id).pending).toHaveLength(1);
+    // The message says so in place, item by item and in one line.
+    const after = f.store.agentItem(f.source.id, message.id)!;
+    const result = detail(after);
+    expect(result.allowAll).toMatchObject({ allowed: 2, answered: 1, left: 2 });
+    expect(result.items.find((entry) => entry.sessionId === tests.id)?.outcome).toBe("allowed");
+    expect(result.items.find((entry) => entry.sessionId === answeredElsewhere.id)?.outcome).toBe(
+      "answered",
+    );
+    expect(result.items.find((entry) => entry.sessionId === push.id)?.outcome).toBeUndefined();
+    expect(after.text).toContain("Allowed 2. 1 already answered elsewhere. 2 left for you.");
+    // The risky request is recorded as left for the person, with why.
+    const left = f.store
+      .agentConversation(f.source.id)
+      .items.filter((item) => item.title === SUPERVISOR_LEFT_TITLE);
+    expect(left).toHaveLength(1);
+    expect(left[0]!.text).toContain("Left for you:");
+    expect(left[0]!.text).toContain(
+      "wants to run git push origin main, because it changes git history",
+    );
+    // It runs once per message.
+    const again = await f.manager.allowAll({
+      type: "supervisor.request",
+      requestId: randomUUID(),
+      operation: { kind: "allow-all", itemId: message.id },
+    });
+    expect(again.outcome).toMatchObject({ status: "error" });
   });
 });

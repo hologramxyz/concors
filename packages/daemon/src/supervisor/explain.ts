@@ -21,7 +21,7 @@ export const EXPLANATION_WORDS = 25;
  * Which instructions a saved explanation was written under. One saved under older instructions is
  * written again the next time its item is shown.
  */
-export const EXPLANATION_VERSION = 7;
+export const EXPLANATION_VERSION = 8;
 /** How long one may take before the review shows what it shows without one. */
 export const EXPLAIN_TIMEOUT_MS = 20_000;
 
@@ -148,9 +148,10 @@ export function explainPrompt(context: ExplainContext): string {
       : []),
     ...(context.kind === "question"
       ? [
-          `The question is already the dialog's title. Never repeat or paraphrase what it asks. If you have nothing to add beyond the question itself, such as a reason given below or what happens once it is answered, answer exactly ${NO_EXPLANATION}.`,
+          `The question is already the dialog's title. Never repeat or paraphrase what it asks. If you have nothing to add beyond the question itself, such as a reason given below or what happens once it is answered, answer exactly ${NO_EXPLANATION} (still followed by the two lines below).`,
         ]
       : []),
+    ...(context.kind === "failure" ? [] : [pickRules(context.kind)]),
     "",
     `Bot: ${context.bot}`,
     ...(context.place ? [`Where: ${context.place}`] : []),
@@ -158,6 +159,57 @@ export function explainPrompt(context: ExplainContext): string {
     `Trigger: ${context.trigger || "none given"}`,
     ...(context.said ? [`The agent's last message: ${cut(context.said, 600)}`] : []),
   ].join("\n");
+}
+
+/** The two lines an approval's or a question's answer ends with: the pick, and safe or risky. */
+export function pickRules(kind: Exclude<ExplainKind, "failure">): string {
+  return [
+    "After your sentences, add exactly two lines, and nothing after them:",
+    kind === "approval"
+      ? "PICK: allow or decline, whichever you would choose"
+      : "PICK: the exact label of the choice you would pick",
+    "RISK: safe or risky, then a dash and why in under 15 words",
+    "Risky means it deletes files or folders, reaches anything outside the chat's workspace, goes online, downloads or installs anything, merges, pushes, force-pushes or resets in git or deletes a branch, changes credentials, settings or permissions, or you are not sure. Safe means running tests, linters, type-checks or builds in the workspace, reading files, editing files in the workspace, or answering with one of the choices offered. When in doubt, risky.",
+  ].join("\n");
+}
+
+/** An answer's sentences, with its PICK and RISK lines taken off and read. */
+export function pickLines(raw: string): {
+  text: string;
+  pick?: string;
+  risk?: "safe" | "risky";
+  why?: string;
+} {
+  const pickLine = /^\s*\**PICK\**\s*:\s*(.+?)\s*$/im.exec(raw);
+  const riskLine = /^\s*\**RISK\**\s*:\s*(safe|risky)\b\s*[-–—:,.]?\s*(.*?)\s*$/im.exec(raw);
+  const text = raw
+    .split("\n")
+    .filter((line) => !/^\s*\**(?:PICK|RISK)\**\s*:/i.test(line))
+    .join("\n")
+    .trim();
+  const said = pickLine?.[1]?.replace(/^["'“`]+|["'”`.]+$/g, "").trim();
+  const pick = !said
+    ? undefined
+    : /^allow\b/i.test(said)
+      ? "allow"
+      : /^(?:decline|deny|reject)\b/i.test(said)
+        ? "decline"
+        : said.slice(0, 200);
+  const reason = riskLine?.[2]
+    ?.replace(/^["'“]+|["'”]+$/g, "")
+    .replace(/[*_`]+/g, "")
+    .trim();
+  const why = reason
+    ? `${reason.charAt(0).toUpperCase()}${reason.slice(1)}`
+        .replace(/([^.!?])$/, "$1.")
+        .slice(0, 200)
+    : undefined;
+  return {
+    text,
+    ...(pick ? { pick } : {}),
+    ...(riskLine?.[1] ? { risk: riskLine[1].toLowerCase() as "safe" | "risky" } : {}),
+    ...(why ? { why } : {}),
+  };
 }
 
 /**
@@ -388,6 +440,15 @@ async function codexExplain(model: string, prompt: string, signal: AbortSignal) 
   }
 }
 
+/** An explanation as `read` gives it: none to show when failed, with the model's pick when it gave one. */
+export interface ExplanationRead {
+  status: "ready" | "failed" | "skipped";
+  text?: string;
+  pick?: string;
+  risk?: "safe" | "risky";
+  why?: string;
+}
+
 /** An explanation as the daemon keeps it, under `explanation:<key>`. */
 export interface ExplanationRecord {
   /** "skipped": a question's, which would only have restated the question. */
@@ -404,6 +465,10 @@ export interface ExplanationRecord {
   version?: number;
   /** Whether the first answer ran over the limit and the model was asked once more. */
   retried?: boolean;
+  /** The small model's pick and its safe or risky judgement (see `pickLines`), from version 8. */
+  pick?: string;
+  risk?: "safe" | "risky";
+  why?: string;
   at: string;
 }
 
@@ -497,7 +562,14 @@ export class Explanations {
         };
         let out = await ask(prompt);
         let costUsd = out.costUsd;
-        const first = plainExplanation(out.text);
+        // The pick and the judgement ride on the answer's last two lines; a retry may restate them.
+        let judged = pickLines(out.text);
+        const judgement = () => ({
+          ...(judged.pick ? { pick: judged.pick } : {}),
+          ...(judged.risk ? { risk: judged.risk } : {}),
+          ...(judged.why ? { why: judged.why } : {}),
+        });
+        const first = plainExplanation(judged.text);
         // A question's that would only restate it is none: the question is the dialog's title.
         const restates = (text: string) =>
           facts.kind === "question" &&
@@ -506,6 +578,7 @@ export class Explanations {
         const skip = (retried: boolean) =>
           save({
             status: "skipped",
+            ...judgement(),
             model: out.model,
             ...(costUsd === undefined ? {} : { costUsd }),
             ms: Date.now() - started,
@@ -519,14 +592,17 @@ export class Explanations {
         if (retried) {
           out = await ask(shorterPrompt(prompt, first, repeats));
           if (out.costUsd !== undefined) costUsd = (costUsd ?? 0) + out.costUsd;
-          if (restates(plainExplanation(out.text))) return skip(true);
+          const again = pickLines(out.text);
+          judged = { ...judged, ...again };
+          if (restates(plainExplanation(again.text))) return skip(true);
         }
-        const cleaned = cleanExplanation(out.text);
+        const cleaned = cleanExplanation(judged.text);
         const text = facts.kind === "approval" ? withoutClosingQuestion(cleaned) : cleaned;
         if (!text) throw new Error("Empty explanation");
         save({
           status: "ready",
           text,
+          ...judgement(),
           model: out.model,
           ...(costUsd === undefined ? {} : { costUsd }),
           ms: Date.now() - started,
@@ -550,12 +626,17 @@ export class Explanations {
    * The item's explanation once it is written, skipped or has failed; failed when never asked
    * for.
    */
-  async read(key: string): Promise<{ status: "ready" | "failed" | "skipped"; text?: string }> {
+  async read(key: string): Promise<ExplanationRead> {
     await this.running.get(key);
     const record = this.record(key);
-    if (record?.status === "skipped") return { status: "skipped" };
+    const judged = {
+      ...(record?.pick ? { pick: record.pick } : {}),
+      ...(record?.risk ? { risk: record.risk } : {}),
+      ...(record?.why ? { why: record.why } : {}),
+    };
+    if (record?.status === "skipped") return { status: "skipped", ...judged };
     return record?.status === "ready" && record.text
-      ? { status: "ready", text: record.text }
+      ? { status: "ready", text: record.text, ...judged }
       : { status: "failed" };
   }
 }

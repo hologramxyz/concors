@@ -2,7 +2,12 @@ import {
   SupervisorControlSchema,
   SupervisorDeliverySchema,
   SupervisorHandoffSchema,
+  SupervisorStatusSchema,
+  SUPERVISOR_LEFT_TITLE,
   SUPERVISOR_REFERENCES_MARKER,
+  SUPERVISOR_STATUS_TITLE,
+  allowAllItems,
+  quickChoices,
   BOT_DELETED,
   emptyReply,
   type AgentInfo,
@@ -15,6 +20,8 @@ import {
   type SupervisorHandoff,
   type SupervisorRequest,
   type SupervisorResult,
+  type SupervisorStatus,
+  type SupervisorStatusItem,
   type WorkspaceCommand,
   type WorkspaceProject,
   isSupervisorProject,
@@ -40,6 +47,8 @@ import {
   waitingText,
   type ExplainModel,
 } from "./explain.ts";
+import { judge, requestPhrase, requestRisk, type Judgement, type ModelJudgement } from "./risk.ts";
+import { LOOKED_RECORD, asksForStatus, leftForYouMarkdown, statusMarkdown } from "./status.ts";
 
 const active = busy;
 /** Finished deliveries kept across restarts; status reports the newest 128 of all deliveries. */
@@ -1487,17 +1496,357 @@ export class SupervisorManager {
     } catch {
       // A session since retired has nothing more to explain.
     }
-    const explanation = await this.explanations.read(op.key);
+    const {
+      pick: _pick,
+      risk: _risk,
+      why: _why,
+      ...explanation
+    } = await this.explanations.read(op.key);
+    // The pick shown is the rules' and the model's together, never the model's alone.
+    let judged: Judgement | null = null;
+    try {
+      const agent = this.store.agent(op.sessionId);
+      if (explainKey(agent) === op.key && agent.pending[0]) judged = await this.judged(agent);
+    } catch {
+      // A session since retired has nothing to pick for.
+    }
     return {
       type: "supervisor.result",
       requestId: request.requestId,
-      outcome: { status: "ok", deliveries: [], explanation: { key: op.key, ...explanation } },
+      outcome: {
+        status: "ok",
+        deliveries: [],
+        explanation: {
+          key: op.key,
+          ...explanation,
+          ...(judged
+            ? {
+                risk: judged.risk,
+                ...(judged.pick ? { pick: judged.pick } : {}),
+                ...(judged.why ? { why: judged.why } : {}),
+              }
+            : {}),
+        },
+      },
     };
+  }
+
+  /** The files a Codex file change names through its timeline item. */
+  private changeFiles(agent: AgentInfo) {
+    return (itemId: string) => {
+      const item = this.store.agentItem(agent.id, itemId);
+      return item?.presentation?.type === "files"
+        ? (item.presentation.files ?? []).map((file) => file.path)
+        : undefined;
+    };
+  }
+
+  /**
+   * Whether what a chat waits on is safe, and the Supervisor's pick: the daemon's rules and the
+   * small model's answer together (see `judge`). Waits for the model's answer, which times out on
+   * its own; without one, the item is risky and has no pick.
+   */
+  private async judged(agent: AgentInfo): Promise<Judgement | null> {
+    const pending = agent.pending[0];
+    if (!pending) return null;
+    const key = explainKey(agent);
+    let model: ModelJudgement | null = null;
+    if (key && this.explainWaiting(agent, key)) {
+      const read = await this.explanations.read(key);
+      model = read.status === "failed" ? null : { pick: read.pick, risk: read.risk, why: read.why };
+    }
+    const engine = agent.engine ?? agent.provider;
+    return judge(
+      pending,
+      requestRisk(pending, engine, agent.directory, this.changeFiles(agent)),
+      model,
+    );
+  }
+
+  /**
+   * What the status message lists now: each chat in an open workspace that waits on the person
+   * (its request, a failed turn or a paused queue), then each that finished since it was opened.
+   */
+  private async statusItems(): Promise<SupervisorStatusItem[]> {
+    const open = new Map(this.store.snapshot().projects.map((p) => [p.id, p.name]));
+    const chats = this.store.agents().filter((a) => !a.supervisor && open.has(a.projectId));
+    const entries = await Promise.all(
+      chats.map(async (agent): Promise<SupervisorStatusItem[]> => {
+        const base = {
+          sessionId: agent.id,
+          chat: agent.paneName || agent.tabName || agent.name,
+          workspace: open.get(agent.projectId) ?? "",
+        };
+        const pending = agent.pending[0];
+        if (pending) {
+          const judged = await this.judged(agent);
+          return [
+            {
+              ...base,
+              id: `${agent.id}:${pending.id}`,
+              group: judged?.risk === "safe" ? "need-you" : "your-call",
+              kind: pending.kind === "approval" ? "approval" : "question",
+              pendingId: pending.id,
+              text: requestPhrase(pending, agent.engine ?? agent.provider, this.changeFiles(agent)),
+              ...(judged?.pick ? { pick: judged.pick } : {}),
+              ...(judged?.why ? { why: judged.why } : {}),
+            },
+          ];
+        }
+        if (agent.status === "failed")
+          return [
+            {
+              ...base,
+              id: `${agent.id}:failed:${agent.turnId ?? "none"}`,
+              group: "your-call",
+              kind: "failure",
+              text: "stopped with an error.",
+              why: "Try again, or open its chat to see what went wrong.",
+            },
+          ];
+        if (agent.queuePaused && agent.queue?.length)
+          return [
+            {
+              ...base,
+              id: `${agent.id}:paused:${agent.queue.map((q) => q.id).join(",")}`,
+              group: "your-call",
+              kind: "paused",
+              text: `has ${agent.queue.length} paused ${agent.queue.length === 1 ? "instruction" : "instructions"}.`,
+              why: "Review its queue in its chat before it carries on.",
+            },
+          ];
+        if (agent.status === "done" && agent.attention?.kind === "done" && !agent.attention.seen) {
+          const items = agent.turnId ? this.store.agentTurnItems(agent.id, agent.turnId) : [];
+          const files = changedFiles(items);
+          return [
+            {
+              ...base,
+              id: `${agent.id}:done:${agent.turnId ?? "none"}`,
+              group: "finished",
+              kind: "finished",
+              text: files
+                ? `finished, ${files} ${files === 1 ? "file" : "files"} changed.`
+                : "finished.",
+              ...(files ? { files } : {}),
+            },
+          ];
+        }
+        return [];
+      }),
+    );
+    const order = { "need-you": 0, "your-call": 1, finished: 2 } as const;
+    return entries
+      .flat()
+      .sort((a, b) => order[a.group] - order[b.group])
+      .slice(0, 64);
+  }
+
+  /** One status message at a time, so two clients opening at once never post it twice. */
+  private statusChain: Promise<unknown> = Promise.resolve();
+  /** The person's messages already answered with a status message. */
+  private readonly asked = new Set<string>();
+
+  /**
+   * Posts the status message in the original Supervisor's shown conversation. Opening posts it only
+   * when something is listed that the last look did not show; asking always posts it.
+   */
+  postStatus(asked: boolean): Promise<boolean> {
+    const run = this.statusChain.then(() => this.statusNow(asked));
+    this.statusChain = run.catch(() => undefined);
+    return run;
+  }
+
+  private async statusNow(asked: boolean): Promise<boolean> {
+    if (this.closed) return false;
+    const heir = this.heir();
+    if (!heir) return false;
+    try {
+      this.store.agent(heir);
+    } catch {
+      return false;
+    }
+    const items = await this.statusItems();
+    if (this.closed) return false;
+    const looked = this.store.supervisorRecord(LOOKED_RECORD) as { ids?: string[] } | undefined;
+    const seen = new Set(looked?.ids ?? []);
+    this.store.saveSupervisorRecord(LOOKED_RECORD, {
+      ids: items.map((item) => item.id),
+      at: new Date().toISOString(),
+    });
+    if (!asked && !items.some((item) => !seen.has(item.id))) return false;
+    const status: SupervisorStatus = { items };
+    const deliveryId = randomUUID();
+    this.agents.recordSupervisorUpdate(heir, {
+      id: `supervisor-status:${heir}:${deliveryId}`,
+      sessionId: heir,
+      turnId: `supervisor:${deliveryId}`,
+      position: 0,
+      revision: 0,
+      kind: "system",
+      title: SUPERVISOR_STATUS_TITLE,
+      text: statusMarkdown(status),
+      detail: JSON.stringify(status),
+      status: "completed",
+      createdAt: new Date().toISOString(),
+      origin: { supervisorId: heir, deliveryId },
+    });
+    return true;
+  }
+
+  /** The person opened the Supervisor: its status message, when something is new since they looked. */
+  async opened(request: SupervisorRequest): Promise<SupervisorResult> {
+    if (request.operation.kind !== "opened") return this.request(request);
+    try {
+      await this.postStatus(false);
+      return {
+        type: "supervisor.result",
+        requestId: request.requestId,
+        outcome: { status: "ok", deliveries: [] },
+      };
+    } catch (error) {
+      return {
+        type: "supervisor.result",
+        requestId: request.requestId,
+        outcome: {
+          status: "error",
+          message: error instanceof Error ? error.message : "Could not check what changed",
+        },
+      };
+    }
+  }
+
+  /** Status messages "Allow all" is running for, so a second press waits for none. */
+  private readonly allowing = new Set<string>();
+
+  /**
+   * "Allow all" under a status message: allows exactly the safe approvals it listed (a snapshot by
+   * item, see `allowAllItems`), skipping any answered since; questions and risky items are never
+   * included, and those still waiting are recorded in a "Left for you" row. The message then says
+   * what happened, in place.
+   */
+  async allowAll(request: SupervisorRequest): Promise<SupervisorResult> {
+    const op = request.operation;
+    if (op.kind !== "allow-all") return this.request(request);
+    const result = (outcome: SupervisorResult["outcome"]): SupervisorResult => ({
+      type: "supervisor.result",
+      requestId: request.requestId,
+      outcome,
+    });
+    if (this.allowing.has(op.itemId))
+      return result({ status: "error", message: "Allow all is already running." });
+    this.allowing.add(op.itemId);
+    try {
+      const heir = this.heir();
+      const item = heir ? this.store.agentItem(heir, op.itemId) : undefined;
+      if (!heir || !item || item.title !== SUPERVISOR_STATUS_TITLE)
+        throw new Error("That status message is no longer here.");
+      const status = SupervisorStatusSchema.parse(JSON.parse(item.detail));
+      if (status.allowAll) throw new Error("Allow all already ran for this message.");
+      const listed = new Set(allowAllItems(status).map((entry) => entry.id));
+      let allowed = 0,
+        answered = 0;
+      const items: SupervisorStatusItem[] = [];
+      for (const entry of status.items) {
+        if (!listed.has(entry.id)) {
+          items.push(entry);
+          continue;
+        }
+        const outcome = await this.allowOne(entry);
+        if (outcome === "allowed") allowed++;
+        else answered++;
+        items.push({ ...entry, outcome });
+      }
+      const waiting = (entry: SupervisorStatusItem) => {
+        try {
+          const agent = this.store.agent(entry.sessionId);
+          return entry.pendingId
+            ? agent.pending.some((p) => p.id === entry.pendingId)
+            : agent.status === "failed" || !!agent.queuePaused;
+        } catch {
+          return false;
+        }
+      };
+      const left = items.filter(
+        (entry) => entry.group !== "finished" && !entry.outcome && waiting(entry),
+      );
+      const next: SupervisorStatus = {
+        items,
+        allowAll: { at: new Date().toISOString(), allowed, answered, left: left.length },
+      };
+      this.agents.recordSupervisorUpdate(heir, {
+        ...item,
+        text: statusMarkdown(next),
+        detail: JSON.stringify(next),
+      });
+      const risky = left.filter((entry) => entry.group === "your-call");
+      if (risky.length) {
+        const deliveryId = randomUUID();
+        this.agents.recordSupervisorUpdate(heir, {
+          id: `supervisor-left:${heir}:${deliveryId}`,
+          sessionId: heir,
+          turnId: `supervisor:${deliveryId}`,
+          position: 0,
+          revision: 0,
+          kind: "system",
+          title: SUPERVISOR_LEFT_TITLE,
+          text: leftForYouMarkdown(risky),
+          detail: JSON.stringify({ statusId: item.id, items: risky }),
+          status: "completed",
+          createdAt: new Date().toISOString(),
+          origin: { supervisorId: heir, deliveryId },
+        });
+      }
+      return result({ status: "ok", deliveries: [] });
+    } catch (error) {
+      return result({
+        status: "error",
+        message: error instanceof Error ? error.message : "Could not allow them",
+      });
+    } finally {
+      this.allowing.delete(op.itemId);
+    }
+  }
+
+  /** Allows one listed approval once, as its "Allow once" button would; "answered" if it no longer waits. */
+  private async allowOne(entry: SupervisorStatusItem): Promise<"allowed" | "answered"> {
+    let agent: AgentInfo;
+    try {
+      agent = this.store.agent(entry.sessionId);
+    } catch {
+      return "answered";
+    }
+    const pending = agent.pending.find((p) => p.id === entry.pendingId);
+    const choices = pending && quickChoices(pending);
+    if (!pending || !choices) return "answered";
+    const sent = await this.agents.request({
+      type: "agent.request",
+      requestId: randomUUID(),
+      operation: {
+        kind: "respond",
+        sessionId: agent.id,
+        pendingId: pending.id,
+        decision: choices.allow.decision,
+        ...(choices.allow.actionId ? { actionId: choices.allow.actionId } : {}),
+      },
+    });
+    return sent.outcome.status === "ok" ? "allowed" : "answered";
   }
 
   observe(event: AgentEvent): void {
     if (this.closed || (event.type !== "agent.state" && event.type !== "agent.item")) return;
     if (event.type === "agent.state") this.explainWaiting(event.agent);
+    // The person asking what is going on, in the Supervisor they see: its status message.
+    if (
+      event.type === "agent.item" &&
+      event.item.kind === "user" &&
+      !this.asked.has(event.item.id) &&
+      Date.now() - Date.parse(event.item.createdAt) < 60_000 &&
+      asksForStatus(event.item.text.split(SUPERVISOR_REFERENCES_MARKER)[0] ?? "") &&
+      event.item.sessionId === this.heir()
+    ) {
+      this.asked.add(event.item.id);
+      void this.postStatus(true).catch(() => undefined);
+    }
     const sessionId = event.type === "agent.state" ? event.agent.id : event.item.sessionId;
     // A delivery follows the target's state and the prompt it saves, never streamed reply text,
     // which arrives many times a second.

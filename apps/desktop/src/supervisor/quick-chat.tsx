@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useStatusOnOpen } from "./use-status-on-open";
 import { X } from "lucide-react";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
@@ -44,6 +45,8 @@ export function SupervisorQuickChat({
   const popup = useRef<HTMLDivElement>(null);
   // Where the chat puts its message list's button: in this header, before the options menu.
   const [messageList, setMessageList] = useState<HTMLSpanElement | null>(null);
+  // Opening it shows what changed since the person last looked, once.
+  useStatusOnOpen(open);
   // Escape closes it, unless something else took the key first: a menu or dialog, or the chat
   // stopping its running turn (it handles Escape before this, and marks it handled).
   useEffect(() => {

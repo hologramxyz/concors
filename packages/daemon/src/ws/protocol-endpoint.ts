@@ -497,6 +497,10 @@ export function registerProtocolEndpoint(
               void supervisor.explain(message).then((result) => send(socket, result));
             else if (message.operation.kind === "retry")
               void supervisor.retry(message).then((result) => send(socket, result));
+            else if (message.operation.kind === "opened")
+              void supervisor.opened(message).then((result) => send(socket, result));
+            else if (message.operation.kind === "allow-all")
+              void supervisor.allowAll(message).then((result) => send(socket, result));
             else send(socket, supervisor.request(message));
           } else
             send(socket, {

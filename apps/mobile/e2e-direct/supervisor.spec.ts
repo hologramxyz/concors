@@ -239,8 +239,8 @@ test("the Supervisor's sheet keeps its messages button in its header and its upd
     }
     expect(own && own.height).toBeGreaterThanOrEqual(44);
     expect(own && more && own.x + own.width).toBeLessThanOrEqual(more?.x ?? 0);
-    // Nothing shows through the header: its band beside the title looks the same with the
-    // conversation's start under it as with the empty room above that start.
+    // Nothing shows through the header: its band beside the title looks the same with one part of
+    // the conversation scrolled under it as with another.
     const timeline = sheet.locator('[aria-label="Chat timeline"]');
     const title = await ui.getByRole("heading", { name: "Supervisor" }).boundingBox();
     if (!title || !own || !close) throw new Error("Missing the sheet's header");
@@ -250,30 +250,27 @@ test("the Supervisor's sheet keeps its messages button in its header and its upd
       width: own.x - (title.x + title.width),
       height: close.height,
     };
-    const scrolled = async (top: boolean) => {
-      // A wheel, as the person scrolls: the chat takes a script's scroll up back to its latest.
-      const box = await timeline.boundingBox();
-      if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      await page.mouse.wheel(0, top ? -2000 : 2000);
-      await expect
-        .poll(() =>
-          timeline.evaluate(
-            (el, up) =>
-              up
-                ? el.scrollTop < 1
-                : el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop < 1,
-            top,
-          ),
-        )
-        .toBe(true);
-      return page.screenshot({ clip: band, animations: "disabled" });
-    };
-    const under = await scrolled(false);
-    // The person's message sits under the header there.
-    const message = await timeline.locator("[data-user-message]").first().boundingBox();
-    expect(message && message.y).toBeLessThan(close.y + close.height);
-    expect((await scrolled(true)).equals(under)).toBe(true);
-    await scrolled(false);
+    const shot = () => page.screenshot({ clip: band, animations: "disabled" });
+    // A wheel, as the person scrolls: the chat takes a script's scroll up back to its latest.
+    const box = await timeline.boundingBox();
+    if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const position = () => timeline.evaluate((el) => el.scrollTop);
+    await expect
+      .poll(async () => {
+        await page.mouse.wheel(0, 4000);
+        return timeline.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop < 1);
+      })
+      .toBe(true);
+    const bottom = await position();
+    expect(bottom).toBeGreaterThan(200);
+    const under = await shot();
+    // Further up, other rows sit under the header.
+    await page.mouse.wheel(0, -160);
+    await expect.poll(position).toBeLessThan(bottom - 100);
+    const stopped = await position();
+    await expect.poll(position).toBe(stopped);
+    expect((await shot()).equals(under)).toBe(true);
+    await page.mouse.wheel(0, 4000);
     // Each update is one tap target at least 44pt tall, its second line 4px under its first.
     const notices = await sheet.locator("[data-notice]").all();
     expect(notices.length).toBeGreaterThan(1);
@@ -303,6 +300,64 @@ test("the Supervisor's sheet keeps its messages button in its header and its upd
     await expect(list).not.toContainText("Jump to a message");
     await expect(list).not.toHaveAttribute("aria-describedby", /./);
   } finally {
+    await cleanup();
+  }
+});
+
+test("the phone's Supervisor sheet shows the status message, its picks and Allow all at 44pt", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const cleanup = await seedSupervisorWorkspaces(mobileDesktopSocket);
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(mobileDesktopSocket),
+    client: { kind: "test", name: "phone status", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    // New since the fixture's look: a push, which needs the person's call.
+    await control.requestAgent(
+      { kind: "send", sessionId: cleanup.notes, text: "Please approve the push" },
+      crypto.randomUUID(),
+    );
+    await expect
+      .poll(() => control.agents.find((a) => a.id === cleanup.notes)?.status)
+      .toBe("needs_input");
+    await page.goto("/");
+    await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
+    const ui = page.frameLocator('iframe[title="Concors workspace"]');
+    await ui.locator("[data-supervisor-button]").click();
+    // The message this open posted: the one that lists this spec's push.
+    const status = ui
+      .locator("[data-supervisor-sheet] [data-status-message]")
+      .filter({
+        has: ui.locator(`[data-status-group="your-call"] [data-status-session="${cleanup.notes}"]`),
+      })
+      .last();
+    await expect(status).toBeVisible({ timeout: 20_000 });
+    const qa = status.getByRole("article", { name: "Game QA wants to run pnpm test." });
+    await expect(qa.locator("[data-supervisor-pick]")).toHaveText("My pick: allow");
+    await expect(
+      status
+        .locator('[data-status-group="your-call"]')
+        .getByRole("article", { name: "Release editor wants to run git push origin main." }),
+    ).toBeVisible();
+    // Every answer is a 44pt target, Allow all too; nothing hides behind a hover.
+    const allowAll = status.getByRole("button", { name: "Allow all", exact: true });
+    expect((await allowAll.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    // Opened as a tap would (the chat keeps its latest message in view while it is followed).
+    await qa.locator("[data-status-text]").dispatchEvent("click");
+    for (const name of ["Allow once", "Decline"])
+      expect(
+        (await qa.getByRole("button", { name, exact: true }).boundingBox())?.height ?? 0,
+      ).toBeGreaterThanOrEqual(44);
+    // Nothing was answered for the person.
+    expect(control.agents.find((a) => a.id === cleanup.tests)?.pending).toHaveLength(1);
+  } finally {
+    off();
+    control.disconnect();
     await cleanup();
   }
 });

@@ -25,6 +25,109 @@ export function supervisorExplainKey(agent: {
   if (agent.status === "failed") return `${agent.id}:failed:${agent.turnId ?? "none"}`;
   return null;
 }
+/**
+ * Daemons that post a status message when the person opens the Supervisor ("opened") or asks what
+ * is going on, give each waiting item a pick and a safe or risky judgement with its explanation,
+ * and answer "allow-all" under a status message.
+ */
+export const SUPERVISOR_STATUS_CAPABILITY = "supervisor-status-v1";
+/** The status message's title in the Supervisor's conversation. */
+export const SUPERVISOR_STATUS_TITLE = "Supervisor status";
+/** The row "Allow all" writes for the risky items it left: "Left for you: … because …". */
+export const SUPERVISOR_LEFT_TITLE = "Left for you";
+/**
+ * One numbered item of a status message. `group`: "need-you" for safe approvals and questions,
+ * "your-call" for risky requests and anything else that waits (a failure, a paused queue),
+ * "finished" for a chat that finished since it was last opened.
+ */
+export const SupervisorStatusItemSchema = z.object({
+  /** The item's key: the session and its request, or the session and its finished turn. */
+  id: z.string().min(1).max(300),
+  group: z.enum(["need-you", "your-call", "finished"]),
+  kind: z.enum(["approval", "question", "failure", "paused", "finished"]),
+  sessionId: Id,
+  /** The request it is about, for an approval or a question. */
+  pendingId: Id.optional(),
+  /** The chat's name, which opens it, and its workspace. */
+  chat: z.string().max(200),
+  workspace: z.string().max(200).default(""),
+  /** What follows the chat's name, as one sentence: "wants to run pnpm test." */
+  text: z.string().max(400),
+  /** The Supervisor's pick: "allow", "decline" or one of a question's choices. Never "allow" when risky. */
+  pick: z.string().max(200).optional(),
+  /** One line: why it picked so, or why it is risky and what to do. */
+  why: z.string().max(400).optional(),
+  /** How many files a finished turn changed, when known. */
+  files: z.number().int().min(0).optional(),
+  /** Set by "allow-all": "allowed", or "answered" for one already answered elsewhere. */
+  outcome: z.enum(["allowed", "answered"]).optional(),
+});
+export type SupervisorStatusItem = z.infer<typeof SupervisorStatusItemSchema>;
+/** A status message's detail: its items as posted, and what "Allow all" did once it ran. */
+export const SupervisorStatusSchema = z.object({
+  items: z.array(SupervisorStatusItemSchema).max(64),
+  allowAll: z
+    .object({
+      at: z.string(),
+      allowed: z.number().int().min(0),
+      answered: z.number().int().min(0),
+      left: z.number().int().min(0),
+    })
+    .optional(),
+});
+export type SupervisorStatus = z.infer<typeof SupervisorStatusSchema>;
+/** The "Left for you" row's detail: the status message it ran under, and the items it left. */
+export const SupervisorLeftSchema = z.object({
+  statusId: z.string().max(300),
+  items: z.array(SupervisorStatusItemSchema).max(64),
+});
+/**
+ * The safe approvals "Allow all" answers under a status message: listed in "need-you", picked
+ * "allow", and not yet answered by it. A snapshot of the message, never what arrived since.
+ */
+export function allowAllItems(status: SupervisorStatus): SupervisorStatusItem[] {
+  if (status.allowAll) return [];
+  return status.items.filter(
+    (item) =>
+      item.group === "need-you" &&
+      item.kind === "approval" &&
+      item.pick === "allow" &&
+      !!item.pendingId &&
+      !item.outcome,
+  );
+}
+const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** A status message's headings with their counts, and their items, in the order it shows them. */
+export function supervisorStatusGroups(items: readonly SupervisorStatusItem[]) {
+  const need = items.filter((item) => item.group === "need-you");
+  const call = items.filter((item) => item.group === "your-call");
+  const finished = items.filter((item) => item.group === "finished");
+  return [
+    {
+      group: "need-you" as const,
+      heading: counted(need.length, "needs you", "need you"),
+      items: need,
+    },
+    {
+      group: "your-call" as const,
+      heading: counted(call.length, "needs your call", "need your call"),
+      items: call,
+    },
+    { group: "finished" as const, heading: "Finished", items: finished },
+  ].filter((section) => section.items.length);
+}
+/** What "Allow all" did, in one line: "Allowed 3. 1 left for you." */
+export function allowAllLine(result: NonNullable<SupervisorStatus["allowAll"]>): string {
+  return [
+    `Allowed ${result.allowed}.`,
+    result.answered ? `${result.answered} already answered elsewhere.` : "",
+    result.left ? `${result.left} left for you.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+/** What a status message with nothing in it says. */
+export const SUPERVISOR_STATUS_EMPTY = "Nothing needs you right now, and nothing new has finished.";
 /** Daemons that answer "briefs": each session's latest reply, which Overview summarizes. */
 export const SUPERVISOR_BRIEFS_CAPABILITY = "supervisor-briefs-v1";
 /**
@@ -146,6 +249,16 @@ export const SupervisorRequestSchema = z.object({
      */
     z.object({ kind: z.literal("retry"), sessionId: Id }),
     z.object({ kind: z.literal("revoke-sharing") }),
+    /**
+     * The person opened the Supervisor: a status message is posted in its conversation when
+     * something changed since they last looked, and never twice for the same state.
+     */
+    z.object({ kind: z.literal("opened") }),
+    /**
+     * Allows the safe approvals a status message listed (see `allowAllItems`), skips any already
+     * answered, and leaves the risky ones for the person, saying so in a row.
+     */
+    z.object({ kind: z.literal("allow-all"), itemId: z.string().min(1).max(300) }),
   ]),
 });
 export type SupervisorRequest = z.infer<typeof SupervisorRequestSchema>;
@@ -191,6 +304,15 @@ export const SupervisorResultSchema = z.object({
           key: z.string().max(300),
           status: z.enum(["ready", "failed", "skipped"]),
           text: z.string().max(300).optional(),
+          /**
+           * The Supervisor's pick: "allow", "decline" or one of a question's choices. Absent when
+           * the small model gave none or failed, and never "allow" for a risky request.
+           */
+          pick: z.string().max(200).optional(),
+          /** Safe or risky (see the daemon's rules); risky whenever the model step failed. */
+          risk: z.enum(["safe", "risky"]).optional(),
+          /** One line: why it is risky, or why the pick. */
+          why: z.string().max(400).optional(),
         })
         .optional(),
     }),

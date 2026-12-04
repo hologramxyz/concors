@@ -954,11 +954,15 @@ test("the Supervisor's popup reads as Overview: plain updates, even edges and it
       waiting.getByRole("button", { name: /Review request details|Details/ }),
     ).toHaveCount(0);
     await expect(waiting.locator("pre")).toHaveText("pnpm test");
-    for (const name of ["Allow once", "Decline"])
-      await expect(waiting.getByRole("button", { name, exact: true })).toHaveAttribute(
-        "data-variant",
-        "outline",
-      );
+    // The Supervisor's pick has the subtle emphasis; the other answer stays outline.
+    await expect(waiting.getByRole("button", { name: "Allow once", exact: true })).toHaveAttribute(
+      "data-variant",
+      "secondary",
+    );
+    await expect(waiting.getByRole("button", { name: "Decline", exact: true })).toHaveAttribute(
+      "data-variant",
+      "outline",
+    );
     await expect(popup.locator("[data-notice] [data-variant=default]")).toHaveCount(0);
 
     // A reply's copy button shows only while its update is hovered.

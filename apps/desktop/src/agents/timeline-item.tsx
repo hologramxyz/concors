@@ -1,7 +1,10 @@
 import { copyChips, mentionSegments, splitSupervisorReferences } from "@/supervisor/reference-text";
 import { failureWords } from "./failure-words";
 import { MentionChip } from "@/supervisor/mention-menu";
-import { ApprovalAction, WatchedApproval } from "@/supervisor/quick-approval";
+import { ApprovalAction, QuickApproval, WatchedApproval } from "@/supervisor/quick-approval";
+import { TryAgain } from "@/supervisor/try-again";
+import { quickChoices } from "@/supervisor/quick-choices";
+import { TerminalConnectionContext } from "@/terminal/connection-context";
 import {
   pendingNotice,
   pendingWord,
@@ -63,7 +66,22 @@ import { Collapse } from "./collapse";
 import { OverlayScroll } from "./overlay-scrollbar";
 import { Brain, Eye, Globe, Search, Pencil } from "lucide-react";
 import { resolveToolCallIconName } from "./paseo/tool-call-icon-name";
-import type { AgentInfo, AgentItem, AgentPending } from "@concors/protocol";
+import {
+  SUPERVISOR_STATUS_CAPABILITY,
+  SUPERVISOR_STATUS_EMPTY,
+  SUPERVISOR_LEFT_TITLE,
+  SUPERVISOR_STATUS_TITLE,
+  SupervisorLeftSchema,
+  SupervisorStatusSchema,
+  allowAllItems,
+  allowAllLine,
+  supervisorStatusGroups,
+  type AgentInfo,
+  type AgentItem,
+  type AgentPending,
+  type SupervisorStatus,
+  type SupervisorStatusItem,
+} from "@concors/protocol";
 import { buildToolCallDisplayModel } from "./paseo/tool-call-display";
 import type { ToolCallDetail } from "./paseo/agent-types";
 import { hasMeaningfulToolCallDetail } from "./paseo/tool-call-detail-state";
@@ -744,6 +762,12 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
  * `pausedNotice`).
  */
 function SupervisorNotice({ item }: { item: TimelineEntry }) {
+  if (item.title === SUPERVISOR_STATUS_TITLE) return <StatusMessage item={item} />;
+  if (item.title === SUPERVISOR_LEFT_TITLE) return <LeftForYou item={item} />;
+  return <WatchNotice item={item} />;
+}
+
+function WatchNotice({ item }: { item: TimelineEntry }) {
   const references = useContext(SupervisorReferences);
   const agents = useAgents();
   // There is one Supervisor: a chat a hidden bot owns reads as any other. Notices about a bot's own
@@ -808,6 +832,293 @@ function SupervisorNotice({ item }: { item: TimelineEntry }) {
         <WatchedApproval itemId={item.id} outline />
       )}
     </article>
+  );
+}
+
+/**
+ * The Supervisor's status message: under headings with their counts, what needs the person (safe
+ * approvals and questions, with its pick), what needs their call (risky requests, with why and what
+ * to do), each numbered and opening as an open Overview row does, then one line per chat that
+ * finished. Under it, "Allow all" while it lists a safe approval, then what it did.
+ */
+function StatusMessage({ item }: { item: TimelineEntry }) {
+  const status = useMemo(() => {
+    try {
+      return SupervisorStatusSchema.parse(JSON.parse(item.detail));
+    } catch {
+      return null;
+    }
+  }, [item.detail]);
+  if (!status)
+    return (
+      <article className="text-ui text-muted-foreground">
+        <AgentMarkdown>{item.text}</AgentMarkdown>
+      </article>
+    );
+  const sections = supervisorStatusGroups(status.items);
+  let number = 0;
+  return (
+    <article aria-label="Supervisor status" data-status-message="" className="space-y-3.5 text-ui">
+      {!sections.length && <p className="text-muted-foreground">{SUPERVISOR_STATUS_EMPTY}</p>}
+      {sections.map((section) => (
+        <section
+          key={section.group}
+          aria-label={section.heading}
+          data-status-group={section.group}
+          className="space-y-2.5"
+        >
+          <h3 className="text-xs text-muted-foreground">{section.heading}</h3>
+          <div className="space-y-3.5">
+            {section.items.map((entry) => (
+              // Which chat each item is about, for the message that lists it to be found.
+              <div key={entry.id} data-status-session={entry.sessionId}>
+                <StatusEntry
+                  entry={entry}
+                  number={section.group === "finished" ? null : ++number}
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+      <AllowAll itemId={item.id} status={status} />
+    </article>
+  );
+}
+
+/**
+ * What "Allow all" left for the person, as the status message lists it: under "Left for you", each
+ * risky item with why, opening as it does there while it still waits.
+ */
+function LeftForYou({ item }: { item: TimelineEntry }) {
+  const left = useMemo(() => {
+    try {
+      return SupervisorLeftSchema.parse(JSON.parse(item.detail));
+    } catch {
+      return null;
+    }
+  }, [item.detail]);
+  if (!left)
+    return (
+      <article className="text-ui text-muted-foreground">
+        <AgentMarkdown>{item.text}</AgentMarkdown>
+      </article>
+    );
+  return (
+    <article aria-label="Left for you" data-left-for-you="" className="space-y-2.5 text-ui">
+      <h3 className="text-xs text-muted-foreground">Left for you</h3>
+      <div className="space-y-3.5">
+        {left.items.map((entry) => (
+          <div key={entry.id} data-status-session={entry.sessionId}>
+            <StatusEntry entry={entry} number={null} waiting />
+          </div>
+        ))}
+      </div>
+    </article>
+  );
+}
+
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/**
+ * One item of a status message, as a Supervisor update: its number in the mark's place (a finished
+ * chat's mark), "Workspace / Chat" and how it ended at the right; under it, what it wants in one
+ * sentence, then the Supervisor's pick and why, muted. While it still waits, it opens as an open
+ * Overview row: the explanation, what it asks shown at once, and its answers.
+ */
+function StatusEntry({
+  entry,
+  number,
+  waiting = false,
+}: {
+  entry: SupervisorStatusItem;
+  number: number | null;
+  /** Unnumbered, with the mark of what waits on the person ("Left for you"). */
+  waiting?: boolean;
+}) {
+  const agent = useAgents().find((a) => a.id === entry.sessionId);
+  const request = entry.pendingId
+    ? agent?.pending.find((p) => p.id === entry.pendingId)
+    : undefined;
+  const waits =
+    entry.kind === "failure"
+      ? agent?.status === "failed"
+      : entry.kind === "paused"
+        ? !!agent?.queuePaused && !!agent.queue?.length
+        : !!request;
+  const openable = entry.group !== "finished" && !entry.outcome && waits && !!agent;
+  const [open, setOpen] = useState(false);
+  const word =
+    entry.outcome === "allowed"
+      ? "Allowed"
+      : entry.outcome === "answered"
+        ? "Already answered"
+        : entry.group === "finished"
+          ? "Finished"
+          : waits
+            ? undefined
+            : "Answered";
+  const chat: SupervisorReference = {
+    id: entry.sessionId,
+    kind: "Agent",
+    label: entry.chat,
+    ...(entry.workspace ? { workspace: entry.workspace } : {}),
+  };
+  const files =
+    entry.files !== undefined
+      ? `${entry.files} ${entry.files === 1 ? "file" : "files"} changed`
+      : "";
+  return (
+    <NoticeRow
+      label={`${entry.chat} ${entry.text}`}
+      mark={
+        waiting ? (
+          <NoticeMark state={entry.kind === "failure" ? "failed" : "waiting"} />
+        ) : number === null ? (
+          <NoticeMark state={agent && chatDot(agent) === "done" ? "review" : "done"} />
+        ) : (
+          <span
+            data-status-number=""
+            className="w-[20px] shrink-0 text-xs text-muted-foreground tabular-nums"
+          >
+            {number}.
+          </span>
+        )
+      }
+      chat={chat}
+      sessionId={entry.sessionId}
+      word={word}
+      toggle={openable ? { open, onToggle: () => setOpen((v) => !v) } : null}
+    >
+      {entry.group === "finished" ? (
+        files && <p className="text-muted-foreground">{sentence(files)}</p>
+      ) : (
+        <div
+          className={`flex min-w-0 flex-col gap-1.25 ${openable ? "cursor-pointer" : ""}`}
+          onClick={() => openable && window.getSelection()?.isCollapsed && setOpen((v) => !v)}
+        >
+          <p data-status-text="" className="break-words text-foreground">
+            {sentence(entry.text)}
+          </p>
+          {entry.pick && (
+            <p data-supervisor-pick="" className="text-xs text-muted-foreground">
+              My pick: {entry.pick}
+            </p>
+          )}
+          {entry.why && (
+            <p data-status-why="" className="text-xs break-words text-muted-foreground">
+              {entry.why}
+            </p>
+          )}
+        </div>
+      )}
+      {openable && agent && (
+        <Collapse open={open}>
+          <div className="pt-2.5">
+            <StatusEntryBody entry={entry} agent={agent} request={request} />
+          </div>
+        </Collapse>
+      )}
+    </NoticeRow>
+  );
+}
+
+/** An item opened: its open Overview row's body and answers (outline, and 44pt on a phone). */
+function StatusEntryBody({
+  entry,
+  agent,
+  request,
+}: {
+  entry: SupervisorStatusItem;
+  agent: AgentInfo;
+  request: AgentPending | undefined;
+}) {
+  const short = shortPaths(null, agent);
+  const row = useMemo(() => {
+    const about = request
+      ? { ...agent, pending: [request, ...agent.pending.filter((p) => p.id !== request.id)] }
+      : agent;
+    const [built] = overviewRows([about], []);
+    return built?.group === "Needs you" ? built : undefined;
+  }, [agent, request]);
+  return (
+    <div data-status-body="" className="flex min-w-0 flex-col gap-2.5">
+      {row && (
+        <OverviewReview
+          inline
+          quiet
+          showPick={false}
+          row={row}
+          short={short}
+          onOpen={() => undefined}
+          onAsk={() => undefined}
+          canAsk={false}
+        />
+      )}
+      {request?.kind === "approval" ? (
+        quickChoices(request) ? (
+          <QuickApproval agent={agent} pending={request} outline />
+        ) : (
+          <OpenChatAction sessionId={entry.sessionId} label="Open chat" />
+        )
+      ) : entry.kind === "failure" ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <TryAgain agent={agent} outline />
+        </div>
+      ) : entry.kind === "paused" ? (
+        <OpenChatAction sessionId={entry.sessionId} label="Review queue" />
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * "Allow all" under a status message that lists a safe approval: it allows exactly those listed
+ * (see `allowAllItems`), never a question or a risky one, and nothing that arrived since. Once it
+ * has run, the message says what it did in one line instead.
+ */
+function AllowAll({ itemId, status }: { itemId: string; status: SupervisorStatus }) {
+  const connection = useContext(TerminalConnectionContext);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (status.allowAll)
+    return (
+      <p data-allow-all-result="" className="text-xs text-muted-foreground">
+        {allowAllLine(status.allowAll)}
+      </p>
+    );
+  const supported =
+    connection?.state.status === "ready" &&
+    !!connection.state.daemon.capabilities?.includes(SUPERVISOR_STATUS_CAPABILITY);
+  if (!connection || !supported || !allowAllItems(status).length) return null;
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await connection.requestSupervisor(
+        { kind: "allow-all", itemId },
+        crypto.randomUUID(),
+      );
+      if (result.outcome.status === "error") throw new Error(result.outcome.message);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not allow them");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <Button
+        size="xs"
+        variant="outline"
+        data-allow-all=""
+        disabled={busy}
+        onClick={() => void run()}
+      >
+        Allow all
+      </Button>
+      {error && <span className="text-xs text-destructive">{error}</span>}
+    </div>
   );
 }
 

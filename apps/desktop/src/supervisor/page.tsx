@@ -1,5 +1,6 @@
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import { SupervisorChat } from "./supervisor-chat";
+import { useStatusOnOpen } from "./use-status-on-open";
 import type { SupervisorSession } from "./use-supervisor";
 
 /**
@@ -20,6 +21,8 @@ export function SupervisorPage({
   /** Brings up a workspace, where a file the Supervisor links to opens. */
   onOpenProject: (projectId: string) => void;
 }) {
+  // Rising over Overview, it shows what changed since the person last looked, once.
+  useStatusOnOpen(true);
   return (
     <div
       data-supervisor-sheet=""

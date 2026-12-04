@@ -12,7 +12,7 @@ import { trimClampEnd } from "./finished-notice";
 import type { OverviewRow } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
 import { TryAgain } from "./try-again";
-import { useExplanation } from "./explanation";
+import { pickOf, useExplanation } from "./explanation";
 import { supervisorAgentName } from "./reference-context";
 
 /**
@@ -37,6 +37,7 @@ export function OverviewReview({
   askLabel = "Ask Supervisor",
   inline = false,
   quiet = false,
+  showPick = true,
 }: {
   row: OverviewRow;
   workspace?: string;
@@ -52,6 +53,8 @@ export function OverviewReview({
   inline?: boolean;
   /** Inline, the explanation muted: under a Supervisor update, whose to-do leads in full ink. */
   quiet?: boolean;
+  /** The Supervisor's pick, one muted line; left out where the row above already says it. */
+  showPick?: boolean;
   /** Opens the item's chat, from its name. */
   onOpen: () => void;
   /** Mentions the item's chat in the Supervisor's message, with what was selected in the card. */
@@ -62,6 +65,7 @@ export function OverviewReview({
 }) {
   const { agent } = row;
   const explanation = useExplanation(agent);
+  const pick = showPick ? pickOf(explanation) : undefined;
   const pending = agent.pending[0];
   const approval = pending?.kind === "approval" ? pending : undefined;
   const details = approval ? approvalDetails(approval)?.view : null;
@@ -235,6 +239,12 @@ export function OverviewReview({
         </p>
       ) : explanation.status === "skipped" ? null : (
         message && <AgentMessage key={agent.id} text={message} />
+      )}
+      {/* The Supervisor's pick, one muted line; nothing is answered for the person. */}
+      {pick && (
+        <p data-supervisor-pick="" className="shrink-0 text-xs break-words text-muted-foreground">
+          My pick: {pick}
+        </p>
       )}
       {/* The request itself (a command, a change, a file, what waits in a paused queue) and a
           failure's whole error, behind "Details", closed at first: the title and the explanation

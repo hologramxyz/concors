@@ -9,13 +9,23 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 /** How long the review waits for an explanation before showing what it shows without one. */
 export const EXPLANATION_WAIT_MS = 20_000;
 
+/**
+ * The Supervisor's pick for the item ("allow", "decline" or a question's choice), never "allow"
+ * for a risky request, and whether it is safe or risky; from daemons that judge items.
+ */
+export interface Judged {
+  pick?: string;
+  risk?: "safe" | "risky";
+  why?: string;
+}
+
 export type Explanation =
   | { status: "pending" }
-  | { status: "ready"; text: string }
+  | ({ status: "ready"; text: string } & Judged)
   /** None to show: the daemon has none, the call failed or took too long. */
-  | { status: "failed" }
+  | ({ status: "failed" } & Judged)
   /** None on purpose: a question's would only have restated the question, its title. */
-  | { status: "skipped" };
+  | ({ status: "skipped" } & Judged);
 
 /** Answers already had, by item, kept while the app is open, so stepping back shows them at once. */
 const answered = new Map<string, Explanation>();
@@ -45,10 +55,15 @@ export function useExplanation(agent: AgentInfo): Explanation {
           .then((result): Explanation => {
             const explanation =
               result.outcome.status === "ok" ? result.outcome.explanation : undefined;
-            if (explanation?.status === "skipped") return { status: "skipped" };
+            const judged: Judged = {
+              ...(explanation?.pick ? { pick: explanation.pick } : {}),
+              ...(explanation?.risk ? { risk: explanation.risk } : {}),
+              ...(explanation?.why ? { why: explanation.why } : {}),
+            };
+            if (explanation?.status === "skipped") return { status: "skipped", ...judged };
             return explanation?.status === "ready" && explanation.text
-              ? { status: "ready", text: explanation.text }
-              : { status: "failed" };
+              ? { status: "ready", text: explanation.text, ...judged }
+              : { status: "failed", ...judged };
           }),
         new Promise<Explanation>((resolve) => {
           timer = setTimeout(() => resolve({ status: "failed" }), EXPLANATION_WAIT_MS);
@@ -73,4 +88,9 @@ export function useExplanation(agent: AgentInfo): Explanation {
   if (!key || !supported) return { status: "failed" };
   if (shown?.key === key) return shown.value;
   return answered.get(key) ?? { status: "pending" };
+}
+
+/** The Supervisor's pick for a chat's waiting request, when it has one ("allow", "Blue"). */
+export function pickOf(explanation: Explanation): string | undefined {
+  return explanation.status === "pending" ? undefined : explanation.pick;
 }

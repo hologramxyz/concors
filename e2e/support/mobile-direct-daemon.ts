@@ -8,6 +8,7 @@ import {
   installTestClaudeProfile,
 } from "../../packages/daemon/src/terminal/testing/profile.ts";
 import { createDaemonServer } from "../../packages/daemon/src/server.ts";
+import { fixtureExplainModel } from "./explain-model.ts";
 import { loadDaemonConfig } from "../../packages/daemon/src/config.ts";
 import { TestAccountBackend } from "../../packages/daemon/src/agents/testing/account.ts";
 import { TestAgentProvider } from "../../packages/daemon/src/agents/testing/provider.ts";
@@ -31,6 +32,8 @@ const server = createDaemonServer(
   loadDaemonConfig({ port: mobileDirectPort, logLevel: "warn" }, {}),
   {
     workspacePath: join(directory, "workspace.sqlite"),
+    // The desktop fixture daemon's small model, so the phone's Supervisor has picks too.
+    explainModel: fixtureExplainModel,
     agentProviderFactory: (cwd, handler, provider, tools) => {
       const agent = new TestAgentProvider(handler, provider, tools);
       agent.cwd = cwd;

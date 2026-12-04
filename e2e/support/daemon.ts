@@ -15,6 +15,7 @@ import { TestAgentProvider } from "../../packages/daemon/src/agents/testing/prov
 import { TEMPORARY_FOLDERS } from "../../packages/daemon/src/agents/native-sessions.ts";
 import { fixtureGitHub } from "./github-pull-requests.ts";
 import { enableProviders } from "./enable-providers.ts";
+import { fixtureExplainModel } from "./explain-model.ts";
 const directory = process.env["CONCORS_DATA_DIR"];
 if (!directory) throw new Error("Set an isolated acceptance-test directory");
 await mkdir(directory, { recursive: true });
@@ -37,29 +38,7 @@ const server = createDaemonServer(loadDaemonConfig({ port, logLevel: "warn" }, {
   claudeHome: join(directory, "claude-home"),
   accountBackendFactory: (info) => new TestAccountBackend(info),
   gitHub: fixtureGitHub,
-  // Explanations of waiting items, from what the model is given: a moment late, so the review
-  // shows its loading line first; a request that says EXPLAIN-FAIL gets none, and a question
-  // whose trigger says EXPLAIN-SKIP has nothing to add to itself.
-  explainModel: async ({ prompt, signal }) => {
-    await new Promise((resolve) => setTimeout(resolve, 1200));
-    if (signal.aborted || prompt.includes("EXPLAIN-FAIL")) throw new Error("No explanation");
-    if (prompt.includes("EXPLAIN-SKIP")) return { text: "NONE", model: "test-small" };
-    const line = (label: string) =>
-      prompt
-        .split("\n")
-        .find((entry) => entry.startsWith(label))
-        ?.slice(label.length)
-        .trim() ?? "";
-    // One or two plain sentences, as the prompt asks the real model for: what it wants or what
-    // went wrong, then what happens next. No chat name in front and none of the request's labels.
-    const waiting = line("Waiting:");
-    const text = waiting.startsWith("Approval requested:")
-      ? "It wants your OK before it goes on. Once you answer, it carries on."
-      : waiting.startsWith("Question for the person:")
-        ? "It has a question for you. Once you answer, it carries on."
-        : "Its last turn stopped with an error. Try again when you're ready.";
-    return { text, model: "test-small" };
-  },
+  explainModel: fixtureExplainModel,
   agentProviderFactory: (cwd, handler, provider, tools) => {
     const agent = new TestAgentProvider(handler, provider, tools);
     agent.cwd = cwd;

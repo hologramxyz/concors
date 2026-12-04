@@ -4,6 +4,8 @@ import { cn } from "cn";
 import { useAgents } from "@/agents/context";
 import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { supervisorExplainKey } from "@concors/protocol";
+import { pickOf, useExplanation } from "./explanation";
 import { quickChoices, type QuickChoice } from "./quick-choices";
 
 /** Answers an approval where it is reported, as its chat's own buttons would. */
@@ -20,6 +22,12 @@ export function QuickApproval({
   outline?: boolean;
 }) {
   const connection = useContext(TerminalConnectionContext);
+  // The Supervisor's pick for this request, which its answer shows with the subtle emphasis.
+  const explanation = useExplanation(agent);
+  const pick =
+    supervisorExplainKey(agent) === `${agent.id}:${pending.id}` ? pickOf(explanation) : undefined;
+  const variant = (choice: "allow" | "decline", plain: "default" | "outline") =>
+    pick === choice ? "secondary" : pick ? "outline" : plain;
   // Answered stays answered: the buttons stay off until the request's row or message goes.
   const [busy, setBusy] = useState(false);
   const [answered, setAnswered] = useState(false);
@@ -53,7 +61,8 @@ export function QuickApproval({
     <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
       <Button
         size="xs"
-        variant={outline ? "outline" : "default"}
+        variant={variant("allow", outline ? "outline" : "default")}
+        data-picked={pick === "allow" || undefined}
         disabled={busy || answered || !ready}
         onClick={() => void respond(choices.allow)}
       >
@@ -61,7 +70,8 @@ export function QuickApproval({
       </Button>
       <Button
         size="xs"
-        variant="outline"
+        variant={variant("decline", "outline")}
+        data-picked={pick === "decline" || undefined}
         disabled={busy || answered || !ready}
         onClick={() => void respond(choices.decline)}
       >

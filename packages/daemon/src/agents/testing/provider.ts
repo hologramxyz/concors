@@ -2,13 +2,20 @@ import type { AgentProviderId } from "@concors/protocol";
 import type { AgentPlanUsage } from "@concors/protocol";
 import type { AgentProvider, AgentProviderFactory } from "../manager.ts";
 
-/** The command a fixture asks to run: one short, one long enough to wrap, any other a stand-in. */
+/**
+ * The command a fixture asks to run: one short, one long enough to wrap, a risky push, a second
+ * safe check, any other a stand-in.
+ */
 const approvalCommand = (text: string) =>
   text === "Please approve the test command"
     ? "pnpm test"
     : text === "Please approve the long command"
       ? 'cd "/tmp/concors-fixture/star-catcher" && for i in $(seq 1 60); do if [ -s haiku.txt ]; then echo READY; exit 0; fi; sleep 10; done; echo TIMEOUT'
-      : "echo test";
+      : text === "Please approve the push"
+        ? "git push origin main"
+        : text === "Please approve the lint"
+          ? "pnpm lint"
+          : "echo test";
 
 /**
  * A tool request as Claude Code sends one: the tool's input as the command, the tool as the

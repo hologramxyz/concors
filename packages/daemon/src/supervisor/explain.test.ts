@@ -16,6 +16,8 @@ import {
   NO_EXPLANATION,
   explainPrompt,
   explainTrigger,
+  pickLines,
+  pickRules,
   repeated,
   withoutClosingQuestion,
   type ExplainInput,
@@ -130,8 +132,12 @@ async function setup(model: ExplainModel, timeoutMs?: number) {
   };
 }
 
-const text = (result: Awaited<ReturnType<Awaited<ReturnType<typeof setup>>["explain"]>>) =>
-  result.outcome.status === "ok" ? result.outcome.explanation : undefined;
+/** The explanation alone: its pick and judgement are the status tests' (see risk.test.ts). */
+const text = (result: Awaited<ReturnType<Awaited<ReturnType<typeof setup>>["explain"]>>) => {
+  if (result.outcome.status !== "ok" || !result.outcome.explanation) return undefined;
+  const { pick: _pick, risk: _risk, why: _why, ...explanation } = result.outcome.explanation;
+  return explanation;
+};
 
 describe("a waiting item's explanation", () => {
   it("is asked for once, as the item starts waiting, saved, and reused", async () => {
@@ -524,5 +530,40 @@ describe("sharper failure and approval explanations", () => {
     expect(withoutClosingQuestion("May Builder write the file?")).toBe(
       "May Builder write the file?",
     );
+  });
+});
+
+describe("the pick and the judgement", () => {
+  it("are read off the answer's last two lines, which the explanation leaves out", () => {
+    expect(
+      pickLines(
+        "It wants to run the tests.\nPICK: Allow once.\nRISK: safe - it only runs the tests",
+      ),
+    ).toEqual({
+      text: "It wants to run the tests.",
+      pick: "allow",
+      risk: "safe",
+      why: "It only runs the tests.",
+    });
+    expect(pickLines('NONE\nPICK: "Blue"\nRISK: risky — not sure')).toEqual({
+      text: "NONE",
+      pick: "Blue",
+      risk: "risky",
+      why: "Not sure.",
+    });
+    // An answer without them has neither.
+    expect(pickLines("It wants to run the tests.")).toEqual({ text: "It wants to run the tests." });
+  });
+  it("are asked for approvals and questions, never for a failure", () => {
+    const context = {
+      bot: "Game QA",
+      place: "",
+      waiting: "Approval requested: Allow command execution?\npnpm test",
+      trigger: "",
+      said: "",
+    };
+    expect(explainPrompt({ ...context, kind: "approval" })).toContain(pickRules("approval"));
+    expect(explainPrompt({ ...context, kind: "question" })).toContain(pickRules("question"));
+    expect(explainPrompt({ ...context, kind: "failure" })).not.toContain("PICK:");
   });
 });

@@ -170,12 +170,19 @@ export async function seedSupervisorWorkspaces(
       }
     }
     ids = { supervisor, tests, ui, notes };
+    // As if the person had looked: opening the Supervisor in a spec then posts a status message
+    // only for what that spec adds, never in the middle of the rows it counts.
+    const looked = async () => {
+      const result = await transport.requestSupervisor({ kind: "opened" }, crypto.randomUUID());
+      if (result.outcome.status !== "ok") throw new Error(result.outcome.message);
+    };
     if (!delegate) {
       if (work) {
         await send(tests, "Please approve the test command", "needs_input");
         await send(ui, "Review the HUD and hold for feedback", "working");
         await send(notes, "Check the release notes", "done");
       }
+      await looked();
       return Object.assign(cleanup(url, directory, ids), ids, {
         directory,
         botId: made?.botId ?? "",
@@ -197,6 +204,7 @@ export async function seedSupervisorWorkspaces(
     expect(activity.outcome.deliveries.map((item) => item.status)).toEqual(
       expect.arrayContaining(["queued", "needs_input", "working", "done"]),
     );
+    await looked();
   } finally {
     off();
     transport.disconnect();
