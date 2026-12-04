@@ -47,6 +47,7 @@ import { setNotificationPreferences } from "@/notifications/preferences";
 import { MobileWorkspaceTree } from "./workspace-tree";
 import { ChatMenuProvider } from "./chat-menu";
 import { ChatPane } from "@/agents/chat";
+import { ChatFrameContext } from "@/agents/chat-frame";
 import { AgentDraftScopeContext } from "@/agents/draft";
 import { TerminalPane } from "@/terminal/terminal-pane";
 import { ProjectSetupDialog } from "@/workspace/project-setup-dialog";
@@ -161,6 +162,8 @@ function MobileWorkspaceContent({
 }) {
   const files = useFiles();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Where the Supervisor's sheet puts its "Your messages" button, in the header.
+  const [messageList, setMessageList] = useState<HTMLElement | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** A full-height page over the workspace; Pull requests may show one workspace. */
   const [page, setPage] = useState<
@@ -899,6 +902,15 @@ function MobileWorkspaceContent({
                             </h1>
                           )}
                           {page?.kind === "supervisor" && (
+                            // "Your messages", left of "…", one of the header's round buttons: the
+                            // chat puts its button here.
+                            <span
+                              ref={setMessageList}
+                              data-message-list-slot=""
+                              className="contents"
+                            />
+                          )}
+                          {page?.kind === "supervisor" && (
                             <div className="relative z-10 flex">
                               <SupervisorActions workspace={workspace} />
                             </div>
@@ -995,14 +1007,16 @@ function MobileWorkspaceContent({
                                 onOpenSupervisor={() => setPage({ kind: "supervisor" })}
                               />
                             ) : page?.kind === "supervisor" ? (
-                              <SupervisorPage
-                                key={host.machineId}
-                                workspace={workspace}
-                                connected={!!ready}
-                                session={supervisor}
-                                onOpenAgent={openAgent}
-                                onOpenProject={selectProject}
-                              />
+                              <ChatFrameContext value={{ popup: false, messageList }}>
+                                <SupervisorPage
+                                  key={host.machineId}
+                                  workspace={workspace}
+                                  connected={!!ready}
+                                  session={supervisor}
+                                  onOpenAgent={openAgent}
+                                  onOpenProject={selectProject}
+                                />
+                              </ChatFrameContext>
                             ) : page?.kind === "schedules" ? (
                               <div className="h-full overflow-y-auto">
                                 <SchedulesPage

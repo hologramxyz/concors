@@ -1918,6 +1918,19 @@ body {
   padding-top: 56px;
   scroll-padding-top: 56px;
 }
+/* The Supervisor's sheet has its messages button in its header, so its timeline starts at a chat's
+   own top spacing under the header. */
+.mobile-supervisor-sheet .chat-timeline-shell [aria-label="Chat timeline"] {
+  padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height) + 16px);
+  scroll-padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height) + 16px);
+}
+.mobile-main:has(.mobile-notice)
+  .mobile-supervisor-sheet
+  .chat-timeline-shell
+  [aria-label="Chat timeline"] {
+  padding-top: 16px;
+  scroll-padding-top: 16px;
+}
 
 /* The glass controls already blur what is behind them, but a row still reads sharply in the gaps
    between them and behind the status bar. Pages keep their content below the header, and a notice

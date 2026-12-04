@@ -964,8 +964,12 @@ test("the Supervisor's popup reads as Overview: plain updates, even edges and it
     // A reply's copy button shows only while its update is hovered.
     const copy = finished.locator("[data-notice-copy]");
     await expect(copy).toHaveCSS("opacity", "0");
-    await finished.hover();
-    await expect(copy).toHaveCSS("opacity", "1");
+    // The chat follows the Supervisor's reply as it streams in, which can move the row out from
+    // under the pointer; point at it again until it stays.
+    await expect(async () => {
+      await finished.hover();
+      await expect(copy).toHaveCSS("opacity", "1", { timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
     await page.mouse.move(0, 0);
 
     // Everything in it starts at the header's logo and ends as far from the right edge.

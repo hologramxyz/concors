@@ -1002,8 +1002,10 @@ function lineWidth(line: HTMLElement, fills: boolean) {
  * One Supervisor update, laid out as an Overview row: on its first line the mark Overview gives the
  * chat's state, "Workspace / Chat" (the workspace muted and cut first, the chat's name opening it),
  * and how it ended at the right, small and muted; under the chat's name, what it said or what it
- * needs. A row that opens does so from its first line, its state word included; its copy button
- * shows while it is hovered or focused, and always on a touch screen.
+ * needs. A row that opens does so from anywhere on it: its first line, its state word included, is
+ * its button, its text opens it, and so does the room around them. On a phone the whole update is
+ * the tap target, at least 44pt tall, so its two lines keep desktop's 4px between them. Its copy
+ * button shows while it is hovered or focused, and always on a touch screen.
  */
 function NoticeRow({
   label,
@@ -1037,9 +1039,16 @@ function NoticeRow({
       aria-label={label}
       data-notice=""
       data-answered={answered}
-      className={`group/notice text-ui ${enters ? "animate-in duration-200 fade-in-0 motion-reduce:animate-none" : ""}`}
+      className={`group/notice mobile-tap-target text-ui ${toggle ? "cursor-pointer" : ""} ${enters ? "animate-in duration-200 fade-in-0 motion-reduce:animate-none" : ""}`}
+      onClick={(event) => {
+        // Its text and its controls answer taps themselves; the room around them opens the row.
+        const target = event.target as Element;
+        if (!toggle || target.closest("a, button, [data-notice-body]")) return;
+        if (!window.getSelection()?.isCollapsed) return;
+        toggle.onToggle();
+      }}
     >
-      <div className="mobile-tap-target relative flex w-full min-w-0 items-center gap-2">
+      <div className="relative flex w-full min-w-0 items-center gap-2">
         {toggle && (
           <button
             type="button"
@@ -1062,7 +1071,9 @@ function NoticeRow({
         <div className="mt-1.25 flex min-w-0 items-start gap-2">
           {/* The mark's slot, so what follows starts where "Workspace / Chat" does. */}
           <span aria-hidden="true" className="w-[20px] shrink-0" />
-          <div className="min-w-0 flex-1">{children}</div>
+          <div data-notice-body="" className="min-w-0 flex-1">
+            {children}
+          </div>
           {copy && (
             <span
               data-notice-copy=""

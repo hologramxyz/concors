@@ -206,3 +206,60 @@ test("Supervisor exposes its composer to the native mobile host", async ({ page 
   }
   await expect(ui.getByRole("log")).toContainText(text);
 });
+
+test("the Supervisor's sheet keeps its messages button in its header and its updates compact", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  // The Supervisor starts the chats, so its conversation holds its message and their updates.
+  const cleanup = await seedSupervisorWorkspaces(mobileDesktopSocket, { work: true });
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
+    const ui = page.frameLocator('iframe[title="Concors workspace"]');
+    await ui.locator("[data-supervisor-button]").click();
+    const sheet = ui.locator("[data-supervisor-sheet]");
+    await expect(sheet.locator("[data-notice]").nth(1)).toBeVisible();
+    // "Your messages" is a round header button left of "…", as tall and wide as the header's
+    // others, and nothing floats over the sheet's content.
+    const button = ui.locator("[data-message-list-button]");
+    await expect(button).toBeVisible();
+    await expect(sheet.locator(".message-list-trigger")).toHaveCount(0);
+    const own = await button.boundingBox();
+    const close = await ui
+      .getByRole("button", { name: "Close Supervisor", exact: true })
+      .boundingBox();
+    const more = await ui.getByRole("button", { name: "Supervisor actions" }).boundingBox();
+    expect(own && close && [own.width, own.height]).toEqual(close && [close.width, close.height]);
+    expect(own && own.height).toBeGreaterThanOrEqual(44);
+    expect(own && close && Math.abs(own.y - close.y)).toBeLessThan(1);
+    expect(own && more && own.x + own.width).toBeLessThanOrEqual(more?.x ?? 0);
+    // Each update is one tap target at least 44pt tall, its second line 4px under its first.
+    const notices = await sheet.locator("[data-notice]").all();
+    expect(notices.length).toBeGreaterThan(1);
+    for (const notice of notices) {
+      const box = await notice.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      const gap = await notice.evaluate((article) => {
+        const [first, second] = article.children;
+        if (!first || !second) return null;
+        return second.getBoundingClientRect().top - first.getBoundingClientRect().bottom;
+      });
+      if (gap === null) continue;
+      expect(gap).toBeGreaterThanOrEqual(0);
+      expect(gap).toBeLessThanOrEqual(4.5);
+    }
+    // The copy button keeps its own 44pt target; a waiting item's answers stay 44pt tall.
+    const copy = await sheet.locator("[data-notice-copy] button").first().boundingBox();
+    expect(copy && Math.min(copy.width, copy.height)).toBeGreaterThanOrEqual(44);
+    for (const answer of await sheet.getByRole("button", { name: /^(Allow once|Decline)$/ }).all())
+      expect((await answer.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    // The button opens the list, as the floating one did.
+    await button.click();
+    const list = ui.getByRole("dialog", { name: "Your messages" });
+    await expect(list).toBeVisible();
+    await expect(list.getByRole("button", { name: /Check the game/ })).toBeVisible();
+  } finally {
+    await cleanup();
+  }
+});

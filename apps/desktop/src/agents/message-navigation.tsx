@@ -38,7 +38,8 @@ export function MessageNavigation({
 }) {
   const titleId = useId();
   const compact = useContext(CompactLayoutContext);
-  // In the Supervisor's popup, the button lives in its header, beside its other buttons.
+  // In the Supervisor's popup and phone sheet, the button lives in its header, beside its other
+  // buttons.
   const { messageList } = useContext(ChatFrameContext);
   const [hovered, setHovered] = useState<number | null>(null);
   const [focused, setFocused] = useState<number | null>(null);
@@ -262,18 +263,35 @@ export function MessageNavigation({
       </nav>
       {compact ? (
         // On a phone it is the drawer every other sheet is: a popover there is small to reach and
-        // has no way to close it but a tap elsewhere.
+        // has no way to close it but a tap elsewhere. In the Supervisor's sheet its button is one
+        // of the header's round buttons, beside its others.
         <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild>
-            <button
-              type="button"
-              aria-label="Browse your messages"
-              className="message-list-trigger"
-            >
-              {/* The phone header's round buttons' icon size (.mobile-icon svg). */}
-              <TextSearch className="size-[20px]" />
-            </button>
-          </DialogTrigger>
+          {messageList ? (
+            createPortal(
+              <DialogTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Browse your messages"
+                  data-message-list-button=""
+                  className="mobile-icon mobile-glass"
+                >
+                  <TextSearch />
+                </button>
+              </DialogTrigger>,
+              messageList,
+            )
+          ) : (
+            <DialogTrigger asChild>
+              <button
+                type="button"
+                aria-label="Browse your messages"
+                className="message-list-trigger"
+              >
+                {/* The phone header's round buttons' icon size (.mobile-icon svg). */}
+                <TextSearch className="size-[20px]" />
+              </button>
+            </DialogTrigger>
+          )}
           <DialogContent closeLabel="Close messages" className="overflow-hidden">
             <DialogHeader>
               <DialogTitle>Your messages</DialogTitle>
