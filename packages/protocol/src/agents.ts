@@ -132,6 +132,8 @@ export const AgentSettingsSchema = z.object({
   model: AgentModelIdSchema.nullable().default(null),
   effort: AgentThinkingEffortSchema.default(null),
   mode: AgentApprovalModeSchema.default("default"),
+  /** User opt-in on a Supervisor chat. Never copied to ordinary chat defaults. */
+  delegateApprovals: z.boolean().optional(),
   planMode: z.boolean().optional(),
   serviceTier: z.string().max(100).nullable().optional(),
   nativeMode: z.string().min(1).max(512).nullable().optional(),

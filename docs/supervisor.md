@@ -26,10 +26,14 @@ OpenCode or other configured harness and sign-in; Supervisor does not create ano
    is enough: Supervisor's own `concors_control` calls need no approval, because the daemon enforces
    their limits, while its shell and file tools still ask. Bypass permissions also lets those run
    unchecked while Supervisor reads other chats' untrusted text. New targets use normal permissions
-   unless you ask for a different one. For example, with a Codex Supervisor set to Full access,
-   ask it to start a Codex chat with Extra High thinking and Full access. You can
+   unless you ask for a different one. To let a Codex Supervisor raise another chat's approval
+   mode, choose **Allow Supervisor to set approvals** once in Supervisor's **Permission mode**
+   menu. This lets Supervisor change approval modes without asking for confirmation for each chat.
+   With Supervisor set to **Full access**, you can ask it to start several Codex chats with Extra
+   High thinking and Full access. You can
    also ask it to change the thinking or approval mode of an idle chat for its next turn.
-   Supervisor can only raise Codex approval modes up to its own. These choices apply to the
+   Supervisor can only raise Codex approval modes up to its own. Choose **Stop delegating
+   approvals** in the same menu to prevent further increases. These choices apply to the
    selected chats and do not change your defaults for other chats. Supervisor cannot answer
    another chat's approval prompts.
    Ask “Which agents need my approval?” to inspect pending actions. While a target is busy, send
@@ -99,7 +103,7 @@ untrusted context. Operations do not answer other agents' approvals, change thei
 execute terminal keystrokes, remove workspace folders, or change selection directly.
 Both `start` and `configure` accept `effort` (a provider-supported value such as `xhigh`, or
 `null` for the model default) and `mode` (Codex only: `default`, `auto-review`, or `full-access`).
-`capabilities` lists the Codex modes Supervisor can grant. Native approval modes for other
+`capabilities` lists the Codex modes Supervisor can grant after the one-time opt-in. Native approval modes for other
 harnesses stay in the chat's permission picker.
 Creating a chat opens its named tab without taking focus by default (`open:false` keeps it saved only). Sending work is a separate operation. Workspace edits use the existing epoch
 and version checks and preserve the user's selection when it still exists.

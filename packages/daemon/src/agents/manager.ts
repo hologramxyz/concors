@@ -972,14 +972,14 @@ export class AgentManager {
     providerId: string,
     model: string | null,
     name?: string,
-    controls?: Partial<Pick<AgentSettings, "mode" | "effort">>,
+    controls?: () => Partial<Pick<AgentSettings, "mode" | "effort">>,
   ): Promise<AgentInfo> {
     let info = this.#store.agents().find((agent) => agent.id === id);
+    const created = !info;
     if (!info) {
       const project = this.#store.snapshot().projects.find((project) => project.id === projectId);
       if (!project?.directory || !(await stat(project.directory)).isDirectory())
         throw new Error("Project folder is unavailable");
-      this.#store.makeRoomForAgent();
       if (this.#closed) throw new Error("Daemon is shutting down");
       const config = this.registry.config(providerId),
         now = new Date().toISOString();
@@ -1006,24 +1006,51 @@ export class AgentManager {
         turnStartedAt: null,
         revision: 0,
       };
-      this.#store.createBackgroundAgent(info);
+      // A start that still has settings to validate must not evict saved conversations.
+      this.#store.createBackgroundAgent(info, { retire: !controls });
       this.#emit({ type: "agent.state", agent: info });
     }
     try {
       await this.provider(info.id);
-      const current = this.#store.agent(info.id);
-      if (current.status === "starting") {
-        const settings = { ...(current.settings ?? defaultSettings), ...controls };
-        const selected = findAgentModel(current.models ?? [], settings.model ?? current.model);
-        if (controls?.effort && selected && !selected.efforts.includes(controls.effort))
-          throw new Error("That thinking effort is not supported by this model.");
-        this.update(info.id, { status: "idle", ...(controls ? { settings } : {}) });
-      }
-      return this.#store.agent(info.id);
     } catch (error) {
       this.fail(info.id, error);
       throw error;
     }
+    const current = this.#store.agent(info.id);
+    if (current.status !== "starting") return current;
+    let settings: AgentSettings | undefined;
+    try {
+      if (controls) {
+        // The caller's permission can change while the provider is loading its catalog.
+        const requested = controls();
+        settings = { ...(current.settings ?? defaultSettings), ...requested };
+        const selected = findAgentModel(current.models ?? [], settings.model ?? current.model);
+        if (requested.effort && selected && !selected.efforts.includes(requested.effort))
+          throw new Error("That thinking effort is not supported by this model.");
+      }
+    } catch (error) {
+      // A user can open or queue work for the provisional chat while the provider loads.
+      if (
+        created &&
+        !current.queue?.length &&
+        !current.pending.length &&
+        !this.#store.hasAgentProviderHistory(info.id)
+      ) {
+        try {
+          this.#store.deleteAgent(info.id);
+        } catch {
+          this.fail(info.id, error);
+          throw error;
+        }
+        this.#stop(info.id);
+        this.#emit({ type: "agent.list", agents: this.#store.agents() });
+        throw error;
+      }
+      this.fail(info.id, error);
+      throw error;
+    }
+    this.update(info.id, { status: "idle", ...(settings ? { settings } : {}) });
+    return this.#store.agent(info.id);
   }
 
   /** Only daemon-owned event receipts can label a user prompt, including queued deliveries. */
@@ -1789,6 +1816,13 @@ export class AgentManager {
         return this.result(request, info.id);
       }
       if (op.kind === "configure") {
+        if (
+          op.settings.delegateApprovals &&
+          (!info.supervisor ||
+            (info.engine ?? info.provider) !== "codex" ||
+            owner.startsWith("supervisor:"))
+        )
+          throw new Error("Only the user can allow a Codex Supervisor to set approval modes.");
         if (
           (info.engine ?? info.provider) !== "codex" &&
           (op.settings.mode !== "default" || op.settings.planMode || op.settings.serviceTier)

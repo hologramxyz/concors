@@ -9,6 +9,7 @@ const supervisorAgentSettings = {
 };
 /** Daemons that answer "briefs": each session's latest reply, which Overview summarizes. */
 export const SUPERVISOR_BRIEFS_CAPABILITY = "supervisor-briefs-v1";
+export const SUPERVISOR_AGENT_SETTINGS_CAPABILITY = "supervisor-agent-settings-v1";
 /**
  * The start of a session's latest turn: what it was asked and the last thing it replied, enough
  * for a line each, never the transcript.

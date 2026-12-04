@@ -54,6 +54,9 @@ function approvalLevel(agent: AgentInfo) {
   if ((agent.engine ?? agent.provider) !== "codex" || agent.settings?.planMode) return 0;
   return approvalModes.indexOf(agent.settings?.mode ?? "default");
 }
+function delegatedApprovalLevel(source: AgentInfo) {
+  return source.settings?.delegateApprovals ? approvalLevel(source) : 0;
+}
 
 function checkApprovalMode(
   source: AgentInfo,
@@ -62,13 +65,12 @@ function checkApprovalMode(
   target?: AgentInfo,
 ) {
   if (engine !== "codex") throw new Error("This provider uses its own approval modes.");
-  if (
-    approvalModes.indexOf(mode) >
-    Math.max(approvalLevel(source), target ? approvalLevel(target) : 0)
-  )
-    throw new Error(
-      "Supervisor cannot grant a higher approval mode than its own. Change Supervisor's permissions in Concors first.",
-    );
+  const requested = approvalModes.indexOf(mode);
+  if (requested <= (target ? approvalLevel(target) : 0)) return;
+  if (!source.settings?.delegateApprovals)
+    throw new Error("Enable approval delegation in Supervisor's Permission mode menu first.");
+  if (requested > delegatedApprovalLevel(source))
+    throw new Error("Supervisor cannot grant a higher approval mode than its own.");
 }
 interface Receipt {
   sessionId: string;
@@ -462,9 +464,9 @@ export class SupervisorManager {
       return {
         machineId: snapshot.machineId,
         permissions: permissionMode(source),
-        codexApprovalModes: approvalModes.slice(0, approvalLevel(source) + 1),
+        codexApprovalModes: approvalModes.slice(0, delegatedApprovalLevel(source) + 1),
         providers: this.providers.statuses(),
-        note: "Set Codex approval modes when starting or configuring a chat. Supervisor cannot grant more access than it has. Only the user can answer approval and question requests.",
+        note: "Set Codex approval modes when starting or configuring a chat. Increases require the user's approval delegation opt-in and cannot exceed Supervisor's own mode. Only the user can answer approval and question requests.",
       };
     if (op.kind === "watch") {
       if (!op.enabled) {
@@ -513,7 +515,15 @@ export class SupervisorManager {
         op.provider,
         op.model ?? null,
         op.name,
-        Object.keys(controls).length ? controls : undefined,
+        Object.keys(controls).length
+          ? () => {
+              const current = this.source(source.id);
+              this.recipient(current, op.provider);
+              if (op.mode !== undefined)
+                checkApprovalMode(current, this.providers.config(op.provider).engine, op.mode);
+              return controls;
+            }
+          : undefined,
       );
       if (op.open) {
         const opened = await this.agents.request(
