@@ -18,6 +18,7 @@ export function PendingInput({
   embeddedQuestion = false,
   embeddedTitle,
   embeddedActions,
+  frameless = false,
   bot,
   onRespond,
 }: {
@@ -40,6 +41,11 @@ export function PendingInput({
    * of a footer of its own. They still submit its form.
    */
   embeddedActions?: HTMLElement | null | undefined;
+  /**
+   * An embedded question laid straight onto the card around it, with no border, fill or padding of
+   * its own: an open Overview row's.
+   */
+  frameless?: boolean;
   onRespond: (value: {
     decision?: "accept" | "decline" | "cancel";
     actionId?: string;
@@ -143,7 +149,7 @@ export function PendingInput({
       data-pending-input
       // An approval stays whole above the composer, its answers always in view: it is capped to
       // the room the chat can give it, and its details scroll inside it, never the dock around it.
-      className={`selectable min-w-0 overflow-hidden rounded-xl border bg-card shadow-sm ${pending.kind === "approval" ? "flex max-h-[max(calc(100cqh-12rem),12rem)] flex-col" : ""}`}
+      className={`selectable min-w-0 overflow-hidden ${frameless ? "" : "rounded-xl border bg-card shadow-sm"} ${pending.kind === "approval" ? "flex max-h-[max(calc(100cqh-12rem),12rem)] flex-col" : ""}`}
     >
       <header
         hidden={embeddedQuestion}
@@ -265,7 +271,7 @@ export function PendingInput({
             });
           }}
         >
-          <div className="space-y-5 px-4 pt-3 pb-4">
+          <div className={frameless ? "space-y-5" : "space-y-5 px-4 pt-3 pb-4"}>
             {pending.elicitation?.url && (
               <a
                 href={pending.elicitation.url}

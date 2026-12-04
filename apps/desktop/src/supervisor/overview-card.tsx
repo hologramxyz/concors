@@ -52,8 +52,9 @@ export function GroupIcon({ group, failed = false }: { group: OverviewGroup; fai
  * The whole item is one target: a Needs you item opens the review (on a phone, the chat), any
  * other its chat; its own controls sit above it. A desktop List's Needs you row instead expands in
  * place, like a to-do, into a card: under its line, why it waits and what it asks, shown at once.
- * Asking, the answers and the age stay on its line, where they were. Escape inside it folds it
- * again.
+ * Asking and the answers sit on its line just left of the age: shown while the row is hovered,
+ * focused or open, in the same place each time, and hidden at rest; a question's answers are its
+ * choices, under the line. Escape inside it folds it again.
  *
  * Two sizes only: the body size for names and where a List row stands, the small size for the rest.
  * Chat names in medium and the foreground colour; workspaces, ages, counts and where an item stands
@@ -133,6 +134,10 @@ export function OverviewCard({
   const files = finished && row.files ? `${row.files} ${row.files === 1 ? "file" : "files"}` : "";
   // The item's own controls take clicks above the button that spans it.
   const control = "pointer-events-auto";
+  // What shows only on the item in hand (hovered, focused, open or under review), fading in as a
+  // chat's own hover actions do.
+  const reveal =
+    "opacity-0 transition-opacity group-hover/item:opacity-100 group-has-[:focus-visible]/item:opacity-100 motion-reduce:transition-none";
   // A desktop shows asking only on the item in hand; a phone, on what waits for the person.
   const ask = (className?: string, iconOnly = false) =>
     compact ? (
@@ -148,15 +153,16 @@ export function OverviewCard({
           quote.current = undefined;
         }}
         iconOnly={iconOnly}
-        className={cn(
-          "opacity-0 group-hover/item:opacity-100 group-has-[:focus-visible]/item:opacity-100",
-          (selected || open) && "opacity-100",
-          className,
-        )}
+        className={cn(reveal, (selected || open) && "opacity-100", className)}
       />
     );
-  const answers = waiting && (
-    <span className="flex shrink-0 items-center gap-2">
+  // A List row's question has no answer on its line: opened, its choices are its answers. A shut List
+  // row shows its answers only while it is in hand, where an open one shows them, so each is plainly
+  // its own row's.
+  const answers = waiting && !(question && expand) && (
+    <span
+      className={cn("flex shrink-0 items-center gap-2", expand && !open && !selected && reveal)}
+    >
       {approval ? (
         <QuickApproval agent={agent} pending={approval} className={control} outline />
       ) : failed ? (
@@ -165,15 +171,9 @@ export function OverviewCard({
         <Button size="xs" variant="outline" className={control} onClick={onOpen}>
           Review queue
         </Button>
-      ) : question && (onReview ?? expand) ? (
-        // A question is answered in the review, which has room for its choices: the dialog, or the
-        // row expanded.
-        <Button
-          size="xs"
-          variant="outline"
-          className={control}
-          onClick={onReview ?? expand?.onToggle}
-        >
+      ) : question && onReview ? (
+        // A Board card's question is answered in the review, which has room for its choices.
+        <Button size="xs" variant="outline" className={control} onClick={onReview}>
           Answer
         </Button>
       ) : (

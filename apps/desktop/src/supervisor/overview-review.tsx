@@ -257,6 +257,7 @@ export function OverviewReview({
           pending={pending}
           title={row.needs?.text}
           actions={answers}
+          frameless={inline}
         />
       )}
       {/* Under a row, a question's answer right under its choices; asking is on the row's line. */}
@@ -326,6 +327,7 @@ function QuestionAnswer({
   pending,
   title,
   actions,
+  frameless = false,
 }: {
   sessionId: string;
   pending: AgentPending;
@@ -333,6 +335,8 @@ function QuestionAnswer({
   title: string | undefined;
   /** Where its answers go, in the card's row of actions. */
   actions: HTMLElement | null;
+  /** Straight on an open row's card, without the frame the dialog gives it. */
+  frameless?: boolean;
 }) {
   const connection = useContext(TerminalConnectionContext);
   const [busy, setBusy] = useState(false);
@@ -344,6 +348,7 @@ function QuestionAnswer({
         embeddedQuestion
         embeddedTitle={title}
         embeddedActions={actions}
+        frameless={frameless}
         disabled={busy || connection?.state.status !== "ready"}
         onRespond={async (value) => {
           if (!connection || busy) return;

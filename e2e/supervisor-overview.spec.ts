@@ -1127,6 +1127,8 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     await expect.poll(() => agent(cleanup.tests)?.status).toBe("needs_input");
     await run({ kind: "send", sessionId: cleanup.notes, text: "Please approve the long command" });
     await expect.poll(() => agent(cleanup.notes)?.status).toBe("needs_input");
+    await run({ kind: "send", sessionId: cleanup.ui, text: "I have a question" });
+    await expect.poll(() => agent(cleanup.ui)?.status).toBe("needs_input");
 
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
@@ -1155,6 +1157,50 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
       );
     };
     const before = await answerBoxes();
+    // How much of it shows, its own opacity and its parents' together.
+    const shown = (control: Locator) =>
+      control.evaluate((el) => {
+        let opacity = 1;
+        for (let node: Element | null = el; node; node = node.parentElement)
+          opacity *= Number(getComputedStyle(node).opacity);
+        return opacity;
+      });
+    // At rest a shut row shows no answers and no asking: only its mark, its name, where it stands
+    // and its age.
+    await page.mouse.move(0, 0);
+    for (const name of ["Ask Supervisor", "Allow once", "Decline"])
+      await expect.poll(() => shown(visibleButtons(name))).toBe(0);
+    // Hovered, the row takes the hover surface and shows them, where an open row has them.
+    const surface = (li: typeof qa) => li.evaluate((el) => getComputedStyle(el).backgroundColor);
+    const rest = await surface(qa);
+    await toggle("Game QA").hover({ position: { x: 8, y: 6 } });
+    for (const name of ["Ask Supervisor", "Allow once", "Decline"])
+      await expect.poll(() => shown(visibleButtons(name))).toBe(1);
+    expect(await surface(qa)).not.toBe(rest);
+    expect(await answerBoxes()).toEqual(before);
+    await page.mouse.move(0, 0);
+    await expect.poll(() => shown(visibleButtons("Allow once"))).toBe(0);
+    // Tabbing onto it shows them too, and Tab then goes through asking and the answers.
+    await toggle("Release editor").focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(toggle("Release editor")).toBeFocused();
+    await toggle("Game QA").focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(toggle("Game QA")).toBeFocused();
+    await expect.poll(() => shown(visibleButtons("Allow once"))).toBe(1);
+    for (const [role, name] of [
+      ["link", "Game QA"],
+      ["button", "Ask Supervisor"],
+      ["button", "Allow once"],
+      ["button", "Decline"],
+    ] as const) {
+      await page.keyboard.press("Tab");
+      await expect(qa.getByRole(role, { name, exact: true })).toBeFocused();
+    }
+    await page.keyboard.press("Tab");
+    await expect(qa.locator(":focus")).toHaveCount(0);
 
     // A click on the row, away from its buttons, expands it in place: no dialog.
     await toggle("Game QA").click({ position: { x: 8, y: 6 } });
@@ -1226,6 +1272,32 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     await page.keyboard.press(" ");
     await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "false");
     await page.keyboard.press(" ");
+    await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "true");
+
+    // A question's row has no answer on its line, shut, hovered or open; opened, its choices sit on
+    // the row's card with no frame of their own, and their one Submit is its only answer.
+    const hud = row("HUD polish");
+    await expect(hud.getByRole("button", { name: "Answer", exact: true })).toHaveCount(0);
+    await toggle("HUD polish").hover({ position: { x: 8, y: 6 } });
+    await expect(hud.getByRole("button", { name: "Answer", exact: true })).toHaveCount(0);
+    await expect.poll(() => shown(hud.getByRole("button", { name: "Ask Supervisor" }))).toBe(1);
+    await toggle("HUD polish").click({ position: { x: 8, y: 6 } });
+    await expect(hud.getByRole("radio").first()).toBeVisible();
+    await expect(hud.getByRole("button", { name: /^Submit answer/ })).toHaveCount(1);
+    await expect(hud.getByRole("button", { name: "Answer", exact: true })).toHaveCount(0);
+    expect(
+      await hud
+        .locator("[data-pending-input]")
+        .evaluate((el) => getComputedStyle(el).borderTopWidth),
+    ).toBe("0px");
+    const edge = await hud.evaluate((li) => [
+      Math.round(li.querySelector("h3")?.getBoundingClientRect().left ?? -1),
+      Math.round(
+        li.querySelector("[data-pending-input] legend")?.getBoundingClientRect().left ?? -2,
+      ),
+    ]);
+    expect(edge[0]).toBe(edge[1]);
+    await toggle("Game QA").click({ position: { x: 8, y: 6 } });
     await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "true");
 
     // Answered on its line, open, the item leaves Needs you as it always has.
