@@ -123,6 +123,9 @@ export function overviewContext(items: readonly SupervisorStatusItem[]): string 
       ? `Waiting on the person (${waiting.length}):`
       : "Waiting on the person: nothing.",
     ...waiting.map((item) => {
+      // A question is never safe to allow nor the person's call: what it asks, and the pick.
+      if (item.kind === "question")
+        return `- ${chat(item)} ${sentence(item)}${item.pick ? ` ${pickLine(item.pick)}.` : ""}`;
       const judged =
         item.group === "need-you"
           ? "Safe to allow."

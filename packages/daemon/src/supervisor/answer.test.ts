@@ -8,6 +8,7 @@ import {
   resultProse,
   statusProse,
 } from "./answer.ts";
+import { overviewContext } from "./status.ts";
 
 const base = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -113,5 +114,42 @@ describe("the status answer", () => {
       "Declined the push to main.",
     );
     expect(resultProse({ allowed: 0, answered: 1 }, [])).toBe("It was already answered elsewhere.");
+  });
+});
+
+describe("a question's wording", () => {
+  const question = (group: SupervisorStatusItem["group"], pick?: string) =>
+    item({
+      chat: "Colour choice",
+      kind: "question",
+      group,
+      text: 'asks "Which color?".',
+      plain: 'asks "Which color?"',
+      pick,
+      why: group === "your-call" ? "It needs an answer in your own words." : undefined,
+    });
+  it("says what it asks and the pick, never safe to allow or the person's call", () => {
+    expect(statusProse([question("need-you", "Blue")])).toBe(
+      'Colour choice asks "Which color?". My pick: Blue.',
+    );
+    expect(statusProse([question("your-call")])).toBe('Colour choice asks "Which color?".');
+    for (const group of ["need-you", "your-call"] as const) {
+      const said = [
+        statusProse([question(group, "Blue")]),
+        overviewContext([question(group, "Blue")]),
+      ];
+      for (const text of said) {
+        expect(text).not.toMatch(/safe to allow/i);
+        expect(text).not.toMatch(/your call|person's call/i);
+      }
+    }
+    expect(overviewContext([question("need-you", "Blue")])).toContain(
+      `- [Colour choice](concors://session/00000000-0000-4000-8000-000000000002) in Star Catcher asks "Which color?". My pick: Blue.`,
+    );
+  });
+  it("leaves approvals their safe to allow and your call", () => {
+    expect(statusProse([item({})])).toBe("Game QA wants to run its tests, safe to allow.");
+    expect(overviewContext([item({})])).toContain("Safe to allow. My pick: allow.");
+    expect(overviewContext([push])).toContain("Needs the person's call");
   });
 });

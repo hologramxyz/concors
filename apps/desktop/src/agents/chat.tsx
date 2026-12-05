@@ -229,6 +229,7 @@ export function ChatPane({
         setResumeError(cause instanceof Error ? cause.message : "Could not resume the chat"),
       );
   }, [bound, connection, node.id, resumeTarget]);
+  const welcome = useContext(ChatStartContext);
   if (node.sessionId && !(start && startedHere && !bound)) {
     const chat = (
       <Chat key={node.sessionId} sessionId={node.sessionId} canEdit={canEdit} start={start} />
@@ -251,8 +252,12 @@ export function ChatPane({
       className={`flex min-h-0 min-w-0 flex-1 flex-col ${compact ? "" : "agent-conversation"}`}
       aria-label="Agent conversation"
     >
-      <div className="min-h-0 flex-1" role="log" aria-label="Chat timeline" />
-      {start && (
+      <div
+        className={`min-h-0 ${welcome ? "flex-none" : "flex-1"}`}
+        role="log"
+        aria-label="Chat timeline"
+      />
+      {(start || welcome) && (
         <StartHeading
           provider={provider ?? startingProvider}
           listing={choosesProvider && !providers && !error}
@@ -321,7 +326,7 @@ export function ChatPane({
           </div>
         </div>
       </div>
-      {start && <StartSpace open>{start}</StartSpace>}
+      {start && !welcome && <StartSpace open>{start}</StartSpace>}
     </div>
   );
 }
@@ -332,10 +337,12 @@ const START_PLACEHOLDER = "Ask anything…";
 /** Above the start screen's prompt box: the mark of the provider its chip has selected. */
 function StartHeading({ provider, listing }: { provider: string | null; listing?: boolean }) {
   const welcome = useContext(ChatStartContext);
+  // A welcome (the Supervisor's, a bot's) fills the room above the composer, which stays at the
+  // foot of the pane, and sits in the middle of it: no band left under the composer.
   if (welcome)
     return (
-      <div className="start-heading flex shrink-0 justify-center px-[24px] pt-2 pb-[calc(48px-0.5rem)]">
-        <div className="w-full max-w-chat">{welcome}</div>
+      <div className="start-heading flex min-h-0 flex-1 flex-col justify-center overflow-y-auto px-[24px] py-2">
+        <div className="mx-auto w-full max-w-chat">{welcome}</div>
       </div>
     );
   return (
@@ -578,6 +585,9 @@ export function Chat({
   const active = agent && ["working", "needs_input"].includes(agent.status);
   // Nothing was said yet: the pane is still the start screen.
   const fresh = !!agent && !hasConversation(agent) && !conversation.items.length;
+  // An empty chat with a welcome shows it above the composer, on a phone too.
+  const welcome = useContext(ChatStartContext);
+  const welcomed = !!welcome && fresh;
   const topInset = useContext(ChatTopInsetContext);
   // A new chat has nothing to load.
   const slowLoad = useSlowLoad(conversation.loading === "latest" && !fresh);
@@ -754,7 +764,7 @@ export function Chat({
           >
             <div
               // Beside a composer that fills a very short pane, the messages keep a window to scroll.
-              className={`chat-timeline-shell relative flex flex-1 ${compact || fresh ? "min-h-0" : "min-h-12"}`}
+              className={`chat-timeline-shell relative flex ${welcomed ? "flex-none" : "flex-1"} ${compact || fresh ? "min-h-0" : "min-h-12"}`}
             >
               <div
                 ref={scroll}
@@ -886,7 +896,7 @@ export function Chat({
                 hasNewer={conversation.hasNewer}
               />
             </div>
-            {start && fresh && <StartHeading provider={agent.provider} />}
+            {(start || welcomed) && fresh && <StartHeading provider={agent.provider} />}
             {compact ? (
               <div data-chat-footer className="shrink-0 px-3 pt-2 pb-3">
                 <div className="mx-auto flex min-h-0 w-full max-w-chat flex-col gap-3">
@@ -917,7 +927,7 @@ export function Chat({
                 </div>
               </>
             )}
-            {start && <StartSpace open={fresh}>{fresh && start}</StartSpace>}
+            {start && !welcomed && <StartSpace open={fresh}>{fresh && start}</StartSpace>}
           </div>
           {subAgent && (
             <SubAgentPanel

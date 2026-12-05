@@ -599,3 +599,46 @@ test('cards with the same chat name say "Workspace / Chat", the workspace muted'
     await cleanup();
   }
 });
+
+test("an empty Supervisor's welcome sits in the middle above its composer, which stays at the foot", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const popup = await openPopup(page);
+  const welcome = popup.locator("[data-bot-welcome]");
+  const composer = popup.getByRole("textbox", { name: /Message/ });
+  await composer.waitFor();
+  // A fresh conversation, as /clear leaves it, when an earlier spec left messages.
+  if (!(await welcome.isVisible())) {
+    await composer.fill("/clear");
+    await composer.press("Enter");
+  }
+  await expect(welcome).toBeVisible({ timeout: 20_000 });
+  const at = await popup.evaluate((root) => {
+    const box = (el: Element | null | undefined) => el?.getBoundingClientRect() ?? new DOMRect();
+    const heading = root.querySelector(".start-heading");
+    const block = heading?.firstElementChild;
+    const form =
+      root.querySelector("[data-chat-footer] form, [data-chat-footer] [data-new-chat-starting]") ??
+      root.querySelector("[data-chat-footer]");
+    return {
+      popup: box(root),
+      heading: box(heading),
+      block: box(block),
+      composer: box(form),
+      dock: box(root.querySelector("[data-chat-footer]")),
+      // What comes next under it: a notice above the composer, or the composer itself.
+      next: box(heading?.nextElementSibling),
+    };
+  });
+  // The composer at the popup's foot, as far from it as from its sides: no band under it.
+  expect(
+    Math.abs(at.popup.bottom - at.composer.bottom - (at.composer.left - at.popup.left)),
+  ).toBeLessThanOrEqual(1);
+  // The welcome and its starts fill the room above the composer (and any notice over it), in its
+  // middle.
+  expect(Math.abs(at.heading.bottom - at.next.top)).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(at.block.top - at.heading.top - (at.heading.bottom - at.block.bottom)),
+  ).toBeLessThanOrEqual(1);
+});

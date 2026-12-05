@@ -4,6 +4,7 @@ import {
   type SupervisorStatusItem,
 } from "@concors/protocol";
 import { requestShape, shellCommand } from "./risk.ts";
+import { pickLine } from "./status.ts";
 
 /*
  * The Supervisor's answers in plain words: what needs the person, its pick and why, what finished and
@@ -200,10 +201,9 @@ function waitingSentence(item: SupervisorStatusItem): string {
   const what = `${item.chat} ${item.plain ?? item.text.replace(/\.$/, "")}`;
   if (item.kind === "failure") return `${item.chat} stopped with an error.`;
   if (item.kind === "paused") return `${what.replace(/\.$/, "")}.`;
-  if (item.group === "need-you")
-    return item.kind === "question"
-      ? `${what}${item.pick ? `; I'd pick ${item.pick}` : ""}.`
-      : `${what}, safe to allow.`;
+  // A question is never "safe to allow" nor "your call": what it asks, and the pick.
+  if (item.kind === "question") return `${what}.${item.pick ? ` ${pickLine(item.pick)}.` : ""}`;
+  if (item.group === "need-you") return `${what}, safe to allow.`;
   // Risky: never called safe. The pick, when it is to decline, with why in words.
   if (item.pick === "decline")
     return `${what}; I'd decline${item.why ? `, ${clause(item.why)}` : ""}.`;
