@@ -117,6 +117,7 @@ export class WorkspaceStore {
         CREATE INDEX IF NOT EXISTS agent_message_index ON agent_items (session_id, position) WHERE json_extract(item, '$.kind') = 'user';
         CREATE INDEX IF NOT EXISTS agent_background_index ON agent_items (session_id) WHERE json_extract(item, '$.presentation.background') = 1;
         CREATE INDEX IF NOT EXISTS agent_sub_agent_index ON agent_items (session_id) WHERE json_extract(item, '$.presentation.type') = 'sub_agent';
+        CREATE INDEX IF NOT EXISTS agent_checklist_index ON agent_items (session_id, json_extract(item, '$.turnId'), position) WHERE json_extract(item, '$.kind') = 'plan' AND json_type(item, '$.presentation.steps') = 'array';
         CREATE TABLE IF NOT EXISTS agent_native_turns (session_id TEXT NOT NULL, native_id TEXT NOT NULL, turn_id TEXT NOT NULL, PRIMARY KEY (session_id, native_id));
         CREATE TABLE IF NOT EXISTS agent_request_errors (id TEXT PRIMARY KEY, message TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agent_queue (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, request TEXT NOT NULL);
@@ -1634,13 +1635,35 @@ export class WorkspaceStore {
       !!this.#db
         .prepare("SELECT 1 FROM agent_items WHERE session_id = ? AND position > ? LIMIT 1")
         .get(id, last);
+    const agent = this.agent(id);
+    const activePlan =
+      agent.turnId && (agent.status === "working" || agent.status === "needs_input")
+        ? this.activeAgentPlan(id, agent.turnId)
+        : undefined;
     return {
-      agent: this.agent(id),
+      agent,
       items,
       hasMore,
       hasNewer,
+      ...(activePlan ? { activePlan } : {}),
       liveSubAgents: this.liveSubAgents(id),
     };
+  }
+  private activeAgentPlan(id: string, turnId: string): AgentItem | undefined {
+    const row = this.#db
+      .prepare(
+        `SELECT position, item FROM agent_items
+         WHERE session_id = ? AND json_extract(item, '$.turnId') = ?
+         AND json_extract(item, '$.kind') = 'plan' AND json_type(item, '$.presentation.steps') = 'array'
+         ORDER BY position DESC LIMIT 1`,
+      )
+      .get(id, turnId);
+    return row
+      ? AgentItemSchema.parse({
+          ...JSON.parse(String(row["item"])),
+          position: Number(row["position"]),
+        })
+      : undefined;
   }
   /** A chat's running sub-agents, oldest first, however far back in its history they started. */
   private liveSubAgents(id: string): AgentItem[] {

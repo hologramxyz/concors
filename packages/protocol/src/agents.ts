@@ -347,6 +347,8 @@ export const AgentConversationSchema = z.object({
   hasMore: z.boolean(),
   // Optional for compatibility with daemons that only support backward paging.
   hasNewer: z.boolean().optional(),
+  /** Latest checklist for the active turn, even when its transcript row is outside this page. */
+  activePlan: AgentItemSchema.optional(),
   /**
    * The sub-agents still running, wherever they sit in the history: one that started long ago is
    * outside the page in `items`, yet the chat keeps showing it. Absent from older daemons.

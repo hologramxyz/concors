@@ -253,7 +253,10 @@ export class ConversationHistory {
       }
       this.update({
         items,
-        turnStatus: mergeTurnStatus(reset ? [] : live.turnStatus, page.items),
+        turnStatus: mergeTurnStatus(
+          reset ? [] : live.turnStatus,
+          page.activePlan ? [...page.items, page.activePlan] : page.items,
+        ),
         // A read says what runs now; rows already seen to finish stay until they are replaced.
         subAgents: page.liveSubAgents
           ? mergeItems(
