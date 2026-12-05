@@ -113,6 +113,8 @@ export function replySuggestion(
   latest: { id: string; status: SupervisorStatus } | null,
   agents: readonly AgentInfo[],
   next: string | undefined,
+  /** The open workspaces, whose chats Overview lists; without them, every chat counts. */
+  open?: ReadonlySet<string>,
 ): ReplySuggestion | null {
   if (latest) {
     const safe = allowAllItems(latest.status).filter((entry) => !!stillWaiting(entry, agents));
@@ -134,8 +136,16 @@ export function replySuggestion(
         action: { kind: "decline", statusId: latest.id, entryId: decline.id },
       };
   }
-  return next ? { text: next } : null;
+  // With no chats at all there is nothing to suggest: the box's own "Ask anything…". Nor is
+  // finished work offered when nothing has finished.
+  const chats = agents.filter((agent) => !agent.supervisor && (!open || open.has(agent.projectId)));
+  if (!next || !chats.length) return null;
+  if (FINISHED.test(next) && !chats.some((agent) => agent.status === "done")) return null;
+  return { text: next };
 }
+
+/** A suggestion about finished work: "Show what finished", "What got done?". */
+const FINISHED = /\b(?:finish(?:ed)?|done|completed?)\b/i;
 
 /**
  * What the suggestions are about, as one string: the latest status message as it is now, what waits

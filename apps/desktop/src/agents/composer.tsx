@@ -875,11 +875,15 @@ export function AgentComposer({
     setAccepted(suggestion);
     requestAnimationFrame(() => field.setSelectionRange(field.value.length, field.value.length));
   };
-  const prompt = looksActive
-    ? followUps === "steer" && canSteer("steer", 0)
-      ? "Steer the current turn…"
-      : "Add a follow-up to the queue…"
-    : (suggestion?.text ?? placeholder ?? "Reply…");
+  // The Supervisor's popup and phone sheet ask plainly while it works, as when it does not.
+  const prompt =
+    looksActive && agent.supervisor && oneButton
+      ? "Reply…"
+      : looksActive
+        ? followUps === "steer" && canSteer("steer", 0)
+          ? "Steer the current turn…"
+          : "Add a follow-up to the queue…"
+        : (suggestion?.text ?? placeholder ?? "Reply…");
   useNativeSurface(
     nativeField,
     {

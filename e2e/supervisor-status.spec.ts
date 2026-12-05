@@ -498,9 +498,11 @@ test("while the Supervisor works, one button where send sits: stop with an empty
     // The test provider keeps a turn that says "hold" running.
     await reply.fill("hold on");
     await reply.press("Enter");
-    // Working with an empty box: stop alone, the same size and in the same place as send.
+    // Working with an empty box: stop alone, the same size and in the same place as send, and the
+    // box asks plainly, as it does when idle.
     await expect(stop).toBeEnabled({ timeout: 15_000 });
     await expect(send).toHaveCount(0);
+    await expect(reply).toHaveAttribute("placeholder", "Reply…");
     const place = await stop.boundingBox();
     // With text: send alone, which steers the running turn.
     await reply.fill("also check the notes");
@@ -758,5 +760,45 @@ test("a 90-character chat name: its mention chip stays inside, two mentions shar
   } finally {
     daemon.close();
     await cleanup();
+  }
+});
+
+test("with no chats at all, Overview says chats appear once they reply, and the Supervisor suggests nothing", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const daemon = await connect();
+  try {
+    // Every spec closes its workspaces again, and Overview lists only open workspaces' chats; one
+    // left open by a failed run leaves nothing to check.
+    const open = new Set(daemon.control.workspace?.projects.map((project) => project.id));
+    const chats = daemon.control.agents.filter(
+      (agent) => !agent.supervisor && open.has(agent.projectId),
+    );
+    test.skip(chats.length > 0, "Chats from another spec are still on the shared daemon.");
+    const popup = await openPopup(page);
+    await expect(
+      page
+        .locator("[data-overview-list]")
+        .getByText("Chats appear here once they reply, grouped by what they need.", {
+          exact: true,
+        }),
+    ).toBeVisible();
+    await expect(page.locator("[data-overview-list]")).not.toContainText(/sessions/i);
+    const reply = replyOf(popup);
+    await reply.waitFor();
+    const welcome = popup.locator("[data-bot-welcome]");
+    if (!(await welcome.isVisible())) {
+      await reply.fill("/clear");
+      await reply.press("Enter");
+    }
+    await expect(welcome).toBeVisible({ timeout: 20_000 });
+    // Long enough for the small model's next message to have come and gone.
+    await page.waitForTimeout(3000);
+    await expect(reply).toHaveAttribute("placeholder", "Ask anything…");
+    await expect(reply).not.toHaveAttribute("data-suggestion");
+    await expect(hintOf(popup)).toHaveCount(0);
+  } finally {
+    daemon.close();
   }
 });

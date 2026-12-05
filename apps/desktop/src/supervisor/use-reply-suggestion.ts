@@ -19,7 +19,11 @@ const SETTLE_MS = 400;
  * An "Allow…" or "Decline…" suggestion sent unchanged does its action: the daemon records the words
  * as the person's message and answers exactly what it names, by the fixed rules.
  */
-export function useReplySuggestion(items: readonly AgentItem[]): ComposerSuggestion | null {
+export function useReplySuggestion(
+  items: readonly AgentItem[],
+  /** The open workspaces, whose chats Overview lists. */
+  open?: ReadonlySet<string>,
+): ComposerSuggestion | null {
   const connection = useContext(TerminalConnectionContext);
   const agents = useAgents();
   const capabilities =
@@ -55,8 +59,9 @@ export function useReplySuggestion(items: readonly AgentItem[]): ComposerSuggest
   // Only what was written for this state: an older answer may be about what was answered since.
   const next = suggested?.key === key ? suggested.next : undefined;
   const suggestion = useMemo(
-    () => (statusReady && quickReady ? replySuggestion(latestStatus(items), agents, next) : null),
-    [items, agents, next, statusReady, quickReady],
+    () =>
+      statusReady && quickReady ? replySuggestion(latestStatus(items), agents, next, open) : null,
+    [items, agents, next, statusReady, quickReady, open],
   );
   if (!suggestion || !connection || dismissed === suggestion.text) return null;
   const action = suggestion.action;

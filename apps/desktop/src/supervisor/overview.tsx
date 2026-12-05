@@ -110,9 +110,7 @@ export function OverviewList({
         </p>
       )}
       {!loading && !warning && !rows.length && (
-        <SidebarEmpty>
-          Sessions appear here once they reply, grouped by what they need.
-        </SidebarEmpty>
+        <SidebarEmpty>Chats appear here once they reply, grouped by what they need.</SidebarEmpty>
       )}
       {overviewGroups.map((group) => {
         const grouped = rows.filter((row) => row.group === group);

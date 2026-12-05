@@ -115,11 +115,33 @@ describe("the reply box's one suggestion", () => {
   });
   it("else the model's next message, else nothing", () => {
     const done = message({ items: [] });
-    expect(replySuggestion(latestStatus([done]), [], "Why is the push risky?")).toEqual({
+    const chat = waitingAgent([]);
+    expect(replySuggestion(latestStatus([done]), [chat], "Why is the push risky?")).toEqual({
       text: "Why is the push risky?",
     });
-    expect(replySuggestion(latestStatus([done]), [], undefined)).toBeNull();
-    expect(replySuggestion(null, [], undefined)).toBeNull();
+    expect(replySuggestion(latestStatus([done]), [chat], undefined)).toBeNull();
+    expect(replySuggestion(null, [chat], undefined)).toBeNull();
+  });
+  it("suggests nothing with no chats at all, and nothing about finished work before any finished", () => {
+    // No chats: the box's own "Ask anything…".
+    expect(replySuggestion(null, [], "Show what finished")).toBeNull();
+    expect(replySuggestion(null, [], "What's going on?")).toBeNull();
+    // A chat, none finished: no "Show what finished", other words still.
+    const working = { ...waitingAgent([]), status: "working" } as AgentInfo;
+    expect(replySuggestion(null, [working], "Show what finished")).toBeNull();
+    expect(replySuggestion(null, [working], "What's going on?")).toEqual({
+      text: "What's going on?",
+    });
+    // Chats only in closed workspaces, which Overview does not list, count as none.
+    expect(replySuggestion(null, [working], "What's going on?", new Set())).toBeNull();
+    expect(
+      replySuggestion(null, [working], "What's going on?", new Set([working.projectId])),
+    ).toEqual({ text: "What's going on?" });
+    // One finished: it may be offered.
+    const finished = { ...waitingAgent([]), status: "done" } as AgentInfo;
+    expect(replySuggestion(null, [working, finished], "Show what finished")).toEqual({
+      text: "Show what finished",
+    });
   });
   it("says what a request does in plain words", () => {
     const a = waitingAgent();

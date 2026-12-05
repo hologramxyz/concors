@@ -55,7 +55,12 @@ export function SupervisorChat({
   // Its one reply-box suggestion, from what its chat has loaded: in its popup and the phone's sheet.
   const [items, setItems] = useState<readonly AgentItem[]>([]);
   const hearItems = useCallback((next: readonly AgentItem[]) => setItems(next), []);
-  const offered = useReplySuggestion(items);
+  // Only chats Overview lists count: those in open workspaces.
+  const openProjects = useMemo(
+    () => new Set((workspace?.projects ?? []).map((project) => project.id)),
+    [workspace?.projects],
+  );
+  const offered = useReplySuggestion(items, openProjects);
   const { popup } = useContext(ChatFrameContext);
   const suggestion = popup || compact ? offered : null;
   const workspaceImages = useWorkspaceImages(workspace);

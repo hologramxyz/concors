@@ -55,7 +55,7 @@ test("Overview loads activity before showing its empty state", async ({ page }) 
   const overview = list(page);
   const loading = overview.getByRole("status").filter({ hasText: "Loading Overview…" });
   await expect(loading.locator("svg")).toBeVisible();
-  await expect(overview.getByText("Sessions appear here", { exact: false })).toBeHidden();
+  await expect(overview.getByText("Chats appear here", { exact: false })).toBeHidden();
   release.resolve(undefined);
   await expect(loading).toBeHidden();
 });
