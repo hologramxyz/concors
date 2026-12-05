@@ -44,7 +44,12 @@ export function liveCharacterState({
  * same character stays put when the turn ends.
  */
 export type TurnPhase =
-  | { kind: "none" }
+  /**
+   * No character. `agentId` and `turnId` are the chat and turn it last knew of (at mount, or the
+   * last it showed), so a turn that finished before the chat ever drew it working still plays
+   * Success, and one already known never plays it again. Unset: not known yet.
+   */
+  | { kind: "none"; agentId?: string; turnId?: string }
   | { kind: "live" | "success"; turnId: string; anchor: string }
   /** `succeeded`: it leaves after Success; else the turn stopped, and it leaves at once. */
   | { kind: "leaving"; turnId: string; anchor: string; succeeded: boolean };
@@ -69,26 +74,54 @@ export function canDrawCharacter(): boolean {
 /**
  * The phase after `phase`, given the chat now: live while the turn is active (following the live
  * line's row), Success when it finishes ("done"), leaving when it stops, gone when it fails (the
- * failed line has its own character) or when the chat shows no character. Unchanged, the same
- * object comes back.
+ * failed line has its own character) or when the chat shows no character. A turn that finished
+ * so fast the chat never drew it working still plays Success, once: a finished turn the chat did
+ * not know of yet. Unchanged, the same object comes back.
  */
 export function nextPhase(
   phase: TurnPhase,
   {
     enabled,
+    agentId,
     status,
     turnId,
     anchor,
-  }: { enabled: boolean; status: AgentInfo["status"] | undefined; turnId: string; anchor: string },
+  }: {
+    enabled: boolean;
+    /** The chat's session; unset while it is not known. */
+    agentId: string | undefined;
+    status: AgentInfo["status"] | undefined;
+    turnId: string;
+    anchor: string;
+  },
 ): TurnPhase {
-  if (!enabled) return phase.kind === "none" ? phase : { kind: "none" };
+  // No character, noting the chat and turn; the same object while they stay the same.
+  const known = (): TurnPhase => {
+    if (agentId === undefined)
+      return phase.kind === "none" && phase.agentId === undefined && phase.turnId === undefined
+        ? phase
+        : { kind: "none" };
+    return phase.kind === "none" && phase.agentId === agentId && phase.turnId === turnId
+      ? phase
+      : { kind: "none", agentId, turnId };
+  };
+  if (!enabled || agentId === undefined) return known();
   if ((status === "working" || status === "needs_input") && turnId)
     return phase.kind === "live" && phase.turnId === turnId && phase.anchor === anchor
       ? phase
       : { kind: "live", turnId, anchor };
+  if (phase.kind === "none") {
+    // Finished between two renders: a new turn of the same chat, already done.
+    const fresh =
+      phase.agentId === agentId &&
+      phase.turnId !== undefined &&
+      !!turnId &&
+      phase.turnId !== turnId;
+    return fresh && status === "done" ? { kind: "success", turnId, anchor } : known();
+  }
   if (phase.kind !== "live") return phase;
   if (status === "done") return { ...phase, kind: "success" };
-  if (status === "failed") return { kind: "none" };
+  if (status === "failed") return { kind: "none", agentId, turnId: phase.turnId };
   return { ...phase, kind: "leaving", succeeded: false };
 }
 
@@ -98,12 +131,16 @@ export function nextPhase(
  */
 export function useTurnPhase(
   enabled: boolean,
-  agent: Pick<AgentInfo, "status" | "turnId"> | undefined,
+  agent: Pick<AgentInfo, "id" | "status" | "turnId"> | undefined,
   liveAnchor: string,
 ): [TurnPhase, () => void] {
-  const [phase, setPhase] = useState<TurnPhase>({ kind: "none" });
+  // The turn it knows of when it opens, which never plays Success.
+  const [phase, setPhase] = useState<TurnPhase>(() =>
+    agent ? { kind: "none", agentId: agent.id, turnId: agent.turnId ?? "" } : { kind: "none" },
+  );
   const next = nextPhase(phase, {
     enabled,
+    agentId: agent?.id,
     status: agent?.status,
     turnId: agent?.turnId ?? "",
     anchor: liveAnchor,
@@ -126,7 +163,11 @@ export function useTurnPhase(
       current.kind === "success" ? { ...current, kind: "leaving", succeeded: true } : current,
     );
   const gone = () =>
-    setPhase((current) => (current.kind === "leaving" ? { kind: "none" } : current));
+    setPhase((current) =>
+      current.kind === "leaving"
+        ? { kind: "none", ...(agent ? { agentId: agent.id, turnId: current.turnId } : {}) }
+        : current,
+    );
   // Success ends early when the character says it landed; leaving ends when its row has closed.
   return [phase, phase.kind === "leaving" ? gone : settle];
 }

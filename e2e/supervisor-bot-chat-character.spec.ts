@@ -5,7 +5,9 @@ import { seedSupervisorWorkspaces } from "./support/supervisor-fixture.ts";
 
 /**
  * Holds the daemon's messages to the page from the first one `match` accepts, so each moment of a
- * turn lasts long enough to check; `release` lets them through, up to one or all.
+ * turn lasts long enough to check; `release` lets them through, up to one or all. Released up to
+ * one, it holds everything after it, whenever that arrives, until released again: a fast reply
+ * can never slip through between two checks.
  */
 function holdFrames(page: Page) {
   const gate = {
@@ -16,7 +18,10 @@ function holdFrames(page: Page) {
       while (gate.queue.length) {
         const frame = gate.queue.shift() as string;
         gate.send?.(frame);
-        if (until?.(frame)) return;
+        if (until?.(frame)) {
+          gate.match = () => true;
+          return;
+        }
       }
       gate.match = null;
     },
@@ -191,7 +196,7 @@ test("a bot's character stands beside its live line through a turn, and only in 
       .toBeLessThanOrEqual(2);
     // Every frame from here to the end of the turn: where the reply sits and what the row does.
     const frames = page.evaluate(async () => {
-      const samples: { top: number; phase: string }[] = [];
+      const samples: { top: number; phase: string; gap: number; height: number }[] = [];
       const end = performance.now() + 5000;
       while (performance.now() < end) {
         const replies = [
@@ -200,31 +205,68 @@ test("a bot's character stands beside its live line through a turn, and only in 
         const reply = replies.at(-1);
         const row = document.querySelector("[data-turn-character]");
         const state = row?.querySelector(".supervisor-character")?.getAttribute("data-state");
+        const replyBox = reply?.getBoundingClientRect();
+        const rowBox = row?.getBoundingClientRect();
         samples.push({
-          top: reply?.getBoundingClientRect().top ?? NaN,
+          top: replyBox?.top ?? NaN,
           phase: !row ? "gone" : row.hasAttribute("data-leaving") ? "leaving" : (state ?? "?"),
+          // Where the character's row stands under the row before it (the reply's, with its copy
+          // row once the turn ends), and its height.
+          gap:
+            rowBox && row?.previousElementSibling
+              ? rowBox.top - row.previousElementSibling.getBoundingClientRect().bottom
+              : NaN,
+          height: rowBox?.height ?? NaN,
         });
+        (window as Window & { sampling?: boolean }).sampling = true;
         await new Promise((resolve) => requestAnimationFrame(resolve));
       }
       return samples;
     });
+    // Only once the page is sampling: released any sooner, the end of the turn can reach the page
+    // before the first sample, which would then miss what Success changed.
+    await page.waitForFunction(() => (window as Window & { sampling?: boolean }).sampling);
     gate.release();
     const samples = await frames;
-    // Neither Success taking over, nor leaving, nor the row going moves the chat at once: the
-    // reply stays where it was in the frame each starts, and the row closes smoothly between.
+    // Success taking over with the turn's end: the character's row keeps its height and its
+    // place under the reply. The turn's end itself can move the chat (the reply's copy row
+    // appears, the composer's steering hint goes), as at every turn's end in any chat; that move
+    // is reported, not the character's. Leaving, and the row going, never move the reply: the row
+    // closes smoothly between.
     const changes = samples.flatMap((sample, i) => {
       const before = samples[i - 1];
       return before && before.phase !== sample.phase
-        ? [{ from: before.phase, to: sample.phase, moved: Math.abs(sample.top - before.top) }]
+        ? [
+            {
+              from: before.phase,
+              to: sample.phase,
+              moved: Math.abs(sample.top - before.top),
+              shifted: Math.abs(sample.gap - before.gap),
+              grew: Math.abs(sample.height - before.height),
+            },
+          ]
         : [];
     });
     test.info().annotations.push({ type: "moves", description: JSON.stringify(changes) });
-    const order = changes.map((c) => c.to);
+    // Sampling began while the turn was still live, before Success.
+    expect(samples[0]?.phase).toMatch(/^(working|thinking)$/);
+    // Live first (the reply finishing can turn Working to Thinking), then Success, always.
+    const order = changes.map((c) => c.to).filter((to) => !/^(working|thinking)$/.test(to));
     expect(order[0]).toBe("success");
     expect(order).toContain("leaving");
     expect(order.at(-1)).toBe("gone");
-    for (const change of changes)
-      expect(change.moved, `${change.from}→${change.to}`).toBeLessThanOrEqual(1);
+    for (const change of changes) {
+      const name = `${change.from}→${change.to}`;
+      if (change.to === "gone") {
+        expect(change.moved, name).toBeLessThanOrEqual(1);
+        continue;
+      }
+      if (change.to === "leaving") expect(change.moved, name).toBeLessThanOrEqual(1);
+      else {
+        expect(change.shifted, name).toBeLessThanOrEqual(1);
+        expect(change.grew, name).toBeLessThanOrEqual(1);
+      }
+    }
     await expect(start.getByText(/^Worked for/).last()).toBeVisible();
 
     // A failed turn: Error beside its failed line while that is the last thing in the chat.
