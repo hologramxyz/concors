@@ -29,6 +29,8 @@ import { BotCharacterPreview } from "./bot-character-preview";
 import { BodyGlyph } from "./bot-character-glyph";
 import { paletteColor } from "./bot-palette";
 import { botLook, supervisorLook } from "./bot-look";
+import { useReducedMotion } from "./reduced-motion";
+import { COLLAPSE_MS } from "@/agents/collapse-motion";
 
 /** The character's options, in the registry's order: its ids, labels and colours. */
 const BODIES = [...defaultRegistry.bodies.values()];
@@ -47,6 +49,10 @@ const GLYPH_GRID = "grid grid-cols-6 gap-1.5";
 
 /** How long the tiles wait for the board before following a new body anyway. */
 const TILE_BODY_WAIT_MS = 2000;
+/** A new body drawn sooner than this shows no pending state: the choice is already there. */
+const BODY_PENDING_MS = 150;
+/** While a new body builds, the board and the tiles that follow it, at the disabled opacity. */
+const PENDING_OPACITY = 0.5;
 
 /** A choice tile: a bordered square, filled and outlined when chosen, ringed on keyboard focus. */
 const TILE =
@@ -112,7 +118,14 @@ export function BotDialog({
   // A new body shows on the board first: the tiles take it once the board has drawn it, so they
   // never compete with it for the first build of that body. Where the board cannot draw, they
   // follow at once; a board that never reports still lets them follow after a short wait.
-  const [tileBody, setTileBody] = useState(appearance.body);
+  const [tileBody, setTileBodyState] = useState(appearance.body);
+  // The body that has taken long enough to build to show as pending; cleared once the tiles
+  // follow, so choosing it again starts afresh.
+  const [slowBody, setSlowBody] = useState<string | null>(null);
+  const setTileBody = (body: string) => {
+    setTileBodyState(body);
+    setSlowBody(null);
+  };
   const [boardStatus, setBoardStatus] = useState<MaterialStatus>("loading");
   const wantedBody = useRef(appearance.body);
   useEffect(() => {
@@ -128,6 +141,22 @@ export function BotDialog({
   const onBoardStatus = (status: MaterialStatus) => {
     setBoardStatus(status);
     if (status === "ready") setTileBody(wantedBody.current);
+  };
+  // A body the board has not drawn yet: once it takes longer than a moment, the board (still its
+  // previous character) and the tiles that follow it dim until it draws, so the choice shows it
+  // registered, then come back with the characters' fade.
+  const building = boardDraws && tileBody !== appearance.body;
+  useEffect(() => {
+    if (!building) return;
+    const body = appearance.body;
+    const timer = setTimeout(() => setSlowBody(body), BODY_PENDING_MS);
+    return () => clearTimeout(timer);
+  }, [building, appearance.body]);
+  const bodyPending = building && slowBody === appearance.body;
+  const reduced = useReducedMotion();
+  const pendingStyle = {
+    opacity: bodyPending ? PENDING_OPACITY : 1,
+    transition: reduced ? undefined : `opacity ${COLLAPSE_MS}ms cubic-bezier(0.2, 0, 0, 1)`,
   };
   const tileShape = defaultRegistry.bodies.get(shownBody) ?? supervisorBody;
   // Each material tile draws the current look, with the settled body, in its own material.
@@ -189,7 +218,9 @@ export function BotDialog({
       data-bot-board=""
       className="flex max-h-[140px] min-w-0 shrink-0 flex-col items-center justify-center gap-1 rounded-lg bg-muted/50 p-2"
     >
-      <BotCharacterPreview appearance={appearance} size={72} onMaterialStatus={onBoardStatus} />
+      <div data-body-pending={bodyPending ? "" : undefined} style={pendingStyle}>
+        <BotCharacterPreview appearance={appearance} size={72} onMaterialStatus={onBoardStatus} />
+      </div>
       {named && nameField}
     </div>
   ) : (
@@ -197,7 +228,11 @@ export function BotDialog({
       data-bot-board=""
       className="flex min-h-0 min-w-0 flex-col items-center gap-4 rounded-lg bg-muted/50 p-6"
     >
-      <div className="flex min-h-0 w-full flex-1 items-center justify-center">
+      <div
+        data-body-pending={bodyPending ? "" : undefined}
+        className="flex min-h-0 w-full flex-1 items-center justify-center"
+        style={pendingStyle}
+      >
         <BotCharacterPreview appearance={appearance} size={200} onMaterialStatus={onBoardStatus} />
       </div>
       {named && nameField}
@@ -265,23 +300,29 @@ export function BotDialog({
               className={cn(TILE, "h-[68px]")}
             >
               {/* Still: only the board's character moves. */}
-              <SupervisorCharacter
-                appearance={materialLooks[index] ?? appearance}
-                state="idle"
-                size={56}
-                paused
-                reducedMotion
-                cursorTracking={false}
-                bodyMotion={false}
-                furMotion={false}
-                brushing={false}
-                label=""
-                renderUnavailable={() => (
-                  <span className="text-sm font-medium" data-material-fallback="">
-                    {material.label}
-                  </span>
-                )}
-              />
+              <span
+                data-tile-pending={bodyPending ? "" : undefined}
+                className="flex"
+                style={pendingStyle}
+              >
+                <SupervisorCharacter
+                  appearance={materialLooks[index] ?? appearance}
+                  state="idle"
+                  size={56}
+                  paused
+                  reducedMotion
+                  cursorTracking={false}
+                  bodyMotion={false}
+                  furMotion={false}
+                  brushing={false}
+                  label=""
+                  renderUnavailable={() => (
+                    <span className="text-sm font-medium" data-material-fallback="">
+                      {material.label}
+                    </span>
+                  )}
+                />
+              </span>
             </ChoiceOption>
           ))
         }
@@ -299,7 +340,13 @@ export function BotDialog({
               className={cn(TILE, "h-[56px]", GLYPH)}
             >
               {/* The face on the chosen body, in the Body tiles' grey. */}
-              <BodyGlyph shape={tileShape} face={face} size={glyphSize} />
+              <span
+                data-tile-pending={bodyPending ? "" : undefined}
+                className="flex"
+                style={pendingStyle}
+              >
+                <BodyGlyph shape={tileShape} face={face} size={glyphSize} />
+              </span>
             </ChoiceOption>
           ))
         }
