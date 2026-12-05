@@ -4,7 +4,7 @@ import type { AgentInfo, AgentItem } from "@concors/protocol";
 import { stepKind } from "@/agents/step-groups";
 
 /** The character's size beside the live line. */
-export const TURN_CHARACTER_SIZE = 40;
+export const TURN_CHARACTER_SIZE = 28;
 /** How long Success plays before it lands (docs/states.md): the most "Worked for" waits. */
 export const SUCCESS_MS = 1630;
 

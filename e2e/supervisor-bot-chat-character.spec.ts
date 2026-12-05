@@ -133,8 +133,10 @@ test("a bot's character stands beside its live line through a turn, and only in 
       await character.boundingBox(),
       await row.locator("[data-live-line] .agent-shimmer").boundingBox(),
     ];
-    expect(box?.width).toBe(40);
-    expect(words && box && words.x).toBeGreaterThan((box?.x ?? 0) + 40);
+    // 28px, square.
+    expect(box?.width).toBe(28);
+    expect(box?.height).toBe(28);
+    expect(words && box && words.x).toBeGreaterThan((box?.x ?? 0) + 28);
     expect(
       words && box && Math.abs(words.y + words.height / 2 - (box.y + box.height / 2)),
     ).toBeLessThanOrEqual(2);

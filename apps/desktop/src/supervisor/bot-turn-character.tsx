@@ -9,7 +9,7 @@ import { COLLAPSE_EASE, COLLAPSE_MS } from "@/agents/collapse-motion";
 import { TURN_CHARACTER_SIZE, canDrawCharacter } from "./bot-turn-state";
 
 /**
- * The bot's character, 40px, with what it stands beside to its right (the live line's words and
+ * The bot's character, 28px, with what it stands beside to its right (the live line's words and
  * time, or the failed line), centred on it. Leaving, its row closes with the panels' motion
  * (`Collapse`): from the height the chat had before what replaced it appeared ("Worked for", a
  * stopped turn's line), so the chat does not jump, down to nothing. Where the character cannot
