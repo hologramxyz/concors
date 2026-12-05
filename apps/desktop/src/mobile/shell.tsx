@@ -48,6 +48,7 @@ import { MobileWorkspaceTree } from "./workspace-tree";
 import { ChatMenuProvider } from "./chat-menu";
 import { ChatPane } from "@/agents/chat";
 import { ChatFrameContext } from "@/agents/chat-frame";
+import { OpenOverviewContext } from "@/supervisor/open-overview";
 import { AgentDraftScopeContext } from "@/agents/draft";
 import { TerminalPane } from "@/terminal/terminal-pane";
 import { ProjectSetupDialog } from "@/workspace/project-setup-dialog";
@@ -452,6 +453,8 @@ function MobileWorkspaceContent({
       memories.current.get(`${host.machineId}:${projectId}`) ??
         host.lastWorkspaceTargets?.[projectId] ?? { projectId },
     );
+  // An answer's "and N more" brings up Overview, where the sheet rose from.
+  const openOverview = useCallback(() => setPage({ kind: "overview" }), []);
   const openAgent = useCallback(
     (sessionId: string) => {
       if (connection?.agents.some((a) => a.id === sessionId && a.supervisor)) {
@@ -1011,14 +1014,16 @@ function MobileWorkspaceContent({
                               />
                             ) : page?.kind === "supervisor" ? (
                               <ChatFrameContext value={{ popup: false, messageList }}>
-                                <SupervisorPage
-                                  key={host.machineId}
-                                  workspace={workspace}
-                                  connected={!!ready}
-                                  session={supervisor}
-                                  onOpenAgent={openAgent}
-                                  onOpenProject={selectProject}
-                                />
+                                <OpenOverviewContext value={openOverview}>
+                                  <SupervisorPage
+                                    key={host.machineId}
+                                    workspace={workspace}
+                                    connected={!!ready}
+                                    session={supervisor}
+                                    onOpenAgent={openAgent}
+                                    onOpenProject={selectProject}
+                                  />
+                                </OpenOverviewContext>
                               </ChatFrameContext>
                             ) : page?.kind === "schedules" ? (
                               <div className="h-full overflow-y-auto">

@@ -439,10 +439,21 @@ async function approvalFrom(page: Page, chat: string) {
     `Start a workspace chat named ${chat} in Star Catcher for: Please approve the haiku write`,
   );
   const log = page.getByTestId("supervisor-page").getByRole("log", { name: "Chat timeline" });
+  // The Supervisor's update rows sit in its "earlier results" folds, without answers of their own.
   const approval = log.getByRole("article", { name: `${chat} needs your approval`, exact: true });
-  await expect(approval).toBeVisible({ timeout: 20000 });
+  await expect(async () => {
+    await log
+      .locator('article[aria-label="Earlier results"] > button[aria-expanded="false"]')
+      .evaluateAll((toggles) => toggles.forEach((toggle) => (toggle as HTMLElement).click()));
+    await expect(approval).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 20000 });
+  await expect(approval.getByRole("button", { name: /Allow once|Decline/ })).toHaveCount(0);
   return approval;
 }
+
+/** The chat's card in the Board's Needs you column, where its answers are. */
+const boardCard = (page: Page, chat: string) =>
+  page.locator('[data-board-column="Needs you"] [data-board-card]').filter({ hasText: chat });
 
 test("an answered request shrinks to one line saying how, wherever it was answered", async ({
   page,
@@ -471,13 +482,10 @@ test("an answered request shrinks to one line saying how, wherever it was answer
       await expect(line).toHaveAttribute("data-answered", word);
       await expect(line).toContainText("haiku.txt");
     };
-    // From the row itself.
+    // From its card on the Board.
     const first = `Row ${stamp}`;
-    await (
-      await approvalFrom(page, first)
-    )
-      .getByRole("button", { name: "Allow once", exact: true })
-      .click();
+    await approvalFrom(page, first);
+    await boardCard(page, first).getByRole("button", { name: "Allow once" }).click();
     await shrunk(first, "Allowed once");
     // From the Needs you dialog, opened from its card.
     const second = `Dialog ${stamp}`;
@@ -492,15 +500,11 @@ test("an answered request shrinks to one line saying how, wherever it was answer
     await dialog.getByRole("button", { name: "Decline", exact: true }).click();
     if (await dialog.count()) await page.keyboard.press("Escape");
     await shrunk(second, "Declined");
-    // From the board.
+    // Declined from the board.
     const third = `Board ${stamp}`;
     await approvalFrom(page, third);
-    await page
-      .locator('[data-board-column="Needs you"] [data-board-card]')
-      .filter({ hasText: third })
-      .getByRole("button", { name: "Allow once" })
-      .click();
-    await shrunk(third, "Allowed once");
+    await boardCard(page, third).getByRole("button", { name: "Decline", exact: true }).click();
+    await shrunk(third, "Declined");
   } finally {
     await cleanup();
   }
@@ -535,8 +539,7 @@ test("the Supervisor asked for workspace work starts a named chat there, and its
     expect(workspace).toMatch(/^Star Catcher/);
     // Its row in the Supervisor's chat names the workspace, as any chat's row does.
     await expect(approval).toContainText("Star Catcher");
-    await expect(approval).toContainText("haiku.txt");
-    await approval.getByRole("button", { name: "Decline", exact: true }).click();
+    await boardCard(page, chat).getByRole("button", { name: "Decline", exact: true }).click();
     await expect(approval).toHaveCount(0);
     await expect(
       start.getByRole("log").locator('[data-answered="Declined"]', { hasText: chat }).last(),

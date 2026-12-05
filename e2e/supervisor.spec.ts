@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +10,19 @@ import { mockDictation } from "./support/dictation.ts";
 import { reportNonMac } from "./support/platform.ts";
 import { seedProject } from "./support/projects.ts";
 import { seedSupervisorWorkspaces } from "./support/supervisor-fixture.ts";
+
+/**
+ * Opens every "earlier results" fold in a Supervisor conversation, until `row` shows: the
+ * Supervisor's update rows always sit in one.
+ */
+async function openFolds(log: Locator, row: Locator) {
+  await expect(async () => {
+    await log
+      .locator('article[aria-label="Earlier results"] > button[aria-expanded="false"]')
+      .evaluateAll((toggles) => toggles.forEach((toggle) => (toggle as HTMLElement).click()));
+    await expect(row.first()).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
+}
 
 test("Supervisor uses the unified chat and retains its selected harness after navigation and reload", async ({
   page,
@@ -417,6 +431,7 @@ test("a finished chat's reply folds to three lines in Supervisor, and opens in p
       .filter({ hasText: "Release notes reviewed" });
     const quote = row.locator("[data-finished-quote]");
     const toggle = row.getByRole("button", { name: "Finished", exact: true });
+    await openFolds(page.getByTestId("supervisor-page").getByRole("log"), row);
     // Folded: three lines of the reply's text, its list read as lines, ending where it is cut.
     await expect(quote).toContainText("Release notes reviewed:");
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -449,114 +464,14 @@ test("a finished chat's reply folds to three lines in Supervisor, and opens in p
   }
 });
 
-test("a run of one chat's Finished rows folds to the latest, under one line for the rest", async ({
-  page,
-}) => {
-  test.setTimeout(150_000);
-  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws");
-  const control = new DaemonConnection({
-    endpoint: describeDaemonEndpoint("ws://127.0.0.1:7429/ws"),
-    client: { kind: "test", name: "finished runs", version: "0.0.0" },
-  });
-  const off = control.subscribeWorkspace(() => undefined);
-  try {
-    await control.connect();
-    await expect.poll(() => control.workspace).not.toBeNull();
-    await signedIn(page, undefined, undefined, { supervisorLanding: true });
-    await page.goto("/");
-    const log = page.getByTestId("supervisor-page").getByRole("log");
-    const rows = log
-      .getByRole("article", { name: "Release editor finished" })
-      .filter({ hasText: "Release notes reviewed" });
-    // The specs share one Supervisor chat, where other specs' bots fold their rows too: this
-    // chat's fold is the newest.
-    const fold = log.getByRole("article", { name: "Earlier results", exact: true }).last();
-    const summary = fold.getByRole("button").first();
-    const send = async (text: string) => {
-      const sent = await control.requestAgent(
-        { kind: "send", sessionId: cleanup.notes, text },
-        crypto.randomUUID(),
-      );
-      expect(sent.outcome.status).toBe("ok");
-    };
-    // A failed turn ends a run and stays in view. The specs share one Supervisor chat, and the
-    // fixture's own work for this chat may have just finished, so the run starts after one.
-    const failures = log.getByRole("article", { name: "Release editor failed" });
-    const fail = async (count: number) => {
-      await send("fail now");
-      await expect(failures).toHaveCount(count, { timeout: 15_000 });
-    };
-    await fail(1);
-    const finish = async (turns: number) => {
-      await send(`long-reply ${turns}`);
-      // Two in a row stay as they are; from three, the earlier ones fold above the latest.
-      if (turns < 3) await expect(rows).toHaveCount(turns, { timeout: 15_000 });
-      else
-        await expect(summary).toHaveText(`${turns - 1} earlier results Release editor`, {
-          timeout: 15_000,
-        });
-    };
-    for (let turns = 1; turns <= 9; turns++) await finish(turns);
-    await expect(fold).toHaveCount(1);
-    await expect(rows).toHaveCount(1);
-    await expect(summary).toHaveAttribute("aria-expanded", "false");
-    // The fold sits directly above the latest row.
-    const [foldBox, rowBox] = await Promise.all([fold.boundingBox(), rows.boundingBox()]);
-    expect(foldBox?.y ?? Infinity).toBeLessThan(rowBox?.y ?? -Infinity);
-
-    // Opening the latest row, then a new arrival: it joins the fold still open, and the count rises.
-    const latest = rows.last();
-    await latest.getByRole("button", { name: "Finished", exact: true }).press("Enter");
-    await finish(10);
-    await expect(rows).toHaveCount(1);
-    await summary.click();
-    await expect(summary).toHaveAttribute("aria-expanded", "true");
-    await expect(rows).toHaveCount(10);
-    const toggles = rows.getByRole("button", { name: "Finished", exact: true });
-    await expect(toggles.nth(8)).toHaveAttribute("aria-expanded", "true");
-    for (const i of [0, 7, 9])
-      await expect(toggles.nth(i)).toHaveAttribute("aria-expanded", "false");
-    // Each earlier row is as it was, its link and copy button still there.
-    await expect(
-      rows.first().getByRole("button", { name: "Copy quote", exact: true }),
-    ).toBeVisible();
-    await expect(
-      rows.first().getByRole("button", { name: "Release editor", exact: true }),
-    ).toBeVisible();
-
-    // Another arrival keeps the open fold open and joins it.
-    await finish(11);
-    await expect(summary).toHaveAttribute("aria-expanded", "true");
-    await expect(rows).toHaveCount(11);
-    // Closed by keyboard, as a run of steps is.
-    await summary.focus();
-    await page.keyboard.press("Enter");
-    await expect(summary).toHaveAttribute("aria-expanded", "false");
-    await expect(rows).toHaveCount(1);
-
-    // A failed turn ends the run; the two after it stay as they are.
-    await fail(2);
-    for (const turn of [12, 13]) {
-      await send(`long-reply ${turn}`);
-      await expect(rows).toHaveCount(turn - 10, { timeout: 15_000 });
-    }
-    await expect(fold).toHaveCount(1);
-    await expect(summary).toHaveText("10 earlier results Release editor");
-  } finally {
-    off();
-    control.disconnect();
-    await cleanup();
-  }
-});
-
-test("result rows of several chats fold together, up to one that waits on the person", async ({
+test("every update row sits in an earlier results fold: finished, failed, stopped, waiting and answered", async ({
   page,
 }) => {
   test.setTimeout(120_000);
   const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws");
   const control = new DaemonConnection({
     endpoint: describeDaemonEndpoint("ws://127.0.0.1:7429/ws"),
-    client: { kind: "test", name: "mixed results", version: "0.0.0" },
+    client: { kind: "test", name: "folded results", version: "0.0.0" },
   });
   const off = control.subscribeWorkspace(() => undefined);
   try {
@@ -569,131 +484,51 @@ test("result rows of several chats fold together, up to one that waits on the pe
       const sent = await control.requestAgent(operation, crypto.randomUUID());
       expect(sent.outcome.status).toBe("ok");
     };
-    const ui = () => control.agents.find((a) => a.id === cleanup.ui);
-    const unqueue = () =>
-      run({ kind: "queue-remove", sessionId: cleanup.ui, id: ui()?.queue?.[0]?.id ?? "" });
-    const fold = log.getByRole("article", { name: "Earlier results", exact: true });
-    const summary = fold.getByRole("button").first();
-    const finish = (text: string) => run({ kind: "send", sessionId: cleanup.notes, text });
-    const finished = log
-      .getByRole("article", { name: "Release editor finished" })
-      .filter({ hasText: "Release notes reviewed" });
-    // HUD polish holds a turn with nothing queued behind it; a failed turn starts a fresh run.
-    await expect.poll(() => ui()?.queue?.length).toBe(1);
-    await unqueue();
-    await finish("fail now");
-    await expect(log.getByRole("article", { name: "Release editor failed" })).toHaveCount(1);
-    await finish("long-reply 1");
-    await expect(finished).toHaveCount(1);
-    await run({ kind: "interrupt", sessionId: cleanup.ui, turnId: ui()?.turnId ?? "" });
-    await expect(log.getByRole("article", { name: "HUD polish stopped" })).toHaveCount(1);
-    await expect(fold).toHaveCount(0);
-    await finish("long-reply 2");
-    await expect(summary).toHaveText("2 earlier results Release editor, HUD polish");
-    await summary.click();
-    await expect(fold.getByRole("article")).toHaveCount(2);
-
-    // A paused queue to review ends the run: the two results after it stay as they are.
-    await run({ kind: "send", sessionId: cleanup.ui, text: "hold for feedback" });
-    await expect.poll(() => ui()?.status).toBe("working");
-    await run({ kind: "queue-pause", sessionId: cleanup.ui, paused: true });
-    await run({ kind: "queue-add", sessionId: cleanup.ui, text: "Then check the pause menu" });
-    const review = log.getByRole("article", { name: "HUD polish queue paused", exact: true });
-    await expect(review.getByRole("button", { name: "Review queue" })).toBeVisible();
-    for (const turn of [3, 4]) {
-      await finish(`long-reply ${turn}`);
-      await expect(finished).toHaveCount(turn);
-    }
-    await expect(summary).toHaveText("2 earlier results Release editor, HUD polish");
-
-    // Once nothing waits in it, its quiet row joins the run, and the open fold stays open.
-    await unqueue();
-    await expect(summary).toHaveText("5 earlier results Release editor, HUD polish");
-    await expect(summary).toHaveAttribute("aria-expanded", "true");
-    await expect(
-      fold.getByRole("article", { name: "HUD polish 1 instruction paused" }),
-    ).toBeVisible();
-
-    // On one line however narrow: the names give way, the count does not.
-    await page.setViewportSize({ width: 900, height: 800 });
-    const line = await summary.boundingBox();
-    expect(line?.height).toBeLessThan(30);
-  } finally {
-    off();
-    control.disconnect();
-    await cleanup();
-  }
-});
-
-test("an answered request joins the fold of results around it, once answered", async ({ page }) => {
-  test.setTimeout(90_000);
-  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws");
-  const control = new DaemonConnection({
-    endpoint: describeDaemonEndpoint("ws://127.0.0.1:7429/ws"),
-    client: { kind: "test", name: "answered results", version: "0.0.0" },
-  });
-  const off = control.subscribeWorkspace(() => undefined);
-  try {
-    await control.connect();
-    await expect.poll(() => control.workspace).not.toBeNull();
-    await signedIn(page, undefined, undefined, { supervisorLanding: true });
-    await page.goto("/");
-    const log = page.getByTestId("supervisor-page").getByRole("log");
-    const run = async (operation: Parameters<typeof control.requestAgent>[0]) => {
-      const sent = await control.requestAgent(operation, crypto.randomUUID());
-      expect(sent.outcome.status).toBe("ok");
-    };
-    const send = (sessionId: string, text: string) => run({ kind: "send", sessionId, text });
     const tests = () => control.agents.find((a) => a.id === cleanup.tests);
-    const stop = () =>
-      run({ kind: "interrupt", sessionId: cleanup.tests, turnId: tests()?.turnId ?? "" });
-    const stopped = log.getByRole("article", { name: "Game QA stopped" });
+    // The fixture's own request is answered in its chat; then a failure, a reply, and a new request.
+    await expect.poll(() => tests()?.status).toBe("needs_input");
+    await run({
+      kind: "respond",
+      sessionId: cleanup.tests,
+      pendingId: tests()?.pending[0]?.id ?? "",
+      decision: "decline",
+    });
+    await run({ kind: "send", sessionId: cleanup.notes, text: "fail now" });
+    await expect
+      .poll(() => control.agents.find((a) => a.id === cleanup.notes)?.status)
+      .toBe("failed");
+    await run({ kind: "send", sessionId: cleanup.notes, text: "long-reply 1" });
+    await expect
+      .poll(() => control.agents.find((a) => a.id === cleanup.notes)?.status, { timeout: 15_000 })
+      .not.toBe("working");
+    await run({ kind: "send", sessionId: cleanup.tests, text: "Please approve the test command" });
+    await expect.poll(() => tests()?.status).toBe("needs_input");
+    const waiting = log.getByRole("article", { name: "Game QA needs your approval" });
+    const failed = log.getByRole("article", { name: "Release editor failed" });
     const finished = log
       .getByRole("article", { name: "Release editor finished" })
       .filter({ hasText: "Release notes reviewed" });
+    // Not one update row outside a fold: only the folds' own lines, naming the chats.
+    const outside = () =>
+      log.evaluate(
+        (root) =>
+          [...root.querySelectorAll("article[aria-label]")].filter(
+            (row) =>
+              /(needs your (approval|input)|finished|failed|stopped|queue paused)$/.test(
+                row.getAttribute("aria-label") ?? "",
+              ) && !row.closest('[aria-label="Earlier results"]'),
+          ).length,
+      );
+    await expect.poll(outside, { timeout: 20_000 }).toBe(0);
     const fold = log.getByRole("article", { name: "Earlier results", exact: true }).last();
-    const summary = fold.getByRole("button").first();
-    // The fixture's own request goes first; a failed turn starts a fresh run.
-    await expect.poll(() => tests()?.status).toBe("needs_input");
-    await stop();
-    await expect(stopped).toHaveCount(1);
-    await send(cleanup.notes, "fail now");
-    await expect(log.getByRole("article", { name: "Release editor failed" })).toHaveCount(1);
-    await send(cleanup.notes, "long-reply 1");
-    await expect(finished).toHaveCount(1);
-    // An open request ends the run: the results around it stay as they are.
-    await send(cleanup.tests, "Please approve the test command");
-    const waiting = log.getByRole("article", { name: "Game QA needs your approval" });
-    await expect(waiting.getByRole("button", { name: "Allow once" })).toBeVisible();
-    // In the words its Overview row and the Needs you dialog use, the command behind its details.
-    await expect(waiting.locator("[data-pending-action]")).toHaveText("Wants to run a command");
-    for (const turn of [2, 3]) {
-      await send(cleanup.notes, `long-reply ${turn}`);
-      await expect(finished).toHaveCount(turn);
-    }
-    // No longer waiting, it folds in its place with them.
-    await stop();
-    await expect(waiting).toHaveCount(0);
-    await expect(summary).toHaveText("4 earlier results Release editor, Game QA");
-    await summary.click();
-    await expect(fold.getByText("Answered", { exact: true })).toBeVisible();
-    // The answered request in plain words, not its command in monospace; the command opens under it.
-    const answered = fold.locator("article[data-answered]");
-    await expect(answered).toContainText("Run a command");
-    // Two lines: the chat and how it was answered, then what it asked, muted, under the chat.
-    const [chatLine, actionLine] = await answered.evaluate((row) => [
-      row.querySelector(":scope > div")?.getBoundingClientRect().top,
-      [...row.querySelectorAll("span")]
-        .find((line) => line.textContent?.trim() === "Run a command")
-        ?.getBoundingClientRect().top,
-    ]);
-    expect((actionLine ?? 0) - (chatLine ?? 0)).toBeGreaterThan(10);
-    await expect(answered).not.toContainText("pnpm test");
-    await expect(answered.locator(".font-mono")).toHaveCount(0);
-    // Its toggle lies under the row, the chat's link above it: opened from the keyboard.
-    await answered.locator("button[aria-expanded]").focus();
-    await page.keyboard.press("Enter");
-    await expect(answered).toContainText("pnpm test");
+    await expect(fold.getByRole("button").first()).toHaveText(/^\d+ earlier results? .*Game QA/);
+    // Opened, the rows themselves, as they always were; a waiting one has no answers here.
+    await openFolds(log, waiting);
+    await expect(waiting.last().getByRole("button", { name: /Allow once|Decline/ })).toHaveCount(0);
+    await expect(failed.last()).toBeVisible();
+    await expect(finished.last()).toBeVisible();
+    await expect(log.locator('article[data-answered="Declined"]').last()).toBeVisible();
+    expect(await outside()).toBe(0);
   } finally {
     off();
     control.disconnect();
@@ -927,9 +762,14 @@ test("the Supervisor's popup reads as Overview: plain updates, even edges and it
       crypto.randomUUID(),
     );
     const waiting = popup.getByRole("article", { name: /Game QA needs your approval/ }).last();
-    await expect(waiting).toBeVisible({ timeout: 20_000 });
-    const finished = popup.locator("[data-notice]").filter({ hasText: "Finished" }).last();
-    await expect(finished).toBeVisible({ timeout: 20_000 });
+    const finished = popup
+      .locator("[data-notice]")
+      .filter({ hasText: "Finished" })
+      .filter({ visible: true })
+      .last();
+    // The updates sit in the "earlier results" folds, opened here.
+    await openFolds(log, waiting);
+    await openFolds(log, finished);
     await page.mouse.move(0, 0);
 
     // Updates in the body size and the small one only, with no folder icons or thread lines.
@@ -954,22 +794,9 @@ test("the Supervisor's popup reads as Overview: plain updates, even edges and it
     expect(looks.rules).toBe(0);
     await expect(notices.locator("img, [data-project-image]")).toHaveCount(0);
 
-    // A waiting item as an open Overview row: no state label or details toggle, what it asks shown
-    // at once, and its answers in the outline style.
-    await expect(waiting).not.toContainText("Needs your approval");
-    await expect(
-      waiting.getByRole("button", { name: /Review request details|Details/ }),
-    ).toHaveCount(0);
-    await expect(waiting.locator("pre")).toHaveText("pnpm test");
-    // The Supervisor's pick has the subtle emphasis; the other answer stays outline.
-    await expect(waiting.getByRole("button", { name: "Allow once", exact: true })).toHaveAttribute(
-      "data-variant",
-      "secondary",
-    );
-    await expect(waiting.getByRole("button", { name: "Decline", exact: true })).toHaveAttribute(
-      "data-variant",
-      "outline",
-    );
+    // A waiting item in a fold: what it waits for, and no answers of its own (its card, the
+    // reply box's suggestion and Overview have them).
+    await expect(waiting.getByRole("button", { name: /Allow once|Decline/ })).toHaveCount(0);
     await expect(popup.locator("[data-notice] [data-variant=default]")).toHaveCount(0);
 
     // A reply's copy button shows only while its update is hovered.
@@ -978,6 +805,11 @@ test("the Supervisor's popup reads as Overview: plain updates, even edges and it
     // The chat follows the Supervisor's reply as it streams in, which can move the row out from
     // under the pointer; point at it again until it stays.
     await expect(async () => {
+      // Scrolled by hand first, so the chat stops following its latest message, then clear of
+      // the reply box, which sits over the timeline's foot.
+      await log.hover();
+      await page.mouse.wheel(0, -60);
+      await finished.evaluate((row) => row.scrollIntoView({ block: "center" }));
       await finished.hover();
       await expect(copy).toHaveCSS("opacity", "1", { timeout: 1_000 });
     }).toPass({ timeout: 15_000 });

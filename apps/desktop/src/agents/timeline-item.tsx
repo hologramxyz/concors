@@ -42,8 +42,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { SupervisorReferences, type SupervisorReference } from "@/supervisor/reference-context";
 import { SessionLinkContext } from "@/supervisor/session-link";
+import { OpenOverviewContext } from "@/supervisor/open-overview";
+import { cardChats } from "@/supervisor/chat-cards";
+import { ProviderIcon } from "./provider-icon";
 import { MessageAttachments } from "./attachment-preview";
 import {
+  createContext,
   memo,
   useContext,
   useEffect,
@@ -67,17 +71,14 @@ import { OverlayScroll } from "./overlay-scrollbar";
 import { Brain, Eye, Globe, Search, Pencil } from "lucide-react";
 import { resolveToolCallIconName } from "./paseo/tool-call-icon-name";
 import {
-  SUPERVISOR_STATUS_EMPTY,
   SUPERVISOR_LEFT_TITLE,
+  SUPERVISOR_RESULT_TITLE,
   SUPERVISOR_STATUS_TITLE,
   SupervisorLeftSchema,
   SupervisorStatusSchema,
-  allowAllLine,
-  supervisorStatusGroups,
   type AgentInfo,
   type AgentItem,
   type AgentPending,
-  type SupervisorStatus,
   type SupervisorStatusItem,
 } from "@concors/protocol";
 import { buildToolCallDisplayModel } from "./paseo/tool-call-display";
@@ -762,10 +763,12 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
 function SupervisorNotice({ item }: { item: TimelineEntry }) {
   if (item.title === SUPERVISOR_STATUS_TITLE) return <StatusMessage item={item} />;
   if (item.title === SUPERVISOR_LEFT_TITLE) return <LeftForYou item={item} />;
+  if (item.title === SUPERVISOR_RESULT_TITLE) return <SupervisorResult item={item} />;
   return <WatchNotice item={item} />;
 }
 
 function WatchNotice({ item }: { item: TimelineEntry }) {
+  const folded = useContext(FoldedNotices);
   const references = useContext(SupervisorReferences);
   const agents = useAgents();
   // There is one Supervisor: a chat a hidden bot owns reads as any other. Notices about a bot's own
@@ -826,19 +829,17 @@ function WatchNotice({ item }: { item: TimelineEntry }) {
     <article className="text-ui text-muted-foreground">
       <AgentMarkdown>{item.text}</AgentMarkdown>
       {/* Only a report of a request still open can be answered; the rest never look it up. */}
-      {item.title === "Agent needs your input" && item.id.startsWith("supervisor-watch:") && (
-        <WatchedApproval itemId={item.id} outline />
-      )}
+      {!folded &&
+        item.title === "Agent needs your input" &&
+        item.id.startsWith("supervisor-watch:") && <WatchedApproval itemId={item.id} outline />}
     </article>
   );
 }
 
 /**
- * The Supervisor's status message: under headings with their counts, drawn as Overview's List group
- * headers, what needs the person (safe approvals and questions, with its pick), what needs their call
- * (risky requests, with why and what to do), each numbered and opening as an open Overview row does,
- * then one line per chat that finished. Once the "Allow N" pill above the composer ran on it, what
- * it did ends the "need you" section.
+ * The Supervisor's answer to "what's going on": a few plain sentences on what needs the person, its
+ * pick and why, what finished and what is still running (written by the daemon from its fixed rules
+ * and pick step), then a compact card for each chat it mentions.
  */
 function StatusMessage({ item }: { item: TimelineEntry }) {
   const status = useMemo(() => {
@@ -848,48 +849,126 @@ function StatusMessage({ item }: { item: TimelineEntry }) {
       return null;
     }
   }, [item.detail]);
-  if (!status)
-    return (
-      <article className="text-ui text-muted-foreground">
-        <AgentMarkdown>{item.text}</AgentMarkdown>
-      </article>
-    );
-  const sections = supervisorStatusGroups(status.items);
-  const allowAllShown = sections.some((section) => section.group === "need-you");
-  let number = 0;
   return (
-    <article aria-label="Supervisor status" data-status-message="" className="space-y-3 text-ui">
-      {!sections.length && <p className="text-muted-foreground">{SUPERVISOR_STATUS_EMPTY}</p>}
-      {sections.map((section) => (
-        <section key={section.group} aria-label={section.heading} data-status-group={section.group}>
-          <StatusHeading
-            count={section.group === "finished" ? null : section.items.length}
-            needsYou={section.group === "need-you"}
-            words={
-              section.group === "finished"
-                ? section.heading
-                : section.heading.slice(String(section.items.length).length + 1)
-            }
-          />
-          <div className="space-y-3.5">
-            {section.items.map((entry) => (
-              // Which chat each item is about, for the message that lists it to be found.
-              <div key={entry.id} data-status-session={entry.sessionId}>
-                <StatusEntry
-                  entry={entry}
-                  number={section.group === "finished" ? null : ++number}
-                />
-              </div>
-            ))}
-          </div>
-          {section.group === "need-you" && (
-            <div className="mt-3 empty:hidden">
-              <AllowAllResult status={status} />
-            </div>
-          )}
-        </section>
+    <article aria-label="Supervisor status" data-status-message="" className="space-y-2.5 py-1">
+      <div data-answer-text="" className="chat-markdown break-words">
+        <AgentMarkdown>{item.text}</AgentMarkdown>
+      </div>
+      {status && <ChatCards items={status.items} />}
+    </article>
+  );
+}
+
+/**
+ * What an accepted "Allow…" or "Decline…" did, as the Supervisor says it ("Allowed 2. The push to
+ * main is still waiting for you."), with a card for each chat still waiting.
+ */
+function SupervisorResult({ item }: { item: TimelineEntry }) {
+  const left = useMemo(() => {
+    try {
+      return SupervisorLeftSchema.parse(JSON.parse(item.detail));
+    } catch {
+      return null;
+    }
+  }, [item.detail]);
+  return (
+    <article aria-label="Supervisor result" data-supervisor-result="" className="space-y-2.5 py-1">
+      <div data-answer-text="" className="chat-markdown break-words">
+        <AgentMarkdown>{item.text}</AgentMarkdown>
+      </div>
+      {left && <ChatCards items={left.items} />}
+    </article>
+  );
+}
+
+/** One card per chat an answer mentions, five at most, then "and N more", which opens Overview. */
+function ChatCards({ items }: { items: readonly SupervisorStatusItem[] }) {
+  const openOverview = useContext(OpenOverviewContext);
+  const { shown, more } = cardChats(items);
+  if (!shown.length) return null;
+  return (
+    <div data-chat-cards="" className="space-y-1.5">
+      {shown.map((entry) => (
+        <ChatCard key={entry.id} entry={entry} />
       ))}
-      {!allowAllShown && <AllowAllResult status={status} />}
+      {more > 0 && (
+        <button
+          type="button"
+          data-chat-cards-more=""
+          onClick={openOverview ?? undefined}
+          disabled={!openOverview}
+          className="mobile-tap-target text-xs text-muted-foreground transition-colors hover:text-foreground motion-reduce:transition-none"
+        >
+          and {more} more
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A chat an answer mentions, as a compact card in the sub-agent card's style: its provider's mark,
+ * its name, where it stands in muted words ("Needs you", "Working", "Finished", with the files it
+ * changed), and Overview's mark for it at the right. One that waits on the person opens in place,
+ * as an open Overview row does (why, what it asks shown at once, its answers); pressed again, it
+ * shuts. Any other opens its chat.
+ */
+function ChatCard({ entry }: { entry: SupervisorStatusItem }) {
+  const agent = useAgents().find((a) => a.id === entry.sessionId);
+  const openChat = useContext(SessionLinkContext);
+  const [open, setOpen] = useState(false);
+  const panel = useId();
+  const request = entry.pendingId
+    ? agent?.pending.find((p) => p.id === entry.pendingId)
+    : agent?.pending[0];
+  const row = useMemo(() => (agent ? overviewRows([agent], [])[0] : undefined), [agent]);
+  const group =
+    row?.group ??
+    (entry.group === "working"
+      ? "Working"
+      : entry.group === "finished"
+        ? "Ready for review"
+        : "Needs you");
+  const failed = agent?.status === "failed";
+  const answerable = group === "Needs you" && !!agent;
+  const state = group === "Needs you" ? "Needs you" : group === "Working" ? "Working" : "Finished";
+  const files = entry.files ?? row?.files;
+  const line = files ? `${state}, ${files} ${files === 1 ? "file" : "files"} changed` : state;
+  return (
+    <article
+      aria-label={entry.chat}
+      data-chat-card={entry.sessionId}
+      data-chat-card-group={entry.group}
+      data-chat-card-open={open || undefined}
+      className="overflow-hidden rounded-xl border border-transparent bg-muted/50"
+    >
+      <button
+        type="button"
+        onClick={() => (answerable ? setOpen((v) => !v) : openChat?.(entry.sessionId))}
+        aria-expanded={answerable ? open : undefined}
+        aria-controls={answerable ? panel : undefined}
+        className="mobile-tap-target flex w-full min-w-0 items-center gap-2.5 px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center">
+          <ProviderIcon provider={agent?.provider ?? "codex"} />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="truncate text-ui font-medium text-foreground">{entry.chat}</span>
+          <span data-chat-card-state="" className="truncate text-xs text-muted-foreground">
+            {line}
+          </span>
+        </span>
+        <GroupIcon group={group} failed={failed} />
+      </button>
+      {answerable && agent && (
+        <div id={panel}>
+          <Collapse open={open}>
+            <div className="px-3 pb-3">
+              <StatusEntryBody entry={entry} agent={agent} request={request} />
+            </div>
+          </Collapse>
+        </div>
+      )}
     </article>
   );
 }
@@ -979,99 +1058,6 @@ const stop = (text: string) => (/[.!?…"”]$/.test(text) ? text : `${text}.`);
 
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/**
- * One item of a status message, as a Supervisor update: its number in the mark's place (a finished
- * chat's mark), "Workspace / Chat" and how it ended at the right; under it, what it wants in one
- * sentence, then the Supervisor's pick and why, muted. While it still waits, it opens as an open
- * Overview row: the explanation, what it asks shown at once, and its answers.
- */
-function StatusEntry({ entry, number }: { entry: SupervisorStatusItem; number: number | null }) {
-  const agent = useAgents().find((a) => a.id === entry.sessionId);
-  const request = entry.pendingId
-    ? agent?.pending.find((p) => p.id === entry.pendingId)
-    : undefined;
-  const waits =
-    entry.kind === "failure"
-      ? agent?.status === "failed"
-      : entry.kind === "paused"
-        ? !!agent?.queuePaused && !!agent.queue?.length
-        : !!request;
-  const openable = entry.group !== "finished" && !entry.outcome && waits && !!agent;
-  const [open, setOpen] = useState(false);
-  const word =
-    entry.outcome === "allowed"
-      ? "Allowed"
-      : entry.outcome === "answered"
-        ? "Already answered"
-        : entry.outcome === "declined"
-          ? "Declined"
-          : entry.group === "finished"
-            ? "Finished"
-            : waits
-              ? undefined
-              : "Answered";
-  const chat: SupervisorReference = {
-    id: entry.sessionId,
-    kind: "Agent",
-    label: entry.chat,
-    ...(entry.workspace ? { workspace: entry.workspace } : {}),
-  };
-  const files =
-    entry.files !== undefined
-      ? `${entry.files} ${entry.files === 1 ? "file" : "files"} changed`
-      : "";
-  return (
-    <NoticeRow
-      label={`${entry.chat} ${entry.text}`}
-      mark={
-        number === null ? (
-          <NoticeMark state={agent && chatDot(agent) === "done" ? "review" : "done"} />
-        ) : (
-          <span
-            data-status-number=""
-            className="w-[20px] shrink-0 text-xs text-muted-foreground tabular-nums"
-          >
-            {number}.
-          </span>
-        )
-      }
-      chat={chat}
-      sessionId={entry.sessionId}
-      word={word}
-      toggle={openable ? { open, onToggle: () => setOpen((v) => !v) } : null}
-    >
-      {entry.group === "finished" ? (
-        files && <p className="text-muted-foreground">{sentence(files)}</p>
-      ) : (
-        <div
-          className={`flex min-w-0 flex-col gap-1.25 ${openable ? "cursor-pointer" : ""}`}
-          onClick={() => openable && window.getSelection()?.isCollapsed && setOpen((v) => !v)}
-        >
-          <p data-status-text="" className="break-words text-foreground">
-            {sentence(entry.text)}
-          </p>
-          {/* The pick and its reason, one muted line: "My pick: allow. It only runs a check." */}
-          {(entry.pick || entry.why) && (
-            <p
-              {...(entry.pick ? { "data-supervisor-pick": "" } : { "data-status-why": "" })}
-              className="text-xs break-words text-muted-foreground"
-            >
-              {[entry.pick && stop(`My pick: ${entry.pick}`), entry.why].filter(Boolean).join(" ")}
-            </p>
-          )}
-        </div>
-      )}
-      {openable && agent && (
-        <Collapse open={open}>
-          <div className="pt-2.5">
-            <StatusEntryBody entry={entry} agent={agent} request={request} />
-          </div>
-        </Collapse>
-      )}
-    </NoticeRow>
-  );
-}
-
 /** An item opened: its open Overview row's body and answers (outline, and 44pt on a phone). */
 function StatusEntryBody({
   entry,
@@ -1121,22 +1107,15 @@ function StatusEntryBody({
   );
 }
 
-/**
- * What "Allow N" did once its pill ran on a status message, in one line at the end of its "need you"
- * section: "Allowed 3. 1 left for you." The pill itself sits above the composer (see `QuickPills`).
- */
-function AllowAllResult({ status }: { status: SupervisorStatus }) {
-  if (!status.allowAll) return null;
-  return (
-    <p data-allow-all-result="" className="text-xs text-muted-foreground">
-      {allowAllLine(status.allowAll)}
-    </p>
-  );
-}
-
 function answeredChat(references: readonly SupervisorReference[], sessionId: string) {
   return references.find((ref) => ref.kind === "Agent" && ref.id === sessionId);
 }
+
+/**
+ * Inside an "earlier results" fold: a row waiting on the person has no answers of its own there; it
+ * is answered from an answer's card, the reply box's suggestion, or Overview.
+ */
+const FoldedNotices = createContext(false);
 
 /** Notice rows drawn as a block that needs the person, so their answered line can fade in. */
 const liveBlocks = new Set<string>();
@@ -1829,6 +1808,7 @@ function PendingBlock({
   notice: PendingNotice;
   chat: SupervisorReference;
 }) {
+  const folded = useContext(FoldedNotices);
   useEffect(() => {
     liveBlocks.add(itemId);
   }, [itemId]);
@@ -1852,6 +1832,21 @@ function PendingBlock({
   const engine = agent?.engine ?? agent?.provider ?? "";
   const asked = useMemo(() => (request ? pendingNeeds(request, engine) : null), [request, engine]);
   const plain = approval ? requestWords(asked || { action: "Approve", ...needs }) : undefined;
+  // In a fold, one quiet row: what it waits for, and no answers.
+  if (folded)
+    return (
+      <NoticeRow
+        label={`${chat.label} ${word.toLowerCase()}`}
+        mark={<NoticeMark state="waiting" />}
+        chat={chat}
+        sessionId={notice.sessionId}
+        word={word}
+      >
+        <p data-folded-waiting="" className="break-words text-foreground">
+          {plain ?? notice.action}
+        </p>
+      </NoticeRow>
+    );
   return (
     <WaitingBlock
       label={`${chat.label} ${word.toLowerCase()}`}
@@ -1915,7 +1910,15 @@ function NoticeFold({
     <article aria-label={label} className="text-ui">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          // Kept at once, not after the render: the Supervisor's answers can redraw the fold's row
+          // in between, and it must come back open.
+          for (const item of items) {
+            if (open) openFolded.delete(item.id);
+            else openFolded.add(item.id);
+          }
+          setOpen(!open);
+        }}
         aria-expanded={open}
         className="mobile-tap-target flex max-w-full items-center gap-1 text-left text-xs text-muted-foreground transition-colors hover:text-foreground motion-reduce:transition-none"
       >
@@ -1933,9 +1936,11 @@ function NoticeFold({
       <Collapse open={open}>
         <div className="pt-3.5">
           <div data-collapse-rows className="space-y-3.5">
-            {items.map((item) => (
-              <SupervisorNotice key={item.id} item={item} />
-            ))}
+            <FoldedNotices value={true}>
+              {items.map((item) => (
+                <SupervisorNotice key={item.id} item={item} />
+              ))}
+            </FoldedNotices>
           </div>
         </div>
       </Collapse>

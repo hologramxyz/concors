@@ -28,7 +28,7 @@ export function useReplySuggestion(items: readonly AgentItem[]): ComposerSuggest
   const quickReady = capabilities.includes(SUPERVISOR_QUICK_CAPABILITY);
   const key = useMemo(() => suggestKey(items, agents), [items, agents]);
   const [suggested, setSuggested] = useState<{ key: string; next?: string } | null>(null);
-  // The suggestion the person dismissed with Escape, until what it is about changes.
+  // The suggestion the person dismissed with Escape, until the suggestion itself changes.
   const [dismissed, setDismissed] = useState<string | null>(null);
   useEffect(() => {
     if (!connection || !quickReady) return;
@@ -58,11 +58,11 @@ export function useReplySuggestion(items: readonly AgentItem[]): ComposerSuggest
     () => (statusReady && quickReady ? replySuggestion(latestStatus(items), agents, next) : null),
     [items, agents, next, statusReady, quickReady],
   );
-  if (!suggestion || !connection || dismissed === `${key}\n${suggestion.text}`) return null;
+  if (!suggestion || !connection || dismissed === suggestion.text) return null;
   const action = suggestion.action;
   return {
     text: suggestion.text,
-    dismiss: () => setDismissed(`${key}\n${suggestion.text}`),
+    dismiss: () => setDismissed(suggestion.text),
     ...(action
       ? {
           act: async (said: string) => {

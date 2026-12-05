@@ -219,7 +219,13 @@ test("the Supervisor's sheet keeps its messages button in its header and its upd
     const ui = page.frameLocator('iframe[title="Concors workspace"]');
     await ui.locator("[data-supervisor-button]").click();
     const sheet = ui.locator("[data-supervisor-sheet]");
-    await expect(sheet.locator("[data-notice]").nth(1)).toBeVisible();
+    // The updates sit in "earlier results" folds: opened, as a tap would.
+    await expect(async () => {
+      await sheet
+        .locator('article[aria-label="Earlier results"] > button[aria-expanded="false"]')
+        .evaluateAll((toggles) => toggles.forEach((toggle) => (toggle as HTMLElement).click()));
+      await expect(sheet.locator("[data-notice]").nth(1)).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 20_000 });
     // "Your messages" is a round header button left of "…", as tall and wide as the header's
     // others, and nothing floats over the sheet's content.
     const button = ui.locator("[data-message-list-button]");
@@ -304,7 +310,7 @@ test("the Supervisor's sheet keeps its messages button in its header and its upd
   }
 });
 
-test("the phone's Supervisor sheet shows the status message, its picks and Allow all at 44pt", async ({
+test("the phone's Supervisor sheet answers in plain words with chat cards and one suggestion, at 44pt", async ({
   page,
 }) => {
   test.setTimeout(150_000);
@@ -329,28 +335,21 @@ test("the phone's Supervisor sheet shows the status message, its picks and Allow
     await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
     const ui = page.frameLocator('iframe[title="Concors workspace"]');
     await ui.locator("[data-supervisor-button]").click();
-    // The message this open posted: the one that lists this spec's push.
+    // The answer this open posted: the one with a card for this spec's push.
     const status = ui
       .locator("[data-supervisor-sheet] [data-status-message]")
       .filter({
-        has: ui.locator(`[data-status-group="your-call"] [data-status-session="${cleanup.notes}"]`),
+        has: ui.locator(`[data-chat-card="${cleanup.notes}"][data-chat-card-group="your-call"]`),
       })
       .last();
     await expect(status).toBeVisible({ timeout: 20_000 });
-    const qa = status.getByRole("article", { name: "Game QA wants to run pnpm test." });
-    await expect(qa.locator("[data-supervisor-pick]")).toHaveText(
-      "My pick: allow. It only runs a check in its workspace.",
-    );
-    // Headings as the List's group headers, 13px and medium.
-    const needYou = status.locator('[data-status-group="need-you"]');
-    await expect(needYou.getByRole("heading")).toHaveCSS("font-size", "13px");
-    await expect(needYou.getByRole("heading")).toHaveCSS("font-weight", "500");
-    await expect(needYou.getByRole("heading").locator("[data-needs-you-count]")).toBeVisible();
-    await expect(
-      status
-        .locator('[data-status-group="your-call"]')
-        .getByRole("article", { name: "Release editor wants to run git push origin main." }),
-    ).toBeVisible();
+    // In plain words, with a card per chat; each card a 44pt target.
+    const said = status.locator("[data-answer-text] p").first();
+    await expect(said).toContainText("Game QA wants to run its tests, safe to allow.");
+    await expect(said).toContainText("Release editor wants to push to main; I'd decline");
+    const qa = status.locator(`[data-chat-card="${cleanup.tests}"]`);
+    const card = qa.getByRole("button", { name: /Game QA/ });
+    expect((await card.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     // No button in the message and no pills: one suggestion in the reply box, in plain words,
     // without the desktop's Tab hint; the box is a 44pt target.
     await expect(status.getByRole("button", { name: /^Allow/ })).toHaveCount(0);
@@ -362,8 +361,9 @@ test("the phone's Supervisor sheet shows the status message, its picks and Allow
     });
     await expect(sheet.locator("[data-suggestion-key]")).toHaveCount(0);
     expect((await composer.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
-    // Opened as a tap would (the chat keeps its latest message in view while it is followed).
-    await qa.locator("[data-status-text]").dispatchEvent("click");
+    // Opened as a tap would (the chat keeps its latest message in view while it is followed),
+    // its answers 44pt targets.
+    await card.dispatchEvent("click");
     for (const name of ["Allow once", "Decline"])
       expect(
         (await qa.getByRole("button", { name, exact: true }).boundingBox())?.height ?? 0,

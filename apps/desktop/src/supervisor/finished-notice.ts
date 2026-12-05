@@ -135,8 +135,9 @@ export function finishedRuns<T extends AgentItem & { finishedLater?: true }>(
 /** A run of this many result rows shows only its latest; two stay as they are. */
 export const FOLD_FROM = 3;
 
-/** "8 earlier results": a fold holds two or more. */
-export const earlierResults = (count: number) => `${count} earlier results`;
+/** "8 earlier results", "1 earlier result". */
+export const earlierResults = (count: number) =>
+  `${count} earlier ${count === 1 ? "result" : "results"}`;
 
 /** The chat a result row is about: an ended turn's, a paused queue's or an answered request's. */
 const resultChat = (entry: AgentItem) =>
@@ -189,6 +190,33 @@ export function finishedFolds<T extends AgentItem & { earlierResults?: T[]; paus
   };
   for (const entry of view) {
     if (folds(entry)) run.push(entry);
+    else {
+      flush();
+      out.push(entry);
+    }
+  }
+  flush();
+  return out;
+}
+
+/**
+ * The Supervisor gives answers, not a raw feed: every run of its per-chat update rows (waiting,
+ * finished, stopped, declined, answered), its latest among them, sits in one "N earlier results" fold,
+ * keyed by the run's first, which opens to the rows themselves. What waits is reached through its
+ * answers' cards, the reply box's suggestion, or Overview.
+ */
+export function noticeFolds<T extends AgentItem & { earlierResults?: T[] }>(
+  view: readonly T[],
+): T[] {
+  const out: T[] = [];
+  let run: T[] = [];
+  const flush = () => {
+    const [first] = run;
+    if (first) out.push({ ...first, earlierResults: run } as T);
+    run = [];
+  };
+  for (const entry of view) {
+    if (entry.kind === "system" && noticeSession(entry)) run.push(entry);
     else {
       flush();
       out.push(entry);

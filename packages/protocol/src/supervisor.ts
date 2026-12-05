@@ -41,6 +41,11 @@ export const SUPERVISOR_QUICK_CAPABILITY = "supervisor-quick-v2";
 export const QUICK_PILLS_MAX = 3;
 /** The status message's title in the Supervisor's conversation. */
 export const SUPERVISOR_STATUS_TITLE = "Supervisor status";
+/**
+ * What an accepted "Allow…" or "Decline…" did, in a sentence, with cards for what still waits; its
+ * detail is a `SupervisorLeftSchema`.
+ */
+export const SUPERVISOR_RESULT_TITLE = "Supervisor result";
 /** The row "Allow all" writes for the risky items it left: "Left for you: … because …". */
 export const SUPERVISOR_LEFT_TITLE = "Left for you";
 /**
@@ -51,8 +56,8 @@ export const SUPERVISOR_LEFT_TITLE = "Left for you";
 export const SupervisorStatusItemSchema = z.object({
   /** The item's key: the session and its request, or the session and its finished turn. */
   id: z.string().min(1).max(300),
-  group: z.enum(["need-you", "your-call", "finished"]),
-  kind: z.enum(["approval", "question", "failure", "paused", "finished"]),
+  group: z.enum(["need-you", "your-call", "finished", "working"]),
+  kind: z.enum(["approval", "question", "failure", "paused", "finished", "working"]),
   sessionId: Id,
   /** The request it is about, for an approval or a question. */
   pendingId: Id.optional(),
@@ -61,6 +66,10 @@ export const SupervisorStatusItemSchema = z.object({
   workspace: z.string().max(200).default(""),
   /** What follows the chat's name, as one sentence: "wants to run pnpm test." */
   text: z.string().max(400),
+  /** The same in plain words, never a command: "wants to run its tests". */
+  plain: z.string().max(400).optional(),
+  /** What it asks for, as a noun: "the push to main". */
+  noun: z.string().max(200).optional(),
   /** The Supervisor's pick: "allow", "decline" or one of a question's choices. Never "allow" when risky. */
   pick: z.string().max(200).optional(),
   /** One line: why it picked so, or why it is risky and what to do. */

@@ -31,21 +31,6 @@ async function connect() {
   };
 }
 
-/** Drawn as Overview's List group headers: medium, in the foreground colour, 13px. */
-async function expectHeaderStyle(heading: Locator) {
-  await expect(heading).toHaveCSS("font-size", "13px");
-  await expect(heading).toHaveCSS("font-weight", "500");
-  const [color, foreground] = await heading.evaluate((node) => {
-    const probe = document.createElement("span");
-    probe.className = "text-foreground";
-    node.append(probe);
-    const colors = [getComputedStyle(node).color, getComputedStyle(probe).color];
-    probe.remove();
-    return colors;
-  });
-  expect(color).toBe(foreground);
-}
-
 /** The popup's reply box, and the "Tab" key hint at the end of its suggestion. */
 const replyOf = (popup: Locator) => popup.getByRole("textbox", { name: /Message/ });
 const hintOf = (popup: Locator) => popup.locator("[data-suggestion-key]");
@@ -70,7 +55,21 @@ async function openPopup(page: Page) {
   return popup;
 }
 
-test("opening the Supervisor posts one status message with its picks, and answers nothing", async ({
+/** The latest answer in the popup's conversation with a card for `sessionId`'s chat waiting. */
+const answerAbout = (page: Page, log: Locator, sessionId: string) =>
+  log
+    .locator("[data-status-message]")
+    .filter({
+      has: page.locator(
+        `[data-chat-card="${sessionId}"]:is([data-chat-card-group="need-you"], [data-chat-card-group="your-call"])`,
+      ),
+    })
+    .last();
+
+/** An answer's prose, paragraph by paragraph. */
+const paragraphsOf = (answer: Locator) => answer.locator("[data-answer-text] p").allTextContents();
+
+test("opening the Supervisor answers in plain words with chat cards, answers nothing, and keeps raw rows in the fold", async ({
   page,
 }) => {
   test.setTimeout(150_000);
@@ -84,82 +83,85 @@ test("opening the Supervisor posts one status message with its picks, and answer
 
     const popup = await openPopup(page);
     const log = popup.getByRole("log", { name: "Chat timeline" });
-    // The message this open posted: the one that lists this spec's push.
-    const status = log
-      .locator("[data-status-message]")
-      .filter({
-        has: page.locator(
-          `[data-status-group="your-call"] [data-status-session="${cleanup.notes}"]`,
-        ),
-      })
-      .last();
-    await expect(status).toBeVisible({ timeout: 20_000 });
-    // Headings with their counts, as Overview's List group headers, then numbered one-sentence
-    // items.
-    const needYou = status.locator('[data-status-group="need-you"]');
-    const yourCall = status.locator('[data-status-group="your-call"]');
-    await expect(needYou.getByRole("heading")).toHaveText(/^\d+ needs? you$/);
-    await expect(yourCall.getByRole("heading")).toHaveText(/^\d+ needs? your call$/);
-    await expectHeaderStyle(needYou.getByRole("heading"));
-    await expectHeaderStyle(yourCall.getByRole("heading"));
-    // "need you"'s count is the yellow pill the List gives Needs you.
-    await expect(needYou.getByRole("heading").locator("[data-needs-you-count]")).toBeVisible();
-    await expect(yourCall.getByRole("heading").locator("[data-needs-you-count]")).toHaveCount(0);
-    const qa = needYou.getByRole("article", { name: "Game QA wants to run pnpm test." });
-    await expect(qa.locator("[data-status-number]")).toHaveText(/^\d+\.$/);
-    await expect(qa.locator("[data-status-text]")).toHaveText("Wants to run pnpm test.");
-    // The pick and its reason are one muted line.
-    await expect(qa.locator("[data-supervisor-pick]")).toHaveText(
-      "My pick: allow. It only runs a check in its workspace.",
+    const answer = answerAbout(page, log, cleanup.notes);
+    await expect(answer).toBeVisible({ timeout: 20_000 });
+    // Prose: what needs the person with the pick and why, then what is still running; at most
+    // three sentences a topic, never a command, never a risky request called safe.
+    const paragraphs = await paragraphsOf(answer);
+    expect(paragraphs[0]).toBe(
+      "Game QA wants to run its tests, safe to allow. Release editor wants to push to main; I'd decline, it changes git history or the remote, so check the branch before you answer.",
     );
-    await expect(qa.locator("[data-status-why]")).toHaveCount(0);
-    // The risky one says why and what to do, and is never picked to allow.
-    const push = yourCall.getByRole("article", {
-      name: "Release editor wants to run git push origin main.",
-    });
-    await expect(push.locator("[data-supervisor-pick]")).toHaveText(
-      "My pick: decline. It changes git history or the remote, so check the branch before you answer.",
-    );
-    await expect(push.locator("[data-status-why]")).toHaveCount(0);
-    // No button of its own and no pills: one suggestion in the reply box, in plain words.
-    await expect(status.getByRole("button", { name: /^Allow/ })).toHaveCount(0);
-    await expectSuggestion(popup, "Allow the safe request");
-    // Only 12px and 13px type, as every Supervisor update (the List's yellow count pill aside).
-    const sizes = await status.evaluate((root) => {
+    expect(paragraphs.at(-1)).toMatch(/HUD polish is still working\.$/);
+    for (const paragraph of paragraphs)
+      expect(paragraph.split(/(?<=[.!?])\s+/).length).toBeLessThanOrEqual(3);
+    const prose = paragraphs.join(" ");
+    expect(prose).not.toMatch(/pnpm|git push|`/);
+    expect(
+      prose
+        .split(/(?<=[.!?])\s+/)
+        .filter((sentence) => sentence.includes("Release editor"))
+        .some((sentence) => /\bsafe\b/.test(sentence)),
+    ).toBe(false);
+    // One compact card per chat it mentions: name, where it stands, Overview's mark.
+    const cards = answer.locator("[data-chat-card]");
+    await expect(cards).toHaveCount(3);
+    const qa = answer.locator(`[data-chat-card="${cleanup.tests}"]`);
+    await expect(qa.getByRole("button").first()).toContainText("Game QA");
+    await expect(qa.locator("[data-chat-card-state]")).toHaveText("Needs you");
+    await expect(
+      answer.locator(`[data-chat-card="${cleanup.ui}"] [data-chat-card-state]`),
+    ).toHaveText("Working");
+    // Only 12px and 13px type in the cards.
+    const sizes = await cards.first().evaluate((root) => {
       const found = new Set<string>();
       for (const node of [root, ...root.querySelectorAll("*")])
-        if (
-          !node.closest("[data-needs-you-count]") &&
-          [...node.childNodes].some((c) => c.nodeType === 3 && c.textContent?.trim())
-        )
+        if ([...node.childNodes].some((c) => c.nodeType === 3 && c.textContent?.trim()))
           found.add(getComputedStyle(node).fontSize);
       return [...found];
     });
     expect(sizes.every((size) => ["12px", "13px"].includes(size))).toBe(true);
-    await page.screenshot({ path: test.info().outputPath("status-message.png") });
+    // No answers of its own: one suggestion in the reply box, in plain words.
+    await expect(answer.getByRole("button", { name: /^Allow/ })).toHaveCount(0);
+    await expectSuggestion(popup, "Allow the safe request");
 
-    // An item opens as an open Overview row: what it asks shown at once, its answers in outline
-    // with the pick's subtle emphasis.
-    await qa.locator("[data-status-text]").click();
+    // A card that waits on the person opens in place as an open Overview row: what it asks shown
+    // at once, its answers in outline with the pick's subtle emphasis; pressed again, it shuts.
+    const toggle = qa.getByRole("button", { name: /Game QA/ });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
     const body = qa.locator("[data-status-body]");
     await expect(body.locator("pre")).toHaveText("pnpm test");
     await expect(body.getByRole("button", { name: "Allow once", exact: true })).toHaveAttribute(
       "data-variant",
       "secondary",
     );
-    await expect(body.getByRole("button", { name: "Decline", exact: true })).toHaveAttribute(
-      "data-variant",
-      "outline",
-    );
-    // The waiting item in the timeline shows the same pick.
-    const waiting = log.getByRole("article", { name: /Game QA needs your approval/ }).last();
-    await expect(waiting.locator("[data-supervisor-pick]")).toHaveText("My pick: allow");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(body).toBeHidden();
+
+    // No raw rows in the flow: the per-chat updates sit in the "earlier results" fold, and the
+    // waiting rows in it have no answers of their own.
+    const folds = log.getByRole("article", { name: "Earlier results" });
+    await expect(folds.last().getByRole("button").first()).toHaveText(/^\d+ earlier results?/);
+    await expect(log.locator("[data-folded-waiting]").filter({ visible: true })).toHaveCount(0);
+    const waitingRow = log.getByRole("article", { name: "Game QA needs your approval" });
+    await expect(async () => {
+      await log
+        .locator('article[aria-label="Earlier results"] > button[aria-expanded="false"]')
+        .evaluateAll((toggles) => toggles.forEach((toggle) => (toggle as HTMLElement).click()));
+      await expect(waitingRow.last()).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 20_000 });
+    await expect(waitingRow.last().locator("[data-folded-waiting]")).toBeVisible();
+    await expect(folds.getByRole("button", { name: "Allow once" })).toHaveCount(0);
+    await expect(
+      log.getByRole("button", { name: "Allow once" }).filter({ visible: true }),
+    ).toHaveCount(0);
 
     // Nothing was answered for the person.
     expect(daemon.agent(cleanup.tests)?.pending).toHaveLength(1);
     expect(daemon.agent(cleanup.notes)?.pending).toHaveLength(1);
 
-    // Closed and opened again with nothing new, and a few seconds later: no second message.
+    // Closed and opened again with nothing new, and a few seconds later: no second answer.
     const messages = await log.locator("[data-status-message]").count();
     const button = page.locator("[data-supervisor-button]");
     await button.click();
@@ -168,13 +170,57 @@ test("opening the Supervisor posts one status message with its picks, and answer
     await expect(popup).toBeVisible();
     await page.waitForTimeout(3000);
     await expect(log.locator("[data-status-message]")).toHaveCount(messages);
-    // Asking what is going on posts it again, at once.
-    const composer = popup.getByRole("textbox", { name: /Message|Reply/ }).first();
+    // Asking what is going on answers again, at once.
+    const composer = replyOf(popup);
     await composer.fill("What's going on?");
     await composer.press("Enter");
     await expect(log.locator("[data-status-message]")).toHaveCount(messages + 1, {
       timeout: 20_000,
     });
+  } finally {
+    daemon.close();
+    await cleanup();
+  }
+});
+
+test("while open, a batch of changes makes one answer, and answering from a card works", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const cleanup = await seedSupervisorWorkspaces(url);
+  const daemon = await connect();
+  try {
+    const popup = await openPopup(page);
+    const log = popup.getByRole("log", { name: "Chat timeline" });
+    await page.waitForTimeout(3000);
+    const before = await log.locator("[data-status-message]").count();
+    // Two chats ask, one right after the other, while the popup is open: one answer for both.
+    await daemon.send(cleanup.notes, "Please approve the push");
+    await daemon.control.requestAgent(
+      { kind: "interrupt", sessionId: cleanup.ui, turnId: daemon.agent(cleanup.ui)?.turnId ?? "" },
+      crypto.randomUUID(),
+    );
+    await expect.poll(() => daemon.agent(cleanup.ui)?.status).not.toBe("working");
+    await daemon.send(cleanup.ui, "Please approve the lint");
+    await expect.poll(() => daemon.agent(cleanup.notes)?.pending.length).toBe(1);
+    await expect.poll(() => daemon.agent(cleanup.ui)?.pending.length).toBe(1);
+    await expect(log.locator("[data-status-message]")).toHaveCount(before + 1, {
+      timeout: 20_000,
+    });
+    const answer = log.locator("[data-status-message]").last();
+    await expect(answer.locator(`[data-chat-card="${cleanup.notes}"]`)).toBeVisible();
+    await expect(answer.locator(`[data-chat-card="${cleanup.ui}"]`)).toBeVisible();
+    // Nothing more while nothing changes: no timer.
+    await page.waitForTimeout(4000);
+    await expect(log.locator("[data-status-message]")).toHaveCount(before + 1);
+
+    // Answering from a card: its "Allow once" answers that request alone.
+    const lint = answer.locator(`[data-chat-card="${cleanup.ui}"]`);
+    await lint.getByRole("button", { name: /HUD polish/ }).click();
+    await lint.getByRole("button", { name: "Allow once", exact: true }).click();
+    await expect.poll(() => daemon.agent(cleanup.ui)?.pending.length).toBe(0);
+    expect(daemon.agent(cleanup.notes)?.pending).toHaveLength(1);
+    expect(daemon.agent(cleanup.tests)?.pending).toHaveLength(1);
   } finally {
     daemon.close();
     await cleanup();
@@ -229,7 +275,7 @@ test("the pick shows in the open List row and the Needs you dialog", async ({ pa
   }
 });
 
-test('"Allow the safe request", sent unchanged, answers only the safe approvals the message listed, and leaves the rest', async ({
+test('"Allow the 2 safe requests", sent unchanged, answers only the safe approvals the answer listed, then says what is left', async ({
   page,
 }) => {
   test.setTimeout(150_000);
@@ -240,18 +286,9 @@ test('"Allow the safe request", sent unchanged, answers only the safe approvals 
     await expect.poll(() => daemon.agent(cleanup.notes)?.status).toBe("needs_input");
     const popup = await openPopup(page);
     const log = popup.getByRole("log", { name: "Chat timeline" });
-    // The message this open posted: the one that lists this spec's push.
-    const status = log
-      .locator("[data-status-message]")
-      .filter({
-        has: page.locator(
-          `[data-status-group="your-call"] [data-status-session="${cleanup.notes}"]`,
-        ),
-      })
-      .last();
-    const qa = status.getByRole("article", { name: "Game QA wants to run pnpm test." });
-    await expect(qa).toBeVisible({ timeout: 20_000 });
-    // HUD polish asks for approval only after the message: it is not in it.
+    await expect(answerAbout(page, log, cleanup.notes)).toBeVisible({ timeout: 20_000 });
+    // HUD polish asks too, after the first answer: while the popup is open, one more answer
+    // lists it, and the suggestion counts both safe requests.
     await daemon.control.requestAgent(
       { kind: "interrupt", sessionId: cleanup.ui, turnId: daemon.agent(cleanup.ui)?.turnId ?? "" },
       crypto.randomUUID(),
@@ -259,40 +296,28 @@ test('"Allow the safe request", sent unchanged, answers only the safe approvals 
     await expect.poll(() => daemon.agent(cleanup.ui)?.status).not.toBe("working");
     await daemon.send(cleanup.ui, "Please approve the lint");
     await expect.poll(() => daemon.agent(cleanup.ui)?.pending.length).toBe(1);
-
-    const needYou = status.locator('[data-status-group="need-you"]');
-    // The later approval is not in the message, so not in the suggestion's count.
-    await expectSuggestion(popup, "Allow the safe request");
+    await expect(answerAbout(page, log, cleanup.ui)).toBeVisible({ timeout: 20_000 });
+    await expectSuggestion(popup, "Allow the 2 safe requests");
     const reply = replyOf(popup);
     await reply.focus();
     await page.keyboard.press("Tab");
-    await expect(reply).toHaveValue("Allow the safe request");
+    await expect(reply).toHaveValue("Allow the 2 safe requests");
     await page.keyboard.press("Enter");
-    // Sent as the person's words; what it did ends the "need you" section.
+    // Sent as the person's words, and the two safe requests alone are allowed.
     await expect(
-      log.locator("article").filter({ hasText: "Allow the safe request" }),
+      log.locator("article").filter({ hasText: "Allow the 2 safe requests" }),
     ).not.toHaveCount(0);
-    await expect(needYou.locator("[data-allow-all-result]")).toHaveText(/^Allowed 1\./);
-    await expect(qa.getByText("Allowed", { exact: true })).toBeVisible();
     await expect.poll(() => daemon.agent(cleanup.tests)?.pending.length).toBe(0);
-    // The risky push and the later approval still wait on the person.
+    await expect.poll(() => daemon.agent(cleanup.ui)?.pending.length).toBe(0);
     expect(daemon.agent(cleanup.notes)?.pending).toHaveLength(1);
-    expect(daemon.agent(cleanup.ui)?.pending).toHaveLength(1);
-    // And the push is recorded as left for them, with why: one compact row, the waiting mark,
-    // "Workspace / Chat", then the request and why, muted. No pick, nothing to open.
-    const left = log.locator("[data-left-for-you]").last();
-    await expect(left.getByRole("heading")).toHaveText("Left for you");
-    await expectHeaderStyle(left.getByRole("heading"));
-    const row = left.getByRole("article", {
-      name: "Release editor wants to run git push origin main.",
-    });
-    await expect(row.locator("[data-left-line]")).toHaveText(
-      "git push origin main. It changes git history or the remote, so check the branch before you answer.",
+    // One short Supervisor sentence, and a card for what still waits; no audit block.
+    const result = log.locator("[data-supervisor-result]").last();
+    await expect(result.locator("[data-answer-text]")).toHaveText(
+      "Allowed 2. The push to main is still waiting for you.",
     );
-    await expect(
-      row.locator("[data-supervisor-pick], [data-status-body], button[aria-expanded]"),
-    ).toHaveCount(0);
-    await expect(row.locator("[data-left-line]")).toHaveCSS("font-size", "12px");
+    await expect(result.locator("[data-chat-card]")).toHaveCount(1);
+    await expect(result.locator(`[data-chat-card="${cleanup.notes}"]`)).toBeVisible();
+    await expect(log.locator("[data-left-for-you]")).toHaveCount(0);
   } finally {
     daemon.close();
     await cleanup();
@@ -307,12 +332,7 @@ async function withPush(page: Page) {
   await expect.poll(() => daemon.agent(cleanup.notes)?.status).toBe("needs_input");
   const popup = await openPopup(page);
   const log = popup.getByRole("log", { name: "Chat timeline" });
-  const status = log
-    .locator("[data-status-message]")
-    .filter({
-      has: page.locator(`[data-status-group="your-call"] [data-status-session="${cleanup.notes}"]`),
-    })
-    .last();
+  const status = answerAbout(page, log, cleanup.notes);
   await expect(status).toBeVisible({ timeout: 20_000 });
   const composer = popup.getByRole("textbox", { name: /Message/ });
   return { cleanup, daemon, popup, log, status, composer };
@@ -322,7 +342,7 @@ test("the suggestion: Tab hint, typing replaces, Escape dismisses; edited text a
   page,
 }) => {
   test.setTimeout(150_000);
-  const { cleanup, daemon, popup, log, status, composer } = await withPush(page);
+  const { cleanup, daemon, popup, log, composer } = await withPush(page);
   try {
     // Safe requests first, in plain words, with the key that fills it in.
     await expectSuggestion(popup, "Allow the safe request");
@@ -378,9 +398,9 @@ test("the suggestion: Tab hint, typing replaces, Escape dismisses; edited text a
     await expect(
       log.locator("article").filter({ hasText: "Decline the push to main" }),
     ).not.toHaveCount(0);
-    await expect(
-      status.getByRole("article", { name: "Release editor wants to run git push origin main." }),
-    ).toContainText("Declined");
+    await expect(log.locator("[data-supervisor-result] [data-answer-text]").last()).toHaveText(
+      "Declined the push to main.",
+    );
   } finally {
     daemon.close();
     await cleanup();

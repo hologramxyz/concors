@@ -57,6 +57,8 @@ const args = (command: string) =>
  * "the change to cart.js"; else what its chat asks.
  */
 export function plainRequest(entry: SupervisorStatusItem): string {
+  // The daemon names it in plain words already.
+  if (entry.noun) return entry.noun;
   const command = /^wants to run (.+?)\.?$/i.exec(entry.text)?.[1]?.trim();
   if (command) {
     const words = command.replace(/^(?:sudo|env)\s+/, "").split(/\s+/);

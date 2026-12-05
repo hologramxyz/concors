@@ -14,6 +14,7 @@ import { liveLineRow, liveStep, stepGroups } from "./step-groups";
 import { answeredRuns } from "@/supervisor/answered-notice";
 import {
   finishedFolds,
+  noticeFolds,
   finishedRuns,
   isHandoff,
   noticeSession,
@@ -994,16 +995,18 @@ function useTimelineRows(
     const reviews = new Set(review.split(" "));
     // Results from any chats fold together, answered requests among them; a run of nothing but
     // answered requests is left to its own fold, counted by kind.
+    const marked = finishedRuns(pausedRuns(stepGroups(view, live, waiting)));
     return {
-      view: answeredRuns(
-        finishedFolds(finishedRuns(pausedRuns(stepGroups(view, live, waiting))), known, (id) =>
-          reviews.has(id),
-        ),
-        known,
-      ),
+      // The Supervisor's own conversation folds every run of its update rows (see `noticeFolds`).
+      view: agent?.supervisor
+        ? noticeFolds(marked)
+        : answeredRuns(
+            finishedFolds(marked, known, (id) => reviews.has(id)),
+            known,
+          ),
       step: liveStep(view, live, waiting),
     };
-  }, [items, hidden, status, turnId, pending, references, supervisors, review]);
+  }, [items, hidden, status, turnId, pending, references, supervisors, review, agent?.supervisor]);
 }
 
 /** One of Supervisor's updates about a chat it watches, or a fold of them. */

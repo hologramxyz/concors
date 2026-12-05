@@ -6,6 +6,8 @@ import { join, relative } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   SUPERVISOR_LEFT_TITLE,
+  SUPERVISOR_RESULT_TITLE,
+  SupervisorLeftSchema,
   SUPERVISOR_STATUS_TITLE,
   SupervisorStatusSchema,
   SupervisorControlSchema,
@@ -2586,8 +2588,9 @@ describe("status message and Allow all", () => {
         why: "Only runs checks.",
       }),
     ]);
-    expect(statuses(f)[0]!.text).toContain("**1 needs you**");
-    expect(statuses(f)[0]!.text).toContain("My pick: allow");
+    // In plain words: what it wants, and the pick, never the command.
+    expect(statuses(f)[0]!.text).toContain("wants to run its tests, safe to allow.");
+    expect(statuses(f)[0]!.text).not.toContain("pnpm");
     // Opened again with nothing new: nothing more.
     await opened(f);
     await opened(f);
@@ -2689,16 +2692,24 @@ describe("status message and Allow all", () => {
       "answered",
     );
     expect(result.items.find((entry) => entry.sessionId === push.id)?.outcome).toBeUndefined();
-    expect(after.text).toContain("Allowed 2. 1 already answered elsewhere. 2 left for you.");
-    // The risky request is recorded as left for the person, with why.
-    const left = f.store
+    // One short Supervisor sentence says what it did and what still waits, with those for its
+    // cards; no separate audit block.
+    const results = f.store
       .agentConversation(f.source.id)
-      .items.filter((item) => item.title === SUPERVISOR_LEFT_TITLE);
-    expect(left).toHaveLength(1);
-    expect(left[0]!.text).toContain("Left for you:");
-    expect(left[0]!.text).toContain(
-      "wants to run git push origin main, because it changes git history",
+      .items.filter((item) => item.title === SUPERVISOR_RESULT_TITLE);
+    expect(results).toHaveLength(1);
+    expect(results[0]!.text).toMatch(
+      /^Allowed 2\. 1 was already answered elsewhere\. .+ and .+ are still waiting for you\.$/,
     );
+    expect(results[0]!.text).toContain("the push to main");
+    expect(
+      SupervisorLeftSchema.parse(JSON.parse(results[0]!.detail)).items.map((e) => e.sessionId),
+    ).toEqual(expect.arrayContaining([push.id, question.id]));
+    expect(
+      f.store
+        .agentConversation(f.source.id)
+        .items.filter((item) => item.title === SUPERVISOR_LEFT_TITLE),
+    ).toHaveLength(0);
     // It runs once per message.
     const again = await f.manager.allowAll({
       type: "supervisor.request",
@@ -2727,7 +2738,10 @@ describe("status message and Allow all", () => {
     expect(f.store.agent(tests.id).pending).toHaveLength(1);
     const after = f.store.agentItem(f.source.id, message.id)!;
     expect(detail(after).items.find((e) => e.id === entry.id)?.outcome).toBe("declined");
-    expect(after.text).toContain("Declined.");
+    const result = f.store
+      .agentConversation(f.source.id)
+      .items.findLast((item) => item.title === SUPERVISOR_RESULT_TITLE);
+    expect(result?.text).toBe("Declined the push to main. The test run is still waiting for you.");
     // Once is enough; an item it never listed is refused.
     for (const entryId of [entry.id, "nothing:here"])
       expect(

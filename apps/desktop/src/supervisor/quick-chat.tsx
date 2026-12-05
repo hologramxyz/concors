@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { OpenOverviewContext } from "./open-overview";
 import { useStatusOnOpen } from "./use-status-on-open";
 import { X } from "lucide-react";
 import type { WorkspaceSnapshot } from "@concors/protocol";
@@ -47,6 +48,7 @@ export function SupervisorQuickChat({
   const [messageList, setMessageList] = useState<HTMLSpanElement | null>(null);
   // Opening it shows what changed since the person last looked, once.
   useStatusOnOpen(open);
+  const closeToOverview = useCallback(() => onOpenChange(false), [onOpenChange]);
   // Escape closes it, unless something else took the key first: a menu or dialog, or the chat
   // stopping its running turn (it handles Escape before this, and marks it handled).
   useEffect(() => {
@@ -109,13 +111,16 @@ export function SupervisorQuickChat({
         </div>
         <PaneVisibilityContext value={open}>
           <ChatFrameContext value={{ popup: true, messageList }}>
-            <SupervisorChat
-              workspace={workspace}
-              connected={connected}
-              session={session}
-              onOpenAgent={onOpenAgent}
-              onOpenProject={onOpenProject}
-            />
+            {/* Overview is under it: bringing it up shuts the popup. */}
+            <OpenOverviewContext value={closeToOverview}>
+              <SupervisorChat
+                workspace={workspace}
+                connected={connected}
+                session={session}
+                onOpenAgent={onOpenAgent}
+                onOpenProject={onOpenProject}
+              />
+            </OpenOverviewContext>
           </ChatFrameContext>
         </PaneVisibilityContext>
         {/* Under the header, the timeline fades in as the chat's does into its composer, so items

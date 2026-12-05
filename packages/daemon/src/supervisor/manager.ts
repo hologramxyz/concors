@@ -3,7 +3,7 @@ import {
   SupervisorDeliverySchema,
   SupervisorHandoffSchema,
   SupervisorStatusSchema,
-  SUPERVISOR_LEFT_TITLE,
+  SUPERVISOR_RESULT_TITLE,
   SUPERVISOR_REFERENCES_MARKER,
   SUPERVISOR_STATUS_TITLE,
   allowAllItems,
@@ -49,8 +49,9 @@ import {
   type ExplainModel,
 } from "./explain.ts";
 import { judge, requestPhrase, requestRisk, type Judgement, type ModelJudgement } from "./risk.ts";
-import { LOOKED_RECORD, asksForStatus, leftForYouMarkdown, statusMarkdown } from "./status.ts";
+import { LOOKED_RECORD, asksForStatus } from "./status.ts";
 import { suggestPrompt, suggestionLines, type SuggestContext } from "./suggest.ts";
+import { plainRequest, proseProblems, resultProse, statusProse } from "./answer.ts";
 
 const active = busy;
 /** Finished deliveries kept across restarts; status reports the newest 128 of all deliveries. */
@@ -1582,6 +1583,11 @@ export class SupervisorManager {
         const pending = agent.pending[0];
         if (pending) {
           const judged = await this.judged(agent);
+          const plain = plainRequest(
+            pending,
+            agent.engine ?? agent.provider,
+            this.changeFiles(agent),
+          );
           return [
             {
               ...base,
@@ -1590,6 +1596,8 @@ export class SupervisorManager {
               kind: pending.kind === "approval" ? "approval" : "question",
               pendingId: pending.id,
               text: requestPhrase(pending, agent.engine ?? agent.provider, this.changeFiles(agent)),
+              plain: plain.verb,
+              ...(plain.noun ? { noun: plain.noun } : {}),
               ...(judged?.pick ? { pick: judged.pick } : {}),
               ...(judged?.why ? { why: judged.why } : {}),
             },
@@ -1633,10 +1641,20 @@ export class SupervisorManager {
             },
           ];
         }
+        if (agent.status === "working" || agent.status === "starting")
+          return [
+            {
+              ...base,
+              id: `${agent.id}:working:${agent.turnId ?? "none"}`,
+              group: "working",
+              kind: "working",
+              text: "is working.",
+            },
+          ];
         return [];
       }),
     );
-    const order = { "need-you": 0, "your-call": 1, finished: 2 } as const;
+    const order = { "need-you": 0, "your-call": 1, finished: 2, working: 3 } as const;
     return entries
       .flat()
       .sort((a, b) => order[a.group] - order[b.group])
@@ -1675,7 +1693,9 @@ export class SupervisorManager {
       ids: items.map((item) => item.id),
       at: new Date().toISOString(),
     });
-    if (!asked && !items.some((item) => !seen.has(item.id))) return false;
+    // Only what needs the person or finished is news; a chat starting work is not.
+    if (!asked && !items.some((item) => item.group !== "working" && !seen.has(item.id)))
+      return false;
     const status: SupervisorStatus = { items };
     const deliveryId = randomUUID();
     this.agents.recordSupervisorUpdate(heir, {
@@ -1686,7 +1706,7 @@ export class SupervisorManager {
       revision: 0,
       kind: "system",
       title: SUPERVISOR_STATUS_TITLE,
-      text: statusMarkdown(status),
+      text: answerText(items),
       detail: JSON.stringify(status),
       status: "completed",
       createdAt: new Date().toISOString(),
@@ -1766,29 +1786,8 @@ export class SupervisorManager {
         items,
         allowAll: { at: new Date().toISOString(), allowed, answered, left: left.length },
       };
-      this.agents.recordSupervisorUpdate(heir, {
-        ...item,
-        text: statusMarkdown(next),
-        detail: JSON.stringify(next),
-      });
-      const risky = left.filter((entry) => entry.group === "your-call");
-      if (risky.length) {
-        const deliveryId = randomUUID();
-        this.agents.recordSupervisorUpdate(heir, {
-          id: `supervisor-left:${heir}:${deliveryId}`,
-          sessionId: heir,
-          turnId: `supervisor:${deliveryId}`,
-          position: 0,
-          revision: 0,
-          kind: "system",
-          title: SUPERVISOR_LEFT_TITLE,
-          text: leftForYouMarkdown(risky),
-          detail: JSON.stringify({ statusId: item.id, items: risky }),
-          status: "completed",
-          createdAt: new Date().toISOString(),
-          origin: { supervisorId: heir, deliveryId },
-        });
-      }
+      this.agents.recordSupervisorUpdate(heir, { ...item, detail: JSON.stringify(next) });
+      this.recordResult(heir, item.id, resultProse({ allowed, answered }, left), left);
       return result({ status: "ok", deliveries: [] });
     } catch (error) {
       return result({
@@ -1848,6 +1847,12 @@ export class SupervisorManager {
       // Answered elsewhere since: nothing to decline, and the message says so.
       if (!pending || !choices) {
         this.markStatus(heir, item, entry.id, "answered");
+        this.recordResult(
+          heir,
+          item.id,
+          resultProse({ allowed: 0, answered: 1 }, this.stillLeft(status, entry.id)),
+          this.stillLeft(status, entry.id),
+        );
         return result({ status: "ok", deliveries: [] });
       }
       const sent = await this.agents.request({
@@ -1863,6 +1868,13 @@ export class SupervisorManager {
       });
       if (sent.outcome.status !== "ok") throw new Error(sent.outcome.message);
       this.markStatus(heir, item, entry.id, "declined");
+      const left = this.stillLeft(status, entry.id);
+      this.recordResult(
+        heir,
+        item.id,
+        resultProse({ allowed: 0, declined: entry, answered: 0 }, left),
+        left,
+      );
       return result({ status: "ok", deliveries: [] });
     } catch (error) {
       return result({
@@ -1887,10 +1899,44 @@ export class SupervisorManager {
       ...current,
       items: current.items.map((e) => (e.id === entryId ? { ...e, outcome } : e)),
     };
+    this.agents.recordSupervisorUpdate(heir, { ...now, detail: JSON.stringify(next) });
+  }
+
+  /** What a status message listed that still waits on the person, but `except`. */
+  private stillLeft(status: SupervisorStatus, except: string): SupervisorStatusItem[] {
+    return status.items.filter(
+      (e) =>
+        e.id !== except &&
+        (e.group === "need-you" || e.group === "your-call") &&
+        !e.outcome &&
+        this.stillWaits(e),
+    );
+  }
+
+  /**
+   * What an accepted "Allow…" or "Decline…" did, as one short Supervisor answer, with the items still
+   * waiting for its cards. No separate audit block.
+   */
+  private recordResult(
+    heir: string,
+    statusId: string,
+    text: string,
+    left: readonly SupervisorStatusItem[],
+  ): void {
+    const deliveryId = randomUUID();
     this.agents.recordSupervisorUpdate(heir, {
-      ...now,
-      text: statusMarkdown(next),
-      detail: JSON.stringify(next),
+      id: `supervisor-result:${heir}:${deliveryId}`,
+      sessionId: heir,
+      turnId: `supervisor:${deliveryId}`,
+      position: 0,
+      revision: 0,
+      kind: "system",
+      title: SUPERVISOR_RESULT_TITLE,
+      text,
+      detail: JSON.stringify({ statusId, items: left }),
+      status: "completed",
+      createdAt: new Date().toISOString(),
+      origin: { supervisorId: heir, deliveryId },
     });
   }
 
@@ -2105,4 +2151,14 @@ export function changedFiles(items: readonly AgentItem[]): number {
     )
       for (const file of item.presentation.files ?? []) paths.add(file.path);
   return paths.size;
+}
+
+/**
+ * The status answer's text (see `statusProse`), checked: should it ever call a risky request safe,
+ * run long or show code, it says the same without the reasons, which are all that could.
+ */
+export function answerText(items: readonly SupervisorStatusItem[]): string {
+  const prose = statusProse(items);
+  if (!proseProblems(prose, items).length) return prose;
+  return statusProse(items.map(({ why: _why, ...item }) => item));
 }
