@@ -4,6 +4,7 @@ import {
   SupervisorCharacter,
   defaultRegistry,
   supervisorBody,
+  type CharacterState,
   type MaterialStatus,
 } from "@concors/supervisor-character";
 import type { WorkspaceSnapshot } from "@concors/protocol";
@@ -29,7 +30,9 @@ const SUPERVISOR_MIN = 16;
  *
  * `still` (the default) is fully still: no blink, no glance, no body motion, and its eyes ignore
  * the pointer, for lists and marks. `idle` blinks and glances as a header avatar does, its body
- * still, and never shows a bot's work; with Reduce Motion it is still too.
+ * still, and never shows a bot's work; with Reduce Motion it is still too. With `idle`, `state`
+ * acts what the original Supervisor's own turn is doing (its page's floating avatar); with Reduce
+ * Motion the package holds each state's pose.
  */
 export function BotCharacterMark({
   workspace: given,
@@ -37,6 +40,8 @@ export function BotCharacterMark({
   size,
   motion = "still",
   working = false,
+  state,
+  onSettle,
   className,
   style,
 }: {
@@ -47,8 +52,12 @@ export function BotCharacterMark({
   botId: string | null;
   size: number;
   motion?: "still" | "idle";
-  /** With `idle`: it works while its turn runs (the original Supervisor's page avatar). */
+  /** With `idle`: the flat avatar works while its turn runs, where the character cannot draw. */
   working?: boolean;
+  /** With `idle`: what the character acts; unset, idle. */
+  state?: CharacterState | undefined;
+  /** When an acting state lands (Success's end). */
+  onSettle?: (() => void) | undefined;
   /** On the mark's box; the flat avatars take their colour from it. */
   className?: string | undefined;
   style?: CSSProperties | undefined;
@@ -86,13 +95,18 @@ export function BotCharacterMark({
   const drawable = id ? !!bot : size >= SUPERVISOR_MIN;
   if (!drawable || !canDrawCharacter() || status === "unsupported" || status === "failed")
     return flat;
-  // Reduce Motion keeps the header's still too, as its flat avatar was.
-  const still = motion === "still" || reduced;
+  const acting = motion === "idle" ? (state ?? "idle") : "idle";
+  // Reduce Motion keeps the header's idle still too, as its flat avatar was; an acting state keeps
+  // its pose, which the package holds steady with Reduce Motion.
+  const still = motion === "still" || (reduced && acting === "idle");
   return (
     <span
       data-bot-character={id ?? "supervisor"}
       data-bot-mark={shape}
       data-motion={motion}
+      // What it is asked to act. The package's own \`data-state\` keeps a Success it already
+      // landed as idle, so a later Success, which still plays, would read as idle there.
+      data-character-state={acting}
       aria-hidden="true"
       // Flex: the character is inline-block, which a line box would set on its baseline.
       className={cn("flex shrink-0", className)}
@@ -100,14 +114,17 @@ export function BotCharacterMark({
     >
       <SupervisorCharacter
         appearance={appearance}
-        state={working && motion === "idle" ? "working" : "idle"}
+        state={acting}
         size={size}
         label=""
-        bodyMotion={false}
+        // Its body moves only while it acts a state, as a bot's chat character does: Success is a
+        // body motion, which would otherwise end at once.
+        bodyMotion={acting !== "idle"}
         furMotion={false}
         brushing={false}
         cursorTracking={false}
         paused={still}
+        onSettle={onSettle}
         onMaterialStatus={setStatus}
       />
     </span>

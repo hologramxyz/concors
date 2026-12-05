@@ -1,7 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { chooseProvider } from "./support/agents.ts";
-import { seedSupervisorWorkspaces, setSupervisorLook } from "./support/supervisor-fixture.ts";
+import {
+  deleteBot,
+  seedSupervisorWorkspaces,
+  sendToChat,
+  setSupervisorLook,
+} from "./support/supervisor-fixture.ts";
 
 const URL = "ws://127.0.0.1:7429/ws";
 /** The package's default look: Supervisor body, Yellow, Flat ("solid"), face 01. */
@@ -184,3 +189,192 @@ test("the Supervisor is its character, in the default look until the person save
     await cleanup();
   }
 });
+
+/**
+ * Holds the daemon's messages to the page from the first one `match` accepts, so each moment of a
+ * turn lasts long enough to check; `release` lets them through, up to one or all. `inject` sends
+ * the page a message of its own, as if the daemon had.
+ */
+async function holdFrames(page: Page) {
+  const gate = {
+    match: null as ((frame: string) => boolean) | null,
+    queue: [] as string[],
+    send: null as ((frame: string) => void) | null,
+    release(until?: (frame: string) => boolean) {
+      while (gate.queue.length) {
+        const frame = gate.queue.shift() as string;
+        gate.send?.(frame);
+        if (until?.(frame)) {
+          gate.match = () => true;
+          return;
+        }
+      }
+      gate.match = null;
+    },
+  };
+  await page.routeWebSocket(/127\.0\.0\.1:7429\/ws/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((message) => server.send(message));
+    gate.send = (frame) => ws.send(frame);
+    server.onMessage((message) => {
+      const text = typeof message === "string" ? message : message.toString();
+      if (gate.match && (gate.queue.length || gate.match(text))) gate.queue.push(text);
+      else ws.send(message);
+    });
+  });
+  return gate;
+}
+
+/**
+ * `frame` with its running shell step made another kind of step, as an agent reports one: the
+ * fixture's agent only runs commands, so the spec shows the page a reasoning step, a read and a
+ * search in the same place.
+ */
+function asStep(frame: string, presentation: Record<string, unknown>, title: string) {
+  const walk = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(walk);
+    if (!value || typeof value !== "object") return value;
+    const record = value as Record<string, unknown>;
+    const presented = record["presentation"] as { type?: string } | undefined;
+    if (record["kind"] === "tool" && presented?.type === "shell")
+      return { ...record, title, presentation };
+    return Object.fromEntries(Object.entries(record).map(([key, inner]) => [key, walk(inner)]));
+  };
+  return JSON.stringify(walk(JSON.parse(frame)));
+}
+
+type Watched = Window & { floatingStates?: string[] };
+
+/** Every state the floating character shows from now on, recorded in the page. */
+async function watchFloating(page: Page) {
+  await page.evaluate(() => {
+    const w = window as Watched;
+    const seen: string[] = [];
+    w.floatingStates = seen;
+    const note = () => {
+      const now =
+        document
+          .querySelector("[data-bot-header] [data-bot-mark]")
+          ?.getAttribute("data-character-state") ?? "gone";
+      if (seen.at(-1) !== now) seen.push(now);
+    };
+    note();
+    new MutationObserver(note).observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["data-character-state"],
+    });
+  });
+}
+const floatingSeen = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as Watched;
+    const seen = [...(w.floatingStates ?? [])];
+    if (w.floatingStates) w.floatingStates.splice(0, w.floatingStates.length - 1);
+    return seen;
+  });
+
+test("the floating character acts the Supervisor's own turn, and only its own", async ({
+  page,
+}) => {
+  test.setTimeout(180000);
+  const gate = await holdFrames(page);
+  const seeded = await seedSupervisorWorkspaces(URL, { delegate: false, bot: "Runner" });
+  try {
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const start = page.getByTestId("supervisor-page");
+    await expect(start).toBeVisible();
+    await chooseProvider(start);
+    const floating = page.locator("[data-bot-header] [data-bot-mark]");
+    await expect(floating.locator(".supervisor-character")).toHaveAttribute(
+      "data-material-status",
+      "ready",
+      { timeout: 15000 },
+    );
+    await expect(floating).toHaveAttribute("data-character-state", "idle");
+    const composer = start.getByRole("textbox", { name: "Message Codex", exact: true });
+    const send = async (text: string) => {
+      await composer.fill(text);
+      await start.getByRole("button", { name: "Send message", exact: true }).click();
+    };
+    // The chat keeps its layout: the spinner's live line, no groups or character of its own.
+    const live = start.locator("[data-live-line]");
+
+    // A bot at work does not move it.
+    await sendToChat(URL, seeded.supervisor, "Say hello and hold", "working");
+    await watchFloating(page);
+    await page.waitForTimeout(1000);
+    expect(await floatingSeen(page)).toEqual(["idle"]);
+
+    // Sent, nothing back: Attentive; then each step the turn is on, Needs input while it waits
+    // for approval, Success once it finishes, then idle.
+    gate.match = (frame) => frame.includes('"kind":"tool"');
+    await send("Please approve the test command");
+    await expect(floating).toHaveAttribute("data-character-state", "attentive");
+    await expect(live).toBeVisible();
+    await expect(page.locator("[data-bot-group], [data-group-character]")).toHaveCount(0);
+    await expect.poll(() => gate.queue.length).toBeGreaterThan(0);
+    const step = gate.queue.find((frame) => frame.includes('"kind":"tool"')) ?? "";
+    expect(step).toContain('"type":"shell"');
+    gate.send?.(asStep(step, { type: "thinking" }, "Thinking"));
+    await expect(floating).toHaveAttribute("data-character-state", "thinking");
+    gate.send?.(asStep(step, { type: "files", fileOperation: "read", files: [] }, "Read app.ts"));
+    await expect(floating).toHaveAttribute("data-character-state", "reading");
+    gate.send?.(asStep(step, { type: "search" }, "Grep previewWorks"));
+    await expect(floating).toHaveAttribute("data-character-state", "searching");
+    gate.release((frame) => frame.includes('"kind":"tool"'));
+    await expect(floating).toHaveAttribute("data-character-state", "working");
+    gate.release();
+    await expect(floating).toHaveAttribute("data-character-state", "needsInput");
+    await expect(live).toContainText("Waiting for your approval");
+    await start
+      .locator("[data-pending-input]")
+      .getByRole("button", { name: "Allow once", exact: true })
+      .click();
+    await expect(start.getByText("All checks passed.")).toBeVisible({ timeout: 20000 });
+    await expect(floating).toHaveAttribute("data-character-state", "idle", { timeout: 10000 });
+    const turn = await floatingSeen(page);
+    expect(turn.slice(0, 6)).toEqual([
+      "idle",
+      "attentive",
+      "thinking",
+      "reading",
+      "searching",
+      "working",
+    ]);
+    expect(turn).toContain("needsInput");
+    expect(turn.slice(-2)).toEqual(["success", "idle"]);
+    // The chat still has no groups or character of its own.
+    await expect(page.locator("[data-bot-group], [data-group-character]")).toHaveCount(0);
+
+    // A reply too fast to see working still plays Success once.
+    await send("Say hello");
+    await expect(start.getByText("Hello from Codex").last()).toBeVisible();
+    await expect(floating).toHaveAttribute("data-character-state", "idle", { timeout: 10000 });
+    expect(await floatingSeen(page)).toContain("success");
+
+    // Its own turn failed: Error, while the failure is the last thing in the chat.
+    await send("Please fail");
+    await expect(floating).toHaveAttribute("data-character-state", "error", { timeout: 10000 });
+    await floatingSeen(page);
+
+    // Stopped: idle at once, with no Success.
+    await send("Say hello and hold");
+    await expect(floating).toHaveAttribute("data-character-state", "working", { timeout: 10000 });
+    await start.getByRole("button", { name: "Interrupt agent", exact: true }).click();
+    await expect(floating).toHaveAttribute("data-character-state", "idle", { timeout: 10000 });
+    await page.waitForTimeout(SUCCESS_WAIT);
+    expect(await floatingSeen(page)).not.toContain("success");
+    await expect(floating).toHaveAttribute("data-character-state", "idle");
+  } finally {
+    gate.match = null;
+    gate.release();
+    await seeded();
+    if (seeded.botId) await deleteBot(URL, seeded.botId);
+  }
+});
+
+/** Longer than Success plays, so a Success after Stop would have shown. */
+const SUCCESS_WAIT = 2000;

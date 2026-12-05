@@ -39,6 +39,7 @@ import { canSaveSupervisorLook } from "./bot-look";
 import { BotShapeContext } from "./bot-shape-context";
 import { botShape } from "./bot-shapes";
 import { BotHeader, BotTitle, NeedsYouDialog } from "./bot-header";
+import { SupervisorTurnContext, type SupervisorTurn } from "./bot-turn-state";
 import { toggleReview, useNeedsYouRows, type ReviewState } from "./needs-you-rows";
 import { failedRows, useBoard, useBotOwners } from "./use-overview";
 
@@ -224,6 +225,8 @@ export function SupervisorPage({
   // The original Supervisor's look can be changed where its daemon keeps it.
   const lookEditable = canSaveSupervisorLook(connection);
   const working = agent?.status === "working" || agent?.status === "starting";
+  // What the original Supervisor's own chat says its turn is doing, for its floating character.
+  const [turn, setTurn] = useState<SupervisorTurn | null>(null);
   // The review works through them oldest first, so it opens on "1 of N" and Next goes newer.
   const reviewRows = [...waiting].reverse();
   const reviewFrom = (key: string) => setReview(toggleReview(review, reviewRows, key));
@@ -397,6 +400,8 @@ export function SupervisorPage({
                           botId={botId}
                           count={waiting.length}
                           working={working}
+                          state={turn?.state}
+                          onSettle={turn?.land}
                           onSettings={bot || lookEditable ? () => setSettings(true) : undefined}
                           open={!!review}
                           onHeight={setHeaderHeight}
@@ -444,15 +449,17 @@ export function SupervisorPage({
                               value={bot && titleSlot && !compact ? 0 : headerHeight}
                             >
                               <ChatStartContext value={welcome}>
-                                <ChatPane
-                                  key={project.id}
-                                  project={project}
-                                  tab={tab}
-                                  node={pane}
-                                  canEdit={connected}
-                                  // Keep the normal desktop new-chat layout and the phone's bottom composer.
-                                  start={compact ? undefined : <></>}
-                                />
+                                <SupervisorTurnContext value={botId ? null : setTurn}>
+                                  <ChatPane
+                                    key={project.id}
+                                    project={project}
+                                    tab={tab}
+                                    node={pane}
+                                    canEdit={connected}
+                                    // Keep the normal desktop new-chat layout and the phone's bottom composer.
+                                    start={compact ? undefined : <></>}
+                                  />
+                                </SupervisorTurnContext>
                               </ChatStartContext>
                             </ChatTopInsetContext>
                           </WorkspaceFileLinks>

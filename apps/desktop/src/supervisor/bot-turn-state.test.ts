@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { AgentItem } from "@concors/protocol";
-import { liveCharacterState, nextPhase, type TurnPhase } from "./bot-turn-state";
+import {
+  liveCharacterState,
+  nextPhase,
+  supervisorTurnState,
+  type TurnPhase,
+} from "./bot-turn-state";
 
 const item = (patch: Partial<AgentItem>): AgentItem =>
   ({
@@ -95,5 +100,36 @@ describe("the character's phase through a turn", () => {
       nextPhase(phase, { enabled: false, agentId: "a1", status: "working", turnId: "t1" });
     expect(off(live)).toEqual(rested);
     expect(off(rested)).toBe(rested);
+  });
+});
+
+describe("the original Supervisor's floating character", () => {
+  const live: TurnPhase = { kind: "live", turnId: "t" };
+  const resting: TurnPhase = { kind: "none", agentId: "a", turnId: "t" };
+  it("acts the live state while its own turn runs", () => {
+    for (const state of [
+      "attentive",
+      "thinking",
+      "reading",
+      "searching",
+      "working",
+      "needsInput",
+    ] as const)
+      expect(supervisorTurnState(live, state, false)).toBe(state);
+  });
+  it("plays Success when the turn finishes, then rests idle", () => {
+    expect(supervisorTurnState({ kind: "success", turnId: "t" }, "working", false)).toBe("success");
+    expect(supervisorTurnState(resting, "thinking", false)).toBe("idle");
+  });
+  it("shows Error while its failed line is the last thing, and idle once stopped", () => {
+    expect(supervisorTurnState(resting, "thinking", true)).toBe("error");
+    // Stopped: the phase rests at once, with no Success.
+    const stopped = nextPhase(live, {
+      enabled: true,
+      agentId: "a",
+      status: "interrupted",
+      turnId: "t",
+    });
+    expect(supervisorTurnState(stopped, "working", false)).toBe("idle");
   });
 });

@@ -30,7 +30,13 @@ import {
   LiveSlot,
 } from "@/supervisor/bot-turn-character";
 import { isWorkedFor, replyGroups } from "@/supervisor/reply-groups";
-import { canDrawCharacter, liveCharacterState, useTurnPhase } from "@/supervisor/bot-turn-state";
+import {
+  SupervisorTurnContext,
+  canDrawCharacter,
+  liveCharacterState,
+  supervisorTurnState,
+  useTurnPhase,
+} from "@/supervisor/bot-turn-state";
 import {
   type ReactNode,
   useCallback,
@@ -743,7 +749,11 @@ export function Chat({
     () => (ownBot ? botLook(workspace, ownBot).appearance : null),
     [ownBot, workspace],
   );
-  const [phase, landPhase] = useTurnPhase(!!ownBot && canDrawCharacter(), agent);
+  // The original Supervisor's own chat, on its page: its turn drives the page's floating character
+  // instead, and its chat keeps its layout.
+  const reportTurn = useContext(SupervisorTurnContext);
+  const ownTurn = !ownBot && !!agent?.supervisor && !!reportTurn;
+  const [phase, landPhase] = useTurnPhase((!!ownBot || ownTurn) && canDrawCharacter(), agent);
   const turnId = agent?.turnId;
   const turnItems = useMemo(
     () =>
@@ -753,9 +763,16 @@ export function Chat({
     [turnId, conversation.items],
   );
   const liveState = liveCharacterState({ step, waiting: waitingFor, turnItems });
-  const failedLast = ownBot && agent?.status === "failed" ? view.at(-1) : undefined;
+  const failedLast = (ownBot || ownTurn) && agent?.status === "failed" ? view.at(-1) : undefined;
   const failedRow =
     failedLast?.kind === "system" && failedLast.status === "failed" ? failedLast.id : null;
+  const turnState = supervisorTurnState(phase, liveState, !!failedRow);
+  useEffect(() => {
+    if (ownTurn) reportTurn?.({ state: turnState, land: landPhase });
+  }, [ownTurn, reportTurn, turnState, landPhase]);
+  useEffect(() => {
+    if (ownTurn) return () => reportTurn?.(null);
+  }, [ownTurn, reportTurn]);
   const blocks = ownBot ? replyGroups(view, showLive || phase.kind === "success") : null;
   const lastGroup = blocks?.findLast((block) => block.kind === "group");
   // The live line in a bot's group: the character in the gutter stands for its spinner.
@@ -783,7 +800,7 @@ export function Chat({
         item={item}
         // While its Success plays, the finished turn's "Worked for" waits.
         workedFor={
-          phase.kind === "success" && item.turnId === phase.turnId
+          ownBot && phase.kind === "success" && item.turnId === phase.turnId
             ? undefined
             : footers.durations.get(item.id)
         }

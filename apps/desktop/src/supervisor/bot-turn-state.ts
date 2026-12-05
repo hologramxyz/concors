@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { createContext, useCallback, useEffect, useState } from "react";
 import type { CharacterState } from "@concors/supervisor-character";
 import type { AgentInfo, AgentItem } from "@concors/protocol";
 import { stepKind } from "@/agents/step-groups";
@@ -50,6 +50,36 @@ export type TurnPhase =
    */
   | { kind: "none"; agentId?: string; turnId?: string }
   | { kind: "live" | "success"; turnId: string };
+
+/** What the original Supervisor's own turn is doing, for its page's floating character. */
+export interface SupervisorTurn {
+  state: CharacterState;
+  /** Ends Success early, when the character says it landed. */
+  land: () => void;
+}
+
+/**
+ * Set by the original Supervisor's page: its own chat reports its turn here (null when it closes),
+ * so the floating character acts it. Only that chat reports; bots and workspace chats never do.
+ */
+export const SupervisorTurnContext = createContext<((turn: SupervisorTurn | null) => void) | null>(
+  null,
+);
+
+/**
+ * The floating character's state for the Supervisor's own turn: the live state while it runs,
+ * Success once when it finishes, Error while its failed line is the last thing in the chat, and
+ * otherwise idle (stopped, or resting).
+ */
+export function supervisorTurnState(
+  phase: TurnPhase,
+  live: CharacterState,
+  failed: boolean,
+): CharacterState {
+  if (phase.kind === "live") return live;
+  if (phase.kind === "success") return "success";
+  return failed ? "error" : "idle";
+}
 
 /** Whether this browser can draw the character at all (WebGL2); else the spinner stays. */
 let webgl2: boolean | undefined;

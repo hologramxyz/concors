@@ -2,6 +2,7 @@ import { useContext, useLayoutEffect, useRef } from "react";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
+import type { CharacterState } from "@concors/supervisor-character";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { BotCharacterMark } from "./bot-character-mark";
 import { needsYouLine, reviewTitle, type ReviewState } from "./needs-you-rows";
@@ -28,11 +29,17 @@ export function BotHeader({
   onSettings,
   onHeight,
   working = false,
+  state,
+  onSettle,
 }: {
   workspace: WorkspaceSnapshot | null;
   botId: string | null;
-  /** Its conversation is working, so its eyes glance from side to side. */
+  /** Its conversation is working: where the character cannot draw, its flat avatar works. */
   working?: boolean;
+  /** What the original Supervisor's own turn is doing, which its character acts (`SupervisorTurn`). */
+  state?: CharacterState | undefined;
+  /** When the character's Success lands. */
+  onSettle?: (() => void) | undefined;
   /**
    * What waits on the person for this Supervisor, from the shared count (`useNeedsYou`): its own
    * items and its chats'; for the original Supervisor, the whole team's (`useNeedsYouRows`).
@@ -59,8 +66,8 @@ export function BotHeader({
     observer.observe(element);
     return () => observer.disconnect();
   }, [onHeight]);
-  // Its character, idle (where a bot's page has no header bar); the original Supervisor's also
-  // works while its turn runs, as its avatar did.
+  // Its character, idle (where a bot's page has no header bar); the original Supervisor's acts
+  // what its own turn is doing, as a bot's chat character does.
   const avatar = (
     <BotCharacterMark
       workspace={workspace}
@@ -68,6 +75,9 @@ export function BotHeader({
       size={40}
       motion="idle"
       working={!botId && working}
+      state={botId ? undefined : state}
+      // Only Success lands; a state it settles out of must not end it early.
+      onSettle={!botId && state === "success" ? onSettle : undefined}
       className="text-foreground"
     />
   );
