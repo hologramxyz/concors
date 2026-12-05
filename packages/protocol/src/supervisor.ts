@@ -8,6 +8,8 @@ import {
 const Id = z.string().uuid();
 /** Daemons that keep bots: extra Supervisors made with "create-bot" and opened by ID. */
 export const SUPERVISOR_BOTS_CAPABILITY = "supervisor-bots-v1";
+/** Daemons that keep the original Supervisor's look, saved with "update-supervisor". */
+export const SUPERVISOR_LOOK_CAPABILITY = "supervisor-look-v1";
 /**
  * Daemons that answer "explain": one or two plain sentences on what an item waiting on the person
  * is, why, and what happens next, written once by a small model of the chat's provider.
@@ -141,6 +143,8 @@ export const SupervisorRequestSchema = z.object({
      * the original Supervisor; its open hand-offs fail. Not the original Supervisor.
      */
     z.object({ kind: z.literal("delete-bot"), botId: Id }),
+    /** Saves the original Supervisor's look (see `SUPERVISOR_LOOK_CAPABILITY`). It has no name to change. */
+    z.object({ kind: z.literal("update-supervisor"), appearance: BotAppearanceSchema }),
     z.object({ kind: z.literal("status") }),
     z.object({ kind: z.literal("briefs"), sessionIds: z.array(Id).max(64) }),
     /**

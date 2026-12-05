@@ -491,6 +491,57 @@ describe("bot looks", () => {
     }
   });
 
+  it("keeps the original Supervisor's look through saving it again and a restart", () => {
+    const directory = mkdtempSync(join(tmpdir(), "concors-workspace-"));
+    const path = join(directory, "workspace.sqlite");
+    let store = new WorkspaceStore(path);
+    try {
+      // Nothing is stored until the person saves: the client draws the default look.
+      expect(store.snapshot().supervisorAppearance).toBeUndefined();
+      const revision = store.snapshot().revision;
+      expect(store.updateSupervisorAppearance(look)).toEqual(look);
+      expect(store.snapshot().revision).toBe(revision + 1);
+      const changed = { ...look, palette: "sky", material: "glass" };
+      store.updateSupervisorAppearance(changed);
+      store.close();
+      store = new WorkspaceStore(path);
+      expect(store.snapshot().supervisorAppearance).toEqual(changed);
+      expect(() =>
+        store.updateSupervisorAppearance({ ...look, body: "" } as typeof look),
+      ).toThrow();
+      expect(store.snapshot().supervisorAppearance).toEqual(changed);
+    } finally {
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("still loads a workspace whose Supervisor look it cannot read, without the look", () => {
+    const directory = mkdtempSync(join(tmpdir(), "concors-workspace-"));
+    const path = join(directory, "workspace.sqlite");
+    let store = new WorkspaceStore(path);
+    try {
+      store.createBot("Atlas", undefined, look);
+      store.updateSupervisorAppearance(look);
+      const db = new DatabaseSync(path);
+      const row = db.prepare("SELECT snapshot FROM workspace WHERE id = 1").get();
+      const saved = JSON.parse(String(row?.["snapshot"]));
+      saved.supervisorAppearance = { body: 7, state: "working" };
+      db.prepare("UPDATE workspace SET snapshot = ? WHERE id = 1").run(JSON.stringify(saved));
+      db.close();
+      store.close();
+      store = new WorkspaceStore(path);
+      expect(store.snapshot().supervisorAppearance).toBeUndefined();
+      expect(store.snapshot().bots?.map((bot) => bot.appearance)).toEqual([look]);
+      // And it can be saved again.
+      store.updateSupervisorAppearance(look);
+      expect(store.snapshot().supervisorAppearance).toEqual(look);
+    } finally {
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("still loads a bot whose saved look it cannot read, without the look", () => {
     const directory = mkdtempSync(join(tmpdir(), "concors-workspace-"));
     const path = join(directory, "workspace.sqlite");

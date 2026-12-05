@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BOT_SHAPES, type SupervisorBot } from "@concors/protocol";
-import { botLook, startingLook } from "./bot-look";
+import { DEFAULT_APPEARANCE } from "@concors/supervisor-character";
+import { botLook, startingLook, supervisorLook } from "./bot-look";
 
 const bot = (id: string, extra: Partial<SupervisorBot> = {}): SupervisorBot => ({
   id,
@@ -54,5 +55,40 @@ describe("a bot's look", () => {
     expect(["a", "b", "c"].map((id) => botLook(workspace, id).appearance.body)).toEqual(
       ["square", "triangle", "diamond"].map((shape) => startingLook(shape as "square").body),
     );
+  });
+});
+
+describe("the original Supervisor's look", () => {
+  it("is the package's default look until the person saves one", () => {
+    expect(supervisorLook({})).toEqual({ appearance: DEFAULT_APPEARANCE, saved: false });
+    expect(supervisorLook(null)).toEqual({ appearance: DEFAULT_APPEARANCE, saved: false });
+    // Supervisor body, Yellow, Flat (the package calls it "solid"), face 01.
+    expect(DEFAULT_APPEARANCE).toMatchObject({
+      body: "supervisor",
+      palette: "yellow",
+      material: "solid",
+      face: "face-01",
+    });
+  });
+
+  it("is its saved look when the package can draw it", () => {
+    const saved = { ...look, body: "supervisor", palette: "sky", material: "glass" };
+    expect(supervisorLook({ supervisorAppearance: saved })).toEqual({
+      appearance: saved,
+      saved: true,
+    });
+  });
+
+  it("falls back to the default look when the package cannot draw the saved one", () => {
+    for (const body of ["no-such-body", "unicorn"])
+      expect(supervisorLook({ supervisorAppearance: { ...look, body } })).toEqual({
+        appearance: DEFAULT_APPEARANCE,
+        saved: false,
+      });
+  });
+
+  it("is never a bot's look", () => {
+    const workspace = { bots: [bot("a", { appearance: look })], supervisorAppearance: undefined };
+    expect(supervisorLook(workspace).appearance).toBe(DEFAULT_APPEARANCE);
   });
 });

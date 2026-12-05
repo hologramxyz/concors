@@ -1,4 +1,5 @@
 import {
+  DEFAULT_APPEARANCE,
   createAppearance,
   validateAppearance,
   type CharacterAppearance,
@@ -49,4 +50,20 @@ export function lookOf(stored: unknown, shape: BotShape): BotLook {
     if (result.ok) return { appearance: result.appearance, saved: true };
   }
   return { appearance: startingLook(shape), saved: false };
+}
+
+/**
+ * The original Supervisor's look: the one the person saved, checked with the character package as a
+ * bot's is, or, with none saved or one the package cannot draw, the package's default look
+ * (`DEFAULT_APPEARANCE`). The default is only stored once the person saves.
+ */
+export function supervisorLook(
+  workspace: Pick<WorkspaceSnapshot, "supervisorAppearance"> | null | undefined,
+): BotLook {
+  const stored = workspace?.supervisorAppearance;
+  if (stored) {
+    const result = validateAppearance(stored);
+    if (result.ok) return { appearance: result.appearance, saved: true };
+  }
+  return { appearance: DEFAULT_APPEARANCE, saved: false };
 }

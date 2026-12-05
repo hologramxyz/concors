@@ -246,6 +246,9 @@ export class SupervisorManager {
           request.operation.appearance,
         );
         this.changed();
+      } else if (request.operation.kind === "update-supervisor") {
+        this.store.updateSupervisorAppearance(request.operation.appearance);
+        this.changed();
       } else if (request.operation.kind === "delete-bot") {
         this.deleteBot(request.operation.botId);
         this.changed();

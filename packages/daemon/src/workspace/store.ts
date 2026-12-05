@@ -37,6 +37,7 @@ import {
   WorkspaceProjectSchema,
   WorkspaceSnapshotSchema,
   SupervisorBotSchema,
+  BotAppearanceSchema,
   botShapeAt,
   nextBotShape,
   type BotAppearance,
@@ -214,6 +215,16 @@ export class WorkspaceStore {
       state.revision++;
       this.#db.prepare("UPDATE workspace SET snapshot = ? WHERE id = 1").run(JSON.stringify(state));
       return next;
+    });
+  }
+  /** The original Supervisor's look, replacing the saved one. */
+  updateSupervisorAppearance(appearance: BotAppearance): BotAppearance {
+    return this.transaction(() => {
+      const state = this.snapshot();
+      state.supervisorAppearance = BotAppearanceSchema.parse(appearance);
+      state.revision++;
+      this.#db.prepare("UPDATE workspace SET snapshot = ? WHERE id = 1").run(JSON.stringify(state));
+      return state.supervisorAppearance;
     });
   }
   createBot(name: string, role?: string, appearance?: BotAppearance): SupervisorBot {

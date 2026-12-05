@@ -173,6 +173,13 @@ export const WorkspaceSnapshotSchema = z.object({
   supervisor: WorkspaceProjectSchema.optional(),
   /** Bots after the original Supervisor, oldest first. Absent until one is created. */
   bots: z.array(SupervisorBotSchema).max(16).optional(),
+  /**
+   * The original Supervisor's character look, once the person has saved one: the same data and
+   * checks as a bot's (`BotAppearanceSchema`). Absent until then, and from daemons that do not keep
+   * it; clients then draw the default look. A saved look this schema cannot read is dropped rather
+   * than failing the workspace.
+   */
+  supervisorAppearance: BotAppearanceSchema.optional().catch(undefined),
   /** Newest first. Absent from daemons without the "project-close" capability. */
   closedProjects: z.array(ClosedProjectSchema).max(64).optional(),
   selection: z.object({ projectId: Id, tabId: Id.nullable() }).nullable(),
