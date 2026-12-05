@@ -1022,6 +1022,19 @@ test("Overview's toolbar holds still between List and Board, which start at one 
       for (const row of await section.locator('[data-overview-card="row"]').all()) {
         const box = await row.boundingBox();
         expect(Math.round(box?.height ?? 0)).toBe(44);
+        // A List this narrow gives every shut row, in any group, asking's icon alone.
+        expect(
+          await row.evaluate((li) =>
+            [...li.querySelectorAll("button")]
+              .filter(
+                (b) =>
+                  (b.textContent === "Ask Supervisor" ||
+                    b.getAttribute("aria-label") === "Ask Supervisor") &&
+                  getComputedStyle(b).display !== "none",
+              )
+              .map((b) => b.getAttribute("aria-label") ?? "words"),
+          ),
+        ).toEqual(["Ask Supervisor"]);
         // The row's mark under the header's, its "Workspace / Chat" under the header's label,
         // and the band, the row and the header spanning the same edges.
         const mark = await row.locator("span[aria-hidden]").first().boundingBox();
@@ -1403,9 +1416,12 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
         const box = (el: Element | null | undefined) =>
           el?.getBoundingClientRect() ?? new DOMRect();
         const answers = [...li.querySelectorAll("[data-overview-answers] button")];
+        // The one Ask Supervisor that shows: its words, or on a narrow List its icon alone.
         const ask = [...li.querySelectorAll("button")].find(
           (b) =>
-            b.getAttribute("aria-label") === "Ask Supervisor" || b.textContent === "Ask Supervisor",
+            (b.getAttribute("aria-label") === "Ask Supervisor" ||
+              b.textContent === "Ask Supervisor") &&
+            getComputedStyle(b).display !== "none",
         );
         return {
           lastRight: Math.round(box(answers.at(-1)).right),
@@ -1558,13 +1574,18 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
     }
     expect(nameCut).toBe(true);
 
-    // A List narrower than 820px keeps no room for asking on a shut row and shows it only open,
-    // so the whole line fits down to a 560px List: nothing on it runs past the row's edge.
+    // A List narrower than 820px keeps only an icon's room for asking on a shut row: its icon alone,
+    // named "Ask Supervisor" by its label and tooltip, shown on hover; open, its words. The whole
+    // line fits down to a 560px List: nothing on it runs past the row's edge or moves as it shows.
     const listEl = list(page);
     const listWidth = () =>
       listEl.evaluate((el) => {
         const style = getComputedStyle(el);
-        return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        return (
+          el.getBoundingClientRect().width -
+          parseFloat(style.paddingLeft) -
+          parseFloat(style.paddingRight)
+        );
       });
     // The window that gives the List a width, beside whatever stands at its left.
     const listAt = async (width: number) => {
@@ -1573,7 +1594,7 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
         width: Math.round(viewport.width + width - (await listWidth())),
         height: 800,
       });
-      await expect.poll(async () => Math.round(await listWidth())).toBe(width);
+      await expect.poll(async () => Math.abs((await listWidth()) - width)).toBeLessThan(1);
     };
     const line = () =>
       qa.evaluate((li) => {
@@ -1582,34 +1603,64 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
         const parts = [...(body?.querySelectorAll("*") ?? [])].filter(
           (el) => getComputedStyle(el).display !== "none",
         );
-        const ask = [...(body?.querySelectorAll("button") ?? [])].find(
-          (b) => b.textContent === "Ask Supervisor",
+        const shown = (b: Element) => getComputedStyle(b).display !== "none";
+        const buttons = [...(body?.querySelectorAll("button") ?? [])];
+        const words = buttons.find((b) => b.textContent === "Ask Supervisor" && shown(b));
+        const icon = buttons.find(
+          (b) => b.getAttribute("aria-label") === "Ask Supervisor" && shown(b),
         );
         return {
           overflow: Math.max(...parts.map((el) => el.getBoundingClientRect().right)) - edge,
           scrolls: !!body && body.scrollWidth > body.clientWidth,
-          ask: !!ask && getComputedStyle(ask).display !== "none" && ask.offsetWidth > 0,
+          words: !!words,
+          icon: icon ? Math.round(icon.getBoundingClientRect().width) : null,
+          opacity: getComputedStyle(words ?? icon ?? li).opacity,
         };
       });
     const review = qa.getByRole("button", { name: "Review Game QA" });
+    const askButton = qa.getByRole("button", { name: "Ask Supervisor" });
     await page.emulateMedia({ reducedMotion: "reduce" });
-    // Wider, asking still keeps its room on a shut row.
+    // Wider, asking keeps its words on a shut row.
     await listAt(840);
     await page.mouse.move(0, 0);
     await review.hover({ position: { x: 8, y: 6 } });
-    expect((await line()).ask).toBe(true);
+    expect(await line()).toMatchObject({ words: true, icon: null, opacity: "1" });
     for (const width of [700, 560]) {
       await listAt(width);
       await page.mouse.move(0, 0);
+      const rest = await line();
+      expect(rest).toMatchObject({ words: false, opacity: "0" });
+      const restAt = await layoutOf(qa);
       await review.hover({ position: { x: 8, y: 6 } });
-      const shut = await line();
-      expect(shut.ask).toBe(false);
-      expect(shut.overflow).toBeLessThanOrEqual(0.5);
-      expect(shut.scrolls).toBe(false);
+      const hovered = await line();
+      // Its icon alone, as wide as the Board card's, at full strength, and nothing moves.
+      expect(hovered).toMatchObject({ words: false, opacity: "1" });
+      expect(hovered.icon).toBeGreaterThan(0);
+      expect(hovered.icon).toBeLessThanOrEqual(16);
+      expect(await layoutOf(qa)).toEqual(restAt);
+      expect(hovered.overflow).toBeLessThanOrEqual(0.5);
+      expect(hovered.scrolls).toBe(false);
+      await expect(askButton).toHaveCount(1);
+      await expect(askButton).toHaveAccessibleName("Ask Supervisor");
+      // Its tooltip says what it does.
+      await askButton.hover();
+      await expect(page.getByRole("tooltip")).toHaveText("Ask Supervisor");
+      // It asks about the chat, as the words do.
+      await askButton.click();
+      const composer = page.getByRole("textbox", { name: "Message Codex", exact: true });
+      await expect(composer).toBeFocused();
+      await expect(composer).toHaveValue("@Game QA ");
+      await composer.fill("");
+      await page
+        .locator("[data-supervisor-popup]")
+        .getByRole("button", { name: "Close Supervisor" })
+        .click();
+      await page.mouse.move(0, 0);
+      // Open, its words show again, and the line still fits.
       await review.click({ position: { x: 8, y: 6 } });
       await expect(review).toHaveAttribute("aria-expanded", "true");
       const opened = await line();
-      expect(opened.ask).toBe(true);
+      expect(opened).toMatchObject({ words: true, icon: null, opacity: "1" });
       expect(opened.overflow).toBeLessThanOrEqual(0.5);
       expect(opened.scrolls).toBe(false);
       await review.click({ position: { x: 8, y: 6 } });

@@ -157,13 +157,7 @@ export function OverviewCard({
           quote.current = undefined;
         }}
         iconOnly={iconOnly}
-        className={cn(
-          reveal,
-          (selected || open) && "opacity-100",
-          // A List narrower than 820px keeps no room for it on a shut row: it shows open.
-          expand && !open && "@max-[820px]/list:hidden",
-          className,
-        )}
+        className={cn(reveal, (selected || open) && "opacity-100", className)}
       />
     );
   // A List row's answers are always on its line, right after its sentence, and stay put as it opens
@@ -325,8 +319,15 @@ export function OverviewCard({
           </p>
         </div>
         {/* Asking just left of the answers, while the row is in hand or open; its room is kept, so
-            nothing moves as it shows. */}
-        {ask("ml-0 shrink-0")}
+            nothing moves as it shows. On a List narrower than 820px a shut row's is its icon
+            alone, named by its tooltip, and keeps only the icon's room; open, it keeps its words
+            down to a 480px List, where the line still has room for them. One of the two shows; the
+            other takes no room and no Tab stop. */}
+        {ask(cn("ml-0 shrink-0", open ? "@max-[480px]/list:hidden" : "@max-[820px]/list:hidden"))}
+        {ask(
+          cn("ml-0 shrink-0", open ? "@min-[480px]/list:hidden" : "@min-[820px]/list:hidden"),
+          true,
+        )}
         {changed()}
         {/* The answers in a column of their own at the right, ending 12px before the age, so the
             last answer's edge is the same on every row, at rest, hovered, open or shut. Ages line
