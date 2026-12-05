@@ -1792,7 +1792,10 @@ export function LiveLine({
   waiting,
   voice,
   startedAt,
+  lead = <BrailleSpinner />,
 }: {
+  /** What leads the line: the spinner, or nothing when a bot's character stands beside it. */
+  lead?: React.ReactNode;
   step?: AgentItem | undefined;
   /** Set while the turn waits on the user: what the line says instead of the step. */
   waiting?: string | undefined;
@@ -1819,7 +1822,7 @@ export function LiveLine({
       >
         {/* The chevron right after the words, as on a step row (see StepRow). */}
         <span className="flex min-w-0 items-center gap-2">
-          <BrailleSpinner />
+          {lead}
           <span ref={line} className="agent-shimmer min-w-0 truncate">
             {waiting ??
               control?.verb ??

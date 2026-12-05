@@ -22,6 +22,14 @@ import { ChatStartContext } from "./start-note";
 import { ChatTopInsetContext } from "./top-inset";
 import { OwnFolderContext } from "./short-path";
 import { botName } from "@/supervisor/pane";
+import { botLook } from "@/supervisor/bot-look";
+import { TurnCharacterRow } from "@/supervisor/bot-turn-character";
+import {
+  END,
+  canDrawCharacter,
+  liveCharacterState,
+  useTurnPhase,
+} from "@/supervisor/bot-turn-state";
 import {
   type ReactNode,
   useCallback,
@@ -721,6 +729,68 @@ export function Chat({
   const liveLine = showLive && (
     <LiveLine step={step} waiting={waitingFor} voice={voice} startedAt={agent.turnStartedAt} />
   );
+  // A bot's own chat shows the bot's character beside the live line, from send until the turn
+  // has finished (Success, then it leaves) or stopped; and beside its failed line while that is
+  // the last thing in the chat. The Supervisor's chat and workspace chats keep the spinner.
+  const workspace = connection?.workspace ?? null;
+  const ownBot =
+    agent?.supervisor && workspace?.bots?.some((item) => item.id === agent.projectId)
+      ? agent.projectId
+      : null;
+  const characterOn = !!ownBot && canDrawCharacter();
+  const look = useMemo(
+    () => (ownBot ? botLook(workspace, ownBot).appearance : null),
+    [ownBot, workspace],
+  );
+  const [phase, movePhase] = useTurnPhase(characterOn, agent, showLive ? (liveRow ?? END) : END);
+  const turnId = agent?.turnId;
+  const turnItems = useMemo(
+    () =>
+      turnId
+        ? conversation.items.filter((item) => item.turnId === turnId && item.kind !== "user")
+        : [],
+    [turnId, conversation.items],
+  );
+  const liveState = liveCharacterState({ step, waiting: waitingFor, turnItems });
+  // Where the character stands: after the live line's row, or at the end once that row is gone.
+  const phaseAnchor =
+    phase.kind === "none"
+      ? null
+      : phase.anchor === END || view.some((item) => item.id === phase.anchor)
+        ? phase.anchor
+        : END;
+  const characterRow = (className?: string) =>
+    look && phase.kind !== "none" ? (
+      <TurnCharacterRow
+        className={className}
+        appearance={look}
+        // A stopped turn's character leaves calm, without Success.
+        state={
+          phase.kind === "live"
+            ? liveState
+            : phase.kind === "success" || (phase.kind === "leaving" && phase.succeeded)
+              ? "success"
+              : "idle"
+        }
+        leaving={phase.kind === "leaving"}
+        onSettle={phase.kind === "success" ? movePhase : undefined}
+        onLeft={phase.kind === "leaving" ? movePhase : undefined}
+        fallback={phase.kind === "live" ? liveLine : null}
+      >
+        {phase.kind === "live" && (
+          <LiveLine
+            lead={null}
+            step={step}
+            waiting={waitingFor}
+            voice={voice}
+            startedAt={agent?.turnStartedAt}
+          />
+        )}
+      </TurnCharacterRow>
+    ) : null;
+  const failedLast = characterOn && look && agent?.status === "failed" ? view.at(-1) : undefined;
+  const failedRow =
+    failedLast?.kind === "system" && failedLast.status === "failed" ? failedLast.id : null;
   return (
     <SubAgentViewContext value={agent?.controls?.childHistory ? setSubAgent : null}>
       {/* A bot's own conversation shows paths in its own folder from inside it. */}
@@ -778,18 +848,16 @@ export function Chat({
                       }
                     />
                   )}
-                  {view.map((item) => (
-                    <div
-                      key={item.id}
-                      data-message-id={item.id}
-                      data-message-position={item.position}
-                      data-user-message={item.kind === "user" ? item.id : undefined}
-                      tabIndex={item.kind === "user" ? -1 : undefined}
-                      className="outline-none"
-                    >
+                  {view.map((item) => {
+                    const row = (
                       <TimelineItem
                         item={item}
-                        workedFor={footers.durations.get(item.id)}
+                        // While its Success plays, the finished turn's "Worked for" waits.
+                        workedFor={
+                          phase.kind === "success" && item.turnId === phase.turnId
+                            ? undefined
+                            : footers.durations.get(item.id)
+                        }
                         live={!!active && item.turnId === agent.turnId}
                         onFork={
                           connected &&
@@ -801,11 +869,34 @@ export function Chat({
                             : undefined
                         }
                       />
-                      {/* The run the turn is on ends in its live line, which becomes its ✓ in place. */}
-                      {showLive && item.id === liveRow && <div className="mt-1">{liveLine}</div>}
-                    </div>
-                  ))}
-                  {showLive && liveRow === undefined && liveLine}
+                    );
+                    return (
+                      <div
+                        key={item.id}
+                        data-message-id={item.id}
+                        data-message-position={item.position}
+                        data-user-message={item.kind === "user" ? item.id : undefined}
+                        tabIndex={item.kind === "user" ? -1 : undefined}
+                        className="outline-none"
+                      >
+                        {item.id === failedRow && look ? (
+                          <TurnCharacterRow appearance={look} state="error" fallback={row}>
+                            {row}
+                          </TurnCharacterRow>
+                        ) : (
+                          row
+                        )}
+                        {/* The run the turn is on ends in its live line, which becomes its ✓ in place. */}
+                        {characterOn
+                          ? phaseAnchor === item.id && characterRow("mt-1")
+                          : showLive &&
+                            item.id === liveRow && <div className="mt-1">{liveLine}</div>}
+                      </div>
+                    );
+                  })}
+                  {characterOn
+                    ? phaseAnchor === END && characterRow()
+                    : showLive && liveRow === undefined && liveLine}
                   {conversation.hasNewer && (
                     <div className="h-5 text-center text-xs text-muted-foreground" role="status">
                       {conversation.loading === "newer" ? "Loading newer messages…" : ""}
