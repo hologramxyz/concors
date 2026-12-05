@@ -124,6 +124,72 @@ describe("safe", () => {
   });
 });
 
+describe("plain test runs", () => {
+  // Each counts as safe on its own, run inside the workspace with no script path of its own.
+  for (const command of [
+    "node --test",
+    "npm test",
+    "npm run test",
+    "yarn test",
+    "pnpm test",
+    "bun test",
+    "npx vitest run",
+    "pytest",
+    "go test ./...",
+    "cargo test",
+  ])
+    it(`counts "${command}" as safe`, () => {
+      expect(commandRisk(command, root)).toEqual({ level: "safe", rule: "test-build" });
+      expect(rule(codex(["/bin/zsh", "-lc", command]))).toBe("test-build");
+    });
+  it("keeps one with its output sent into a file risky", () => {
+    for (const command of ["node --test > out.txt", "pnpm test >> log.txt", "pytest 1> results"])
+      expect(commandRisk(command, root), command).toMatchObject({ level: "risky" });
+    // Output thrown away or folded into the log is still a plain run.
+    expect(level("pnpm test > /dev/null 2>&1")).toBe("safe");
+  });
+  it("keeps one piped to a shell risky", () => {
+    for (const command of ["npm test | sh", "node --test | bash", "pnpm test | zsh -s"])
+      expect(commandRisk(command, root), command).toMatchObject({ level: "risky" });
+  });
+  it("keeps one chained to a command that is not safe risky", () => {
+    expect(commandRisk("npm test && rm -rf dist", root)).toMatchObject({
+      level: "risky",
+      rule: "delete",
+    });
+    expect(commandRisk("npx vitest run && git push", root)).toMatchObject({
+      level: "risky",
+      rule: "git",
+    });
+    expect(commandRisk("pnpm test && curl https://x.dev", root).level).toBe("risky");
+    // Chained to another check, it stays safe.
+    expect(level("pnpm test && pnpm lint")).toBe("safe");
+  });
+  it("keeps one reaching outside the workspace risky", () => {
+    for (const command of [
+      "pytest /etc/tests",
+      "node --test ../other/a.test.js",
+      "go test ~/elsewhere/...",
+      "cd .. && npm test",
+    ])
+      expect(commandRisk(command, root), command).toMatchObject({ level: "risky" });
+    expect(commandRisk("npm test", root, "/tmp")).toMatchObject({
+      level: "risky",
+      rule: "outside",
+    });
+  });
+  it("keeps one with a script path of its own, or npx beyond vitest run, risky", () => {
+    for (const command of [
+      "node --test test/a.test.js",
+      "node scripts/test.js",
+      "npx vitest",
+      "npx vitest run src/a.test.ts",
+      "npx jest",
+    ])
+      expect(commandRisk(command, root), command).toMatchObject({ level: "risky" });
+  });
+});
+
 describe("risky", () => {
   it("deletes files or folders", () => {
     for (const command of [

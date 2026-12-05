@@ -6,7 +6,9 @@ import { quickChoices, type AgentPending } from "@concors/protocol";
  * Whether a request waiting on the person is safe to allow with others at once ("Allow all"), and
  * what it wants in a few words. The first rules, all here: when in doubt, risky.
  *
- * Safe: running tests, linters, type-checks and builds inside the workspace; reading files;
+ * Safe: running tests, linters, type-checks and builds inside the workspace (`node --test`,
+ * `npm test`, `pnpm test`, `npx vitest run`, `pytest`, `go test ./...`, `cargo test` and the like,
+ * with no script path of their own and no output sent into a file); reading files;
  * editing files inside the workspace; answering a question with one of the choices it offered.
  *
  * Risky: deleting files or folders; anything outside the workspace; network calls, downloads and
@@ -429,6 +431,17 @@ function segmentRisk(argv: string[], root: string, cwd: string): RuleResult {
   )
     return risky("outside");
   if (args.some((arg) => /^[a-z]+:\/\//i.test(arg))) return risky("network");
+  // `node --test`: Node's own runner over the workspace's tests, with no script path of its own.
+  if (name === "node" && args[0] === "--test" && args.slice(1).every((arg) => arg.startsWith("-")))
+    return safe("test-build");
+  // `npx vitest run`: one run of the workspace's own vitest. npx with anything else may download.
+  if (
+    name === "npx" &&
+    args[0] === "vitest" &&
+    args[1] === "run" &&
+    args.slice(2).every((arg) => arg.startsWith("-"))
+  )
+    return safe("test-build");
   if (DELETERS.has(name)) return risky("delete");
   if (CREDENTIALS.has(name)) return risky("credentials");
   if (NETWORK.has(name)) return risky("network");
@@ -517,6 +530,9 @@ export function commandRisk(command: string, root: string, cwd = root): RuleResu
     );
     if (!argv) return risky("unknown-command");
     let result = segmentRisk(argv, root, where);
+    // A test run is safe as it is: its output sent into a file is not a plain test run.
+    if (result.rule === "test-build" && redirects.some((target) => target !== "/dev/null"))
+      return risky("unknown-command");
     for (const target of redirects) {
       if (target === "/dev/null") continue;
       const outcome = CREDENTIAL_FILE.test(target)
