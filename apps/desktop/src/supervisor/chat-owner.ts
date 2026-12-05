@@ -3,5 +3,8 @@ import type { BotShape } from "./bot-shapes";
 
 /** The Supervisor each chat belongs to, by session ID, for the icon on its sidebar row. */
 export const ChatOwnerContext = createContext<
-  ReadonlyMap<string, { shape: BotShape; name: string }>
+  ReadonlyMap<
+    string,
+    { shape: BotShape; name: string; /** Null for the original. */ botId: string | null }
+  >
 >(new Map());

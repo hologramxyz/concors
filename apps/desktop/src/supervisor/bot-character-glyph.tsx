@@ -44,10 +44,13 @@ export function BodyGlyph({
   shape,
   face,
   size,
+  opacity = GLYPH_OPACITY,
 }: {
   shape: BodyShapeDefinition;
   face?: FaceDefinition | undefined;
   size: number;
+  /** The fill's opacity: the tiles' 30% unless given. */
+  opacity?: number;
 }) {
   const { path, box } = shape.outline;
   const { center, scale } = shape.face;
@@ -70,7 +73,7 @@ export function BodyGlyph({
         d={path}
         transform={`translate(${box.x} ${box.y})`}
         fill="currentColor"
-        fillOpacity={GLYPH_OPACITY}
+        fillOpacity={opacity}
       />
       {/* The eyes, fully opaque on top. */}
       {face && (

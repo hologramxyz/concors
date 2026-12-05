@@ -449,7 +449,8 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     // Whose it is, under the title: the bot that owns the chat, with its avatar.
     const owner = card.locator("[data-overview-review-owner]");
     await expect(owner).toHaveText(bot);
-    await expect(owner.locator("svg[data-bot-mark]")).toHaveCount(1);
+    await expect(owner.locator("[data-bot-character]")).toHaveCount(1);
+    await expect(owner.locator("[data-bot-character]")).toHaveCSS("width", "16px");
     // No full path without hovering: the folder it runs in, from the workspace down, with the
     // full path in its tooltip.
     expect(await card.evaluate((el) => el.innerText)).not.toContain("/tmp/");

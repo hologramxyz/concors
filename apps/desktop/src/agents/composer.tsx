@@ -12,8 +12,7 @@ import {
 import { SupervisorReferencePicker } from "@/supervisor/references";
 import { MentionMenu } from "@/supervisor/mention-menu";
 import { mentionedBot } from "@/supervisor/reference-text";
-import { BotIcon } from "@/supervisor/bot-icon";
-import { BotShapeContext } from "@/supervisor/bot-shape-context";
+import { BotCharacterMark } from "@/supervisor/bot-character-mark";
 import { useMentionBackdrop } from "./use-mention-backdrop";
 import { SupervisorClosedReferences, SupervisorReferences } from "@/supervisor/reference-context";
 import { AgentDraftScopeContext, useAgentDraft, type InputDraft as Draft } from "./draft";
@@ -115,6 +114,9 @@ import {
   type UploadAttachment,
   type UploadOutcome,
 } from "./attachment-uploads";
+
+/** A bot mention's mark over its "@" in the box: 0.9em of 15px, the glyph's width (13.6px). */
+const COMPOSER_MARK = 13.5;
 /** What an older machine is told when a file is past its limits; it has no uploads. */
 const UPDATE_FOR_MORE = "This machine needs a Concors update to attach more or larger files.";
 const UPLOAD_LIMIT = `${MAX_UPLOAD_BYTES / 1024 / 1024} MB`;
@@ -315,7 +317,6 @@ export function AgentComposer({
   useMentionBackdrop(textarea, mentionBackdrop, tinting);
   const tinted = tinting ? mentionRanges(draft, selectedReferences ?? []) : [];
   // A bot mention's "@", where its avatar is drawn over the box (see `mentionMarks`).
-  const botShapes = useContext(BotShapeContext);
   const allAgents = useAgents();
   // A bot, or a bot's own conversation ("Ask <bot>" names it so), by the bot's avatar.
   const botMarks = tinted.flatMap((range) => {
@@ -1678,11 +1679,9 @@ export function AgentComposer({
                           shows through, and the same colour as the rest of the tint. */}
                       <span className="absolute inset-0 rounded-sm bg-background">
                         <span className="flex size-full items-center justify-center rounded-sm bg-muted text-muted-foreground">
-                          <BotIcon
-                            shape={botShapes.get(mark.id) ?? "square"}
-                            className="size-[0.9em] shrink-0"
-                            aria-hidden="true"
-                          />
+                          {/* The bot's own character, still, as wide as the "@" it
+                              covers (0.9em of the box's 15px), so the words never move. */}
+                          <BotCharacterMark botId={mark.id} size={COMPOSER_MARK} />
                         </span>
                       </span>
                     </span>,

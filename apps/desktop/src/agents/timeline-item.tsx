@@ -31,9 +31,7 @@ import {
   type FinishedNotice,
   type HandoffRow,
 } from "@/supervisor/finished-notice";
-import { BotIcon } from "@/supervisor/bot-icon";
-import { BotShapeContext } from "@/supervisor/bot-shape-context";
-import type { BotShape } from "@/supervisor/bot-shapes";
+import { BotCharacterMark } from "@/supervisor/bot-character-mark";
 import { BotRowsContext, type RowBot } from "@/supervisor/bot-rows";
 import { AskButton } from "@/supervisor/ask-button";
 import { TryAgain } from "@/supervisor/try-again";
@@ -855,9 +853,7 @@ function SupervisorNotice({ item }: { item: TimelineEntry }) {
 function HandoffRowView({ itemId, row }: { itemId: string; row: HandoffRow }) {
   const rows = useContext(BotRowsContext);
   const agents = useAgents();
-  const shapes = useContext(BotShapeContext);
-  const shapeOf = (sessionId: string) =>
-    shapes.get(agents.find((a) => a.id === sessionId)?.projectId ?? "") ?? "square";
+  const botOf = (sessionId: string) => agents.find((a) => a.id === sessionId)?.projectId ?? "";
   return (
     <FinishedRow
       itemId={itemId}
@@ -868,26 +864,32 @@ function HandoffRowView({ itemId, row }: { itemId: string; row: HandoffRow }) {
       bot={row.state === "failed" ? (rows?.botOf(row.sessionId) ?? null) : null}
       icon={
         <>
-          <BotMark shape={shapeOf(row.askerSessionId)} />
+          <BotMark botId={botOf(row.askerSessionId)} />
           <span className="shrink-0 whitespace-pre text-muted-foreground">{`${row.asker} ›`}</span>
-          <BotMark shape={shapeOf(row.sessionId)} />
+          <BotMark botId={botOf(row.sessionId)} />
         </>
       }
     />
   );
 }
 
-/** A bot's avatar where a notice's row shows its workspace's image, at the same size and place. */
-function BotMark({ shape }: { shape: BotShape }) {
+/**
+ * A bot's own character, still, where a notice's row shows its workspace's image, centred on the
+ * line the same way; the Supervisor's avatar for the original.
+ */
+function BotMark({ botId }: { botId: string }) {
   return (
     <span
-      data-row-bot={shape}
-      className="flex size-3.5 shrink-0 items-center justify-center self-center text-muted-foreground opacity-80"
+      data-row-bot={botId}
+      className="flex size-3.5 shrink-0 items-center justify-center self-center text-muted-foreground"
     >
-      <BotIcon shape={shape} className="size-[14px] shrink-0" aria-hidden="true" />
+      <BotCharacterMark botId={botId} size={ROW_MARK} />
     </span>
   );
 }
+
+/** A bot's mark on a row of the Supervisor's chat: 16px, the smallest a character reads at. */
+const ROW_MARK = 16;
 
 /**
  * Under a bot's row that needs the person, as on its Kanban card: the answers or trying again from
@@ -966,7 +968,7 @@ function AnsweredRow({
         />
         {/* The state word sits on the chat's baseline, its chevron centred on it (see FinishedRow). */}
         <span className="flex w-full min-w-0 items-baseline gap-2">
-          {bot ? <BotMark shape={bot.shape} /> : <RowWorkspace sessionId={notice.sessionId} />}
+          {bot ? <BotMark botId={bot.botId} /> : <RowWorkspace sessionId={notice.sessionId} />}
           <NoticeChat chat={chat} sessionId={notice.sessionId} className="max-w-1/2 shrink-0" />
           <span
             ref={target}
@@ -1348,7 +1350,7 @@ function FinishedRow({
   word?: string | undefined;
 }) {
   const rows = useContext(BotRowsContext);
-  const icon = given ?? (bot ? <BotMark shape={bot.shape} /> : undefined);
+  const icon = given ?? (bot ? <BotMark botId={bot.botId} /> : undefined);
   const agent = useAgents().find((a) => a.id === notice.sessionId);
   const failed = notice.state === "failed";
   const needed = failed && latest && agent?.status === "failed" && chatDot(agent) === "attention";
@@ -1526,13 +1528,12 @@ function FinishedRow({
  */
 function HandoffBot({ sessionId }: { sessionId: string }) {
   const projectId = useAgents().find((a) => a.id === sessionId)?.projectId;
-  const shape = useContext(BotShapeContext).get(projectId ?? "");
   return (
     <span
       data-handoff-bot=""
-      className="flex size-3.5 shrink-0 items-center justify-center self-center text-muted-foreground opacity-80"
+      className="flex size-3.5 shrink-0 items-center justify-center self-center text-muted-foreground"
     >
-      <BotIcon shape={shape ?? "square"} className="size-[14px] shrink-0" aria-hidden="true" />
+      <BotCharacterMark botId={projectId ?? ""} size={ROW_MARK} />
     </span>
   );
 }
@@ -1557,7 +1558,7 @@ function PausedRow({
   latest: boolean;
   bot?: RowBot | null;
 }) {
-  const icon = bot ? <BotMark shape={bot.shape} /> : undefined;
+  const icon = bot ? <BotMark botId={bot.botId} /> : undefined;
   const agent = useAgents().find((a) => a.id === notice.sessionId);
   const [open, setOpen] = useState(false);
   if (latest && agent?.queuePaused && agent.queue?.length) {
@@ -1696,7 +1697,7 @@ function PendingBlock({
       sessionId={notice.sessionId}
       state={word}
       toggle={expandable ? { open, onToggle: () => setOpen((v) => !v) } : null}
-      icon={bot ? <BotMark shape={bot.shape} /> : undefined}
+      icon={bot ? <BotMark botId={bot.botId} /> : undefined}
       onOpen={openReview}
     >
       {/* What Claude Code says the command is for, in words above it as the card has it. */}

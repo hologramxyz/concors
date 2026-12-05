@@ -1,6 +1,11 @@
 import { useContext, useMemo, useState, type CSSProperties } from "react";
 import { cn } from "cn";
-import { SupervisorCharacter, type MaterialStatus } from "@concors/supervisor-character";
+import {
+  SupervisorCharacter,
+  defaultRegistry,
+  supervisorBody,
+  type MaterialStatus,
+} from "@concors/supervisor-character";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import { BotIcon } from "./bot-icon";
 import { useReducedMotion } from "./reduced-motion";
@@ -8,6 +13,8 @@ import { botShape } from "./bot-shapes";
 import { lookOf } from "./bot-look";
 import { canDrawCharacter } from "./bot-turn-state";
 import { BotLooksContext } from "./bot-shape-context";
+import { BodyGlyph } from "./bot-character-glyph";
+import { paletteColor } from "./bot-palette";
 
 /**
  * A bot as a small picture wherever it is named: its own coloured character, from its saved look
@@ -88,3 +95,24 @@ export function BotCharacterMark({
   );
 }
 
+/**
+ * A bot's body as a flat silhouette in its own colour, no eyes: where a mark is too small for a
+ * character (a chat row's owner, about 10px). It needs no WebGL.
+ */
+export function BotSilhouette({ botId, size }: { botId: string; size: number }) {
+  const workspace = useContext(BotLooksContext);
+  const bot = workspace?.bots?.find((item) => item.id === botId);
+  const shape = botShape(workspace, botId);
+  const look = useMemo(() => lookOf(bot?.appearance, shape).appearance, [bot?.appearance, shape]);
+  const body = defaultRegistry.bodies.get(look.body) ?? supervisorBody;
+  return (
+    <span
+      data-bot-silhouette={look.body}
+      data-palette={look.palette}
+      className="flex shrink-0"
+      style={{ color: paletteColor(look.palette) }}
+    >
+      <BodyGlyph shape={body} size={size} opacity={1} />
+    </span>
+  );
+}

@@ -116,7 +116,11 @@ export function useChatOwners(workspace: WorkspaceSnapshot | null) {
           return [
             [
               sessionId,
-              { shape: botShape(workspace, bot?.id ?? null), name: bot?.name ?? "Supervisor" },
+              {
+                shape: botShape(workspace, bot?.id ?? null),
+                name: bot?.name ?? "Supervisor",
+                botId: bot?.id ?? null,
+              },
             ] as const,
           ];
         }),
