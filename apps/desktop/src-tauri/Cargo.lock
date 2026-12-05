@@ -575,7 +575,7 @@ dependencies = [
 
 [[package]]
 name = "concors-desktop"
-version = "0.20.9"
+version = "0.20.10"
 dependencies = [
  "block2",
  "env_logger",
