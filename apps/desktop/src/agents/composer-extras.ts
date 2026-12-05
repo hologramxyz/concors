@@ -19,3 +19,9 @@ export const ComposerSuggestionContext = createContext<ComposerSuggestion | null
 export const ChatItemsListener = createContext<((items: readonly AgentItem[]) => void) | null>(
   null,
 );
+
+/**
+ * One button where send sits: stop while the agent works and the box is empty, send once it has
+ * text. The phone's composer always does this; the Supervisor's popup asks for it.
+ */
+export const OneSendButtonContext = createContext(false);

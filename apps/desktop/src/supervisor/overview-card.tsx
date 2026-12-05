@@ -39,6 +39,9 @@ export function GroupIcon({ group, failed = false }: { group: OverviewGroup; fai
   );
 }
 
+/** About how many characters of a List row's sentence stay, however narrow the window. */
+const SENTENCE_KEPT = 12;
+
 /**
  * One chat on Overview. On a desktop's List, one line: its mark, "Workspace / Chat", where it
  * stands in muted words filling the row, the answers a Needs you item takes, and its age in a slot
@@ -288,10 +291,20 @@ export function OverviewCard({
       // its label, the age as far from the right edge.
       <div className="pointer-events-none relative flex h-[36px] min-w-0 items-center gap-2 px-3.5">
         <GroupIcon group={row.group} failed={failed} />
-        {nameLine("max-w-1/2 shrink-0 text-ui")}
-        {/* The sentence gives way so its answers always fit, 12px after its end. */}
-        <span className="flex min-w-0 items-center gap-[12px]">
-          <p data-overview-sentence="" className={cn("min-w-0 truncate text-ui", stands)}>
+        {/* Short of room, the sentence gives way first, down to about twelve characters; then the
+            workspace is cut and goes, then the chat's name, so the sentence never goes while its
+            answers show. */}
+        {nameLine("max-w-1/2 min-w-0 shrink-[0.001] text-ui")}
+        {/* Its answers always fit, 12px after the sentence's end. */}
+        <span className="flex items-center gap-[12px]">
+          <p
+            data-overview-sentence=""
+            className={cn(
+              "truncate text-ui",
+              sentence.length > SENTENCE_KEPT ? "min-w-[12ch]" : "shrink-0",
+              stands,
+            )}
+          >
             {sentence}
           </p>
           {answers}

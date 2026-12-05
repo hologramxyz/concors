@@ -43,7 +43,7 @@ import { Button } from "@/components/ui/button";
 import { SupervisorReferences, type SupervisorReference } from "@/supervisor/reference-context";
 import { SessionLinkContext } from "@/supervisor/session-link";
 import { OpenOverviewContext } from "@/supervisor/open-overview";
-import { cardChats } from "@/supervisor/chat-cards";
+import { cardChats, cardWorkspace, LatestAnswerContext } from "@/supervisor/chat-cards";
 import { ProviderIcon } from "./provider-icon";
 import { MessageAttachments } from "./attachment-preview";
 import {
@@ -842,6 +842,8 @@ function WatchNotice({ item }: { item: TimelineEntry }) {
  * and pick step), then a compact card for each chat it mentions.
  */
 function StatusMessage({ item }: { item: TimelineEntry }) {
+  // Only the newest answer keeps its cards; an older one keeps its words.
+  const latest = useContext(LatestAnswerContext) === item.id;
   const status = useMemo(() => {
     try {
       return SupervisorStatusSchema.parse(JSON.parse(item.detail));
@@ -854,7 +856,7 @@ function StatusMessage({ item }: { item: TimelineEntry }) {
       <div data-answer-text="" className="chat-markdown break-words">
         <AgentMarkdown>{item.text}</AgentMarkdown>
       </div>
-      {status && <ChatCards items={status.items} />}
+      {status && latest && <ChatCards items={status.items} />}
     </article>
   );
 }
@@ -864,6 +866,7 @@ function StatusMessage({ item }: { item: TimelineEntry }) {
  * main is still waiting for you."), with a card for each chat still waiting.
  */
 function SupervisorResult({ item }: { item: TimelineEntry }) {
+  const latest = useContext(LatestAnswerContext) === item.id;
   const left = useMemo(() => {
     try {
       return SupervisorLeftSchema.parse(JSON.parse(item.detail));
@@ -876,7 +879,7 @@ function SupervisorResult({ item }: { item: TimelineEntry }) {
       <div data-answer-text="" className="chat-markdown break-words">
         <AgentMarkdown>{item.text}</AgentMarkdown>
       </div>
-      {left && <ChatCards items={left.items} />}
+      {left && latest && <ChatCards items={left.items} />}
     </article>
   );
 }
@@ -889,7 +892,7 @@ function ChatCards({ items }: { items: readonly SupervisorStatusItem[] }) {
   return (
     <div data-chat-cards="" className="space-y-1.5">
       {shown.map((entry) => (
-        <ChatCard key={entry.id} entry={entry} />
+        <ChatCard key={entry.id} entry={entry} workspace={cardWorkspace(entry, shown)} />
       ))}
       {more > 0 && (
         <button
@@ -913,7 +916,14 @@ function ChatCards({ items }: { items: readonly SupervisorStatusItem[] }) {
  * as an open Overview row does (why, what it asks shown at once, its answers); pressed again, it
  * shuts. Any other opens its chat.
  */
-function ChatCard({ entry }: { entry: SupervisorStatusItem }) {
+function ChatCard({
+  entry,
+  workspace,
+}: {
+  entry: SupervisorStatusItem;
+  /** Named before the chat ("Workspace / Chat") when another card has the same chat name. */
+  workspace: string | null;
+}) {
   const agent = useAgents().find((a) => a.id === entry.sessionId);
   const openChat = useContext(SessionLinkContext);
   const [open, setOpen] = useState(false);
@@ -936,7 +946,7 @@ function ChatCard({ entry }: { entry: SupervisorStatusItem }) {
   const line = files ? `${state}, ${files} ${files === 1 ? "file" : "files"} changed` : state;
   return (
     <article
-      aria-label={entry.chat}
+      aria-label={workspace ? `${workspace} / ${entry.chat}` : entry.chat}
       data-chat-card={entry.sessionId}
       data-chat-card-group={entry.group}
       data-chat-card-open={open || undefined}
@@ -953,7 +963,17 @@ function ChatCard({ entry }: { entry: SupervisorStatusItem }) {
           <ProviderIcon provider={agent?.provider ?? "codex"} />
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-ui font-medium text-foreground">{entry.chat}</span>
+          {/* "Workspace / Chat" as Overview rows have it: the workspace muted, giving way first. */}
+          <span data-chat-card-name="" className="flex min-w-0 text-ui">
+            {workspace && (
+              <span className="min-w-0 truncate whitespace-pre text-muted-foreground">
+                {workspace} /{" "}
+              </span>
+            )}
+            <span className="max-w-full shrink-0 truncate font-medium text-foreground">
+              {entry.chat}
+            </span>
+          </span>
           <span data-chat-card-state="" className="truncate text-xs text-muted-foreground">
             {line}
           </span>

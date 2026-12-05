@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { AgentItem, SupervisorStatusItem } from "@concors/protocol";
-import { cardChats } from "./chat-cards";
+import {
+  SUPERVISOR_RESULT_TITLE,
+  SUPERVISOR_STATUS_TITLE,
+  type AgentItem,
+  type SupervisorStatusItem,
+} from "@concors/protocol";
+import { cardChats, cardWorkspace, latestAnswer } from "./chat-cards";
 import { earlierResults, noticeFolds } from "./finished-notice";
 
 const entry = (n: number, patch: Partial<SupervisorStatusItem> = {}): SupervisorStatusItem => ({
@@ -21,6 +26,31 @@ describe("an answer's chat cards", () => {
     expect(shown.map((e) => e.chat)).toEqual(["Chat 1", "Chat 2", "Chat 3", "Chat 4", "Chat 5"]);
     expect(more).toBe(2);
     expect(cardChats(items.slice(0, 3))).toMatchObject({ more: 0 });
+  });
+
+  it("names the workspace before the chat only where two cards share a chat name", () => {
+    const shown = [
+      entry(1, { chat: "HUD polish", workspace: "Game" }),
+      entry(2, { chat: "HUD polish", workspace: "Editor" }),
+      entry(3, { chat: "Release", workspace: "Game" }),
+    ];
+    expect(shown.map((e) => cardWorkspace(e, shown))).toEqual(["Game", "Editor", null]);
+    // One chat mentioned twice is still one chat.
+    expect(cardWorkspace(shown[0]!, [shown[0]!, { ...shown[0]!, id: "again" }])).toBeNull();
+  });
+
+  it("keeps cards on the newest answer only, a status or a result", () => {
+    const item = (id: string, kind: string, title = "") => ({ id, kind, title }) as AgentItem;
+    expect(
+      latestAnswer([
+        item("s1", "system", SUPERVISOR_STATUS_TITLE),
+        item("r1", "system", SUPERVISOR_RESULT_TITLE),
+        item("m", "assistant"),
+        item("n", "system", "Agent result"),
+      ]),
+    ).toBe("r1");
+    expect(latestAnswer([item("s1", "system", SUPERVISOR_STATUS_TITLE)])).toBe("s1");
+    expect(latestAnswer([item("m", "assistant")])).toBeNull();
   });
 });
 

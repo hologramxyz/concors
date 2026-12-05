@@ -24,6 +24,7 @@ export async function seedSupervisorWorkspaces(
     work = false,
     bot,
     names = {},
+    renamed = {},
     workspaceSuffix = "",
   }: {
     delegate?: boolean;
@@ -32,6 +33,8 @@ export async function seedSupervisorWorkspaces(
     bot?: string;
     /** Names in place of "Game QA", "HUD polish" and "Release editor". */
     names?: { tests?: string; ui?: string; notes?: string };
+    /** Names the chats take once Supervisor has sent them their work (which finds them by name). */
+    renamed?: { tests?: string; ui?: string; notes?: string };
     /** Words after each workspace's name ("Star Catcher …", "Release Notes …"). */
     workspaceSuffix?: string;
   } = {},
@@ -113,6 +116,7 @@ export async function seedSupervisorWorkspaces(
         .poll(() => transport.agents.find((a) => a.id === sessionId)?.status)
         .toBe(status);
     };
+    const tabOf = new Map<string, { projectId: string; tabId: string }>();
     const startWorker = async (projectId: string, name: string) => {
       const tabId = crypto.randomUUID(),
         paneId = crypto.randomUUID();
@@ -127,7 +131,9 @@ export async function seedSupervisorWorkspaces(
         name,
         profile: "chat",
       });
-      return start(projectId, tabId, paneId);
+      const id = await start(projectId, tabId, paneId);
+      tabOf.set(id, { projectId, tabId });
+      return id;
     };
     const suffix = workspaceSuffix ? ` ${workspaceSuffix}` : "";
     const game = await addProject(`Star Catcher${suffix}`, "star-catcher");
@@ -204,6 +210,22 @@ export async function seedSupervisorWorkspaces(
     expect(activity.outcome.deliveries.map((item) => item.status)).toEqual(
       expect.arrayContaining(["queued", "needs_input", "working", "done"]),
     );
+    for (const [key, name] of Object.entries(renamed)) {
+      const id = { tests, ui, notes }[key as "tests" | "ui" | "notes"];
+      const at = tabOf.get(id);
+      const owner = at && workspace().projects.find((p) => p.id === at.projectId);
+      if (!at || !owner || !name) throw new Error("Fixture chat to rename missing");
+      await command({
+        kind: "tab.rename",
+        projectId: at.projectId,
+        expectedVersion: owner.version,
+        tabId: at.tabId,
+        name,
+      });
+      await expect
+        .poll(() => transport.agents.find((agent) => agent.id === id)?.tabName)
+        .toBe(name);
+    }
     await looked();
   } finally {
     off();

@@ -1427,6 +1427,54 @@ test("List answers are always on the line after the sentence: a question's Answe
         (lineBox?.x ?? 0) + (lineBox?.width ?? 0),
       );
     }
+
+    // Narrower still: the sentence keeps about twelve characters; the workspace is cut and goes
+    // first, then the chat's name, and the answers stay 12px after the sentence.
+    const measure = () =>
+      qa.evaluate((li) => {
+        const box = (el: Element | null | undefined) =>
+          el?.getBoundingClientRect() ?? new DOMRect();
+        const cut = (el: Element | null | undefined) => !!el && el.scrollWidth > el.clientWidth;
+        const sentence = li.querySelector("[data-overview-sentence]");
+        const probe = document.createElement("span");
+        probe.style.cssText = "position:absolute;visibility:hidden;width:12ch";
+        sentence?.append(probe);
+        const twelve = box(probe).width;
+        probe.remove();
+        const [first, second] = [...(li.querySelector("h3")?.children ?? [])];
+        // "Workspace / Chat": two parts when the row names its workspace, the chat's name alone otherwise.
+        const workspace = second ? first : undefined;
+        const name = second ?? first;
+        const answers = li.querySelector("[data-overview-answers]");
+        return {
+          twelve,
+          sentence: box(sentence).width,
+          sentenceRight: box(sentence).right,
+          answersLeft: box(answers).left,
+          answersRight: box(answers).right,
+          lineRight: box(sentence?.closest("div")).right,
+          workspace: workspace ? box(workspace).width : null,
+          workspaceCut: cut(workspace),
+          nameCut: cut(name),
+        };
+      });
+    // A chat waiting in the other workspace too, so each row names its own.
+    await run({ kind: "send", sessionId: cleanup.notes, text: "Please approve the push" });
+    await expect.poll(() => agent(cleanup.notes)?.status).toBe("needs_input");
+    let nameCut = false;
+    for (const width of [900, 860, 820, 780, 740, 700, 660, 620, 580]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(qa.getByRole("button", { name: "Allow once", exact: true })).toBeVisible();
+      const m = await measure();
+      expect(m.sentence).toBeGreaterThanOrEqual(m.twelve - 1);
+      expect(Math.round(m.answersLeft - m.sentenceRight)).toBe(12);
+      expect(m.answersRight).toBeLessThanOrEqual(m.lineRight + 0.5);
+      // The chat's name is cut only once the workspace has gone.
+      if (m.nameCut && m.workspace !== null) expect(m.workspace).toBeLessThan(1);
+      if (m.workspace !== null && m.workspace >= 1) expect(m.nameCut).toBe(false);
+      nameCut ||= m.nameCut;
+    }
+    expect(nameCut).toBe(true);
   } finally {
     off();
     control.disconnect();

@@ -95,7 +95,11 @@ import { ATTACHMENT_LIMIT_BYTES, fileBase64, fitImage, fitImageFile } from "./im
 import { ImageViewer } from "./attachment-preview";
 import { useFollowUpMode } from "./follow-ups";
 import { MOD_KEY } from "@/lib/platform";
-import { ComposerSuggestionContext, type ComposerSuggestion } from "./composer-extras";
+import {
+  ComposerSuggestionContext,
+  OneSendButtonContext,
+  type ComposerSuggestion,
+} from "./composer-extras";
 import { Kbd } from "@/components/ui/kbd";
 import { useCommand } from "@/shortcuts/context";
 import { useShortcutLabels } from "@/shortcuts/preferences-context";
@@ -151,6 +155,8 @@ export function AgentComposer({
   const compact = useContext(CompactLayoutContext);
   const visible = useContext(TabVisibility);
   const offered = useContext(ComposerSuggestionContext);
+  // Stop and send share one place: the phone, and the Supervisor's popup.
+  const oneButton = useContext(OneSendButtonContext) || compact;
   // The suggestion the person filled in: sent unchanged, it does what it says (see `act`).
   const [accepted, setAccepted] = useState<ComposerSuggestion | null>(null);
   const nativeHost = useContext(NativeSurfaceContext);
@@ -258,7 +264,7 @@ export function AgentComposer({
     (!!text.trim() || files > 0) &&
     !text.trim().startsWith("/") &&
     (!files || !!agent.controls.steerAttachments);
-  const showStop = looksActive && (!compact || (!draft.trim() && !attachments.length));
+  const showStop = looksActive && (!oneButton || (!draft.trim() && !attachments.length));
   const sendLabel = !looksActive
     ? "Send message"
     : followUps === "steer" && canSteer(draft, attachments.length)
@@ -1873,14 +1879,15 @@ export function AgentComposer({
                           !connected || !agent.turnId || agent.turnId.startsWith("pending:")
                         }
                         onClick={onInterrupt}
-                        className="rounded-lg border p-2"
+                        // In send's place, send's size: its border comes out of its padding.
+                        className={`rounded-lg border ${oneButton && !compact ? "p-[calc(var(--spacing)*2-1px)]" : "p-2"}`}
                       >
                         <Square className="size-4" />
                       </button>
                     </ControlTooltip>
                   )}
                   {showDictate && microphone(true)}
-                  {(!compact || (!showStop && !showDictate)) && (
+                  {(!oneButton || (!showStop && !showDictate)) && (
                     <ControlTooltip
                       text={
                         failedUpload

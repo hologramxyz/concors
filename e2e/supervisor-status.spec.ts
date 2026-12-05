@@ -453,3 +453,132 @@ test("with nothing to answer, the small model's next message: Tab fills it and E
     await cleanup();
   }
 });
+
+/** Stops the Supervisor's turn if it is still running. */
+async function popupStop(page: Page) {
+  const stop = page
+    .locator("[data-supervisor-popup]")
+    .getByRole("button", { name: "Interrupt agent", exact: true });
+  if ((await stop.count()) && (await stop.isEnabled())) await stop.click().catch(() => undefined);
+  await expect(stop)
+    .toHaveCount(0, { timeout: 15_000 })
+    .catch(() => undefined);
+}
+
+test("while the Supervisor works, one button where send sits: stop with an empty box, send once it has text, never both", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const cleanup = await seedSupervisorWorkspaces(url);
+  try {
+    const popup = await openPopup(page);
+    const reply = replyOf(popup);
+    const stop = popup.getByRole("button", { name: "Interrupt agent", exact: true });
+    const send = popup.getByRole("button", { name: /^(Send|Steer|Queue) message$/ });
+    // Idle: send alone.
+    await expect(send).toHaveCount(1);
+    await expect(stop).toHaveCount(0);
+    // The test provider keeps a turn that says "hold" running.
+    await reply.fill("hold on");
+    await reply.press("Enter");
+    // Working with an empty box: stop alone, the same size and in the same place as send.
+    await expect(stop).toBeEnabled({ timeout: 15_000 });
+    await expect(send).toHaveCount(0);
+    const place = await stop.boundingBox();
+    // With text: send alone, which steers the running turn.
+    await reply.fill("also check the notes");
+    await expect(send).toHaveCount(1);
+    await expect(stop).toHaveCount(0);
+    expect(await send.boundingBox()).toEqual(place);
+    await expect(send).toHaveAccessibleName("Steer message");
+    // Emptied again: stop is back.
+    await reply.fill("");
+    await expect(stop).toHaveCount(1);
+    await expect(send).toHaveCount(0);
+    await stop.click();
+    await expect(send).toHaveCount(1, { timeout: 15_000 });
+    await expect(stop).toHaveCount(0);
+  } finally {
+    // Never leave the Supervisor working for the next spec.
+    await popupStop(page);
+    await cleanup();
+  }
+});
+
+test("only the newest answer keeps its chat cards: an older one keeps its words, its open card closes", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const cleanup = await seedSupervisorWorkspaces(url);
+  const daemon = await connect();
+  try {
+    const popup = await openPopup(page);
+    const log = popup.getByRole("log", { name: "Chat timeline" });
+    const first = answerAbout(page, log, cleanup.tests);
+    await expect(first).toBeVisible({ timeout: 20_000 });
+    const firstId = await first.evaluate((el) =>
+      el.closest("[data-message-id]")?.getAttribute("data-message-id"),
+    );
+    const older = log.locator(`[data-message-id="${firstId}"]`);
+    const words = await older.locator("[data-answer-text]").textContent();
+    // An open card on it.
+    const qa = older.locator(`[data-chat-card="${cleanup.tests}"]`);
+    await qa.getByRole("button", { name: /Game QA/ }).click();
+    await expect(qa).toHaveAttribute("data-chat-card-open", "true");
+    // Something changes: a newer answer.
+    await daemon.send(cleanup.notes, "Please approve the push");
+    await expect(answerAbout(page, log, cleanup.notes)).toBeVisible({ timeout: 20_000 });
+    const newest = log.locator("[data-status-message]").last();
+    await expect(newest.locator("[data-chat-card]").first()).toBeVisible();
+    // The older answer keeps its words and drops its cards, the open one with them.
+    await expect(older.locator("[data-answer-text]")).toHaveText(words ?? "");
+    await expect(older.locator("[data-chat-card]")).toHaveCount(0);
+    // Every card in the conversation is the newest answer's.
+    expect(await log.locator("[data-chat-card]").count()).toBe(
+      await newest.locator("[data-chat-card]").count(),
+    );
+  } finally {
+    daemon.close();
+    await cleanup();
+  }
+});
+
+test('cards with the same chat name say "Workspace / Chat", the workspace muted', async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  // Two chats named "Release editor", one in each workspace.
+  const cleanup = await seedSupervisorWorkspaces(url, { renamed: { ui: "Release editor" } });
+  const daemon = await connect();
+  try {
+    await daemon.send(cleanup.notes, "Please approve the push");
+    await expect.poll(() => daemon.agent(cleanup.notes)?.status).toBe("needs_input");
+    const popup = await openPopup(page);
+    const log = popup.getByRole("log", { name: "Chat timeline" });
+    const answer = answerAbout(page, log, cleanup.notes);
+    await expect(answer).toBeVisible({ timeout: 20_000 });
+    const workspaceOf = async (sessionId: string) => {
+      const project = daemon.agent(sessionId)?.projectId;
+      return daemon.control.workspace?.projects.find((p) => p.id === project)?.name ?? "";
+    };
+    for (const sessionId of [cleanup.notes, cleanup.ui]) {
+      const card = answer.locator(`[data-chat-card="${sessionId}"]`);
+      const workspace = await workspaceOf(sessionId);
+      expect(workspace).not.toBe("");
+      await expect(card.locator("[data-chat-card-name]")).toHaveText(
+        `${workspace} / Release editor`,
+      );
+      const muted = card.locator("[data-chat-card-name] > span").first();
+      await expect(muted).toHaveText(`${workspace} /`);
+      await expect(muted).toHaveClass(/text-muted-foreground/);
+      await expect(card).toHaveAttribute("aria-label", `${workspace} / Release editor`);
+    }
+    // A name no other card has stays alone.
+    await expect(
+      answer.locator(`[data-chat-card="${cleanup.tests}"] [data-chat-card-name]`),
+    ).toHaveText("Game QA");
+  } finally {
+    daemon.close();
+    await cleanup();
+  }
+});

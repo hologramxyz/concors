@@ -27,6 +27,7 @@ import { ChatStartContext } from "./start-note";
 import { ChatTopInsetContext } from "./top-inset";
 import { OwnFolderContext } from "./short-path";
 import { botName } from "@/supervisor/pane";
+import { latestAnswer, LatestAnswerContext } from "@/supervisor/chat-cards";
 import {
   type ReactNode,
   useCallback,
@@ -554,6 +555,8 @@ export function Chat({
     references,
     supervisors,
   );
+  // The Supervisor's newest answer, the only one that keeps its chat cards.
+  const answer = useMemo(() => latestAnswer(view), [view]);
   const subAgentRows = useMemo(
     () => knownSubAgentRows(conversation.items, conversation.subAgents),
     [conversation.items, conversation.subAgents],
@@ -796,34 +799,36 @@ export function Chat({
                       }
                     />
                   )}
-                  {view.map((item, index) => (
-                    <div
-                      key={item.id}
-                      data-message-id={item.id}
-                      data-message-position={item.position}
-                      data-user-message={item.kind === "user" ? item.id : undefined}
-                      tabIndex={item.kind === "user" ? -1 : undefined}
-                      // Supervisor's updates sit closer to each other than to messages, as rows do.
-                      className={`outline-none ${isNotice(item) && isNotice(view[index + 1]) ? "mb-3.5" : ""}`}
-                    >
-                      <TimelineItem
-                        item={item}
-                        workedFor={footers.durations.get(item.id)}
-                        live={!!active && item.turnId === agent.turnId}
-                        onFork={
-                          connected &&
-                          !busy &&
-                          canFork(agent) &&
-                          replies.has(item.id) &&
-                          (agent.controls?.forkFromTurn || item.id === latestReply)
-                            ? forkFrom
-                            : undefined
-                        }
-                      />
-                      {/* The run the turn is on ends in its live line, which becomes its ✓ in place. */}
-                      {showLive && item.id === liveRow && <div className="mt-1">{liveLine}</div>}
-                    </div>
-                  ))}
+                  <LatestAnswerContext value={answer}>
+                    {view.map((item, index) => (
+                      <div
+                        key={item.id}
+                        data-message-id={item.id}
+                        data-message-position={item.position}
+                        data-user-message={item.kind === "user" ? item.id : undefined}
+                        tabIndex={item.kind === "user" ? -1 : undefined}
+                        // Supervisor's updates sit closer to each other than to messages, as rows do.
+                        className={`outline-none ${isNotice(item) && isNotice(view[index + 1]) ? "mb-3.5" : ""}`}
+                      >
+                        <TimelineItem
+                          item={item}
+                          workedFor={footers.durations.get(item.id)}
+                          live={!!active && item.turnId === agent.turnId}
+                          onFork={
+                            connected &&
+                            !busy &&
+                            canFork(agent) &&
+                            replies.has(item.id) &&
+                            (agent.controls?.forkFromTurn || item.id === latestReply)
+                              ? forkFrom
+                              : undefined
+                          }
+                        />
+                        {/* The run the turn is on ends in its live line, which becomes its ✓ in place. */}
+                        {showLive && item.id === liveRow && <div className="mt-1">{liveLine}</div>}
+                      </div>
+                    ))}
+                  </LatestAnswerContext>
                   {showLive && liveRow === undefined && liveLine}
                   {conversation.hasNewer && (
                     <div className="h-5 text-center text-xs text-muted-foreground" role="status">

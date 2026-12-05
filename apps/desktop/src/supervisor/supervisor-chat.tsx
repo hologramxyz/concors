@@ -15,7 +15,11 @@ import { botWelcome } from "./bot-roles";
 import { supervisorPane, supervisorProject } from "./pane";
 import { QuickActions } from "./quick-actions";
 import { useReplySuggestion } from "./use-reply-suggestion";
-import { ChatItemsListener, ComposerSuggestionContext } from "@/agents/composer-extras";
+import {
+  ChatItemsListener,
+  ComposerSuggestionContext,
+  OneSendButtonContext,
+} from "@/agents/composer-extras";
 import {
   SupervisorClosedReferences,
   SupervisorReferences,
@@ -142,15 +146,17 @@ export function SupervisorChat({
                     <ChatStartContext value={welcome}>
                       <ChatItemsListener value={hearItems}>
                         <ComposerSuggestionContext value={suggestion}>
-                          <ChatPane
-                            key={project.id}
-                            project={project}
-                            tab={tab}
-                            node={pane}
-                            canEdit={connected}
-                            // The desktop's new-chat layout, and the phone's bottom composer.
-                            start={compact ? undefined : <></>}
-                          />
+                          <OneSendButtonContext value={popup}>
+                            <ChatPane
+                              key={project.id}
+                              project={project}
+                              tab={tab}
+                              node={pane}
+                              canEdit={connected}
+                              // The desktop's new-chat layout, and the phone's bottom composer.
+                              start={compact ? undefined : <></>}
+                            />
+                          </OneSendButtonContext>
                         </ComposerSuggestionContext>
                       </ChatItemsListener>
                     </ChatStartContext>
