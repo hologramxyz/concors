@@ -116,7 +116,11 @@ export function useChatOwners(workspace: WorkspaceSnapshot | null) {
           return [
             [
               sessionId,
-              { shape: botShape(workspace, bot?.id ?? null), name: bot?.name ?? "Supervisor" },
+              {
+                shape: botShape(workspace, bot?.id ?? null),
+                name: bot?.name ?? "Supervisor",
+                botId: bot?.id ?? null,
+              },
             ] as const,
           ];
         }),
@@ -149,6 +153,8 @@ export function useSupervisorSidebar(workspace: WorkspaceSnapshot | null) {
   return useMemo(
     () => ({
       counts: new Map([...waiting].map(([id, rows]) => [id, rows.length])),
+      // Of those, the failed turns not yet seen: what the Kanban and Overview show as Failed.
+      failed: new Map([...waiting].map(([id, rows]) => [id, failedRows(rows)])),
       // One plain line, as Overview shows a reply: no links, code marks or headings.
       latest: new Map((status?.latest ?? []).map((item) => [item.projectId, briefLine(item.text)])),
     }),
@@ -302,4 +308,9 @@ export function useBoard(workspace: WorkspaceSnapshot | null) {
 /** Every hand-off between bots, newest first, as the daemon records them. */
 export function useHandoffs(): SupervisorHandoff[] {
   return useSupervisorStatus().status?.handoffs ?? [];
+}
+
+/** How many of a Supervisor's Needs you rows are failed turns (see `needs` in overview-model). */
+export function failedRows(rows: readonly OverviewRow[]): number {
+  return rows.filter((row) => row.needs?.action === "Failed").length;
 }

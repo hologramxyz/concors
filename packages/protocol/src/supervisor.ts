@@ -1,9 +1,15 @@
 import { z } from "zod";
-import { WorkspaceCommandSchema, WorkspaceProjectSchema } from "./workspace.ts";
+import {
+  BotAppearanceSchema,
+  WorkspaceCommandSchema,
+  WorkspaceProjectSchema,
+} from "./workspace.ts";
 
 const Id = z.string().uuid();
 /** Daemons that keep bots: extra Supervisors made with "create-bot" and opened by ID. */
 export const SUPERVISOR_BOTS_CAPABILITY = "supervisor-bots-v1";
+/** Daemons that keep the original Supervisor's look, saved with "update-supervisor". */
+export const SUPERVISOR_LOOK_CAPABILITY = "supervisor-look-v1";
 /**
  * Daemons that answer "explain": one or two plain sentences on what an item waiting on the person
  * is, why, and what happens next, written once by a small model of the chat's provider.
@@ -118,19 +124,27 @@ export const SupervisorRequestSchema = z.object({
       name: z.string().trim().min(1).max(60),
       /** Optional; an empty role is the same as none. */
       role: z.string().trim().max(200).optional(),
+      /** Optional; without it the bot shows a starting look until one is saved. */
+      appearance: BotAppearanceSchema.optional(),
     }),
-    /** Renames a bot and sets its role; an empty role clears it. Not the original Supervisor. */
+    /**
+     * Renames a bot and sets its role; an empty role clears it. Not the original Supervisor. A
+     * look replaces the saved one; without one (older clients) the saved look stays.
+     */
     z.object({
       kind: z.literal("update-bot"),
       botId: Id,
       name: z.string().trim().min(1).max(60),
       role: z.string().trim().max(200).optional(),
+      appearance: BotAppearanceSchema.optional(),
     }),
     /**
      * Deletes a bot: its conversations, with whatever waits in them, go; the chats it owns move to
      * the original Supervisor; its open hand-offs fail. Not the original Supervisor.
      */
     z.object({ kind: z.literal("delete-bot"), botId: Id }),
+    /** Saves the original Supervisor's look (see `SUPERVISOR_LOOK_CAPABILITY`). It has no name to change. */
+    z.object({ kind: z.literal("update-supervisor"), appearance: BotAppearanceSchema }),
     z.object({ kind: z.literal("status") }),
     z.object({ kind: z.literal("briefs"), sessionIds: z.array(Id).max(64) }),
     /**

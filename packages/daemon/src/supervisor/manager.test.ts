@@ -1441,6 +1441,61 @@ describe("bots", () => {
     expect(f.store.snapshot().supervisor?.name).not.toBe("Boss");
   });
 
+  it("saves a bot's look when it is made and changed, and keeps it when only the name changes", async () => {
+    const f = await setup();
+    const look = {
+      schemaVersion: 2,
+      body: "bear",
+      palette: "blue",
+      material: "fur",
+      face: "face-cheeky",
+      accessories: [],
+    };
+    const send = (operation: object) =>
+      f.manager.request({
+        type: "supervisor.request",
+        requestId: randomUUID(),
+        operation,
+      } as Parameters<typeof f.manager.request>[0]).outcome;
+    const created = send({ kind: "create-bot", name: "Painter", appearance: look });
+    if (created.status !== "ok" || !created.project) throw new Error("No bot");
+    const id = created.project.id;
+    const saved = () => f.store.snapshot().bots?.find((b) => b.id === id)?.appearance;
+    expect(saved()).toEqual(look);
+    const changed = { ...look, body: "ghost", palette: "pink" };
+    send({ kind: "update-bot", botId: id, name: "Painter", appearance: changed });
+    expect(saved()).toEqual(changed);
+    // An older client renames it: the look stays.
+    send({ kind: "update-bot", botId: id, name: "Artist", role: "" });
+    expect(saved()).toEqual(changed);
+    expect(f.store.snapshot().bots?.find((b) => b.id === id)?.name).toBe("Artist");
+  });
+
+  it("saves the original Supervisor's look, which no bot shares", async () => {
+    const f = await setup();
+    const look = {
+      schemaVersion: 2,
+      body: "supervisor",
+      palette: "sky",
+      material: "glass",
+      face: "face-01",
+      accessories: [],
+    };
+    const send = (operation: object) =>
+      f.manager.request({
+        type: "supervisor.request",
+        requestId: randomUUID(),
+        operation,
+      } as Parameters<typeof f.manager.request>[0]).outcome;
+    expect(f.store.snapshot().supervisorAppearance).toBeUndefined();
+    const saved = send({ kind: "update-supervisor", appearance: look });
+    expect(saved.status).toBe("ok");
+    expect(f.store.snapshot().supervisorAppearance).toEqual(look);
+    send({ kind: "create-bot", name: "Painter" });
+    expect(f.store.snapshot().bots?.at(-1)?.appearance).toBeUndefined();
+    expect(f.store.snapshot().supervisorAppearance).toEqual(look);
+  });
+
   describe("a bot's progress in the original Supervisor's chat", () => {
     /** The original Supervisor's notices about a session, by the watch notice ID they share. */
     const rows = (f: Awaited<ReturnType<typeof setup>>, sessionId: string) =>

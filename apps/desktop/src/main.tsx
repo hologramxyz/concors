@@ -7,6 +7,7 @@ import { guardFileDrops } from "./window/file-drops";
 import { markPointerFocus } from "./lib/pointer-focus";
 
 import { App } from "./App.tsx";
+import "@concors/supervisor-character/styles.css";
 import "./styles.css";
 
 const container = document.getElementById("root");

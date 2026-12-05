@@ -232,14 +232,22 @@ export class SupervisorManager {
         }
         this.changed();
       } else if (request.operation.kind === "create-bot") {
-        project = this.store.createBot(request.operation.name, request.operation.role);
+        project = this.store.createBot(
+          request.operation.name,
+          request.operation.role,
+          request.operation.appearance,
+        );
         this.changed();
       } else if (request.operation.kind === "update-bot") {
         project = this.store.updateBot(
           request.operation.botId,
           request.operation.name,
           request.operation.role,
+          request.operation.appearance,
         );
+        this.changed();
+      } else if (request.operation.kind === "update-supervisor") {
+        this.store.updateSupervisorAppearance(request.operation.appearance);
         this.changed();
       } else if (request.operation.kind === "delete-bot") {
         this.deleteBot(request.operation.botId);

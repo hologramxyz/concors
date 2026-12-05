@@ -1,4 +1,4 @@
-/** The roles the New bot dialog offers; any other text is a custom role. */
+/** The roles with their own welcome and quick actions, which the bot dialog also offers as name picks; any other text is a custom role. */
 export const BOT_ROLES = ["Engineer", "Designer", "Reviewer", "Writer"] as const;
 export type BotRole = (typeof BOT_ROLES)[number];
 

@@ -35,7 +35,8 @@ import {
 } from "@/components/row-menu-sheet";
 import { BackgroundTerminalsContext } from "@/terminal/background-terminals";
 import { shortAge } from "@/lib/format-date";
-import { BotIcon } from "@/supervisor/bot-icon";
+
+import { BotCharacterMark, BotSilhouette } from "@/supervisor/bot-character-mark";
 import { ChatOwnerContext } from "@/supervisor/chat-owner";
 import {
   rowAgentStatus,
@@ -44,6 +45,9 @@ import {
   rowStatusLabel,
   type SidebarRow,
 } from "./sidebar-rows";
+
+/** A bot's owner mark: the 12px box (`size-3`) at the 13px root. */
+const OWNER_MARK = 9.75;
 
 /**
  * Sits under the workspace's icon, one indent in, so the row reads as the workspace's. A grey dot
@@ -209,17 +213,17 @@ export function SidebarTabRow({
         // The Supervisor this chat belongs to, before the time.
         <SidebarTooltip content={owner.name}>
           <span className="flex shrink-0" data-chat-owner={owner.name}>
-            <BotIcon
-              shape={owner.shape}
-              // The Supervisor's wide shape needs 16px to read, with its eyes; a bot's is 12px,
-              // too small for eyes.
-              eyes={owner.shape === "supervisor"}
-              className={cn(
-                owner.shape === "supervisor" ? "size-[16px]" : "size-3",
-                "text-muted-foreground",
-              )}
-              aria-label={owner.name}
-            />
+            {owner.botId ? (
+              // A bot's body in its own colour, in the box its mark had: too small for eyes.
+              <span role="img" aria-label={owner.name} className="flex size-3 items-center">
+                <BotSilhouette botId={owner.botId} size={OWNER_MARK} />
+              </span>
+            ) : (
+              // The Supervisor's character, still: its wide shape needs 16px to read, with its eyes.
+              <span role="img" aria-label={owner.name} className="flex text-muted-foreground">
+                <BotCharacterMark botId={null} size={16} />
+              </span>
+            )}
           </span>
         </SidebarTooltip>
       )}

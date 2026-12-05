@@ -85,6 +85,7 @@ impl LocalDaemon {
             cfg!(debug_assertions),
             app.path().home_dir().ok(),
             std::env::var_os("CONCORS_DATA_DIR").is_some(),
+            DEBUG_DATA_FOLDER,
         );
         let running = launch(
             &runtime,
@@ -130,16 +131,28 @@ fn ready_port(line: &str) -> Option<u16> {
     address.trim().parse::<u16>().ok().filter(|port| *port > 0)
 }
 
+/// The home folder a debug build keeps its data in. A second local test app beside the first is
+/// built with `CONCORS_DEBUG_DATA_FOLDER` set to a name of its own, so the two never share one.
+const DEBUG_DATA_FOLDER: &str = match option_env!("CONCORS_DEBUG_DATA_FOLDER") {
+    Some(name) => name,
+    None => ".concors-bots",
+};
+
 /// Where a debug build keeps its data, so it never shares a folder with an installed copy.
 ///
 /// Two builds on one data folder stop each other's session host, because each replaces a host of
 /// any other build. Only a debug build moves: a release build answers `None` and the daemon uses
 /// its usual folder. A folder chosen explicitly through `CONCORS_DATA_DIR` still wins.
-fn separate_data_dir(debug: bool, home: Option<PathBuf>, configured: bool) -> Option<PathBuf> {
+fn separate_data_dir(
+    debug: bool,
+    home: Option<PathBuf>,
+    configured: bool,
+    folder: &str,
+) -> Option<PathBuf> {
     if !debug || configured {
         return None;
     }
-    Some(home?.join(".concors-bots"))
+    Some(home?.join(folder))
 }
 
 fn launch(
@@ -391,13 +404,18 @@ mod tests {
     #[test]
     fn only_a_debug_build_moves_its_data_and_an_explicit_folder_wins() {
         let home = || Some(PathBuf::from("/home/person"));
+        let folder = ".concors-bots";
         assert_eq!(
-            separate_data_dir(true, home(), false),
+            separate_data_dir(true, home(), false, folder),
             Some(PathBuf::from("/home/person/.concors-bots"))
         );
-        assert_eq!(separate_data_dir(false, home(), false), None);
-        assert_eq!(separate_data_dir(true, home(), true), None);
-        assert_eq!(separate_data_dir(true, None, false), None);
+        assert_eq!(
+            separate_data_dir(true, home(), false, ".concors-characters"),
+            Some(PathBuf::from("/home/person/.concors-characters"))
+        );
+        assert_eq!(separate_data_dir(false, home(), false, folder), None);
+        assert_eq!(separate_data_dir(true, home(), true, folder), None);
+        assert_eq!(separate_data_dir(true, None, false, folder), None);
     }
 
     #[test]

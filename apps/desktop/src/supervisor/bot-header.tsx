@@ -2,9 +2,9 @@ import { useContext, useLayoutEffect, useRef } from "react";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
+import type { CharacterState } from "@concors/supervisor-character";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
-import { BotIcon } from "./bot-icon";
-import { botShape } from "./bot-shapes";
+import { BotCharacterMark } from "./bot-character-mark";
 import { needsYouLine, reviewTitle, type ReviewState } from "./needs-you-rows";
 import { BotWho } from "./bot-who";
 import { fromWorkspace, insideOwn } from "./card-path";
@@ -29,11 +29,17 @@ export function BotHeader({
   onSettings,
   onHeight,
   working = false,
+  state,
+  onSettle,
 }: {
   workspace: WorkspaceSnapshot | null;
   botId: string | null;
-  /** Its conversation is working, so its eyes glance from side to side. */
+  /** Its conversation is working: where the character cannot draw, its flat avatar works. */
   working?: boolean;
+  /** What the original Supervisor's own turn is doing, which its character acts (`SupervisorTurn`). */
+  state?: CharacterState | undefined;
+  /** When the character's Success lands. */
+  onSettle?: (() => void) | undefined;
   /**
    * What waits on the person for this Supervisor, from the shared count (`useNeedsYou`): its own
    * items and its chats'; for the original Supervisor, the whole team's (`useNeedsYouRows`).
@@ -60,13 +66,19 @@ export function BotHeader({
     observer.observe(element);
     return () => observer.disconnect();
   }, [onHeight]);
+  // Its character, idle (where a bot's page has no header bar); the original Supervisor's acts
+  // what its own turn is doing, as a bot's chat character does.
   const avatar = (
-    <BotIcon
-      shape={botShape(workspace, botId)}
-      animate
-      working={working}
-      className="size-[40px] shrink-0 text-foreground"
-      aria-hidden="true"
+    <BotCharacterMark
+      workspace={workspace}
+      botId={botId}
+      size={40}
+      motion="idle"
+      working={!botId && working}
+      state={botId ? undefined : state}
+      // Only Success lands; a state it settles out of must not end it early.
+      onSettle={!botId && state === "success" ? onSettle : undefined}
+      className="text-foreground"
     />
   );
   const press = "rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -75,8 +87,9 @@ export function BotHeader({
       ref={root}
       data-bot-header=""
       // At the top of the page, the page header's controls floating beside it, with the small gap
-      // above it that the window's floating controls keep.
-      className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center px-4 pt-2 pb-3"
+      // above it that the window's floating controls keep. Over that floating bar, so the avatar
+      // (the Supervisor's settings) takes its clicks; only the avatar and name card take any.
+      className="pointer-events-none absolute inset-x-0 top-0 z-30 flex justify-center px-4 pt-2 pb-3"
     >
       {/* Over the chat's column only: the page's colour at the very top, gone 56px down, about
           the avatar's foot, so text scrolling up fades out behind the avatar and stays readable
@@ -151,6 +164,9 @@ export function BotHeader({
   );
 }
 
+/** A bot's character in its page's header. */
+const TITLE_MARK = 28;
+
 /**
  * A bot's avatar and name at the left of its page's header, and right after the name, when
  * something waits, how many, after the Needs you dot. The avatar blinks, and glances while the bot
@@ -160,20 +176,21 @@ export function BotTitle({
   workspace,
   botId,
   count,
+  failed = 0,
   open,
   onNeedsYou,
   onSettings,
-  working = false,
-  animate = !!botId,
 }: {
   workspace: WorkspaceSnapshot | null;
-  /** The bot; null for the original Supervisor, named over its Kanban, whose settings are fixed. */
+  /** The bot; null for the original Supervisor, named over its Kanban. */
   botId: string | null;
-  /** Blinks, and glances while working: a bot's always, the Supervisor's over its Kanban. */
-  animate?: boolean;
-  working?: boolean;
   /** What waits on the person for this bot, from the shared count (`useNeedsYou`). */
   count: number;
+  /**
+   * How many of those are failed turns. When failures are all that waits, the line is a red dot
+   * and "Failed"; anything else waiting keeps "N needs you".
+   */
+  failed?: number;
   /** The review opened from the Needs you line is showing. */
   open: boolean;
   onNeedsYou: (() => void) | undefined;
@@ -181,13 +198,22 @@ export function BotTitle({
 }) {
   const name = (botId && workspace?.bots?.find((bot) => bot.id === botId)?.name) || "Supervisor";
   const press = "rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  const failedOnly = !!botId && count > 0 && failed === count;
+  const signal = (
+    <>
+      <SidebarDot dot="attention" failed={failedOnly} />
+      {failedOnly ? "Failed" : needsYouLine(count)}
+    </>
+  );
+  // Its character at 28px, as tall as the header allows: idle, blinking and glancing, never its
+  // work; the original Supervisor's too, over its Kanban.
   const avatar = (
-    <BotIcon
-      shape={botShape(workspace, botId)}
-      animate={animate}
-      working={working}
-      className="block size-[20px] shrink-0 text-foreground"
-      aria-hidden="true"
+    <BotCharacterMark
+      workspace={workspace}
+      botId={botId}
+      size={TITLE_MARK}
+      motion="idle"
+      className="text-foreground"
     />
   );
   return (
@@ -228,21 +254,21 @@ export function BotTitle({
           <button
             type="button"
             data-bot-needs-you=""
+            data-bot-failed={failedOnly ? "" : undefined}
             aria-haspopup="dialog"
             aria-expanded={open}
             onClick={onNeedsYou}
             className={`flex shrink-0 items-center gap-1.5 text-xs text-foreground tabular-nums ${press}`}
           >
-            <SidebarDot dot="attention" />
-            {needsYouLine(count)}
+            {signal}
           </button>
         ) : (
           <span
             data-bot-needs-you=""
+            data-bot-failed={failedOnly ? "" : undefined}
             className="flex shrink-0 items-center gap-1.5 text-xs text-foreground tabular-nums"
           >
-            <SidebarDot dot="attention" />
-            {needsYouLine(count)}
+            {signal}
           </span>
         ))}
     </div>

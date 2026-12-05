@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { COLLAPSE_EASE, COLLAPSE_MS } from "./collapse-motion";
 
-/** The sidebar lists' motion (`.sidebar-collapse` in styles.css). */
-const DURATION = 200;
-const EASE = cubicBezier(0.2, 0, 0, 1);
+const DURATION = COLLAPSE_MS;
+const EASE = COLLAPSE_EASE;
 const FADE = `opacity ${DURATION}ms cubic-bezier(0.2, 0, 0, 1)`;
 
 /**
@@ -106,21 +106,4 @@ function panelRows(element: HTMLElement, inner: HTMLElement): HTMLElement[] {
   return list
     ? [...list.children].filter((row): row is HTMLElement => row instanceof HTMLElement)
     : [inner];
-}
-
-/** CSS's cubic-bezier() timing function: progress through time → progress of the motion. */
-function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
-  const curve = (a: number, b: number, t: number) =>
-    3 * a * (1 - t) ** 2 * t + 3 * b * (1 - t) * t ** 2 + t ** 3;
-  return (x: number) => {
-    if (x <= 0 || x >= 1) return x <= 0 ? 0 : 1;
-    let low = 0;
-    let high = 1;
-    for (let i = 0; i < 24; i++) {
-      const t = (low + high) / 2;
-      if (curve(x1, x2, t) < x) low = t;
-      else high = t;
-    }
-    return curve(y1, y2, (low + high) / 2);
-  };
 }

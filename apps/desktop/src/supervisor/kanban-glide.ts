@@ -6,8 +6,8 @@ import { MOVE, type Glide } from "./glide-motion";
 const FADE = { duration: 240, easing: "ease" } as const;
 
 /** The Supervisor's large avatar over its chat, and its small one beside its name over the Kanban. */
-const CENTRE = "[data-bot-header] svg[data-bot-mark]";
-const HEADER = "[data-bot-title] svg[data-bot-mark]";
+const CENTRE = "[data-bot-header] [data-bot-mark]";
+const HEADER = "[data-bot-title] [data-bot-mark]";
 
 const reducedMotion = () =>
   typeof window !== "undefined" &&
@@ -53,7 +53,9 @@ export function useKanbanGlide(kanban: boolean, enabled: boolean) {
   // Hides both resting avatars while the gliding one stands in for them, and cross-fades the views.
   useLayoutEffect(() => {
     if (!glide) return;
-    const resting = [...document.querySelectorAll<SVGElement>(`${CENTRE}, ${HEADER}`)];
+    const resting = [
+      ...document.querySelectorAll<HTMLElement | SVGElement>(`${CENTRE}, ${HEADER}`),
+    ];
     for (const element of resting) element.style.visibility = "hidden";
     const outgoing = document.querySelector<HTMLElement>(`[data-glide-leaving]`);
     const incoming = document.querySelector<HTMLElement>(

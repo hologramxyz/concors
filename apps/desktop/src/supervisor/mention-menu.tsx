@@ -14,7 +14,7 @@ import { DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { ProjectImage } from "@/workspace/project-image";
 import { WorkspaceImageContext, projectImageProps } from "@/workspace/use-project-icons";
-import { BotIcon } from "./bot-icon";
+import { BotCharacterMark } from "./bot-character-mark";
 import { BotShapeContext } from "./bot-shape-context";
 import { mentionedBot, type SupervisorReference } from "./reference-text";
 
@@ -27,14 +27,13 @@ import { mentionedBot, type SupervisorReference } from "./reference-text";
 export function MentionIcon({ reference }: { reference: SupervisorReference }) {
   const agent = useAgents().find((a) => a.id === reference.id);
   const image = useContext(WorkspaceImageContext)(reference.id);
-  const shapes = useContext(BotShapeContext);
   const botId = mentionedBot(reference, agent);
-  const shape = botId ? shapes.get(botId) : undefined;
   return (
     <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
       {botId ? (
-        // A bot by its avatar, so it reads differently from a chat.
-        <BotIcon shape={shape ?? "square"} className="size-4" aria-hidden="true" />
+        // A bot by its own character, still, so it reads differently from a chat; at 16px, over
+        // the icon's box, which keeps the row's height.
+        <BotCharacterMark botId={botId} size={16} />
       ) : reference.kind === "Agent" ? (
         <ProviderIcon provider={agent?.provider ?? ""} />
       ) : (

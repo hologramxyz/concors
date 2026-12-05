@@ -86,16 +86,11 @@ async function story(page: Page, theme: "dark" | "light", opened: number) {
   await page.mouse.move(820, 620);
   await demo.beat("01-welcome", 3500);
 
-  // 2. Three bots, each from the "+" with its role chip.
-  for (const [name, role] of [
-    ["Builder", "Engineer"],
-    ["Checker", "Reviewer"],
-    ["Scribe", "Writer"],
-  ] as const) {
+  // 2. Three bots, each from the "+" with its name.
+  for (const name of ["Builder", "Checker", "Scribe"]) {
     await demo.click(page.getByRole("button", { name: "New bot", exact: true }));
     const dialog = page.getByRole("dialog", { name: "New bot" });
     await demo.type(dialog.getByRole("textbox", { name: "Name", exact: true }), name);
-    await demo.click(dialog.getByRole("group", { name: "Role choices" }).getByText(role));
     await demo.click(dialog.getByRole("button", { name: "Create", exact: true }));
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1, name })).toBeAttached();

@@ -22,6 +22,21 @@ import { ChatStartContext } from "./start-note";
 import { ChatTopInsetContext } from "./top-inset";
 import { OwnFolderContext } from "./short-path";
 import { botName } from "@/supervisor/pane";
+import { botLook } from "@/supervisor/bot-look";
+import {
+  BOT_CHAT_GAP,
+  BotReplyGroup,
+  GroupCharacter,
+  LiveSlot,
+} from "@/supervisor/bot-turn-character";
+import { isWorkedFor, replyGroups } from "@/supervisor/reply-groups";
+import {
+  SupervisorTurnContext,
+  canDrawCharacter,
+  liveCharacterState,
+  supervisorTurnState,
+  useTurnPhase,
+} from "@/supervisor/bot-turn-state";
 import {
   type ReactNode,
   useCallback,
@@ -63,7 +78,7 @@ import { AgentModelPicker } from "./model-picker";
 import { ContextMeter } from "./context-meter";
 import { useAgentModelSelection } from "./use-model-selection";
 import { hasConversation } from "./provider-switch";
-import { timelineView } from "./thinking";
+import { timelineView, type TimelineEntry } from "./thinking";
 import { PinnedSubAgents } from "./pinned-sub-agents";
 import { knownSubAgentRows, runningSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
@@ -721,6 +736,153 @@ export function Chat({
   const liveLine = showLive && (
     <LiveLine step={step} waiting={waitingFor} voice={voice} startedAt={agent.turnStartedAt} />
   );
+  // A bot's own chat draws each group of its replies under its name, with its character at the
+  // group's foot; the latest group's character acts the turn (Success when it finishes, Error
+  // beside its failed line while that is the last thing in the chat), and every other stands
+  // still. The Supervisor's chat and workspace chats stay as they are.
+  const workspace = connection?.workspace ?? null;
+  const ownBot =
+    agent?.supervisor && workspace?.bots?.some((item) => item.id === agent.projectId)
+      ? agent.projectId
+      : null;
+  const look = useMemo(
+    () => (ownBot ? botLook(workspace, ownBot).appearance : null),
+    [ownBot, workspace],
+  );
+  // The original Supervisor's own chat, on its page: its turn drives the page's floating character
+  // instead, and its chat keeps its layout.
+  const reportTurn = useContext(SupervisorTurnContext);
+  const ownTurn = !ownBot && !!agent?.supervisor && !!reportTurn;
+  const [phase, landPhase] = useTurnPhase((!!ownBot || ownTurn) && canDrawCharacter(), agent);
+  const turnId = agent?.turnId;
+  const turnItems = useMemo(
+    () =>
+      turnId
+        ? conversation.items.filter((item) => item.turnId === turnId && item.kind !== "user")
+        : [],
+    [turnId, conversation.items],
+  );
+  const liveState = liveCharacterState({ step, waiting: waitingFor, turnItems });
+  const failedLast = (ownBot || ownTurn) && agent?.status === "failed" ? view.at(-1) : undefined;
+  const failedRow =
+    failedLast?.kind === "system" && failedLast.status === "failed" ? failedLast.id : null;
+  const turnState = supervisorTurnState(phase, liveState, !!failedRow);
+  useEffect(() => {
+    if (ownTurn) reportTurn?.({ state: turnState, land: landPhase });
+  }, [ownTurn, reportTurn, turnState, landPhase]);
+  useEffect(() => {
+    if (ownTurn) return () => reportTurn?.(null);
+  }, [ownTurn, reportTurn]);
+  const blocks = ownBot ? replyGroups(view, showLive || phase.kind === "success") : null;
+  const lastGroup = blocks?.findLast((block) => block.kind === "group");
+  // The live line in a bot's group: the character in the gutter stands for its spinner.
+  const groupLive = showLive && (
+    <div className="flex min-h-[28px] flex-col justify-center">
+      <LiveLine
+        lead={canDrawCharacter() ? null : undefined}
+        step={step}
+        waiting={waitingFor}
+        voice={voice}
+        startedAt={agent.turnStartedAt}
+      />
+    </div>
+  );
+  const itemRow = (item: TimelineEntry, after?: ReactNode, className = "outline-none") => (
+    <div
+      key={item.id}
+      data-message-id={item.id}
+      data-message-position={item.position}
+      data-user-message={item.kind === "user" ? item.id : undefined}
+      tabIndex={item.kind === "user" ? -1 : undefined}
+      className={className}
+    >
+      <TimelineItem
+        item={item}
+        // While its Success plays, the finished turn's "Worked for" waits.
+        workedFor={
+          ownBot && phase.kind === "success" && item.turnId === phase.turnId
+            ? undefined
+            : footers.durations.get(item.id)
+        }
+        live={!!active && item.turnId === agent.turnId}
+        fit={!!ownBot}
+        onFork={
+          connected &&
+          !busy &&
+          canFork(agent) &&
+          replies.has(item.id) &&
+          (agent.controls?.forkFromTurn || item.id === latestReply)
+            ? forkFrom
+            : undefined
+        }
+      />
+      {after}
+    </div>
+  );
+  const groupCharacter = (latest: boolean, last: TimelineEntry | undefined) => {
+    if (!ownBot || !look) return null;
+    const state = !latest
+      ? undefined
+      : phase.kind === "live"
+        ? liveState
+        : phase.kind === "success"
+          ? "success"
+          : last && last.id === failedRow
+            ? "error"
+            : undefined;
+    return (
+      <GroupCharacter
+        botId={ownBot}
+        appearance={look}
+        state={state}
+        onSettle={phase.kind === "success" && latest ? landPhase : undefined}
+      />
+    );
+  };
+  // Where the latest group's live line stands: after the run it is on, or alone at the group's
+  // foot. Kept once the line goes, so its room closes where it stood.
+  const lastItem = lastGroup?.items.at(-1);
+  const liveAnchor = lastItem && lastItem.id === liveRow ? lastItem.id : null;
+  const [slotAnchor, setSlotAnchor] = useState<string | null>(null);
+  if (showLive && liveAnchor !== slotAnchor) setSlotAnchor(liveAnchor);
+  const anchor = showLive ? liveAnchor : slotAnchor;
+  const slot = (className?: string) => <LiveSlot className={className}>{groupLive}</LiveSlot>;
+  const timeline = blocks
+    ? blocks.map((block) => {
+        if (block.kind === "user") return itemRow(block.item);
+        const latest = block === lastGroup;
+        const last = block.items.at(-1);
+        return (
+          <BotReplyGroup key={block.key} name={bot ?? ""} character={groupCharacter(latest, last)}>
+            {block.items.map((item, i) =>
+              itemRow(
+                item,
+                latest && item.id === anchor && slot("mt-1"),
+                [
+                  "outline-none",
+                  // Once its turn is over, the last line is at least the character's height,
+                  // centred on it.
+                  item === last &&
+                    !(latest && showLive) &&
+                    "flex min-h-[28px] flex-col justify-center",
+                  // A turn's own "Worked for" sits close under what it closes, as a reply's does.
+                  block.items[i + 1] && isWorkedFor(block.items[i + 1] as TimelineEntry) && "mb-2",
+                ]
+                  .filter(Boolean)
+                  .join(" "),
+              ),
+            )}
+            {latest && anchor === null && slot()}
+          </BotReplyGroup>
+        );
+      })
+    : view.map((item) =>
+        itemRow(
+          item,
+          // The run the turn is on ends in its live line, which becomes its ✓ in place.
+          showLive && item.id === liveRow && <div className="mt-1">{liveLine}</div>,
+        ),
+      );
   return (
     <SubAgentViewContext value={agent?.controls?.childHistory ? setSubAgent : null}>
       {/* A bot's own conversation shows paths in its own folder from inside it. */}
@@ -748,7 +910,7 @@ export function Chat({
                 style={topInset ? { paddingTop: topInset } : undefined}
                 onScroll={onScroll}
               >
-                <div className="mx-auto max-w-chat space-y-5">
+                <div className={`mx-auto max-w-chat ${blocks ? BOT_CHAT_GAP : "space-y-5"}`}>
                   {canResume && agent && (
                     <ProviderSwitchNotice agent={agent} disabled={!connected || busy} />
                   )}
@@ -778,34 +940,8 @@ export function Chat({
                       }
                     />
                   )}
-                  {view.map((item) => (
-                    <div
-                      key={item.id}
-                      data-message-id={item.id}
-                      data-message-position={item.position}
-                      data-user-message={item.kind === "user" ? item.id : undefined}
-                      tabIndex={item.kind === "user" ? -1 : undefined}
-                      className="outline-none"
-                    >
-                      <TimelineItem
-                        item={item}
-                        workedFor={footers.durations.get(item.id)}
-                        live={!!active && item.turnId === agent.turnId}
-                        onFork={
-                          connected &&
-                          !busy &&
-                          canFork(agent) &&
-                          replies.has(item.id) &&
-                          (agent.controls?.forkFromTurn || item.id === latestReply)
-                            ? forkFrom
-                            : undefined
-                        }
-                      />
-                      {/* The run the turn is on ends in its live line, which becomes its ✓ in place. */}
-                      {showLive && item.id === liveRow && <div className="mt-1">{liveLine}</div>}
-                    </div>
-                  ))}
-                  {showLive && liveRow === undefined && liveLine}
+                  {timeline}
+                  {!blocks && showLive && liveRow === undefined && liveLine}
                   {conversation.hasNewer && (
                     <div className="h-5 text-center text-xs text-muted-foreground" role="status">
                       {conversation.loading === "newer" ? "Loading newer messages…" : ""}

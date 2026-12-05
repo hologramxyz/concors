@@ -34,12 +34,14 @@ import { ChatTopInsetContext } from "@/agents/top-inset";
 import { AgentMarkdown } from "@/agents/markdown";
 import { botWelcome } from "./bot-roles";
 import { QuickActions } from "./quick-actions";
-import { BotSettingsDialog } from "./bot-dialog";
+import { BotSettingsDialog, SupervisorSettingsDialog } from "./bot-dialog";
+import { canSaveSupervisorLook } from "./bot-look";
 import { BotShapeContext } from "./bot-shape-context";
 import { botShape } from "./bot-shapes";
 import { BotHeader, BotTitle, NeedsYouDialog } from "./bot-header";
+import { SupervisorTurnContext, type SupervisorTurn } from "./bot-turn-state";
 import { toggleReview, useNeedsYouRows, type ReviewState } from "./needs-you-rows";
-import { useBoard, useBotOwners } from "./use-overview";
+import { failedRows, useBoard, useBotOwners } from "./use-overview";
 
 /** The ordinary unified chat, including its provider picker and native mobile composer. */
 export function SupervisorPage({
@@ -220,7 +222,11 @@ export function SupervisorPage({
   const [headerHeight, setHeaderHeight] = useState(0);
   // A bot's name and role are changed from its avatar; the original Supervisor's are fixed.
   const [settings, setSettings] = useState(false);
+  // The original Supervisor's look can be changed where its daemon keeps it.
+  const lookEditable = canSaveSupervisorLook(connection);
   const working = agent?.status === "working" || agent?.status === "starting";
+  // What the original Supervisor's own chat says its turn is doing, for its floating character.
+  const [turn, setTurn] = useState<SupervisorTurn | null>(null);
   // The review works through them oldest first, so it opens on "1 of N" and Next goes newer.
   const reviewRows = [...waiting].reverse();
   const reviewFrom = (key: string) => setReview(toggleReview(review, reviewRows, key));
@@ -331,10 +337,10 @@ export function SupervisorPage({
                         <BotTitle
                           workspace={workspace}
                           botId={null}
-                          animate
                           count={0}
                           open={false}
                           onNeedsYou={undefined}
+                          onSettings={lookEditable ? () => setSettings(true) : undefined}
                         />,
                         titleSlot,
                       )}
@@ -381,7 +387,7 @@ export function SupervisorPage({
                             workspace={workspace}
                             botId={bot.id}
                             count={waiting.length}
-                            working={working}
+                            failed={failedRows(waiting)}
                             onSettings={() => setSettings(true)}
                             open={!!review}
                             onNeedsYou={needsYou}
@@ -394,7 +400,9 @@ export function SupervisorPage({
                           botId={botId}
                           count={waiting.length}
                           working={working}
-                          onSettings={bot ? () => setSettings(true) : undefined}
+                          state={turn?.state}
+                          onSettle={turn?.land}
+                          onSettings={bot || lookEditable ? () => setSettings(true) : undefined}
                           open={!!review}
                           onHeight={setHeaderHeight}
                           onNeedsYou={needsYou}
@@ -402,9 +410,14 @@ export function SupervisorPage({
                       )}
                       {settings && bot && (
                         <BotSettingsDialog
-                          workspace={workspace}
                           bot={bot}
-                          working={working}
+                          workspace={workspace}
+                          onClose={() => setSettings(false)}
+                        />
+                      )}
+                      {settings && !bot && (
+                        <SupervisorSettingsDialog
+                          workspace={workspace}
                           onClose={() => setSettings(false)}
                         />
                       )}
@@ -436,15 +449,17 @@ export function SupervisorPage({
                               value={bot && titleSlot && !compact ? 0 : headerHeight}
                             >
                               <ChatStartContext value={welcome}>
-                                <ChatPane
-                                  key={project.id}
-                                  project={project}
-                                  tab={tab}
-                                  node={pane}
-                                  canEdit={connected}
-                                  // Keep the normal desktop new-chat layout and the phone's bottom composer.
-                                  start={compact ? undefined : <></>}
-                                />
+                                <SupervisorTurnContext value={botId ? null : setTurn}>
+                                  <ChatPane
+                                    key={project.id}
+                                    project={project}
+                                    tab={tab}
+                                    node={pane}
+                                    canEdit={connected}
+                                    // Keep the normal desktop new-chat layout and the phone's bottom composer.
+                                    start={compact ? undefined : <></>}
+                                  />
+                                </SupervisorTurnContext>
                               </ChatStartContext>
                             </ChatTopInsetContext>
                           </WorkspaceFileLinks>

@@ -6,7 +6,7 @@ import {
   DaemonConnection,
   describeDaemonEndpoint,
 } from "../../packages/daemon-client/src/index.ts";
-import type { LayoutNode } from "../../packages/protocol/src/index.ts";
+import type { BotAppearance, LayoutNode } from "../../packages/protocol/src/index.ts";
 
 export const delegationPrompt =
   "Check the game and the release notes. Tell me when anything needs my approval.";
@@ -248,8 +248,8 @@ function cleanup(
   };
 }
 
-/** Makes a bot with nothing to show yet, for specs about its own page. */
-export async function makeBot(url: string, name: string) {
+/** Makes a bot with nothing to show yet, for specs about its own page, with a look if given. */
+export async function makeBot(url: string, name: string, appearance?: BotAppearance) {
   const transport = new DaemonConnection({
     endpoint: describeDaemonEndpoint(url),
     client: { kind: "test", name: "bot fixture", version: "0.0.0" },
@@ -259,12 +259,105 @@ export async function makeBot(url: string, name: string) {
     await transport.connect();
     await expect.poll(() => transport.workspace).not.toBeNull();
     const created = await transport.requestSupervisor(
-      { kind: "create-bot", name },
+      { kind: "create-bot", name, ...(appearance ? { appearance } : {}) },
       crypto.randomUUID(),
     );
     if (created.outcome.status !== "ok" || !created.outcome.project)
       throw new Error("Fixture bot was not made");
     return created.outcome.project.id;
+  } finally {
+    off();
+    transport.disconnect();
+  }
+}
+
+/**
+ * Gives the bot named `name` a role, as another client could: the bot dialog sets none, but bots
+ * made before it stopped, or by other clients, have one.
+ */
+export async function setBotRole(url: string, name: string, role: string) {
+  const transport = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "bot fixture", version: "0.0.0" },
+  });
+  const off = transport.subscribeWorkspace(() => undefined);
+  try {
+    await transport.connect();
+    await expect.poll(() => transport.workspace?.bots?.some((bot) => bot.name === name)).toBe(true);
+    const bot = transport.workspace?.bots?.find((candidate) => candidate.name === name);
+    if (!bot) throw new Error(`No bot named ${name}`);
+    const updated = await transport.requestSupervisor(
+      { kind: "update-bot", botId: bot.id, name, role },
+      crypto.randomUUID(),
+    );
+    if (updated.outcome.status !== "ok") throw new Error("Fixture bot role was not set");
+  } finally {
+    off();
+    transport.disconnect();
+  }
+}
+
+/** Sends `text` to a chat, as another client could, and waits for the chat to reach `status`. */
+export async function sendToChat(
+  url: string,
+  sessionId: string,
+  text: string,
+  status: "working" | "needs_input" | "done" | "failed",
+) {
+  const transport = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "chat fixture", version: "0.0.0" },
+  });
+  const off = transport.subscribeWorkspace(() => undefined);
+  try {
+    await transport.connect();
+    await expect.poll(() => transport.workspace).not.toBeNull();
+    const result = await transport.requestAgent(
+      { kind: "send", sessionId, text },
+      crypto.randomUUID(),
+    );
+    expect(result.outcome.status).toBe("ok");
+    await expect
+      .poll(() => transport.agents.find((agent) => agent.id === sessionId)?.status)
+      .toBe(status);
+  } finally {
+    off();
+    transport.disconnect();
+  }
+}
+
+/** Deletes a bot, as another client could: the shared daemon keeps at most 16. */
+export async function deleteBot(url: string, botId: string) {
+  const transport = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "bot fixture", version: "0.0.0" },
+  });
+  const off = transport.subscribeWorkspace(() => undefined);
+  try {
+    await transport.connect();
+    await expect.poll(() => transport.workspace).not.toBeNull();
+    await transport.requestSupervisor({ kind: "delete-bot", botId }, crypto.randomUUID());
+  } finally {
+    off();
+    transport.disconnect();
+  }
+}
+
+/** Saves the original Supervisor's look, as another client could. */
+export async function setSupervisorLook(url: string, appearance: BotAppearance) {
+  const transport = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "supervisor look fixture", version: "0.0.0" },
+  });
+  const off = transport.subscribeWorkspace(() => undefined);
+  try {
+    await transport.connect();
+    await expect.poll(() => transport.workspace).not.toBeNull();
+    const saved = await transport.requestSupervisor(
+      { kind: "update-supervisor", appearance },
+      crypto.randomUUID(),
+    );
+    if (saved.outcome.status !== "ok") throw new Error("Fixture Supervisor look was not saved");
   } finally {
     off();
     transport.disconnect();
