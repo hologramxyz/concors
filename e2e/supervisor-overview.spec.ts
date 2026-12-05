@@ -677,7 +677,7 @@ test("the review card says what the agent last said, and nothing twice", async (
     await expect(card).toHaveCount(0);
     await expect(composer).toBeFocused();
     await expect(composer).toHaveValue(
-      "Please look at two things.\n\n@Game QA\n\n> Before I run the tests:\n\n",
+      "Please look at two things. @Game QA\n\n> Before I run the tests:\n\n",
     );
     // A failed card has nothing to answer: it tries again, at the left, or asks.
     await open("Release editor");

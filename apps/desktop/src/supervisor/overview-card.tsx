@@ -296,15 +296,16 @@ export function OverviewCard({
       // At the List's edges, as its group's header: the mark under the header's, the name under
       // its label, the age as far from the right edge. 44px tall, so one row's answers stand clear
       // of the next's.
-      <div className="@container pointer-events-none relative flex h-[44px] min-w-0 items-center gap-2 px-3.5">
+      <div className="pointer-events-none relative flex h-[44px] min-w-0 items-center gap-2 px-3.5">
         <GroupIcon group={row.group} failed={failed} />
         {/* Mark, "Workspace / Chat", then the sentence, in the room the right-hand column leaves.
             Short of room, the sentence gives way first, down to about twelve characters (it
             shrinks far faster than the name); then the workspace is cut and goes, then the chat's
             name, so the sentence never goes while its answers show. */}
-        <div className="flex min-w-[calc(12ch+var(--spacing)*2)] flex-1 items-center gap-2 text-ui">
-          {/* At most half the row, as wide as the line it was before the answers moved right. */}
-          {nameLine("max-w-[50cqw] min-w-0 text-ui")}
+        <div className="@container/line flex min-w-[calc(12ch+var(--spacing)*2)] flex-1 items-center gap-2 text-ui">
+          {/* At most about 40% of the room between the mark and the right-hand group (never less
+              than about twelve characters), so the sentence after it always keeps its own. */}
+          {nameLine("max-w-[max(12ch,40cqw)] min-w-0 text-ui")}
           <p
             data-overview-sentence=""
             className={cn(

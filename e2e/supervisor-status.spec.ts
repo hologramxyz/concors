@@ -642,3 +642,121 @@ test("an empty Supervisor's welcome sits in the middle above its composer, which
     Math.abs(at.block.top - at.heading.top - (at.heading.bottom - at.block.bottom)),
   ).toBeLessThanOrEqual(1);
 });
+
+test("a 90-character chat name: its mention chip stays inside, two mentions share a line, the List row keeps its sentence, cards stay inside", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const long =
+    "Run the whole end to end suite on staging and tell me which checkout tests went red today.";
+  expect(long).toHaveLength(90);
+  const cleanup = await seedSupervisorWorkspaces(url, { delegate: false, names: { tests: long } });
+  const daemon = await connect();
+  try {
+    await daemon.send(cleanup.tests, "Please approve the test command");
+    await daemon.send(cleanup.ui, "I have a question");
+    await expect.poll(() => daemon.agent(cleanup.tests)?.status).toBe("needs_input");
+    await expect.poll(() => daemon.agent(cleanup.ui)?.status).toBe("needs_input");
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    await page.evaluate(() => localStorage.setItem("concors.supervisor-open", "closed"));
+    await page.reload();
+    const needsYou = page
+      .locator("[data-overview-list]")
+      .getByRole("region", { name: "Needs you" });
+    const row = (name: string) =>
+      needsYou
+        .locator("[data-overview-needs-row]")
+        .filter({ has: page.getByRole("button", { name: `Review ${name}`, exact: true }) });
+    // The List row: the name capped, its full words in its tooltip, the sentence keeping at least
+    // about twelve characters.
+    const longRow = row(long);
+    await expect(longRow).toBeVisible({ timeout: 20_000 });
+    const line = await longRow.evaluate((li) => {
+      const sentence = li.querySelector("[data-overview-sentence]");
+      const probe = document.createElement("span");
+      probe.style.cssText = "position:absolute;visibility:hidden;width:12ch";
+      sentence?.append(probe);
+      const twelve = probe.getBoundingClientRect().width;
+      probe.remove();
+      const h3 = li.querySelector("h3");
+      return {
+        twelve,
+        sentence: sentence?.getBoundingClientRect().width ?? 0,
+        name: h3?.getBoundingClientRect().width ?? 0,
+        title: h3?.getAttribute("title") ?? "",
+        group: h3?.parentElement?.getBoundingClientRect().width ?? 0,
+      };
+    });
+    expect(line.sentence).toBeGreaterThanOrEqual(line.twelve - 1);
+    expect(line.name).toBeLessThanOrEqual(Math.max(line.twelve, line.group * 0.4) + 1);
+    expect(line.title).toContain(long);
+    // Two mentions from two rows: on one line, as text, with the draft between asks.
+    const popup = page.locator("[data-supervisor-popup]");
+    const reply = replyOf(popup);
+    await longRow.getByRole("button", { name: "Ask Supervisor" }).click();
+    await expect(reply).toHaveValue(`@${long} `);
+    await popup.getByRole("button", { name: "Close Supervisor" }).click();
+    await row("HUD polish").getByRole("button", { name: "Ask Supervisor" }).click();
+    await expect(reply).toHaveValue(`@${long} @HUD polish `);
+    // In the reply box the mentions wrap as its words do: nothing wider than the box.
+    expect(await reply.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await reply.press("Enter");
+    const log = popup.getByRole("log", { name: "Chat timeline" });
+    const bubble = log
+      .locator("article")
+      .filter({ has: page.locator(`[data-mention="${long}"]`) })
+      .last();
+    await expect(bubble).toBeVisible({ timeout: 20_000 });
+    const chips = await bubble.evaluate((article) => {
+      const box = article.getBoundingClientRect();
+      return [...article.querySelectorAll<HTMLElement>("[data-mention]")].map((chip) => {
+        const r = chip.getBoundingClientRect();
+        const name = chip.lastElementChild as HTMLElement | null;
+        return {
+          label: chip.dataset.mention,
+          title: chip.title,
+          top: Math.round(r.top),
+          inside: r.left >= box.left - 0.5 && r.right <= box.right + 0.5,
+          cut: !!name && name.scrollWidth > name.clientWidth,
+          left: r.left,
+          right: r.right,
+          width: r.width,
+          // The room left on the first chip's line, for the second.
+          room: (chip.parentElement?.getBoundingClientRect().right ?? 0) - r.right,
+        };
+      });
+    });
+    expect(chips.map((chip) => chip.label)).toEqual([long, "HUD polish"]);
+    // The long one ends in an ellipsis, its whole name in its tooltip; both on one line, inside.
+    expect(chips[0]).toMatchObject({ title: long, cut: true, inside: true });
+    expect(chips[1]).toMatchObject({ cut: false, inside: true });
+    // As text: one space between them, no line break; the second goes under the first only when
+    // there is no room for it after it, as a word would.
+    await expect(bubble.locator("p")).toHaveText(`@${long} @HUD polish`);
+    if (chips[0]?.top !== chips[1]?.top)
+      expect((chips[0]?.room ?? 0) < (chips[1]?.width ?? 0)).toBe(true);
+    // The Supervisor's cards: the long name on one line, never wider than its card.
+    await popup.getByRole("button", { name: "Close Supervisor" }).click();
+    await page.evaluate(() => localStorage.setItem("concors.supervisor-open", "open"));
+    await page.reload();
+    const card = log.locator(`[data-chat-card="${cleanup.tests}"]`).last();
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    const fit = await card.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const name = el.querySelector<HTMLElement>("[data-chat-card-name]");
+      const r = name?.getBoundingClientRect();
+      return {
+        inside: !!r && r.right <= box.right + 0.5,
+        oneLine: !!name && !!r && r.height < parseFloat(getComputedStyle(name).lineHeight) * 1.5,
+        cut: !!name && [...name.children].some((c) => c.scrollWidth > c.clientWidth),
+        popup:
+          (el.closest("[data-supervisor-popup]")?.getBoundingClientRect().right ?? 0) >= box.right,
+      };
+    });
+    expect(fit).toEqual({ inside: true, oneLine: true, cut: true, popup: true });
+  } finally {
+    daemon.close();
+    await cleanup();
+  }
+});

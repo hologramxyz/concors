@@ -5,10 +5,12 @@ it("mentions the chat, ready to type after it", () => {
   expect(askDraft("", "Game QA")).toBe("@Game QA ");
 });
 
-it("keeps a draft and adds the mention under it", () => {
+it("keeps a draft and adds the mention after it, on the same line", () => {
   expect(askDraft("Please check two things.\n", "Game QA")).toBe(
-    "Please check two things.\n\n@Game QA ",
+    "Please check two things. @Game QA ",
   );
+  // A second mention joins the first, as text: no line break after either.
+  expect(askDraft(askDraft("", "Game QA"), "HUD polish")).toBe("@Game QA @HUD polish ");
 });
 
 it("quotes the selected words under the mention", () => {

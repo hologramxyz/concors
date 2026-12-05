@@ -73,14 +73,19 @@ export function MentionChip({
     <span
       {...props}
       data-mention-gone={gone ? "" : undefined}
-      className={`relative inline-flex h-[20px] items-center rounded-sm bg-muted pr-[4px] font-medium whitespace-nowrap ${gone ? "pl-[4px]" : "pl-[22px]"} ${className}`}
+      // A long name ends in an ellipsis: at most about 28 characters, and never wider than the
+      // line it sits on. The whole name is its tooltip (`title`), and what a screen reader hears.
+      className={`relative inline-flex h-[20px] max-w-full items-center rounded-sm bg-muted pr-[4px] font-medium whitespace-nowrap ${gone ? "pl-[4px]" : "pl-[22px]"} ${className}`}
     >
       {!gone && (
         <span className="absolute top-[2px] left-[2px] select-none *:size-auto">
           <MentionIcon reference={reference} />
         </span>
       )}
-      <span className="[text-box:trim-both_cap_alphabetic]">{children}</span>
+      {/* Clipped below its descenders: room under the trimmed line, given back by the margin. */}
+      <span className="-my-[4px] max-w-[28ch] min-w-0 truncate py-[4px] [text-box:trim-both_cap_alphabetic]">
+        {children}
+      </span>
     </span>
   );
 }

@@ -167,6 +167,7 @@ export const TimelineItem = memo(function TimelineItem({
                     <MentionChip
                       key={index}
                       data-mention={reference.label}
+                      title={reference.label}
                       reference={reference}
                       className="before:sr-only before:content-['mention,_']"
                     >
