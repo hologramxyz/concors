@@ -84,6 +84,10 @@ export function SupervisorNav({
   const dot = !selected && (state === "attention" || state === "done");
   const failedOnly = !!bot && !!count && failed === count;
   const red = !selected && failedOnly;
+  // A bot with anything waiting on the person (in its own chat or a chat it owns) has its dot
+  // beside the count: yellow, red when failures are all that waits.
+  const waits = !!bot && !selected && !!count;
+  const working = state === "working";
   // A bot's row has a menu, from its "⋯" or a right-click, built as a chat row's is. The original
   // Supervisor's has none: it can't be changed or deleted.
   const [menu, setMenu] = useState(false);
@@ -136,22 +140,31 @@ export function SupervisorNav({
             >
               {name}
             </span>
-            {agent && (dot || red || state === "working") && (
+            {agent && working && (
               <span
                 role="img"
-                aria-label={`Agent status: ${red ? "failed" : chatAgentStatus(agent).status}`}
-                data-row-state={red && state !== "working" ? "failed" : state}
+                aria-label={`Agent status: ${chatAgentStatus(agent).status}`}
+                data-row-state="working"
                 className="flex size-4 shrink-0 items-center justify-center"
               >
-                {state === "working" ? (
-                  <AgentLoadingIcon className="size-3.5" />
-                ) : (
-                  // A bot's own failure is red only when failures are all that waits.
-                  <SidebarDot
-                    dot={red || state !== "done" ? "attention" : "done"}
-                    failed={bot ? failedOnly : agent.status === "failed"}
-                  />
-                )}
+                <AgentLoadingIcon className="size-3.5" />
+              </span>
+            )}
+            {(waits || (agent && dot && !working)) && (
+              <span
+                role="img"
+                aria-label={
+                  waits
+                    ? `Agent status: ${red ? "failed" : "needs you"}`
+                    : `Agent status: ${agent ? chatAgentStatus(agent).status : ""}`
+                }
+                data-row-state={waits ? (red ? "failed" : "attention") : state}
+                className="flex size-4 shrink-0 items-center justify-center"
+              >
+                <SidebarDot
+                  dot={waits || state !== "done" ? "attention" : "done"}
+                  failed={bot ? failedOnly : agent?.status === "failed"}
+                />
               </span>
             )}
             {!!count && !selected && (

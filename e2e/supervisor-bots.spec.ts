@@ -651,6 +651,15 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     ).toHaveCount(0);
     await expect(sidebar.locator(`[data-chat-owner="${second}"]`)).toHaveCount(0);
     await expect(row.getByLabel("1 need you")).toBeVisible();
+    // What waits is in a chat it owns (Game QA's approval), not its own conversation: the yellow
+    // dot still stands beside the count.
+    const waitingDot = row.locator('[data-row-state="attention"] > span');
+    await expect(waitingDot).toHaveClass(/bg-warning/);
+    const [dotBox, countBox] = [
+      await waitingDot.boundingBox(),
+      await row.getByLabel("1 need you").boundingBox(),
+    ];
+    expect(dotBox && countBox && countBox.x - (dotBox.x + dotBox.width)).toBeLessThan(16);
 
     // In the asked bot's own chat, the request is labelled as coming from the asking bot.
     await sidebar.getByRole("button", { name, exact: true }).click();
@@ -945,6 +954,18 @@ test("a bot's header character blinks and glances, never shows its work, and kee
   await bot.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(bot.locator("[data-turn-character]")).toBeVisible();
   await expect(character).toHaveAttribute("data-state", "idle");
+  // Seen from elsewhere, its row shows its spinner while it works.
+  await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+  await expect(
+    page
+      .locator("[data-bot-row]")
+      .filter({ has: page.locator(`button[aria-label="${name}"]`) })
+      .locator('[data-row-state="working"]'),
+  ).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name, exact: true })
+    .click();
   // With Reduce Motion on, nothing moves.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.waitForTimeout(300);
