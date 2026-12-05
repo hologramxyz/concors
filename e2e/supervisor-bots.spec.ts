@@ -952,7 +952,7 @@ test("a bot's header character blinks and glances, never shows its work, and kee
   const bot = page.getByTestId("supervisor-page");
   await bot.getByRole("textbox", { name: "Message Codex", exact: true }).fill("Please hold");
   await bot.getByRole("button", { name: "Send message", exact: true }).click();
-  await expect(bot.locator("[data-turn-character]")).toBeVisible();
+  await expect(bot.locator("[data-bot-group] [data-acting]")).toBeVisible();
   await expect(character).toHaveAttribute("data-state", "idle");
   // Seen from elsewhere, its row shows its spinner while it works.
   await page.getByRole("button", { name: "Supervisor", exact: true }).click();

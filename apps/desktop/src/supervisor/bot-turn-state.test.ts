@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentItem } from "@concors/protocol";
-import { END, liveCharacterState, nextPhase, type TurnPhase } from "./bot-turn-state";
+import { liveCharacterState, nextPhase, type TurnPhase } from "./bot-turn-state";
 
 const item = (patch: Partial<AgentItem>): AgentItem =>
   ({
@@ -49,75 +49,51 @@ describe("the character's state while a bot's turn runs", () => {
 });
 
 describe("the character's phase through a turn", () => {
-  const at = (
-    phase: TurnPhase,
-    status: Parameters<typeof nextPhase>[1]["status"],
-    anchor = END,
-    turnId = "t1",
-  ) => nextPhase(phase, { enabled: true, agentId: "a1", status, turnId, anchor });
-  const live: TurnPhase = { kind: "live", turnId: "t1", anchor: END };
+  const at = (phase: TurnPhase, status: Parameters<typeof nextPhase>[1]["status"], turnId = "t1") =>
+    nextPhase(phase, { enabled: true, agentId: "a1", status, turnId });
+  const live: TurnPhase = { kind: "live", turnId: "t1" };
+  const rested: TurnPhase = { kind: "none", agentId: "a1", turnId: "t1" };
   // What the chat knew when it opened: an earlier turn, t0.
   const opened: TurnPhase = { kind: "none", agentId: "a1", turnId: "t0" };
 
   it("comes with the turn, and stays put while nothing changes", () => {
     expect(at(opened, "working")).toEqual(live);
     expect(at(live, "needs_input")).toBe(live);
-    expect(at(live, "working", "row-2")).toEqual({ ...live, anchor: "row-2" });
+    expect(at(live, "working")).toBe(live);
   });
-  it("plays Success when the turn is done, and leaves at once when it is stopped", () => {
-    expect(at(live, "done")).toEqual({ ...live, kind: "success" });
-    expect(at(live, "interrupted")).toEqual({ ...live, kind: "leaving", succeeded: false });
-    expect(at(live, "idle")).toEqual({ ...live, kind: "leaving", succeeded: false });
+  it("plays Success when the turn is done, and rests at once when it is stopped", () => {
+    const success = at(live, "done");
+    expect(success).toEqual({ kind: "success", turnId: "t1" });
+    expect(at(success, "done")).toBe(success);
+    expect(at(live, "interrupted")).toEqual(rested);
+    expect(at(live, "idle")).toEqual(rested);
   });
   it("plays Success for a turn that finished before the chat ever drew it working", () => {
-    expect(at(opened, "done", "row-3")).toEqual({ kind: "success", turnId: "t1", anchor: "row-3" });
+    expect(at(opened, "done")).toEqual({ kind: "success", turnId: "t1" });
   });
   it("never plays Success for the turn it opened on, nor again for one it showed", () => {
-    expect(at(opened, "done", END, "t0")).toBe(opened);
-    const shown: TurnPhase = { kind: "none", agentId: "a1", turnId: "t1" };
-    expect(at(shown, "done")).toBe(shown);
+    expect(at(opened, "done", "t0")).toBe(opened);
+    expect(at(rested, "done")).toBe(rested);
     // Another chat's finished turn, or one before the chat is known, is only noted.
-    expect(at({ kind: "none", agentId: "a2", turnId: "t0" }, "done")).toEqual(shown);
-    expect(at({ kind: "none" }, "done")).toEqual(shown);
+    expect(at({ kind: "none", agentId: "a2", turnId: "t0" }, "done")).toEqual(rested);
+    expect(at({ kind: "none" }, "done")).toEqual(rested);
   });
-  it("gives way to the failed line's own character when the turn fails", () => {
+  it("rests when the turn fails, and never turns that into Success later", () => {
     const failed = at(live, "failed");
-    expect(failed).toEqual({ kind: "none", agentId: "a1", turnId: "t1" });
-    // A failure never turns into Success later.
+    expect(failed).toEqual(rested);
     expect(at(failed, "done")).toBe(failed);
   });
   it("settles, unchanged, while the chat is not known yet", () => {
     const none: TurnPhase = { kind: "none" };
-    expect(
-      nextPhase(none, {
-        enabled: true,
-        agentId: undefined,
-        status: undefined,
-        turnId: "",
-        anchor: END,
-      }),
-    ).toBe(none);
-    expect(
-      nextPhase(live, {
-        enabled: true,
-        agentId: undefined,
-        status: undefined,
-        turnId: "",
-        anchor: END,
-      }),
-    ).toEqual(none);
+    const unknown = (phase: TurnPhase) =>
+      nextPhase(phase, { enabled: true, agentId: undefined, status: undefined, turnId: "" });
+    expect(unknown(none)).toBe(none);
+    expect(unknown(live)).toEqual(none);
   });
   it("never shows where the chat has no character", () => {
     const off = (phase: TurnPhase) =>
-      nextPhase(phase, {
-        enabled: false,
-        agentId: "a1",
-        status: "working",
-        turnId: "t1",
-        anchor: END,
-      });
-    expect(off(live)).toEqual({ kind: "none", agentId: "a1", turnId: "t1" });
-    const none: TurnPhase = { kind: "none", agentId: "a1", turnId: "t1" };
-    expect(off(none)).toBe(none);
+      nextPhase(phase, { enabled: false, agentId: "a1", status: "working", turnId: "t1" });
+    expect(off(live)).toEqual(rested);
+    expect(off(rested)).toBe(rested);
   });
 });

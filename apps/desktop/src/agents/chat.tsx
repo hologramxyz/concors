@@ -23,13 +23,9 @@ import { ChatTopInsetContext } from "./top-inset";
 import { OwnFolderContext } from "./short-path";
 import { botName } from "@/supervisor/pane";
 import { botLook } from "@/supervisor/bot-look";
-import { TurnCharacterRow } from "@/supervisor/bot-turn-character";
-import {
-  END,
-  canDrawCharacter,
-  liveCharacterState,
-  useTurnPhase,
-} from "@/supervisor/bot-turn-state";
+import { BotReplyGroup, GroupCharacter, LiveSlot } from "@/supervisor/bot-turn-character";
+import { replyGroups } from "@/supervisor/reply-groups";
+import { canDrawCharacter, liveCharacterState, useTurnPhase } from "@/supervisor/bot-turn-state";
 import {
   type ReactNode,
   useCallback,
@@ -71,7 +67,7 @@ import { AgentModelPicker } from "./model-picker";
 import { ContextMeter } from "./context-meter";
 import { useAgentModelSelection } from "./use-model-selection";
 import { hasConversation } from "./provider-switch";
-import { timelineView } from "./thinking";
+import { timelineView, type TimelineEntry } from "./thinking";
 import { PinnedSubAgents } from "./pinned-sub-agents";
 import { knownSubAgentRows, runningSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
@@ -729,20 +725,20 @@ export function Chat({
   const liveLine = showLive && (
     <LiveLine step={step} waiting={waitingFor} voice={voice} startedAt={agent.turnStartedAt} />
   );
-  // A bot's own chat shows the bot's character beside the live line, from send until the turn
-  // has finished (Success, then it leaves) or stopped; and beside its failed line while that is
-  // the last thing in the chat. The Supervisor's chat and workspace chats keep the spinner.
+  // A bot's own chat draws each group of its replies under its name, with its character at the
+  // group's foot; the latest group's character acts the turn (Success when it finishes, Error
+  // beside its failed line while that is the last thing in the chat), and every other stands
+  // still. The Supervisor's chat and workspace chats stay as they are.
   const workspace = connection?.workspace ?? null;
   const ownBot =
     agent?.supervisor && workspace?.bots?.some((item) => item.id === agent.projectId)
       ? agent.projectId
       : null;
-  const characterOn = !!ownBot && canDrawCharacter();
   const look = useMemo(
     () => (ownBot ? botLook(workspace, ownBot).appearance : null),
     [ownBot, workspace],
   );
-  const [phase, movePhase] = useTurnPhase(characterOn, agent, showLive ? (liveRow ?? END) : END);
+  const [phase, landPhase] = useTurnPhase(!!ownBot && canDrawCharacter(), agent);
   const turnId = agent?.turnId;
   const turnItems = useMemo(
     () =>
@@ -752,45 +748,111 @@ export function Chat({
     [turnId, conversation.items],
   );
   const liveState = liveCharacterState({ step, waiting: waitingFor, turnItems });
-  // Where the character stands: after the live line's row, or at the end once that row is gone.
-  const phaseAnchor =
-    phase.kind === "none"
-      ? null
-      : phase.anchor === END || view.some((item) => item.id === phase.anchor)
-        ? phase.anchor
-        : END;
-  const characterRow = (className?: string) =>
-    look && phase.kind !== "none" ? (
-      <TurnCharacterRow
-        className={className}
-        appearance={look}
-        // A stopped turn's character leaves calm, without Success.
-        state={
-          phase.kind === "live"
-            ? liveState
-            : phase.kind === "success" || (phase.kind === "leaving" && phase.succeeded)
-              ? "success"
-              : "idle"
-        }
-        leaving={phase.kind === "leaving"}
-        onSettle={phase.kind === "success" ? movePhase : undefined}
-        onLeft={phase.kind === "leaving" ? movePhase : undefined}
-        fallback={phase.kind === "live" ? liveLine : null}
-      >
-        {phase.kind === "live" && (
-          <LiveLine
-            lead={null}
-            step={step}
-            waiting={waitingFor}
-            voice={voice}
-            startedAt={agent?.turnStartedAt}
-          />
-        )}
-      </TurnCharacterRow>
-    ) : null;
-  const failedLast = characterOn && look && agent?.status === "failed" ? view.at(-1) : undefined;
+  const failedLast = ownBot && agent?.status === "failed" ? view.at(-1) : undefined;
   const failedRow =
     failedLast?.kind === "system" && failedLast.status === "failed" ? failedLast.id : null;
+  const blocks = ownBot ? replyGroups(view, showLive || phase.kind === "success") : null;
+  const lastGroup = blocks?.findLast((block) => block.kind === "group");
+  // The live line in a bot's group: the character in the gutter stands for its spinner.
+  const groupLive = showLive && (
+    <div className="flex min-h-[28px] flex-col justify-center">
+      <LiveLine
+        lead={canDrawCharacter() ? null : undefined}
+        step={step}
+        waiting={waitingFor}
+        voice={voice}
+        startedAt={agent.turnStartedAt}
+      />
+    </div>
+  );
+  const itemRow = (item: TimelineEntry, after?: ReactNode, className = "outline-none") => (
+    <div
+      key={item.id}
+      data-message-id={item.id}
+      data-message-position={item.position}
+      data-user-message={item.kind === "user" ? item.id : undefined}
+      tabIndex={item.kind === "user" ? -1 : undefined}
+      className={className}
+    >
+      <TimelineItem
+        item={item}
+        // While its Success plays, the finished turn's "Worked for" waits.
+        workedFor={
+          phase.kind === "success" && item.turnId === phase.turnId
+            ? undefined
+            : footers.durations.get(item.id)
+        }
+        live={!!active && item.turnId === agent.turnId}
+        onFork={
+          connected &&
+          !busy &&
+          canFork(agent) &&
+          replies.has(item.id) &&
+          (agent.controls?.forkFromTurn || item.id === latestReply)
+            ? forkFrom
+            : undefined
+        }
+      />
+      {after}
+    </div>
+  );
+  const groupCharacter = (latest: boolean, last: TimelineEntry | undefined) => {
+    if (!ownBot || !look) return null;
+    const state = !latest
+      ? undefined
+      : phase.kind === "live"
+        ? liveState
+        : phase.kind === "success"
+          ? "success"
+          : last && last.id === failedRow
+            ? "error"
+            : undefined;
+    return (
+      <GroupCharacter
+        botId={ownBot}
+        appearance={look}
+        state={state}
+        onSettle={phase.kind === "success" && latest ? landPhase : undefined}
+      />
+    );
+  };
+  // Where the latest group's live line stands: after the run it is on, or alone at the group's
+  // foot. Kept once the line goes, so its room closes where it stood.
+  const lastItem = lastGroup?.items.at(-1);
+  const liveAnchor = lastItem && lastItem.id === liveRow ? lastItem.id : null;
+  const [slotAnchor, setSlotAnchor] = useState<string | null>(null);
+  if (showLive && liveAnchor !== slotAnchor) setSlotAnchor(liveAnchor);
+  const anchor = showLive ? liveAnchor : slotAnchor;
+  const slot = (className?: string) => <LiveSlot className={className}>{groupLive}</LiveSlot>;
+  const timeline = blocks
+    ? blocks.map((block) => {
+        if (block.kind === "user") return itemRow(block.item);
+        const latest = block === lastGroup;
+        const last = block.items.at(-1);
+        return (
+          <BotReplyGroup key={block.key} name={bot ?? ""} character={groupCharacter(latest, last)}>
+            {block.items.map((item) =>
+              itemRow(
+                item,
+                latest && item.id === anchor && slot("mt-1"),
+                // Once its turn is over, the last line is at least the character's height,
+                // centred on it.
+                item === last && !(latest && showLive)
+                  ? "flex min-h-[28px] flex-col justify-center outline-none"
+                  : "outline-none",
+              ),
+            )}
+            {latest && anchor === null && slot()}
+          </BotReplyGroup>
+        );
+      })
+    : view.map((item) =>
+        itemRow(
+          item,
+          // The run the turn is on ends in its live line, which becomes its ✓ in place.
+          showLive && item.id === liveRow && <div className="mt-1">{liveLine}</div>,
+        ),
+      );
   return (
     <SubAgentViewContext value={agent?.controls?.childHistory ? setSubAgent : null}>
       {/* A bot's own conversation shows paths in its own folder from inside it. */}
@@ -848,55 +910,8 @@ export function Chat({
                       }
                     />
                   )}
-                  {view.map((item) => {
-                    const row = (
-                      <TimelineItem
-                        item={item}
-                        // While its Success plays, the finished turn's "Worked for" waits.
-                        workedFor={
-                          phase.kind === "success" && item.turnId === phase.turnId
-                            ? undefined
-                            : footers.durations.get(item.id)
-                        }
-                        live={!!active && item.turnId === agent.turnId}
-                        onFork={
-                          connected &&
-                          !busy &&
-                          canFork(agent) &&
-                          replies.has(item.id) &&
-                          (agent.controls?.forkFromTurn || item.id === latestReply)
-                            ? forkFrom
-                            : undefined
-                        }
-                      />
-                    );
-                    return (
-                      <div
-                        key={item.id}
-                        data-message-id={item.id}
-                        data-message-position={item.position}
-                        data-user-message={item.kind === "user" ? item.id : undefined}
-                        tabIndex={item.kind === "user" ? -1 : undefined}
-                        className="outline-none"
-                      >
-                        {item.id === failedRow && look ? (
-                          <TurnCharacterRow appearance={look} state="error" fallback={row}>
-                            {row}
-                          </TurnCharacterRow>
-                        ) : (
-                          row
-                        )}
-                        {/* The run the turn is on ends in its live line, which becomes its ✓ in place. */}
-                        {characterOn
-                          ? phaseAnchor === item.id && characterRow("mt-1")
-                          : showLive &&
-                            item.id === liveRow && <div className="mt-1">{liveLine}</div>}
-                      </div>
-                    );
-                  })}
-                  {characterOn
-                    ? phaseAnchor === END && characterRow()
-                    : showLive && liveRow === undefined && liveLine}
+                  {timeline}
+                  {!blocks && showLive && liveRow === undefined && liveLine}
                   {conversation.hasNewer && (
                     <div className="h-5 text-center text-xs text-muted-foreground" role="status">
                       {conversation.loading === "newer" ? "Loading newer messages…" : ""}

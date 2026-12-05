@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { chooseProvider } from "./support/agents.ts";
 import { seedSupervisorWorkspaces } from "./support/supervisor-fixture.ts";
@@ -40,31 +40,98 @@ function holdFrames(page: Page) {
     .then(() => gate);
 }
 
-/** Every state the turn's character shows, and when it leaves, recorded in the page. */
+type Watched = Window & { characterStates?: string[]; latestCharacter?: () => string };
+
+/**
+ * Every state the latest group's character shows, recorded in the page: its state while it acts,
+ * "still" once it stands still, "gone" with no group. `window.latestCharacter` reads it now.
+ */
 async function watchCharacter(page: Page) {
   await page.evaluate(() => {
+    const w = window as Watched;
+    w.latestCharacter = () => {
+      const groups = document.querySelectorAll('[data-testid="supervisor-page"] [data-bot-group]');
+      const mark = groups[groups.length - 1]?.querySelector("[data-group-character]");
+      if (!mark) return "gone";
+      if (mark.getAttribute("data-group-character") === "still") return "still";
+      return (
+        mark.querySelector("[data-acting] .supervisor-character")?.getAttribute("data-state") ?? "?"
+      );
+    };
     const seen: string[] = [];
-    (window as Window & { characterStates?: string[] }).characterStates = seen;
+    w.characterStates = seen;
     const note = () => {
-      const row = document.querySelector("[data-turn-character]");
-      const state = row?.querySelector(".supervisor-character")?.getAttribute("data-state");
-      const now = row
-        ? `${state ?? "?"}${row.hasAttribute("data-leaving") ? " leaving" : ""}`
-        : "gone";
+      const now = w.latestCharacter?.() ?? "?";
       if (seen.at(-1) !== now) seen.push(now);
     };
+    note();
     new MutationObserver(note).observe(document.body, {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ["data-state", "data-leaving"],
+      attributeFilter: ["data-state", "data-group-character"],
     });
   });
 }
-const statesSeen = (page: Page) =>
-  page.evaluate(() => (window as Window & { characterStates?: string[] }).characterStates ?? []);
+const statesSeen = (page: Page) => page.evaluate(() => (window as Watched).characterStates ?? []);
 
-test("a bot's character stands beside its live line through a turn, and only in its own chat", async ({
+const forgetStates = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as Watched;
+    if (w.characterStates) w.characterStates.length = 0;
+  });
+
+/** Whether `target` looks the same over a second: two pictures of it, one second apart. */
+async function standsStill(target: Locator) {
+  const first = await target.screenshot({ animations: "allow" });
+  await target.page().waitForTimeout(1000);
+  const second = await target.screenshot({ animations: "allow" });
+  return first.equals(second);
+}
+
+/**
+ * Each of the bot's groups: its name lines, its characters, the character's box, and the
+ * group's content (its last line's box, and its foot).
+ */
+function groupsOf(scope: Locator) {
+  return scope.locator("[data-bot-group]").evaluateAll((groups) =>
+    groups.map((group) => {
+      const mark = group.querySelector("[data-bot-gutter] > *")?.getBoundingClientRect();
+      const content = group.querySelector("[data-bot-group-content]")?.getBoundingClientRect();
+      const rows = group.querySelectorAll("[data-bot-group-content] > div > *");
+      const last = rows[rows.length - 1]?.getBoundingClientRect();
+      return {
+        names: [...group.querySelectorAll("[data-bot-group-name]")].map((n) => n.textContent),
+        characters: group.querySelectorAll("[data-bot-gutter] > *").length,
+        still: group.querySelector("[data-group-character]")?.getAttribute("data-group-character"),
+        mark: mark && { x: mark.x, width: mark.width, height: mark.height, bottom: mark.bottom },
+        content: content && { left: content.left, bottom: content.bottom },
+        last: last && { top: last.top, bottom: last.bottom },
+        gap: Number.parseFloat(getComputedStyle(group).columnGap),
+      };
+    }),
+  );
+}
+
+/** Where the person's messages sit in the chat's column: 0s when at its right edge, full row. */
+function userPlaces(scope: Locator) {
+  return scope.locator("[data-user-message]").evaluateAll((rows) =>
+    rows.map((row) => {
+      const column = row.closest(".max-w-chat")?.getBoundingClientRect();
+      const bubble = row.querySelector("article")?.getBoundingClientRect();
+      const box = row.getBoundingClientRect();
+      return column && bubble
+        ? {
+            right: Math.round(column.right - bubble.right),
+            left: Math.round(box.left - column.left),
+            width: Math.round(box.width - column.width),
+          }
+        : null;
+    }),
+  );
+}
+
+test("a bot's replies come in groups under its name, its character at each group's foot", async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -87,23 +154,31 @@ test("a bot's character stands beside its live line through a turn, and only in 
       await composer.fill(text);
       await start.getByRole("button", { name: "Send message", exact: true }).click();
     };
-    const row = start.locator("[data-turn-character]");
-    const character = row.locator(".supervisor-character");
+    const log = start.getByRole("log", { name: "Chat timeline" });
+    const groups = start.locator("[data-bot-group]");
+    const latest = groups.last();
+    const character = latest.locator("[data-acting] .supervisor-character");
+    const gutterParts = page.locator("[data-bot-group], [data-bot-group-name], [data-bot-gutter]");
 
-    // The Supervisor's own chat keeps the spinner.
+    // The Supervisor's own chat keeps the spinner, with no name line or gutter.
     gate.match = (frame) => frame.includes('"kind":"assistant"');
     await send("Say hello");
     await expect(start.locator("[data-live-line]")).toBeVisible();
-    await expect(row).toHaveCount(0);
+    await expect(page.locator("[data-group-character]")).toHaveCount(0);
     gate.release();
     await expect(start.getByText("Hello from Codex").last()).toBeVisible();
+    await expect(gutterParts).toHaveCount(0);
+    // Where the person's message sits there: the bot's chat keeps it.
+    const supervisorPlace = (await userPlaces(log))[0];
+    expect(supervisorPlace).toEqual({ right: 0, left: 0, width: 0 });
 
     // A workspace chat at work keeps it too.
     const sidebar = page.getByRole("navigation", { name: "Primary" });
     await sidebar.locator(`[data-agent-id="${seeded.ui}"]`).click();
     const pane = page.locator("[data-pane-id]").filter({ has: page.locator("[data-live-line]") });
     await expect(pane.locator("[data-live-line]").first()).toBeVisible({ timeout: 20000 });
-    await expect(page.locator("[data-turn-character]")).toHaveCount(0);
+    await expect(gutterParts).toHaveCount(0);
+    await expect(page.locator("[data-group-character]")).toHaveCount(0);
 
     // A bot of its own, with the look it was made with.
     const name = `Lookout ${String(Date.now()).slice(-5)}`;
@@ -124,19 +199,23 @@ test("a bot's character stands beside its live line through a turn, and only in 
     await watchCharacter(page);
 
     // A turn that runs a command and asks first: Attentive on send, Working on the step, Needs
-    // input while it waits, then Success, and it leaves; "Worked for" follows.
+    // input while it waits, then Success; then it stays, standing still, beside "Worked for".
     gate.match = (frame) => frame.includes('"kind":"tool"');
     await send("Please approve the test command");
-    await expect(row).toBeVisible();
+    await expect(groups).toHaveCount(1);
     await expect(character).toHaveAttribute("data-state", "attentive");
     await expect(character).toHaveAttribute("data-body-shape", "bear");
     await expect(character).toHaveAttribute("data-palette", "blue");
-    // The live line's words and time stand to its right, with no spinner of their own.
-    await expect(row.locator("[data-live-line]")).toBeVisible();
-    await expect(row.locator("[data-live-line]")).toContainText(/…/);
+    // The bot's name above the group, alone on its line.
+    await expect(latest.locator("[data-bot-group-name]")).toHaveText(name);
+    // The live line's words and time in the group's column, with no spinner of their own,
+    // level with the character in the gutter.
+    const live = latest.locator("[data-live-line]");
+    await expect(live).toBeVisible();
+    await expect(live).toContainText(/…/);
     const [box, words] = [
       await character.boundingBox(),
-      await row.locator("[data-live-line] .agent-shimmer").boundingBox(),
+      await live.locator(".agent-shimmer").boundingBox(),
     ];
     // 28px, square.
     expect(box?.width).toBe(28);
@@ -147,78 +226,112 @@ test("a bot's character stands beside its live line through a turn, and only in 
     ).toBeLessThanOrEqual(2);
     gate.release((frame) => frame.includes('"kind":"tool"'));
     await expect(character).toHaveAttribute("data-state", "working");
-    await expect(row.locator("[data-live-line]")).toContainText("Running");
+    await expect(live).toContainText("Running");
     gate.release();
     await expect(character).toHaveAttribute("data-state", "needsInput");
-    await expect(row.locator("[data-live-line]")).toContainText("Waiting for your approval");
+    await expect(live).toContainText("Waiting for your approval");
     await start
       .locator("[data-pending-input]")
       .getByRole("button", { name: "Allow once", exact: true })
       .click();
     await expect(start.getByText("All checks passed.")).toBeVisible({ timeout: 20000 });
-    await expect(row).toHaveCount(0, { timeout: 10000 });
-    await expect(start.getByText(/^Worked for/).last()).toBeVisible();
-    // Success plays, lands, and the character leaves.
+    await expect(latest.locator('[data-group-character="still"]')).toHaveCount(1, {
+      timeout: 10000,
+    });
+    await expect(latest.getByText(/^Worked for/)).toBeVisible();
+    // (between the approval and the reply it may think a moment)
     const turn = await statesSeen(page);
     expect(turn.slice(0, 4)).toEqual(["gone", "attentive", "working", "needsInput"]);
-    expect(turn.slice(-3)).toEqual(["success", expect.stringMatching(/ leaving$/), "gone"]);
+    expect(turn.slice(-2)).toEqual(["success", "still"]);
+    // After Success it stays, still: no blink, gaze or body motion.
+    expect(await standsStill(latest.locator("[data-bot-gutter]"))).toBe(true);
 
-    // Enough chat to scroll, then a reply that streams under its character, at the bottom.
-    for (const text of ["long-reply one", "long-reply two"]) {
+    // More groups: one per message, each under the bot's name, with one character at its foot.
+    for (const [i, text] of ["long-reply one", "long-reply two"].entries()) {
       await send(text);
-      await expect(row).toHaveCount(0, { timeout: 10000 });
-      await expect(start.getByText("All ten steps pass.").last()).toBeVisible();
+      await expect(groups).toHaveCount(i + 2);
+      await expect(latest.getByText("All ten steps pass.")).toBeVisible();
+      await expect(latest.locator('[data-group-character="still"]')).toHaveCount(1, {
+        timeout: 10000,
+      });
     }
-    const scroller = start.getByRole("log", { name: "Chat timeline" });
+    await expect(groups).toHaveCount(3);
+    const settled = await groupsOf(start);
+    for (const [i, group] of settled.entries()) {
+      expect(group.names, `group ${i}`).toEqual([name]);
+      expect(group.characters, `group ${i}`).toBe(1);
+      expect(group.still, `group ${i}`).toBe("still");
+      // 28px, at the group's foot, level with its last line ("Worked for" and the copy row);
+      // the content clears the gutter.
+      expect(group.mark?.width, `group ${i}`).toBe(28);
+      expect(group.mark?.height, `group ${i}`).toBe(28);
+      expect(
+        Math.abs((group.mark?.bottom ?? 0) - (group.content?.bottom ?? 0)),
+        `group ${i}`,
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs((group.mark?.bottom ?? 0) - (group.last?.bottom ?? 0)),
+        `group ${i}`,
+      ).toBeLessThanOrEqual(1);
+      // Indented by the character's width and the usual gap.
+      expect(group.gap, `group ${i}`).toBeGreaterThan(0);
+      expect(group.content?.left, `group ${i}`).toBeCloseTo((group.mark?.x ?? 0) + 28 + group.gap);
+    }
+    // The older groups' characters stand still.
+    for (const i of [0, 1])
+      expect(await standsStill(groups.nth(i).locator("[data-bot-gutter]"))).toBe(true);
+    // The person's messages keep their place: at the column's right, on full rows.
+    for (const place of await userPlaces(log)) expect(place).toEqual(supervisorPlace);
+
     // Taller than its window, so anything that changed height under the reply would move it.
-    expect(await scroller.evaluate((el) => el.scrollHeight > el.clientHeight + 200)).toBe(true);
-    await page.evaluate(() => {
-      const w = window as Window & { characterStates?: string[] };
-      if (w.characterStates) w.characterStates.length = 0;
-    });
+    expect(await log.evaluate((el) => el.scrollHeight > el.clientHeight + 200)).toBe(true);
+    // A reply that streams in: the character keeps to the group's foot and the chat to its own.
+    await forgetStates(page);
     gate.match = (frame) => frame.includes('"text":"Hello from "');
     await send("Say hello");
-    await expect(row.locator("[data-live-line]")).toBeVisible();
+    await expect(groups).toHaveCount(4);
+    await expect(live).toBeVisible();
+    // The group before it rests now; only the latest acts.
+    await expect(groups.nth(2).locator('[data-group-character="still"]')).toHaveCount(1);
     gate.release((frame) => frame.includes('"text":"Hello from "'));
-    await expect(start.getByText(/^Hello from\s*$/).last()).toBeVisible();
+    await expect(latest.getByText(/^Hello from\s*$/)).toBeVisible();
     await expect(character).toHaveAttribute("data-state", "working");
-    // The character sits under the reply, where the live line sits, and the chat is at its foot.
-    const [reply, below] = [
-      await start
-        .getByText(/^Hello from\s*$/)
-        .last()
-        .boundingBox(),
-      await row.boundingBox(),
-    ];
-    expect(reply && below && below.y).toBeGreaterThan((reply?.y ?? 0) + (reply?.height ?? 0) - 1);
     await expect
-      .poll(() => scroller.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
+      .poll(() => log.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
       .toBeLessThanOrEqual(2);
-    // Every frame from here to the end of the turn: where the reply sits and what the row does.
+    // Every frame from here to the end of the turn: where the reply and the character sit.
     const frames = page.evaluate(async () => {
-      const samples: { top: number; phase: string; gap: number; height: number }[] = [];
+      const w = window as Watched & { sampling?: boolean };
+      const samples: {
+        top: number;
+        phase: string;
+        mark: { top: number; bottom: number; width: number; height: number } | null;
+        foot: number;
+        fromBottom: number;
+        logFoot: number;
+      }[] = [];
       const end = performance.now() + 5000;
       while (performance.now() < end) {
-        const replies = [
-          ...document.querySelectorAll('[data-testid="supervisor-page"] [role="log"] p'),
-        ].filter((p) => p.textContent?.startsWith("Hello from"));
-        const reply = replies.at(-1);
-        const row = document.querySelector("[data-turn-character]");
-        const state = row?.querySelector(".supervisor-character")?.getAttribute("data-state");
-        const replyBox = reply?.getBoundingClientRect();
-        const rowBox = row?.getBoundingClientRect();
+        const page = document.querySelector('[data-testid="supervisor-page"]');
+        const reply = [...(page?.querySelectorAll('[role="log"] p') ?? [])]
+          .filter((p) => p.textContent?.startsWith("Hello from"))
+          .at(-1);
+        const groups = page?.querySelectorAll("[data-bot-group]") ?? [];
+        const group = groups[groups.length - 1];
+        const mark = group?.querySelector("[data-bot-gutter] > *")?.getBoundingClientRect();
+        const log = page?.querySelector('[role="log"]');
         samples.push({
-          top: replyBox?.top ?? NaN,
-          phase: !row ? "gone" : row.hasAttribute("data-leaving") ? "leaving" : (state ?? "?"),
-          // Where the character's row stands under the row before it (the reply's, with its copy
-          // row once the turn ends), and its height.
-          gap:
-            rowBox && row?.previousElementSibling
-              ? rowBox.top - row.previousElementSibling.getBoundingClientRect().bottom
-              : NaN,
-          height: rowBox?.height ?? NaN,
+          top: reply?.getBoundingClientRect().top ?? NaN,
+          phase: w.latestCharacter?.() ?? "?",
+          mark: mark
+            ? { top: mark.top, bottom: mark.bottom, width: mark.width, height: mark.height }
+            : null,
+          foot:
+            group?.querySelector("[data-bot-group-content]")?.getBoundingClientRect().bottom ?? NaN,
+          fromBottom: log ? log.scrollHeight - log.scrollTop - log.clientHeight : NaN,
+          logFoot: log?.getBoundingClientRect().bottom ?? NaN,
         });
-        (window as Window & { sampling?: boolean }).sampling = true;
+        w.sampling = true;
         await new Promise((resolve) => requestAnimationFrame(resolve));
       }
       return samples;
@@ -228,11 +341,6 @@ test("a bot's character stands beside its live line through a turn, and only in 
     await page.waitForFunction(() => (window as Window & { sampling?: boolean }).sampling);
     gate.release();
     const samples = await frames;
-    // Success taking over with the turn's end: the character's row keeps its height and its
-    // place under the reply. The turn's end itself can move the chat (the reply's copy row
-    // appears, the composer's steering hint goes), as at every turn's end in any chat; that move
-    // is reported, not the character's. Leaving, and the row going, never move the reply: the row
-    // closes smoothly between.
     const changes = samples.flatMap((sample, i) => {
       const before = samples[i - 1];
       return before && before.phase !== sample.phase
@@ -240,59 +348,105 @@ test("a bot's character stands beside its live line through a turn, and only in 
             {
               from: before.phase,
               to: sample.phase,
-              moved: Math.abs(sample.top - before.top),
-              shifted: Math.abs(sample.gap - before.gap),
-              grew: Math.abs(sample.height - before.height),
+              moved: Math.round((sample.top - before.top) * 100) / 100,
+              character:
+                Math.round(((sample.mark?.top ?? 0) - (before.mark?.top ?? 0)) * 100) / 100,
             },
           ]
         : [];
     });
     test.info().annotations.push({ type: "moves", description: JSON.stringify(changes) });
-    // Sampling began while the turn was still live, before Success.
+    // Sampling began while the turn was still live; then Success, then it rests, still.
     expect(samples[0]?.phase).toMatch(/^(working|thinking)$/);
-    // Live first (the reply finishing can turn Working to Thinking), then Success, always.
     const order = changes.map((c) => c.to).filter((to) => !/^(working|thinking)$/.test(to));
-    expect(order[0]).toBe("success");
-    expect(order).toContain("leaving");
-    expect(order.at(-1)).toBe("gone");
-    for (const change of changes) {
-      const name = `${change.from}→${change.to}`;
-      if (change.to === "gone") {
-        expect(change.moved, name).toBeLessThanOrEqual(1);
-        continue;
-      }
-      if (change.to === "leaving") expect(change.moved, name).toBeLessThanOrEqual(1);
-      else {
-        expect(change.shifted, name).toBeLessThanOrEqual(1);
-        expect(change.grew, name).toBeLessThanOrEqual(1);
-      }
+    expect(order).toEqual(["success", "still"]);
+    for (const [i, sample] of samples.entries()) {
+      // Never a frame without it, never another size, always at the group's foot, and the chat
+      // at its own foot.
+      expect(sample.mark, `frame ${i}`).not.toBeNull();
+      expect(sample.mark?.width, `frame ${i}`).toBe(28);
+      expect(sample.mark?.height, `frame ${i}`).toBe(28);
+      expect(Math.abs((sample.mark?.bottom ?? 0) - sample.foot), `frame ${i}`).toBeLessThanOrEqual(
+        1,
+      );
+      expect(sample.fromBottom, `frame ${i}`).toBeLessThanOrEqual(2);
     }
-    await expect(start.getByText(/^Worked for/).last()).toBeVisible();
+    // It holds its place against the chat's visible foot in every frame: the chat moving at the
+    // turn's end (the copy row appears, the composer's hint goes, the live line's room closes)
+    // moves what is above it, never the character.
+    const place = (sample: (typeof samples)[number]) => (sample.mark?.bottom ?? 0) - sample.logFoot;
+    for (const [i, sample] of samples.entries())
+      expect(
+        Math.abs(place(sample) - place(samples[0] ?? sample)),
+        `frame ${i}`,
+        // (within the frame the chat takes to follow its foot, as above)
+      ).toBeLessThanOrEqual(2);
+    // How the reply moves: its largest move in one frame, and in all.
+    const steps = samples.slice(1).map((sample, i) => sample.top - (samples[i]?.top ?? 0));
+    const jump = Math.max(...steps.map(Math.abs));
+    const total = (samples.at(-1)?.top ?? 0) - (samples[0]?.top ?? 0);
+    test.info().annotations.push({
+      type: "turn end",
+      description: JSON.stringify({ jump, total, steps: steps.filter((step) => step) }),
+    });
+    await expect(latest.getByText(/^Worked for/)).toBeVisible();
+    expect(await standsStill(latest.locator("[data-bot-gutter]"))).toBe(true);
 
     // A failed turn: Error beside its failed line while that is the last thing in the chat.
     await send("Please fail this check");
-    const failed = start.locator("[data-turn-character]").filter({ hasText: "Failed" });
-    await expect(failed).toBeVisible({ timeout: 20000 });
-    await expect(failed.locator(".supervisor-character")).toHaveAttribute("data-state", "error");
+    await expect(latest.getByText("Failed")).toBeVisible({ timeout: 20000 });
+    await expect(character).toHaveAttribute("data-state", "error");
+    const failedGroup = await groupsOf(start).then((all) => all.at(-1));
+    expect(
+      Math.abs((failedGroup?.mark?.bottom ?? 0) - (failedGroup?.last?.bottom ?? 0)),
+    ).toBeLessThanOrEqual(1);
 
-    // A stopped turn: it leaves at once, without Success.
-    await page.evaluate(() => {
-      const w = window as Window & { characterStates?: string[] };
-      if (w.characterStates) w.characterStates.length = 0;
-    });
+    // A stopped turn: no Success; its character rests, still, at the foot of what was sent.
+    await forgetStates(page);
     await send("Review the build and hold for feedback");
-    await expect(failed).toHaveCount(0);
+    await expect(groups).toHaveCount(6);
+    // The failed group rests once the next turn starts.
+    await expect(groups.nth(4).locator('[data-group-character="still"]')).toHaveCount(1);
     await expect(character).toHaveAttribute("data-state", /working|attentive|thinking/);
+    await expect(latest.getByText(/^Hello from\s*$/)).toBeVisible();
     await start.getByRole("button", { name: "Interrupt agent", exact: true }).click();
-    await expect(row).toHaveCount(0, { timeout: 2000 });
+    await expect(latest.locator('[data-group-character="still"]')).toHaveCount(1, {
+      timeout: 2000,
+    });
     expect(await statesSeen(page)).not.toContain("success");
+    expect((await statesSeen(page)).at(-1)).toBe("still");
+
+    // A rename shows in every group's name line.
+    const renamed = `${name} Two`;
+    await page
+      .locator("[data-bot-title]")
+      .getByRole("button", { name: `${name} settings` })
+      .click();
+    const settings = page.getByRole("dialog", { name });
+    await settings.getByRole("textbox", { name: "Name", exact: true }).fill(renamed);
+    await settings.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(settings).toHaveCount(0);
+    await expect(start.locator("[data-bot-group-name]")).toHaveText(Array(6).fill(renamed));
+
+    // A narrow chat: the gutter stays, the content wraps, nothing scrolls sideways.
+    await page.setViewportSize({ width: 700, height: 850 });
+    await expect
+      .poll(() => log.evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+    for (const group of await groupsOf(start)) {
+      expect(group.mark?.width).toBe(28);
+      expect(group.content?.left).toBeCloseTo((group.mark?.x ?? 0) + 28 + group.gap);
+    }
 
     // Clean up: the shared daemon keeps at most 16 bots.
-    const id = await bots.getByRole("button", { name, exact: true }).getAttribute("data-bot-id");
+    const id = await bots
+      .getByRole("button", { name: renamed, exact: true })
+      .getAttribute("data-bot-id");
     await page.locator(`[data-bot-row="${id}"]`).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await page
-      .getByRole("dialog", { name: `Delete “${name}”?` })
+      .getByRole("dialog", { name: `Delete “${renamed}”?` })
       .getByRole("button", { name: "Delete", exact: true })
       .click();
   } finally {
