@@ -32,11 +32,11 @@ export function supervisorExplainKey(agent: {
  */
 export const SUPERVISOR_STATUS_CAPABILITY = "supervisor-status-v1";
 /**
- * Daemons that answer "decline-item" (declines one request a status message listed) and "suggest"
- * (up to three messages the person might send next, and the one most likely), for the quick action
- * pills above the Supervisor's composer.
+ * Daemons that answer "decline-item" (declines one request a status message listed), "suggest"
+ * (messages the person might send next, and the one most likely), and record the suggestion the
+ * person accepted (`said`) as their message: the one suggestion in the Supervisor's reply box.
  */
-export const SUPERVISOR_QUICK_CAPABILITY = "supervisor-quick-v1";
+export const SUPERVISOR_QUICK_CAPABILITY = "supervisor-quick-v2";
 /** How many pills sit above the composer at most. */
 export const QUICK_PILLS_MAX = 3;
 /** The status message's title in the Supervisor's conversation. */
@@ -276,7 +276,15 @@ export const SupervisorRequestSchema = z.object({
      * Allows the safe approvals a status message listed (see `allowAllItems`), skips any already
      * answered, and leaves the risky ones for the person, saying so in a row.
      */
-    z.object({ kind: z.literal("allow-all"), itemId: z.string().min(1).max(300) }),
+    z.object({
+      kind: z.literal("allow-all"),
+      itemId: z.string().min(1).max(300),
+      /**
+       * The suggestion the person accepted and sent unchanged ("Allow the 2 safe requests"),
+       * recorded as their message in the Supervisor's conversation; no model turn runs for it.
+       */
+      said: z.string().trim().min(1).max(200).optional(),
+    }),
     /**
      * Declines one approval a status message listed (`entryId`, one of its items), as its "Decline"
      * button would, and marks it declined in the message. Nothing else is answered.
@@ -285,6 +293,8 @@ export const SupervisorRequestSchema = z.object({
       kind: z.literal("decline-item"),
       itemId: z.string().min(1).max(300),
       entryId: z.string().min(1).max(300),
+      /** As "allow-all"'s: the accepted suggestion, recorded as the person's message. */
+      said: z.string().trim().min(1).max(200).optional(),
     }),
     /**
      * What the person might send the Supervisor next, from the small model: up to three short

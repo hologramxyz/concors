@@ -7,7 +7,7 @@ import {
   type SupervisorStatus,
   type SupervisorStatusItem,
 } from "@concors/protocol";
-import { latestStatus, quickActions, quickPills, shortName, suggestKey } from "./quick-pills";
+import { latestStatus, plainRequest, replySuggestion, suggestKey } from "./reply-suggestion";
 
 let next = 0;
 const id = () => `00000000-0000-4000-8000-${String(++next).padStart(12, "0")}`;
@@ -64,8 +64,8 @@ const message = (status: SupervisorStatus, itemId = id()): AgentItem =>
     createdAt: "2026-12-04T10:00:00.000Z",
   }) as AgentItem;
 
-describe("quick action pills", () => {
-  it('"Allow N" counts the safe approvals the latest status message lists that still wait', () => {
+describe("the reply box's one suggestion", () => {
+  it("allows the safe requests the latest status message lists that still wait, in plain words", () => {
     const a = waitingAgent(),
       b = waitingAgent(),
       answered = waitingAgent([]);
@@ -79,23 +79,15 @@ describe("quick action pills", () => {
         { ...entry(b), id: "q", kind: "question", pick: "Blue" },
       ],
     });
-    const actions = quickActions(latestStatus([older, latest]), [a, b, answered]);
-    expect(actions).toEqual([
-      {
-        kind: "allow",
-        label: "Allow 2",
-        statusId: latest.id,
-        entries: [entry(a).id, entry(b).id],
-      },
-    ]);
-    // Once it ran on the message, no pill.
-    const ran = message({
-      items: [entry(a)],
-      allowAll: { at: "now", allowed: 1, answered: 0, left: 0 },
+    expect(replySuggestion(latestStatus([older, latest]), [a, b, answered], "Why?")).toEqual({
+      text: "Allow the 2 safe requests",
+      action: { kind: "allow", statusId: latest.id, entries: [entry(a).id, entry(b).id] },
     });
-    expect(quickActions(latestStatus([ran]), [a])).toEqual([]);
+    expect(
+      replySuggestion(latestStatus([message({ items: [entry(a)] })]), [a], undefined)?.text,
+    ).toBe("Allow the safe request");
   });
-  it("never gives a risky request an allow pill, and declines one risky item at most", () => {
+  it("else declines one risky request it would decline, never naming its command", () => {
     const push = waitingAgent(),
       reset = waitingAgent();
     const latest = message({
@@ -110,40 +102,39 @@ describe("quick action pills", () => {
           pick: "decline",
           text: "wants to run git reset --hard.",
         }),
-        // A risky item the model picked to allow is never allowed by a pill.
+        // A risky item the model picked to allow is never offered to allow.
         entry(waitingAgent(), { group: "your-call", pick: "allow" }),
       ],
     });
-    const actions = quickActions(latestStatus([latest]), [push, reset]);
-    expect(actions).toEqual([
-      {
-        kind: "decline",
-        label: "Decline git push",
-        statusId: latest.id,
-        entryId: entry(push).id,
-      },
-    ]);
+    const suggestion = replySuggestion(latestStatus([latest]), [push, reset], "Why?");
+    expect(suggestion).toEqual({
+      text: "Decline the push to main",
+      action: { kind: "decline", statusId: latest.id, entryId: entry(push).id },
+    });
+    expect(suggestion?.text).not.toContain("git");
   });
-  it("puts action pills first, three at most", () => {
-    const pills = quickPills(
-      [{ kind: "allow", label: "Allow 1", statusId: "s", entries: ["a"] }],
-      ["What's going on?", "Why decline the push?", "Show what finished", "One more"],
-    );
-    expect(pills.map((p) => p.label)).toEqual([
-      "Allow 1",
-      "What's going on?",
-      "Why decline the push?",
-    ]);
-    // Without the model's messages, only the action pills.
-    expect(quickPills([], [])).toEqual([]);
+  it("else the model's next message, else nothing", () => {
+    const done = message({ items: [] });
+    expect(replySuggestion(latestStatus([done]), [], "Why is the push risky?")).toEqual({
+      text: "Why is the push risky?",
+    });
+    expect(replySuggestion(latestStatus([done]), [], undefined)).toBeNull();
+    expect(replySuggestion(null, [], undefined)).toBeNull();
   });
-  it("names an item in a word or two", () => {
+  it("says what a request does in plain words", () => {
     const a = waitingAgent();
-    expect(shortName(entry(a, { text: "wants to run git push origin main." }))).toBe("git push");
-    expect(shortName(entry(a, { text: "wants to create haiku.txt." }))).toBe("haiku.txt");
-    expect(shortName(entry(a, { text: 'asks "Which color?"' }))).toBe("Game QA");
+    const plain = (text: string) => plainRequest(entry(a, { text }));
+    expect(plain("wants to run git push origin main.")).toBe("the push to main");
+    expect(plain("wants to run git push.")).toBe("the push");
+    expect(plain("wants to run git reset --hard HEAD~1.")).toBe("the reset");
+    expect(plain("wants to run rm -rf dist.")).toBe("the delete");
+    expect(plain("wants to run pnpm install.")).toBe("the install");
+    expect(plain("wants to run curl https://example.com.")).toBe("the download");
+    expect(plain("wants to run ./deploy.sh.")).toBe("Game QA's command");
+    expect(plain("wants to create haiku.txt.")).toBe("the change to haiku.txt");
+    expect(plain('asks "Which color?"')).toBe("Game QA's request");
   });
-  it("asks for suggestions again when the status, a waiting item or the conversation changes", () => {
+  it("is asked for again when the status, a waiting item or the conversation changes", () => {
     const a = waitingAgent();
     const status = message({ items: [entry(a)] });
     const key = suggestKey([status], [a]);

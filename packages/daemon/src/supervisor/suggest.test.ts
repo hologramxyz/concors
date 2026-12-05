@@ -54,4 +54,11 @@ describe("the Supervisor's suggestions", () => {
     expect(prompt).toContain("Person: What's going on?");
     expect(prompt).toContain("Never suggest allowing");
   });
+  it("never suggests asking what is going on right after a summary", () => {
+    const raw =
+      "MESSAGE: What's going on?\nMESSAGE: Why is the push risky?\nNEXT: What's going on?";
+    expect(suggestionLines(raw, true)).toEqual({ messages: ["Why is the push risky?"] });
+    expect(suggestionLines(raw).next).toBe("What's going on?");
+    expect(suggestion("Decline the push")).toBeNull();
+  });
 });

@@ -1744,6 +1744,7 @@ export class SupervisorManager {
         throw new Error("That status message is no longer here.");
       const status = SupervisorStatusSchema.parse(JSON.parse(item.detail));
       if (status.allowAll) throw new Error("Allow all already ran for this message.");
+      if (op.said) this.recordSaid(heir, op.said);
       const listed = new Set(allowAllItems(status).map((entry) => entry.id));
       let allowed = 0,
         answered = 0;
@@ -1840,10 +1841,15 @@ export class SupervisorManager {
       if (!entry || entry.kind !== "approval" || !entry.pendingId)
         throw new Error("That message lists no such request.");
       if (entry.outcome) throw new Error("That request was already answered.");
+      if (op.said) this.recordSaid(heir, op.said);
       const agent = this.store.agent(entry.sessionId);
       const pending = agent.pending.find((p) => p.id === entry.pendingId);
       const choices = pending && quickChoices(pending);
-      if (!pending || !choices) throw new Error("That request no longer waits.");
+      // Answered elsewhere since: nothing to decline, and the message says so.
+      if (!pending || !choices) {
+        this.markStatus(heir, item, entry.id, "answered");
+        return result({ status: "ok", deliveries: [] });
+      }
       const sent = await this.agents.request({
         type: "agent.request",
         requestId: randomUUID(),
@@ -1856,20 +1862,7 @@ export class SupervisorManager {
         },
       });
       if (sent.outcome.status !== "ok") throw new Error(sent.outcome.message);
-      // The message as it is now: "Allow all" may have run on it meanwhile.
-      const now = this.store.agentItem(heir, op.itemId) ?? item;
-      const current = SupervisorStatusSchema.parse(JSON.parse(now.detail));
-      const next: SupervisorStatus = {
-        ...current,
-        items: current.items.map((e) =>
-          e.id === entry.id ? { ...e, outcome: "declined" as const } : e,
-        ),
-      };
-      this.agents.recordSupervisorUpdate(heir, {
-        ...now,
-        text: statusMarkdown(next),
-        detail: JSON.stringify(next),
-      });
+      this.markStatus(heir, item, entry.id, "declined");
       return result({ status: "ok", deliveries: [] });
     } catch (error) {
       return result({
@@ -1879,6 +1872,47 @@ export class SupervisorManager {
     } finally {
       this.declining.delete(op.entryId);
     }
+  }
+
+  /** Marks one item of a status message, in place: as it is now, "Allow all" may have run on it. */
+  private markStatus(
+    heir: string,
+    item: AgentItem,
+    entryId: string,
+    outcome: NonNullable<SupervisorStatusItem["outcome"]>,
+  ): void {
+    const now = this.store.agentItem(heir, item.id) ?? item;
+    const current = SupervisorStatusSchema.parse(JSON.parse(now.detail));
+    const next: SupervisorStatus = {
+      ...current,
+      items: current.items.map((e) => (e.id === entryId ? { ...e, outcome } : e)),
+    };
+    this.agents.recordSupervisorUpdate(heir, {
+      ...now,
+      text: statusMarkdown(next),
+      detail: JSON.stringify(next),
+    });
+  }
+
+  /**
+   * The suggestion the person accepted and sent unchanged, as their message in the Supervisor's
+   * conversation. The app answers it with its own fixed action; no model turn runs for it.
+   */
+  private recordSaid(heir: string, said: string): void {
+    const id = randomUUID();
+    this.agents.recordSupervisorUpdate(heir, {
+      id: `supervisor-said:${heir}:${id}`,
+      sessionId: heir,
+      turnId: `supervisor:${id}`,
+      position: 0,
+      revision: 0,
+      kind: "user",
+      title: "",
+      text: said,
+      detail: "",
+      status: "completed",
+      createdAt: new Date().toISOString(),
+    });
   }
 
   /** Suggestions asked for, by their prompt: the same state is never asked about twice. */
@@ -1931,11 +1965,19 @@ export class SupervisorManager {
       try {
         const provider = this.store.agent(heir).provider;
         const prompt = suggestPrompt(this.suggestContext(heir));
+        // Right after a status message, asking what is going on again is never the next step.
+        const justSummarised =
+          this.store
+            .agentConversation(heir)
+            .items.findLast(
+              (i) =>
+                i.kind === "user" || i.kind === "assistant" || i.title === SUPERVISOR_STATUS_TITLE,
+            )?.title === SUPERVISOR_STATUS_TITLE;
         let run = this.suggested.get(prompt);
         if (!run) {
           run = this.explanations.ask(provider, prompt).then(
             (raw): SupervisorSuggestions => {
-              const read = suggestionLines(raw);
+              const read = suggestionLines(raw, justSummarised);
               return read.messages.length || read.next ? { status: "ready", ...read } : failed;
             },
             () => failed,

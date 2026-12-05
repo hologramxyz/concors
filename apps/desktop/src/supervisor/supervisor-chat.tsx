@@ -14,13 +14,8 @@ import { WorkspaceImageContext, useWorkspaceImages } from "@/workspace/use-proje
 import { botWelcome } from "./bot-roles";
 import { supervisorPane, supervisorProject } from "./pane";
 import { QuickActions } from "./quick-actions";
-import { QuickPills } from "./quick-pills-view";
-import { useQuickPills } from "./use-quick-pills";
-import {
-  ChatItemsListener,
-  ComposerAccessoryContext,
-  ComposerSuggestionContext,
-} from "@/agents/composer-extras";
+import { useReplySuggestion } from "./use-reply-suggestion";
+import { ChatItemsListener, ComposerSuggestionContext } from "@/agents/composer-extras";
 import {
   SupervisorClosedReferences,
   SupervisorReferences,
@@ -28,8 +23,6 @@ import {
 } from "./reference-context";
 import { SessionLinkContext } from "./session-link";
 import type { SupervisorSession } from "./use-supervisor";
-
-const NO_PILLS: never[] = [];
 
 /**
  * The Supervisor's chat and composer, as any chat's, with what only it has: its rows link to the
@@ -55,16 +48,12 @@ export function SupervisorChat({
 }) {
   const agents = useAgents();
   const compact = useContext(CompactLayoutContext);
-  // Its quick action pills and likely next message, from what its chat has loaded.
+  // Its one reply-box suggestion, from what its chat has loaded: in its popup and the phone's sheet.
   const [items, setItems] = useState<readonly AgentItem[]>([]);
   const hearItems = useCallback((next: readonly AgentItem[]) => setItems(next), []);
-  const quick = useQuickPills(items);
-  // In its popup and the phone's sheet; the ghost line in the popup alone (the composer never
-  // shows one on a phone).
+  const offered = useReplySuggestion(items);
   const { popup } = useContext(ChatFrameContext);
-  const pills = popup || compact ? quick.pills : NO_PILLS;
-  const suggestion = popup ? quick.suggestion : null;
-  const accessory = pills.length ? <QuickPills pills={pills} /> : null;
+  const suggestion = popup || compact ? offered : null;
   const workspaceImages = useWorkspaceImages(workspace);
   const projectList = workspace?.projects,
     closedList = workspace?.closedProjects;
@@ -152,19 +141,17 @@ export function SupervisorChat({
                   <ChatTopInsetContext value={topInset}>
                     <ChatStartContext value={welcome}>
                       <ChatItemsListener value={hearItems}>
-                        <ComposerAccessoryContext value={accessory}>
-                          <ComposerSuggestionContext value={suggestion}>
-                            <ChatPane
-                              key={project.id}
-                              project={project}
-                              tab={tab}
-                              node={pane}
-                              canEdit={connected}
-                              // The desktop's new-chat layout, and the phone's bottom composer.
-                              start={compact ? undefined : <></>}
-                            />
-                          </ComposerSuggestionContext>
-                        </ComposerAccessoryContext>
+                        <ComposerSuggestionContext value={suggestion}>
+                          <ChatPane
+                            key={project.id}
+                            project={project}
+                            tab={tab}
+                            node={pane}
+                            canEdit={connected}
+                            // The desktop's new-chat layout, and the phone's bottom composer.
+                            start={compact ? undefined : <></>}
+                          />
+                        </ComposerSuggestionContext>
                       </ChatItemsListener>
                     </ChatStartContext>
                   </ChatTopInsetContext>

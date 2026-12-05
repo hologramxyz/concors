@@ -46,27 +46,17 @@ async function expectHeaderStyle(heading: Locator) {
   expect(color).toBe(foreground);
 }
 
-/** The pills above the popup's reply box. */
-const pillsOf = (popup: Locator) => popup.getByRole("group", { name: "Quick actions" });
+/** The popup's reply box, and the "Tab" key hint at the end of its suggestion. */
+const replyOf = (popup: Locator) => popup.getByRole("textbox", { name: /Message/ });
+const hintOf = (popup: Locator) => popup.locator("[data-suggestion-key]");
 
-/**
- * The "Allow N" pill, N the safe approvals the status message lists that still wait (picked to
- * allow, in "need you"); returns N. The message itself has no button of its own.
- */
-async function expectAllowPill(popup: Locator, status: Locator, waiting: (n: number) => boolean) {
-  const needYou = status.locator('[data-status-group="need-you"]');
-  const rows = needYou.locator("[data-status-session]");
-  let safe = 0;
-  for (let i = 0; i < (await rows.count()); i++) {
-    const pick = (await rows.nth(i).locator("[data-supervisor-pick]").textContent()) ?? "";
-    if (pick.startsWith("My pick: allow.") && waiting(i)) safe++;
-  }
-  expect(safe).toBeGreaterThan(0);
-  await expect(pillsOf(popup).locator('[data-quick-pill="allow"]')).toHaveText(`Allow ${safe}`, {
-    timeout: 20_000,
-  });
-  await expect(status.getByRole("button", { name: /^Allow/ })).toHaveCount(0);
-  return safe;
+/** The one suggestion in the reply box: its words, muted, with the Tab hint; no pills anywhere. */
+async function expectSuggestion(popup: Locator, text: string) {
+  await expect(replyOf(popup)).toHaveAttribute("placeholder", text, { timeout: 20_000 });
+  await expect(replyOf(popup)).toHaveAttribute("data-suggestion", text);
+  await expect(hintOf(popup)).toHaveText("Tab");
+  await expect(popup.getByRole("group", { name: "Quick actions" })).toHaveCount(0);
+  await expect(popup.locator("[data-quick-pill]")).toHaveCount(0);
 }
 
 /** Overview with the Supervisor's popup open over it. */
@@ -131,8 +121,9 @@ test("opening the Supervisor posts one status message with its picks, and answer
       "My pick: decline. It changes git history or the remote, so check the branch before you answer.",
     );
     await expect(push.locator("[data-status-why]")).toHaveCount(0);
-    // No button of its own: "Allow N" is a pill above the reply box, N the safe approvals it lists.
-    await expectAllowPill(popup, status, () => true);
+    // No button of its own and no pills: one suggestion in the reply box, in plain words.
+    await expect(status.getByRole("button", { name: /^Allow/ })).toHaveCount(0);
+    await expectSuggestion(popup, "Allow the safe request");
     // Only 12px and 13px type, as every Supervisor update (the List's yellow count pill aside).
     const sizes = await status.evaluate((root) => {
       const found = new Set<string>();
@@ -238,7 +229,7 @@ test("the pick shows in the open List row and the Needs you dialog", async ({ pa
   }
 });
 
-test('the "Allow N" pill answers only the safe approvals the message listed, and leaves the rest', async ({
+test('"Allow the safe request", sent unchanged, answers only the safe approvals the message listed, and leaves the rest', async ({
   page,
 }) => {
   test.setTimeout(150_000);
@@ -270,16 +261,18 @@ test('the "Allow N" pill answers only the safe approvals the message listed, and
     await expect.poll(() => daemon.agent(cleanup.ui)?.pending.length).toBe(1);
 
     const needYou = status.locator('[data-status-group="need-you"]');
-    // The later approval is not in the message, so not in the pill's count.
-    const safe = await expectAllowPill(popup, status, () => true);
-    await pillsOf(popup)
-      .getByRole("button", { name: `Allow ${safe}`, exact: true })
-      .click();
-    // What it did ends the "need you" section, and the pill goes.
-    await expect(needYou.locator("[data-allow-all-result]")).toHaveText(
-      new RegExp(`^Allowed ${safe}\\.`),
-    );
-    await expect(pillsOf(popup).locator('[data-quick-pill="allow"]')).toHaveCount(0);
+    // The later approval is not in the message, so not in the suggestion's count.
+    await expectSuggestion(popup, "Allow the safe request");
+    const reply = replyOf(popup);
+    await reply.focus();
+    await page.keyboard.press("Tab");
+    await expect(reply).toHaveValue("Allow the safe request");
+    await page.keyboard.press("Enter");
+    // Sent as the person's words; what it did ends the "need you" section.
+    await expect(
+      log.locator("article").filter({ hasText: "Allow the safe request" }),
+    ).not.toHaveCount(0);
+    await expect(needYou.locator("[data-allow-all-result]")).toHaveText(/^Allowed 1\./);
     await expect(qa.getByText("Allowed", { exact: true })).toBeVisible();
     await expect.poll(() => daemon.agent(cleanup.tests)?.pending.length).toBe(0);
     // The risky push and the later approval still wait on the person.
@@ -325,143 +318,116 @@ async function withPush(page: Page) {
   return { cleanup, daemon, popup, log, status, composer };
 }
 
-test("the pills: a decline pill declines only its item, they hide while typing, three at most, and a message pill sends its words", async ({
+test("the suggestion: Tab hint, typing replaces, Escape dismisses; edited text approves nothing; Decline… declines only its item", async ({
   page,
 }) => {
   test.setTimeout(150_000);
   const { cleanup, daemon, popup, log, status, composer } = await withPush(page);
   try {
-    const pills = pillsOf(popup);
-    // Action pills first, then what the small model suggested; never more than three. The model's
-    // "Allow the push" never shows: a risky request gets no allow pill.
-    await expect(pills.getByRole("button")).toHaveText(
-      ["Allow 1", "Decline git push", "What's going on?"],
-      { timeout: 20_000 },
-    );
-    await expect(pills.getByRole("button", { name: /push/ })).toHaveText(["Decline git push"]);
-    // Fully rounded small outline buttons, at the popup's 13px, left-aligned with the reply box
-    // and as far above it as it is from the popup's edge.
-    const pill = pills.getByRole("button").first();
-    await expect(pill).toHaveAttribute("data-variant", "outline");
-    await expect(pill).toHaveCSS("font-size", "13px");
-    expect(
-      await pill.evaluate((n) => parseFloat(getComputedStyle(n).borderRadius)),
-    ).toBeGreaterThan(100);
-    const form = popup.locator("form:has([data-agent-composer])");
-    const box = async (target: Locator) => {
-      const found = await target.boundingBox();
-      if (!found) throw new Error("Not on screen");
-      return found;
-    };
-    const [pillBox, formBox, popupBox] = [await box(pills), await box(form), await box(popup)];
-    expect(Math.round(pillBox.x)).toBe(Math.round(formBox.x));
-    expect(Math.round(formBox.y - (pillBox.y + pillBox.height))).toBe(
-      Math.round(popupBox.y + popupBox.height - (formBox.y + formBox.height)),
-    );
-
-    // They hide while the reply box has text, and come back when it is empty.
-    await composer.fill("abc");
-    await expect(pills).toHaveCount(0);
-    await composer.fill("");
-    await expect(pills).toBeVisible();
-
-    // The decline pill declines that one request, and nothing else.
-    await pills.getByRole("button", { name: "Decline git push", exact: true }).click();
-    await expect.poll(() => daemon.agent(cleanup.notes)?.pending.length).toBe(0);
-    expect(daemon.agent(cleanup.tests)?.pending).toHaveLength(1);
-    await expect(
-      status.getByRole("article", { name: "Release editor wants to run git push origin main." }),
-    ).toContainText("Declined");
-    await expect(pills.getByRole("button", { name: /^Decline/ })).toHaveCount(0);
-
-    // Reached with the keyboard after the reply box's controls; Enter sends a message pill's
-    // words as the person's message.
-    const message = pills.locator('[data-quick-pill="message"]').last();
-    await expect(message).toBeVisible({ timeout: 20_000 });
-    const words = (await message.textContent()) ?? "";
-    const before = await log.locator("article").filter({ hasText: words }).count();
-    // Tab goes from the box's own controls on to the pills, in their order.
-    await popup.locator("form:has([data-agent-composer]) button:not([disabled])").last().focus();
-    const focusedPill = () =>
-      page.evaluate(() => document.activeElement?.getAttribute("data-quick-pill") ?? null);
-    await page.keyboard.press("Tab");
-    expect(await focusedPill()).toBe("allow");
-    for (let i = 0; i < 3 && (await message.evaluate((n) => n !== document.activeElement)); i++)
-      await page.keyboard.press("Tab");
-    await expect(message).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(log.locator("article").filter({ hasText: words })).toHaveCount(before + 1, {
-      timeout: 20_000,
-    });
-    // Nothing else was answered.
-    expect(daemon.agent(cleanup.tests)?.pending).toHaveLength(1);
-  } finally {
-    daemon.close();
-    await cleanup();
-  }
-});
-
-test("the likely next message: ghost text that Tab fills, Enter sends, typing replaces and Escape dismisses", async ({
-  page,
-}) => {
-  test.setTimeout(150_000);
-  const { cleanup, daemon, popup, log, composer } = await withPush(page);
-  try {
-    // Muted, in the empty box, instead of "Reply…".
-    await expect(composer).toHaveAttribute("placeholder", "Why decline the push?", {
-      timeout: 20_000,
-    });
+    // Safe requests first, in plain words, with the key that fills it in.
+    await expectSuggestion(popup, "Allow the safe request");
+    // Typing replaces it, and its hint goes; emptied, both come back.
     await composer.focus();
-    // Typing replaces it.
     await page.keyboard.type("x");
     await expect(composer).toHaveValue("x");
+    await expect(hintOf(popup)).toHaveCount(0);
     await page.keyboard.press("Backspace");
-    await expect(composer).toHaveAttribute("placeholder", "Why decline the push?");
-    // Tab fills it in, the caret at its end; Enter sends it.
+    await expectSuggestion(popup, "Allow the safe request");
+    // Tab fills it in, the caret at its end, and the hint goes.
     await page.keyboard.press("Tab");
-    await expect(composer).toHaveValue("Why decline the push?");
-    await expect(composer).toBeFocused();
+    await expect(composer).toHaveValue("Allow the safe request");
+    await expect(hintOf(popup)).toHaveCount(0);
     expect(await composer.evaluate((n: HTMLTextAreaElement) => n.selectionStart)).toBe(
-      "Why decline the push?".length,
+      "Allow the safe request".length,
     );
-    const sent = log.locator("article").filter({ hasText: "Why decline the push?" });
-    const before = await sent.count();
+    // Edited, it is only a message: nothing is approved.
+    await page.keyboard.type(" later");
+    const before = await log
+      .locator("article")
+      .filter({ hasText: "Allow the safe request later" })
+      .count();
     await page.keyboard.press("Enter");
-    await expect(sent).toHaveCount(before + 1, { timeout: 20_000 });
-    await expect(composer).toHaveValue("");
-    // Once the Supervisor has answered, a new one; Escape dismisses it and the popup stays open.
-    await expect.poll(() => daemon.agent(cleanup.supervisor)?.status ?? "idle").not.toBe("working");
-    await expect(composer).toHaveAttribute("data-suggestion", /./, { timeout: 20_000 });
+    await expect(
+      log.locator("article").filter({ hasText: "Allow the safe request later" }),
+    ).toHaveCount(before + 1, { timeout: 20_000 });
+    await expect
+      .poll(() => daemon.agent(cleanup.supervisor)?.status ?? "idle", { timeout: 20_000 })
+      .not.toBe("working");
+    expect(daemon.agent(cleanup.tests)?.pending).toHaveLength(1);
+    expect(daemon.agent(cleanup.notes)?.pending).toHaveLength(1);
+    // Escape dismisses it and the popup stays open.
+    await expectSuggestion(popup, "Allow the safe request");
     await composer.focus();
     await page.keyboard.press("Escape");
     await expect(composer).not.toHaveAttribute("data-suggestion", /./);
     await expect(composer).toHaveAttribute("placeholder", "Reply…");
+    await expect(hintOf(popup)).toHaveCount(0);
     await expect(popup).toBeVisible();
+
+    // With the safe request answered in its chat, the risky one it would decline, in plain words.
+    const qa = daemon.agent(cleanup.tests)?.pending[0];
+    await daemon.control.requestAgent(
+      { kind: "respond", sessionId: cleanup.tests, pendingId: qa?.id ?? "", decision: "accept" },
+      crypto.randomUUID(),
+    );
+    await expectSuggestion(popup, "Decline the push to main");
+    await composer.focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => daemon.agent(cleanup.notes)?.pending.length).toBe(0);
+    await expect(
+      log.locator("article").filter({ hasText: "Decline the push to main" }),
+    ).not.toHaveCount(0);
+    await expect(
+      status.getByRole("article", { name: "Release editor wants to run git push origin main." }),
+    ).toContainText("Declined");
   } finally {
     daemon.close();
     await cleanup();
   }
 });
 
-test("when the small model fails, only the action pills and the box's own prompt", async ({
+test("with nothing to answer, the small model's next message: Tab fills it and Enter sends it; if the model fails, the box's own prompt", async ({
   page,
 }) => {
   test.setTimeout(150_000);
-  const { cleanup, daemon, popup, composer } = await withPush(page);
+  const cleanup = await seedSupervisorWorkspaces(url);
+  const daemon = await connect();
   try {
-    const pills = pillsOf(popup);
-    await expect(pills.locator('[data-quick-pill="message"]')).not.toHaveCount(0, {
-      timeout: 20_000,
-    });
-    // The person's latest message makes the stand-in model fail.
+    // Nothing waits: the fixture's approval is answered before the popup opens.
+    await expect.poll(() => daemon.agent(cleanup.tests)?.pending.length).toBe(1);
+    const qa = daemon.agent(cleanup.tests)?.pending[0];
+    await daemon.control.requestAgent(
+      { kind: "respond", sessionId: cleanup.tests, pendingId: qa?.id ?? "", decision: "accept" },
+      crypto.randomUUID(),
+    );
+    await expect.poll(() => daemon.agent(cleanup.tests)?.pending.length).toBe(0);
+    const popup = await openPopup(page);
+    const log = popup.getByRole("log", { name: "Chat timeline" });
+    const composer = replyOf(popup);
+    // Never "What's going on?" right after a summary.
+    await expectSuggestion(popup, "Show what finished");
+    await composer.focus();
+    await page.keyboard.press("Tab");
+    await expect(composer).toHaveValue("Show what finished");
+    const sent = log.locator("article").filter({ hasText: "Show what finished" });
+    const before = await sent.count();
+    await page.keyboard.press("Enter");
+    await expect(sent).toHaveCount(before + 1, { timeout: 20_000 });
+    await expect(composer).toHaveValue("");
+    // The model step fails for the person's latest message: the box's own prompt, no hint.
+    await expect
+      .poll(() => daemon.agent(cleanup.supervisor)?.status ?? "idle", { timeout: 20_000 })
+      .not.toBe("working");
     await composer.fill("SUGGEST-FAIL please");
     await composer.press("Enter");
     await expect(composer).toHaveValue("");
-    await expect(pills.locator('[data-quick-pill="message"]')).toHaveCount(0, { timeout: 20_000 });
-    await expect(pills.getByRole("button")).toHaveText(["Allow 1", "Decline git push"]);
+    await expect
+      .poll(() => daemon.agent(cleanup.supervisor)?.status ?? "idle", { timeout: 20_000 })
+      .not.toBe("working");
     await expect(composer).toHaveAttribute("placeholder", "Reply…", { timeout: 20_000 });
     await expect(composer).not.toHaveAttribute("data-suggestion", /./);
-    expect(daemon.agent(cleanup.tests)?.pending).toHaveLength(1);
+    await expect(hintOf(popup)).toHaveCount(0);
   } finally {
     daemon.close();
     await cleanup();

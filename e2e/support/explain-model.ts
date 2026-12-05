@@ -17,7 +17,7 @@ export const fixtureExplainModel: ExplainModel = async ({ prompt, signal }) => {
     return {
       text: push
         ? "MESSAGE: Allow the push\nMESSAGE: What's going on?\nMESSAGE: Why decline the push?\nMESSAGE: Show what finished\nNEXT: Why decline the push?"
-        : "MESSAGE: What's going on?\nMESSAGE: Show what finished\nNEXT: What's going on?",
+        : "MESSAGE: What's going on?\nMESSAGE: Show what finished\nNEXT: Show what finished",
       model: "test-small",
     };
   }

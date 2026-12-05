@@ -1,4 +1,5 @@
 import { QUICK_PILLS_MAX, type SupervisorStatusItem } from "@concors/protocol";
+import { asksForStatus } from "./status.ts";
 
 /*
  * What the person might send the Supervisor next: up to three short messages for the pills above
@@ -53,7 +54,7 @@ export function suggestPrompt(context: SuggestContext): string {
 
 /** A suggestion that would answer a request for the person, which pills never send. */
 const ANSWERS =
-  /^(?:please\s+)?(?:allow|approve|accept|confirm|grant|run|go ahead|yes|ok(?:ay)?|sure|do it|ship it|merge|push|deploy|delete|remove)\b/i;
+  /^(?:please\s+)?(?:allow|approve|accept|decline|deny|reject|confirm|grant|run|go ahead|yes|no|ok(?:ay)?|sure|do it|ship it|merge|push|deploy|delete|remove)\b/i;
 
 /** One line the model wrote, as a pill or the reply box would send it; null when it should not be. */
 export function suggestion(raw: string): string | null {
@@ -68,14 +69,22 @@ export function suggestion(raw: string): string | null {
 }
 
 /** The model's answer read: up to three messages, distinct, and the likeliest when it named one. */
-export function suggestionLines(raw: string): { messages: string[]; next?: string } {
+export function suggestionLines(
+  raw: string,
+  /** The Supervisor has just summarised: asking what is going on again is never suggested. */
+  summarised = false,
+): { messages: string[]; next?: string } {
+  const read = (line: string) => {
+    const text = suggestion(line);
+    return text && summarised && asksForStatus(text) ? null : text;
+  };
   const messages: string[] = [];
   for (const match of raw.matchAll(/^\s*\**MESSAGE\**\s*:\s*(.+?)\s*$/gim)) {
-    const text = suggestion(match[1] ?? "");
+    const text = read(match[1] ?? "");
     if (text && !messages.some((m) => m.toLowerCase() === text.toLowerCase())) messages.push(text);
     if (messages.length === QUICK_PILLS_MAX) break;
   }
   const said = /^\s*\**NEXT\**\s*:\s*(.+?)\s*$/im.exec(raw)?.[1];
-  const next = said ? suggestion(said) : null;
+  const next = said ? read(said) : null;
   return { messages, ...(next ? { next } : {}) };
 }

@@ -8,7 +8,7 @@ import {
   SUPERVISOR_LEFT_TITLE,
   SUPERVISOR_STATUS_TITLE,
   SupervisorStatusSchema,
-  type SupervisorControlSchema,
+  SupervisorControlSchema,
   type AgentOperation,
   type SupervisorDelivery,
 } from "@concors/protocol";
@@ -2766,8 +2766,9 @@ describe("status message and Allow all", () => {
       status: "ok",
       suggestions: {
         status: "ready",
-        // Never one that would allow anything; at most three.
-        messages: ["Why decline the push?", "What's going on?", "Show what finished"],
+        // Never one that would allow anything, nor asking what is going on right after the
+        // status message; at most three.
+        messages: ["Why decline the push?", "Show what finished", "One too many"],
         next: "Why decline the push?",
       },
     });
@@ -2787,5 +2788,65 @@ describe("status message and Allow all", () => {
       status: "ok",
       suggestions: { status: "failed", messages: [] },
     });
+  });
+
+  it("records an accepted suggestion as the person's words, starts no turn, and acts on what still waits", async () => {
+    const f = await setup(picker);
+    const tests = await waiting(f, "Please approve the test command");
+    const push = await waiting(f, "Please approve the push");
+    await opened(f);
+    const message = statuses(f)[0]!;
+    const turns = f.store.agent(f.source.id).turnId;
+    const said = (text: string) =>
+      f.store
+        .agentConversation(f.source.id)
+        .items.filter((i) => i.kind === "user" && i.text === text);
+    const allowed = await f.manager.allowAll({
+      type: "supervisor.request",
+      requestId: randomUUID(),
+      operation: { kind: "allow-all", itemId: message.id, said: "Allow the safe request" },
+    });
+    expect(allowed.outcome.status).toBe("ok");
+    expect(said("Allow the safe request")).toHaveLength(1);
+    // No model turn ran for it.
+    expect(f.store.agent(f.source.id).turnId).toBe(turns);
+    await expect.poll(() => f.store.agent(tests.id).pending.length).toBe(0);
+    expect(f.store.agent(push.id).pending).toHaveLength(1);
+    // Answered in its chat before the decline is sent: nothing to decline, and the message says so.
+    const entry = detail(message).items.find((e) => e.sessionId === push.id)!;
+    await f.request({
+      kind: "respond",
+      sessionId: push.id,
+      pendingId: f.store.agent(push.id).pending[0]!.id,
+      decision: "accept",
+    });
+    await expect.poll(() => f.store.agent(push.id).pending.length).toBe(0);
+    const declined = await f.manager.declineItem({
+      type: "supervisor.request",
+      requestId: randomUUID(),
+      operation: {
+        kind: "decline-item",
+        itemId: message.id,
+        entryId: entry.id,
+        said: "Decline the push to main",
+      },
+    });
+    expect(declined.outcome.status).toBe("ok");
+    expect(said("Decline the push to main")).toHaveLength(1);
+    expect(
+      detail(f.store.agentItem(f.source.id, message.id)!).items.find((e) => e.id === entry.id)
+        ?.outcome,
+    ).toBe("answered");
+  });
+
+  it("never gives the Supervisor model a way to approve or decline", () => {
+    for (const kind of ["respond", "allow-all", "decline-item", "approve", "decline"])
+      expect(
+        SupervisorControlSchema.safeParse({
+          requestId: randomUUID(),
+          operation: { kind, sessionId: randomUUID(), itemId: "x", entryId: "y" },
+        }).success,
+        kind,
+      ).toBe(false);
   });
 });
