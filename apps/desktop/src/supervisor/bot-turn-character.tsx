@@ -10,6 +10,9 @@ import {
 import { TURN_CHARACTER_SIZE, canDrawCharacter } from "./bot-turn-state";
 import { BotCharacterMark } from "./bot-character-mark";
 
+/** A bot's chat: the room between a group and the person's messages, wider than inside a group. */
+export const BOT_CHAT_GAP = "space-y-6";
+
 /**
  * One group of a bot's replies in its own chat: the bot's name above, then what it sent, with its
  * character in a gutter to the left, at the group's foot, level with its last line. The content
@@ -37,7 +40,8 @@ export function BotReplyGroup({
         <p data-bot-group-name="" className="mb-1 truncate text-xs text-muted-foreground">
           {name}
         </p>
-        <div className="space-y-5">{children}</div>
+        {/* Closer than the chat's own rows (`BOT_CHAT_GAP`), so the group reads as one. */}
+        <div className="space-y-3">{children}</div>
       </div>
     </div>
   );

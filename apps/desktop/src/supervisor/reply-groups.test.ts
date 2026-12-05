@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { replyGroups } from "./reply-groups";
+import { isWorkedFor, replyGroups } from "./reply-groups";
 
 const user = (id: string) => ({ id, kind: "user" });
 const bot = (id: string, kind = "assistant") => ({ id, kind });
@@ -35,5 +35,17 @@ describe("a bot's chat in groups", () => {
     expect(replyGroups([user("u1")], false)).toEqual([{ kind: "user", item: user("u1") }]);
     // The group keeps its key as the reply arrives, so its character stays.
     expect(replyGroups([user("u1"), bot("a1")], true).at(-1)).toMatchObject({ key: "group:u1" });
+  });
+});
+
+describe('a turn\'s own "Worked for" line', () => {
+  const line = { id: "turn:t1", kind: "system", turnId: "t1", status: "completed", text: "4s" };
+  it("is the finished turn's duration row", () => {
+    expect(isWorkedFor(line)).toBe(true);
+  });
+  it("is not another notice, a turn still running, or one with other words", () => {
+    expect(isWorkedFor({ ...line, id: "n1" })).toBe(false);
+    expect(isWorkedFor({ ...line, status: "running" })).toBe(false);
+    expect(isWorkedFor({ ...line, status: "failed", text: "Fixture failure" })).toBe(false);
   });
 });

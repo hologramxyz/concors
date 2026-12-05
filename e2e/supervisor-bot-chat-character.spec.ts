@@ -113,6 +113,39 @@ function groupsOf(scope: Locator) {
   );
 }
 
+/**
+ * The room between the chat's rows, rounded to 0.01px: `rows` between the column's own rows (a
+ * bot's groups and the person's messages, or every message elsewhere); in each group, `items`
+ * between its rows (the last to a turn's own "Worked for" is `workedFor`), `name` from the name
+ * line to the first row, and `copy` from a reply's text to its copy row.
+ */
+function spacing(scope: Locator) {
+  return scope.getByRole("log").evaluate((log) => {
+    const round = (n: number) => Math.round(n * 100) / 100;
+    const box = (element: Element) => element.getBoundingClientRect();
+    const between = (list: Element[]) =>
+      list.slice(1).map((row, i) => round(box(row).top - box(list[i] as Element).bottom));
+    const rows = [...(log.querySelector(".max-w-chat")?.children ?? [])];
+    const items: number[] = [];
+    const workedFor: number[] = [];
+    for (const list of log.querySelectorAll("[data-bot-group-content] > div")) {
+      const kids = [...list.children];
+      for (const [i, gap] of between(kids).entries())
+        (kids[i + 1]?.textContent?.startsWith("Worked for") ? workedFor : items).push(gap);
+    }
+    const name = [...log.querySelectorAll("[data-bot-group-name]")].map((line) => {
+      const first = line.nextElementSibling?.firstElementChild;
+      return first ? round(box(first).top - box(line).bottom) : NaN;
+    });
+    const copy = [...log.querySelectorAll("[data-bot-group] article")].flatMap((article) => {
+      const text = article.querySelector(".chat-markdown");
+      const row = text?.nextElementSibling;
+      return text && row ? [round(box(row).top - box(text).bottom)] : [];
+    });
+    return { rows: between(rows), items, workedFor, name, copy };
+  });
+}
+
 /** Where the person's messages sit in the chat's column: 0s when at its right edge, full row. */
 function userPlaces(scope: Locator) {
   return scope.locator("[data-user-message]").evaluateAll((rows) =>
@@ -171,6 +204,8 @@ test("a bot's replies come in groups under its name, its character at each group
     // Where the person's message sits there: the bot's chat keeps it.
     const supervisorPlace = (await userPlaces(log))[0];
     expect(supervisorPlace).toEqual({ right: 0, left: 0, width: 0 });
+    // Its rows keep today's room.
+    for (const gap of (await spacing(start)).rows) expect(gap).toBe(16.25);
 
     // A workspace chat at work keeps it too.
     const sidebar = page.getByRole("navigation", { name: "Primary" });
@@ -178,6 +213,7 @@ test("a bot's replies come in groups under its name, its character at each group
     const pane = page.locator("[data-pane-id]").filter({ has: page.locator("[data-live-line]") });
     await expect(pane.locator("[data-live-line]").first()).toBeVisible({ timeout: 20000 });
     await expect(gutterParts).toHaveCount(0);
+    for (const gap of (await spacing(pane.first())).rows) expect(gap).toBe(16.25);
     await expect(page.locator("[data-group-character]")).toHaveCount(0);
 
     // A bot of its own, with the look it was made with.
@@ -416,6 +452,33 @@ test("a bot's replies come in groups under its name, its character at each group
     expect(await statesSeen(page)).not.toContain("success");
     expect((await statesSeen(page)).at(-1)).toBe("still");
 
+    // A turn of tools only: its "Worked for" sits close under them.
+    await send("primitive-tool-run");
+    await expect(groups).toHaveCount(7);
+    await expect(latest.getByText(/^Worked for/)).toBeVisible();
+    await expect(latest.locator('[data-group-character="still"]')).toHaveCount(1, {
+      timeout: 10000,
+    });
+    // Inside a group the rows sit closer than the groups and the person's messages do: the name
+    // line 3.25px above, 9.75px between rows, 6.5px to the copy row or "Worked for"; 19.5px
+    // between a group and a message.
+    const room = await spacing(start);
+    test.info().annotations.push({ type: "spacing", description: JSON.stringify(room) });
+    for (const gap of room.rows) expect(gap).toBe(19.5);
+    for (const gap of room.name) expect(gap).toBe(3.25);
+    for (const gap of room.items) expect(gap).toBe(9.75);
+    for (const gap of [...room.copy, ...room.workedFor]) expect(gap).toBe(6.5);
+    expect(room.items.length).toBeGreaterThan(0);
+    expect(room.workedFor.length).toBeGreaterThan(0);
+    expect(Math.max(...room.name, ...room.items, ...room.copy, ...room.workedFor)).toBeLessThan(
+      Math.min(...room.rows),
+    );
+    // And the character stays level with each group's last line.
+    for (const group of await groupsOf(start))
+      expect(Math.abs((group.mark?.bottom ?? 0) - (group.last?.bottom ?? 0))).toBeLessThanOrEqual(
+        1,
+      );
+
     // A rename shows in every group's name line.
     const renamed = `${name} Two`;
     await page
@@ -426,7 +489,7 @@ test("a bot's replies come in groups under its name, its character at each group
     await settings.getByRole("textbox", { name: "Name", exact: true }).fill(renamed);
     await settings.getByRole("button", { name: "Save", exact: true }).click();
     await expect(settings).toHaveCount(0);
-    await expect(start.locator("[data-bot-group-name]")).toHaveText(Array(6).fill(renamed));
+    await expect(start.locator("[data-bot-group-name]")).toHaveText(Array(7).fill(renamed));
 
     // A narrow chat: the gutter stays, the content wraps, nothing scrolls sideways.
     await page.setViewportSize({ width: 700, height: 850 });

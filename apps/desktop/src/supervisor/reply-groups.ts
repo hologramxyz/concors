@@ -33,3 +33,19 @@ export function replyGroups<T extends { id: string; kind: string }>(
   if (open && !group) blocks.push({ kind: "group", key: `group:${after}`, items: [] });
   return blocks;
 }
+
+/** A finished turn's own "Worked for" line (a turn with no reply to carry it). */
+export function isWorkedFor(item: {
+  id: string;
+  kind: string;
+  turnId?: string;
+  status?: string;
+  text?: string;
+}) {
+  return (
+    item.kind === "system" &&
+    item.id === `turn:${item.turnId}` &&
+    item.status === "completed" &&
+    /^\d+s$/.test(item.text ?? "")
+  );
+}

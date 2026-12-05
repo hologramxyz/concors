@@ -23,8 +23,13 @@ import { ChatTopInsetContext } from "./top-inset";
 import { OwnFolderContext } from "./short-path";
 import { botName } from "@/supervisor/pane";
 import { botLook } from "@/supervisor/bot-look";
-import { BotReplyGroup, GroupCharacter, LiveSlot } from "@/supervisor/bot-turn-character";
-import { replyGroups } from "@/supervisor/reply-groups";
+import {
+  BOT_CHAT_GAP,
+  BotReplyGroup,
+  GroupCharacter,
+  LiveSlot,
+} from "@/supervisor/bot-turn-character";
+import { isWorkedFor, replyGroups } from "@/supervisor/reply-groups";
 import { canDrawCharacter, liveCharacterState, useTurnPhase } from "@/supervisor/bot-turn-state";
 import {
   type ReactNode,
@@ -831,15 +836,22 @@ export function Chat({
         const last = block.items.at(-1);
         return (
           <BotReplyGroup key={block.key} name={bot ?? ""} character={groupCharacter(latest, last)}>
-            {block.items.map((item) =>
+            {block.items.map((item, i) =>
               itemRow(
                 item,
                 latest && item.id === anchor && slot("mt-1"),
-                // Once its turn is over, the last line is at least the character's height,
-                // centred on it.
-                item === last && !(latest && showLive)
-                  ? "flex min-h-[28px] flex-col justify-center outline-none"
-                  : "outline-none",
+                [
+                  "outline-none",
+                  // Once its turn is over, the last line is at least the character's height,
+                  // centred on it.
+                  item === last &&
+                    !(latest && showLive) &&
+                    "flex min-h-[28px] flex-col justify-center",
+                  // A turn's own "Worked for" sits close under what it closes, as a reply's does.
+                  block.items[i + 1] && isWorkedFor(block.items[i + 1] as TimelineEntry) && "mb-2",
+                ]
+                  .filter(Boolean)
+                  .join(" "),
               ),
             )}
             {latest && anchor === null && slot()}
@@ -880,7 +892,7 @@ export function Chat({
                 style={topInset ? { paddingTop: topInset } : undefined}
                 onScroll={onScroll}
               >
-                <div className="mx-auto max-w-chat space-y-5">
+                <div className={`mx-auto max-w-chat ${blocks ? BOT_CHAT_GAP : "space-y-5"}`}>
                   {canResume && agent && (
                     <ProviderSwitchNotice agent={agent} disabled={!connected || busy} />
                   )}
