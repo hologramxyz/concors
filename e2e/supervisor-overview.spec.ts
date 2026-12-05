@@ -1011,6 +1011,8 @@ test("Overview's toolbar holds still between List and Board, which start at one 
     const headers = list(page).locator("section > div:first-child");
     for (const header of await headers.all())
       expect(Math.round((await header.boundingBox())?.height ?? 0)).toBe(36);
+    await page.mouse.move(0, 0);
+    const askRights = new Set<number>();
     for (const section of await list(page).locator("section").all()) {
       const band = await section.locator("> div").first().boundingBox();
       const toggle = section.locator("h2 button");
@@ -1024,19 +1026,31 @@ test("Overview's toolbar holds still between List and Board, which start at one 
       for (const row of await section.locator('[data-overview-card="row"]').all()) {
         const box = await row.boundingBox();
         expect(Math.round(box?.height ?? 0)).toBe(44);
-        // A List this narrow gives every shut row, in any group, asking's icon alone.
-        expect(
-          await row.evaluate((li) =>
-            [...li.querySelectorAll("button")]
-              .filter(
-                (b) =>
-                  (b.textContent === "Ask Supervisor" ||
-                    b.getAttribute("aria-label") === "Ask Supervisor") &&
-                  getComputedStyle(b).display !== "none",
-              )
-              .map((b) => b.getAttribute("aria-label") ?? "words"),
-          ),
-        ).toEqual(["Ask Supervisor"]);
+        // Every row, in any group, shows asking at rest: its icon alone, in a button 28px tall,
+        // the answers' size. Without answers, it ends 12px before the age, the same on every row.
+        const ask = await row.evaluate((li) => {
+          const asks = [...li.querySelectorAll("button")].filter(
+            (b) =>
+              (b.textContent === "Ask Supervisor" ||
+                b.getAttribute("aria-label") === "Ask Supervisor") &&
+              getComputedStyle(b).display !== "none",
+          );
+          const box = asks[0]?.getBoundingClientRect();
+          const age = li.querySelector("[data-overview-age]")?.getBoundingClientRect();
+          return {
+            names: asks.map((b) => b.getAttribute("aria-label") ?? "words"),
+            opacity: asks[0] ? getComputedStyle(asks[0]).opacity : "",
+            height: Math.round(box?.height ?? 0),
+            answers: !!li.querySelector("[data-overview-answers]"),
+            right: Math.round(box?.right ?? 0),
+            toAge: Math.round((age?.left ?? 0) - (box?.right ?? 0)),
+          };
+        });
+        expect(ask).toMatchObject({ names: ["Ask Supervisor"], opacity: "1", height: 28 });
+        if (!ask.answers) {
+          expect(ask.toAge).toBe(12);
+          askRights.add(ask.right);
+        }
         // The row's mark under the header's, its "Workspace / Chat" under the header's label,
         // and the band, the row and the header spanning the same edges.
         const mark = await row.locator("span[aria-hidden]").first().boundingBox();
@@ -1053,6 +1067,8 @@ test("Overview's toolbar holds still between List and Board, which start at one 
         expect(Math.abs((headerMark?.x ?? 0) - (band?.x ?? 0) - left)).toBeLessThan(1);
       }
     }
+    // Rows without answers line their asking up down the column.
+    expect(askRights.size).toBe(1);
     // Two text sizes only, on the List and on the Board: the body size and the small one. The
     // Needs you count keeps the sidebar's yellow pill as it is.
     const sizes = (root: Locator) =>
@@ -1201,17 +1217,16 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
           opacity *= Number(getComputedStyle(node).opacity);
         return opacity;
       });
-    // At rest a shut row shows its answers at the right, 12px before its age, but not asking.
+    // At rest a shut row shows asking and its answers at the right, 12px before its age.
     await page.mouse.move(0, 0);
-    await expect.poll(() => shown(visibleButtons("Ask Supervisor"))).toBe(0);
-    for (const name of ["Allow once", "Decline"])
+    for (const name of ["Ask Supervisor", "Allow once", "Decline"])
       await expect.poll(() => shown(visibleButtons(name))).toBe(1);
     const declineBox = await visibleButtons("Decline").boundingBox();
     const ageLeft = await qa
       .locator("[data-overview-age]")
       .evaluate((el) => el.getBoundingClientRect().left);
     expect(Math.round(ageLeft - (declineBox?.x ?? 0) - (declineBox?.width ?? 0))).toBe(12);
-    // Hovered, the row takes the hover surface and shows asking too; the answers stay put.
+    // Hovered, the row takes the hover surface; asking and the answers stay put.
     const surface = (li: typeof qa) => li.evaluate((el) => getComputedStyle(el).backgroundColor);
     const rest = await surface(qa);
     await toggle("Game QA").hover({ position: { x: 8, y: 6 } });
@@ -1220,8 +1235,8 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     expect(await surface(qa)).not.toBe(rest);
     expect(await answerBoxes()).toEqual(before);
     await page.mouse.move(0, 0);
-    await expect.poll(() => shown(visibleButtons("Ask Supervisor"))).toBe(0);
-    // Tabbing onto it shows asking too, and Tab then goes through the answers, then asking.
+    await expect.poll(() => shown(visibleButtons("Ask Supervisor"))).toBe(1);
+    // Tab goes from the row to its name, asking, then the answers.
     await toggle("Release editor").focus();
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
@@ -1577,8 +1592,8 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
     expect(nameCut).toBe(true);
 
     // At any List width, shut or open, asking is its icon alone, named "Ask Supervisor" by its label
-    // and tooltip, shown on hover and open, in a room kept for it. The whole line fits down to a
-    // 560px List: nothing on it runs past the row's edge or moves as asking shows.
+    // and tooltip, always shown beside the answers. The whole line fits down to a 560px List:
+    // nothing on it runs past the row's edge or moves as the row is hovered or opened.
     const listEl = list(page);
     const listWidth = () =>
       listEl.evaluate((el) => {
@@ -1616,6 +1631,18 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
           scrolls: !!body && body.scrollWidth > body.clientWidth,
           words: !!words,
           icon: icon ? Math.round(icon.getBoundingClientRect().width) : null,
+          iconHeight: icon ? Math.round(icon.getBoundingClientRect().height) : null,
+          ...(() => {
+            const [first, second] = [...li.querySelectorAll("[data-overview-answers] button")].map(
+              (b) => b.getBoundingClientRect(),
+            );
+            const at = icon?.getBoundingClientRect();
+            return {
+              answerHeight: Math.round(first?.height ?? -1),
+              answerGap: Math.round(((second?.left ?? 0) - (first?.right ?? 0)) * 10) / 10,
+              gap: Math.round(((first?.left ?? 0) - (at?.right ?? 0)) * 10) / 10,
+            };
+          })(),
           count: buttons.filter(
             (b) =>
               b.textContent === "Ask Supervisor" ||
@@ -1640,11 +1667,14 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
         .getByRole("button", { name: "Close Supervisor" })
         .click();
     };
-    // Its icon alone, as wide as the Board card's, the only Ask on the line, at full strength.
+    // Its icon alone in a square outline button as tall as the answers, the only Ask on the line,
+    // at full strength, with the gap to the first answer that the answers keep between them.
     const iconOnly = (at: Awaited<ReturnType<typeof line>>) => {
       expect(at.words).toBe(false);
-      expect(at.icon).toBeGreaterThan(0);
-      expect(at.icon).toBeLessThanOrEqual(16);
+      expect(at.icon).toBe(at.answerHeight);
+      expect(at.iconHeight).toBe(at.answerHeight);
+      expect(at.gap).toBe(at.answerGap);
+      expect(at.opacity).toBe("1");
       expect(at.count).toBe(1);
       expect(at.overflow).toBeLessThanOrEqual(0.5);
       expect(at.scrolls).toBe(false);
@@ -1653,14 +1683,10 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
     for (const width of [1200, 840, 700, 560]) {
       await listAt(width);
       await page.mouse.move(0, 0);
-      const rest = await line();
-      iconOnly(rest);
-      expect(rest.opacity).toBe("0");
+      iconOnly(await line());
       const restAt = await layoutOf(qa);
       await review.hover({ position: { x: 8, y: 6 } });
-      const hovered = await line();
-      iconOnly(hovered);
-      expect(hovered.opacity).toBe("1");
+      iconOnly(await line());
       expect(await layoutOf(qa)).toEqual(restAt);
       await expect(askButton).toHaveCount(1);
       await expect(askButton).toHaveAccessibleName("Ask Supervisor");
@@ -1670,10 +1696,9 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
       await review.click({ position: { x: 8, y: 6 } });
       await expect(review).toHaveAttribute("aria-expanded", "true");
       await page.mouse.move(0, 0);
-      const opened = await line();
-      iconOnly(opened);
-      expect(opened.opacity).toBe("1");
-      expect((await layoutOf(qa)).ask).toEqual(restAt.ask);
+      iconOnly(await line());
+      // The line holds still; only the card grows below it.
+      expect({ ...(await layoutOf(qa)), height: restAt.height }).toEqual(restAt);
       await asks();
       await review.click({ position: { x: 8, y: 6 } });
       await expect(review).toHaveAttribute("aria-expanded", "false");

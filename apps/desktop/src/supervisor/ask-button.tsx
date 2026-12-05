@@ -1,6 +1,7 @@
 import { MessageCircle } from "lucide-react";
 import { cn } from "cn";
 import { ControlTooltip } from "@/agents/control-tooltip";
+import { Button } from "@/components/ui/button";
 
 /** "Ask Supervisor" or "Ask <bot>" on a Needs you card or row. */
 export function AskButton({
@@ -10,6 +11,7 @@ export function AskButton({
   onPointerDown,
   className,
   iconOnly = false,
+  outline = false,
 }: {
   label: string;
   disabled: boolean;
@@ -20,7 +22,25 @@ export function AskButton({
   className?: string | undefined;
   /** Its icon alone, named by its tooltip: a Board card's footer beside the answers. */
   iconOnly?: boolean;
+  /** A square outline icon button beside the answers, as tall as they are: a List row's. */
+  outline?: boolean;
 }) {
+  if (outline)
+    return (
+      <ControlTooltip text={label}>
+        <Button
+          size="icon-sm"
+          variant="outline"
+          disabled={disabled}
+          onClick={onClick}
+          onPointerDown={onPointerDown}
+          aria-label={label}
+          className={cn("pointer-events-auto", className)}
+        >
+          <MessageCircle />
+        </Button>
+      </ControlTooltip>
+    );
   const button = (
     <button
       type="button"

@@ -142,8 +142,9 @@ export function OverviewCard({
   // chat's own hover actions do.
   const reveal =
     "opacity-0 transition-opacity group-hover/item:opacity-100 group-has-[:focus-visible]/item:opacity-100 motion-reduce:transition-none";
-  // A desktop shows asking only on the item in hand; a phone, on what waits for the person.
-  const ask = (className?: string, iconOnly = false) =>
+  // A Board card shows asking only on the item in hand, a List row always; a phone, on what waits
+  // for the person.
+  const ask = (className?: string, iconOnly = false, outline = false) =>
     compact ? (
       waiting && <AskButton label="Ask Supervisor" disabled={!canAsk} onClick={() => onAsk()} />
     ) : (
@@ -157,7 +158,12 @@ export function OverviewCard({
           quote.current = undefined;
         }}
         iconOnly={iconOnly}
-        className={cn(reveal, (selected || open) && "opacity-100", className)}
+        outline={outline}
+        className={cn(
+          !outline && reveal,
+          !outline && (selected || open) && "opacity-100",
+          className,
+        )}
       />
     );
   // A List row's answers are always on its line, right after its sentence, and stay put as it opens
@@ -318,16 +324,18 @@ export function OverviewCard({
             {sentence}
           </p>
         </div>
-        {/* Asking just left of the answers, while the row is in hand or open: its icon alone,
-            named by its tooltip, as on a Board card. Its room is kept, so nothing moves as it
-            shows. */}
-        {ask("ml-0 shrink-0", true)}
         {changed()}
         {/* The answers in a column of their own at the right, ending 12px before the age, so the
             last answer's edge is the same on every row, at rest, hovered, open or shut. Ages line
             up in a slot of their own: "now", "5m", "12h", "3d". */}
         <span className="flex shrink-0 items-center gap-[12px]">
-          {answers}
+          {/* Asking, always there on every row: an outline icon button as tall as the answers,
+              just left of them with the gap they keep between each other, so the three read as
+              one group; on a row without answers, the last thing before its age. */}
+          <span className="flex shrink-0 items-center gap-1.5">
+            {ask(undefined, true, true)}
+            {answers}
+          </span>
           <span data-overview-age="" className={cn("w-8 shrink-0 text-right", quiet)}>
             {age}
           </span>
