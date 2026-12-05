@@ -12,13 +12,25 @@ import { chatAgentStatus, dotColor, failedStatus, type AgentStatus } from "./age
  * again. Spinning a group inside the SVG instead made WebKit lay out the entire window on every
  * frame, a whole core with long chats on screen.
  */
-export function AgentLoadingIcon({ className = "size-4" }: { className?: string }) {
+export function AgentLoadingIcon({
+  className = "size-4",
+  still = false,
+}: {
+  className?: string;
+  /** Its resting shape, muted and not turning: nothing is running. */
+  still?: boolean;
+}) {
   return (
     <svg
       aria-hidden="true"
       viewBox="0 0 20 20"
       fill="none"
-      className={`${className} animate-spin text-primary [animation-duration:1.4s] motion-reduce:animate-none`}
+      data-still={still || undefined}
+      className={
+        still
+          ? `${className} text-muted-foreground`
+          : `${className} animate-spin text-primary [animation-duration:1.4s] motion-reduce:animate-none`
+      }
     >
       <circle cx="10" cy="10" r="7" stroke="currentColor" strokeWidth="1.5" opacity="0.2" />
       <path d="M10 3a7 7 0 0 1 7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />

@@ -19,15 +19,25 @@ import { TryAgain } from "./try-again";
 /**
  * A group's mark, the app's own for each state: the yellow dot for Needs you (red for a failure),
  * the working spinner, the review dot for Ready for review, and the step check for Done (a failed
- * turn's cross there). On each group's header and on each of its rows.
+ * turn's cross there). On each group's header and on each of its rows. An empty group's header
+ * says so: Needs you's dot muted, Working's spinner still and muted.
  */
-export function GroupIcon({ group, failed = false }: { group: OverviewGroup; failed?: boolean }) {
+export function GroupIcon({
+  group,
+  failed = false,
+  empty = false,
+}: {
+  group: OverviewGroup;
+  failed?: boolean;
+  /** A header whose group has no chats. */
+  empty?: boolean;
+}) {
   return (
     <span aria-hidden="true" className="flex size-[20px] shrink-0 items-center justify-center">
       {group === "Needs you" ? (
-        <SidebarDot dot="attention" failed={failed} />
+        <SidebarDot dot="attention" failed={failed} muted={empty} />
       ) : group === "Working" ? (
-        <AgentLoadingIcon className="size-3.5" />
+        <AgentLoadingIcon className="size-3.5" still={empty} />
       ) : group === "Ready for review" ? (
         <SidebarDot dot="done" />
       ) : failed ? (

@@ -152,7 +152,7 @@ export function OverviewList({
               // Done is history, seen already: it starts folded to its header so what needs you,
               // what runs and what is ready for review lead.
               defaultExpanded={group !== "Done"}
-              lead={<GroupIcon group={group} />}
+              lead={<GroupIcon group={group} empty={grouped.length === 0} />}
               count={<GroupCount group={group} count={grouped.length} />}
               className={compact ? PHONE_BAND : BAND}
               // On a desktop, nothing left of the mark: the chevron after the count, and the

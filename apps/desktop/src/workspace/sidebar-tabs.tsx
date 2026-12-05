@@ -91,9 +91,25 @@ export function RowWorking() {
  * A status dot, in whole pixels: the browser paints a box on whole pixels, so a dot sized in rem
  * (4.875px at the app's 13px root) came out 4 wide and 5 tall wherever its row fell between them.
  */
-export function SidebarDot({ dot, failed = false }: { dot: AgentDot; failed?: boolean }) {
+export function SidebarDot({
+  dot,
+  failed = false,
+  muted = false,
+}: {
+  dot: AgentDot;
+  failed?: boolean;
+  /** In the muted foreground colour: a header whose group is empty. */
+  muted?: boolean;
+}) {
   return (
-    <span aria-hidden="true" className={cn("size-[5px] rounded-full", dotColor(dot, failed))} />
+    <span
+      aria-hidden="true"
+      data-muted={muted || undefined}
+      className={cn(
+        "size-[5px] rounded-full",
+        muted ? "bg-muted-foreground" : dotColor(dot, failed),
+      )}
+    />
   );
 }
 

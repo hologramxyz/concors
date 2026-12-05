@@ -37,6 +37,23 @@ const boardNeeds = async (page: Page) => {
   return column;
 };
 
+/**
+ * A Board column header's mark: whether Working's spinner turns, and Needs you's dot colour.
+ */
+const headerMarks = (page: Page) =>
+  page.locator("[data-board]").evaluate((board) => {
+    const header = (group: string) =>
+      board.querySelector(`[data-board-column="${group}"] section > div:first-child h2 button`);
+    const spinner = header("Working")?.querySelector("svg");
+    const dot = header("Needs you")?.querySelector("span[aria-hidden] > span");
+    return {
+      spinning: spinner ? getComputedStyle(spinner).animationName !== "none" : null,
+      still: spinner?.hasAttribute("data-still") ?? null,
+      dotMuted: dot?.hasAttribute("data-muted") ?? null,
+      dotClass: dot?.className ?? "",
+    };
+  });
+
 test("Overview loads activity before showing its empty state", async ({ page }) => {
   const release = Promise.withResolvers<undefined>();
   await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
@@ -933,6 +950,17 @@ test("Overview switches between List and Board, filters by workspace, and rememb
     ).toEqual(order);
     await expect(board.locator("[data-board-card]", { hasText: "Release editor" })).toHaveCount(1);
     await expect(board.locator("[data-board-card]", { hasText: "Game QA" })).toHaveCount(0);
+    // Empty groups' headers say so: Working's spinner still and muted, Needs you's dot muted.
+    await expect(board.locator('[data-board-column="Working"] [data-board-card]')).toHaveCount(0);
+    await expect(board.locator('[data-board-column="Needs you"] [data-board-card]')).toHaveCount(0);
+    await expect
+      .poll(() => headerMarks(page))
+      .toMatchObject({
+        spinning: false,
+        still: true,
+        dotMuted: true,
+      });
+    expect((await headerMarks(page)).dotClass).toContain("bg-muted-foreground");
     for (const padding of await board
       .locator("[data-board-column]")
       .evaluateAll((columns) =>
@@ -950,6 +978,16 @@ test("Overview switches between List and Board, filters by workspace, and rememb
     await filter.click();
     await page.getByRole("menuitemradio", { name: "All workspaces" }).click();
     await expect(board.locator("[data-board-card]", { hasText: "Game QA" })).toHaveCount(1);
+    // With a chat in each, Working's spinner turns and Needs you's dot is yellow.
+    await expect(board.locator("[data-board-card]", { hasText: "HUD polish" })).toHaveCount(1);
+    await expect
+      .poll(() => headerMarks(page))
+      .toMatchObject({
+        spinning: true,
+        still: false,
+        dotMuted: false,
+      });
+    expect((await headerMarks(page)).dotClass).toContain("bg-warning");
     await views.getByRole("tab", { name: "List" }).click();
     await expect(overview).toBeVisible();
   } finally {
