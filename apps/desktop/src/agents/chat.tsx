@@ -719,6 +719,7 @@ export function Chat({
       tool={currentToolLabel(conversation.turnStatus, agent.turnId)}
       waiting={waitingFor}
       startedAt={agent.turnStartedAt}
+      compact={compact}
     />
   );
   const renderRow = (item: TimelineEntry) => {

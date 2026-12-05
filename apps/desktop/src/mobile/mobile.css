@@ -1056,6 +1056,10 @@ body {
 .mobile-pane [aria-label="Agent conversation"] {
   background: var(--background);
 }
+.mobile-pane [data-turn-status] [aria-label="Agent tasks"] > summary {
+  height: 33px;
+  padding-block: 0;
+}
 .mobile-pane [aria-label="Chat timeline"] {
   touch-action: pan-y;
   padding: 84px 16px 16px;
@@ -1556,6 +1560,8 @@ body {
   [aria-label="Agent conversation"]:has([data-native-composer="true"])
   [data-chat-footer]
   :is(
+    [data-live-line],
+    [data-turn-summary],
     [aria-label="Agent tasks"],
     [data-composer-queue],
     [data-composer-attachments],
@@ -1925,6 +1931,9 @@ body {
 /* In a keyboard-height landscape pane, the reading-position shortcut would take the
    last row the field and primary action need. It returns once editing has room again. */
 @media (max-height: 220px) {
+  .mobile-pane [data-chat-footer] :is([data-turn-status], [data-turn-summary]) {
+    display: none;
+  }
   .mobile-pane
     [aria-label="Agent conversation"]:has(
       .mobile-composer[data-expanded="true"] textarea[data-agent-composer]

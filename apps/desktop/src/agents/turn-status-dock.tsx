@@ -12,17 +12,21 @@ export function TurnStatusDock({
   waiting,
   tool,
   startedAt,
+  compact,
 }: {
   plan: AgentItem | undefined;
   waiting: string | undefined;
   tool: string | undefined;
   startedAt: string | null;
+  compact: boolean;
 }) {
   const voice = useLiveVoice(!waiting && !tool);
   const label = waiting ?? tool;
   return (
-    <div className="min-w-0 space-y-1" aria-label="Turn status">
-      {plan && <PlanProgress key={plan.turnId} item={plan} docked animate={!waiting} />}
+    <div data-turn-status className="min-w-0 space-y-1" aria-label="Turn status">
+      {plan && (
+        <PlanProgress key={plan.turnId} item={plan} compact={compact} docked animate={!waiting} />
+      )}
       <div data-live-line className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
         {waiting ? <Clock3 aria-hidden="true" className="size-4 shrink-0" /> : <BrailleSpinner />}
         <span
@@ -60,6 +64,7 @@ export function TurnCompletionCard({
   const first = completion.options[0];
   return (
     <section
+      data-turn-summary
       aria-label="Turn summary"
       className="relative min-w-0 space-y-2 rounded-xl border bg-muted/50 p-3 pr-10"
       onKeyDown={(event) => {
