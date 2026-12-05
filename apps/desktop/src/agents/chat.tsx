@@ -788,6 +788,7 @@ export function Chat({
             : footers.durations.get(item.id)
         }
         live={!!active && item.turnId === agent.turnId}
+        fit={!!ownBot}
         onFork={
           connected &&
           !busy &&

@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { copyChips, mentionSegments, splitSupervisorReferences } from "@/supervisor/reference-text";
 import { failureWords } from "./failure-words";
 import { MentionChip } from "@/supervisor/mention-menu";
@@ -108,9 +109,15 @@ export const TimelineItem = memo(function TimelineItem({
   workedFor,
   live,
   onFork,
+  fit = false,
 }: {
   item: TimelineEntry;
   workedFor?: string | undefined;
+  /**
+   * A bot's own chat: the person's message is as wide as its text, up to the usual width, at the
+   * usual right edge. Elsewhere it takes the usual width.
+   */
+  fit?: boolean | undefined;
   /** Whether the item's turn is still in progress; a finished turn has nothing left running. */
   live: boolean;
   /** Set on a turn's last reply when the chat can be forked from there. */
@@ -133,7 +140,10 @@ export const TimelineItem = memo(function TimelineItem({
       <article
         className={
           item.kind === "user"
-            ? "mobile-user-bubble ml-auto max-w-[90%] rounded-2xl bg-raised-fill px-4 py-3"
+            ? cn(
+                "mobile-user-bubble ml-auto max-w-[90%] rounded-2xl bg-raised-fill px-4 py-3",
+                fit && "w-fit",
+              )
             : "py-1"
         }
       >

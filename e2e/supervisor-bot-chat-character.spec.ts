@@ -40,6 +40,11 @@ function holdFrames(page: Page) {
     .then(() => gate);
 }
 
+/** A message long enough to wrap, and a link with nowhere to break. */
+const LONG_MESSAGE =
+  "Could you look over the pricing page copy and tell me whether the plans read clearly for a new visitor who has never seen the product before today";
+const UNBROKEN = `https://example.com/${"a1b2c3d4".repeat(24)}`;
+
 type Watched = Window & { characterStates?: string[]; latestCharacter?: () => string };
 
 /**
@@ -146,6 +151,26 @@ function spacing(scope: Locator) {
   });
 }
 
+/**
+ * The person's message bubbles: their width, the most they may take (today's width, 90% of the
+ * chat's column), how far from the column's right edge, and whether anything spills out.
+ */
+function bubbles(scope: Locator) {
+  return scope.locator("[data-user-message] article").evaluateAll((all) =>
+    all.map((bubble) => {
+      const column = bubble.closest(".max-w-chat")?.getBoundingClientRect();
+      const box = bubble.getBoundingClientRect();
+      return {
+        text: bubble.textContent ?? "",
+        width: Math.round(box.width * 100) / 100,
+        max: Math.round((column?.width ?? 0) * 0.9 * 100) / 100,
+        right: Math.round(((column?.right ?? 0) - box.right) * 100) / 100,
+        spills: bubble.scrollWidth > bubble.clientWidth,
+      };
+    }),
+  );
+}
+
 /** Where the person's messages sit in the chat's column: 0s when at its right edge, full row. */
 function userPlaces(scope: Locator) {
   return scope.locator("[data-user-message]").evaluateAll((rows) =>
@@ -204,7 +229,8 @@ test("a bot's replies come in groups under its name, its character at each group
     // Where the person's message sits there: the bot's chat keeps it.
     const supervisorPlace = (await userPlaces(log))[0];
     expect(supervisorPlace).toEqual({ right: 0, left: 0, width: 0 });
-    // Its rows keep today's room.
+    // Its rows keep today's room, and its bubbles today's width, however short the message.
+    for (const bubble of await bubbles(log)) expect(bubble.width).toBeCloseTo(bubble.max, 1);
     for (const gap of (await spacing(start)).rows) expect(gap).toBe(16.25);
 
     // A workspace chat at work keeps it too.
@@ -473,6 +499,25 @@ test("a bot's replies come in groups under its name, its character at each group
     expect(Math.max(...room.name, ...room.items, ...room.copy, ...room.workedFor)).toBeLessThan(
       Math.min(...room.rows),
     );
+    // The person's bubbles fit their text, at today's right edge: a short one is narrower than
+    // the most a bubble takes; a long one, with a link that cannot break, takes exactly that,
+    // wraps inside it and spills nothing.
+    await send(`${LONG_MESSAGE} ${UNBROKEN}`);
+    await expect(groups).toHaveCount(8);
+    await expect(latest.locator('[data-group-character="still"]')).toHaveCount(1, {
+      timeout: 10000,
+    });
+    const sizes = await bubbles(log);
+    const short = sizes.find((bubble) => bubble.text === "Say hello");
+    const long = sizes.at(-1);
+    expect(short?.width).toBeLessThan((short?.max ?? 0) / 2);
+    expect(long?.width).toBeCloseTo(long?.max ?? 0, 1);
+    for (const bubble of sizes) {
+      expect(bubble.right, bubble.text).toBe(0);
+      expect(bubble.width, bubble.text).toBeLessThanOrEqual(bubble.max + 0.01);
+      expect(bubble.spills, bubble.text).toBe(false);
+    }
+
     // And the character stays level with each group's last line.
     for (const group of await groupsOf(start))
       expect(Math.abs((group.mark?.bottom ?? 0) - (group.last?.bottom ?? 0))).toBeLessThanOrEqual(
@@ -489,7 +534,7 @@ test("a bot's replies come in groups under its name, its character at each group
     await settings.getByRole("textbox", { name: "Name", exact: true }).fill(renamed);
     await settings.getByRole("button", { name: "Save", exact: true }).click();
     await expect(settings).toHaveCount(0);
-    await expect(start.locator("[data-bot-group-name]")).toHaveText(Array(7).fill(renamed));
+    await expect(start.locator("[data-bot-group-name]")).toHaveText(Array(8).fill(renamed));
 
     // A narrow chat: the gutter stays, the content wraps, nothing scrolls sideways.
     await page.setViewportSize({ width: 700, height: 850 });
