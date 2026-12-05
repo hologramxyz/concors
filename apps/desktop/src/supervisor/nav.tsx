@@ -46,6 +46,7 @@ export function SupervisorNav({
   onClick,
   botId = null,
   count,
+  failed = 0,
   detail,
   onEdit,
   onDelete,
@@ -60,6 +61,11 @@ export function SupervisorNav({
    * number, the whole team's for the original Supervisor.
    */
   count?: number | undefined;
+  /**
+   * How many of those are failed turns, the ones the Kanban and Overview mark Failed. A bot whose
+   * waiting items are all failures shows its dot and count in red; any other item keeps them yellow.
+   */
+  failed?: number | undefined;
   /** A second line: its last message. One line, the name centred, when absent. */
   detail?: string | undefined;
   /** A bot's menu items; the original Supervisor's row has neither, and no menu. */
@@ -76,6 +82,8 @@ export function SupervisorNav({
   // already says what waits, in its header, so it shows no dot and no count; only the spinner.
   const state = agent && chatState(agent);
   const dot = !selected && (state === "attention" || state === "done");
+  const failedOnly = !!bot && !!count && failed === count;
+  const red = !selected && failedOnly;
   // A bot's row has a menu, from its "⋯" or a right-click, built as a chat row's is. The original
   // Supervisor's has none: it can't be changed or deleted.
   const [menu, setMenu] = useState(false);
@@ -128,22 +136,30 @@ export function SupervisorNav({
             >
               {name}
             </span>
-            {agent && (dot || state === "working") && (
+            {agent && (dot || red || state === "working") && (
               <span
                 role="img"
-                aria-label={`Agent status: ${chatAgentStatus(agent).status}`}
-                data-row-state={state}
+                aria-label={`Agent status: ${red ? "failed" : chatAgentStatus(agent).status}`}
+                data-row-state={red && state !== "working" ? "failed" : state}
                 className="flex size-4 shrink-0 items-center justify-center"
               >
                 {state === "working" ? (
                   <AgentLoadingIcon className="size-3.5" />
                 ) : (
-                  <SidebarDot dot={state} failed={agent.status === "failed"} />
+                  // A bot's own failure is red only when failures are all that waits.
+                  <SidebarDot
+                    dot={red || state !== "done" ? "attention" : "done"}
+                    failed={bot ? failedOnly : agent.status === "failed"}
+                  />
                 )}
               </span>
             )}
             {!!count && !selected && (
-              <span className="text-xs tabular-nums" aria-label={`${count} need you`}>
+              <span
+                data-bot-count={failedOnly ? "failed" : "needs-you"}
+                className="text-xs tabular-nums"
+                aria-label={failedOnly ? `${count} failed` : `${count} need you`}
+              >
                 {count}
               </span>
             )}
@@ -201,7 +217,7 @@ export function SupervisorBotsNav({
   onOpen: (botId: string | null) => void;
 }) {
   const connection = useContext(TerminalConnectionContext);
-  const { counts, latest } = useSupervisorSidebar(workspace);
+  const { counts, failed, latest } = useSupervisorSidebar(workspace);
   // The original Supervisor's header counts the whole team, so its row does too.
   const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
   const [creating, setCreating] = useState(false);
@@ -254,6 +270,7 @@ export function SupervisorBotsNav({
             selected={selected === bot.id}
             onClick={() => onOpen(bot.id)}
             count={counts.get(bot.id)}
+            failed={failed.get(bot.id)}
             detail={latest.get(bot.id)}
             onEdit={() => setEditing(bot)}
             onDelete={() => setDeleting(bot)}

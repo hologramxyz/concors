@@ -39,7 +39,7 @@ import { BotShapeContext } from "./bot-shape-context";
 import { botShape } from "./bot-shapes";
 import { BotHeader, BotTitle, NeedsYouDialog } from "./bot-header";
 import { toggleReview, useNeedsYouRows, type ReviewState } from "./needs-you-rows";
-import { useBoard, useBotOwners } from "./use-overview";
+import { failedRows, useBoard, useBotOwners } from "./use-overview";
 
 /** The ordinary unified chat, including its provider picker and native mobile composer. */
 export function SupervisorPage({
@@ -381,6 +381,7 @@ export function SupervisorPage({
                             workspace={workspace}
                             botId={bot.id}
                             count={waiting.length}
+                            failed={failedRows(waiting)}
                             working={working}
                             onSettings={() => setSettings(true)}
                             open={!!review}

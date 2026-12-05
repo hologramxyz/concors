@@ -296,3 +296,49 @@ export async function setBotRole(url: string, name: string, role: string) {
     transport.disconnect();
   }
 }
+
+/** Sends `text` to a chat, as another client could, and waits for the chat to reach `status`. */
+export async function sendToChat(
+  url: string,
+  sessionId: string,
+  text: string,
+  status: "working" | "needs_input" | "done" | "failed",
+) {
+  const transport = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "chat fixture", version: "0.0.0" },
+  });
+  const off = transport.subscribeWorkspace(() => undefined);
+  try {
+    await transport.connect();
+    await expect.poll(() => transport.workspace).not.toBeNull();
+    const result = await transport.requestAgent(
+      { kind: "send", sessionId, text },
+      crypto.randomUUID(),
+    );
+    expect(result.outcome.status).toBe("ok");
+    await expect
+      .poll(() => transport.agents.find((agent) => agent.id === sessionId)?.status)
+      .toBe(status);
+  } finally {
+    off();
+    transport.disconnect();
+  }
+}
+
+/** Deletes a bot, as another client could: the shared daemon keeps at most 16. */
+export async function deleteBot(url: string, botId: string) {
+  const transport = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "bot fixture", version: "0.0.0" },
+  });
+  const off = transport.subscribeWorkspace(() => undefined);
+  try {
+    await transport.connect();
+    await expect.poll(() => transport.workspace).not.toBeNull();
+    await transport.requestSupervisor({ kind: "delete-bot", botId }, crypto.randomUUID());
+  } finally {
+    off();
+    transport.disconnect();
+  }
+}

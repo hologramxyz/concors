@@ -3,7 +3,9 @@ import { test, expect, signedIn } from "./signed-in.ts";
 import { chooseProvider } from "./support/agents.ts";
 import {
   delegationPrompt,
+  deleteBot as removeBot,
   seedSupervisorWorkspaces,
+  sendToChat,
   setBotRole,
 } from "./support/supervisor-fixture.ts";
 
@@ -1280,15 +1282,15 @@ test("a request repeated while the first is open runs once, and a bot's own fail
   await page.getByRole("listbox", { name: "Mention" }).getByRole("option", { name: asked }).click();
   await message.pressSequentially("Please fail now");
   await bot.getByRole("button", { name: "Send message", exact: true }).click();
-  // Its own failure is its count's.
+  // Its own failure is its count's, in red: a failure is all that waits on it.
   const row = page
     .getByRole("navigation", { name: "Primary" })
     .getByRole("button", { name, exact: true });
-  await expect(row.getByLabel("1 need you")).toBeVisible({ timeout: 20000 });
+  await expect(row.getByLabel("1 failed")).toBeVisible({ timeout: 20000 });
   // On the Supervisor's board, a Needs you card worded as Overview words a failed row, with
   // asking the bot itself at the right.
   await page.getByRole("button", { name: "Supervisor", exact: true }).click();
-  await expect(row.getByLabel("1 need you")).toBeVisible();
+  await expect(row.getByLabel("1 failed")).toBeVisible();
   await page.getByRole("tab", { name: /^Kanban/ }).click();
   const needs = page.locator('[data-board-column="Needs you"] [data-board-card]');
   const card = needs.filter({ hasText: name }).filter({ hasText: "Failed:" });
@@ -1298,7 +1300,7 @@ test("a request repeated while the first is open runs once, and a bot's own fail
   await expect(card).toContainText("Failed: Something went wrong");
   await expect(card).not.toContainText("Fixture failure");
   // Red is for failures: its sidebar dot is red, where a question's or an approval's is yellow.
-  await expect(row.locator('[data-row-state="attention"] > span')).toHaveClass(/bg-destructive/);
+  await expect(row.locator('[data-row-state="failed"] > span')).toHaveClass(/bg-destructive/);
   const ask = card.getByRole("button", { name: `Ask ${name}`, exact: true });
   await expect(ask).toBeVisible();
   // Trying again is the card's own action, at the left, with asking at the right.
@@ -1313,7 +1315,7 @@ test("a request repeated while the first is open runs once, and a bot's own fail
   await ask.click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeAttached();
   await expect(message).toBeFocused();
-  await expect(row.getByLabel(/need you/)).toHaveCount(0);
+  await expect(row.getByLabel(/need you|failed/)).toHaveCount(0);
   // Its chat's red error line says it in the same plain words, the error itself behind the
   // chevron as a step row keeps its output.
   const problem = bot.locator("[data-chat-error]");
@@ -1338,14 +1340,14 @@ test("a request repeated while the first is open runs once, and a bot's own fail
       .click();
     await message.pressSequentially(request);
     await bot.getByRole("button", { name: "Send message", exact: true }).click();
-    await expect(row.getByLabel("1 need you")).toBeVisible({ timeout: 20000 });
+    await expect(row.getByLabel("1 failed")).toBeVisible({ timeout: 20000 });
     await page.getByRole("button", { name: "Supervisor", exact: true }).click();
     await page.getByRole("tab", { name: /^Kanban/ }).click();
     await expect(card).toHaveCount(1);
   };
   const tried = async (request: string) => {
     await expect(card).toHaveCount(0);
-    await expect(row.getByLabel(/need you/)).toHaveCount(0);
+    await expect(row.getByLabel(/need you|failed/)).toHaveCount(0);
     // The badge is the column's count, and has none to show at none.
     const badge = page.locator("[data-board-needs-count]");
     await expect
@@ -2347,5 +2349,85 @@ test("a bot asked for workspace work starts a named chat there, and its approval
     await deleteBot(page, name);
   } finally {
     await cleanup();
+  }
+});
+
+test("a failed bot shows a red dot and count in the sidebar and Failed in its header, until seen", async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  const url = "ws://127.0.0.1:7429/ws";
+  const failing = await seedSupervisorWorkspaces(url, {
+    delegate: false,
+    bot: `Faller ${String(Date.now()).slice(-5)}`,
+  });
+  try {
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    await expect(page.getByTestId("supervisor-page")).toBeVisible();
+    // A chat the bot owns fails while the person is elsewhere (failures from before the app
+    // opened count as seen).
+    await sendToChat(url, failing.notes, "Please fail this check", "failed");
+    const row = page.locator(`[data-bot-row="${failing.botId}"]`);
+    // Its chat's failure is all that waits: a red dot and its count, where the yellow ones go.
+    const count = row.locator("[data-bot-count]");
+    await expect(count).toHaveAttribute("data-bot-count", "failed", { timeout: 20000 });
+    await expect(count).toHaveText("1");
+    await expect(count).toHaveAccessibleName("1 failed");
+    const dot = row.locator('[data-row-state="failed"] > span');
+    await expect(dot).toHaveClass(/bg-destructive/);
+    await expect(dot).toHaveCSS("width", "5px");
+    // The count is styled as the yellow one is: the same size, colour and place.
+    await expect(count).toHaveCSS("font-size", "12px");
+    await expect(count).toHaveClass("text-xs tabular-nums");
+
+    // Its page's header: a red dot and "Failed" after the name, as "N needs you" is drawn.
+    await row.getByRole("button", { name: failing.botName, exact: true }).click();
+    const line = page.locator("[data-bot-title] [data-bot-needs-you]");
+    await expect(line).toHaveText("Failed");
+    await expect(line).toHaveAttribute("data-bot-failed", "");
+    await expect(line.locator("span").first()).toHaveClass(/bg-destructive/);
+    await expect(line).toHaveCSS("font-size", "12px");
+    // The original Supervisor's row still counts the whole team, failures as needing you.
+    const team = page.locator('[data-bot-row="supervisor"] [data-bot-count]');
+    await expect(team).toHaveAttribute("data-bot-count", "needs-you");
+    await expect(team).toHaveAccessibleName(/^\d+ need you$/);
+
+    // Once the failed chat has been seen, it waits on nobody: both go.
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .locator(`[data-agent-id="${failing.notes}"]`)
+      .click();
+    await expect(row.locator("[data-bot-count]")).toHaveCount(0, { timeout: 20000 });
+    await expect(row.locator('[data-row-state="failed"]')).toHaveCount(0);
+    await row.getByRole("button", { name: failing.botName, exact: true }).click();
+    await expect(line).toHaveCount(0);
+  } finally {
+    await failing();
+    await removeBot(url, failing.botId);
+  }
+
+  // A bot that both needs you and has failed shows the yellow one.
+  const both = await seedSupervisorWorkspaces(url, {
+    delegate: false,
+    bot: `Both ${String(Date.now()).slice(-5)}`,
+  });
+  try {
+    await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+    await sendToChat(url, both.tests, "Please approve the test command", "needs_input");
+    await sendToChat(url, both.notes, "Please fail this check", "failed");
+    const row = page.locator(`[data-bot-row="${both.botId}"]`);
+    const count = row.locator("[data-bot-count]");
+    await expect(count).toHaveAttribute("data-bot-count", "needs-you", { timeout: 20000 });
+    await expect(count).toHaveText("2");
+    await expect(row.locator(".bg-destructive")).toHaveCount(0);
+    await row.getByRole("button", { name: both.botName, exact: true }).click();
+    const line = page.locator("[data-bot-title] [data-bot-needs-you]");
+    await expect(line).toHaveText("2 need you");
+    await expect(line).not.toHaveAttribute("data-bot-failed");
+    await expect(line.locator(".bg-destructive")).toHaveCount(0);
+  } finally {
+    await both();
+    await removeBot(url, both.botId);
   }
 });

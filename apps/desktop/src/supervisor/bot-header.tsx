@@ -173,6 +173,7 @@ export function BotTitle({
   workspace,
   botId,
   count,
+  failed = 0,
   open,
   onNeedsYou,
   onSettings,
@@ -187,6 +188,11 @@ export function BotTitle({
   working?: boolean;
   /** What waits on the person for this bot, from the shared count (`useNeedsYou`). */
   count: number;
+  /**
+   * How many of those are failed turns. When failures are all that waits, the line is a red dot
+   * and "Failed"; anything else waiting keeps "N needs you".
+   */
+  failed?: number;
   /** The review opened from the Needs you line is showing. */
   open: boolean;
   onNeedsYou: (() => void) | undefined;
@@ -194,6 +200,13 @@ export function BotTitle({
 }) {
   const name = (botId && workspace?.bots?.find((bot) => bot.id === botId)?.name) || "Supervisor";
   const press = "rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  const failedOnly = !!botId && count > 0 && failed === count;
+  const signal = (
+    <>
+      <SidebarDot dot="attention" failed={failedOnly} />
+      {failedOnly ? "Failed" : needsYouLine(count)}
+    </>
+  );
   // A bot's own character at 28px, as tall as the header allows: idle, blinking and glancing,
   // never its work. The Supervisor's avatar over its Kanban as before.
   const avatar = botId ? (
@@ -251,21 +264,21 @@ export function BotTitle({
           <button
             type="button"
             data-bot-needs-you=""
+            data-bot-failed={failedOnly ? "" : undefined}
             aria-haspopup="dialog"
             aria-expanded={open}
             onClick={onNeedsYou}
             className={`flex shrink-0 items-center gap-1.5 text-xs text-foreground tabular-nums ${press}`}
           >
-            <SidebarDot dot="attention" />
-            {needsYouLine(count)}
+            {signal}
           </button>
         ) : (
           <span
             data-bot-needs-you=""
+            data-bot-failed={failedOnly ? "" : undefined}
             className="flex shrink-0 items-center gap-1.5 text-xs text-foreground tabular-nums"
           >
-            <SidebarDot dot="attention" />
-            {needsYouLine(count)}
+            {signal}
           </span>
         ))}
     </div>
