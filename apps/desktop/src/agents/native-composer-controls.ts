@@ -6,7 +6,12 @@ import {
   type AgentSettings,
   type ProviderVersion,
 } from "@concors/protocol";
-import { codexPermissionModes, effortName, hasComposerOptions } from "./composer-options";
+import {
+  codexPermissionModes,
+  effortName,
+  hasComposerOptions,
+  supervisorApprovalOption,
+} from "./composer-options";
 import { providerState } from "./provider-switch";
 import { providerUpdatePending } from "./provider-update-state";
 
@@ -216,6 +221,7 @@ export function nativeComposerControls({
   page,
   selection,
   footer,
+  canDelegateApprovals = false,
 }: {
   agent: AgentInfo;
   settings: AgentSettings;
@@ -226,6 +232,7 @@ export function nativeComposerControls({
   page: Provider | undefined;
   selection: { value: string; options: readonly Model[] };
   footer: readonly Option[];
+  canDelegateApprovals?: boolean;
 }): NativeControl[] {
   const codex = (agent.engine ?? agent.provider) === "codex";
   const nativeMode = settings.nativeMode ?? agent.controls?.currentMode;
@@ -257,12 +264,12 @@ export function nativeComposerControls({
   if (codex)
     choices.push(
       opens(
-        addPage(
-          "mode",
-          "Permission mode",
-          "shield",
-          codexPermissionModes.map((mode) => ({ ...mode, selected: settings.mode === mode.id })),
-        ),
+        addPage("mode", "Permission mode", "shield", [
+          ...codexPermissionModes.map((mode) => ({ ...mode, selected: settings.mode === mode.id })),
+          ...(canDelegateApprovals
+            ? [{ ...supervisorApprovalOption(settings.delegateApprovals), selected: false }]
+            : []),
+        ]),
       ),
     );
   else if (agent.controls?.modes.length)

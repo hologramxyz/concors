@@ -2,7 +2,12 @@ import { SupervisorSharingSchema } from "./supervisor.ts";
 import { AgentAccountActionSchema, AgentAccountSchema } from "./agent-accounts.ts";
 import { z } from "zod";
 import { AgentPlanUsageSchema } from "./agent-usage.ts";
-import { AgentControlsSchema, AgentFeatureValueSchema } from "./agent-controls.ts";
+import {
+  AgentApprovalModeSchema,
+  AgentControlsSchema,
+  AgentFeatureValueSchema,
+  AgentThinkingEffortSchema,
+} from "./agent-controls.ts";
 import { ProviderIdSchema, ProviderEngineSchema, ProviderVersionSchema } from "./providers.ts";
 import { providerPresets } from "./provider-presets.ts";
 import { NativeSessionSchema } from "./native-sessions.ts";
@@ -136,8 +141,10 @@ export const AgentPendingSchema = z.object({
 export type AgentPending = z.infer<typeof AgentPendingSchema>;
 export const AgentSettingsSchema = z.object({
   model: AgentModelIdSchema.nullable().default(null),
-  effort: z.string().min(1).max(100).nullable().default(null),
-  mode: z.enum(["default", "auto-review", "full-access"]).default("default"),
+  effort: AgentThinkingEffortSchema.default(null),
+  mode: AgentApprovalModeSchema.default("default"),
+  /** User opt-in on a Supervisor chat. Never copied to ordinary chat defaults. */
+  delegateApprovals: z.boolean().optional(),
   planMode: z.boolean().optional(),
   serviceTier: z.string().max(100).nullable().optional(),
   nativeMode: z.string().min(1).max(512).nullable().optional(),
@@ -351,6 +358,8 @@ export const AgentConversationSchema = z.object({
   hasMore: z.boolean(),
   // Optional for compatibility with daemons that only support backward paging.
   hasNewer: z.boolean().optional(),
+  /** Latest checklist for the active turn, even when its transcript row is outside this page. */
+  activePlan: AgentItemSchema.optional(),
   /**
    * The sub-agents still running, wherever they sit in the history: one that started long ago is
    * outside the page in `items`, yet the chat keeps showing it. Absent from older daemons.

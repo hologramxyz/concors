@@ -177,10 +177,11 @@ See [Color themes](docs/themes.md) for the format, examples, and live reload beh
 
 ### Accounts
 
-The app requires a Concors account: signed out, you only see the sign-in screen; the workspace
-appears once the control plane confirms the session. Signing in continues in your browser with
-GitHub, Google or an emailed code. The flow, token handling and what the server provides are
-described in [docs/auth.md](docs/auth.md).
+The desktop app works without an account: signed out, it runs as a guest on your own computer and
+asks you to sign in only for what needs an account, such as buying a machine, connecting a server,
+billing, SSH keys and GitHub. The phone app requires an account. Signing in continues in your
+browser with GitHub, Google or an emailed code. Guest mode, the sign-in flow, token handling and
+what the server provides are described in [docs/auth.md](docs/auth.md).
 
 ## How the client talks to the daemon
 

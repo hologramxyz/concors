@@ -64,10 +64,10 @@ export function answeredSummary(items: readonly Parameters<typeof answeredNotice
 
 /**
  * Folds each run of two or more answered notices that sit next to each other into its first
- * one's row, as `stepGroups` folds quiet steps. `known` says whether a notice's chat can be named;
- * one that cannot is drawn as written, so it ends a run. A fold of result rows (see
- * `finishedFolds`) carries its first notice's ID and text, which may be an answered one's: it ends
- * a run too.
+ * one's row, while keeping them visible beside normal tool activity. `known` says whether a notice's
+ * chat can be named; one that cannot is drawn as written, so it ends a run. A fold of result rows
+ * (see `finishedFolds`) carries its first notice's ID and text, which may be an answered one's: it
+ * ends a run too.
  */
 export function answeredRuns<T extends AgentItem & { answered?: T[]; earlierResults?: T[] }>(
   view: readonly T[],

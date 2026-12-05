@@ -148,6 +148,36 @@ test("a short pane with an existing chat scrolls its messages above a whole comp
   }
 });
 
+test("the next-action shortcut only sends when the summary is visible", async ({ page }) => {
+  const { directory, pane } = await chatOverAnotherPane(page, "Short summary");
+  try {
+    const composer = pane.getByRole("textbox", { name: "Message Codex" });
+    const summary = pane.getByRole("region", { name: "Turn summary", includeHidden: true });
+    const action = summary.getByRole("button", { name: "Add regression tests", exact: true });
+    const messages = pane.getByRole("log").locator("[data-user-message]");
+    await composer.fill("Review the workspace and recommend what to do next");
+    await composer.press("Enter");
+    await expect(action).toBeEnabled({ timeout: 15_000 });
+    const shortcut = await action.getAttribute("aria-keyshortcuts");
+    if (!shortcut) throw new Error("No next-action shortcut");
+
+    const handle = await splitVertically(page);
+    await dragDividerTo(page, handle, 170);
+    await expect(summary).toBeHidden();
+    await expect(composer).toHaveValue("");
+    await composer.press(shortcut);
+
+    await dragDividerTo(page, handle, 500);
+    await expect(action).toBeEnabled();
+    await expect(messages).toHaveCount(1);
+    await composer.press(shortcut);
+    await expect(messages).toHaveCount(2);
+    await expect(messages.last()).toHaveText("Add regression tests");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("the wheel over a short pane's composer scrolls the pane, unless a long draft takes it", async ({
   page,
   browserName,

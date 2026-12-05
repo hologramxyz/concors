@@ -284,7 +284,7 @@ test("repository picker switches personal and organization repos and prepares th
     await page.getByRole("menuitem", { name: "Clone repository", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("button", { name: /alice\/project/ })).toBeVisible();
-    const avatar = dialog.locator("[data-account-avatar]");
+    const avatar = dialog.locator("[data-account-avatar]").first();
     const photo = avatar.locator("img");
     await expect(photo).toHaveAttribute("src", "https://github.com/alice.png?size=96");
     await expect
@@ -303,12 +303,25 @@ test("repository picker switches personal and organization repos and prepares th
     ]);
     await dialog.getByRole("button", { name: "Add account", exact: true }).click();
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(
-      dialog
-        .getByRole("combobox", { name: "GitHub account" })
-        .getByRole("option", { name: "another-org" }),
-    ).toHaveCount(1);
-    await dialog.getByRole("combobox", { name: "GitHub account" }).selectOption("2");
+    const accountPicker = dialog.getByRole("button", { name: "GitHub account: alice" });
+    await expect(accountPicker.locator("img")).toHaveAttribute(
+      "src",
+      "https://github.com/alice.png?size=96",
+    );
+    await accountPicker.press("Enter");
+    const personal = page.getByRole("menuitemradio", { name: /^alice\b/ });
+    const acme = page.getByRole("menuitemradio", { name: /^acme\b/ });
+    await expect(personal).toHaveAttribute("aria-checked", "true");
+    await expect(personal).toContainText("Personal account");
+    await expect(personal).toBeFocused();
+    await expect(page.getByRole("menuitemradio", { name: /^another-org\b/ })).toBeVisible();
+    await expect(acme.locator("img")).toHaveAttribute("src", "https://github.com/acme.png?size=96");
+    await acme.locator("img").dispatchEvent("error");
+    await expect(acme.locator("[data-account-avatar]")).toHaveText("A");
+    await page.keyboard.press("ArrowDown");
+    await expect(acme).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByRole("button", { name: "GitHub account: acme" })).toBeFocused();
     await dialog.getByRole("textbox", { name: "Search repositories" }).fill("private");
     await dialog.getByRole("button", { name: /acme\/private-service/ }).click();
     await expect(dialog.getByRole("textbox", { name: "Selected repository" })).toHaveCount(0);
@@ -453,6 +466,75 @@ test("clone dialog keeps its layout, rows and selection through focus and slow o
   await page.screenshot({ path: "test-results/clone-narrow.png" });
 });
 
+test("organization repositories scroll, paginate and retry a failed page", async ({ page }) => {
+  await signedIn(page);
+  await managedHost(page);
+  await githubApi(page);
+  const pages: number[] = [];
+  await page.route("**/api/v1/github/repositories?**", (route) => {
+    const request = route.request();
+    const params = new URL(request.url()).searchParams;
+    if (request.method() !== "GET" || params.get("installationId") !== "2") return route.fallback();
+    const number = Number(params.get("page"));
+    pages.push(number);
+    const headers = {
+      "access-control-allow-origin": request.headers()["origin"] ?? "*",
+      "access-control-allow-credentials": "true",
+    };
+    if (number === 2 && pages.length === 2)
+      return route.fulfill({
+        status: 503,
+        headers,
+        json: { message: "GitHub is temporarily unavailable." },
+      });
+    return route.fulfill({
+      headers,
+      json: {
+        repositories: Array.from({ length: number === 1 ? 100 : 12 }, (_, index) => {
+          const id = (number - 1) * 100 + index + 1;
+          const fullName = `acme/service-${id}`;
+          return {
+            id,
+            fullName,
+            description: null,
+            private: true,
+            defaultBranch: "main",
+            url: `https://github.com/${fullName}.git`,
+          };
+        }),
+        nextPage: number === 1 ? 2 : null,
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Switch machine" }).click();
+  await page.getByRole("menuitem", { name: /Second machine/ }).click();
+  await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Clone repository…", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "GitHub account: alice" }).click();
+  await page.getByRole("menuitemradio", { name: /^acme\b/ }).click();
+  await expect(dialog.getByText("100 repositories loaded", { exact: true })).toBeVisible();
+  const repositories = dialog.locator('[aria-label="GitHub repositories"]');
+  await expect(repositories.getByRole("button")).toHaveCount(100);
+  const tenth = repositories.getByRole("button", { name: /^acme\/service-10\b/ });
+  await tenth.scrollIntoViewIfNeeded();
+  await expect(tenth).toBeInViewport();
+  await dialog.getByRole("button", { name: "Load more repositories" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("temporarily unavailable");
+  await expect(repositories.getByRole("button")).toHaveCount(100);
+  await dialog.getByRole("button", { name: "Retry page" }).click({ timeout: 3000 });
+  await expect(dialog.getByText("112 repositories loaded", { exact: true })).toBeVisible();
+  await expect(repositories.getByRole("button")).toHaveCount(112);
+  expect(pages).toEqual([1, 2, 2]);
+  const search = dialog.getByRole("textbox", { name: "Search repositories" });
+  await search.fill("SERVICE-112");
+  await expect(dialog.getByText("1 match · 112 loaded")).toBeVisible();
+  await expect(repositories.getByRole("button")).toHaveCount(1);
+  await repositories.getByRole("button", { name: /^acme\/service-112\b/ }).click();
+  await expect(dialog.getByRole("button", { name: "Continue", exact: true })).toBeEnabled();
+});
+
 test("reopening the clone dialog reuses GitHub accounts and repositories", async ({ page }) => {
   await signedIn(page);
   await managedHost(page);
@@ -481,11 +563,12 @@ test("reopening the clone dialog reuses GitHub accounts and repositories", async
   ).toHaveCount(0);
   expect(reads).toBe(before);
   // Revisiting an installation is also immediate and does not re-fetch its list.
-  const accounts = dialog.getByRole("combobox", { name: "GitHub account" });
-  await accounts.selectOption("2");
+  await dialog.getByRole("button", { name: "GitHub account: alice" }).click();
+  await page.getByRole("menuitemradio", { name: /^acme\b/ }).click();
   await expect(dialog.getByRole("button", { name: /acme\/private-service/ })).toBeVisible();
   const afterSecond = reads;
-  await accounts.selectOption("1");
+  await dialog.getByRole("button", { name: "GitHub account: acme" }).click();
+  await page.getByRole("menuitemradio", { name: /^alice\b/ }).click();
   await expect(dialog.getByRole("button", { name: /alice\/project/ })).toBeVisible();
   expect(reads).toBe(afterSecond);
 });

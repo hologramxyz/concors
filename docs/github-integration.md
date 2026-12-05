@@ -4,7 +4,29 @@ GitHub connects to the individual Concors account and follows the owner across m
 
 Deploy the matching concors-server GitHub integration first. Its `docs/github-integration.md` describes the one-time GitHub App registration, environment variables, migration, credential helper, and deployment acceptance. This client never receives or stores a GitHub access token. Local computers continue using their existing Git credentials.
 
-The picker loads repositories in pages of 100. Search filters loaded repositories; Load more retrieves the next page. A connected managed VPS is prepared before cloning; GitHub SSH clone URLs become HTTPS so the machine credential helper can authenticate Git.
+The owner picker uses the GitHub login and avatar for each installation. It marks the signed-in
+GitHub account as personal and uses initials if an image fails to load.
+
+The control plane lists installations and repositories with the Concors account owner’s GitHub
+App user token. Connecting a new machine uses the same account-level authorization. The picker
+loads repository pages of up to 100 and shows how many have loaded. Search filters loaded rows by
+repository name and shows the match count. **Load more repositories** retrieves the next page,
+and **Retry page** keeps the previous rows if a later page fails temporarily. A managed VPS is
+prepared when cloning begins. GitHub SSH clone URLs become HTTPS so the machine credential helper
+can authenticate Git.
+
+### Missing organization repositories
+
+Select the organization, clear the search field, and check the loaded count below the scrollable
+list. Use **Load more repositories** if it appears. GitHub only returns repositories that both the
+connected GitHub user and the Concors GitHub App installation can access.
+
+Open a missing repository directly on GitHub while signed in as the user shown in the picker. If
+the repository opens, have an organization administrator check **Organization Settings →
+Third-party Access → GitHub Apps → Concors → Configure**. Under **Repository access**, confirm
+the repository is included if the installation uses **Only select repositories**. An authorized
+administrator can add just the missing repository or approve a pending request, then refresh the
+picker in Concors. [GitHub’s installation settings guide](https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps)
 
 ## Mobile
 

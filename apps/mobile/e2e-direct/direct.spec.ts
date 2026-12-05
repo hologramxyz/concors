@@ -188,7 +188,9 @@ test("mobile connects without cloud login and shares real daemon chat, panes and
     await expect.poll(() => agents()[0]?.status).toBe("done");
     await input.fill("primitive-read");
     await ui.getByRole("button", { name: "Send message", exact: true }).click();
-    await ui
+    const activity = ui.getByRole("article", { name: "Turn activity", exact: true }).last();
+    await activity.getByRole("button", { name: /^Worked for/ }).click();
+    await activity
       .getByRole("article", { name: "Tool call", exact: true })
       .filter({ hasText: "src/app.ts" })
       .getByRole("button")

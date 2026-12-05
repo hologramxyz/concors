@@ -17,6 +17,7 @@ import {
   isUndeployed,
   isValidMachineName,
   orderableSize,
+  setupProblem,
   sshCommand,
 } from "./format.ts";
 
@@ -199,6 +200,17 @@ describe("own server setup", () => {
     expect(isSettling({ ...own, agentInstalledAt: null })).toBe(true);
     expect(isSettingUp({ ...own, agentInstalledAt: "2026-10-05" })).toBe(false);
     expect(statusTone({ ...own, agentInstalledAt: "2026-10-05" })).toBe("success");
+  });
+
+  it("explains a stuck install by its own error, else by the certificate's", () => {
+    expect(setupProblem({ agentError: null, certificateError: null })).toBeNull();
+    expect(setupProblem({ agentError: "health check failed", certificateError: "dns 403" })).toBe(
+      "health check failed",
+    );
+    // No certificate, no install: a DNS failure stops it before the install ever runs.
+    expect(setupProblem({ agentError: null, certificateError: "dns 403" })).toBe("dns 403");
+    // Control planes that do not report certificate errors.
+    expect(setupProblem({ agentError: null })).toBeNull();
   });
 
   it("shows a new VPS as setting up until Concors is installed on it", () => {

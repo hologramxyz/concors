@@ -139,8 +139,11 @@ export function PaneLayout(props: Props) {
     publishFocusedPane(props.tab.id, focusedPaneId);
     return () => forgetFocusedPane(props.tab.id);
   }, [props.tab.id, focusedPaneId]);
-  const split = (axis: "horizontal" | "vertical", before = false) => {
-    if (!activePane || activePane.kind !== "pane") return;
+  const split = (axis: "horizontal" | "vertical", before: boolean, originPaneId?: string) => {
+    const pane = originPaneId
+      ? props.tab.nodes.find((node) => node.id === originPaneId)
+      : activePane;
+    if (pane?.kind !== "pane") return;
     const newPaneId = crypto.randomUUID();
     pendingFocus.current = newPaneId;
     props.onCommand({
@@ -148,12 +151,12 @@ export function PaneLayout(props: Props) {
       projectId: props.project.id,
       expectedVersion: props.project.version,
       tabId: props.tab.id,
-      paneId: activePane.id,
+      paneId: pane.id,
       splitId: crypto.randomUUID(),
       newPaneId,
       axis,
       before,
-      profile: activePane.profile,
+      profile: pane.profile,
     });
   };
   useEffect(() => {
@@ -273,11 +276,13 @@ export function PaneLayout(props: Props) {
   useCommand("focus-up", visible && !!activePane, () => focusNeighbor("up"));
   useCommand("focus-down", visible && !!activePane, () => focusNeighbor("down"));
   const canSplit = props.canEdit && !!activePane && props.tab.nodes.length < 63;
-  useCommand("split-left", canSplit && canSplitBefore, () => split("horizontal", true));
-  useCommand("split-up", canSplit && canSplitBefore, () => split("vertical", true));
-  useCommand("new-pane", canSplit, () => split("horizontal"));
-  useCommand("split-horizontal", canSplit, () => split("horizontal"));
-  useCommand("split-vertical", canSplit, () => split("vertical"));
+  useCommand("split-left", canSplit && canSplitBefore, (paneId) =>
+    split("horizontal", true, paneId),
+  );
+  useCommand("split-up", canSplit && canSplitBefore, (paneId) => split("vertical", true, paneId));
+  useCommand("new-pane", canSplit, (paneId) => split("horizontal", false, paneId));
+  useCommand("split-horizontal", canSplit, (paneId) => split("horizontal", false, paneId));
+  useCommand("split-vertical", canSplit, (paneId) => split("vertical", false, paneId));
   useCommand("close-pane", props.canEdit && !!activePane, () => {
     if (activePane)
       props.onCommand({

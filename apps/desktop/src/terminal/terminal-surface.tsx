@@ -272,16 +272,23 @@ export function TerminalSurface({
           const focused = document.activeElement;
           const focusedPane = focused?.closest("[data-pane-id]");
           const ownPane = element.closest("[data-pane-id]");
+          const editingInOwnPane =
+            ownPane !== null &&
+            focusedPane === ownPane &&
+            focused instanceof HTMLElement &&
+            (focused.matches("input, textarea") || focused.isContentEditable);
           // A pane that was just split off is still waiting for its input (pane-layout.tsx).
           const pending = document.querySelector("[data-focus-pending]");
           if (
             document.visibilityState === "visible" &&
             isVisible() &&
-            // A menu still closing after its item was chosen no longer holds focus.
+            // A shortcut dialog dispatches its command after it closes; don't take focus in
+            // that interval. Other closing menus no longer hold focus.
             !focused?.closest(
-              '[role="dialog"]:not([data-state="closed"]), [role="alertdialog"], [role="menu"]:not([data-state="closed"])',
+              '[data-shortcut-dialog], [role="dialog"]:not([data-state="closed"]), [role="alertdialog"], [role="menu"]:not([data-state="closed"])',
             ) &&
             (!focusedPane || focusedPane === ownPane) &&
+            !editingInOwnPane &&
             !typingOutsidePanes(focused) &&
             (!pending || pending === ownPane)
           )

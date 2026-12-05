@@ -66,10 +66,10 @@ describe("a declined request's row", () => {
   it("says it declined a command, with no mark after it and no run's failure", () => {
     for (const status of ["completed", "failed"] as const) {
       const line = text(row({ ...command, status, approval: "Declined" }, false));
-      expect(line).toBe("Declined a command");
+      expect(line).toBe("Declined pnpm test");
     }
     expect(text(row({ ...command, approval: "Allowed once" }, false))).toBe(
-      "Ran a command Allowed once",
+      "Ran pnpm test Allowed once",
     );
   });
 

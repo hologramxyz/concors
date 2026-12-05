@@ -28,10 +28,7 @@ function conversationHistory(connection: DaemonConnection | null, sessionId: str
   let histories = retained.get(connection);
   if (!histories) retained.set(connection, (histories = new Map()));
   const kept = histories.get(sessionId);
-  const snapshot = kept?.getSnapshot();
-  // A window paged away from the tail would reopen mid-conversation; start that one afresh.
-  const history =
-    kept && !snapshot?.hasNewer && !snapshot?.error ? kept : new ConversationHistory(read);
+  const history = kept && !kept.getSnapshot().error ? kept : new ConversationHistory(read);
   histories.delete(sessionId);
   histories.set(sessionId, history);
   for (const oldest of histories.keys()) {
@@ -82,8 +79,7 @@ export function useConversation(sessionId: string) {
   }, [connection, sessionId, history]);
   return {
     ...snapshot,
+    history,
     load: history.load,
-    reveal: history.reveal,
-    setFollowing: history.setFollowing,
   };
 }

@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { AgentInfoSchema, type AgentConversation, type AgentItem } from "@concors/protocol";
 import { ConversationHistory, HISTORY_WINDOW, type HistoryCursor } from "./conversation-history";
+import { activeTurnPlan } from "./turn-status";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const agent = AgentInfoSchema.parse({
@@ -279,6 +280,60 @@ it("resumes after a reconnect with only the missed tail, keeping the reader's pl
   expect(next.items[0]).toEqual(items[0]);
   expect(next.items.at(-1)?.position).toBe(301);
 });
+it("keeps a reader's full history window when catching up after resume", async () => {
+  const { all, history } = fixture(300);
+  await history.load("latest");
+  await history.load("earlier");
+  await history.load("earlier");
+  history.setFollowing(false);
+  const { items } = history.getSnapshot();
+  all.push(item(300));
+  await history.resume();
+  const next = history.getSnapshot();
+  expect(next.items).toEqual(items);
+  expect(next.hasNewer).toBe(true);
+  await history.load("newer");
+  expect(history.getSnapshot().items.at(-1)?.position).toBe(300);
+});
+
+it("preserves a reader's older pages when a backward-only daemon reloads an overlapping tail", async () => {
+  const { page, all } = fixture(300);
+  const history = new ConversationHistory(async (cursor) => {
+    const { hasNewer: _, ...legacy } = page(cursor);
+    return legacy;
+  });
+  await history.load("latest");
+  await history.load("earlier");
+  history.setFollowing(false);
+  const { reset, items } = history.getSnapshot();
+  all.push(item(300));
+  await history.resume();
+  expect(history.getSnapshot().reset).toBe(reset);
+  expect(history.getSnapshot().items).toEqual([...items, item(300)]);
+});
+
+it("retries latest on a backward-only daemon when newer items arrived during the read", async () => {
+  const { page, all } = fixture(300);
+  const initial = deferred<AgentConversation>();
+  const { hasNewer: _, ...legacy } = page();
+  const read = vi.fn(async (cursor: HistoryCursor) => {
+    const { hasNewer: _, ...tail } = page(cursor);
+    return tail;
+  });
+  read.mockReturnValueOnce(initial.promise);
+  const resumed = new ConversationHistory(read);
+  const loading = resumed.load("latest");
+  const newer = item(300);
+  resumed.receive(newer);
+  initial.resolve(legacy);
+  await loading;
+  expect(resumed.getSnapshot().hasNewer).toBe(true);
+  all.push(newer);
+  await resumed.resume();
+  expect(resumed.getSnapshot().items.at(-1)).toEqual(newer);
+  expect(resumed.getSnapshot().hasNewer).toBe(false);
+});
+
 it("does not fetch on resume while the reader is paged away from the tail", async () => {
   const { history, read } = fixture();
   await history.load("latest");
@@ -287,6 +342,55 @@ it("does not fetch on resume while the reader is paged away from the tail", asyn
   const calls = read.mock.calls.length;
   await history.resume();
   expect(read).toHaveBeenCalledTimes(calls);
+});
+
+it("tracks active plan and tool updates without splicing them into an older page", async () => {
+  const { history } = fixture();
+  await history.load("latest");
+  for (let i = 0; i < 4; i++) await history.load("earlier");
+  expect(history.getSnapshot().hasNewer).toBe(true);
+  const reading = history.getSnapshot().items;
+  const plan: AgentItem = {
+    ...item(801),
+    turnId: "current",
+    kind: "plan",
+    status: "running",
+    presentation: { type: "plan", steps: [{ step: "Validate", status: "inProgress" }] },
+  };
+  const tool: AgentItem = { ...item(802), turnId: "current", kind: "tool", status: "running" };
+  history.receive(plan);
+  history.receive(tool);
+  expect(history.getSnapshot().items).toBe(reading);
+  expect(history.getSnapshot().turnStatus).toEqual(expect.arrayContaining([plan, tool]));
+});
+
+it("restores the checklist on opening a long turn, without inserting a gap in the transcript", async () => {
+  const { page } = fixture();
+  const activePlan: AgentItem = {
+    ...item(5),
+    turnId: "current",
+    kind: "plan",
+    status: "running",
+    presentation: { type: "plan", steps: [{ step: "Validate", status: "inProgress" }] },
+  };
+  const active = { ...agent, turnId: activePlan.turnId, status: "working" as const };
+  const history = new ConversationHistory(async (cursor) => {
+    const result = page(cursor);
+    return {
+      ...result,
+      agent: active,
+      items: result.items.map((entry) => ({ ...entry, turnId: active.turnId })),
+      activePlan,
+    };
+  });
+  await history.load("latest");
+  expect(history.getSnapshot().items).toHaveLength(80);
+  expect(history.getSnapshot().items.some((entry) => entry.id === activePlan.id)).toBe(false);
+  expect(activeTurnPlan(history.getSnapshot().turnStatus, active.turnId)).toEqual(activePlan);
+  const updated = { ...activePlan, revision: 1, text: "Updated while reopening" };
+  history.receive(updated);
+  await history.load("latest");
+  expect(activeTurnPlan(history.getSnapshot().turnStatus, active.turnId)).toEqual(updated);
 });
 
 it("ignores a replayed history streamed before the first page, then opens at its latest", async () => {

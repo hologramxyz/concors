@@ -1,4 +1,9 @@
-import type { AgentEvent, AgentInfo, AgentPending } from "@concors/protocol";
+import {
+  findAgentModel,
+  type AgentEvent,
+  type AgentInfo,
+  type AgentPending,
+} from "@concors/protocol";
 import type { AgentManager } from "../agents/manager.ts";
 import type { WorkspaceStore } from "../workspace/store.ts";
 
@@ -82,6 +87,15 @@ export function permissionMode(agent: AgentInfo): string {
   return label && label !== id ? `${label} (${id})` : id;
 }
 
+export function thinkingSettings(agent: AgentInfo) {
+  const model = agent.settings?.model ?? agent.model;
+  return {
+    model,
+    effort: agent.settings?.effort ?? null,
+    supportedEfforts: findAgentModel(agent.models ?? [], model)?.efforts ?? [],
+  };
+}
+
 /** The latest turn's last reply, read from saved history; thinking is not a reply. */
 export function latestReply(
   store: WorkspaceStore,
@@ -113,6 +127,7 @@ export function sessionReport(store: WorkspaceStore, agent: AgentInfo, includeRe
     queuePaused: agent.queuePaused ?? false,
     pending: agent.pending.map(pendingSummary),
     permissions: permissionMode(agent),
+    ...thinkingSettings(agent),
     error: agent.error,
     reply: reply
       ? { text: reply.text.slice(0, 12000), truncated: reply.text.length > 12000 }

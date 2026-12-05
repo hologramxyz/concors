@@ -390,3 +390,55 @@ describe("pull request actions", () => {
     expect(calls).toEqual([]);
   });
 });
+
+it("continues just the requested repository and preserves the cached first page", async () => {
+  const folder = join(directory, "hologram");
+  repository(join(folder, "app"), "https://github.com/hologram/app.git");
+  repository(join(folder, "site"), "https://github.com/hologram/site.git");
+  const projectId = addProject("Hologram", folder);
+  const fetcher = vi.fn(
+    async (
+      _token: string,
+      repositories: readonly GitHubRepository[],
+      _state: string,
+      after?: string,
+    ) => ({
+      ...listing(repositories),
+      repositories: listing(repositories).repositories.map((item) => ({
+        ...item,
+        ...(after ? {} : { nextCursor: "first-page" }),
+      })),
+    }),
+  );
+  const service = new WorkspacePullRequests(
+    store,
+    new GitHubCredentials(async () => "token"),
+    fetcher,
+  );
+  const request = async (page?: { repository: string; after: string }) => {
+    const result = await service.request({
+      type: "pull-request.request",
+      requestId: randomUUID(),
+      operation: {
+        kind: "list",
+        epoch: store.snapshot().epoch,
+        projects: [{ projectId }],
+        state: "merged",
+        page,
+      },
+    });
+    expect(PullRequestResultSchema.safeParse(result).success).toBe(true);
+    return result.outcome;
+  };
+  const app = { owner: "hologram", name: "app" };
+  const first = listed(await request());
+  expect(first.workspaces[0]?.repositories).toHaveLength(2);
+  const next = listed(await request({ repository: "Hologram/App", after: "first-page" }));
+  expect(next.workspaces[0]?.repositories).toMatchObject([{ name: "hologram/app" }]);
+  expect(fetcher).toHaveBeenLastCalledWith("token", [app], "merged", "first-page");
+  expect(listed(await request()).workspaces).toEqual(first.workspaces);
+  expect(await request({ repository: "external/repo", after: "first-page" })).toMatchObject({
+    status: "error",
+  });
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});

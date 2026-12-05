@@ -612,7 +612,7 @@ test("desktop tool cards, diffs, MCP results, subagents and markdown fit a phone
 }) => {
   const ui = await enter(page);
   // The command, edit and MCP call fold into one summary line, which opens to a row each.
-  const run = ui.getByRole("article", { name: "Tool calls", exact: true });
+  const run = ui.getByRole("article", { name: "Turn activity", exact: true });
   await expect(run).toHaveCount(1);
   // The demo turn is still live, so the chat stays pinned until the reader scrolls up to them.
   await scrollTimelineUp(page, ui.getByRole("log", { name: "Chat timeline" }), 400);

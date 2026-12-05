@@ -3,9 +3,8 @@ import { toolGroupKey } from "./tool-label";
 
 /**
  * A timeline row: one item, or a run of similar tool calls folded under the first one's id.
- * `steps` is a run of quiet steps shown as one summary line, `quiet` a step shown as a plain row,
- * `approval` the permission granted for a step, `live` the run the turn in progress is on now
- * (see `stepGroups`), and `answered` a run of Supervisor's answered-request notices folded into
+ * `quiet` is a tool with an individual row inside the activity, `approval` the permission
+ * granted for a step, and `answered` a run of Supervisor's answered-request notices folded into
  * one line (see `answeredRuns`). `pausedLater` marks a paused-queue notice that the same chat
  * posted another after (see `pausedRuns`), and `finishedLater` a turn-ended notice likewise (see
  * `finishedRuns`). `earlierResults` holds the result rows a run folds away above its latest
@@ -13,10 +12,10 @@ import { toolGroupKey } from "./tool-label";
  */
 export type TimelineEntry = AgentItem & {
   group?: AgentItem[];
-  steps?: TimelineEntry[];
+  /** A turn's activity and any intervening rows that need to stay visible. */
+  activity?: TimelineEntry[];
   quiet?: true;
   approval?: string;
-  live?: true;
   answered?: TimelineEntry[];
   pausedLater?: true;
   finishedLater?: true;

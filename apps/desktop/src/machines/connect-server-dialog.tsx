@@ -22,6 +22,7 @@ import {
   isRelayed,
   isValidMachineName,
   MACHINE_NAME_MAX_LENGTH,
+  setupProblem,
   type ConnectStage,
 } from "./format.ts";
 
@@ -234,7 +235,7 @@ function ConnectProgress({ machine }: { readonly machine: Machine }) {
     if (index < at || stage === "ready") return "done";
     if (index > at) return "todo";
     if (step === "waiting" && machine.lastError) return "problem";
-    if (step === "installing" && machine.agentError) return "problem";
+    if (step === "installing" && setupProblem(machine)) return "problem";
     return "active";
   };
   return (
@@ -261,7 +262,7 @@ function ConnectProgress({ machine }: { readonly machine: Machine }) {
           title="Installing Concors"
           detail={
             stage === "installing"
-              ? (machine.agentError ?? "Takes a few minutes. You can close this; it carries on.")
+              ? (setupProblem(machine) ?? "Takes a few minutes. You can close this; it carries on.")
               : null
           }
           problemHint={

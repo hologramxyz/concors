@@ -68,6 +68,28 @@ test("Supervisor uses the unified chat and retains its selected harness after na
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+test("the user can opt in to approval delegation and revoke it after reload", async ({ page }) => {
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  await chooseProvider(page);
+  const permissions = page.getByLabel("Permission mode", { exact: true });
+  const allow = page.getByRole("option", { name: /Allow Supervisor to set approvals/ });
+  const revoke = page.getByRole("option", { name: /Stop delegating approvals/ });
+  await permissions.click();
+  await allow.click();
+  try {
+    await expect(permissions).toBeEnabled();
+    await page.reload();
+    await permissions.click();
+    await expect(revoke).toBeVisible();
+  } finally {
+    if (!(await revoke.isVisible())) await permissions.click();
+    await revoke.click();
+  }
+  await permissions.click();
+  await expect(allow).toBeVisible();
+});
+
 test("Escape stops the Supervisor's running turn and the dictation shortcut works in its composer", async ({
   page,
   context,
@@ -376,8 +398,8 @@ test("the Supervisor's own tool calls say what they did to which chat, never its
       .fill("primitive-control-run");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(supervisor.getByRole("log")).toContainText("Both chats are on it.");
-    const run = supervisor.getByRole("article", { name: "Tool calls", exact: true }).last();
-    await expect(run).toContainText("Used 7 tools");
+    const run = supervisor.getByRole("article", { name: "Turn activity", exact: true }).last();
+    await expect(run).toContainText("Worked for");
     const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-/;
     await expect(run).not.toContainText(uuid);
     await run.getByRole("button").first().click();
@@ -773,7 +795,7 @@ test("the Supervisor's chat column never overflows, whatever the live line says"
     const column = supervisor.locator(".agent-conversation");
     const overflow = () => column.evaluate((el) => el.scrollHeight - el.clientHeight);
     expect(await overflow()).toBe(0);
-    const liveLine = log.locator("[data-live-line]");
+    const liveLine = supervisor.locator("[data-chat-footer] [data-live-line]");
     // The voice line: the chat's own words while the turn has no step to name.
     await composer.fill("hold the voice line");
     await composer.press("Enter");
@@ -782,10 +804,10 @@ test("the Supervisor's chat column never overflows, whatever the live line says"
     expect(await overflow()).toBe(0);
     await interrupt.click();
     await expect(liveLine).toHaveCount(0);
-    // The step line: a command running.
+    // The dock names the running tool once it has one.
     await composer.fill("rich hold");
     await composer.press("Enter");
-    await expect(liveLine).toContainText("Running a command");
+    await expect(liveLine).toContainText("Running echo fixture");
     expect(await overflow()).toBe(0);
   } finally {
     // The Supervisor outlives each spec's cleanup; a turn left holding would refuse the next one.

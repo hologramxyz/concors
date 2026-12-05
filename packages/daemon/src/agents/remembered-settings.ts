@@ -12,7 +12,7 @@ import { defaultSettings } from "./controls.ts";
 
 /** What is worth remembering from a user's choice. */
 export function rememberable(settings: AgentSettings): AgentSettings {
-  const { planMode: _planMode, ...rest } = settings;
+  const { planMode: _planMode, delegateApprovals: _delegateApprovals, ...rest } = settings;
   return rest;
 }
 
