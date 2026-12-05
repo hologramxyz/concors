@@ -472,6 +472,8 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     for (const chat of ["Game QA", "HUD polish", "Release editor"])
       await expect(overview).toContainText(chat);
     await expect(overview.getByRole("region", { name: "Needs you" })).toContainText("Game QA");
+    // Its workspace chats keep their workspace's icon: no character in their rows.
+    await expect(overview.locator("li [data-bot-character]")).toHaveCount(0);
     // A Needs you row opens the same dialog.
     await overview
       .getByRole("button", { name: "Review Game QA" })
@@ -869,6 +871,22 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
         .getByRole("complementary", { name: "Overview" })
         .getByRole("region", { name: "Needs you" }),
     ).toContainText(`${second}nowWrite`);
+    // Its own conversation's row is in no workspace: the bot's character, still, 16px, where a
+    // workspace chat's row has its folder icon.
+    const secondId = await secondRow.getAttribute("data-bot-id");
+    const ownRow = page
+      .getByRole("complementary", { name: "Overview" })
+      .getByRole("region", { name: "Needs you" })
+      .locator("li")
+      .filter({ hasText: second });
+    const ownMark = ownRow.locator(`[data-bot-character="${secondId}"]`);
+    await expect(ownMark).toHaveCSS("width", "16px");
+    await expect(ownMark).toHaveAttribute("data-motion", "still");
+    await expect(ownMark.locator(".supervisor-character")).toHaveAttribute(
+      "data-material-status",
+      "ready",
+      { timeout: 15000 },
+    );
     await page.getByRole("button", { name: "Supervisor", exact: true }).click();
     // Another page selected, its row shows its header's number.
     await expect(secondRow.getByLabel("1 need you")).toBeVisible();

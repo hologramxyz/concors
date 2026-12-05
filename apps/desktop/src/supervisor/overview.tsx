@@ -46,6 +46,7 @@ import { ApprovalAction, QuickApproval } from "./quick-approval";
 import { shortPath } from "@/agents/short-path";
 import { useHomePath } from "@/workspace/home-path";
 import { supervisorAgentName } from "./reference-context";
+import { BotCharacterMark } from "./bot-character-mark";
 import {
   useNeedsYou,
   useSupervisorBriefs,
@@ -313,6 +314,7 @@ export function SupervisorOverview({
             key={row.agent.id}
             row={row}
             workspace={names.get(row.agent.projectId) ?? ""}
+            looks={workspace}
             roots={roots}
             now={now}
             onOpen={() => open(row.agent)}
@@ -455,6 +457,7 @@ export function SupervisorOverview({
 function OverviewItem({
   row,
   workspace,
+  looks,
   roots,
   now,
   onOpen,
@@ -466,6 +469,8 @@ function OverviewItem({
 }: {
   row: OverviewRow;
   workspace: string;
+  /** The workspace's bots, whose characters a bot's own conversation shows. */
+  looks: WorkspaceSnapshot | null;
   /** The machine's workspace folders. */
   roots: readonly string[];
   now: number;
@@ -567,7 +572,13 @@ function OverviewItem({
       )}
       <div className="pointer-events-none relative flex min-w-0 items-start gap-2 px-2 py-2 text-ui">
         <span className="flex h-5 shrink-0 items-center">
-          <RowWorkspace sessionId={agent.id} />
+          {/* A bot's own conversation is in no workspace: its character, still, as a Kanban card
+              names it. A workspace chat keeps its workspace's icon. */}
+          {agent.supervisor ? (
+            <BotCharacterMark workspace={looks} botId={agent.projectId} size={16} />
+          ) : (
+            <RowWorkspace sessionId={agent.id} />
+          )}
         </span>
         <div className="min-w-0 flex-1">
           {/* The Supervisor chat's notice line: "Workspace / Chat", then how it ended or what waits. */}
