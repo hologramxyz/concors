@@ -9,6 +9,7 @@ export const BotShapeContext = createContext<ReadonlyMap<string, BotShape>>(new 
  * The workspace's Supervisors, for each bot's saved look wherever it is drawn small (cards,
  * mentions, chat rows, owner marks). Null until the workspace is known.
  */
-export const BotLooksContext = createContext<Pick<WorkspaceSnapshot, "supervisor" | "bots"> | null>(
-  null,
-);
+export const BotLooksContext = createContext<Pick<
+  WorkspaceSnapshot,
+  "supervisor" | "bots" | "supervisorAppearance"
+> | null>(null);

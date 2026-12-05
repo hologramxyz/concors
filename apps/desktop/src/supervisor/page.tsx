@@ -34,7 +34,8 @@ import { ChatTopInsetContext } from "@/agents/top-inset";
 import { AgentMarkdown } from "@/agents/markdown";
 import { botWelcome } from "./bot-roles";
 import { QuickActions } from "./quick-actions";
-import { BotSettingsDialog } from "./bot-dialog";
+import { BotSettingsDialog, SupervisorSettingsDialog } from "./bot-dialog";
+import { canSaveSupervisorLook } from "./bot-look";
 import { BotShapeContext } from "./bot-shape-context";
 import { botShape } from "./bot-shapes";
 import { BotHeader, BotTitle, NeedsYouDialog } from "./bot-header";
@@ -220,6 +221,8 @@ export function SupervisorPage({
   const [headerHeight, setHeaderHeight] = useState(0);
   // A bot's name and role are changed from its avatar; the original Supervisor's are fixed.
   const [settings, setSettings] = useState(false);
+  // The original Supervisor's look can be changed where its daemon keeps it.
+  const lookEditable = canSaveSupervisorLook(connection);
   const working = agent?.status === "working" || agent?.status === "starting";
   // The review works through them oldest first, so it opens on "1 of N" and Next goes newer.
   const reviewRows = [...waiting].reverse();
@@ -331,10 +334,10 @@ export function SupervisorPage({
                         <BotTitle
                           workspace={workspace}
                           botId={null}
-                          animate
                           count={0}
                           open={false}
                           onNeedsYou={undefined}
+                          onSettings={lookEditable ? () => setSettings(true) : undefined}
                         />,
                         titleSlot,
                       )}
@@ -382,7 +385,6 @@ export function SupervisorPage({
                             botId={bot.id}
                             count={waiting.length}
                             failed={failedRows(waiting)}
-                            working={working}
                             onSettings={() => setSettings(true)}
                             open={!!review}
                             onNeedsYou={needsYou}
@@ -395,7 +397,7 @@ export function SupervisorPage({
                           botId={botId}
                           count={waiting.length}
                           working={working}
-                          onSettings={bot ? () => setSettings(true) : undefined}
+                          onSettings={bot || lookEditable ? () => setSettings(true) : undefined}
                           open={!!review}
                           onHeight={setHeaderHeight}
                           onNeedsYou={needsYou}
@@ -404,6 +406,12 @@ export function SupervisorPage({
                       {settings && bot && (
                         <BotSettingsDialog
                           bot={bot}
+                          workspace={workspace}
+                          onClose={() => setSettings(false)}
+                        />
+                      )}
+                      {settings && !bot && (
+                        <SupervisorSettingsDialog
                           workspace={workspace}
                           onClose={() => setSettings(false)}
                         />

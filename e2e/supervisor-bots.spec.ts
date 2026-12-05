@@ -9,6 +9,24 @@ import {
   setBotRole,
 } from "./support/supervisor-fixture.ts";
 
+/**
+ * The original Supervisor drawn as its character in the package's default look (Supervisor body,
+ * Yellow, Flat, face 01), as it is with nothing saved, drawn and `size` px square.
+ */
+async function expectSupervisorCharacter(mark: Locator, size: number) {
+  await expect(mark).toHaveAttribute("data-bot-character", "supervisor");
+  // A character out of sight does not draw until it is in view.
+  await mark.scrollIntoViewIfNeeded();
+  await expect(mark).toHaveCSS("width", `${size}px`);
+  await expect(mark).toHaveCSS("height", `${size}px`);
+  const character = mark.locator(".supervisor-character");
+  await expect(character).toHaveAttribute("data-material-status", "ready", { timeout: 15000 });
+  await expect(character).toHaveAttribute("data-body-shape", "supervisor");
+  await expect(character).toHaveAttribute("data-palette", "yellow");
+  await expect(character).toHaveAttribute("data-material", "solid");
+  await expect(character).toHaveAttribute("data-face", "face-01");
+}
+
 /** Opens a bot's Overview panel unless it already shows (it opens with the page by default). */
 async function openOverview(toggle: Locator) {
   if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
@@ -93,13 +111,11 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await expect(page.getByRole("button", { name: "Supervisor", exact: true })).not.toHaveAttribute(
     "aria-current",
   );
-  // Every Bots row starts with a 36px picture, centred on the row: the Supervisor's own avatar,
-  // its eyes two dots, and each bot's own character, still, with its name beside it.
+  // Every Bots row starts with a 36px character, still, centred on the row: the Supervisor's in
+  // its default look, and each bot's own, with its name beside it.
   const supervisorRow = page.getByRole("button", { name: "Supervisor", exact: true });
-  const supervisorMark = supervisorRow.locator('svg[data-bot-mark="supervisor"]');
-  await expect(supervisorMark).toBeVisible();
-  await expect(supervisorMark).toHaveCSS("width", "36px");
-  await expect(supervisorMark.locator("[data-bot-eyes] [data-bot-eye-dot]")).toHaveCount(2);
+  const supervisorMark = supervisorRow.locator('[data-bot-character="supervisor"]');
+  await expectSupervisorCharacter(supervisorMark, 36);
   const mark = row.locator(`[data-bot-character] .supervisor-character`);
   await expect(mark).toHaveAttribute("data-material-status", "ready");
   await expect(row.locator("[data-bot-character]")).toHaveCSS("width", "36px");
@@ -328,16 +344,17 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
     .poll(() => sent.find((frame) => frame.includes('"decision":"decline"')))
     .toContain('"source":"chat Dismiss button, mouse click"');
 
-  // The original Supervisor keeps its large avatar centred over its chat, at 40px, with its
-  // eyes; it opens nothing.
+  // The original Supervisor keeps its large avatar centred over its chat, at 40px: its character
+  // in the default look, which opens its settings.
   await page.getByRole("button", { name: "Supervisor", exact: true }).click();
   await expect(page.locator("[data-bot-title]")).toHaveCount(0);
-  const centred = page.locator("[data-bot-header] svg[data-bot-mark]");
-  await expect(centred).toHaveCSS("width", "40px");
-  await expect(centred.locator("[data-bot-eyes]")).toHaveCount(1);
+  await expectSupervisorCharacter(
+    page.locator('[data-bot-header] [data-bot-character="supervisor"]'),
+    40,
+  );
   await expect(
-    page.locator("[data-bot-header]").getByRole("button", { name: /settings/ }),
-  ).toHaveCount(0);
+    page.locator("[data-bot-header]").getByRole("button", { name: "Supervisor settings" }),
+  ).toHaveCount(1);
 });
 
 test("a bot's work marks its chats, fills its Overview and names it as the sender", async ({
@@ -482,9 +499,9 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     await expect(chatTab).toHaveAttribute("aria-selected", "false");
     // Whose board it is: the Supervisor's avatar and name at the header's left.
     await expect(page.locator("header [data-bot-title]")).toHaveText("Supervisor");
-    await expect(page.locator("header [data-bot-title] svg[data-bot-mark]")).toHaveAttribute(
-      "data-bot-mark",
-      "supervisor",
+    await expectSupervisorCharacter(
+      page.locator('header [data-bot-title] [data-bot-character="supervisor"]'),
+      28,
     );
     const board = page.locator("[data-board]");
     const column = (title: string) => board.locator(`[data-board-column="${title}"]`);
@@ -1013,7 +1030,7 @@ test("the Supervisor's header says what needs you and opens the review on the ol
   const [barBox, pageBox, avatarBox] = [
     await bar.boundingBox(),
     await start.boundingBox(),
-    await header.locator("svg[data-bot-mark]").boundingBox(),
+    await header.locator("[data-bot-mark]").boundingBox(),
   ];
   expect(barBox && pageBox && Math.abs(pageBox.y - barBox.y)).toBeLessThan(1);
   expect(pageBox && avatarBox && avatarBox.y - pageBox.y).toBeLessThanOrEqual(10);
@@ -1071,7 +1088,7 @@ test("the Supervisor's header says what needs you and opens the review on the ol
   await page.getByRole("tab", { name: "Chat" }).click();
   // Under its name, centred under the large avatar.
   const [avatar, text] = [
-    await header.locator("svg[data-bot-mark]").boundingBox(),
+    await header.locator("[data-bot-mark]").boundingBox(),
     await line.boundingBox(),
   ];
   expect(
@@ -1115,22 +1132,19 @@ test("the Supervisor's header says what needs you and opens the review on the ol
   await expect.poll(shown).toBe(before);
 });
 
-test("the Supervisor's avatar is 16px or more, with its eyes, on the chat rows it owns", async ({
-  page,
-}) => {
+test("the Supervisor's character is 16px or more on the chat rows it owns", async ({ page }) => {
   test.setTimeout(60000);
   const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws");
   try {
     await signedIn(page, undefined, undefined, { supervisorLanding: true });
     await page.goto("/");
     const sidebar = page.getByRole("navigation", { name: "Primary" });
-    // Where a bot's mark is 12px, the shape alone, the Supervisor's is 16px, with dots for eyes.
+    // Where a bot's mark is 12px, the shape alone, the Supervisor's is its character at 16px.
     const owned = sidebar
       .locator(`[data-agent-id="${cleanup.notes}"]`)
-      .locator('[data-chat-owner="Supervisor"] svg[data-bot-mark="supervisor"]');
+      .locator('[data-chat-owner="Supervisor"] [data-bot-character="supervisor"]');
     await expect(owned).toBeVisible({ timeout: 20000 });
-    await expect(owned).toHaveCSS("width", "16px");
-    await expect(owned.locator("[data-bot-eye-dot]")).toHaveCount(2);
+    await expectSupervisorCharacter(owned, 16);
   } finally {
     await cleanup();
   }
@@ -1181,7 +1195,7 @@ test("chats the person started stay off the board until a bot sends them work", 
     const card = board.locator("[data-board-card]", { hasText: "Game QA" });
     await expect(card).toHaveCount(1);
     await expect(card).toContainText("Supervisor");
-    await expect(card.locator('svg[data-bot-mark="supervisor"]')).toHaveCount(1);
+    await expectSupervisorCharacter(card.locator('[data-bot-character="supervisor"]'), 16);
 
     // A sub chat the Supervisor starts is the Supervisor's from the start.
     await views.getByRole("tab", { name: "Chat" }).click();
@@ -1191,7 +1205,7 @@ test("chats the person started stay off the board until a bot sends them work", 
     await views.getByRole("tab", { name: /^Kanban/ }).click();
     const subCard = board.locator("[data-board-card]", { hasText: sub });
     await expect(subCard).toHaveCount(1, { timeout: 20000 });
-    await expect(subCard.locator('svg[data-bot-mark="supervisor"]')).toHaveCount(1);
+    await expectSupervisorCharacter(subCard.locator('[data-bot-character="supervisor"]'), 16);
     await views.getByRole("tab", { name: "Chat" }).click();
   } finally {
     await cleanup();
@@ -1426,8 +1440,13 @@ test("Chat and Kanban switch with the Supervisor's avatar gliding between centre
   await chooseProvider(start);
   const views = page.getByRole("tablist", { name: "Supervisor view" });
   await expect(views.getByRole("tab")).toHaveText(["Chat", /^Kanban/]);
-  await expect(page.locator("[data-bot-header] svg[data-bot-mark]")).toBeVisible();
-  // Clicks a view and records the gliding avatar on every frame for 400ms.
+  await expectSupervisorCharacter(
+    page.locator('[data-bot-header] [data-bot-character="supervisor"]'),
+    40,
+  );
+  // Clicks a view and records the gliding avatar on every frame for 400ms: its box, and whether
+  // it shows the character (a picture of it with something drawn) or, failing that, the flat
+  // avatar's eyes.
   const glide = (view: string) =>
     page.evaluate(async (view) => {
       const tab = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) =>
@@ -1440,15 +1459,20 @@ test("Chat and Kanban switch with the Supervisor's avatar gliding between centre
         await new Promise((resolve) => requestAnimationFrame(resolve));
         const avatar = document.querySelector("[data-kanban-glide]");
         const box = avatar?.getBoundingClientRect();
-        frames.push(
-          box
-            ? {
-                width: box.width,
-                top: box.top,
-                eyes: !!avatar?.querySelector("[data-bot-eyes] rect"),
-              }
-            : null,
-        );
+        // Read once per picture: reading it every frame would slow the glide it measures.
+        const read = window as Window & { glideDrawn?: WeakMap<Element, boolean> };
+        read.glideDrawn ??= new WeakMap();
+        let drawn = avatar ? read.glideDrawn.get(avatar) : false;
+        if (avatar instanceof HTMLCanvasElement && drawn === undefined && avatar.width) {
+          const pixels = avatar
+            .getContext("2d")
+            ?.getImageData(0, 0, avatar.width, avatar.height).data;
+          drawn = false;
+          for (let i = 3; pixels && i < pixels.length && !drawn; i += 4)
+            drawn = (pixels[i] ?? 0) > 0;
+          read.glideDrawn.set(avatar, drawn);
+        }
+        frames.push(box ? { width: box.width, top: box.top, eyes: !!drawn } : null);
       }
       return frames;
     }, view);
@@ -1463,37 +1487,38 @@ test("Chat and Kanban switch with the Supervisor's avatar gliding between centre
     if (!first || !last) throw new Error("The avatar did not glide");
     return { first, last };
   };
-  // To Kanban: from the large centred avatar (40px) at the top of the chat into the header beside
-  // its name (20px), where it comes to rest.
+  // To Kanban: from the large centred character (40px) at the top of the chat into the header
+  // beside its name (28px), where it comes to rest.
   const up = flight(await glide("Kanban"));
   expect(up.length).toBeGreaterThan(3);
   const climb = ends(up);
-  expect(climb.first.width).toBeGreaterThan(30);
-  expect(climb.last.width).toBeLessThan(26);
-  const resting = await page.locator("[data-bot-title] svg[data-bot-mark]").boundingBox();
+  expect(climb.first.width).toBeGreaterThan(36);
+  expect(climb.last.width).toBeLessThan(30);
+  const resting = await page.locator("[data-bot-title] [data-bot-mark]").boundingBox();
   expect(resting && Math.abs(climb.last.top - resting.y)).toBeLessThan(2);
   // Smoothly: it only ever shrinks on the way.
   expect(up.every((frame, i) => i === 0 || frame.width <= (up[i - 1]?.width ?? 0) + 0.5)).toBe(
     true,
   );
-  // Its eyes are there all the way, the blinking kind.
+  // The character is there all the way: never a blank frame.
   expect(up.every((frame) => frame.eyes)).toBe(true);
   // Then it is gone, and the header's own avatar, which blinks too, is showing.
   await expect(page.locator("[data-kanban-glide]")).toHaveCount(0);
   await expect(page.locator("[data-board]")).toBeVisible();
   await expect(page.locator("[data-glide-leaving]")).toHaveCount(0);
-  const header = page.locator("[data-bot-title] svg[data-bot-mark]");
+  const header = page.locator("[data-bot-title] [data-bot-mark]");
   await expect(header).toHaveCSS("visibility", "visible");
-  await expect(header.locator("[data-bot-eyes] [data-blink]")).toHaveCount(1, { timeout: 8000 });
+  await expectSupervisorCharacter(header, 28);
   // Back to Chat: the same way down.
   const down = flight(await glide("Chat"));
   expect(down.length).toBeGreaterThan(3);
   const fall = ends(down);
-  expect(fall.first.width).toBeLessThan(26);
-  expect(fall.last.width).toBeGreaterThan(30);
+  expect(fall.first.width).toBeLessThan(30);
+  expect(fall.last.width).toBeGreaterThan(36);
+  expect(down.every((frame) => frame.eyes)).toBe(true);
   await expect(page.locator("[data-kanban-glide]")).toHaveCount(0);
   await expect(page.locator("[data-board]")).toHaveCount(0);
-  await expect(page.locator("[data-bot-header] svg[data-bot-mark]")).toHaveCSS(
+  await expect(page.locator("[data-bot-header] [data-bot-mark]")).toHaveCSS(
     "visibility",
     "visible",
   );
@@ -1842,7 +1867,7 @@ async function newBot(page: Page, name: string, role = "") {
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 }
 
-test("a bot's row opens its menu on right-click or from its ⋯, and the Supervisor's has none", async ({
+test("a bot's row opens its menu on right-click or from its ⋯, and the Supervisor's only edits", async ({
   page,
 }) => {
   test.setTimeout(60000);
@@ -1909,11 +1934,23 @@ test("a bot's row opens its menu on right-click or from its ⋯, and the Supervi
   await page.keyboard.press("Escape");
   await expect(settings).toHaveCount(0);
 
-  // The original Supervisor's row: no ⋯, and right-click opens nothing.
+  // The original Supervisor's row: its menu only edits its look, as it cannot be deleted or
+  // renamed; Edit opens its settings, titled "Supervisor", with no Name field.
   const supervisor = page.locator('[data-bot-row="supervisor"]');
-  await expect(supervisor.getByRole("button", { name: /^Actions for/ })).toHaveCount(0);
   await supervisor.click({ button: "right" });
-  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(menu.getByRole("menuitem")).toHaveText(["Edit"]);
+  await expect(menu.getByRole("separator")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await supervisor.hover();
+  await supervisor.getByRole("button", { name: "Actions for Supervisor", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Edit" }).click();
+  const own = page.getByRole("dialog", { name: "Supervisor" });
+  await expect(own).toBeVisible();
+  await expect(own.getByRole("textbox", { name: "Name" })).toHaveCount(0);
+  await expect(own.getByRole("group", { name: "Name picks" })).toHaveCount(0);
+  await expect(own.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(own).toHaveCount(0);
 });
 
 test("Delete asks first, then takes the bot, what waits in it and its page away", async ({

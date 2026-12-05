@@ -35,8 +35,8 @@ import {
 } from "@/components/row-menu-sheet";
 import { BackgroundTerminalsContext } from "@/terminal/background-terminals";
 import { shortAge } from "@/lib/format-date";
-import { BotIcon } from "@/supervisor/bot-icon";
-import { BotSilhouette } from "@/supervisor/bot-character-mark";
+
+import { BotCharacterMark, BotSilhouette } from "@/supervisor/bot-character-mark";
 import { ChatOwnerContext } from "@/supervisor/chat-owner";
 import {
   rowAgentStatus,
@@ -219,12 +219,10 @@ export function SidebarTabRow({
                 <BotSilhouette botId={owner.botId} size={OWNER_MARK} />
               </span>
             ) : (
-              // The Supervisor's wide shape needs 16px to read, with its eyes.
-              <BotIcon
-                shape={owner.shape}
-                className="size-[16px] text-muted-foreground"
-                aria-label={owner.name}
-              />
+              // The Supervisor's character, still: its wide shape needs 16px to read, with its eyes.
+              <span role="img" aria-label={owner.name} className="flex text-muted-foreground">
+                <BotCharacterMark botId={null} size={16} />
+              </span>
             )}
           </span>
         </SidebarTooltip>

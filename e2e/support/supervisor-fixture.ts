@@ -342,3 +342,24 @@ export async function deleteBot(url: string, botId: string) {
     transport.disconnect();
   }
 }
+
+/** Saves the original Supervisor's look, as another client could. */
+export async function setSupervisorLook(url: string, appearance: BotAppearance) {
+  const transport = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "supervisor look fixture", version: "0.0.0" },
+  });
+  const off = transport.subscribeWorkspace(() => undefined);
+  try {
+    await transport.connect();
+    await expect.poll(() => transport.workspace).not.toBeNull();
+    const saved = await transport.requestSupervisor(
+      { kind: "update-supervisor", appearance },
+      crypto.randomUUID(),
+    );
+    if (saved.outcome.status !== "ok") throw new Error("Fixture Supervisor look was not saved");
+  } finally {
+    off();
+    transport.disconnect();
+  }
+}

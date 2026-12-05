@@ -3,6 +3,7 @@ import { MobileApp } from "./shell";
 import { hostAction, sendHost } from "./bridge";
 import { markPointerFocus } from "@/lib/pointer-focus";
 import { installRandomUUID } from "./platform";
+import "@concors/supervisor-character/styles.css";
 import "../styles.css";
 import "./mobile.css";
 installRandomUUID(crypto);

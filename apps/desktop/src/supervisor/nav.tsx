@@ -21,11 +21,11 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { chatState } from "@/workspace/sidebar-rows";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { supervisorPane } from "./pane";
-import { BotIcon } from "./bot-icon";
 import { BotCharacterMark } from "./bot-character-mark";
 import { useChatOwners, useSupervisorSidebar } from "./use-overview";
 import { ChatOwnerContext } from "./chat-owner";
-import { BotDialog, BotSettingsDialog } from "./bot-dialog";
+import { BotDialog, BotSettingsDialog, SupervisorSettingsDialog } from "./bot-dialog";
+import { canSaveSupervisorLook } from "./bot-look";
 import { SidebarSection } from "@/components/sidebar-section";
 import { Button } from "@/components/ui/button";
 import {
@@ -91,7 +91,8 @@ export function SupervisorNav({
   // A bot's row has a menu, from its "⋯" or a right-click, built as a chat row's is. The original
   // Supervisor's has none: it can't be changed or deleted.
   const [menu, setMenu] = useState(false);
-  const actions = !!bot && !!onEdit && !!onDelete;
+  // A bot's row edits and deletes it; the original Supervisor's only edits its look.
+  const actions = !!onEdit && (!bot || !!onDelete);
   return (
     <div
       data-bot-row={botId ?? "supervisor"}
@@ -120,18 +121,8 @@ export function SupervisorNav({
           selected ? "text-sidebar-foreground" : "text-muted-foreground",
         )}
       >
-        {/* Its character, still, centred on the row: a bot's own, the Supervisor's avatar. */}
-        {bot ? (
-          <BotCharacterMark workspace={workspace} botId={bot.id} size={ROW_MARK} />
-        ) : (
-          <BotIcon
-            shape="supervisor"
-            data-row-mark=""
-            className="block shrink-0"
-            style={{ width: ROW_MARK, height: ROW_MARK }}
-            aria-hidden="true"
-          />
-        )}
+        {/* Its character, still, centred on the row: a bot's own, or the Supervisor's. */}
+        <BotCharacterMark workspace={workspace} botId={bot?.id ?? null} size={ROW_MARK} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex w-full items-center gap-2">
             <span
@@ -201,10 +192,14 @@ export function SupervisorNav({
             <DropdownMenuItem onSelect={onEdit}>
               <Pencil /> Edit
             </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-              <Trash2 /> Delete
-            </DropdownMenuItem>
+            {onDelete && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+                  <Trash2 /> Delete
+                </DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (
@@ -235,6 +230,7 @@ export function SupervisorBotsNav({
   const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<SupervisorBot | null>(null);
+  const [editingSupervisor, setEditingSupervisor] = useState(false);
   const [deleting, setDeleting] = useState<SupervisorBot | null>(null);
   // A deleted bot's page, here or from another device, gives way to the Supervisor's. Only a bot
   // the list held: a new bot's page can open before the list that has it arrives.
@@ -274,6 +270,7 @@ export function SupervisorBotsNav({
           onClick={() => onOpen(null)}
           count={total}
           detail={workspace?.supervisor ? latest.get(workspace.supervisor.id) : undefined}
+          onEdit={canSaveSupervisorLook(connection) ? () => setEditingSupervisor(true) : undefined}
         />
         {(workspace?.bots ?? []).map((bot) => (
           <SupervisorNav
@@ -305,6 +302,12 @@ export function SupervisorBotsNav({
             if (id) onOpen(id);
           }}
           onClose={() => setCreating(false)}
+        />
+      )}
+      {editingSupervisor && (
+        <SupervisorSettingsDialog
+          workspace={workspace}
+          onClose={() => setEditingSupervisor(false)}
         />
       )}
       {editing && (

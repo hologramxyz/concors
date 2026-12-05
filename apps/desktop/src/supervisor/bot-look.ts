@@ -4,7 +4,7 @@ import {
   validateAppearance,
   type CharacterAppearance,
 } from "@concors/supervisor-character";
-import type { WorkspaceSnapshot } from "@concors/protocol";
+import { SUPERVISOR_LOOK_CAPABILITY, type WorkspaceSnapshot } from "@concors/protocol";
 import { botShape, type BotShape } from "./bot-shapes";
 
 /**
@@ -66,4 +66,16 @@ export function supervisorLook(
     if (result.ok) return { appearance: result.appearance, saved: true };
   }
   return { appearance: DEFAULT_APPEARANCE, saved: false };
+}
+
+/** Whether this machine's daemon keeps the original Supervisor's look, so it can be changed. */
+export function canSaveSupervisorLook(
+  connection: {
+    state: { status: string; daemon?: { capabilities?: readonly string[] | undefined } };
+  } | null,
+) {
+  return (
+    connection?.state.status === "ready" &&
+    !!connection.state.daemon?.capabilities?.includes(SUPERVISOR_LOOK_CAPABILITY)
+  );
 }

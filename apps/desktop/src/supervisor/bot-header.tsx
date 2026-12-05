@@ -3,9 +3,7 @@ import { CompactLayoutContext } from "@/components/compact-layout";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
-import { BotIcon } from "./bot-icon";
 import { BotCharacterMark } from "./bot-character-mark";
-import { botShape } from "./bot-shapes";
 import { needsYouLine, reviewTitle, type ReviewState } from "./needs-you-rows";
 import { BotWho } from "./bot-who";
 import { fromWorkspace, insideOwn } from "./card-path";
@@ -61,22 +59,16 @@ export function BotHeader({
     observer.observe(element);
     return () => observer.disconnect();
   }, [onHeight]);
-  // A bot's own character (where a bot's page has no header bar), idle; the Supervisor's avatar.
-  const avatar = botId ? (
+  // Its character, idle (where a bot's page has no header bar); the original Supervisor's also
+  // works while its turn runs, as its avatar did.
+  const avatar = (
     <BotCharacterMark
       workspace={workspace}
       botId={botId}
       size={40}
       motion="idle"
+      working={!botId && working}
       className="text-foreground"
-    />
-  ) : (
-    <BotIcon
-      shape={botShape(workspace, botId)}
-      animate
-      working={working}
-      className="size-[40px] shrink-0 text-foreground"
-      aria-hidden="true"
     />
   );
   const press = "rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -85,8 +77,9 @@ export function BotHeader({
       ref={root}
       data-bot-header=""
       // At the top of the page, the page header's controls floating beside it, with the small gap
-      // above it that the window's floating controls keep.
-      className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center px-4 pt-2 pb-3"
+      // above it that the window's floating controls keep. Over that floating bar, so the avatar
+      // (the Supervisor's settings) takes its clicks; only the avatar and name card take any.
+      className="pointer-events-none absolute inset-x-0 top-0 z-30 flex justify-center px-4 pt-2 pb-3"
     >
       {/* Over the chat's column only: the page's colour at the very top, gone 56px down, about
           the avatar's foot, so text scrolling up fades out behind the avatar and stays readable
@@ -177,15 +170,10 @@ export function BotTitle({
   open,
   onNeedsYou,
   onSettings,
-  working = false,
-  animate = !!botId,
 }: {
   workspace: WorkspaceSnapshot | null;
-  /** The bot; null for the original Supervisor, named over its Kanban, whose settings are fixed. */
+  /** The bot; null for the original Supervisor, named over its Kanban. */
   botId: string | null;
-  /** Blinks, and glances while working: a bot's always, the Supervisor's over its Kanban. */
-  animate?: boolean;
-  working?: boolean;
   /** What waits on the person for this bot, from the shared count (`useNeedsYou`). */
   count: number;
   /**
@@ -207,23 +195,15 @@ export function BotTitle({
       {failedOnly ? "Failed" : needsYouLine(count)}
     </>
   );
-  // A bot's own character at 28px, as tall as the header allows: idle, blinking and glancing,
-  // never its work. The Supervisor's avatar over its Kanban as before.
-  const avatar = botId ? (
+  // Its character at 28px, as tall as the header allows: idle, blinking and glancing, never its
+  // work; the original Supervisor's too, over its Kanban.
+  const avatar = (
     <BotCharacterMark
       workspace={workspace}
       botId={botId}
       size={TITLE_MARK}
       motion="idle"
       className="text-foreground"
-    />
-  ) : (
-    <BotIcon
-      shape={botShape(workspace, botId)}
-      animate={animate}
-      working={working}
-      className="block size-[20px] shrink-0 text-foreground"
-      aria-hidden="true"
     />
   );
   return (

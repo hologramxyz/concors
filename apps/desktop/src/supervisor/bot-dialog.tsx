@@ -28,7 +28,7 @@ import { BOT_ROLES } from "./bot-roles";
 import { BotCharacterPreview } from "./bot-character-preview";
 import { BodyGlyph } from "./bot-character-glyph";
 import { paletteColor } from "./bot-palette";
-import { botLook } from "./bot-look";
+import { botLook, supervisorLook } from "./bot-look";
 
 /** The character's options, in the registry's order: its ids, labels and colours. */
 const BODIES = [...defaultRegistry.bodies.values()];
@@ -67,12 +67,18 @@ export function BotDialog({
   submit,
   name: initialName = "",
   appearance: initialAppearance = DEFAULT_APPEARANCE,
+  named = true,
   onSubmit,
   onClose,
 }: {
   title: string;
   submit: string;
   name?: string;
+  /**
+   * False for the original Supervisor, which has no name to change: no Name field and no name
+   * picks, and Save waits for a change to the look.
+   */
+  named?: boolean;
   /** The look it starts from: the bot's, or the package's default for a new bot. */
   appearance?: CharacterAppearance;
   onSubmit: (name: string, appearance: CharacterAppearance) => Promise<void>;
@@ -93,7 +99,7 @@ export function BotDialog({
   );
   const changed =
     name.trim() !== initialName.trim() || !sameAppearance(appearance, initialAppearance);
-  const ready = !!name.trim() && changed && !pending;
+  const ready = (!named || !!name.trim()) && changed && !pending;
   const choose = (patch: Partial<CharacterAppearance>) =>
     setAppearance((current) => ({ ...current, ...patch }));
   // A pick is a shortcut for naming: its word replaces the name, selected in the focused field so
@@ -184,7 +190,7 @@ export function BotDialog({
       className="flex max-h-[140px] min-w-0 shrink-0 flex-col items-center justify-center gap-1 rounded-lg bg-muted/50 p-2"
     >
       <BotCharacterPreview appearance={appearance} size={72} onMaterialStatus={onBoardStatus} />
-      {nameField}
+      {named && nameField}
     </div>
   ) : (
     <div
@@ -194,8 +200,8 @@ export function BotDialog({
       <div className="flex min-h-0 w-full flex-1 items-center justify-center">
         <BotCharacterPreview appearance={appearance} size={200} onMaterialStatus={onBoardStatus} />
       </div>
-      {nameField}
-      {namePicks}
+      {named && nameField}
+      {named && namePicks}
       {errorMessage}
       {submitButton}
     </div>
@@ -313,6 +319,8 @@ export function BotDialog({
         aria-describedby={undefined}
         showCloseButton={!pending}
         onOpenAutoFocus={(event) => {
+          // On the name when it has one; else where the dialog puts focus itself.
+          if (!named) return;
           event.preventDefault();
           first.current?.focus();
         }}
@@ -358,7 +366,7 @@ export function BotDialog({
               {board}
               <DialogBody data-bot-dialog-scroll="" className="-mx-1 mt-4 flex-1 px-1">
                 <div className="flex flex-col gap-5 pb-5">
-                  {namePicks}
+                  {named && namePicks}
                   {errorMessage}
                   {groups}
                 </div>
@@ -483,6 +491,40 @@ export function BotSettingsDialog({
         const role = bot.role;
         const result = await connection.requestSupervisor(
           { kind: "update-bot", botId: bot.id, name, ...(role ? { role } : {}), appearance },
+          crypto.randomUUID(),
+        );
+        if (result.outcome.status === "error") throw new Error(result.outcome.message);
+      }}
+      onClose={onClose}
+    />
+  );
+}
+
+/**
+ * The original Supervisor's settings, from its avatar on its page and Edit in its sidebar row's
+ * menu: its look only, as it cannot be renamed. It opens on the saved look, or the package's
+ * default, which is saved only when the person saves.
+ */
+export function SupervisorSettingsDialog({
+  workspace,
+  onClose,
+}: {
+  workspace: Pick<WorkspaceSnapshot, "supervisorAppearance"> | null;
+  onClose: () => void;
+}) {
+  const connection = useContext(TerminalConnectionContext);
+  // Read once: the dialog keeps its draft while the workspace updates.
+  const [look] = useState(() => supervisorLook(workspace).appearance);
+  return (
+    <BotDialog
+      title="Supervisor"
+      submit="Save"
+      named={false}
+      appearance={look}
+      onSubmit={async (_name, appearance) => {
+        if (!connection) throw new Error("Connect to this machine to change the Supervisor.");
+        const result = await connection.requestSupervisor(
+          { kind: "update-supervisor", appearance },
           crypto.randomUUID(),
         );
         if (result.outcome.status === "error") throw new Error(result.outcome.message);
