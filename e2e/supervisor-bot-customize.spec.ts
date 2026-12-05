@@ -61,9 +61,7 @@ for (const scheme of ["light", "dark"] as const) {
   test.describe(`${scheme} mode`, () => {
     test.use({ colorScheme: scheme, reducedMotion: "reduce" });
 
-    test(`the bot dialog shapes a live character beside its name and role (${scheme})`, async ({
-      page,
-    }) => {
+    test(`the bot dialog shapes a live character beside its name (${scheme})`, async ({ page }) => {
       test.setTimeout(180000);
       await signedIn(page, undefined, undefined, { supervisorLanding: true });
       // A 720px-tall window: the dialog fits with nothing scrolling.
@@ -88,8 +86,8 @@ for (const scheme of ["light", "dark"] as const) {
       const create = dialog.getByRole("button", { name: "Create", exact: true });
       const nameField = dialog.getByRole("textbox", { name: "Name", exact: true });
       await expect(nameField).toBeFocused();
-      // Create sits at the bottom of the board, under the role picks and as wide as the name.
-      const picks = dialog.getByRole("group", { name: "Role choices" }).getByRole("button");
+      // Create sits at the bottom of the board, under the name picks and as wide as the name.
+      const picks = dialog.getByRole("group", { name: "Name picks" }).getByRole("button");
       const boardArea = dialog.locator("[data-bot-board]");
       await expect(boardArea.getByRole("button", { name: "Create", exact: true })).toHaveCount(1);
       await expect(
@@ -97,7 +95,7 @@ for (const scheme of ["light", "dark"] as const) {
       ).toHaveCount(0);
       const [nameBox, picksBox, createBox, boardBox] = [
         await nameField.boundingBox(),
-        await dialog.getByRole("group", { name: "Role choices" }).boundingBox(),
+        await dialog.getByRole("group", { name: "Name picks" }).boundingBox(),
         await create.boundingBox(),
         await boardArea.boundingBox(),
       ];
@@ -108,7 +106,7 @@ for (const scheme of ["light", "dark"] as const) {
       // Both in the large size: 40px tall.
       expect(Math.round(nameBox.height)).toBe(40);
       expect(Math.round(createBox.height)).toBe(40);
-      // Even spacing between the name, the role picks and the button.
+      // Even spacing between the name, the name picks and the button.
       expect(
         Math.abs(
           picksBox.y -
@@ -168,7 +166,7 @@ for (const scheme of ["light", "dark"] as const) {
       expect(board && side && Math.abs(board.y - side.y)).toBeLessThanOrEqual(1);
       await shot(dialog, "create-default");
 
-      // Tab follows the screen: Name, the role picks, Create (once there is a name to create
+      // Tab follows the screen: Name, the name picks, Create (once there is a name to create
       // with), the four groups, then Close.
       await nameField.fill("Tab order");
       await nameField.focus();
@@ -232,10 +230,23 @@ for (const scheme of ["light", "dark"] as const) {
       expect(await boardEyes()).not.toEqual(boardBefore);
       await page.emulateMedia({ reducedMotion: "reduce" });
 
-      // A pick sets the role, and names the bot while its name is empty.
+      // A pick only fills the name: its word replaces it, focused and selected, and no pick is
+      // ever shown as chosen.
+      await nameField.fill("Someone");
       await picks.filter({ hasText: "Designer" }).click();
       await expect(nameField).toHaveValue("Designer");
-      await expect(picks.filter({ hasText: "Designer" })).toHaveAttribute("aria-pressed", "true");
+      await expect(nameField).toBeFocused();
+      expect(
+        await nameField.evaluate((input: HTMLInputElement) => [
+          input.selectionStart,
+          input.selectionEnd,
+        ]),
+      ).toEqual([0, "Designer".length]);
+      for (const pick of await picks.all()) {
+        await expect(pick).not.toHaveAttribute("aria-pressed");
+        await expect(pick).toHaveAttribute("data-variant", "outline");
+      }
+      await shot(dialog, "create-after-pick");
 
       // Clicks choose: the board follows at once, the tiles once the board has drawn it.
       await choice(dialog, "Body", "Bear").click();
@@ -453,11 +464,9 @@ for (const scheme of ["light", "dark"] as const) {
         face: "face-starry",
       });
 
-      // A name of its own stays when the pick changes; Enter creates with name and role.
+      // Enter creates with the name and look, and no role.
       const name = `Maker ${String(Date.now()).slice(-5)}`;
       await nameField.fill(name);
-      await picks.filter({ hasText: "Engineer" }).click();
-      await expect(nameField).toHaveValue(name);
       await radio(dialog, "Face", "Starry").focus();
       await page.keyboard.press("Enter");
       await expect(dialog).toHaveCount(0);
@@ -470,22 +479,20 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(dialog).toHaveCount(0);
       await expect(opener).toBeFocused();
 
-      // From the bot's avatar: its name, role and saved look, Save after a change.
+      // An existing bot's role, which the dialog keeps but never shows or sets.
+      await setBotRole("ws://127.0.0.1:7429/ws", name, "Engineer");
+      // From the bot's avatar: its name and saved look, Save after a change.
       const avatar = page
         .locator("[data-bot-title]")
         .getByRole("button", { name: `${name} settings` });
       await avatar.click();
       const settings = page.getByRole("dialog", { name });
       const save = settings.getByRole("button", { name: "Save", exact: true });
-      const settingsPicks = settings
-        .getByRole("group", { name: "Role choices" })
-        .getByRole("button");
+      const settingsPicks = settings.getByRole("group", { name: "Name picks" }).getByRole("button");
       await expect(settings.getByRole("textbox", { name: "Name", exact: true })).toBeFocused();
       await expect(settings.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(name);
-      await expect(settingsPicks.filter({ hasText: "Engineer" })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
+      for (const pick of await settingsPicks.all())
+        await expect(pick).not.toHaveAttribute("aria-pressed");
       await expectLook(settings, {
         body: "pebble",
         palette: "sky",
@@ -500,23 +507,25 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(save).toBeEnabled();
       await choice(settings, "Color", "Sky").click();
       await expect(save).toBeDisabled();
-      await choice(settings, "Color", "Violet").click();
-      // Picking the chosen role again clears it, which is a change; the name stays.
-      await settingsPicks.filter({ hasText: "Engineer" }).click();
-      await expect(settingsPicks.filter({ hasText: "Engineer" })).toHaveAttribute(
-        "aria-pressed",
-        "false",
+      // A pick replaces the name, a change; its own name back is none.
+      await settingsPicks.filter({ hasText: "Writer" }).click();
+      await expect(settings.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(
+        "Writer",
       );
       await expect(save).toBeEnabled();
-      await expect(settings.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(name);
-      await settingsPicks.filter({ hasText: "Writer" }).click();
+      await settings.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+      await expect(save).toBeDisabled();
+      await choice(settings, "Color", "Violet").click();
       await save.click();
       await expect(settings).toHaveCount(0);
-      await avatar.click();
-      await expect(settingsPicks.filter({ hasText: "Writer" })).toHaveAttribute(
-        "aria-pressed",
-        "true",
+      // Saved with the role it had: its empty chat still greets as an Engineer.
+      await expect(page.locator("[data-bot-welcome]")).toContainText(
+        `Hi, I'm ${name}. I build features and fix bugs`,
       );
+      await expect(
+        page.getByRole("list", { name: "Quick actions" }).getByRole("button").first(),
+      ).toHaveText("Fix a bug");
+      await avatar.click();
       await expectLook(settings, {
         body: "pebble",
         palette: "violet",
@@ -527,18 +536,18 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(settings).toHaveCount(0);
       await expect(avatar).toBeFocused();
 
-      // A role in the bot's own words: no pick is chosen, and it is kept unless one is.
+      // A role in the bot's own words is kept through a rename too.
       await setBotRole("ws://127.0.0.1:7429/ws", name, "keeps the changelog honest");
       await avatar.click();
       await expect(settings.getByRole("textbox", { name: "Name", exact: true })).toBeFocused();
-      for (const pick of await settingsPicks.all())
-        await expect(pick).toHaveAttribute("aria-pressed", "false");
-      await settingsPicks.filter({ hasText: "Reviewer" }).click();
-      await expect(save).toBeEnabled();
-      await settingsPicks.filter({ hasText: "Reviewer" }).click();
-      await expect(save).toBeDisabled();
-      await page.keyboard.press("Escape");
+      await expect(settings).not.toContainText("keeps the changelog honest");
+      const renamed = `${name} B`;
+      await settings.getByRole("textbox", { name: "Name", exact: true }).fill(renamed);
+      await save.click();
       await expect(settings).toHaveCount(0);
+      await expect(page.locator("[data-bot-welcome]")).toHaveText(
+        `Hi, I'm ${renamed}. Keeps the changelog honest.`,
+      );
     });
   });
 }

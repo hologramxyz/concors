@@ -57,7 +57,7 @@ export function SupervisorNav({
    * number, the whole team's for the original Supervisor.
    */
   count?: number | undefined;
-  /** A second line: its last message, or a new bot's role. One line when absent. */
+  /** A second line: its last message. One line, the name centred, when absent. */
   detail?: string | undefined;
   /** A bot's menu items; the original Supervisor's row has neither, and no menu. */
   onEdit?: (() => void) | undefined;
@@ -238,7 +238,7 @@ export function SupervisorBotsNav({
             selected={selected === bot.id}
             onClick={() => onOpen(bot.id)}
             count={counts.get(bot.id)}
-            detail={latest.get(bot.id) ?? bot.role}
+            detail={latest.get(bot.id)}
             onEdit={() => setEditing(bot)}
             onDelete={() => setDeleting(bot)}
           />
@@ -248,10 +248,10 @@ export function SupervisorBotsNav({
         <BotDialog
           title="New bot"
           submit="Create"
-          onSubmit={async (name, role, appearance) => {
+          onSubmit={async (name, appearance) => {
             if (!connection) throw new Error("Connect to this machine to make a bot.");
             const result = await connection.requestSupervisor(
-              { kind: "create-bot", name, ...(role ? { role } : {}), appearance },
+              { kind: "create-bot", name, appearance },
               crypto.randomUUID(),
             );
             if (result.outcome.status === "error") throw new Error(result.outcome.message);
@@ -263,7 +263,7 @@ export function SupervisorBotsNav({
       )}
       {editing && (
         <BotSettingsDialog
-          // The saved bot, so the dialog starts from its current name and role.
+          // The saved bot, so the dialog starts from its current name and look.
           bot={workspace?.bots?.find((bot) => bot.id === editing.id) ?? editing}
           workspace={workspace}
           onClose={() => setEditing(null)}

@@ -119,7 +119,7 @@ for (const scheme of ["light", "dark"] as const) {
           );
         expect(Math.min(...sizes), group).toBeGreaterThanOrEqual(44);
       }
-      // The role choices and the main button too.
+      // The name picks and the main button too.
       for (const button of await dialog.locator('[data-slot="button"]').all()) {
         const box = await button.boundingBox();
         expect(box && Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
@@ -150,7 +150,7 @@ for (const scheme of ["light", "dark"] as const) {
         await footer.evaluate((el) => Number.parseFloat(getComputedStyle(el).paddingBottom)),
       ).toBeGreaterThanOrEqual(34);
       // The board, no taller than 140pt with its character at 72, and the name stay on top; the
-      // role picks and the four groups scroll under them, down to the footer's divider.
+      // name picks and the four groups scroll under them, down to the footer's divider.
       const board = dialog.locator("[data-bot-board]");
       const boardBox = await board.boundingBox();
       expect(boardBox && boardBox.height).toBeLessThanOrEqual(140);
@@ -159,7 +159,7 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(board.getByRole("textbox", { name: "Name", exact: true })).toBeVisible();
       const scroll = dialog.locator("[data-bot-dialog-scroll]");
       expect(await scroll.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
-      await expect(scroll.getByRole("group", { name: "Role choices" })).toBeAttached();
+      await expect(scroll.getByRole("group", { name: "Name picks" })).toBeAttached();
       await expect(dialog.getByRole("textbox", { name: "Role" })).toHaveCount(0);
       const [scrollBox, footerBox] = [await scroll.boundingBox(), await footer.boundingBox()];
       expect(
@@ -232,15 +232,15 @@ for (const scheme of ["light", "dark"] as const) {
       const firstBody = dialog.getByRole("radiogroup", { name: "Body" }).getByRole("radio").first();
       await firstBody.focus();
       await expect(firstBody.locator("..")).toBeInViewport();
-      // A pick names the unnamed bot and sets its role; a name typed after it is kept.
-      await dialog.getByRole("group", { name: "Role choices" }).getByText("Writer").tap();
+      // A pick only fills the name, focused; a name typed after it is the one made.
+      await dialog.getByRole("group", { name: "Name picks" }).getByText("Writer").tap();
       await expect(nameField).toHaveValue("Writer");
+      await expect(nameField).toBeFocused();
       await nameField.fill("Pocket");
       await create.tap();
       await expect(dialog).toHaveCount(0);
       expect(await page.evaluate(() => window.botDialogSubmitted)).toEqual({
         name: "Pocket",
-        role: "Writer",
       });
     });
   });

@@ -1,4 +1,5 @@
 import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { cn } from "cn";
 import type { SupervisorBot, WorkspaceSnapshot } from "@concors/protocol";
 import {
@@ -23,7 +24,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { BOT_ROLES, botRole, type BotRole } from "./bot-roles";
+import { BOT_ROLES } from "./bot-roles";
 import { BotCharacterPreview } from "./bot-character-preview";
 import { BodyGlyph } from "./bot-character-glyph";
 import { paletteColor } from "./bot-palette";
@@ -52,19 +53,19 @@ const TILE =
   "mobile-tap-target relative flex min-w-0 cursor-pointer items-center justify-center rounded-lg border transition-colors hover:bg-muted/70 motion-reduce:transition-none has-checked:border-primary has-checked:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-default has-disabled:opacity-50";
 
 /**
- * Names a bot, gives it a role and shapes its character. Used to make a bot, from the package's
- * default look, and, from its avatar, to change one: then it starts from the bot's name, role and
- * look (its saved look, or its starting look), and Save waits for a change to any of them.
+ * Names a bot and shapes its character. Used to make a bot, from the package's default look, and,
+ * from its avatar, to change one: then it starts from the bot's name and look (its saved look, or
+ * its starting look), and Save waits for a change to either. It never sets or shows a role: a bot
+ * made here has none, and an edited bot keeps whatever role it had.
  *
  * On a desktop a preview board fills the left side: the live character, the name under it and the
- * role picks under that. The title, the four groups and the main button fill the right. On a phone
- * the sheet keeps the board at its top and scrolls the role picks and groups under it.
+ * name picks under that. The title, the four groups and the main button fill the right. On a phone
+ * the sheet keeps the board at its top and scrolls the name picks and groups under it.
  */
 export function BotDialog({
   title,
   submit,
   name: initialName = "",
-  role: initialRole = "",
   appearance: initialAppearance = DEFAULT_APPEARANCE,
   onSubmit,
   onClose,
@@ -72,19 +73,15 @@ export function BotDialog({
   title: string;
   submit: string;
   name?: string;
-  role?: string;
   /** The look it starts from: the bot's, or the package's default for a new bot. */
   appearance?: CharacterAppearance;
-  onSubmit: (name: string, role: string, appearance: CharacterAppearance) => Promise<void>;
+  onSubmit: (name: string, appearance: CharacterAppearance) => Promise<void>;
   onClose: () => void;
 }) {
   const phone = useContext(CompactLayoutContext);
   // As large as a tile allows: about 40px in a desktop tile, more in a phone's wider one.
   const glyphSize = phone ? 44 : 40;
   const [name, setName] = useState(initialName);
-  const [role, setRole] = useState(initialRole);
-  // The name a role pick filled in, which the next pick may replace.
-  const [filledName, setFilledName] = useState<string | null>(null);
   const [appearance, setAppearance] = useState<CharacterAppearance>(initialAppearance);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -95,25 +92,16 @@ export function BotDialog({
     document.activeElement instanceof HTMLElement ? document.activeElement : null,
   );
   const changed =
-    name.trim() !== initialName.trim() ||
-    role.trim() !== initialRole.trim() ||
-    !sameAppearance(appearance, initialAppearance);
+    name.trim() !== initialName.trim() || !sameAppearance(appearance, initialAppearance);
   const ready = !!name.trim() && changed && !pending;
-  const picked = botRole(role);
   const choose = (patch: Partial<CharacterAppearance>) =>
     setAppearance((current) => ({ ...current, ...patch }));
-  // Picking the chosen role again clears it, back to a bot's own words if its saved role was not
-  // one of the picks. A pick names an unnamed bot, or renames one whose name a pick filled in.
-  const pick = (choice: BotRole) => {
-    if (picked === choice) {
-      setRole(botRole(initialRole) ? "" : initialRole);
-      return;
-    }
-    setRole(choice);
-    if (!name.trim() || name === filledName) {
-      setName(choice);
-      setFilledName(choice);
-    }
+  // A pick is a shortcut for naming: its word replaces the name, selected in the focused field so
+  // typing replaces it again. It is never chosen, and it sets no role.
+  const pick = (word: string) => {
+    flushSync(() => setName(word));
+    first.current?.focus();
+    first.current?.select();
   };
   // A new body shows on the board first: the tiles take it once the board has drawn it, so they
   // never compete with it for the first build of that body. Where the board cannot draw, they
@@ -142,15 +130,14 @@ export function BotDialog({
     [appearance, shownBody],
   );
 
-  const roleChoices = (
-    <div role="group" aria-label="Role choices" className="flex flex-wrap justify-center gap-1.5">
+  const namePicks = (
+    <div role="group" aria-label="Name picks" className="flex flex-wrap justify-center gap-1.5">
       {BOT_ROLES.map((choice) => (
         <Button
           key={choice}
           type="button"
           size="xs"
-          variant={picked === choice ? "secondary" : "outline"}
-          aria-pressed={picked === choice}
+          variant="outline"
           disabled={pending}
           onClick={() => pick(choice)}
         >
@@ -189,7 +176,7 @@ export function BotDialog({
       {error}
     </p>
   );
-  // The character centred in the room above the name; under it the role picks and, at the
+  // The character centred in the room above the name; under it the name picks and, at the
   // bottom, the main button as wide as the name.
   const board = phone ? (
     <div
@@ -208,7 +195,7 @@ export function BotDialog({
         <BotCharacterPreview appearance={appearance} size={200} onMaterialStatus={onBoardStatus} />
       </div>
       {nameField}
-      {roleChoices}
+      {namePicks}
       {errorMessage}
       {submitButton}
     </div>
@@ -355,7 +342,7 @@ export function BotDialog({
             if (!ready) return;
             setPending(true);
             setError(null);
-            void onSubmit(name.trim(), role.trim(), appearance)
+            void onSubmit(name.trim(), appearance)
               .then(onClose)
               .catch((cause: unknown) =>
                 setError(cause instanceof Error ? cause.message : "Could not save the bot"),
@@ -371,7 +358,7 @@ export function BotDialog({
               {board}
               <DialogBody data-bot-dialog-scroll="" className="-mx-1 mt-4 flex-1 px-1">
                 <div className="flex flex-col gap-5 pb-5">
-                  {roleChoices}
+                  {namePicks}
                   {errorMessage}
                   {groups}
                 </div>
@@ -489,12 +476,13 @@ export function BotSettingsDialog({
       title={bot.name}
       submit="Save"
       name={bot.name}
-      role={bot.role ?? ""}
       appearance={look}
-      onSubmit={async (name, role, appearance) => {
+      onSubmit={async (name, appearance) => {
         if (!connection) throw new Error("Connect to this machine to change the bot.");
+        // The role it already has goes back unchanged: an update without one would clear it.
+        const role = bot.role;
         const result = await connection.requestSupervisor(
-          { kind: "update-bot", botId: bot.id, name, role, appearance },
+          { kind: "update-bot", botId: bot.id, name, ...(role ? { role } : {}), appearance },
           crypto.randomUUID(),
         );
         if (result.outcome.status === "error") throw new Error(result.outcome.message);

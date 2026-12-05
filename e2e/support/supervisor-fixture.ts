@@ -272,8 +272,8 @@ export async function makeBot(url: string, name: string) {
 }
 
 /**
- * Gives the bot named `name` a role in its own words, as another client could: the bot dialog only
- * offers its four picks.
+ * Gives the bot named `name` a role, as another client could: the bot dialog sets none, but bots
+ * made before it stopped, or by other clients, have one.
  */
 export async function setBotRole(url: string, name: string, role: string) {
   const transport = new DaemonConnection({

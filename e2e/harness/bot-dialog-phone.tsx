@@ -14,7 +14,7 @@ import "@/mobile/mobile.css";
 
 declare global {
   interface Window {
-    botDialogSubmitted?: { name: string; role: string };
+    botDialogSubmitted?: { name: string };
   }
 }
 
@@ -39,8 +39,8 @@ function Harness() {
           <BotDialog
             title="New bot"
             submit="Create"
-            onSubmit={async (name, role) => {
-              window.botDialogSubmitted = { name, role };
+            onSubmit={async (name) => {
+              window.botDialogSubmitted = { name };
             }}
             onClose={() => setOpen(false)}
           />
