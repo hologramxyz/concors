@@ -227,7 +227,8 @@ export function OverviewList({
       data-overview-list=""
       // Room at the end for the Supervisor's button, so it never covers a row's actions.
       className={cn(
-        "chat-scroll h-full min-h-0 overflow-y-auto pt-2 pb-[calc(var(--mobile-safe-bottom,0px)+88px)]",
+        // A container, so a row can tell how wide the List is.
+        "chat-scroll @container/list h-full min-h-0 overflow-y-auto pt-2 pb-[calc(var(--mobile-safe-bottom,0px)+88px)]",
         // The page's own side padding, as the toolbar's and the Board's.
         compact ? "px-3" : "px-4",
       )}

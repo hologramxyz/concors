@@ -1494,7 +1494,7 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
     await expect(hud.getByRole("button", { name: "Answer", exact: true })).toBeVisible();
 
     // Narrow, the sentence is cut short and the answers still fit before the age.
-    await page.setViewportSize({ width: 720, height: 800 });
+    await page.setViewportSize({ width: 640, height: 800 });
     const qa = row("Game QA");
     const sentence = qa.locator("[data-overview-sentence]");
     await expect.poll(() => sentence.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
@@ -1543,7 +1543,7 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
     await expect.poll(() => agent(cleanup.notes)?.status).toBe("needs_input");
     let nameCut = false;
     // Down to the narrowest window the whole line fits in.
-    for (const width of [900, 860, 820, 780, 740, 700]) {
+    for (const width of [900, 860, 820, 780, 740, 700, 660, 620]) {
       await page.setViewportSize({ width, height: 800 });
       await expect(qa.getByRole("button", { name: "Allow once", exact: true })).toBeVisible();
       const m = await measure();
@@ -1557,6 +1557,65 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
       nameCut ||= m.nameCut;
     }
     expect(nameCut).toBe(true);
+
+    // A List narrower than 820px keeps no room for asking on a shut row and shows it only open,
+    // so the whole line fits down to a 560px List: nothing on it runs past the row's edge.
+    const listEl = list(page);
+    const listWidth = () =>
+      listEl.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      });
+    // The window that gives the List a width, beside whatever stands at its left.
+    const listAt = async (width: number) => {
+      const viewport = page.viewportSize() ?? { width: 1280, height: 800 };
+      await page.setViewportSize({
+        width: Math.round(viewport.width + width - (await listWidth())),
+        height: 800,
+      });
+      await expect.poll(async () => Math.round(await listWidth())).toBe(width);
+    };
+    const line = () =>
+      qa.evaluate((li) => {
+        const body = li.querySelector(":scope > div.relative > div");
+        const edge = li.getBoundingClientRect().right;
+        const parts = [...(body?.querySelectorAll("*") ?? [])].filter(
+          (el) => getComputedStyle(el).display !== "none",
+        );
+        const ask = [...(body?.querySelectorAll("button") ?? [])].find(
+          (b) => b.textContent === "Ask Supervisor",
+        );
+        return {
+          overflow: Math.max(...parts.map((el) => el.getBoundingClientRect().right)) - edge,
+          scrolls: !!body && body.scrollWidth > body.clientWidth,
+          ask: !!ask && getComputedStyle(ask).display !== "none" && ask.offsetWidth > 0,
+        };
+      });
+    const review = qa.getByRole("button", { name: "Review Game QA" });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    // Wider, asking still keeps its room on a shut row.
+    await listAt(840);
+    await page.mouse.move(0, 0);
+    await review.hover({ position: { x: 8, y: 6 } });
+    expect((await line()).ask).toBe(true);
+    for (const width of [700, 560]) {
+      await listAt(width);
+      await page.mouse.move(0, 0);
+      await review.hover({ position: { x: 8, y: 6 } });
+      const shut = await line();
+      expect(shut.ask).toBe(false);
+      expect(shut.overflow).toBeLessThanOrEqual(0.5);
+      expect(shut.scrolls).toBe(false);
+      await review.click({ position: { x: 8, y: 6 } });
+      await expect(review).toHaveAttribute("aria-expanded", "true");
+      const opened = await line();
+      expect(opened.ask).toBe(true);
+      expect(opened.overflow).toBeLessThanOrEqual(0.5);
+      expect(opened.scrolls).toBe(false);
+      await review.click({ position: { x: 8, y: 6 } });
+      await expect(review).toHaveAttribute("aria-expanded", "false");
+    }
+    await page.emulateMedia({ reducedMotion: "no-preference" });
   } finally {
     off();
     control.disconnect();

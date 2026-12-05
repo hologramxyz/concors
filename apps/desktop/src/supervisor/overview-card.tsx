@@ -157,7 +157,13 @@ export function OverviewCard({
           quote.current = undefined;
         }}
         iconOnly={iconOnly}
-        className={cn(reveal, (selected || open) && "opacity-100", className)}
+        className={cn(
+          reveal,
+          (selected || open) && "opacity-100",
+          // A List narrower than 820px keeps no room for it on a shut row: it shows open.
+          expand && !open && "@max-[820px]/list:hidden",
+          className,
+        )}
       />
     );
   // A List row's answers are always on its line, right after its sentence, and stay put as it opens
@@ -169,7 +175,15 @@ export function OverviewCard({
           Answer
         </Button>
       ) : approval ? (
-        <QuickApproval agent={agent} pending={approval} className={control} outline />
+        // Shut rows and Board cards show every answer alike; the pick is emphasised only where
+        // "My pick" says it: an open row, the Needs you dialog, and a phone as before.
+        <QuickApproval
+          agent={agent}
+          pending={approval}
+          className={control}
+          outline
+          emphasis={expand ? open : compact}
+        />
       ) : failed ? (
         <TryAgain key={agent.turnId ?? agent.id} agent={agent} className={control} outline />
       ) : paused ? (

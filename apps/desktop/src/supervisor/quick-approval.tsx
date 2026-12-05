@@ -14,18 +14,23 @@ export function QuickApproval({
   pending,
   className,
   outline = false,
+  emphasis = true,
 }: {
   agent: AgentInfo;
   pending: AgentPending;
   className?: string;
   /** Every answer in the outline style, as on Overview's rows and cards; filled elsewhere. */
   outline?: boolean;
+  /** Whether the Supervisor's pick is emphasised: only where "My pick" is said beside it. */
+  emphasis?: boolean;
 }) {
   const connection = useContext(TerminalConnectionContext);
   // The Supervisor's pick for this request, which its answer shows with the subtle emphasis.
   const explanation = useExplanation(agent);
   const pick =
-    supervisorExplainKey(agent) === `${agent.id}:${pending.id}` ? pickOf(explanation) : undefined;
+    emphasis && supervisorExplainKey(agent) === `${agent.id}:${pending.id}`
+      ? pickOf(explanation)
+      : undefined;
   const variant = (choice: "allow" | "decline", plain: "default" | "outline") =>
     pick === choice ? "secondary" : pick ? "outline" : plain;
   // Answered stays answered: the buttons stay off until the request's row or message goes.

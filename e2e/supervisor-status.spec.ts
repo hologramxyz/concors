@@ -250,17 +250,34 @@ test("the pick shows in the open List row and the Needs you dialog", async ({ pa
       "data-picked",
       "true",
     );
-    // The Board's card opens the dialog, which says it too.
+    await expect(row.getByRole("button", { name: "Allow once", exact: true })).toHaveAttribute(
+      "data-variant",
+      "secondary",
+    );
+    // Every answer in one outline style, with nothing picked: where "My pick" is not said.
+    const uniform = async (where: Locator) => {
+      for (const name of ["Allow once", "Decline"]) {
+        const answer = where.getByRole("button", { name, exact: true });
+        await expect(answer).toHaveAttribute("data-variant", "outline");
+        await expect(answer).not.toHaveAttribute("data-picked");
+      }
+    };
+    // Shut, the row's answers are alike.
+    await row.getByRole("button", { name: "Review Game QA" }).click({ position: { x: 8, y: 6 } });
+    await expect(row.getByRole("button", { name: "Review Game QA" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await uniform(row);
+    // The Board's card is alike too; it opens the dialog, which says the pick and emphasises it.
     await page
       .getByRole("tablist", { name: "Overview view" })
       .getByRole("tab", { name: "Board" })
       .click();
     const column = page.locator('[data-board-column="Needs you"]');
-    await column
-      .locator("[data-overview-needs-row]")
-      .filter({ hasText: "Game QA" })
-      .getByRole("button", { name: "Review Game QA" })
-      .click({ position: { x: 8, y: 6 } });
+    const card = column.locator("[data-overview-needs-row]").filter({ hasText: "Game QA" });
+    await uniform(card);
+    await card.getByRole("button", { name: "Review Game QA" }).click({ position: { x: 8, y: 6 } });
     const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
     await expect(dialog.locator("[data-supervisor-pick]")).toHaveText("My pick: allow");
     await expect(dialog.getByRole("button", { name: "Allow once", exact: true })).toHaveAttribute(
