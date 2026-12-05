@@ -200,6 +200,7 @@ export function AgentComposer({
     [configuring, setConfiguring] = useState(false),
     [error, setError] = useState<string | null>(null);
   const textarea = useRef<HTMLTextAreaElement>(null),
+    completionCard = useRef<HTMLElement>(null),
     picker = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
@@ -563,9 +564,17 @@ export function AgentComposer({
     !deferred &&
     !dictation.active;
   const sendNext = (option: string) => {
-    if (!canSendNext || sendingRef.current) return;
+    const card = completionCard.current;
+    if (
+      !canSendNext ||
+      sendingRef.current ||
+      !card?.getClientRects().length ||
+      getComputedStyle(card).visibility !== "visible"
+    )
+      return false;
     setDraft(option);
     void submit({ message: option, attachments: [] });
+    return true;
   };
   useEffect(() => {
     if (!deferred || (waiting && !failedUpload)) return;
@@ -1314,6 +1323,7 @@ export function AgentComposer({
       <div className="space-y-2">
         {completion && onDismissCompletion && (
           <TurnCompletionCard
+            ref={completionCard}
             completion={completion}
             canSend={canSendNext}
             onSend={sendNext}
@@ -1707,10 +1717,7 @@ export function AgentComposer({
                   ) {
                     e.preventDefault();
                     const first = completion?.options[0];
-                    if (first && canSendNext && isNextActionShortcut(e)) {
-                      sendNext(first);
-                      return;
-                    }
+                    if (first && isNextActionShortcut(e) && sendNext(first)) return;
                     // On a phone ⌘/Ctrl+Enter is how a keyboard sends at all, not the other way.
                     if (!uncertain) void followUp(undefined, !compact && (e.metaKey || e.ctrlKey));
                   }

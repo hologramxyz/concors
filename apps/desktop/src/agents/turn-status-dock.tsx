@@ -1,4 +1,5 @@
 import { Clock3, X } from "lucide-react";
+import type { Ref } from "react";
 import type { AgentItem } from "@concors/protocol";
 import { Button } from "@/components/ui/button";
 import { modShortcut, PLATFORM } from "@/lib/platform";
@@ -51,27 +52,29 @@ export function TurnStatusDock({
 }
 
 export function TurnCompletionCard({
+  ref,
   completion,
   canSend,
   onSend,
   onDismiss,
 }: {
+  ref: Ref<HTMLElement>;
   completion: TurnCompletion;
   canSend: boolean;
-  onSend: (option: string) => void;
+  onSend: (option: string) => boolean;
   onDismiss: () => void;
 }) {
   const first = completion.options[0];
   return (
     <section
+      ref={ref}
       data-turn-summary
       aria-label="Turn summary"
       className="relative min-w-0 space-y-2 rounded-xl border bg-muted/50 p-3 pr-10"
       onKeyDown={(event) => {
         if (!first || !canSend || event.nativeEvent.isComposing || !isNextActionShortcut(event))
           return;
-        event.preventDefault();
-        onSend(first);
+        if (onSend(first)) event.preventDefault();
       }}
     >
       <Button
