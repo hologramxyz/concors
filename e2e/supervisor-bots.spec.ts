@@ -203,8 +203,9 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
       };
     });
   const selectedLooks = await looks();
+  // The name one size up the app's scale (14px), the message 12px.
   expect(selectedLooks.name).toEqual({
-    size: "13px",
+    size: "14px",
     weight: "500",
     color: selectedLooks.colors.foreground,
   });
@@ -213,6 +214,15 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
     weight: "400",
     color: selectedLooks.colors.muted,
   });
+  // The two lines together stand centred on the character, in a row no taller than before.
+  const [nameLine, detailLine, rowMark] = [
+    await row.locator("[data-bot-row-name]").boundingBox(),
+    await row.locator("[data-bot-detail]").boundingBox(),
+    await row.locator("[data-bot-character]").boundingBox(),
+  ];
+  const lines = ((nameLine?.y ?? 0) + (detailLine?.y ?? 0) + (detailLine?.height ?? 0)) / 2;
+  expect(Math.abs(lines - ((rowMark?.y ?? 0) + (rowMark?.height ?? 0) / 2))).toBeLessThanOrEqual(1);
+  expect(Math.round((await row.boundingBox())?.height ?? 0)).toBe(49);
   await page.getByRole("button", { name: "Supervisor", exact: true }).click();
   await row.hover();
   const hoverLooks = await looks();
@@ -660,6 +670,12 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
       await row.getByLabel("1 need you").boundingBox(),
     ];
     expect(dotBox && countBox && countBox.x - (dotBox.x + dotBox.width)).toBeLessThan(16);
+    // Both stand on the name line, centred on it.
+    const nameBox = await row.locator("[data-bot-row-name]").boundingBox();
+    const across = (box: { y: number; height: number } | null) =>
+      box ? box.y + box.height / 2 : 0;
+    expect(Math.abs(across(dotBox) - across(nameBox))).toBeLessThanOrEqual(1);
+    expect(Math.abs(across(countBox) - across(nameBox))).toBeLessThanOrEqual(1);
 
     // In the asked bot's own chat, the request is labelled as coming from the asking bot.
     await sidebar.getByRole("button", { name, exact: true }).click();

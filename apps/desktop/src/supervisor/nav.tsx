@@ -136,7 +136,7 @@ export function SupervisorNav({
           <span className="flex w-full items-center gap-2">
             <span
               data-bot-row-name=""
-              className="min-w-0 flex-1 truncate text-left font-medium text-foreground"
+              className="min-w-0 flex-1 truncate text-left text-sm font-medium text-foreground"
             >
               {name}
             </span>
