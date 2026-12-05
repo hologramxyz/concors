@@ -62,7 +62,7 @@ export function SupervisorNav({
    */
   count?: number | undefined;
   /**
-   * How many of those are failed turns, the ones the Kanban and Overview mark Failed. A bot whose
+   * How many of those are failed turns, the ones the Kanban and Overview mark Failed. A row whose
    * waiting items are all failures shows its dot and count in red; any other item keeps them yellow.
    */
   failed?: number | undefined;
@@ -82,11 +82,12 @@ export function SupervisorNav({
   // already says what waits, in its header, so it shows no dot and no count; only the spinner.
   const state = agent && chatState(agent);
   const dot = !selected && (state === "attention" || state === "done");
-  const failedOnly = !!bot && !!count && failed === count;
+  const failedOnly = !!count && failed === count;
   const red = !selected && failedOnly;
-  // A bot with anything waiting on the person (in its own chat or a chat it owns) has its dot
-  // beside the count: yellow, red when failures are all that waits.
-  const waits = !!bot && !selected && !!count;
+  // A row with anything waiting on the person (a bot's own chat or a chat it owns; the whole team,
+  // for the original Supervisor) has its dot beside the count: yellow, red when failures are all
+  // that waits.
+  const waits = !selected && !!count;
   const working = state === "working";
   // A bot's row has a menu, from its "⋯" or a right-click, built as a chat row's is. The original
   // Supervisor's has none: it can't be changed or deleted.
@@ -145,7 +146,8 @@ export function SupervisorNav({
               <span
                 role="img"
                 aria-label={
-                  waits
+                  // The original Supervisor's own chat, when it is what waits, says so as before.
+                  waits && (bot || !(agent && dot))
                     ? `Agent status: ${red ? "failed" : "needs you"}`
                     : `Agent status: ${agent ? chatAgentStatus(agent).status : ""}`
                 }
@@ -154,15 +156,16 @@ export function SupervisorNav({
               >
                 <SidebarDot
                   dot={waits || state !== "done" ? "attention" : "done"}
-                  failed={bot ? failedOnly : agent?.status === "failed"}
+                  failed={bot || waits ? failedOnly : agent?.status === "failed"}
                 />
               </span>
             )}
             {!!count && !selected && (
               <span
-                data-bot-count={failedOnly ? "failed" : "needs-you"}
+                // The original Supervisor's counts the whole team, failures as needing the person.
+                data-bot-count={bot && failedOnly ? "failed" : "needs-you"}
                 className="text-xs tabular-nums"
-                aria-label={failedOnly ? `${count} failed` : `${count} need you`}
+                aria-label={bot && failedOnly ? `${count} failed` : `${count} need you`}
               >
                 {count}
               </span>
@@ -228,6 +231,7 @@ export function SupervisorBotsNav({
   const { counts, failed, latest } = useSupervisorSidebar(workspace);
   // The original Supervisor's header counts the whole team, so its row does too.
   const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
+  const totalFailed = [...failed.values()].reduce((sum, count) => sum + count, 0);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<SupervisorBot | null>(null);
   const [editingSupervisor, setEditingSupervisor] = useState(false);
@@ -269,6 +273,7 @@ export function SupervisorBotsNav({
           selected={selected === null}
           onClick={() => onOpen(null)}
           count={total}
+          failed={totalFailed}
           detail={workspace?.supervisor ? latest.get(workspace.supervisor.id) : undefined}
           onEdit={canSaveSupervisorLook(connection) ? () => setEditingSupervisor(true) : undefined}
         />

@@ -687,6 +687,11 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
       await row.getByLabel("1 need you").boundingBox(),
     ];
     expect(dotBox && countBox && countBox.x - (dotBox.x + dotBox.width)).toBeLessThan(16);
+    // The original Supervisor's row counts the team, the same approval among it: its yellow dot
+    // stands beside its count too.
+    const team = sidebar.locator('[data-bot-row="supervisor"]');
+    await expect(team.locator("[data-bot-count]")).toHaveAttribute("data-bot-count", "needs-you");
+    await expect(team.locator('[data-row-state="attention"] > span')).toHaveClass(/bg-warning/);
     // Both stand on the name line, centred on it.
     const nameBox = await row.locator("[data-bot-row-name]").boundingBox();
     const across = (box: { y: number; height: number } | null) =>
@@ -2466,6 +2471,19 @@ test("a failed bot shows a red dot and count in the sidebar and Failed in its he
     const team = page.locator('[data-bot-row="supervisor"] [data-bot-count]');
     await expect(team).toHaveAttribute("data-bot-count", "needs-you");
     await expect(team).toHaveAccessibleName(/^\d+ need you$/);
+    // Beside it, the dot bot rows have, in their place: red, as failures are all that waits.
+    const teamDot = page.locator('[data-bot-row="supervisor"] [data-row-state="failed"] > span');
+    await expect(teamDot).toHaveClass(/bg-destructive/);
+    await expect(teamDot).toHaveCSS("width", "5px");
+    const [teamDotBox, teamBox, teamName] = [
+      await teamDot.boundingBox(),
+      await team.boundingBox(),
+      await page.locator('[data-bot-row="supervisor"] [data-bot-row-name]').boundingBox(),
+    ];
+    expect(teamDotBox && teamBox && teamBox.x - (teamDotBox.x + teamDotBox.width)).toBeLessThan(16);
+    const middle = (box: { y: number; height: number } | null) =>
+      box ? box.y + box.height / 2 : 0;
+    expect(Math.abs(middle(teamDotBox) - middle(teamName))).toBeLessThanOrEqual(1);
 
     // Once the failed chat has been seen, it waits on nobody: both go.
     await page
