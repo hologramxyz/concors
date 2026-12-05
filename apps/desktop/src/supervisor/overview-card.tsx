@@ -255,12 +255,12 @@ export function OverviewCard({
         <p data-overview-sentence="" className={cn("line-clamp-2 text-xs break-words", stands)}>
           {sentence}
         </p>
-        {/* Its age, then the files it changed; at the right end the answers a Needs you card
-            holds, then asking, always there: the List's outline icon button, named by its
-            tooltip, with the gap the answers keep between each other. */}
+        {/* The files it changed, then its age, as the List's rows have them; at the right end the
+            answers a Needs you card holds, then asking, always there: the List's outline icon
+            button, named by its tooltip, with the gap the answers keep between each other. */}
         <div className="flex min-h-6 min-w-0 items-center gap-2">
-          <span className={quiet}>{age}</span>
           {changed()}
+          <span className={quiet}>{age}</span>
           <span className="ml-auto flex shrink-0 items-center gap-1.5">
             {answers}
             {ask()}
@@ -270,8 +270,10 @@ export function OverviewCard({
     );
   else if (compact)
     body = (
-      // The mark in a column of its own, so every line starts where "Workspace / Chat" does.
-      <div className="pointer-events-none relative flex min-w-0 items-start gap-2 px-2 py-2">
+      // The mark in a column of its own, so every line starts where "Workspace / Chat" does; set in
+      // by the header's chevron and its gap, so the mark sits under the header's mark and the
+      // words start under its label.
+      <div className="pointer-events-none relative flex min-w-0 items-start gap-2 py-2 pr-2 pl-8">
         <GroupIcon group={row.group} failed={failed} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex min-h-[20px] min-w-0 items-center gap-2">

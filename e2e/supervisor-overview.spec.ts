@@ -1180,6 +1180,24 @@ test("finished work names the files it changed just before its age, and nothing 
       .locator('[data-board-column="Ready for review"] [data-board-card]')
       .filter({ hasText: "Edited notes" });
     await expect(card.locator("[data-overview-files]")).toHaveText("1 file");
+    // "1 file", then the age, at the footer's left, as the List has them; asking at its right.
+    const footer = await card.evaluate((li) => {
+      const files = li.querySelector("[data-overview-files]");
+      const footer = files?.parentElement;
+      const parts = [...(footer?.children ?? [])];
+      const ask = li.querySelector('button[aria-label="Ask Supervisor"]')?.getBoundingClientRect();
+      return {
+        order: parts.map((part) => part.textContent?.trim() ?? ""),
+        filesRight: files?.getBoundingClientRect().right ?? 0,
+        ageLeft: parts[1]?.getBoundingClientRect().left ?? 0,
+        askRight: Math.round(ask?.right ?? 0),
+        end: Math.round(footer?.getBoundingClientRect().right ?? -1),
+      };
+    });
+    expect(footer.order[0]).toBe("1 file");
+    expect(footer.order[1]).toMatch(/^(?:now|\d+[mhd])$/);
+    expect(footer.filesRight).toBeLessThan(footer.ageLeft);
+    expect(footer.askRight).toBe(footer.end);
   } finally {
     off();
     control.disconnect();

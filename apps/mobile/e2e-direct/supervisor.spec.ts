@@ -67,7 +67,9 @@ test("mobile Supervisor uses the shared chat and composer through the native rel
   await expect(composer).toBeVisible();
 });
 
-test("phone Overview rows start every line where the chat's name does", async ({ page }) => {
+test("phone Overview rows start every line where the chat's name does, under their header's label", async ({
+  page,
+}) => {
   test.setTimeout(120_000);
   const cleanup = await seedSupervisorWorkspaces(mobileDesktopSocket, {
     delegate: false,
@@ -110,6 +112,29 @@ test("phone Overview rows start every line where the chat's name does", async ({
       for (const button of buttons)
         expect((await button.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     }
+    // In every group, each row's mark sits under its header's mark and its words start under the
+    // header's label.
+    const groups = await list.evaluate((root) =>
+      [...root.querySelectorAll("section")].map((section) => {
+        const spans = [
+          ...(section.querySelector("h2 button")?.querySelectorAll(":scope > span") ?? []),
+        ];
+        return {
+          mark: spans[0]?.getBoundingClientRect().left ?? -1,
+          label: spans[1]?.getBoundingClientRect().left ?? -1,
+          rows: [...section.querySelectorAll('[data-overview-card="row"]')].map((row) => ({
+            mark: row.querySelector("span[aria-hidden]")?.getBoundingClientRect().left ?? -2,
+            words: row.querySelector("h3")?.getBoundingClientRect().left ?? -2,
+          })),
+        };
+      }),
+    );
+    expect(groups.length).toBeGreaterThan(2);
+    for (const group of groups)
+      for (const row of group.rows) {
+        expect(Math.abs(row.mark - group.mark)).toBeLessThan(1);
+        expect(Math.abs(row.words - group.label)).toBeLessThan(1);
+      }
   } finally {
     off();
     control.disconnect();
