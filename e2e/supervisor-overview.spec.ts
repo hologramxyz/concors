@@ -606,7 +606,9 @@ test("the review card says what the agent last said, and nothing twice", async (
     const rowActions = ownRow.getByRole("button", {
       name: /^(Allow once|Decline|Ask Supervisor)$/,
     });
-    await expect(rowActions).toHaveText(["Ask Supervisor", "Allow once", "Decline"]);
+    // Asking is its icon alone, named by its label; then the answers.
+    await expect(rowActions).toHaveText(["", "Allow once", "Decline"]);
+    await expect(rowActions.first()).toHaveAccessibleName("Ask Supervisor");
     const rowBoxes = await lefts(rowActions);
     expect([...rowBoxes].sort((a, b) => a - b)).toEqual(rowBoxes);
     const rowSides = await ownRow.evaluate((li) => {
@@ -1574,9 +1576,9 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
     }
     expect(nameCut).toBe(true);
 
-    // A List narrower than 820px keeps only an icon's room for asking on a shut row: its icon alone,
-    // named "Ask Supervisor" by its label and tooltip, shown on hover; open, its words. The whole
-    // line fits down to a 560px List: nothing on it runs past the row's edge or moves as it shows.
+    // At any List width, shut or open, asking is its icon alone, named "Ask Supervisor" by its label
+    // and tooltip, shown on hover and open, in a room kept for it. The whole line fits down to a
+    // 560px List: nothing on it runs past the row's edge or moves as asking shows.
     const listEl = list(page);
     const listWidth = () =>
       listEl.evaluate((el) => {
@@ -1614,40 +1616,22 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
           scrolls: !!body && body.scrollWidth > body.clientWidth,
           words: !!words,
           icon: icon ? Math.round(icon.getBoundingClientRect().width) : null,
+          count: buttons.filter(
+            (b) =>
+              b.textContent === "Ask Supervisor" ||
+              b.getAttribute("aria-label") === "Ask Supervisor",
+          ).length,
           opacity: getComputedStyle(words ?? icon ?? li).opacity,
         };
       });
     const review = qa.getByRole("button", { name: "Review Game QA" });
     const askButton = qa.getByRole("button", { name: "Ask Supervisor" });
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    // Wider, asking keeps its words on a shut row.
-    await listAt(840);
-    await page.mouse.move(0, 0);
-    await review.hover({ position: { x: 8, y: 6 } });
-    expect(await line()).toMatchObject({ words: true, icon: null, opacity: "1" });
-    for (const width of [700, 560]) {
-      await listAt(width);
-      await page.mouse.move(0, 0);
-      const rest = await line();
-      expect(rest).toMatchObject({ words: false, opacity: "0" });
-      const restAt = await layoutOf(qa);
-      await review.hover({ position: { x: 8, y: 6 } });
-      const hovered = await line();
-      // Its icon alone, as wide as the Board card's, at full strength, and nothing moves.
-      expect(hovered).toMatchObject({ words: false, opacity: "1" });
-      expect(hovered.icon).toBeGreaterThan(0);
-      expect(hovered.icon).toBeLessThanOrEqual(16);
-      expect(await layoutOf(qa)).toEqual(restAt);
-      expect(hovered.overflow).toBeLessThanOrEqual(0.5);
-      expect(hovered.scrolls).toBe(false);
-      await expect(askButton).toHaveCount(1);
-      await expect(askButton).toHaveAccessibleName("Ask Supervisor");
-      // Its tooltip says what it does.
+    const composer = page.getByRole("textbox", { name: "Message Codex", exact: true });
+    // Asking mentions the chat; nothing is sent.
+    const asks = async () => {
       await askButton.hover();
       await expect(page.getByRole("tooltip")).toHaveText("Ask Supervisor");
-      // It asks about the chat, as the words do.
       await askButton.click();
-      const composer = page.getByRole("textbox", { name: "Message Codex", exact: true });
       await expect(composer).toBeFocused();
       await expect(composer).toHaveValue("@Game QA ");
       await composer.fill("");
@@ -1655,14 +1639,42 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
         .locator("[data-supervisor-popup]")
         .getByRole("button", { name: "Close Supervisor" })
         .click();
+    };
+    // Its icon alone, as wide as the Board card's, the only Ask on the line, at full strength.
+    const iconOnly = (at: Awaited<ReturnType<typeof line>>) => {
+      expect(at.words).toBe(false);
+      expect(at.icon).toBeGreaterThan(0);
+      expect(at.icon).toBeLessThanOrEqual(16);
+      expect(at.count).toBe(1);
+      expect(at.overflow).toBeLessThanOrEqual(0.5);
+      expect(at.scrolls).toBe(false);
+    };
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const width of [1200, 840, 700, 560]) {
+      await listAt(width);
       await page.mouse.move(0, 0);
-      // Open, its words show again, and the line still fits.
+      const rest = await line();
+      iconOnly(rest);
+      expect(rest.opacity).toBe("0");
+      const restAt = await layoutOf(qa);
+      await review.hover({ position: { x: 8, y: 6 } });
+      const hovered = await line();
+      iconOnly(hovered);
+      expect(hovered.opacity).toBe("1");
+      expect(await layoutOf(qa)).toEqual(restAt);
+      await expect(askButton).toHaveCount(1);
+      await expect(askButton).toHaveAccessibleName("Ask Supervisor");
+      await asks();
+      await page.mouse.move(0, 0);
+      // Open, the same icon, in the same place.
       await review.click({ position: { x: 8, y: 6 } });
       await expect(review).toHaveAttribute("aria-expanded", "true");
+      await page.mouse.move(0, 0);
       const opened = await line();
-      expect(opened).toMatchObject({ words: true, icon: null, opacity: "1" });
-      expect(opened.overflow).toBeLessThanOrEqual(0.5);
-      expect(opened.scrolls).toBe(false);
+      iconOnly(opened);
+      expect(opened.opacity).toBe("1");
+      expect((await layoutOf(qa)).ask).toEqual(restAt.ask);
+      await asks();
       await review.click({ position: { x: 8, y: 6 } });
       await expect(review).toHaveAttribute("aria-expanded", "false");
     }
