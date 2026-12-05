@@ -325,16 +325,17 @@ export function OverviewCard({
           </p>
         </div>
         {changed()}
-        {/* The answers in a column of their own at the right, ending 12px before the age, so the
-            last answer's edge is the same on every row, at rest, hovered, open or shut. Ages line
-            up in a slot of their own: "now", "5m", "12h", "3d". */}
+        {/* The answers and asking in a column of their own at the right, ending 12px before the
+            age, at rest, hovered, open or shut. Ages line up in a slot of their own: "now", "5m",
+            "12h", "3d". */}
         <span className="flex shrink-0 items-center gap-[12px]">
-          {/* Asking, always there on every row: an outline icon button as tall as the answers,
-              just left of them with the gap they keep between each other, so the three read as
-              one group; on a row without answers, the last thing before its age. */}
+          {/* The answers, then asking, always there on every row: an outline icon button as tall
+              as the answers, with the gap they keep between each other, so they read as one
+              group. Its right edge is one column down the List, 12px before the age; the answers
+              end just left of it, and when an open question's "Answer" goes, it stays put. */}
           <span className="flex shrink-0 items-center gap-1.5">
-            {ask(undefined, true, true)}
             {answers}
+            {ask(undefined, true, true)}
           </span>
           <span data-overview-age="" className={cn("w-8 shrink-0 text-right", quiet)}>
             {age}

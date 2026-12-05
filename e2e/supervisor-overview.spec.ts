@@ -606,9 +606,9 @@ test("the review card says what the agent last said, and nothing twice", async (
     const rowActions = ownRow.getByRole("button", {
       name: /^(Allow once|Decline|Ask Supervisor)$/,
     });
-    // Asking is its icon alone, named by its label; then the answers.
-    await expect(rowActions).toHaveText(["", "Allow once", "Decline"]);
-    await expect(rowActions.first()).toHaveAccessibleName("Ask Supervisor");
+    // The answers, then asking: its icon alone, named by its label.
+    await expect(rowActions).toHaveText(["Allow once", "Decline", ""]);
+    await expect(rowActions.last()).toHaveAccessibleName("Ask Supervisor");
     const rowBoxes = await lefts(rowActions);
     expect([...rowBoxes].sort((a, b) => a - b)).toEqual(rowBoxes);
     const rowSides = await ownRow.evaluate((li) => {
@@ -1027,7 +1027,7 @@ test("Overview's toolbar holds still between List and Board, which start at one 
         const box = await row.boundingBox();
         expect(Math.round(box?.height ?? 0)).toBe(44);
         // Every row, in any group, shows asking at rest: its icon alone, in a button 28px tall,
-        // the answers' size. Without answers, it ends 12px before the age, the same on every row.
+        // the answers' size, last before the age, 12px from it, one column down the List.
         const ask = await row.evaluate((li) => {
           const asks = [...li.querySelectorAll("button")].filter(
             (b) =>
@@ -1046,11 +1046,13 @@ test("Overview's toolbar holds still between List and Board, which start at one 
             toAge: Math.round((age?.left ?? 0) - (box?.right ?? 0)),
           };
         });
-        expect(ask).toMatchObject({ names: ["Ask Supervisor"], opacity: "1", height: 28 });
-        if (!ask.answers) {
-          expect(ask.toAge).toBe(12);
-          askRights.add(ask.right);
-        }
+        expect(ask).toMatchObject({
+          names: ["Ask Supervisor"],
+          opacity: "1",
+          height: 28,
+          toAge: 12,
+        });
+        askRights.add(ask.right);
         // The row's mark under the header's, its "Workspace / Chat" under the header's label,
         // and the band, the row and the header spanning the same edges.
         const mark = await row.locator("span[aria-hidden]").first().boundingBox();
@@ -1067,7 +1069,7 @@ test("Overview's toolbar holds still between List and Board, which start at one 
         expect(Math.abs((headerMark?.x ?? 0) - (band?.x ?? 0) - left)).toBeLessThan(1);
       }
     }
-    // Rows without answers line their asking up down the column.
+    // Every row's asking, in every group, ends at one x.
     expect(askRights.size).toBe(1);
     // Two text sizes only, on the List and on the Board: the body size and the small one. The
     // Needs you count keeps the sidebar's yellow pill as it is.
@@ -1217,15 +1219,15 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
           opacity *= Number(getComputedStyle(node).opacity);
         return opacity;
       });
-    // At rest a shut row shows asking and its answers at the right, 12px before its age.
+    // At rest a shut row shows its answers, then asking, at the right, 12px before its age.
     await page.mouse.move(0, 0);
-    for (const name of ["Ask Supervisor", "Allow once", "Decline"])
+    for (const name of ["Allow once", "Decline", "Ask Supervisor"])
       await expect.poll(() => shown(visibleButtons(name))).toBe(1);
-    const declineBox = await visibleButtons("Decline").boundingBox();
+    const restAskBox = await visibleButtons("Ask Supervisor").boundingBox();
     const ageLeft = await qa
       .locator("[data-overview-age]")
       .evaluate((el) => el.getBoundingClientRect().left);
-    expect(Math.round(ageLeft - (declineBox?.x ?? 0) - (declineBox?.width ?? 0))).toBe(12);
+    expect(Math.round(ageLeft - (restAskBox?.x ?? 0) - (restAskBox?.width ?? 0))).toBe(12);
     // Hovered, the row takes the hover surface; asking and the answers stay put.
     const surface = (li: typeof qa) => li.evaluate((el) => getComputedStyle(el).backgroundColor);
     const rest = await surface(qa);
@@ -1248,9 +1250,9 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     await expect.poll(() => shown(visibleButtons("Ask Supervisor"))).toBe(1);
     for (const [role, name] of [
       ["link", "Game QA"],
-      ["button", "Ask Supervisor"],
       ["button", "Allow once"],
       ["button", "Decline"],
+      ["button", "Ask Supervisor"],
     ] as const) {
       await page.keyboard.press("Tab");
       await expect(qa.getByRole(role, { name, exact: true })).toBeFocused();
@@ -1291,7 +1293,9 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     expect(
       askBox && line && askBox.y >= line.y && askBox.y + askBox.height <= line.y + line.height,
     ).toBe(true);
-    expect((askBox?.x ?? 0) + (askBox?.width ?? 0)).toBeLessThanOrEqual(allowBox?.x ?? 0);
+    expect(askBox?.x ?? 0).toBeGreaterThanOrEqual((allowBox?.x ?? 0) + (allowBox?.width ?? 0));
+    // Where it was at rest, across the line.
+    expect([askBox?.x, askBox?.width]).toEqual([restAskBox?.x, restAskBox?.width]);
 
     // A second click folds it.
     await toggle("Game QA").click({ position: { x: 8, y: 6 } });
@@ -1320,7 +1324,7 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "true");
     await page.keyboard.press("Tab");
     await expect(qa.getByRole("link", { name: "Game QA", exact: true })).toBeFocused();
-    for (const name of ["Ask Supervisor", "Allow once", "Decline"]) {
+    for (const name of ["Allow once", "Decline", "Ask Supervisor"]) {
       await page.keyboard.press("Tab");
       await expect(qa.getByRole("button", { name, exact: true })).toBeFocused();
     }
@@ -1458,11 +1462,11 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
     for (const line of await rows.all()) {
       const at = await layoutOf(line);
       expect(at.height).toBe(44);
-      expect(at.ageLeft - at.lastRight).toBe(12);
-      // The sentence ends before asking's kept room, which ends before the answers.
-      expect(at.sentence?.[1] ?? 0).toBeLessThanOrEqual(at.ask?.[0] ?? 0);
-      expect(at.ask?.[1] ?? 0).toBeLessThanOrEqual(at.answers[0] ?? 0);
-      edges.add(at.lastRight);
+      // Asking ends 12px before the age; the answers end just left of it.
+      expect(at.ageLeft - (at.ask?.[1] ?? 0)).toBe(12);
+      expect(at.sentence?.[1] ?? 0).toBeLessThanOrEqual(at.answers[0] ?? 0);
+      expect(at.lastRight).toBeLessThanOrEqual(at.ask?.[0] ?? 0);
+      edges.add(at.ask?.[1] ?? 0);
     }
     expect(edges.size).toBe(1);
     // Hovered, the row's band spans the list's width and differs from rest; asking shows in its
@@ -1514,12 +1518,17 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
     await page.mouse.move(0, 0);
     // A question's "Answer" opens the row, and hides while it is open: its choices are below.
     const hud = row("HUD polish");
+    const hudAsk = async () =>
+      (await hud.getByRole("button", { name: "Ask Supervisor" }).boundingBox()) ?? null;
+    const hudAskAt = await hudAsk();
     await hud.getByRole("button", { name: "Answer", exact: true }).click();
     await expect(hud.getByRole("button", { name: "Review HUD polish" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
     await expect(hud.getByRole("button", { name: "Answer", exact: true })).toHaveCount(0);
+    // Asking stays where it was as "Answer" goes.
+    expect(await hudAsk()).toEqual(hudAskAt);
     await expect(hud.getByRole("button", { name: /Submit answer/ })).toBeVisible();
     await hud
       .getByRole("button", { name: "Review HUD polish" })
@@ -1558,7 +1567,10 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
         const name = second ?? first;
         const answers = li.querySelector("[data-overview-answers]");
         const age = li.querySelector("[data-overview-age]");
+        const ask = li.querySelector('button[aria-label="Ask Supervisor"]');
         return {
+          askLeft: box(ask).left,
+          askRight: box(ask).right,
           ageLeft: box(age).left,
           twelve,
           sentence: box(sentence).width,
@@ -1582,8 +1594,9 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
       const m = await measure();
       expect(m.sentence).toBeGreaterThanOrEqual(m.twelve - 1);
       expect(m.answersLeft).toBeGreaterThan(m.sentenceRight);
-      expect(Math.round(m.ageLeft - m.answersRight)).toBe(12);
-      expect(m.answersRight).toBeLessThanOrEqual(m.lineRight + 0.5);
+      expect(Math.round(m.ageLeft - m.askRight)).toBe(12);
+      expect(m.answersRight).toBeLessThanOrEqual(m.askLeft);
+      expect(m.askRight).toBeLessThanOrEqual(m.lineRight + 0.5);
       // The chat's name is cut only once the workspace has gone.
       if (m.nameCut && m.workspace !== null) expect(m.workspace).toBeLessThan(1);
       if (m.workspace !== null && m.workspace >= 1) expect(m.nameCut).toBe(false);
@@ -1633,14 +1646,16 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
           icon: icon ? Math.round(icon.getBoundingClientRect().width) : null,
           iconHeight: icon ? Math.round(icon.getBoundingClientRect().height) : null,
           ...(() => {
-            const [first, second] = [...li.querySelectorAll("[data-overview-answers] button")].map(
-              (b) => b.getBoundingClientRect(),
+            const answers = [...li.querySelectorAll("[data-overview-answers] button")].map((b) =>
+              b.getBoundingClientRect(),
             );
+            const [first, second] = answers;
             const at = icon?.getBoundingClientRect();
             return {
               answerHeight: Math.round(first?.height ?? -1),
               answerGap: Math.round(((second?.left ?? 0) - (first?.right ?? 0)) * 10) / 10,
-              gap: Math.round(((first?.left ?? 0) - (at?.right ?? 0)) * 10) / 10,
+              // From the last answer to asking.
+              gap: Math.round(((at?.left ?? 0) - (answers.at(-1)?.right ?? 0)) * 10) / 10,
             };
           })(),
           count: buttons.filter(
@@ -1668,7 +1683,7 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
         .click();
     };
     // Its icon alone in a square outline button as tall as the answers, the only Ask on the line,
-    // at full strength, with the gap to the first answer that the answers keep between them.
+    // at full strength, after the last answer with the gap the answers keep between them.
     const iconOnly = (at: Awaited<ReturnType<typeof line>>) => {
       expect(at.words).toBe(false);
       expect(at.icon).toBe(at.answerHeight);
