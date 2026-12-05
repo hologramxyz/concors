@@ -372,13 +372,15 @@ test("a Needs you card on the Board opens its review from anywhere but its chat'
     await expect(target).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(name).toBeFocused();
-    // Asking shows once focus reaches it, before the answers.
+    // Then the answers, then asking, in the order they sit.
+    await page.keyboard.press("Tab");
+    await expect(row.getByRole("button", { name: "Allow once", exact: true })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(row.getByRole("button", { name: "Decline", exact: true })).toBeFocused();
     await page.keyboard.press("Tab");
     const rowAsk = row.getByRole("button", { name: "Ask Supervisor", exact: true });
     await expect(rowAsk).toBeFocused();
     await expect(rowAsk).toHaveCSS("opacity", "1");
-    await page.keyboard.press("Tab");
-    await expect(row.getByRole("button", { name: "Allow once", exact: true })).toBeFocused();
 
     // The card counts what the group does, and its arrows reach every row, oldest first: the
     // list's last row is its first.
@@ -993,12 +995,40 @@ test("Overview's toolbar holds still between List and Board, which start at one 
     await views.getByRole("tab", { name: "Board" }).click();
     const columnLeft = (await page.locator("[data-board-column]").first().boundingBox())?.x;
     expect(Math.abs((rowLeft ?? 0) - (columnLeft ?? -10))).toBeLessThan(1);
-    // Asking shows on a card only while it is hovered.
-    const working = page.locator('[data-board-column="Working"] [data-board-card]').first();
-    const ask = working.getByRole("button", { name: "Ask Supervisor" });
-    await expect(ask).toHaveCSS("opacity", "0");
-    await working.hover({ position: { x: 4, y: 4 } });
-    await expect(ask).toHaveCSS("opacity", "1");
+    // Every card shows asking at rest, the List's outline icon button, last at its footer's right
+    // end after any answers; hovered, nothing moves.
+    await page.mouse.move(0, 0);
+    for (const card of await page.locator("[data-board-card]").all()) {
+      const at = () =>
+        card.evaluate((li) => {
+          const ask = li.querySelector('button[aria-label="Ask Supervisor"]');
+          const box = ask?.getBoundingClientRect();
+          const footer = ask?.parentElement?.parentElement?.getBoundingClientRect();
+          const answers = [...li.querySelectorAll("[data-overview-answers] button")].map((b) =>
+            b.getBoundingClientRect(),
+          );
+          return {
+            opacity: ask ? getComputedStyle(ask).opacity : "",
+            height: Math.round(box?.height ?? 0),
+            left: Math.round(box?.left ?? 0),
+            right: Math.round(box?.right ?? 0),
+            end: Math.round(footer?.right ?? -1),
+            answersRight: Math.round(Math.max(0, ...answers.map((b) => b.right))),
+          };
+        });
+      const rest = await at();
+      expect(rest).toMatchObject({ opacity: "1", height: 28, right: rest.end });
+      expect(rest.answersRight).toBeLessThanOrEqual(rest.left);
+      await card.hover({ position: { x: 4, y: 4 } });
+      expect(await at()).toEqual(rest);
+      await page.mouse.move(0, 0);
+    }
+    // Column headers as the List's: the chevron after the count.
+    for (const toggle of await page.locator("[data-board-column] h2 button").all()) {
+      const count = await toggle.locator("> span").nth(2).boundingBox();
+      const chevron = await toggle.locator("> svg").boundingBox();
+      expect((chevron?.x ?? 0) >= (count?.x ?? 0) + (count?.width ?? 0)).toBe(true);
+    }
     // Short of room, the columns keep their width and the Board scrolls sideways.
     await page.setViewportSize({ width: 800, height: 700 });
     const board = page.locator("[data-board]");

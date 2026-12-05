@@ -138,13 +138,9 @@ export function OverviewCard({
   const files = finished && row.files ? `${row.files} ${row.files === 1 ? "file" : "files"}` : "";
   // The item's own controls take clicks above the button that spans it.
   const control = "pointer-events-auto";
-  // What shows only on the item in hand (hovered, focused, open or under review), fading in as a
-  // chat's own hover actions do.
-  const reveal =
-    "opacity-0 transition-opacity group-hover/item:opacity-100 group-has-[:focus-visible]/item:opacity-100 motion-reduce:transition-none";
-  // A Board card shows asking only on the item in hand, a List row always; a phone, on what waits
-  // for the person.
-  const ask = (className?: string, iconOnly = false, outline = false) =>
+  // A desktop's List row and Board card show asking always, an outline icon button beside the
+  // answers; a phone, on what waits for the person.
+  const ask = () =>
     compact ? (
       waiting && <AskButton label="Ask Supervisor" disabled={!canAsk} onClick={() => onAsk()} />
     ) : (
@@ -157,13 +153,7 @@ export function OverviewCard({
           onAsk(quote.current);
           quote.current = undefined;
         }}
-        iconOnly={iconOnly}
-        outline={outline}
-        className={cn(
-          !outline && reveal,
-          !outline && (selected || open) && "opacity-100",
-          className,
-        )}
+        outline
       />
     );
   // A List row's answers are always on its line, right after its sentence, and stay put as it opens
@@ -265,14 +255,16 @@ export function OverviewCard({
         <p data-overview-sentence="" className={cn("line-clamp-2 text-xs break-words", stands)}>
           {sentence}
         </p>
-        {/* Its age, then the files it changed; the answers a Needs you card holds at the right.
-            Beside them, asking is its icon alone, named by its tooltip, so the answers keep their
-            room in a narrow column. */}
+        {/* Its age, then the files it changed; at the right end the answers a Needs you card
+            holds, then asking, always there: the List's outline icon button, named by its
+            tooltip, with the gap the answers keep between each other. */}
         <div className="flex min-h-6 min-w-0 items-center gap-2">
           <span className={quiet}>{age}</span>
           {changed()}
-          {ask(undefined, waiting)}
-          {answers}
+          <span className="ml-auto flex shrink-0 items-center gap-1.5">
+            {answers}
+            {ask()}
+          </span>
         </div>
       </div>
     );
@@ -335,7 +327,7 @@ export function OverviewCard({
               end just left of it, and when an open question's "Answer" goes, it stays put. */}
           <span className="flex shrink-0 items-center gap-1.5">
             {answers}
-            {ask(undefined, true, true)}
+            {ask()}
           </span>
           <span data-overview-age="" className={cn("w-8 shrink-0 text-right", quiet)}>
             {age}

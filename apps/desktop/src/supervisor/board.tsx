@@ -67,6 +67,8 @@ export function SupervisorBoard({
               group
               lead={<GroupIcon group={title} />}
               count={<GroupCount group={title} count={all.length} />}
+              // As the List's headers: nothing left of the mark, the chevron after the count.
+              chevronEnd
             >
               <ul className="space-y-2.5 pt-1">
                 {shown.map((row) => (
