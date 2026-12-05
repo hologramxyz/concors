@@ -455,3 +455,65 @@ describe("bot shapes", () => {
     }
   });
 });
+
+describe("bot looks", () => {
+  const look = {
+    schemaVersion: 2,
+    body: "bear",
+    palette: "blue",
+    material: "fur",
+    face: "face-cheeky",
+    accessories: [],
+  };
+
+  it("keeps a bot's look through making it, changing it and a restart", () => {
+    const directory = mkdtempSync(join(tmpdir(), "concors-workspace-"));
+    const path = join(directory, "workspace.sqlite");
+    let store = new WorkspaceStore(path);
+    try {
+      const made = store.createBot("Atlas", "Engineer", look);
+      expect(made.appearance).toEqual(look);
+      expect(store.createBot("Plain").appearance).toBeUndefined();
+      const changed = { ...look, palette: "violet", material: "glass" };
+      expect(store.updateBot(made.id, "Atlas", "Engineer", changed).appearance).toEqual(changed);
+      // An older client saves the name and role only: the look stays.
+      expect(store.updateBot(made.id, "Atlas 2", "Engineer").appearance).toEqual(changed);
+      store.close();
+      store = new WorkspaceStore(path);
+      const bots = store.snapshot().bots ?? [];
+      expect(bots.map((bot) => [bot.name, bot.appearance])).toEqual([
+        ["Atlas 2", changed],
+        ["Plain", undefined],
+      ]);
+    } finally {
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("still loads a bot whose saved look it cannot read, without the look", () => {
+    const directory = mkdtempSync(join(tmpdir(), "concors-workspace-"));
+    const path = join(directory, "workspace.sqlite");
+    let store = new WorkspaceStore(path);
+    try {
+      store.createBot("Atlas", undefined, look);
+      store.createBot("Iris", undefined, look);
+      const db = new DatabaseSync(path);
+      const row = db.prepare("SELECT snapshot FROM workspace WHERE id = 1").get();
+      const saved = JSON.parse(String(row?.["snapshot"]));
+      saved.bots[0].appearance = { body: 7, state: "working" };
+      db.prepare("UPDATE workspace SET snapshot = ? WHERE id = 1").run(JSON.stringify(saved));
+      db.close();
+      store.close();
+      store = new WorkspaceStore(path);
+      const bots = store.snapshot().bots ?? [];
+      expect(bots.map((bot) => [bot.name, bot.appearance])).toEqual([
+        ["Atlas", undefined],
+        ["Iris", look],
+      ]);
+    } finally {
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+});

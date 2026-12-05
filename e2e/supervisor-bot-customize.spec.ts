@@ -470,7 +470,7 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(dialog).toHaveCount(0);
       await expect(opener).toBeFocused();
 
-      // From the bot's avatar: its name and role, the default look, Save after a change.
+      // From the bot's avatar: its name, role and saved look, Save after a change.
       const avatar = page
         .locator("[data-bot-title]")
         .getByRole("button", { name: `${name} settings` });
@@ -487,17 +487,20 @@ for (const scheme of ["light", "dark"] as const) {
         "true",
       );
       await expectLook(settings, {
-        body: "supervisor",
-        palette: "yellow",
+        body: "pebble",
+        palette: "sky",
         material: "solid",
-        face: "face-01",
+        face: "face-starry",
       });
       await expect(save).toBeDisabled();
       await page.mouse.move(0, 0);
       await shot(settings, "edit-existing-bot");
-      // A look alone saves nothing yet, so Save waits for the name or role.
+      // A look is a change too, and choosing the saved one again is not.
       await choice(settings, "Color", "Violet").click();
+      await expect(save).toBeEnabled();
+      await choice(settings, "Color", "Sky").click();
       await expect(save).toBeDisabled();
+      await choice(settings, "Color", "Violet").click();
       // Picking the chosen role again clears it, which is a change; the name stays.
       await settingsPicks.filter({ hasText: "Engineer" }).click();
       await expect(settingsPicks.filter({ hasText: "Engineer" })).toHaveAttribute(
@@ -514,6 +517,12 @@ for (const scheme of ["light", "dark"] as const) {
         "aria-pressed",
         "true",
       );
+      await expectLook(settings, {
+        body: "pebble",
+        palette: "violet",
+        material: "solid",
+        face: "face-starry",
+      });
       await page.keyboard.press("Escape");
       await expect(settings).toHaveCount(0);
       await expect(avatar).toBeFocused();

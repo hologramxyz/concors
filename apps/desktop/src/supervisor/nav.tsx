@@ -248,10 +248,10 @@ export function SupervisorBotsNav({
         <BotDialog
           title="New bot"
           submit="Create"
-          onSubmit={async (name, role) => {
+          onSubmit={async (name, role, appearance) => {
             if (!connection) throw new Error("Connect to this machine to make a bot.");
             const result = await connection.requestSupervisor(
-              { kind: "create-bot", name, ...(role ? { role } : {}) },
+              { kind: "create-bot", name, ...(role ? { role } : {}), appearance },
               crypto.randomUUID(),
             );
             if (result.outcome.status === "error") throw new Error(result.outcome.message);
@@ -265,6 +265,7 @@ export function SupervisorBotsNav({
         <BotSettingsDialog
           // The saved bot, so the dialog starts from its current name and role.
           bot={workspace?.bots?.find((bot) => bot.id === editing.id) ?? editing}
+          workspace={workspace}
           onClose={() => setEditing(null)}
         />
       )}

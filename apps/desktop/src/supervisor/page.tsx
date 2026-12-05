@@ -401,7 +401,11 @@ export function SupervisorPage({
                         />
                       )}
                       {settings && bot && (
-                        <BotSettingsDialog bot={bot} onClose={() => setSettings(false)} />
+                        <BotSettingsDialog
+                          bot={bot}
+                          workspace={workspace}
+                          onClose={() => setSettings(false)}
+                        />
                       )}
                       {!compact && (
                         <NeedsYouDialog

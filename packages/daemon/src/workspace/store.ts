@@ -39,6 +39,7 @@ import {
   SupervisorBotSchema,
   botShapeAt,
   nextBotShape,
+  type BotAppearance,
   type SupervisorBot,
   WorkspaceResultSchema,
   SUPERVISOR_REFERENCES_MARKER,
@@ -192,8 +193,11 @@ export class WorkspaceStore {
    * Another Supervisor beside the original, with a container and folder of its own. Bots are
    * kept in their own list so that the original's saved shape never changes.
    */
-  /** A bot's new name and role (none when empty); its chat's tab takes the name too. */
-  updateBot(id: string, name: string, role?: string): SupervisorBot {
+  /**
+   * A bot's new name and role (none when empty); its chat's tab takes the name too. A look
+   * replaces the saved one; without one (an older client) the saved look stays.
+   */
+  updateBot(id: string, name: string, role?: string, appearance?: BotAppearance): SupervisorBot {
     return this.transaction(() => {
       const state = this.snapshot();
       const bot = state.bots?.find((item) => item.id === id);
@@ -203,6 +207,7 @@ export class WorkspaceStore {
         ...rest,
         name,
         ...(role?.trim() ? { role: role.trim() } : {}),
+        ...(appearance ? { appearance } : {}),
         tabs: bot.tabs.map((tab, index) => (index === 0 ? { ...tab, name } : tab)),
       });
       state.bots = (state.bots ?? []).map((item) => (item.id === id ? next : item));
@@ -211,7 +216,7 @@ export class WorkspaceStore {
       return next;
     });
   }
-  createBot(name: string, role?: string): SupervisorBot {
+  createBot(name: string, role?: string, appearance?: BotAppearance): SupervisorBot {
     this.ensureSupervisor();
     return this.transaction(() => {
       const state = this.snapshot();
@@ -226,6 +231,7 @@ export class WorkspaceStore {
         name,
         ...(role?.trim() ? { role: role.trim() } : {}),
         shape: nextBotShape(bots),
+        ...(appearance ? { appearance } : {}),
         directory: resolve(directory),
         version: 0,
         tabs: [

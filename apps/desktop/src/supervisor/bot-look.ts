@@ -1,0 +1,47 @@
+import {
+  createAppearance,
+  validateAppearance,
+  type CharacterAppearance,
+} from "@concors/supervisor-character";
+import type { WorkspaceSnapshot } from "@concors/protocol";
+import { botShape, type BotShape } from "./bot-shapes";
+
+/**
+ * Where a bot has no saved look yet, the look it starts from, by the shape it showed before looks
+ * were kept: each a different body and colour, so bots that looked different still do.
+ */
+const STARTING_LOOKS: Record<BotShape, Parameters<typeof createAppearance>[0]> = {
+  supervisor: {},
+  square: { body: "bear", palette: "blue" },
+  triangle: { body: "flame", palette: "orange" },
+  diamond: { body: "spark", palette: "violet" },
+  hexagon: { body: "pebble", palette: "green" },
+  pentagon: { body: "ghost", palette: "pink" },
+};
+
+/** The look a bot of `shape` starts from until the person saves one. */
+export function startingLook(shape: BotShape): CharacterAppearance {
+  return createAppearance(STARTING_LOOKS[shape]);
+}
+
+export interface BotLook {
+  appearance: CharacterAppearance;
+  /** Its own saved look; false for a starting look, which is only saved when the person saves. */
+  saved: boolean;
+}
+
+/**
+ * A bot's look: the one it saved, checked with the character package (an older one is brought up
+ * to date), or, when it has none or the package cannot draw it, its starting look.
+ */
+export function botLook(
+  workspace: Pick<WorkspaceSnapshot, "bots"> | null | undefined,
+  botId: string,
+): BotLook {
+  const stored = workspace?.bots?.find((bot) => bot.id === botId)?.appearance;
+  if (stored) {
+    const result = validateAppearance(stored);
+    if (result.ok) return { appearance: result.appearance, saved: true };
+  }
+  return { appearance: startingLook(botShape(workspace, botId)), saved: false };
+}

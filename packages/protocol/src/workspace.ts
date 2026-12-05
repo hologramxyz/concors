@@ -83,6 +83,41 @@ export type WorkspaceProject = z.infer<typeof WorkspaceProjectSchema>;
 /** Bots take these shapes in the order they were made, then the list repeats. */
 export const BOT_SHAPES = ["square", "triangle", "diamond", "hexagon", "pentagon"] as const;
 export type BotShapeName = (typeof BOT_SHAPES)[number];
+/** A design-space number in a saved look: finite and of a sane size. */
+const LookNumber = z.number().finite().min(-10_000).max(10_000);
+/** An ID in a saved look (a body, colour, material, face, accessory or anchor). */
+const LookId = z.string().min(1).max(64);
+/**
+ * A bot's look: exactly the appearance JSON the supervisor character package saves. Only its shape
+ * is checked here (types and sizes); whether its IDs exist is the client's to decide with the
+ * package, so a daemon never needs the package and keeps looks made by newer clients.
+ */
+export const BotAppearanceSchema = z.strictObject({
+  schemaVersion: z.number().int().min(1).max(1000),
+  body: LookId,
+  palette: LookId,
+  material: LookId,
+  face: LookId,
+  accessories: z
+    .array(
+      z.strictObject({
+        id: LookId,
+        anchor: LookId.optional(),
+        placement: z
+          .strictObject({
+            x: LookNumber,
+            y: LookNumber,
+            rotation: LookNumber,
+            scale: LookNumber,
+          })
+          .partial()
+          .optional(),
+      }),
+    )
+    .max(16)
+    .readonly(),
+});
+export type BotAppearance = z.infer<typeof BotAppearanceSchema>;
 export const SupervisorBotSchema = WorkspaceProjectSchema.extend({
   /** Absent when the person gave none. */
   role: z.string().trim().min(1).max(200).optional(),
@@ -91,6 +126,12 @@ export const SupervisorBotSchema = WorkspaceProjectSchema.extend({
    * Absent from bots saved before shapes were kept: they take the shape for their place in the list.
    */
   shape: z.enum(BOT_SHAPES).optional(),
+  /**
+   * Its character's look, once the person has saved one. Absent from bots made before looks were
+   * kept, and from daemons that do not keep them. A saved look this schema cannot read is dropped
+   * rather than failing the workspace: the bot then shows its starting look.
+   */
+  appearance: BotAppearanceSchema.optional().catch(undefined),
 });
 
 /** The shape a new bot takes: the one after the newest bot's, so the order carries on past a delete. */

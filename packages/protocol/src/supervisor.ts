@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { WorkspaceCommandSchema, WorkspaceProjectSchema } from "./workspace.ts";
+import {
+  BotAppearanceSchema,
+  WorkspaceCommandSchema,
+  WorkspaceProjectSchema,
+} from "./workspace.ts";
 
 const Id = z.string().uuid();
 /** Daemons that keep bots: extra Supervisors made with "create-bot" and opened by ID. */
@@ -118,13 +122,19 @@ export const SupervisorRequestSchema = z.object({
       name: z.string().trim().min(1).max(60),
       /** Optional; an empty role is the same as none. */
       role: z.string().trim().max(200).optional(),
+      /** Optional; without it the bot shows a starting look until one is saved. */
+      appearance: BotAppearanceSchema.optional(),
     }),
-    /** Renames a bot and sets its role; an empty role clears it. Not the original Supervisor. */
+    /**
+     * Renames a bot and sets its role; an empty role clears it. Not the original Supervisor. A
+     * look replaces the saved one; without one (older clients) the saved look stays.
+     */
     z.object({
       kind: z.literal("update-bot"),
       botId: Id,
       name: z.string().trim().min(1).max(60),
       role: z.string().trim().max(200).optional(),
+      appearance: BotAppearanceSchema.optional(),
     }),
     /**
      * Deletes a bot: its conversations, with whatever waits in them, go; the chats it owns move to

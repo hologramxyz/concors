@@ -1,10 +1,11 @@
 import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
-import type { SupervisorBot } from "@concors/protocol";
+import type { SupervisorBot, WorkspaceSnapshot } from "@concors/protocol";
 import {
   DEFAULT_APPEARANCE,
   SupervisorCharacter,
   defaultRegistry,
+  sameAppearance,
   supervisorBody,
   type CharacterAppearance,
   type MaterialStatus,
@@ -26,6 +27,7 @@ import { BOT_ROLES, botRole, type BotRole } from "./bot-roles";
 import { BotCharacterPreview } from "./bot-character-preview";
 import { BodyGlyph } from "./bot-character-glyph";
 import { paletteColor } from "./bot-palette";
+import { botLook } from "./bot-look";
 
 /** The character's options, in the registry's order: its ids, labels and colours. */
 const BODIES = [...defaultRegistry.bodies.values()];
@@ -50,10 +52,9 @@ const TILE =
   "mobile-tap-target relative flex min-w-0 cursor-pointer items-center justify-center rounded-lg border transition-colors hover:bg-muted/70 motion-reduce:transition-none has-checked:border-primary has-checked:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-default has-disabled:opacity-50";
 
 /**
- * Names a bot, gives it a role and shapes its character. Used to make a bot and, from its avatar,
- * to change one: then it starts from the bot's name and role, and Save waits for a change to
- * either. The character (body, colour, material, face) only shows in the dialog for now: nothing
- * saves it yet, so both start from the package's default look.
+ * Names a bot, gives it a role and shapes its character. Used to make a bot, from the package's
+ * default look, and, from its avatar, to change one: then it starts from the bot's name, role and
+ * look (its saved look, or its starting look), and Save waits for a change to any of them.
  *
  * On a desktop a preview board fills the left side: the live character, the name under it and the
  * role picks under that. The title, the four groups and the main button fill the right. On a phone
@@ -64,6 +65,7 @@ export function BotDialog({
   submit,
   name: initialName = "",
   role: initialRole = "",
+  appearance: initialAppearance = DEFAULT_APPEARANCE,
   onSubmit,
   onClose,
 }: {
@@ -71,7 +73,9 @@ export function BotDialog({
   submit: string;
   name?: string;
   role?: string;
-  onSubmit: (name: string, role: string) => Promise<void>;
+  /** The look it starts from: the bot's, or the package's default for a new bot. */
+  appearance?: CharacterAppearance;
+  onSubmit: (name: string, role: string, appearance: CharacterAppearance) => Promise<void>;
   onClose: () => void;
 }) {
   const phone = useContext(CompactLayoutContext);
@@ -81,7 +85,7 @@ export function BotDialog({
   const [role, setRole] = useState(initialRole);
   // The name a role pick filled in, which the next pick may replace.
   const [filledName, setFilledName] = useState<string | null>(null);
-  const [appearance, setAppearance] = useState<CharacterAppearance>(DEFAULT_APPEARANCE);
+  const [appearance, setAppearance] = useState<CharacterAppearance>(initialAppearance);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const first = useRef<HTMLInputElement>(null);
@@ -90,7 +94,10 @@ export function BotDialog({
   const [opener] = useState(() =>
     document.activeElement instanceof HTMLElement ? document.activeElement : null,
   );
-  const changed = name.trim() !== initialName.trim() || role.trim() !== initialRole.trim();
+  const changed =
+    name.trim() !== initialName.trim() ||
+    role.trim() !== initialRole.trim() ||
+    !sameAppearance(appearance, initialAppearance);
   const ready = !!name.trim() && changed && !pending;
   const picked = botRole(role);
   const choose = (patch: Partial<CharacterAppearance>) =>
@@ -348,7 +355,7 @@ export function BotDialog({
             if (!ready) return;
             setPending(true);
             setError(null);
-            void onSubmit(name.trim(), role.trim())
+            void onSubmit(name.trim(), role.trim(), appearance)
               .then(onClose)
               .catch((cause: unknown) =>
                 setError(cause instanceof Error ? cause.message : "Could not save the bot"),
@@ -460,9 +467,22 @@ function ChoiceOption({
   );
 }
 
-/** A bot's settings, from its avatar on its page or Edit in its sidebar row's menu. */
-export function BotSettingsDialog({ bot, onClose }: { bot: SupervisorBot; onClose: () => void }) {
+/**
+ * A bot's settings, from its avatar on its page or Edit in its sidebar row's menu. It opens on the
+ * bot's saved look, or its starting look, which is saved only when the person saves.
+ */
+export function BotSettingsDialog({
+  bot,
+  workspace,
+  onClose,
+}: {
+  bot: SupervisorBot;
+  workspace: Pick<WorkspaceSnapshot, "bots"> | null;
+  onClose: () => void;
+}) {
   const connection = useContext(TerminalConnectionContext);
+  // Read once: the dialog keeps its draft while the workspace updates.
+  const [look] = useState(() => botLook(workspace, bot.id).appearance);
   return (
     <BotDialog
       key={bot.id}
@@ -470,10 +490,11 @@ export function BotSettingsDialog({ bot, onClose }: { bot: SupervisorBot; onClos
       submit="Save"
       name={bot.name}
       role={bot.role ?? ""}
-      onSubmit={async (name, role) => {
+      appearance={look}
+      onSubmit={async (name, role, appearance) => {
         if (!connection) throw new Error("Connect to this machine to change the bot.");
         const result = await connection.requestSupervisor(
-          { kind: "update-bot", botId: bot.id, name, role },
+          { kind: "update-bot", botId: bot.id, name, role, appearance },
           crypto.randomUUID(),
         );
         if (result.outcome.status === "error") throw new Error(result.outcome.message);
