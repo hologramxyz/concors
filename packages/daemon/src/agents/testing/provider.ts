@@ -317,6 +317,30 @@ export class TestAgentProvider implements AgentProvider {
       /^<concors-tools>[\s\S]*?<\/concors-tools>\n\n/,
       "",
     );
+    // The original Supervisor asked what needs the person, or why, answers from the Current Overview
+    // its message carries, as a model reading it would: never from an older state.
+    const overview = /Current Overview, as of this message\.[\s\S]*?<\/concors-tools>/.exec(
+      (input["input"] as { text: string }[])[0]?.text ?? "",
+    )?.[0];
+    if (overview && /\?$/.test(text.trim()) && /\bwhy\b|needs? (?:me|my)\b|waiting/i.test(text)) {
+      const lines = overview.split("\n");
+      const from = lines.findIndex((line) => line.startsWith("Waiting on the person ("));
+      const after = from < 0 ? [] : lines.slice(from + 1);
+      const end = after.findIndex((entry) => !entry.startsWith("- "));
+      const waiting = end < 0 ? after : after.slice(0, end);
+      const turnId = this.turnId;
+      setTimeout(
+        () =>
+          this.reply(
+            turnId,
+            waiting.length
+              ? `${waiting.length === 1 ? "One thing needs" : `${waiting.length} things need`} you:\n\n${waiting.join("\n")}`
+              : "Nothing is waiting on you right now.",
+          ),
+        5,
+      );
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
     if (
       this.tools?.env?.CONCORS_CONTROL_URL &&
       text === "Check the game and the release notes. Tell me when anything needs my approval."

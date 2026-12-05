@@ -20,6 +20,7 @@ import { AgentManager } from "../agents/manager.ts";
 import { ProviderRegistry } from "../agents/providers/registry.ts";
 import { TestAgentProvider } from "../agents/testing/provider.ts";
 import {
+  FRESH_CONVERSATION_RECORD,
   HANDOFF_DEDUPE_RECORD,
   SupervisorManager,
   changedFiles,
@@ -27,7 +28,7 @@ import {
   handoffRepeats,
 } from "./manager.ts";
 import {
-  MANAGER,
+  OVERVIEW_SOURCE,
   REPLY_STYLE,
   SupervisorTools,
   teamInstructions,
@@ -36,13 +37,15 @@ import {
 import { explainKey, type ExplainModel } from "./explain.ts";
 import { RISK_REASONS, UNCHECKED_REASON } from "./risk.ts";
 import { WATCH_LIMIT, busy } from "./watch.ts";
+import { OVERVIEW_HEADING } from "./status.ts";
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   vi.restoreAllMocks();
 });
-async function setup(model?: ExplainModel) {
+/** With `overview`, the original Supervisor's messages carry the Overview, as the daemon wires it. */
+async function setup(model?: ExplainModel, overview = false) {
   const directory = await mkdtemp(join(tmpdir(), "concors-supervisor-"));
   const store = new WorkspaceStore(join(directory, "workspace.sqlite"));
   const registry = new ProviderRegistry(join(directory, "providers"));
@@ -69,6 +72,12 @@ async function setup(model?: ExplainModel) {
         ? {
             mcp: { name: "concors-supervisor", type: "http", url: "http://127.0.0.1:9/mcp" },
             preapproved: true,
+            ...(overview
+              ? {
+                  instructions: "You are Supervisor in Concors.",
+                  turnContext: () => manager!.overviewContext(),
+                }
+              : {}),
           }
         : {},
   );
@@ -718,11 +727,14 @@ it("tells every bot to do workspace work in a named chat it starts there and wat
   await tools.start(f.manager);
   cleanups.push(() => tools.close());
   const team = [{ id: randomUUID(), name: "Checker", role: "Reviewer" }];
+  // The original Supervisor too, in words for the person alone: it has no bots to hand work to.
+  const original = tools.context(f.source, undefined, team).instructions ?? "";
+  expect(original).toContain(workspaceWorkInstructions(f.source.provider, false));
+  expect(original).not.toContain("it is a task like any other");
   for (const instructions of [
-    tools.context(f.source, undefined, team).instructions ?? "",
+    original,
     tools.context(f.source, { name: "Builder", role: "Engineer" }, team).instructions ?? "",
   ]) {
-    expect(instructions).toContain(workspaceWorkInstructions(f.source.provider));
     expect(instructions).toContain("happens in a chat you start in that workspace with start(");
     expect(instructions).toContain(
       'Name the chat after the task in a few words, for example "Fix cart total"',
@@ -732,11 +744,13 @@ it("tells every bot to do workspace work in a named chat it starts there and wat
     );
     expect(instructions).toContain("a new task gets a new chat");
     expect(instructions).toContain("including any request to ask first");
-    // A hand-off is a task: its chat finishes before the reply goes back.
-    expect(instructions).toContain("it is a task like any other");
-    expect(instructions).toContain("wait for that chat to finish");
     expect(instructions).not.toContain("You can do ordinary agent work");
   }
+  // A bot's hand-off is a task: its chat finishes before the reply goes back.
+  const asBot = tools.context(f.source, { name: "Builder" }, team).instructions ?? "";
+  expect(asBot).toContain(workspaceWorkInstructions(f.source.provider));
+  expect(asBot).toContain("it is a task like any other");
+  expect(asBot).toContain("wait for that chat to finish");
 });
 
 it("refuses a write into a workspace from a bot's own conversation, and allows a read", async () => {
@@ -1440,12 +1454,11 @@ describe("bots", () => {
     const instructions =
       tools.context(f.source, { name: "Reviewer", role: "reviews changes and reports problems." })
         .instructions ?? "";
-    expect(instructions).toBe(
-      "You are Reviewer, reviews changes and reports problems. " + original,
-    );
-    // A role is optional.
+    const intro = "You are Reviewer, reviews changes and reports problems. ";
+    expect(instructions.startsWith(intro + "You are Supervisor in Concors,")).toBe(true);
+    // A role is optional; past its introduction a bot's instructions are every bot's.
     expect(tools.context(f.source, { name: "Writer" }).instructions).toBe(
-      "You are Writer. " + original,
+      "You are Writer. " + instructions.slice(intro.length),
     );
     const created = f.manager.request({
       type: "supervisor.request",
@@ -1767,25 +1780,6 @@ describe("bots", () => {
         f.store.agentConversation(f.source.id).items.filter((i) => i.kind === "user"),
       ).toHaveLength(0);
     });
-
-    it("shows a hand-off the original Supervisor asked on its row alone", async () => {
-      const f = await setup();
-      const checker = await bot(f, "Checker", "Reviewer");
-      const asked = (await f.manager.control(f.source.id, {
-        operation: { kind: "ask-bot", botId: checker.project.id, text: "Review farewell.js" },
-      })) as { handoff: string };
-      await expect
-        .poll(() => f.manager.handoffs().find((h) => h.id === asked.handoff)?.status)
-        .toBe("done");
-      const titles = f.store
-        .agentConversation(f.source.id)
-        .items.filter((i) => i.kind === "system")
-        .map((i) => i.title);
-      expect(titles).toEqual(["Bot hand-off"]);
-      expect(
-        f.store.agentItem(f.source.id, `supervisor-handoff-row:${asked.handoff}`)?.text,
-      ).toMatch(/^\*\*\[Supervisor\]\(concors:\/\/session\/[^)]+\) › \[Checker\]/);
-    });
   });
 
   describe("deleting a bot", () => {
@@ -2000,7 +1994,7 @@ describe("bots", () => {
       await expect(ask(e, a)).resolves.toMatchObject({ bot: "A", chain: "E → A" });
     });
 
-    it("records every hand-off for the Supervisor, which reads it as the team's work", async () => {
+    it("records every hand-off, which a bot reads as the team's work", async () => {
       const f = await setup();
       const builder = await bot(f, "Builder", "Engineer");
       const checker = await bot(f, "Checker", "Reviewer");
@@ -2012,7 +2006,8 @@ describe("bots", () => {
         },
       })) as { handoff: string };
       await expect.poll(() => f.manager.handoffs()[0]?.status).toBe("done");
-      const team = (await f.control({ kind: "team" })) as {
+      // A bot reads it; the original Supervisor works from the Overview instead.
+      const team = (await f.manager.control(checker.chat.id, { operation: { kind: "team" } })) as {
         bots: { name: string; role?: string }[];
         handoffs: {
           asker: string;
@@ -2169,9 +2164,10 @@ describe("bots", () => {
     it("counts a bot's own failed turn as waiting on the person", async () => {
       const f = await setup();
       const builder = await bot(f, "Builder", "Engineer");
+      const checker = await bot(f, "Checker", "Reviewer");
       const team = async () =>
         (
-          (await f.control({ kind: "team" })) as {
+          (await f.manager.control(checker.chat.id, { operation: { kind: "team" } })) as {
             bots: { name: string; waitingOnPerson: boolean; needs?: string }[];
           }
         ).bots.find((b) => b.name === "Builder");
@@ -2292,18 +2288,47 @@ describe("bots", () => {
       expect(f.manager.handoffs().some((h) => h.id === answer.id)).toBe(true);
     });
 
-    it("tells only the original Supervisor that it manages the bots", async () => {
+    it("gives the original Supervisor no team, bots or hand-offs, only the Overview each message", async () => {
       const f = await setup(),
         tools = new SupervisorTools();
       await tools.start(f.manager);
       cleanups.push(() => tools.close());
       const team = [{ id: randomUUID(), name: "Checker", role: "Reviewer" }];
-      const original = tools.context(f.source, undefined, team).instructions ?? "";
-      expect(original).toContain(MANAGER);
-      expect(original).toContain(teamInstructions(team));
-      const asBot = tools.context(f.source, { name: "Builder" }, team).instructions ?? "";
-      expect(asBot).not.toContain("manager of these bots");
-      expect(asBot).toContain(teamInstructions(team));
+      const original = tools.context(f.source, undefined, team);
+      const said = original.instructions ?? "";
+      expect(said).toContain(OVERVIEW_SOURCE);
+      expect(original.turnContext).toBeTypeOf("function");
+      for (const word of [
+        "ask-bot",
+        "read-bot",
+        "team;",
+        "Checker",
+        "manager of these bots",
+        "other bots",
+        "hand-off",
+        "handoff",
+      ])
+        expect(said, word).not.toContain(word);
+      // A bot keeps its team and hand-offs, and reads no Overview.
+      const asBot = tools.context(f.source, { name: "Builder" }, team);
+      expect(asBot.instructions).toContain(teamInstructions(team));
+      expect(asBot.instructions).toContain("ask-bot(botId,text)");
+      expect(asBot.instructions).not.toContain(OVERVIEW_SOURCE);
+      expect(asBot.turnContext).toBeUndefined();
+    });
+
+    it("refuses the team, other bots' conversations and hand-offs to the original Supervisor", async () => {
+      const f = await setup();
+      const builder = await bot(f, "Builder", "Engineer");
+      for (const operation of [
+        { kind: "team" as const },
+        { kind: "read-bot" as const, botId: builder.project.id },
+        { kind: "ask-bot" as const, botId: builder.project.id, text: "Please hold" },
+      ])
+        await expect(f.control(operation), operation.kind).rejects.toThrow(
+          "not available to Supervisor",
+        );
+      expect(f.manager.handoffs()).toHaveLength(0);
     });
 
     it("closes a hand-off left open when the daemon restarts", async () => {
@@ -2595,6 +2620,99 @@ describe("status message and Allow all", () => {
   }
   const detail = (item: { detail: string }) =>
     SupervisorStatusSchema.parse(JSON.parse(item.detail));
+
+  it("tells the model the current Overview with each message, so a why question never hears nothing is waiting", async () => {
+    const f = await setup(picker, true);
+    const reply = async (text: string) => {
+      await f.request({ kind: "send", sessionId: f.source.id, text });
+      await expect.poll(() => f.store.agent(f.source.id).status).toBe("done");
+      const said = f.store
+        .agentConversation(f.source.id)
+        .items.filter((item) => item.kind === "assistant");
+      return said.at(-1)?.text ?? "";
+    };
+    // Nothing waits yet: it says so.
+    expect(await reply("Why does the test run need my call?")).toBe(
+      "Nothing is waiting on you right now.",
+    );
+    // Three requests wait: every why or what-needs-me question is answered from them.
+    const tests = await waiting(f, "Please approve the test command");
+    const push = await waiting(f, "Please approve the push");
+    const question = await waiting(f, "I have a question");
+    for (const text of [
+      "Why does the test run need my call?",
+      "What needs me?",
+      "Why is the push waiting?",
+      "Is anything waiting on me?",
+    ]) {
+      const answer = await reply(text);
+      expect(answer, text).not.toMatch(/nothing (?:is )?waiting/i);
+      expect(answer, text).toContain("3 things need you");
+      for (const id of [tests.id, push.id, question.id])
+        expect(answer, text).toContain(`concors://session/${id}`);
+      expect(answer, text).toContain("wants to run its tests. Safe to allow. My pick: allow.");
+      expect(answer, text).toContain("Needs the person's call");
+    }
+    // What the model read is the Overview of the moment, never saved in the chat.
+    // The Supervisor's own provider, the first started.
+    const input = f.providers[0]!.requests.filter((request) => request.method === "turn/start").map(
+      (request) => JSON.stringify(request.params),
+    );
+    expect(input.at(-1)).toContain(OVERVIEW_HEADING);
+    expect(
+      f.store
+        .agentConversation(f.source.id)
+        .items.some((item) => item.text.includes(OVERVIEW_HEADING)),
+    ).toBe(false);
+    // Answered elsewhere, the next message's Overview no longer lists it.
+    await f.request({
+      kind: "respond",
+      sessionId: tests.id,
+      pendingId: f.store.agent(tests.id).pending[0]!.id,
+      decision: "decline",
+    });
+    await expect.poll(() => f.store.agent(tests.id).pending.length).toBe(0);
+    const after = await reply("What needs me?");
+    expect(after).toContain("2 things need you");
+    expect(after).not.toContain(`concors://session/${tests.id}`);
+    // Nothing is approved or declined for the person by the Supervisor.
+    expect(f.store.agent(push.id).pending).toHaveLength(1);
+    expect(f.store.agent(question.id).pending).toHaveLength(1);
+  });
+
+  it("moves the original Supervisor to a fresh conversation once, keeping the old one", async () => {
+    const f = await setup();
+    await f.request({ kind: "send", sessionId: f.source.id, text: "Hello from the bot era" });
+    await expect.poll(() => f.store.agent(f.source.id).status).toBe("done");
+    f.manager.freshConversation();
+    const record = f.store.supervisorRecord(FRESH_CONVERSATION_RECORD) as {
+      from: string;
+      to: string;
+      moved: boolean;
+    };
+    expect(record).toMatchObject({ moved: true, from: f.source.id });
+    const pane = f.store.snapshot().supervisor!.tabs[0]!.nodes[0]!;
+    expect(pane.kind === "pane" && pane.sessionId).toBe(record.to);
+    expect(record.to).not.toBe(f.source.id);
+    expect(f.store.agentConversation(record.to).items).toHaveLength(0);
+    // The old conversation is kept, with its history, and never retired.
+    expect(
+      f.store.agentConversation(f.source.id).items.some((i) => i.text === "Hello from the bot era"),
+    ).toBe(true);
+    // Once: started again, nothing moves.
+    f.restart();
+    f.manager.freshConversation();
+    const again = f.store.snapshot().supervisor!.tabs[0]!.nodes[0]!;
+    expect(again.kind === "pane" && again.sessionId).toBe(record.to);
+  });
+
+  it("needs no fresh conversation when the Supervisor has said nothing yet", async () => {
+    const f = await setup();
+    f.manager.freshConversation();
+    expect(f.store.supervisorRecord(FRESH_CONVERSATION_RECORD)).toMatchObject({ moved: false });
+    const pane = f.store.snapshot().supervisor!.tabs[0]!.nodes[0]!;
+    expect(pane.kind === "pane" && pane.sessionId).toBe(f.source.id);
+  });
 
   it("posts once when opened after a change, never on a timer, and again only for something new", async () => {
     const f = await setup(picker);

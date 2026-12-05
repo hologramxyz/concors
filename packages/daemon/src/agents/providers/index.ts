@@ -14,6 +14,11 @@ export interface AgentToolContext {
   preapproved?: boolean;
   /** Tool calls this chat may never make, in any permission mode: see ToolRefusal. */
   refuse?: ToolRefusal;
+  /**
+   * What the model is told afresh with each message, after its instructions: the original
+   * Supervisor's current Overview. Never saved in the chat; a failure leaves it out.
+   */
+  turnContext?: () => Promise<string | undefined>;
 }
 /** Why a tool call (its harness's tool name and input) may not run, or nothing when it may. */
 export type ToolRefusal = (tool: string, input: Record<string, unknown>) => string | undefined;

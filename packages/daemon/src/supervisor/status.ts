@@ -98,3 +98,47 @@ export function leftForYouMarkdown(items: readonly SupervisorStatusItem[]): stri
     ),
   ].join("\n");
 }
+
+/** The heading the Supervisor's model reads its current Overview under. */
+export const OVERVIEW_HEADING = "Current Overview";
+
+/**
+ * The Overview as the original Supervisor's model reads it with each message: the same items the
+ * status message lists (what waits on the person with its plain sentence, whether it is safe and
+ * the pick; what is working; what is ready for review), and that this, not anything older in the
+ * conversation, is what is so now.
+ */
+export function overviewContext(items: readonly SupervisorStatusItem[]): string {
+  const chat = (item: SupervisorStatusItem) =>
+    `[${escape(item.chat)}](concors://session/${item.sessionId})${item.workspace ? ` in ${escape(item.workspace)}` : ""}`;
+  const sentence = (item: SupervisorStatusItem) =>
+    (item.plain ? `${item.plain}.` : item.text).replace(/\.\.$/, ".");
+  const waiting = items.filter((item) => item.group === "need-you" || item.group === "your-call");
+  const working = items.filter((item) => item.group === "working");
+  const ready = items.filter((item) => item.group === "finished");
+  const lines = [
+    `${OVERVIEW_HEADING}, as of this message. It is the only source of truth for what waits on the person, what is working and what is ready for review, and it replaces anything earlier in this conversation, in notices or in tool results.`,
+    "",
+    waiting.length
+      ? `Waiting on the person (${waiting.length}):`
+      : "Waiting on the person: nothing.",
+    ...waiting.map((item) => {
+      const judged =
+        item.group === "need-you"
+          ? "Safe to allow."
+          : `Needs the person's call${item.why ? `: ${item.why}` : "."}`;
+      const pick = item.pick ? ` ${pickLine(item.pick)}.` : "";
+      return `- ${chat(item)} ${sentence(item)} ${judged}${pick}`;
+    }),
+    working.length ? `Working (${working.length}):` : "Working: nothing.",
+    ...working.map((item) => `- ${chat(item)} ${item.text}`),
+    ready.length ? `Ready for review (${ready.length}):` : "Ready for review: nothing.",
+    ...ready.map((item) => `- ${chat(item)} ${item.text}`),
+    "",
+    waiting.length
+      ? `Answer what needs the person, and why, from this Overview. ${waiting.length} ${waiting.length === 1 ? "item waits" : "items wait"} on the person, so never say nothing is waiting.`
+      : "Answer what needs the person from this Overview: nothing waits on them now.",
+    "You cannot allow, decline or answer anything yourself: the person does that in Overview or in the chat.",
+  ];
+  return lines.join("\n");
+}

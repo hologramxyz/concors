@@ -2107,11 +2107,27 @@ export class AgentManager {
     return this.result(request, info.id);
   }
   /**
+   * Moves a pane to a new conversation, as /clear does, without a message: the old one keeps its
+   * history and is listed in Resume a chat. Returns the new conversation's ID.
+   */
+  freshConversation(sessionId: string): string {
+    const request: AgentRequest = {
+      type: "agent.request",
+      requestId: randomUUID(),
+      operation: { kind: "send", sessionId, text: "/clear" },
+    };
+    return this.cleared(request, this.#store.agent(sessionId)).id;
+  }
+  /**
    * The pane moves to a new conversation with the same agent, model and settings. The old one
    * keeps its history and names and, no longer shown, is listed in Resume a chat, while its CLI
    * stops like any closed chat's.
    */
   private clear(request: AgentRequest, previous: AgentInfo): AgentResult {
+    return this.result(request, this.cleared(request, previous).id);
+  }
+  /** The new conversation /clear puts in the pane. */
+  private cleared(request: AgentRequest, previous: AgentInfo): AgentInfo {
     // Queued behind a turn, it runs once the turn ends, leaving nothing queued behind it.
     const queued = this.deliveries.get(request.requestId);
     const queue = (previous.queue ?? []).filter((entry) => entry.id !== queued);
@@ -2154,7 +2170,7 @@ export class AgentManager {
       .then(() => this.provider(reserved.id))
       .then(() => this.update(reserved.id, { status: "idle" }))
       .catch((error) => this.fail(reserved.id, error));
-    return this.result(request, reserved.id);
+    return reserved;
   }
   /** The first prompt a fork ending with `turnId` leaves out, or null when it keeps every turn. */
   private forkCut(info: AgentInfo, turnId: string) {
@@ -2215,16 +2231,21 @@ export class AgentManager {
       ? await messageInputs(this.#store.attachmentsDirectory, id, files)
       : [];
     const command = parseAgentCommand(text);
-    const instructions =
+    const tools =
       info.supervisor || ["pi", "omp", "acp"].includes(info.engine ?? info.provider)
-        ? this.tools?.(info).instructions
+        ? this.tools?.(info)
         : undefined;
+    const instructions = tools?.instructions;
+    // The original Supervisor's model reads the current Overview with every message, so it never
+    // answers from an older state in its own conversation.
+    const fresh =
+      instructions && !command ? await tools?.turnContext?.().catch(() => undefined) : undefined;
     const runtime = this.#runtimes.get(id);
     const carryOver = !command ? runtime?.carryOver : undefined;
     const prompt = carryOver ? `${carryOver}\n\n${text}` : text;
     const inputText =
       instructions && !command
-        ? `<concors-tools>\n${instructions}\n</concors-tools>\n\n${prompt}`
+        ? `<concors-tools>\n${instructions}${fresh ? `\n\n${fresh}` : ""}\n</concors-tools>\n\n${prompt}`
         : prompt;
     const response = z.object({ turn: Turn }).parse(
       await provider.request(command ? "command/execute" : "turn/start", {

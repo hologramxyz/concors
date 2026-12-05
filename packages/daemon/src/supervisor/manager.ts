@@ -49,7 +49,7 @@ import {
   type ExplainModel,
 } from "./explain.ts";
 import { judge, requestPhrase, requestRisk, type Judgement, type ModelJudgement } from "./risk.ts";
-import { LOOKED_RECORD, asksForStatus } from "./status.ts";
+import { LOOKED_RECORD, asksForStatus, overviewContext } from "./status.ts";
 import { suggestPrompt, suggestionLines, type SuggestContext } from "./suggest.ts";
 import { plainRequest, proseProblems, resultProse, statusProse } from "./answer.ts";
 
@@ -89,6 +89,13 @@ const sameRequest = (a: string, b: string) => {
 export const HANDOFF_DEDUPE_FROM = "2026-12-01T03:31:46.000Z";
 /** Marks the one-time clearing of older repeats, and keeps what it removed. */
 export const HANDOFF_DEDUPE_RECORD = "migration:handoff-dedupe";
+/**
+ * Marks the one-time move of the original Supervisor to a fresh conversation, so messages from
+ * before it worked from the Overview no longer reach its model; names the conversation it left.
+ */
+export const FRESH_CONVERSATION_RECORD = "migration:fresh-conversation";
+/** How long the Overview a message carries waits for a pick still being written. */
+export const OVERVIEW_PATIENCE_MS = 3000;
 /**
  * Hand-off records made before de-duplication that repeat a later one, by the rules hand-offs
  * follow now: between the same asking and asked bot, a later request is the same hand-off when it
@@ -177,6 +184,12 @@ export class SupervisorManager {
     // /clear leaves the previous conversation behind; like any closed chat, it may be retired to
     // make room. The shown conversation and its other harnesses stay, so switching back works.
     store.keepAgents(() => this.selected());
+    // The conversation the fresh start left is kept for good: never retired to make room.
+    store.keepAgents(() => {
+      const left = store.supervisorRecord(FRESH_CONVERSATION_RECORD) as
+        { from?: string } | undefined;
+      return left?.from ? [left.from] : [];
+    });
     this.prune();
     // Recovery never repeats a prompt whose delivery was uncertain at shutdown.
     const restarted = "Daemon restarted. Check the target chat before sending another instruction.";
@@ -1084,6 +1097,15 @@ export class SupervisorManager {
   ): Promise<unknown> {
     const op = request.operation;
     const snapshot = this.store.snapshot();
+    // The original Supervisor works from the Overview, which comes with each message; the bots'
+    // team, their conversations and hand-offs are not its to read or use.
+    if (
+      (op.kind === "team" || op.kind === "ask-bot" || op.kind === "read-bot") &&
+      snapshot.supervisor?.id === source.projectId
+    )
+      throw new Error(
+        "That operation is not available to Supervisor. The current Overview comes with each message.",
+      );
     if (op.kind === "workspaces")
       return {
         machineId: snapshot.machineId,
@@ -1549,14 +1571,23 @@ export class SupervisorManager {
    * small model's answer together (see `judge`). Waits for the model's answer, which times out on
    * its own; without one, the item is risky and has no pick.
    */
-  private async judged(agent: AgentInfo): Promise<Judgement | null> {
+  private async judged(agent: AgentInfo, patience?: number): Promise<Judgement | null> {
     const pending = agent.pending[0];
     if (!pending) return null;
     const key = explainKey(agent);
     let model: ModelJudgement | null = null;
     if (key && this.explainWaiting(agent, key)) {
-      const read = await this.explanations.read(key);
-      model = read.status === "failed" ? null : { pick: read.pick, risk: read.risk, why: read.why };
+      // With patience, an answer not ready by then counts as none: risky, with no pick.
+      const read = await (patience === undefined
+        ? this.explanations.read(key)
+        : Promise.race([
+            this.explanations.read(key),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), patience).unref()),
+          ]));
+      model =
+        !read || read.status === "failed"
+          ? null
+          : { pick: read.pick, risk: read.risk, why: read.why };
     }
     const engine = agent.engine ?? agent.provider;
     return judge(
@@ -1570,7 +1601,7 @@ export class SupervisorManager {
    * What the status message lists now: each chat in an open workspace that waits on the person
    * (its request, a failed turn or a paused queue), then each that finished since it was opened.
    */
-  private async statusItems(): Promise<SupervisorStatusItem[]> {
+  private async statusItems(patience?: number): Promise<SupervisorStatusItem[]> {
     const open = new Map(this.store.snapshot().projects.map((p) => [p.id, p.name]));
     const chats = this.store.agents().filter((a) => !a.supervisor && open.has(a.projectId));
     const entries = await Promise.all(
@@ -1582,7 +1613,7 @@ export class SupervisorManager {
         };
         const pending = agent.pending[0];
         if (pending) {
-          const judged = await this.judged(agent);
+          const judged = await this.judged(agent, patience);
           const plain = plainRequest(
             pending,
             agent.engine ?? agent.provider,
@@ -1659,6 +1690,68 @@ export class SupervisorManager {
       .flat()
       .sort((a, b) => order[a.group] - order[b.group])
       .slice(0, 64);
+  }
+
+  /**
+   * The current Overview as the original Supervisor's model reads it with each message: the status
+   * message's own items, so its replies and the daemon's sentences come from one source. A pick
+   * still being written is left out after a few seconds rather than holding the message back.
+   */
+  async overviewContext(): Promise<string> {
+    return overviewContext(await this.statusItems(OVERVIEW_PATIENCE_MS));
+  }
+
+  /**
+   * Once: moves the original Supervisor's pane to a fresh conversation, as /clear does, so messages
+   * from before it worked from the Overview no longer reach its model. The old conversation keeps
+   * its history and is listed in Resume a chat; its ID is kept in FRESH_CONVERSATION_RECORD, and it
+   * is never retired. A conversation with no messages yet, or none at all, needs no move. Waits for
+   * a later start while it is busy or has requests or queued messages.
+   */
+  freshConversation(): void {
+    if (this.store.supervisorRecord(FRESH_CONVERSATION_RECORD)) return;
+    const at = new Date().toISOString();
+    const heir = this.heir();
+    if (!heir) {
+      this.store.saveSupervisorRecord(FRESH_CONVERSATION_RECORD, { at, moved: false });
+      return;
+    }
+    let previous: AgentInfo;
+    try {
+      previous = this.store.agent(heir);
+    } catch {
+      return;
+    }
+    if (!this.store.agentConversation(heir).items.length) {
+      this.store.saveSupervisorRecord(FRESH_CONVERSATION_RECORD, { at, moved: false });
+      return;
+    }
+    if (active(previous) || previous.pending.length || previous.queue?.length) return;
+    // Saved first, so the conversation it leaves is kept from the moment it is no longer shown.
+    this.store.saveSupervisorRecord(FRESH_CONVERSATION_RECORD, { at, moved: true, from: heir });
+    try {
+      const to = this.agents.freshConversation(heir);
+      this.store.saveSupervisorRecord(FRESH_CONVERSATION_RECORD, {
+        at,
+        moved: true,
+        from: heir,
+        to,
+        name: previous.name,
+      });
+    } catch (error) {
+      this.store.deleteSupervisorRecords([FRESH_CONVERSATION_RECORD]);
+      throw error;
+    }
+  }
+
+  /** Whether a conversation is the original Supervisor's, which works from the Overview alone. */
+  isOriginal(sessionId: string): boolean {
+    const supervisor = this.store.snapshot().supervisor;
+    try {
+      return !!supervisor && this.store.agent(sessionId).projectId === supervisor.id;
+    } catch {
+      return false;
+    }
   }
 
   /** One status message at a time, so two clients opening at once never post it twice. */

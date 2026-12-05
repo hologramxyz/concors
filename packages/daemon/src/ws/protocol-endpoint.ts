@@ -210,13 +210,17 @@ export function registerProtocolEndpoint(
   );
   const scheduleTools = new ScheduleTools();
   const supervisorTools = new SupervisorTools();
-  // A bot's name and role open its instructions; every other bot is listed for hand-offs.
+  // A bot's name and role open its instructions; every other bot is listed for hand-offs. The
+  // original Supervisor has no team: it works from the Overview its messages carry.
   const supervisorContext = (info: AgentInfo) => {
     const snapshot = options.workspace.snapshot();
-    const team = [
-      ...(snapshot.supervisor ? [{ id: snapshot.supervisor.id, name: "Supervisor" }] : []),
-      ...(snapshot.bots ?? []).map(({ id, name, role }) => ({ id, name, role })),
-    ].filter((bot) => bot.id !== info.projectId);
+    const original = snapshot.supervisor?.id === info.projectId;
+    const team = original
+      ? []
+      : [
+          ...(snapshot.supervisor ? [{ id: snapshot.supervisor.id, name: "Supervisor" }] : []),
+          ...(snapshot.bots ?? []).map(({ id, name, role }) => ({ id, name, role })),
+        ].filter((bot) => bot.id !== info.projectId);
     const own = [snapshot.supervisor, ...(snapshot.bots ?? [])].find(
       (project) => project?.id === info.projectId,
     );
@@ -314,7 +318,15 @@ export function registerProtocolEndpoint(
     dictation?.start();
     uploads.start();
     await scheduleTools.start(schedules);
-    if (supervisor) await supervisorTools.start(supervisor);
+    if (supervisor) {
+      await supervisorTools.start(supervisor);
+      // Once: the original Supervisor starts a fresh conversation, the old one kept to resume.
+      try {
+        supervisor.freshConversation();
+      } catch (error) {
+        app.log.error({ err: error }, "Supervisor could not start a fresh conversation");
+      }
+    }
     schedules.start();
   });
   app.addHook("onClose", async () => {
