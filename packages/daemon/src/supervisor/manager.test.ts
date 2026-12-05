@@ -656,6 +656,13 @@ it("tells Supervisor to leave notices unrepeated and to route questions through 
   expect(instructions).toContain("Tool approvals can be answered here or in that chat");
   expect(instructions).toContain("Claude Code: AskUserQuestion; OpenCode: question");
   expect(instructions).toContain("not to end its reply with a question");
+  // Agents lead with what they need and why, so the first lines a person sees decide it.
+  expect(instructions).toContain(
+    "its message must open with one or two plain sentences saying what it needs from the person and why, and what it will do next if they agree",
+  );
+  expect(instructions).toContain(
+    "its reply must open with one or two sentences on what was done and anything the person must do",
+  );
   expect(instructions).toContain("do not paste file contents, commands or the agent's question");
   // The safety rules stay as written.
   expect(instructions).toContain(

@@ -58,7 +58,7 @@ test("MCP servers are set once for the machine, keep their secrets there, and sh
     await chooseProvider(page);
     await expect(page.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
     await page.getByRole("button", { name: "Pane actions" }).last().click();
-    await page.getByRole("menuitem", { name: "MCP servers…" }).click();
+    await page.getByRole("menuitem", { name: "MCP servers" }).click();
     const status = page.getByRole("list", { name: "MCP server status" });
     await expect(status.getByRole("listitem")).toHaveText([
       /Concors schedules \(built in\)\s*Connected/,
@@ -123,6 +123,38 @@ test("MCP servers are set once for the machine, keep their secrets there, and sh
       .click();
     await section.getByRole("button", { name: "Remove github" }).click();
     await expect(section).toContainText("No MCP servers yet");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("popular MCP servers are added from Discover with one click", async ({ page }) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-mcp-discover-"));
+  page.on("dialog", (dialog) => void dialog.accept());
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "MCP discover", directory);
+    await page.getByRole("button", { name: /^Account:/ }).click();
+    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+    await page
+      .getByRole("navigation", { name: "Settings" })
+      .getByRole("button", { name: "MCP servers", exact: true })
+      .click();
+    const section = page.getByRole("region", { name: "MCP servers" });
+    const discover = page.getByRole("list", { name: "MCP servers to add" });
+    await expect(discover.getByRole("listitem")).toHaveCount(18);
+    await page.screenshot({ path: test.info().outputPath("mcp-discover.png"), fullPage: true });
+    await discover.getByRole("button", { name: "Add Linear", exact: true }).click();
+    // On the machine, at Linear's own address, and marked added in Discover.
+    await expect(section).toContainText("https://mcp.linear.app/mcp");
+    await expect(discover.getByRole("listitem").filter({ hasText: "Linear" })).toContainText(
+      "Added",
+    );
+    await expect(discover.getByRole("button", { name: "Add Linear" })).toHaveCount(0);
+    // Removed, it can be added again.
+    await section.getByRole("button", { name: "Remove linear" }).click();
+    await expect(discover.getByRole("button", { name: "Add Linear", exact: true })).toBeVisible();
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

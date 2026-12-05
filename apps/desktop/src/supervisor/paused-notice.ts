@@ -1,4 +1,4 @@
-import type { AgentItem } from "@concors/protocol";
+import type { AgentInfo, AgentItem } from "@concors/protocol";
 
 /**
  * Supervisor's note that a chat it watches holds queued instructions it will not send until
@@ -65,6 +65,11 @@ export function pausedWords(count: number | null): string {
 /** What a paused queue holds, under its state: "1 instruction waiting", "3 instructions waiting". */
 export function waitingWords(count: number): string {
   return `${count} ${count === 1 ? "instruction" : "instructions"} waiting`;
+}
+
+/** Whether a chat's queue is still paused with something in it, which a person has to review. */
+export function queueNeedsReview(agent: Pick<AgentInfo, "queuePaused" | "queue"> | undefined) {
+  return !!agent?.queuePaused && !!agent.queue?.length;
 }
 
 /**

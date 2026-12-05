@@ -95,9 +95,12 @@ const messageFiles = (files: MessageFiles): (AgentAttachment | AgentUpload)[] =>
  * Concors runs `/clear` itself for these agents, whatever the CLI offers: the pane starts a new
  * conversation and the old one is kept to resume, as Codex and Claude Code keep a cleared session.
  */
-const CLEARABLE_ENGINES = ["codex", "claude", "opencode"];
+const CLEARABLE_ENGINES = ["codex", "claude", "opencode", "antigravity"];
+/** Antigravity runs on the shared ACP engine but is offered like the main agents, by its own id. */
+const clearKey = (info: Pick<AgentInfo, "engine" | "provider">) =>
+  info.provider === "antigravity" ? info.provider : (info.engine ?? info.provider);
 /** Providers the model picker lists while not installed; a chat's install card can install them. */
-const OFFERED_UNINSTALLED = ["codex", "claude", "opencode"];
+const OFFERED_UNINSTALLED = ["codex", "claude", "opencode", "antigravity"];
 function withClear(controls: AgentControls, engine: string): AgentControls {
   if (!CLEARABLE_ENGINES.includes(engine)) return controls;
   return {
@@ -672,7 +675,7 @@ export class AgentManager {
                 ? { fork: false, forkFromTurn: false, importSessions: false }
                 : {}),
             },
-            info.engine ?? info.provider,
+            clearKey(info),
           ),
         });
       } catch {
@@ -1900,7 +1903,7 @@ export class AgentManager {
             );
           if (messageFiles(op).length)
             throw new Error("Send attachments in a message, separately from a command.");
-          if (command.name === "clear" && CLEARABLE_ENGINES.includes(info.engine ?? info.provider))
+          if (command.name === "clear" && CLEARABLE_ENGINES.includes(clearKey(info)))
             return this.clear(request, info);
         }
         const turnId = `pending:${request.requestId}`;
@@ -2512,10 +2515,7 @@ export class AgentManager {
       return;
     }
     if (method === "session/controls/updated") {
-      const controls = withClear(
-        AgentControlsSchema.parse(params["controls"]),
-        info.engine ?? info.provider,
-      );
+      const controls = withClear(AgentControlsSchema.parse(params["controls"]), clearKey(info));
       this.updateQuietly(id, {
         controls,
         ...(controls.currentMode

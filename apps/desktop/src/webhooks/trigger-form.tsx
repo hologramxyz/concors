@@ -7,6 +7,8 @@ import {
   type WorkspaceSnapshot,
 } from "@concors/protocol";
 import { useAgents } from "@/agents/context";
+import { chatName } from "@/agents/chat-actions";
+import { useProviderModels } from "@/agents/use-provider-models";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +22,9 @@ import {
 } from "@/components/ui/dialog";
 import { ScheduleSelect } from "@/schedules/schedule-select";
 import { useTriggers } from "./use-triggers";
+
+/** The Model choice for the provider's own default; no model is named in the trigger. */
+const DEFAULT_MODEL = "default";
 
 export function TriggerForm({
   workspace,
@@ -54,6 +59,7 @@ export function TriggerForm({
   const [mode, setMode] = useState<"same" | "new">(trigger?.mode ?? "same");
   const [enabled, setEnabled] = useState(trigger?.enabled ?? true);
   const [providers, setProviders] = useState<ProviderStatus[]>([]);
+  const { models, loading: loadingModels } = useProviderModels(provider, projectId);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -124,11 +130,31 @@ export function TriggerForm({
         options={[
           { value: "agent", label: "Start an agent chat" },
           { value: "supervisor", label: "Supervisor" },
+          // Every workspace's chats, by the names the sidebar shows them by (a tab or pane renamed
+          // "Router V2" rather than the chat's first prompt), the most recently active first.
           ...agents
-            .filter((a) => !a.supervisor && a.projectId === projectId)
-            .map((a) => ({ value: a.id, label: a.name })),
+            .filter((a) => !a.supervisor)
+            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+            .map((a) => {
+              const place = workspace.projects.find((p) => p.id === a.projectId)?.name;
+              return {
+                value: a.id,
+                textValue: chatName(a),
+                label: (
+                  <>
+                    <span className="truncate">{chatName(a)}</span>
+                    {place && <span className="shrink-0 text-muted-foreground">{place}</span>}
+                  </>
+                ),
+              };
+            }),
         ]}
-        onChange={setTarget}
+        onChange={(next) => {
+          setTarget(next);
+          // A chat belongs to its workspace; only a new chat asks which one.
+          const chat = agents.find((a) => a.id === next);
+          if (chat) setProjectId(chat.projectId);
+        }}
       />
       {target === "supervisor" && (
         // It can direct other chats, so outside text that steers it reaches further than one chat.
@@ -141,7 +167,7 @@ export function TriggerForm({
           to steer it.
         </p>
       )}
-      {target !== "supervisor" && (
+      {target === "agent" && (
         <ScheduleSelect
           label="Workspace"
           value={projectId}
@@ -149,10 +175,7 @@ export function TriggerForm({
           options={workspace.projects
             .filter((p) => p.directory)
             .map((p) => ({ value: p.id, label: p.name }))}
-          onChange={(id) => {
-            setProjectId(id);
-            if (target !== "agent") setTarget("agent");
-          }}
+          onChange={setProjectId}
         />
       )}
       {target === "agent" && (
@@ -162,16 +185,28 @@ export function TriggerForm({
             value={provider}
             placeholder="Choose a provider"
             options={providers.map((p) => ({ value: p.id, label: p.label }))}
-            onChange={setProvider}
+            onChange={(next) => {
+              setProvider(next);
+              // Another provider's model would not run.
+              setModel("");
+            }}
           />
-          <label className="block space-y-1.5">
-            <span>Model</span>
-            <Input
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              placeholder="Provider default"
-            />
-          </label>
+          {/* Chosen from what the provider offers, as a chat's model picker lists it: a typed
+              name could be one no provider runs. */}
+          <ScheduleSelect
+            label="Model"
+            value={model || DEFAULT_MODEL}
+            placeholder={loadingModels ? "Loading models…" : "Provider default"}
+            options={[
+              { value: DEFAULT_MODEL, label: "Provider default" },
+              ...models.map((m) => ({ value: m.id, label: m.label })),
+              // One saved before, which the provider no longer lists, still shows as chosen.
+              ...(model && !models.some((m) => m.id === model)
+                ? [{ value: model, label: model }]
+                : []),
+            ]}
+            onChange={(next) => setModel(next === DEFAULT_MODEL ? "" : next)}
+          />
         </div>
       )}
       <ScheduleSelect

@@ -76,8 +76,14 @@ const ENGINE_LABELS: Record<ResumableEngine, string> = {
   claude: "Claude Code",
   codex: "Codex",
   opencode: "OpenCode",
+  antigravity: "Antigravity",
 };
-const ENGINE_ORDER = ["claude", "codex", "opencode"] as const satisfies readonly ResumableEngine[];
+const ENGINE_ORDER = [
+  "claude",
+  "codex",
+  "opencode",
+  "antigravity",
+] as const satisfies readonly ResumableEngine[];
 
 interface Row {
   key: string;

@@ -12,6 +12,7 @@ import {
   earlierFold,
   needsYou,
   overviewRows,
+  reviewTitle,
   unseenDone,
   workspaceAgents,
   type OverviewRow,
@@ -332,6 +333,34 @@ it("names a file approval by its verb and the file inside the workspace, a comma
   });
 });
 
+it("titles an approval's review card by the short form of what it asks", () => {
+  const roots = ["/work/shop"];
+  const title = (patch: Partial<AgentPending>) =>
+    reviewTitle(
+      overviewRows(
+        [agent("Chat", { status: "needs_input", pending: [{ ...approval, ...patch }] })],
+        [],
+      )[0]!,
+      roots,
+    );
+  // A file by its name alone, a command as it would run: never "Approve:" or a full path.
+  expect(title({ summary: '{"file_path":"/work/shop/CHECKLIST.md"}\nWrite' })).toBe(
+    "Write CHECKLIST.md",
+  );
+  expect(title({})).toBe("Run pnpm test");
+  expect(title({ summary: "cat /work/shop/README.md" })).toBe("Run cat shop/README.md");
+  // The request's own words when it has them, but not a tool's name standing in for them.
+  expect(title({ detail: JSON.stringify({ reason: "Verify the release" }) })).toBe(
+    "Verify the release",
+  );
+  // Anything else keeps the row's own title.
+  const question = agent("Ask", {
+    status: "needs_input",
+    pending: [{ ...approval, kind: "questions", questions: [] }],
+  });
+  expect(reviewTitle(overviewRows([question], [])[0]!, roots)).toBeNull();
+});
+
 it("says what the current turn was asked, not an instruction from an earlier one", () => {
   const docs = agent("Docs", { status: "done", turnId: "turn-2" });
   const sent = [delivered(docs, "Write the changelog", "done")];
@@ -494,4 +523,36 @@ describe("closed chats", () => {
       "Agent 0",
     ]);
   });
+});
+it("shows provider wording when it is present and never substitutes the generic title", () => {
+  const qa = agent("Game QA", {
+    status: "needs_input",
+    provider: "claude",
+    pending: [
+      {
+        ...approval,
+        detail: JSON.stringify({
+          command: JSON.stringify({ command: "pnpm test", description: "Run the test suite" }),
+        }),
+      },
+    ],
+  });
+  const codex = agent("Codex QA", {
+    status: "needs_input",
+    pending: [{ ...approval, detail: JSON.stringify({ reason: "Verify the release" }) }],
+  });
+  const open = agent("OpenCode QA", {
+    status: "needs_input",
+    provider: "opencode",
+    pending: [
+      { ...approval, summary: '["pnpm test"]\nbash', detail: JSON.stringify({ reason: "bash" }) },
+    ],
+  });
+  expect(overviewRows([qa, codex, open], []).map((row) => row.needs)).toEqual([
+    { action: "Approve", text: "pnpm test", code: true, description: "Run the test suite" },
+    { action: "Approve", text: "pnpm test", code: true, description: "Verify the release" },
+    { action: "Approve", text: "pnpm test", code: true },
+  ]);
+  const blank = agent("Blank", { status: "needs_input", pending: [{ ...approval, summary: "" }] });
+  expect(overviewRows([blank], [])[0]?.needs).toBeNull();
 });

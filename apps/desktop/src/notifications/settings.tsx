@@ -259,7 +259,7 @@ function SoundRow({
       ? [{ value: "custom" as const, label: shortName(name) }]
       : []),
     ...(ownFile
-      ? [{ value: "choose-file" as const, label: name ? "Choose another file…" : "Your own file…" }]
+      ? [{ value: "choose-file" as const, label: name ? "Choose another file" : "Your own file" }]
       : []),
     { value: "none", label: "None" },
   ];

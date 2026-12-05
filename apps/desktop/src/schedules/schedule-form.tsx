@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft } from "lucide-react";
 import type {
   AgentSchedule,
@@ -17,6 +17,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAgents } from "@/agents/context";
+import { chatName } from "@/agents/chat-actions";
+import { useProviderModels } from "@/agents/use-provider-models";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { useHomePath } from "@/workspace/home-path";
 import { useSchedules } from "./use-schedules";
@@ -35,6 +37,9 @@ const repeatOptions = [
  * once the keyboard was up. The page does not focus a field on arrival, so the whole form shows
  * before the keyboard does.
  */
+/** The Model choice for the provider's own default; no model is named in the schedule. */
+const DEFAULT_MODEL = "default";
+
 export function ScheduleForm({
   workspace,
   schedule,
@@ -48,8 +53,7 @@ export function ScheduleForm({
     agents = useAgents(),
     compact = useContext(CompactLayoutContext),
     pageRef = useRef<HTMLFormElement>(null),
-    homePath = useHomePath(),
-    modelListId = useId();
+    homePath = useHomePath();
   const [name, setName] = useState(schedule?.name ?? "");
   const [prompt, setPrompt] = useState(schedule?.prompt ?? "");
   const [projectId, setProjectId] = useState(
@@ -115,14 +119,7 @@ export function ScheduleForm({
       current = false;
     };
   }, [connection]);
-  const suggestions = [
-    ...new Set([
-      ...(providers.find((p) => p.id === provider)?.models ?? []),
-      ...agents
-        .filter((a) => a.provider === provider)
-        .flatMap((a) => (a.models ?? []).map((m) => m.id)),
-    ]),
-  ];
+  const { models, loading: loadingModels } = useProviderModels(provider, projectId);
   const projects = workspace.projects.filter((p) => p.directory);
   // Opened from further down the list, the page starts at its top.
   useEffect(() => {
@@ -229,12 +226,13 @@ export function ScheduleForm({
             { value: "new", label: "New dedicated session" },
             ...agents
               .filter((a) => a.projectId === projectId)
+              // By the names the sidebar shows them by: a renamed tab or pane, not the first prompt.
               .map((a) => ({
                 value: a.id,
-                textValue: a.name,
+                textValue: chatName(a),
                 label: (
                   <>
-                    <span className="truncate">{a.name}</span>{" "}
+                    <span className="truncate">{chatName(a)}</span>{" "}
                     <span className="shrink-0 text-muted-foreground">
                       {a.providerLabel ?? a.provider}
                     </span>
@@ -262,21 +260,22 @@ export function ScheduleForm({
               setModel("");
             }}
           />
-          <label className="block space-y-1.5">
-            <span>Model</span>
-            <Input
-              list={modelListId}
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              placeholder="Provider default"
-              maxLength={1024}
-            />
-            <datalist id={modelListId}>
-              {suggestions.map((id) => (
-                <option key={id} value={id} />
-              ))}
-            </datalist>
-          </label>
+          {/* Chosen from what the provider offers, as a chat's model picker lists it: a typed
+              name could be one no provider runs. */}
+          <ScheduleSelect
+            label="Model"
+            value={model || DEFAULT_MODEL}
+            placeholder={loadingModels ? "Loading models…" : "Provider default"}
+            options={[
+              { value: DEFAULT_MODEL, label: "Provider default" },
+              ...models.map((m) => ({ value: m.id, label: m.label })),
+              // One saved before, which the provider no longer lists, still shows as chosen.
+              ...(model && !models.some((m) => m.id === model)
+                ? [{ value: model, label: model }]
+                : []),
+            ]}
+            onChange={(next) => setModel(next === DEFAULT_MODEL ? "" : next)}
+          />
         </div>
       ) : null}
       {!loading && !providers.length && target === "new" && (

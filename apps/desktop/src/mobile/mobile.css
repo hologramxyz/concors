@@ -1553,7 +1553,14 @@ body {
   position: absolute;
   bottom: 0;
   inset-inline: 0;
+  padding-top: 0.5rem;
   background: transparent;
+}
+/* The timeline runs under the native composer to the screen's foot, so it has no edge to fade. */
+.mobile-pane
+  [aria-label="Agent conversation"]:has([data-native-composer="true"])
+  .chat-timeline-shell::after {
+  display: none;
 }
 /* Only the native input floats over the timeline; auxiliary text must stay legible. */
 .mobile-pane
@@ -1899,7 +1906,10 @@ body {
   .mobile-pane [aria-label="Agent tasks"] > div {
     max-height: 80px;
   }
-  .mobile-pane [data-chat-footer] {
+  .mobile-pane [data-chat-footer],
+  .mobile-pane
+    [aria-label="Agent conversation"]:has([data-native-composer="true"])
+    [data-chat-footer] {
     padding-top: 4px;
     padding-bottom: 4px;
   }

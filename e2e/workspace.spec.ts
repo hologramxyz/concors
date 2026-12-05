@@ -164,7 +164,7 @@ test("two devices share workspace edits, reconnect, and switch isolated machines
       first.getByRole("button", { name: "Build and review", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
     await first.getByRole("button", { name: "Actions for Concors acceptance" }).click();
-    await first.getByRole("menuitem", { name: "Close workspace…" }).click();
+    await first.getByRole("menuitem", { name: "Close workspace" }).click();
     await expect(first.getByRole("dialog")).toContainText(
       "Its chats are kept. Reopen it from the + menu.",
     );
@@ -174,7 +174,7 @@ test("two devices share workspace edits, reconnect, and switch isolated machines
       first.getByRole("heading", { name: "Concors acceptance", exact: true }),
     ).toBeVisible();
     await first.getByRole("button", { name: "Actions for Concors acceptance" }).click();
-    await first.getByRole("menuitem", { name: "Close workspace…" }).click();
+    await first.getByRole("menuitem", { name: "Close workspace" }).click();
     await first
       .getByRole("dialog")
       .getByRole("button", { name: "Close workspace", exact: true })

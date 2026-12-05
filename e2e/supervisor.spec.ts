@@ -279,20 +279,25 @@ test("the Supervisor's MCP servers open from its title bar, as a chat's do from 
   await expect(page.getByTestId("supervisor-page")).toBeVisible();
   await chooseProvider(page);
   await expect(page.getByRole("textbox", { name: "Message Codex", exact: true })).toBeEnabled();
+  // At the narrowest window, the open menu sits inside it with its label whole.
+  await page.setViewportSize({ width: 960, height: 700 });
   await page.getByRole("button", { name: "Supervisor actions", exact: true }).click();
-  const item = page.getByRole("menuitem", { name: "MCP servers…" });
-  // The whole label shows: the menu is as wide as its items, not as its "…" button.
-  const label = item.locator("span");
-  await expect
-    .poll(() => label.evaluate((span) => span.scrollWidth <= span.getBoundingClientRect().width))
-    .toBe(true);
-  // And it ends inside the menu's edge rather than past it.
-  expect(
-    await label.evaluate((span) => {
-      const menu = span.closest('[role="menu"]');
-      return !!menu && span.getBoundingClientRect().right <= menu.getBoundingClientRect().right;
-    }),
-  ).toBe(true);
+  const item = page.getByRole("menuitem", { name: "MCP servers" });
+  await expect(item).toBeVisible();
+  const fit = await item.evaluate((el) => {
+    const menu = el.closest<HTMLElement>('[role="menu"]');
+    const label = el.querySelector("span");
+    return {
+      menuRight: menu?.getBoundingClientRect().right ?? Infinity,
+      labelRight: label?.getBoundingClientRect().right ?? Infinity,
+      itemRight: el.getBoundingClientRect().right,
+      clipped:
+        el.scrollWidth > el.clientWidth + 1 || (!!menu && menu.scrollWidth > menu.clientWidth + 1),
+    };
+  });
+  expect(fit.clipped).toBe(false);
+  expect(fit.menuRight).toBeLessThanOrEqual(960);
+  expect(fit.labelRight).toBeLessThan(fit.itemRight);
   await item.click();
   const status = page.getByRole("list", { name: "MCP server status" });
   await expect(status.getByRole("listitem")).toHaveText([
@@ -481,6 +486,278 @@ test("a finished chat's reply folds to two lines in Supervisor, and opens in pla
   }
 });
 
+test("a run of one chat's Finished rows folds to the latest, under one line for the rest", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws");
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint("ws://127.0.0.1:7429/ws"),
+    client: { kind: "test", name: "finished runs", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const log = page.getByTestId("supervisor-page").getByRole("log");
+    const rows = log
+      .getByRole("article", { name: "Release editor finished" })
+      .filter({ hasText: "Release notes reviewed" });
+    const fold = log.getByRole("article", { name: "Earlier results", exact: true });
+    const summary = fold.getByRole("button").first();
+    const send = async (text: string) => {
+      const sent = await control.requestAgent(
+        { kind: "send", sessionId: cleanup.notes, text },
+        crypto.randomUUID(),
+      );
+      expect(sent.outcome.status).toBe("ok");
+    };
+    // A failed turn ends a run and stays in view. The specs share one Supervisor chat, and the
+    // fixture's own work for this chat may have just finished, so the run starts after one.
+    const failures = log.getByRole("article", { name: "Release editor failed" });
+    const fail = async (count: number) => {
+      await send("fail now");
+      await expect(failures).toHaveCount(count, { timeout: 15_000 });
+    };
+    await fail(1);
+    const finish = async (turns: number) => {
+      await send(`long-reply ${turns}`);
+      // Two in a row stay as they are; from three, the earlier ones fold above the latest.
+      if (turns < 3) await expect(rows).toHaveCount(turns, { timeout: 15_000 });
+      else
+        await expect(summary).toHaveText(`${turns - 1} earlier results Release editor`, {
+          timeout: 15_000,
+        });
+    };
+    for (let turns = 1; turns <= 9; turns++) await finish(turns);
+    await expect(fold).toHaveCount(1);
+    await expect(rows).toHaveCount(1);
+    await expect(summary).toHaveAttribute("aria-expanded", "false");
+    // The fold sits directly above the latest row.
+    const [foldBox, rowBox] = await Promise.all([fold.boundingBox(), rows.boundingBox()]);
+    expect(foldBox?.y ?? Infinity).toBeLessThan(rowBox?.y ?? -Infinity);
+
+    // Opening the latest row, then a new arrival: it joins the fold still open, and the count rises.
+    const latest = rows.last();
+    await latest.getByRole("button", { name: "Finished", exact: true }).click();
+    await finish(10);
+    await expect(rows).toHaveCount(1);
+    await summary.click();
+    await expect(summary).toHaveAttribute("aria-expanded", "true");
+    await expect(rows).toHaveCount(10);
+    const toggles = rows.getByRole("button", { name: "Finished", exact: true });
+    await expect(toggles.nth(8)).toHaveAttribute("aria-expanded", "true");
+    for (const i of [0, 7, 9])
+      await expect(toggles.nth(i)).toHaveAttribute("aria-expanded", "false");
+    // Each earlier row is as it was, its link and copy button still there.
+    await expect(
+      rows.first().getByRole("button", { name: "Copy quote", exact: true }),
+    ).toBeVisible();
+    await expect(
+      rows.first().getByRole("button", { name: "Release editor", exact: true }),
+    ).toBeVisible();
+
+    // Another arrival keeps the open fold open and joins it.
+    await finish(11);
+    await expect(summary).toHaveAttribute("aria-expanded", "true");
+    await expect(rows).toHaveCount(11);
+    // Closed by keyboard, as a run of steps is.
+    await summary.focus();
+    await page.keyboard.press("Enter");
+    await expect(summary).toHaveAttribute("aria-expanded", "false");
+    await expect(rows).toHaveCount(1);
+
+    // A failed turn ends the run; the two after it stay as they are.
+    await fail(2);
+    for (const turn of [12, 13]) {
+      await send(`long-reply ${turn}`);
+      await expect(rows).toHaveCount(turn - 10, { timeout: 15_000 });
+    }
+    await expect(fold).toHaveCount(1);
+    await expect(summary).toHaveText("10 earlier results Release editor");
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
+});
+
+test("result rows of several chats fold together, up to one that waits on the person", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws");
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint("ws://127.0.0.1:7429/ws"),
+    client: { kind: "test", name: "mixed results", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const log = page.getByTestId("supervisor-page").getByRole("log");
+    const run = async (operation: Parameters<typeof control.requestAgent>[0]) => {
+      const sent = await control.requestAgent(operation, crypto.randomUUID());
+      expect(sent.outcome.status).toBe("ok");
+    };
+    const ui = () => control.agents.find((a) => a.id === cleanup.ui);
+    const unqueue = () =>
+      run({ kind: "queue-remove", sessionId: cleanup.ui, id: ui()?.queue?.[0]?.id ?? "" });
+    const fold = log.getByRole("article", { name: "Earlier results", exact: true });
+    const summary = fold.getByRole("button").first();
+    const finish = (text: string) => run({ kind: "send", sessionId: cleanup.notes, text });
+    const finished = log
+      .getByRole("article", { name: "Release editor finished" })
+      .filter({ hasText: "Release notes reviewed" });
+    // HUD polish holds a turn with nothing queued behind it; a failed turn starts a fresh run.
+    await expect.poll(() => ui()?.queue?.length).toBe(1);
+    await unqueue();
+    await finish("fail now");
+    await expect(log.getByRole("article", { name: "Release editor failed" })).toHaveCount(1);
+    await finish("long-reply 1");
+    await expect(finished).toHaveCount(1);
+    await run({ kind: "interrupt", sessionId: cleanup.ui, turnId: ui()?.turnId ?? "" });
+    await expect(log.getByRole("article", { name: "HUD polish stopped" })).toHaveCount(1);
+    await expect(fold).toHaveCount(0);
+    await finish("long-reply 2");
+    await expect(summary).toHaveText("2 earlier results Release editor, HUD polish");
+    await summary.click();
+    await expect(fold.getByRole("article")).toHaveCount(2);
+
+    // A paused queue to review ends the run: the two results after it stay as they are.
+    await run({ kind: "send", sessionId: cleanup.ui, text: "hold for feedback" });
+    await expect.poll(() => ui()?.status).toBe("working");
+    await run({ kind: "queue-pause", sessionId: cleanup.ui, paused: true });
+    await run({ kind: "queue-add", sessionId: cleanup.ui, text: "Then check the pause menu" });
+    const review = log.getByRole("article", { name: "HUD polish queue paused", exact: true });
+    await expect(review.getByRole("button", { name: "Review queue" })).toBeVisible();
+    for (const turn of [3, 4]) {
+      await finish(`long-reply ${turn}`);
+      await expect(finished).toHaveCount(turn);
+    }
+    await expect(summary).toHaveText("2 earlier results Release editor, HUD polish");
+
+    // Once nothing waits in it, its quiet row joins the run, and the open fold stays open.
+    await unqueue();
+    await expect(summary).toHaveText("5 earlier results Release editor, HUD polish");
+    await expect(summary).toHaveAttribute("aria-expanded", "true");
+    await expect(
+      fold.getByRole("article", { name: "HUD polish 1 instruction paused" }),
+    ).toBeVisible();
+
+    // On one line however narrow: the names give way, the count does not.
+    await page.setViewportSize({ width: 900, height: 800 });
+    const line = await summary.boundingBox();
+    expect(line?.height).toBeLessThan(30);
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
+});
+
+test("an answered request joins the fold of results around it, once answered", async ({ page }) => {
+  test.setTimeout(90_000);
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws");
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint("ws://127.0.0.1:7429/ws"),
+    client: { kind: "test", name: "answered results", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const log = page.getByTestId("supervisor-page").getByRole("log");
+    const run = async (operation: Parameters<typeof control.requestAgent>[0]) => {
+      const sent = await control.requestAgent(operation, crypto.randomUUID());
+      expect(sent.outcome.status).toBe("ok");
+    };
+    const send = (sessionId: string, text: string) => run({ kind: "send", sessionId, text });
+    const tests = () => control.agents.find((a) => a.id === cleanup.tests);
+    const stop = () =>
+      run({ kind: "interrupt", sessionId: cleanup.tests, turnId: tests()?.turnId ?? "" });
+    const stopped = log.getByRole("article", { name: "Game QA stopped" });
+    const finished = log
+      .getByRole("article", { name: "Release editor finished" })
+      .filter({ hasText: "Release notes reviewed" });
+    const fold = log.getByRole("article", { name: "Earlier results", exact: true }).last();
+    const summary = fold.getByRole("button").first();
+    // The fixture's own request goes first; a failed turn starts a fresh run.
+    await expect.poll(() => tests()?.status).toBe("needs_input");
+    await stop();
+    await expect(stopped).toHaveCount(1);
+    await send(cleanup.notes, "fail now");
+    await expect(log.getByRole("article", { name: "Release editor failed" })).toHaveCount(1);
+    await send(cleanup.notes, "long-reply 1");
+    await expect(finished).toHaveCount(1);
+    // An open request ends the run: the results around it stay as they are.
+    await send(cleanup.tests, "Please approve the test command");
+    const waiting = log.getByRole("article", { name: "Game QA needs your approval" });
+    await expect(waiting.getByRole("button", { name: "Allow once" })).toBeVisible();
+    for (const turn of [2, 3]) {
+      await send(cleanup.notes, `long-reply ${turn}`);
+      await expect(finished).toHaveCount(turn);
+    }
+    // No longer waiting, it folds in its place with them.
+    await stop();
+    await expect(waiting).toHaveCount(0);
+    await expect(summary).toHaveText("4 earlier results Release editor, Game QA");
+    await summary.click();
+    await expect(fold.getByText("Answered", { exact: true })).toBeVisible();
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
+});
+
+test("an empty reply is not shown in the Supervisor's chat, nor its copy button", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", { delegate: false });
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint("ws://127.0.0.1:7429/ws"),
+    client: { kind: "test", name: "empty reply", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const log = page.getByTestId("supervisor-page").getByRole("log");
+    const send = async (text: string) => {
+      const sent = await control.requestAgent(
+        { kind: "send", sessionId: cleanup.supervisor, text },
+        crypto.randomUUID(),
+      );
+      expect(sent.outcome.status).toBe("ok");
+      await expect
+        .poll(() => control.agents.find((a) => a.id === cleanup.supervisor)?.status)
+        .toBe("done");
+    };
+    await send("primitive-empty-reply");
+    // The reply after it shows, so the empty one had its chance to.
+    await send("long-reply after");
+    await expect(log.locator("[data-message-id]").last()).toContainText("All ten steps pass.");
+    const rows = log.locator("[data-message-id]");
+    await expect(rows.nth(-3)).toContainText("primitive-empty-reply");
+    await expect(rows.nth(-2)).toContainText("long-reply after");
+    await expect(log).not.toContainText(/no response requested/i);
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
+});
+
 test("the Supervisor's chat column never overflows, whatever the live line says", async ({
   page,
 }) => {
@@ -535,6 +812,156 @@ test("the Supervisor's chat column never overflows, whatever the live line says"
   } finally {
     // The Supervisor outlives each spec's cleanup; a turn left holding would refuse the next one.
     if (await interrupt.count()) await interrupt.click();
+    await cleanup();
+  }
+});
+
+test("a chat Supervisor asked for an approval explains it as Supervisor's instruction", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", { delegate: false });
+  try {
+    await signedIn(page, "Simone", undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const supervisor = page.getByTestId("supervisor-page");
+    await expect(supervisor).toBeVisible();
+    await chooseProvider(page);
+    await supervisor
+      .getByRole("textbox", { name: "Message Codex", exact: true })
+      .fill("Send the explained approval");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(supervisor.getByRole("log")).toContainText("I asked Game QA to run the tests.");
+    const toggle = page.locator("#supervisor-overview-toggle");
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    await page
+      .getByRole("complementary", { name: "Overview" })
+      .getByRole("region", { name: "Needs you" })
+      .getByRole("button", { name: "Review Game QA" })
+      .click({ position: { x: 30, y: 12 } });
+    const card = page.getByRole("dialog", { name: "Review Needs you item" });
+    // The trigger the model was given is Supervisor's instruction, labelled as such.
+    await expect(card.locator("[data-overview-review-explanation]")).toHaveText(
+      "Game QA needs your approval, as Supervisor asked.",
+    );
+    await expect(card.locator("[data-overview-review-message]")).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "Allow once" })).toBeVisible();
+  } finally {
+    await cleanup();
+  }
+});
+
+test("the Needs you card titles a request by its short form and writes paths from the workspace", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", { delegate: false });
+  try {
+    await signedIn(page, "Simone", undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const supervisor = page.getByTestId("supervisor-page");
+    await expect(supervisor).toBeVisible();
+    await chooseProvider(page);
+    await supervisor
+      .getByRole("textbox", { name: "Message Codex", exact: true })
+      .fill("Send the approval samples");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(supervisor.getByRole("log")).toContainText("I asked Game QA, HUD polish");
+    const toggle = page.locator("#supervisor-overview-toggle");
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    const needsYou = page
+      .getByRole("complementary", { name: "Overview" })
+      .getByRole("region", { name: "Needs you" });
+    const card = page.getByRole("dialog", { name: "Review Needs you item" });
+    const open = async (chat: string) => {
+      await needsYou
+        .getByRole("button", { name: `Review ${chat}` })
+        .click({ position: { x: 30, y: 12 } });
+      await expect(card).toBeVisible();
+    };
+    // A write and an edit: the tool and the file's name, never "Approve:" or its folders.
+    await open("Game QA");
+    const heading = card.getByRole("heading", { level: 3 });
+    await expect(heading).toHaveText("Write haiku.txt");
+    // A chat with a name of its own keeps it whole, wrapping if it must: only an automatic name,
+    // the chat's first message, is cut to one line.
+    expect(
+      await card
+        .locator("[data-overview-review-chat]")
+        .getByRole("link", { name: "Game QA" })
+        .evaluate((el) => getComputedStyle(el).whiteSpace),
+    ).not.toBe("nowrap");
+    // The box writes the path from the workspace's folder down; the full path is its tooltip.
+    const path = card.locator("[data-overview-review-details] p").first();
+    await expect(path).toHaveText("star-catcher/haiku.txt");
+    await path.hover();
+    const tooltip = page.getByRole("tooltip");
+    await expect(tooltip).toContainText(/\/star-catcher\/haiku\.txt$/);
+    expect((await tooltip.textContent())?.startsWith("/")).toBe(true);
+    await page.keyboard.press("Escape");
+    await open("HUD polish");
+    await expect(heading).toHaveText("Edit haiku.txt");
+    await expect(card.locator("[data-overview-review-details] p").first()).toHaveText(
+      "star-catcher/haiku.txt",
+    );
+    await page.keyboard.press("Escape");
+    // A command reads as it would run, cut to two lines; the box has it in full.
+    await open("Release editor");
+    await expect(heading).toHaveText(/^Run cd /);
+    expect(
+      await heading.locator("span").evaluate((el) => getComputedStyle(el).webkitLineClamp),
+    ).toBe("2");
+    await expect(card.locator("pre")).toContainText("echo TIMEOUT");
+  } finally {
+    await cleanup();
+  }
+});
+
+test("a paused queue's card offers Review queue, which opens the chat it was delegated to", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const url = "ws://127.0.0.1:7429/ws";
+  // Supervisor delegates: HUD polish holds its turn with a follow-up queued behind it.
+  const cleanup = await seedSupervisorWorkspaces(url);
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "paused queue card", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  try {
+    await control.connect();
+    await expect.poll(() => control.agents.find((a) => a.id === cleanup.ui)?.queue?.length).toBe(1);
+    const paused = await control.requestAgent(
+      { kind: "queue-pause", sessionId: cleanup.ui, paused: true },
+      crypto.randomUUID(),
+    );
+    expect(paused.outcome.status).toBe("ok");
+    await signedIn(page, "Simone", undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const toggle = page.locator("#supervisor-overview-toggle");
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    await page
+      .getByRole("complementary", { name: "Overview" })
+      .getByRole("region", { name: "Needs you" })
+      .getByRole("button", { name: "Review HUD polish" })
+      .click({ position: { x: 30, y: 12 } });
+    const card = page.getByRole("dialog", { name: "Review Needs you item" });
+    await expect(card.getByRole("heading", { level: 3 })).toHaveText("Queue paused");
+    await expect(card.locator("[data-overview-review-actions]").getByRole("button")).toHaveText([
+      "Review queue",
+      "Ask Supervisor",
+    ]);
+    await card.getByRole("button", { name: "Review queue" }).click();
+    await expect(card).toHaveCount(0);
+    await expect(page.getByTestId("supervisor-page")).toHaveCount(0);
+    // HUD polish's own chat, with the instruction Supervisor sent it.
+    await expect(page.getByRole("log").first()).toContainText(
+      "Review the HUD and hold for feedback",
+    );
+  } finally {
+    off();
+    control.disconnect();
     await cleanup();
   }
 });

@@ -14,18 +14,18 @@ far. Counts, in the sidebar and on the Open
 tab, only ever include open pull requests, drafts included; the sidebar count's icon is green.
 
 Open rows can be merged or closed in place: **Merge** confirms the method, and its menu offers
-**Close pull request…** and **View details**. Rows only offer what the machine's GitHub account
+**Close pull request** and **View details**. Rows only offer what the machine's GitHub account
 may do, and drafts cannot be merged. Clicking a row opens its details.
 
 Pull requests are managed without leaving Concors. Opening one shows its state, branches, size,
 labels, merge readiness with its checks, description and recent conversation, with:
 
-- **Merge…** confirms the method (the repository's allowed ones, defaulting to the account's
+- **Merge** confirms the method (the repository's allowed ones, defaulting to the account's
   usual choice). The merge carries the head that was shown, so GitHub refuses it if newer commits
   arrived. Merging is disabled when GitHub would always refuse: no write access, a draft, or
   conflicts. Out-of-date branches, branch protection and failing checks are explained and left to
   GitHub, which lets administrators merge anyway.
-- **Close…** closes without merging, optionally posting a comment first.
+- **Close** closes without merging, optionally posting a comment first.
 - **Comment** posts to the conversation (⌘/Ctrl+Enter).
 - **Open on GitHub** is the only link out.
 

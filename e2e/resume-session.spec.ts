@@ -6,10 +6,10 @@ import { test, expect, signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
 import { tab, closeTab } from "./support/tabs.ts";
 
-/** Opens "Resume a chat…" from the new-tab menu. */
+/** Opens "Resume a chat" from the new-tab menu. */
 async function openResume(page: Page) {
   await page.getByRole("button", { name: "New tab options", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Resume a chat…", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Resume a chat", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Resume a chat", exact: true });
   await expect(dialog).toBeVisible();
   return dialog;
@@ -52,6 +52,7 @@ test("one list holds closed chats and older CLI sessions, and takes one over in 
       "Claude Code",
       "Codex",
       "OpenCode",
+      "Antigravity",
     ]);
     await page.getByRole("menuitemradio", { name: "Claude Code", exact: true }).click();
     await expect(row(dialog, "codex")).toHaveCount(0);

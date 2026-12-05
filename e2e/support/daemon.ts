@@ -37,6 +37,36 @@ const server = createDaemonServer(loadDaemonConfig({ port, logLevel: "warn" }, {
   claudeHome: join(directory, "claude-home"),
   accountBackendFactory: (info) => new TestAccountBackend(info),
   gitHub: fixtureGitHub,
+  // Explanations of waiting items, written from what the model is given, only for a turn whose
+  // trigger asks for one, so other specs keep the agent's message: EXPLAIN-OK writes one a moment
+  // late (the card shows its loading line first), EXPLAIN-FAIL gets none, and EXPLAIN-SKIP is a
+  // question's that would only restate it.
+  explainModel: async ({ prompt, signal }) => {
+    const line = (label: string) =>
+      prompt
+        .split("\n")
+        .find((entry) => entry.startsWith(label))
+        ?.slice(label.length)
+        .trim() ?? "";
+    const trigger = line("Trigger:");
+    if (!trigger.includes("EXPLAIN-")) throw new Error("No explanation asked for");
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    if (signal.aborted || trigger.includes("EXPLAIN-FAIL")) throw new Error("No explanation");
+    if (trigger.includes("EXPLAIN-SKIP")) return { text: "NONE", model: "test-small" };
+    const waiting = line("Waiting:");
+    const what = waiting.startsWith("Approval")
+      ? "your approval"
+      : waiting.startsWith("Question")
+        ? "your answer"
+        : waiting.startsWith("The turn failed")
+          ? "a look at its failure"
+          : "its paused queue resumed";
+    const who = trigger.startsWith("The instruction Supervisor") ? "Supervisor" : "you";
+    // Markdown, which the daemon takes out: the card shows plain text.
+    // A chat with no name of its own is "This chat".
+    const chat = line("Chat:").startsWith("no name") ? "This chat" : line("Chat:");
+    return { text: `**${chat}** needs ${what}, as ${who} asked.`, model: "test-small" };
+  },
   agentProviderFactory: (cwd, handler, provider, tools) => {
     const agent = new TestAgentProvider(handler, provider, tools);
     agent.cwd = cwd;

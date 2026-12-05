@@ -249,7 +249,7 @@ test("pull requests are read, commented on, merged and closed without leaving Co
     );
     await expect(view.getByRole("textbox", { name: "Comment" })).toHaveValue("");
 
-    await view.getByRole("button", { name: "Merge…" }).click();
+    await view.getByRole("button", { name: "Merge" }).click();
     const merge = page.getByRole("dialog", { name: "Merge pull request #12?" });
     await expect(merge.getByRole("radio", { name: /Squash and merge/ })).toBeChecked();
     await page.screenshot({ path: test.info().outputPath("pull-request-merge-dialog.png") });
@@ -258,7 +258,7 @@ test("pull requests are read, commented on, merged and closed without leaving Co
     await expect(merge).toHaveCount(0);
     await expect(view.locator('[data-pull-request-state="merged"]')).toHaveText("Merged");
     await expect(view.getByRole("status")).toHaveText("Merged into main.");
-    await expect(view.getByRole("button", { name: "Merge…" })).toHaveCount(0);
+    await expect(view.getByRole("button", { name: "Merge" })).toHaveCount(0);
     await expect(count).toHaveCount(0);
     await expect(
       sidebar.getByRole("button", { name: "1 open pull request in Actions" }),
@@ -269,7 +269,7 @@ test("pull requests are read, commented on, merged and closed without leaving Co
     await expect(page.getByRole("button", { name: /^Merge me/ })).toHaveCount(0);
     await page.getByRole("button", { name: /^Close me/ }).click();
     const closing = page.getByRole("article", { name: "Pull request #11" });
-    await closing.getByRole("button", { name: "Close…" }).click();
+    await closing.getByRole("button", { name: "Close", exact: true }).click();
     const close = page.getByRole("dialog", { name: "Close pull request #11?" });
     await close.getByRole("textbox", { name: "Closing comment" }).fill("Superseded by #12");
     await close.getByRole("button", { name: "Comment and close" }).click();
@@ -323,7 +323,7 @@ test("rows merge and close in place, and tabs show merged and closed pull reques
     ).toBeVisible();
 
     await page.getByRole("button", { name: "More actions for #32" }).click();
-    await page.getByRole("menuitem", { name: "Close pull request…" }).click();
+    await page.getByRole("menuitem", { name: "Close pull request" }).click();
     const close = page.getByRole("dialog", { name: "Close pull request #32?" });
     await close.getByRole("button", { name: "Close pull request" }).click();
     await expect(close).toHaveCount(0);

@@ -99,6 +99,11 @@ test("palettes persist and agent-written themes reload without replacing termina
     await expect(page.locator("html")).toHaveAttribute("data-color-theme", "concors", {
       timeout: 10_000,
     });
+    // An editor theme colors the terminal with its own palette: Tokyo Night's red.
+    await page.getByRole("radio", { name: "Tokyo Night", exact: true }).locator("..").click();
+    await expect(page.locator("html")).toHaveAttribute("data-color-theme", "tokyo-night");
+    await expectRed("rgb(247, 118, 142)");
+    await page.screenshot({ path: test.info().outputPath("color-themes-editor.png") });
     await page.getByRole("radio", { name: "Ocean", exact: true }).locator("..").click();
     await page.getByRole("button", { name: "Theme", exact: true }).click();
     await page.getByRole("menuitem", { name: "Light", exact: true }).click();

@@ -114,7 +114,7 @@ export function AgentModelPicker({
                 (accounts[p.id]?.status === "disconnected" ||
                   accounts[p.id]?.status === "pending") && (
                   <ProviderAccountFooter
-                    account={accountName(engineOf(p.id), p.label ?? agentProviderName(p.id))}
+                    account={accountName(engineOf(p.id), p.label ?? agentProviderName(p.id), p.id)}
                     onConnect={() =>
                       connect({
                         id: p.id,

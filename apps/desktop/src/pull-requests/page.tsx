@@ -358,14 +358,14 @@ export function PullRequestsPage({
                 onClick={(event) => onOpenFolder("open", event.currentTarget)}
               >
                 <FolderOpen />
-                Open folder…
+                Open folder
               </Button>
               <Button
                 variant="ghost"
                 disabled={!canOpenFolder}
                 onClick={(event) => onOpenFolder("clone", event.currentTarget)}
               >
-                Clone repository…
+                Clone repository
               </Button>
             </div>
           )}
@@ -680,7 +680,7 @@ function RowActions({
           </DropdownMenuItem>
           {offered.close && (
             <DropdownMenuItem variant="destructive" onSelect={() => onAction("close")}>
-              <GitPullRequestClosed /> Close pull request…
+              <GitPullRequestClosed /> Close pull request
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>

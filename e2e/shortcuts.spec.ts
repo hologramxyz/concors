@@ -47,7 +47,7 @@ test("workspace shortcuts create, search, split and close the active pane withou
       .click();
     await expect(page.locator(".concors-terminal .xterm").filter({ visible: true })).toHaveCount(1);
     await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Clone repository…", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Clone repository", exact: true }).click();
     await page.getByRole("button", { name: "Paste a URL", exact: true }).click();
     await page.getByLabel("Repository URL or local path").focus();
     // Workspace actions must not escape a form dialog.
@@ -389,7 +389,7 @@ test("menus, Search and the sequence panel draw shortcuts as key chips", async (
     page.getByRole("menuitem", { name: "New chat", exact: true }).locator("kbd"),
   ).toHaveText(["Ctrl+Shift+T", "Enter"]);
   await expect(
-    page.getByRole("menuitem", { name: "Resume a chat…", exact: true }).locator("kbd"),
+    page.getByRole("menuitem", { name: "Resume a chat", exact: true }).locator("kbd"),
   ).toHaveText(["Ctrl+Shift+T", "R"]);
   await expect(
     page.getByRole("menuitem", { name: "Terminal", exact: true }).locator("kbd"),
@@ -399,14 +399,14 @@ test("menus, Search and the sequence panel draw shortcuts as key chips", async (
   await page.keyboard.press("Control+Shift+t");
   const panel = page.getByRole("dialog", { name: "Tab", exact: true });
   await expect(panel.locator('[data-slot="dialog-description"] kbd')).toHaveText("Ctrl+Shift+T");
-  await expect(panel.getByRole("button", { name: /^Resume a chat…/ }).locator("kbd")).toHaveText(
+  await expect(panel.getByRole("button", { name: /^Resume a chat/ }).locator("kbd")).toHaveText(
     "R",
   );
   await page.keyboard.press("Escape");
 
   await page.keyboard.press("Control+Shift+k");
   await page.getByPlaceholder("Search workspaces and tabs…").fill("Resume a chat");
-  await expect(page.getByRole("option", { name: /^Resume a chat…/ }).locator("kbd")).toHaveText([
+  await expect(page.getByRole("option", { name: /^Resume a chat/ }).locator("kbd")).toHaveText([
     "Ctrl+Shift+T",
     "R",
   ]);

@@ -14,7 +14,7 @@ import {
 } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { openExternal } from "@/tauri/open-external";
-import { accountName } from "./account-name";
+import { accountName, signsInThroughConcors } from "./account-name";
 import { accountChanges } from "./account-requests";
 import {
   accountPromptKey,
@@ -45,7 +45,7 @@ export function AgentAccountPrompt({
     !connection ||
     connection.state.status !== "ready" ||
     !connection.state.daemon.capabilities?.includes("agent-accounts") ||
-    !["codex", "claude", "opencode"].includes(agent.engine ?? agent.provider)
+    !signsInThroughConcors(agent.engine, agent.provider)
   )
     return null;
   return (
@@ -396,7 +396,8 @@ function AccountPrompt({
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="font-medium">
-            Connect your {accountName(agent.engine ?? agent.provider, "model provider")} account
+            Connect your{" "}
+            {accountName(agent.engine ?? agent.provider, "model provider", agent.provider)} account
           </p>
           <p className="account-prompt-body mt-0.5 text-xs text-muted-foreground">
             Use your account on this machine.

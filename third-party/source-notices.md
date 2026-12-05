@@ -51,3 +51,12 @@ and "notification_decorative-02" from Google's
 © Google, available under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Concors
 removed each file's near-silent reverb tail (trimmed to 0.85 s with a short fade-out) and re-encoded
 it as MP3. The license text is retained in `third-party/CC-BY-4.0.txt`.
+
+## Editor color themes
+
+The editor themes among Concors' color themes (`packages/protocol/src/theme-presets.ts`) use the
+published palettes of these MIT-licensed themes: Tokyo Night (enkia), Catppuccin (Catppuccin
+Org), Solarized (Ethan Schoonover), GitHub Primer themes (GitHub, Inc.), Gruvbox (Pavel
+Pertsev), Atom One (GitHub, Inc.), Rosé Pine (Rosé Pine) and Nord (Arctic Ice Studio). Only
+colors are used; where Concors needs a tone a palette lacks, it is filled from the palette's
+nearest colors, and a few tones are darkened or lightened just enough to stay readable.

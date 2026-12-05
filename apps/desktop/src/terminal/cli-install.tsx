@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { openExternal } from "@/tauri/open-external";
 
 /**
- * A Codex, Claude Code or OpenCode terminal that could not start because the CLI is missing offers
+ * A Codex, Claude Code, OpenCode or Antigravity terminal that could not start because the CLI is missing offers
  * to install it, as an Agent tab does, and starts once it is in. Renders nothing while the daemon
  * cannot say, or when the CLI is installed (the start failed for another reason).
  */
@@ -17,7 +17,7 @@ export function TerminalCliInstall({
   onInstalled,
 }: {
   connection: DaemonConnection;
-  cliId: "codex" | "claude" | "opencode";
+  cliId: "codex" | "claude" | "opencode" | "antigravity";
   canEdit: boolean;
   onInstalled: () => void;
 }) {

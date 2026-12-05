@@ -203,7 +203,12 @@ export class TriggerManager {
         throw new Error("Provider is not installed and enabled");
     }
   }
-  request(raw: TriggerRequest): TriggerResult {
+  /**
+   * `agent`: asked by a chat's own agent through its Concors tools. Its webhook's secret is never
+   * returned, so it stays out of the conversation (and the model provider's logs); the person
+   * takes it from the Webhooks page.
+   */
+  request(raw: TriggerRequest, origin: "person" | "agent" = "person"): TriggerResult {
     try {
       const request = TriggerRequestSchema.parse(raw);
       if (this.closed) throw new Error("Machine is shutting down");
@@ -228,10 +233,12 @@ export class TriggerManager {
                   ? op.trigger.target.sessionId
                   : null,
               secretHint: secret.slice(-4),
+              ...(origin === "agent" ? { secretPending: true } : {}),
               events: [],
             },
             digest(secret),
           );
+          if (origin === "agent") secret = undefined;
         } else if (op.kind !== "list") {
           const t = this.all().find((t) => t.id === op.id);
           if (!t) throw new Error("Trigger no longer exists");
@@ -254,8 +261,11 @@ export class TriggerManager {
               throw new Error("Remove or deliver queued events before deleting this trigger");
             this.store.remove(t.id);
           } else if (op.kind === "rotate") {
+            // An agent never takes a secret, not even a new one.
+            if (origin === "agent") throw new Error("Only the person can get a webhook's secret");
             secret = `cwh_${randomBytes(32).toString("base64url")}`;
-            this.save({ ...t, secretHint: secret.slice(-4) }, digest(secret));
+            const { secretPending: _taken, ...rest } = t;
+            this.save({ ...rest, secretHint: secret.slice(-4) }, digest(secret));
           } else {
             if (op.trigger.enabled) this.validate(op.trigger);
             const sameTarget =

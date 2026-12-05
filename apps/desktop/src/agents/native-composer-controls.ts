@@ -32,10 +32,11 @@ interface EffortModel {
     readonly { id: string; label: string; description?: string | undefined }[] | undefined;
 }
 
-const providerIcons: Record<string, "model" | "claude" | "opencode" | "pi"> = {
+const providerIcons: Record<string, "model" | "claude" | "opencode" | "antigravity" | "pi"> = {
   codex: "model",
   claude: "claude",
   opencode: "opencode",
+  antigravity: "antigravity",
   pi: "pi",
 };
 const providerName = (provider: Provider) => provider.label ?? agentProviderName(provider.id);

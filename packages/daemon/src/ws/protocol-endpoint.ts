@@ -1,3 +1,4 @@
+import { providerExplainer, type ExplainModel } from "../supervisor/explain.ts";
 import { SupervisorManager } from "../supervisor/manager.ts";
 import { SupervisorTools } from "../supervisor/tools.ts";
 import { SUPERVISOR_CAPABILITY } from "@concors/protocol";
@@ -51,6 +52,11 @@ import { MachineResources } from "../host/resources.ts";
 
 export interface ProtocolEndpointOptions {
   readonly agentProviderFactory?: AgentProviderFactory;
+  /**
+   * Writes the explanations of waiting items. The providers' own small models by default; tests
+   * that inject providers get none unless they pass one.
+   */
+  readonly explainModel?: ExplainModel;
   readonly accountBackendFactory?: AccountBackendFactory;
   readonly gitHub?: GitHubSource;
   readonly speechModelsDirectory?: string;
@@ -277,6 +283,7 @@ export function registerProtocolEndpoint(
       }
       return result;
     },
+    options.explainModel ?? (options.agentProviderFactory ? null : providerExplainer),
   );
   app.addHook("onReady", async () => {
     // Injected providers (tests) never run the real CLIs, so there are no versions to check.
@@ -286,7 +293,10 @@ export function registerProtocolEndpoint(
       );
     dictation?.start();
     uploads.start();
-    await scheduleTools.start(schedules);
+    await scheduleTools.start(schedules, {
+      manager: triggers,
+      agent: (id) => options.workspace.agent(id),
+    });
     if (supervisor) await supervisorTools.start(supervisor);
     schedules.start();
   });
@@ -465,9 +475,12 @@ export function registerProtocolEndpoint(
             .request(viewer.id, message, (event) => send(socket, event))
             .then((result) => send(socket, result));
         else if (message.type === "supervisor.request") {
-          if (supervisor && supervisorClients.has(socket))
-            send(socket, supervisor.request(message));
-          else
+          if (supervisor && supervisorClients.has(socket)) {
+            // An explanation can take a model call; everything else answers at once.
+            if (message.operation.kind === "explain")
+              void supervisor.explain(message).then((result) => send(socket, result));
+            else send(socket, supervisor.request(message));
+          } else
             send(socket, {
               type: "supervisor.result",
               requestId: message.requestId,

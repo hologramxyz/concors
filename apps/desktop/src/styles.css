@@ -802,7 +802,7 @@ html[data-pane-resizing="row"] * {
 }
 @container agent-conversation (max-height: 170px) {
   .agent-composer-dock {
-    padding-block: 4px;
+    padding-bottom: 4px;
   }
   .agent-composer-dock .agent-composer-input {
     min-height: 31px;
@@ -997,6 +997,23 @@ html[data-pane-resizing="row"] * {
 /* Sent-message navigation shares the timeline's width, including split panes. */
 .chat-timeline-shell {
   container-type: inline-size;
+}
+/*
+ * The timeline runs down to the prompts and composer and fades out into the page there, so a line
+ * scrolling under them is never sliced by a hard edge. It sits in the timeline's bottom padding, so
+ * scrolled to the end nothing is under it; the scrollbar thumb and Latest stay above it.
+ */
+.chat-timeline-shell::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 5;
+  /* The timeline's bottom padding (pb-6), so the fade is exactly the gap below the last message. */
+  height: 1.5rem;
+  max-height: 100%;
+  background: linear-gradient(to bottom, transparent, var(--background));
+  pointer-events: none;
 }
 .message-rail {
   display: none;

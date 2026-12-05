@@ -25,7 +25,7 @@ const OPEN_WORKSPACE = "open-workspace";
 /**
  * The header's workspace name, which switches workspaces: a sheet of the open ones as the sidebar
  * draws them (icon, name, the parent folder when two share a name, a dot when a chat wants a look),
- * then "Open workspace…" for the sidebar's "+" sheet. Work in progress has no dot here; the strip
+ * then "Open workspace" for the sidebar's "+" sheet. Work in progress has no dot here; the strip
  * already shows it for this workspace, and a spinner on every row would only be noise.
  */
 export function WorkspaceSwitcher({
@@ -42,7 +42,7 @@ export function WorkspaceSwitcher({
   onOpenWorkspace(): void;
 }) {
   const [open, setOpen] = useState(false);
-  // "Open workspace…" opens its sheet once this one has gone, so the two never stack.
+  // "Open workspace" opens its sheet once this one has gone, so the two never stack.
   const opening = useRef(false);
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -95,7 +95,7 @@ export function WorkspaceSwitcher({
           })),
           {
             id: OPEN_WORKSPACE,
-            label: "Open workspace…",
+            label: "Open workspace",
             selected: false,
             section: true,
             disabled: !canOpenWorkspace,
@@ -229,7 +229,7 @@ export function WorkspaceSwitcher({
           }}
         >
           <FolderOpen />
-          Open workspace…
+          Open workspace
         </button>
       </DialogContent>
     </Dialog>

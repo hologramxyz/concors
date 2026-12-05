@@ -149,13 +149,13 @@ export function PullRequestView({
                   onClick={() => setDialog("merge")}
                 >
                   <GitMerge />
-                  Merge…
+                  Merge
                 </Button>
               )}
               {detail.state === "open" && detail.canClose && (
                 <Button variant="outline" onClick={() => setDialog("close")}>
                   <GitPullRequestClosed />
-                  Close…
+                  Close
                 </Button>
               )}
               <Button variant="ghost" onClick={() => void openExternal(detail.url)}>

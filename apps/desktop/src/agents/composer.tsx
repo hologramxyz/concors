@@ -926,7 +926,11 @@ export function AgentComposer({
               error: nativeUpdate.error,
               guide: nativeGuide,
               account: nativeMenu.accounts[nativeProvider.id],
-              accountName: accountName(nativeMenu.engineOf(nativeProvider.id), nativeProviderLabel),
+              accountName: accountName(
+                nativeMenu.engineOf(nativeProvider.id),
+                nativeProviderLabel,
+                nativeProvider.id,
+              ),
             })
           : [],
       }),

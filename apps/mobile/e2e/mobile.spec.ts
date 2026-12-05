@@ -73,7 +73,7 @@ async function expectNewTabGroups(sheet: Locator, terminals: string[]) {
   await expect(terminal.locator("button svg")).toHaveCount(terminals.length);
   await expect(terminal.locator("button svg:not(.lucide-terminal)")).toHaveCount(0);
   await expect(sheet.getByRole("separator")).toHaveCount(1);
-  await expect(sheet.getByRole("button", { name: "Resume a chat…", exact: true })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Resume a chat", exact: true })).toBeVisible();
   await expect(sheet).not.toContainText(/synced with your desktop|interactive terminal|Reopen a/);
   for (const box of await sheet
     .locator(".mobile-select-option")
@@ -535,7 +535,7 @@ test("flat tab changes use the authoritative workspace operations", async ({ pag
   await expect(
     ui.getByRole("menuitem", { name: /Split|New pane|Arrange panes|Move tab/ }),
   ).toHaveCount(0);
-  await ui.getByRole("menuitem", { name: "Close tab…", exact: true }).click();
+  await ui.getByRole("menuitem", { name: "Close tab", exact: true }).click();
   await ui.getByRole("button", { name: "Close tab", exact: true }).click();
   await paneCount(ui, 2);
 });
@@ -642,7 +642,7 @@ test("folder workspaces and shared settings remain available from the sidebar", 
   const ui = await enter(page);
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
   await ui.getByRole("button", { name: "Open workspace menu", exact: true }).click();
-  await ui.getByRole("button", { name: "Open folder…", exact: true }).click();
+  await ui.getByRole("button", { name: "Open folder", exact: true }).click();
   await ui
     .getByRole("textbox", { name: "Folder path", exact: true })
     .fill("/home/demo/Phone project");
@@ -827,7 +827,7 @@ test("search and project sheets animate above the open sidebar and restore focus
   await expect(shell).toHaveAttribute("data-sidebar-open", "true");
   await expect(ui.getByRole("button", { name: "Search workspace", exact: true })).toBeFocused();
   await ui.getByRole("button", { name: "Open workspace menu", exact: true }).click();
-  await ui.getByRole("button", { name: "Clone repository…", exact: true }).click();
+  await ui.getByRole("button", { name: "Clone repository", exact: true }).click();
   const project = ui.getByRole("dialog", { name: "Clone repository", exact: true });
   await expect(project).toHaveAttribute("data-mobile-drawer", "true");
   await project.getByRole("button", { name: "Paste a URL", exact: true }).click();
@@ -838,7 +838,7 @@ test("search and project sheets animate above the open sidebar and restore focus
   await expect(project).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await ui.getByRole("button", { name: "Open workspace menu", exact: true }).click();
-  await ui.getByRole("button", { name: "Clone repository…", exact: true }).click();
+  await ui.getByRole("button", { name: "Clone repository", exact: true }).click();
   await expect(project).toHaveCSS("animation-name", "none");
   await project.getByRole("button", { name: "Paste a URL", exact: true }).click();
   await expect(project.getByRole("textbox", { name: "Repository URL or local path" })).toHaveValue(
@@ -964,7 +964,7 @@ test("tapping a strip tab shows it, and + opens the New tab sheet", async ({ pag
   await choose(ui, "Tabs", activeChat);
   await newTab(ui);
   const drawer = ui.getByRole("dialog", { name: "New tab", exact: true });
-  await expectNewTabGroups(drawer, ["Terminal", "Claude Code", "Codex", "OpenCode"]);
+  await expectNewTabGroups(drawer, ["Terminal", "Claude Code", "Codex", "OpenCode", "Antigravity"]);
   await expect(drawer.getByRole("button", { name: /Add pane/ })).toHaveCount(0);
   await drawer.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
@@ -981,7 +981,7 @@ test("tapping a strip tab shows it, and + opens the New tab sheet", async ({ pag
   await closePickerSheet(ui, "New tab");
   await expect(tabStrip(ui).getByRole("button", { name: "New tab", exact: true })).toBeFocused();
   await workspaceActions(ui);
-  await ui.getByRole("menuitem", { name: "Close tab…", exact: true }).click();
+  await ui.getByRole("menuitem", { name: "Close tab", exact: true }).click();
   await ui.getByRole("button", { name: "Close tab", exact: true }).click();
   await paneCount(ui, 2);
 });
@@ -1018,7 +1018,7 @@ test("flat tab actions configure and close inactive leaves without changing the 
     "aria-checked",
     "true",
   );
-  await ui.getByRole("menuitem", { name: "Close tab…", exact: true }).click();
+  await ui.getByRole("menuitem", { name: "Close tab", exact: true }).click();
   await ui.getByRole("button", { name: "Close tab", exact: true }).click();
   await expect(picker).toHaveAttribute("data-value", selected);
   await paneCount(ui, 2);
@@ -1069,11 +1069,11 @@ test("tab menus pin, fork and delete chats with desktop's actions, and undo a de
 
   // A terminal has no chat to pin, fork or delete; as one pane of a split tab, it is renamed alone.
   await tabActions(ui, activeTerminal);
-  expect(await menuItems()).toEqual(["Rename", "Close tab…"]);
+  expect(await menuItems()).toEqual(["Rename", "Close tab"]);
   await ui.locator('[role="menu"]').press("Escape");
 
   await tabActions(ui, chat);
-  expect(await menuItems()).toEqual(["Pin", "Rename", "Fork chat", "Close tab…", "Delete…"]);
+  expect(await menuItems()).toEqual(["Pin", "Rename", "Fork chat", "Close tab", "Delete"]);
   await ui.getByRole("menuitem", { name: "Pin", exact: true }).click();
   await tabActions(ui, chat);
   await expect(ui.getByRole("menuitem", { name: "Unpin", exact: true })).toBeVisible();
@@ -1086,7 +1086,7 @@ test("tab menus pin, fork and delete chats with desktop's actions, and undo a de
   await paneCount(ui, 4);
 
   await workspaceActions(ui);
-  await ui.getByRole("menuitem", { name: "Delete…", exact: true }).click();
+  await ui.getByRole("menuitem", { name: "Delete", exact: true }).click();
   const confirm = ui.getByRole("dialog", { name: /^Delete “/ });
   await expect(confirm).toContainText("You’ll have a few seconds to undo.");
   // The menu sheet closes before the confirm opens, so it shows alone.
@@ -1754,7 +1754,7 @@ test("holding a strip tab opens its menu sheet, which a screen reader reaches to
   await expect(sheet).toBeVisible();
   // The row menu the Tabs sheet had: a terminal has no chat to pin, fork or delete, and as one
   // pane of a split tab it is renamed alone.
-  expect(await menuItems()).toEqual(["Rename", "Close tab…"]);
+  expect(await menuItems()).toEqual(["Rename", "Close tab"]);
   await expect(sheet.getByRole("group", { name: "Tab type" })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("mobile-tab-long-press.png") });
   // Holding is not a tap: the shown tab stays the chat.
@@ -1801,12 +1801,12 @@ test("the workspace switcher lists open workspaces and returns to each one's las
   await switcher(ui).click();
   await rows.first().click();
   await expect(currentTab(ui)).toHaveAttribute("data-value", activeTerminal);
-  // "Open workspace…" closes this sheet and opens the sidebar's "+" sheet on its own.
+  // "Open workspace" closes this sheet and opens the sidebar's "+" sheet on its own.
   await switcher(ui).click();
-  await sheet.getByRole("button", { name: "Open workspace…", exact: true }).click();
+  await sheet.getByRole("button", { name: "Open workspace", exact: true }).click();
   const open = ui.getByRole("dialog", { name: "Open workspace", exact: true });
   await expect(open).toBeVisible();
-  await expect(open.getByRole("button", { name: "Open folder…", exact: true })).toBeVisible();
+  await expect(open.getByRole("button", { name: "Open folder", exact: true })).toBeVisible();
   await expect(ui.getByRole("dialog")).toHaveCount(1);
 });
 test("schedules and pull requests keep their page title in the header, with no tab strip", async ({
@@ -2076,7 +2076,7 @@ test("workspace rows show their fold chevron, and their menu starts a tab there"
   await expect(menu.getByRole("menuitem")).toHaveText([
     "New tab",
     "Rename workspace",
-    "Close workspace…",
+    "Close workspace",
   ]);
   await menu.getByRole("menuitem", { name: "New tab" }).click();
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "false");
@@ -2096,7 +2096,14 @@ test("the New tab sheet lists a saved terminal profile after the built-in ones",
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeVisible();
   await newTab(ui);
   const sheet = ui.getByRole("dialog", { name: "New tab", exact: true });
-  await expectNewTabGroups(sheet, ["Terminal", "Claude Code", "Codex", "OpenCode", "Dev server"]);
+  await expectNewTabGroups(sheet, [
+    "Terminal",
+    "Claude Code",
+    "Codex",
+    "OpenCode",
+    "Antigravity",
+    "Dev server",
+  ]);
   await sheet.getByRole("button", { name: "Dev server", exact: true }).click();
   await expect(ui.getByLabel("Terminal output", { exact: true })).toBeVisible();
 });

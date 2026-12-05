@@ -1,10 +1,11 @@
 # Concors
 
-**Concors is a desktop app for running Claude Code, Codex and OpenCode side by side, with your
-terminals and dev servers, on a machine that stays on.** Close your laptop and your agents, tests and
+**Concors is a desktop app for running Claude Code, Codex, OpenCode and Antigravity side by side,
+with your terminals and dev servers, on a machine that stays on.** Close your laptop and your agents, tests and
 dev servers keep running. Open the app tomorrow and every session is where you left it.
 
-- **Your own agents and accounts.** Claude Code, Codex and OpenCode run as their real CLIs, signed in
+- **Your own agents and accounts.** Claude Code, Codex, OpenCode and Antigravity run as their real
+  CLIs, signed in
   with your own subscriptions. Usage stays with each provider.
 - **One window.** Agent chats, terminals and dev-server previews for a project sit together. The
   sidebar shows which agents are working, need your input, are done or hit an error.
@@ -52,7 +53,8 @@ Node/TypeScript daemon  (concors-daemon)
        │
        ├── Claude Code
        ├── Codex
-       └── OpenCode
+       ├── OpenCode
+       └── Antigravity
 ```
 
 - **Desktop client** (`apps/desktop`) — Tauri 2 + React. Pure UI. It contains no agent

@@ -1,13 +1,21 @@
 import { EventEmitter } from "node:events";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { writeFileSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { PassThrough } from "node:stream";
+import { PassThrough, Readable, Writable } from "node:stream";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentInfo } from "@concors/protocol";
 import { AgentAccountSchema, ProviderRequestSchema } from "@concors/protocol";
+import {
+  AgentSideConnection,
+  ndJsonStream,
+  PROTOCOL_VERSION,
+  RequestError,
+} from "@agentclientprotocol/sdk";
+import { AntigravityAccount } from "./antigravity.ts";
 import { CodexAccount } from "./codex.ts";
 import { ClaudeAccount } from "./claude.ts";
 import { OpenCodeAccount } from "./opencode.ts";
@@ -258,6 +266,133 @@ it("reads Claude status and forwards a pasted code on stdin without a terminal",
   await account.close();
 });
 
+/** A stand-in for `agy acp`: signed out, it refuses `session/new` as the real one does. */
+function antigravity(signedIn: () => boolean, closed: string[]) {
+  const c = child();
+  new AgentSideConnection(
+    () => ({
+      initialize: async () => ({
+        protocolVersion: PROTOCOL_VERSION,
+        agentCapabilities: { sessionCapabilities: { close: {} } },
+        authMethods: [],
+      }),
+      authenticate: async () => ({}),
+      newSession: async () => {
+        if (!signedIn()) throw RequestError.authRequired();
+        return { sessionId: "check" };
+      },
+      unstable_closeSession: async ({ sessionId }) => {
+        closed.push(sessionId);
+        return {};
+      },
+      cancel: async () => undefined,
+      prompt: async () => ({ stopReason: "end_turn" as const }),
+    }),
+    ndJsonStream(
+      Writable.toWeb(c.stdout as PassThrough),
+      Readable.toWeb(c.stdin as PassThrough) as ReadableStream<Uint8Array>,
+    ),
+  );
+  return c;
+}
+it("checks Antigravity by opening a session in a folder of its own and signs in with Google's code", async () => {
+  let signedIn = false;
+  const closed: string[] = [];
+  const children: ChildProcessWithoutNullStreams[] = [];
+  const checks = await mkdtemp(join(tmpdir(), "concors-antigravity-"));
+  const spawn = vi.fn<typeof launch>((_provider, args) => {
+    // The worker that opened the session logs the account it signed in with.
+    if (signedIn && !args.includes("--login"))
+      writeFileSync(
+        join(checks, "check.log.123"),
+        "server_oauth.go:221] applyAuthResult: email=someone@example.test, authMethod=consumer\n",
+      );
+    const c = args.includes("--login") ? child() : antigravity(() => signedIn, closed);
+    children.push(c);
+    return c;
+  });
+  const deleted: string[][] = [];
+  const cli = vi.fn<typeof launch>((_provider, args) => {
+    deleted.push(args);
+    const c = child();
+    queueMicrotask(() => c.emit("close", 0));
+    return c;
+  });
+  try {
+    const account = new AntigravityAccount("/project", spawn, cli, checks);
+    expect(await account.read()).toEqual({
+      connected: false,
+      methods: [{ id: "google", label: "Sign in with Google", kind: "browser" }],
+    });
+    // The check never opens a session where a workspace's Resume a chat would list it.
+    expect(spawn).toHaveBeenLastCalledWith(
+      "antigravity",
+      ["--log-file", join(checks, "check.log")],
+      checks,
+    );
+    expect(deleted).toEqual([]);
+    expect(() => account.start("gemini-api-key", vi.fn())).toThrow("Unknown sign-in method");
+    const done = vi.fn();
+    const started = account.start("google", done);
+    const login = children.at(-1)!;
+    login.stdout.emit(
+      "data",
+      Buffer.from("Open this link in a browser to log in with Google:\n\n"),
+    );
+    login.stdout.emit(
+      "data",
+      Buffer.from("  https://accounts.google.com/o/oauth2/auth?state=s\n\nThen paste the code"),
+    );
+    expect(await started).toMatchObject({
+      url: "https://accounts.google.com/o/oauth2/auth?state=s",
+      input: "code",
+    });
+    expect(spawn).toHaveBeenLastCalledWith("antigravity", ["--login"], "/project");
+    let input = "";
+    login.stdin.on("data", (data) => {
+      input += String(data);
+    });
+    await account.complete(" 4/code ");
+    expect(input).toBe("4/code\n");
+    await expect(account.complete("bad\ncode")).rejects.toThrow("Invalid");
+    signedIn = true;
+    login.emit("close", 0);
+    expect(done).toHaveBeenCalledWith(undefined);
+    expect(await account.read()).toMatchObject({
+      connected: true,
+      label: "someone@example.test",
+    });
+    // `agy` keeps every session it opens, so the check deletes its own, and its logs.
+    expect(closed).toEqual(["check"]);
+    expect(deleted).toEqual([["conversations", "clean", "--yes", "check"]]);
+    expect(await readdir(checks)).toEqual([]);
+    await account.close();
+
+    // A code Google refuses is said so, not as a generic failure.
+    const retry = new AntigravityAccount("/project", spawn, cli, checks);
+    const failed = vi.fn();
+    const again = retry.start("google", failed);
+    const second = children.at(-1)!;
+    second.stdout.emit("data", Buffer.from("https://accounts.google.com/o/oauth2/auth?x=1\n"));
+    await again;
+    second.stderr.emit(
+      "data",
+      Buffer.from("couldn't log in: token exchange failed: invalid_grant"),
+    );
+    second.emit("close", 1);
+    expect(failed.mock.calls[0]?.[0]?.message).toMatch(/did not accept that code/);
+    await retry.close();
+
+    // Only Google's own sign-in page is opened.
+    const strange = new AntigravityAccount("/project", spawn, cli, checks);
+    const rejected = strange.start("google", vi.fn());
+    children.at(-1)!.stdout.emit("data", Buffer.from("https://example.com/login\n"));
+    await expect(rejected).rejects.toThrow("Could not read Antigravity's sign-in link");
+    await strange.close();
+  } finally {
+    await rm(checks, { recursive: true, force: true });
+  }
+});
 it("does not mistake OpenCode free models for authenticated providers", async () => {
   const p = provider(async (method) =>
     method === "account/providers"
@@ -300,6 +435,42 @@ it("queues overlapping account requests instead of failing them", async () => {
   await accounts.close();
 });
 
+it.skipIf(process.platform === "win32")(
+  "gives Antigravity its own sign-in and leaves other ACP agents to their CLI",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "concors-account-acp-"));
+    try {
+      const agy = join(root, "agy");
+      await writeFile(agy, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+      const registry = new ProviderRegistry(join(root, "providers"), join(root, "claude-home"));
+      let revision = 0;
+      for (const id of ["antigravity", "acp-gemini"]) {
+        const result = registry.request(
+          ProviderRequestSchema.parse({
+            type: "provider.request",
+            requestId: randomUUID(),
+            operation: {
+              kind: "save",
+              expectedRevision: revision++,
+              config: { id, label: id, engine: "acp", enabled: true, command: [agy, "acp"] },
+            },
+          }),
+        );
+        if (result.outcome.status !== "ok") throw new Error(result.outcome.message);
+      }
+      const factory = accountBackendFactory(registry);
+      const target = { id: "agent", directory: root };
+      const account = factory({ ...target, provider: "antigravity" });
+      expect(account).toBeInstanceOf(AntigravityAccount);
+      await account.close();
+      expect(() => factory({ ...target, provider: "acp-gemini" })).toThrow(
+        "Sign in through this agent's CLI",
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
 it.skipIf(process.platform === "win32")(
   "checks a chat's account under the active subscription and Settings' under its own home",
   async () => {

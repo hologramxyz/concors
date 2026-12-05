@@ -82,7 +82,7 @@ export function NewWorkspaceMenu({
               }}
             >
               <FolderOpen />
-              Open folder…
+              Open folder
             </button>
             <button
               type="button"
@@ -92,7 +92,7 @@ export function NewWorkspaceMenu({
               }}
             >
               <GitBranch />
-              Clone repository…
+              Clone repository
             </button>
             {recent.length > 0 && (
               <div className="mobile-select-label border-t">Recently closed</div>
@@ -145,11 +145,11 @@ export function NewWorkspaceMenu({
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => onOpen("open", trigger.current)}>
             <FolderOpen />
-            Open folder…
+            Open folder
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => onOpen("clone", trigger.current)}>
             <GitBranch />
-            Clone repository…
+            Clone repository
           </DropdownMenuItem>
           {recent.length > 0 && (
             <>

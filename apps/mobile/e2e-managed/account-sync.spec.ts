@@ -369,7 +369,7 @@ test("mobile GitHub account settings and repository picker use the selected mana
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
   await ui.getByRole("button", { name: "Open workspace menu", exact: true }).click();
   await sheet(ui, "Open workspace")
-    .getByRole("button", { name: "Clone repository…", exact: true })
+    .getByRole("button", { name: "Clone repository", exact: true })
     .click();
   const clone = sheet(ui, "Clone repository");
   await expect(clone.getByText("hologram/private-app", { exact: true })).toBeVisible();

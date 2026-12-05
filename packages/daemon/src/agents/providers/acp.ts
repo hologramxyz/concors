@@ -643,9 +643,12 @@ export class AcpProvider extends EventProvider {
           this.state(response);
         }
       } catch (error) {
-        if (error instanceof Error && "code" in error && error.code === -32000)
+        // The SDK rejects with the bare JSON-RPC error object, not an Error instance.
+        if (typeof error === "object" && error !== null && "code" in error && error.code === -32000)
           throw new Error(
-            `${this.config.label} requires authentication. Sign in with its CLI on this machine.`,
+            this.config.id === "antigravity"
+              ? `${this.config.label} requires authentication. Connect your Google account, or run \`agy acp --login\` once on this machine.`
+              : `${this.config.label} requires authentication. Sign in with its CLI on this machine.`,
             { cause: error },
           );
         throw error;

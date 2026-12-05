@@ -1,5 +1,10 @@
 import { Readable, Writable } from "node:stream";
-import { AgentSideConnection, ndJsonStream, PROTOCOL_VERSION } from "@agentclientprotocol/sdk";
+import {
+  AgentSideConnection,
+  ndJsonStream,
+  PROTOCOL_VERSION,
+  RequestError,
+} from "@agentclientprotocol/sdk";
 import { AcpProvider } from "./acp.ts";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
@@ -948,6 +953,50 @@ it("waits for OMP readiness, negotiates v2, and uses RPC UI approvals instead of
   ]);
 });
 
+it("tells the user how to sign in when an ACP agent answers session/new with auth required", async () => {
+  for (const [id, label, hint] of [
+    [
+      "antigravity",
+      "Antigravity",
+      "Connect your Google account, or run `agy acp --login` once on this machine.",
+    ],
+    ["fixture-acp", "Fixture", "Sign in with its CLI on this machine."],
+  ] as const) {
+    const process = child();
+    new AgentSideConnection(
+      () => ({
+        initialize: async () => ({
+          protocolVersion: PROTOCOL_VERSION,
+          agentCapabilities: {},
+          authMethods: [],
+        }),
+        authenticate: async () => ({}),
+        newSession: async () => {
+          throw RequestError.authRequired();
+        },
+        cancel: async () => {
+          /* No session is ever created in this fixture. */
+        },
+        prompt: async () => ({ stopReason: "end_turn" as const }),
+      }),
+      ndJsonStream(
+        Writable.toWeb(process.stdout as PassThrough),
+        Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+      ),
+    );
+    const provider = new AcpProvider(
+      tmpdir(),
+      async () => ({ decision: "decline" }),
+      { id, label, engine: "acp", command: ["fixture"], enabled: true },
+      () => process,
+    );
+    observe(provider);
+    await provider.initialize();
+    await expect(provider.request("thread/start", {})).rejects.toThrow(
+      `${label} requires authentication. ${hint}`,
+    );
+  }
+});
 it("recovers ACP turns with stable chunk identities instead of appending duplicate replay items", async () => {
   const process = child();
   new AgentSideConnection(

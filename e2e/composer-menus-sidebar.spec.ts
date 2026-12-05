@@ -537,7 +537,7 @@ test("Recently closed heads the closed workspaces, and only when there are some"
       .filter({ has: page.getByRole("button", { name: "Soon closed", exact: true }) });
     await row.hover();
     await row.getByRole("button", { name: "Actions for Soon closed", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Close workspace…" }).click();
+    await page.getByRole("menuitem", { name: "Close workspace" }).click();
     await page.getByRole("button", { name: "Close workspace", exact: true }).click();
     await expect(page.getByRole("button", { name: "Soon closed", exact: true })).toHaveCount(0);
 

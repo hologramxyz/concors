@@ -30,8 +30,8 @@ const fileRequest = (text: string, cwd: string) => {
     return {
       reason: "Bash",
       command: JSON.stringify({
-        command: "pnpm --filter @concors/desktop test",
-        description: "Run the desktop unit tests",
+        command: "pnpm test",
+        description: "Run the test suite",
         timeout: 120000,
       }),
     };
@@ -101,6 +101,21 @@ export class TestAgentProvider implements AgentProvider {
     });
     if (!response.ok) throw new Error("Fixture Supervisor control failed");
     return response.json();
+  }
+  private async makeWebhook(turnId: string) {
+    const url = this.tools?.env?.CONCORS_SCHEDULE_URL?.replace(/\/schedules$/, "/webhooks");
+    const token = this.tools?.env?.CONCORS_SCHEDULE_TOKEN;
+    if (!url || !token) throw new Error("Fixture webhook tools unavailable");
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "create", name: "ChatGPT inbound", prompt: "Act on it." }),
+    });
+    if (!response.ok) throw new Error("Fixture webhook creation failed");
+    this.reply(
+      turnId,
+      "Your webhook is ready. In Concors, open Webhooks and get its URL and secret there.",
+    );
   }
   async request(method: string, params: unknown = {}): Promise<unknown> {
     this.requests.push({ method, params });
@@ -303,9 +318,20 @@ export class TestAgentProvider implements AgentProvider {
       void this.supervisorDelegationFixture(turnId).catch(() => this.finish("failed", turnId));
       return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
+    if (this.tools?.env?.CONCORS_SCHEDULE_URL && text.startsWith("Make me a webhook")) {
+      // As an agent asked for one would: through its Concors tools, for its own chat.
+      const turnId = this.turnId;
+      void this.makeWebhook(turnId).catch(() => this.finish("failed", turnId));
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
     if (this.tools?.env?.CONCORS_CONTROL_URL && text === "Send the approval samples") {
       const turnId = this.turnId;
       void this.supervisorApprovalSamples(turnId).catch(() => this.finish("failed", turnId));
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
+    if (this.tools?.env?.CONCORS_CONTROL_URL && text === "Send the explained approval") {
+      const turnId = this.turnId;
+      void this.supervisorExplainedApproval(turnId).catch(() => this.finish("failed", turnId));
       return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
     if (this.tools?.env?.CONCORS_CONTROL_URL && text === "primitive-control-run") {
@@ -413,6 +439,9 @@ export class TestAgentProvider implements AgentProvider {
         },
       });
       this.finish();
+    } else if (text === "primitive-empty-reply") {
+      // A reply that says nothing, as Claude gives one to a message that asked for none.
+      this.reply(this.turnId, "No response requested.");
     } else if (text === "primitive-activity-recovery") {
       const turnId = this.turnId;
       const shell = (id: string, command: string) => ({
@@ -886,6 +915,20 @@ export class TestAgentProvider implements AgentProvider {
       await this.supervisorControl({ kind: "send", sessionId: target.id, text });
     }
     this.reply(turnId, "I asked **Game QA**, **HUD polish** and the **Release editor** to start.");
+  }
+  /** Supervisor asks Game QA for an approval whose Needs you card has a written explanation. */
+  private async supervisorExplainedApproval(turnId: string) {
+    const { sessions } = (await this.supervisorControl({ kind: "sessions" })) as {
+      sessions: { id: string; name: string }[];
+    };
+    const target = sessions.find((session) => session.name === "Game QA");
+    if (!target) throw new Error("Fixture worker not found");
+    await this.supervisorControl({
+      kind: "send",
+      sessionId: target.id,
+      text: "Please approve the test command EXPLAIN-OK",
+    });
+    this.reply(turnId, "I asked **Game QA** to run the tests.");
   }
   /**
    * Supervisor's calls as Claude Code reports them, on the fixture's real chats: shown, not run,

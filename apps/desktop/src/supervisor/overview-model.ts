@@ -4,10 +4,12 @@ import type {
   SupervisorDelivery,
   WorkspaceSnapshot,
 } from "@concors/protocol";
-import { approvalParts, approvalSummary } from "@/agents/approval-summary";
+import { approvalDetails } from "@/agents/approval-details";
+import { approvalParts, approvalSummary, field } from "@/agents/approval-summary";
 import { closedChatIds } from "@/agents/closed-chats";
 import { chatState } from "@/workspace/sidebar-rows";
 import { briefLine } from "./brief";
+import { shortenPaths } from "./card-path";
 import { waitingWords } from "./paused-notice";
 
 /**
@@ -39,9 +41,21 @@ export interface OverviewRow {
    * address has `verb` (the tool) apart from `text` (what it acts on, in full), so the two can be
    * set side by side without a separator; `path` says `text` is a file, which the row shortens.
    */
-  needs: { action: string; text: string; code?: boolean; verb?: string; path?: boolean } | null;
+  needs: {
+    action: string;
+    text: string;
+    code?: boolean;
+    verb?: string;
+    path?: boolean;
+    description?: string;
+  } | null;
   /** The gist of its latest reply: progress while it works, the outcome once it is done. */
   update: string;
+  /**
+   * The current turn's last reply as the agent wrote it, from its brief, cut at the brief's limit:
+   * what it said before it asked or failed. Empty until the brief arrives or when it said nothing.
+   */
+  reply: string;
   /**
    * What the current turn was asked. Supervisor's latest instruction stands in until the turn's
    * brief arrives, or on a daemon without briefs, though it may belong to an earlier turn.
@@ -52,6 +66,37 @@ export interface OverviewRow {
   /** A seen finish from before the last day, folded under Earlier in Done. */
   earlier: boolean;
   updatedAt: string;
+}
+
+export function reviewKey(row: OverviewRow) {
+  return row.agent.pending[0]?.id ?? `${row.agent.id}:${row.agent.turnId ?? ""}`;
+}
+
+/**
+ * An approval's review card title: the short form of what it asks. The request's own words when it
+ * has them, else its tool and the file's name alone ("Write CHECKLIST.md") or the command it would
+ * run ("Run pnpm test"). Never the row's "Approve:" or a full path: the request box under it shows
+ * where. Null for anything but an approval, whose title stays the row's.
+ */
+export function reviewTitle(row: OverviewRow, roots: readonly string[]): string | null {
+  const { needs } = row;
+  if (!needs || row.agent.pending[0]?.kind !== "approval") return null;
+  // Codex can give the tool's name as the reason, which is no words of its own.
+  if (needs.description && needs.description !== needs.verb)
+    return shortenPaths(needs.description, roots);
+  const name = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+  if (needs.verb)
+    return `${needs.verb} ${needs.path ? name(needs.text) : shortenPaths(needs.text, roots)}`;
+  if (needs.code) return `Run ${shortenPaths(needs.text, roots)}`;
+  return shortenPaths(needs.text, roots) || null;
+}
+
+/**
+ * Every Needs you row has a review card, so the card's count is always the group's: a request, a
+ * failure and a paused queue each show what they can, and any of them opens its chat.
+ */
+export function canReview(row: OverviewRow) {
+  return row.group === "Needs you";
 }
 
 /** Sessions in the machine's workspaces, open or closed: what Overview lists and its button counts. */
@@ -92,24 +137,41 @@ export const needsYou = (agent: AgentInfo) =>
 function needs(agent: AgentInfo): OverviewRow["needs"] {
   const pending = agent.pending[0];
   if (pending?.kind === "approval") {
+    const engine = agent.engine ?? agent.provider;
+    const description =
+      approvalDetails(pending)?.description ||
+      (engine === "codex" &&
+        (field(pending.detail, "description") ||
+          field(pending.detail, "title") ||
+          field(pending.detail, "reason"))) ||
+      "";
+    const prose = description.trim() ? { description: description.trim() } : {};
     const summary = approvalSummary(pending);
-    if (!summary) return { action: "Approve", text: pending.title };
+    if (!summary) return description ? { action: "", text: description } : null;
     // A file operation reads as its verb and the file, e.g. "Edit src/app.ts".
     const { tool, target, path } = approvalParts(pending);
     if (tool && target)
-      return { action: "Approve", verb: tool, text: target, ...(path ? { path: true } : {}) };
-    return { action: "Approve", text: firstLine(summary), code: true };
+      return {
+        action: "Approve",
+        verb: tool,
+        text: target,
+        ...(path ? { path: true } : {}),
+        ...prose,
+      };
+    return { action: "Approve", text: firstLine(summary), code: true, ...prose };
   }
   if (pending?.kind === "questions")
     return {
-      action: "Answer",
-      text: pending.questions.map((q) => q.question).join(" ") || pending.title,
+      action: "",
+      text: pending.questions
+        .map((q) => q.question)
+        .filter(Boolean)
+        .join(" "),
     };
-  if (pending) return { action: "Respond", text: pending.summary || pending.title };
+  if (pending) return { action: "Respond", text: pending.summary };
   // A failure already seen needs nothing more; its paused queue, if any, still does.
   if (agent.status === "failed" && chatState(agent) === "attention")
-    return { action: "Failed", text: firstLine(agent.error ?? "") || "The turn failed." };
-  if (agent.status === "needs_input") return { action: "Respond", text: "It is waiting for you." };
+    return { action: "Failed", text: firstLine(agent.error ?? "") };
   if (queuePaused(agent))
     return { action: "Queue paused", text: waitingWords(agent.queue?.length ?? 0) };
   return null;
@@ -157,6 +219,7 @@ export function overviewRows(
         group,
         needs: group === "Needs you" ? needs(agent) : null,
         update: turn ? briefLine(turn.reply) : "",
+        reply: turn?.reply ?? "",
         task: firstLine(turn?.prompt ?? "") || firstLine(delivery?.text ?? ""),
         queued,
         earlier:

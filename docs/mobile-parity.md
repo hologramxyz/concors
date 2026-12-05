@@ -65,7 +65,7 @@ Phone-specific behavior:
   button (native SwiftUI glass on supported iOS builds; CSS backdrop blur in the web/Android renderer),
   with matching rounded pressed states and opaque fallbacks for reduced transparency.
   The workspace name opens a sheet of the open workspaces, drawn as the sidebar draws them, to switch
-  to one on the tab it was last on, or to open another ("Open workspace…").
+  to one on the tab it was last on, or to open another ("Open workspace").
   Under the header, workspace screens have desktop's tab strip (`workspace/tab-strip.tsx`, with
   `TabButton` labels): one 44pt tab per pane in the project, scrolling sideways with edge fades and
   "+" for New tab pinned at its end. Split leaves use the shared tab name plus display position;

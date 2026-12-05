@@ -1,30 +1,19 @@
-import type { AgentPending } from "@concors/protocol";
-import { approvalParts } from "@/agents/approval-summary";
-import { commandSummary } from "@/agents/tool-label";
-import { shortPath } from "@/agents/short-path";
-
 /**
- * The question "Ask Supervisor" drafts about a chat's pending request, for the person to send.
- * It names the request as the chat shows it: a command without the `cd <folder> &&` agents put in
- * front of it, a file by the shortened path the approval card shows (from the chat's folder or its
- * workspace's, else with "~" for home). Cut at 120 characters; the request itself has the rest.
+ * The Supervisor's message once "Ask Supervisor" mentions a chat in it: what was drafted stays,
+ * then the chat's `@Name` (its reference is only sent while the name is in the text), unless the
+ * draft already names it, then the words quoted from it as a Markdown quote. A mention alone is
+ * followed by a space, a quote by a blank line, so the person goes on typing after it.
  */
-export function askQuestion(
-  label: string,
-  pending: AgentPending,
-  /** The chat's own folder first, then its workspace's, which the approval card shortens from. */
-  roots: readonly string[],
-  home: (path: string) => string,
-): string {
-  const { lead, tool, target, path } = approvalParts(pending);
-  const file = (value: string) => {
-    const relative = shortPath(value, roots, null);
-    return relative === value ? home(value) : relative;
-  };
-  const action = (
-    tool && target ? `${tool} ${path ? file(target) : target}` : commandSummary(lead).split("\n")[0]
-  )?.slice(0, 120);
-  return action
-    ? `Should I approve @${label}’s request “${action}”?`
-    : `What should I do about @${label}’s pending request?`;
+export function askDraft(draft: string, label: string, quote?: string): string {
+  const before = draft.trimEnd();
+  const mention = before.includes(`@${label}`) ? "" : `@${label}`;
+  const quoted = (quote ?? "")
+    .trim()
+    .split("\n")
+    .map((line) => (line.trim() ? `> ${line.trimEnd()}` : ">"))
+    .join("\n");
+  // Nothing to add: the draft already names the chat, and nothing was quoted.
+  if (!mention && !quote?.trim()) return draft;
+  const parts = [before, mention, quote?.trim() ? quoted : ""].filter(Boolean);
+  return parts.join("\n\n") + (quote?.trim() ? "\n\n" : " ");
 }

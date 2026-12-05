@@ -17,7 +17,7 @@ test("closing a workspace stops its terminals and keeps it for the + menu to reo
     await page.getByRole("menuitem", { name: "Terminal", exact: true }).click();
     await expect(page.getByLabel("Terminal output").filter({ visible: true })).toBeVisible();
     await page.getByRole("button", { name: "Actions for Closing project" }).click();
-    const item = page.getByRole("menuitem", { name: "Close workspace…" });
+    const item = page.getByRole("menuitem", { name: "Close workspace" });
     await expect(item).not.toHaveAttribute("data-variant", "destructive");
     await item.click();
     const dialog = page.getByRole("dialog");
@@ -86,7 +86,7 @@ test("chats of a closed workspace are unavailable only on a daemon that removes 
       .click();
     await expect(page.getByRole("log").filter({ visible: true })).toContainText("Hello from");
     await page.getByRole("button", { name: "Actions for Closed while away" }).click();
-    await page.getByRole("menuitem", { name: "Close workspace…" }).click();
+    await page.getByRole("menuitem", { name: "Close workspace" }).click();
     await page.getByRole("button", { name: "Close workspace", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Closed while away", exact: true })).toHaveCount(

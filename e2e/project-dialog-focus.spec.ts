@@ -6,13 +6,13 @@ test("cancelled project dialogs restore keyboard focus to their workspace menu",
   await signedIn(page);
   await page.goto("/");
   const trigger = page.getByRole("button", { name: "Open workspace menu", exact: true });
-  for (const mode of ["Open folder…", "Clone repository…"] as const) {
+  for (const mode of ["Open folder", "Clone repository"] as const) {
     await trigger.click();
     await page.getByRole("menuitem", { name: mode, exact: true }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     await expect(page.getByRole("menu")).toHaveCount(0);
-    if (mode === "Open folder…") {
+    if (mode === "Open folder") {
       await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
     } else {
       await dialog.getByRole("button", { name: "Paste a URL", exact: true }).click();
@@ -28,7 +28,7 @@ test("cancelled project dialogs restore keyboard focus to their workspace menu",
     await expect(page.getByRole("menu")).toHaveCount(0);
   }
   const emptyStateButton = page.getByRole("main").getByRole("button", {
-    name: "Open folder…",
+    name: "Open folder",
     exact: true,
   });
   await emptyStateButton.click();

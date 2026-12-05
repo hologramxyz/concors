@@ -12,11 +12,12 @@ import { StepFrame, WaitingForMachine } from "./frame";
 import { agentReadiness, type AgentReadiness } from "./model";
 
 /** The agents setup offers, in the order it lists them. */
-const AGENTS = ["claude", "codex", "opencode"] as const;
+const AGENTS = ["claude", "codex", "opencode", "antigravity"] as const;
 const HINTS: Record<string, string> = {
   claude: "Uses your Claude Pro or Max plan, or an Anthropic API key.",
   codex: "Uses your ChatGPT Plus or Pro plan, or an OpenAI API key.",
   opencode: "Open source. Works with many model providers.",
+  antigravity: "Uses your Google account.",
 };
 /** How often the list is read again while an install runs, as the terminal's install offer does. */
 const INSTALL_POLL_MS = 2_000;

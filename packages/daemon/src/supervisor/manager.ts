@@ -1,7 +1,11 @@
 import {
+  SUPERVISOR_REFERENCES_MARKER,
   AgentApprovalModeSchema,
   SupervisorControlSchema,
   SupervisorDeliverySchema,
+  supervisorExplainKey,
+  agentProviderName,
+  hasChosenChatName,
   type AgentInfo,
   type AgentRequest,
   type AgentSettings,
@@ -26,6 +30,14 @@ import {
 } from "./watch.ts";
 import type { ProviderRegistry } from "../agents/providers/registry.ts";
 import { randomUUID } from "node:crypto";
+import {
+  Explanations,
+  explainKind,
+  explainTrigger,
+  waitingText,
+  type ExplainContext,
+  type ExplainModel,
+} from "./explain.ts";
 
 const active = busy;
 /** Finished deliveries kept across restarts; status reports the newest 128 of all deliveries. */
@@ -93,13 +105,21 @@ export class SupervisorManager {
   private readonly providers: ProviderRegistry;
   private readonly changed: () => void;
   private readonly workspace: (command: WorkspaceCommand) => unknown;
+  /** Each waiting item's written explanation (see `Explanations`). */
+  private readonly explanations: Explanations;
+  /** Each chat's status as last seen, so a failure is explained as it happens, not on restart. */
+  private readonly statuses = new Map<string, string>();
   constructor(
     store: WorkspaceStore,
     agents: AgentManager,
     providers: ProviderRegistry,
     changed: () => void,
     workspace: (command: WorkspaceCommand) => unknown,
+    /** Writes explanations; without one, items have none and Needs you shows what it did. */
+    explain: ExplainModel | null = null,
+    explainTimeoutMs?: number,
   ) {
+    this.explanations = new Explanations(store, explain, explainTimeoutMs);
     this.store = store;
     this.agents = agents;
     this.providers = providers;
@@ -658,9 +678,95 @@ export class SupervisorManager {
     }
   }
 
+  /**
+   * The explanation of what a chat waits on the person for, asked for as the item starts waiting:
+   * a request as it opens, a failure as the turn fails, a queue as it pauses. Supervisor's own
+   * conversation is never in Needs you, so it has none.
+   */
+  private explainWaiting(agent: AgentInfo): void {
+    const was = this.statuses.get(agent.id);
+    this.statuses.set(agent.id, agent.status);
+    if (agent.supervisor) return;
+    const key =
+      supervisorExplainKey(agent, "request") ??
+      // A chat that was already failed when the daemon started is not news.
+      (was !== undefined && was !== "failed" ? supervisorExplainKey(agent, "failed") : null) ??
+      (agent.status === "failed" ? null : supervisorExplainKey(agent, "paused"));
+    if (key) this.startExplanation(agent, key);
+  }
+
+  private startExplanation(agent: AgentInfo, key: string): void {
+    if (this.explanations.known(key)) return;
+    this.explanations.start(key, agent.engine ?? agent.provider, () =>
+      this.explainContext(agent, key),
+    );
+  }
+
+  /**
+   * Only what the explanation is written from: what waits, the exact message that started the
+   * turn labelled by who wrote it, and what the chat last said. Nothing else of the chat's history.
+   */
+  private explainContext(agent: AgentInfo, key: string): ExplainContext {
+    const items = agent.turnId ? this.store.agentTurnItems(agent.id, agent.turnId) : [];
+    const first = items.find((item) => item.kind === "user");
+    const prompt = first?.text.split(SUPERVISOR_REFERENCES_MARKER)[0]?.trim() ?? "";
+    const kind = explainKind(agent, key);
+    return {
+      // A chat known only by its first message has no name to call it by: "This chat".
+      chat: hasChosenChatName(agent) ? agent.paneName || agent.tabName || agent.name : "",
+      providers: [
+        ...new Set(
+          [
+            agent.providerLabel,
+            agentProviderName(agent.provider),
+            agent.engine && agentProviderName(agent.engine),
+            "Claude Code",
+            "Claude",
+            "Codex",
+          ].filter((name): name is string => !!name),
+        ),
+      ],
+      workspace:
+        [...this.store.snapshot().projects, ...(this.store.snapshot().closedProjects ?? [])].find(
+          (project) => project.id === agent.projectId,
+        )?.name ?? "",
+      waiting: waitingText(agent, kind),
+      kind,
+      trigger: explainTrigger(
+        first?.origin?.supervisorId ? { kind: "supervisor" } : { kind: "person" },
+        prompt,
+      ),
+      said: latestReply(this.store, agent, items)?.text.trim() ?? "",
+    };
+  }
+
+  /** A waiting item's explanation, once written, skipped, failed or out of time. */
+  async explain(request: SupervisorRequest): Promise<SupervisorResult> {
+    const op = request.operation;
+    if (op.kind !== "explain") return this.request(request);
+    try {
+      // Asked for now if it never was: an item that waited before the daemon started, or a
+      // paused queue behind a failure the person has already seen.
+      const agent = this.store.agent(op.sessionId);
+      const current = (["request", "failed", "paused"] as const).some(
+        (item) => supervisorExplainKey(agent, item) === op.key,
+      );
+      if (current && !agent.supervisor) this.startExplanation(agent, op.key);
+    } catch {
+      // A session since retired has nothing more to explain.
+    }
+    const explanation = await this.explanations.read(op.key);
+    return {
+      type: "supervisor.result",
+      requestId: request.requestId,
+      outcome: { status: "ok", deliveries: [], explanation: { key: op.key, ...explanation } },
+    };
+  }
+
   /** All adapters already normalize their native turn hooks into these events. */
   observe(event: AgentEvent): void {
     if (this.closed || (event.type !== "agent.state" && event.type !== "agent.item")) return;
+    if (event.type === "agent.state") this.explainWaiting(event.agent);
     const sessionId = event.type === "agent.state" ? event.agent.id : event.item.sessionId;
     // A delivery follows the target's state and the prompt it saves, never streamed reply text,
     // which arrives many times a second.

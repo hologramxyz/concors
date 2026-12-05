@@ -91,6 +91,7 @@ const symbols = {
   model: "sparkles",
   claude: "sparkles",
   opencode: "terminal",
+  antigravity: "sparkles",
   pi: "function",
   brain: "brain",
   shield: "shield",
@@ -104,6 +105,7 @@ const providerImages = {
   model: require("../../assets/codex.png"),
   claude: require("../../assets/claude.png"),
   opencode: require("../../assets/opencode.png"),
+  antigravity: require("../../assets/antigravity.png"),
 };
 
 function useGlassAvailability() {
@@ -488,7 +490,7 @@ function Control({
   const button = (press: (() => void) | undefined) => (
     <Button testID={`native-composer-${icon}`} onPress={press} modifiers={modifiers}>
       <ControlFace corners={corners} dark={dark} primary={primary} blocked={blocked}>
-        {icon === "model" || icon === "claude" || icon === "opencode" ? (
+        {icon === "model" || icon === "claude" || icon === "opencode" || icon === "antigravity" ? (
           <RNHostView matchContents>
             <RNImage
               source={providerImages[icon]}

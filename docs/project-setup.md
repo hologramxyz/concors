@@ -6,8 +6,8 @@ Existing projects, opened folders, and clones keep their selected folder. Closin
 
 The same **+** menu also offers:
 
-- **Open folder…** browses directories on the selected machine, including parent/home navigation, filtering, and an optional hidden-folder toggle. Entering an absolute path or `~/…` is also supported. The canonical folder name becomes the workspace name. Opening an already-open folder focuses its existing workspace and keeps its sessions.
-- **Clone repository…** accepts HTTPS, SSH/scp-style URLs, or an absolute local repository path. The destination defaults to `~/repos/<repository-name>` and remains editable. Concors creates `~/repos` when needed and never overwrites an existing destination. Git credentials and known hosts must already be configured on the machine.
+- **Open folder** browses directories on the selected machine, including parent/home navigation, filtering, and an optional hidden-folder toggle. Entering an absolute path or `~/…` is also supported. The canonical folder name becomes the workspace name. Opening an already-open folder focuses its existing workspace and keeps its sessions.
+- **Clone repository** accepts HTTPS, SSH/scp-style URLs, or an absolute local repository path. The destination defaults to `~/repos/<repository-name>` and remains editable. Concors creates `~/repos` when needed and never overwrites an existing destination. Git credentials and known hosts must already be configured on the machine.
 
 A bare path resolves beneath the daemon user's `~/repos`; a tilde refers to the machine, not the client device. The directory browser is bounded to 500 folders / 10,000 scanned entries per response; a direct path remains available for larger directories. It does not traverse symlinks automatically, but an explicitly entered symlink is canonicalized when opened.
 

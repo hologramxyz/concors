@@ -1,3 +1,4 @@
+import { BUILTIN_THEME_IDS } from "@concors/protocol";
 import { useState } from "react";
 import { Check, Copy, RefreshCw } from "lucide-react";
 import { useColorThemes } from "@/theme/color-theme-context";
@@ -12,7 +13,7 @@ export function ColorThemeSettings() {
     if (!catalog) return;
     try {
       await navigator.clipboard.writeText(
-        `Create a Concors color theme in this machine's theme directory:\n${catalog.directory}\n\nCreate the directory if needed, then save a file named my-theme.json. Use this JSON as a starting point:\n${JSON.stringify({ version: 1, id: "my-theme", name: "My theme", extends: "cobalt", light: { accent: "#3055bb" }, dark: { accent: "#a4bbff", terminal: { blue: "#a4bbff" } } }, null, 2)}\n\nUse a unique lowercase ID and six- or eight-digit hex colors. The app reloads files automatically; select the result in Settings → Appearance. No daemon restart is needed. Base palettes: concors, cobalt, dusk, forest, rose, sand, ocean. Both modes inherit unspecified colors from the base. You can override background, foreground, surface, sidebar, muted, mutedForeground, border, accent, accentForeground, selection, and terminal colors. Save atomically with a temporary file and rename when finished. Keep each JSON file below 32 KiB.`,
+        `Create a Concors color theme in this machine's theme directory:\n${catalog.directory}\n\nCreate the directory if needed, then save a file named my-theme.json. Use this JSON as a starting point:\n${JSON.stringify({ version: 1, id: "my-theme", name: "My theme", extends: "cobalt", light: { accent: "#3055bb" }, dark: { accent: "#a4bbff", terminal: { blue: "#a4bbff" } } }, null, 2)}\n\nUse a unique lowercase ID and six- or eight-digit hex colors. The app reloads files automatically; select the result in Settings → Appearance. No daemon restart is needed. Base palettes: ${BUILTIN_THEME_IDS.join(", ")}. Both modes inherit unspecified colors from the base. You can override background, foreground, surface, sidebar, muted, mutedForeground, border, accent, accentForeground, selection, and terminal colors. Save atomically with a temporary file and rename when finished. Keep each JSON file below 32 KiB.`,
       );
       setCopyError(null);
       setCopied(true);

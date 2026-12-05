@@ -113,7 +113,7 @@ test("the native workspace switcher lists open workspaces and answers with the c
   ).toEqual([
     { label: "Concors", description: "alex", selected: true },
     { label: "Concors", description: "forks", selected: false },
-    { label: "Open workspace…", description: undefined, selected: false },
+    { label: "Open workspace", description: undefined, selected: false },
   ]);
   // The sidebar's fallback mark (no favicon in SwiftUI) and its dots: a question here, a
   // finished chat in the fork.

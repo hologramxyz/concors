@@ -1,4 +1,6 @@
 import type { AgentItem } from "@concors/protocol";
+import { answeredNotice } from "./answered-notice";
+import { pausedNotice } from "./paused-notice";
 
 /**
  * Supervisor's note that a chat it watches has ended its turn: one sentence naming the chat and
@@ -88,6 +90,72 @@ export function finishedRuns<T extends AgentItem & { finishedLater?: true }>(
     }
   }
   return out.reverse();
+}
+
+/** A run of this many result rows shows only its latest; two stay as they are. */
+export const FOLD_FROM = 3;
+
+/** "8 earlier results": a fold holds two or more. */
+export const earlierResults = (count: number) => `${count} earlier results`;
+
+/** The chat a result row is about: an ended turn's, a paused queue's or an answered request's. */
+const resultChat = (entry: AgentItem) =>
+  finishedNotice(entry)?.sessionId ??
+  pausedNotice(entry)?.sessionId ??
+  answeredNotice(entry)?.sessionId;
+
+/** "design 2, Note 3": the chats a fold's rows are about, each name once, in order of appearance. */
+export function earlierChats(
+  rows: readonly AgentItem[],
+  nameOf: (sessionId: string) => string | undefined,
+): string {
+  const names = rows.map((row) => nameOf(resultChat(row) ?? "")).filter(Boolean);
+  return [...new Set(names)].join(", ");
+}
+
+/**
+ * Folds each run of `FOLD_FROM` or more result rows, from any chats, with nothing between them, to
+ * its latest row and, just above it, one entry holding the rows before it, keyed by the run's
+ * first. A finished or stopped turn folds, and so does a paused queue's quiet row; `needsReview`
+ * says whether a chat's queue is still paused with something in it, which its most recent paused
+ * notice asks the person to review, so that one never folds. An answered request folds too, but a
+ * run of nothing else is left to `answeredRuns`, which comes after this and counts them by kind.
+ * Any other row, a failed turn, or a notice whose chat cannot be named ends a run. Nothing is
+ * dropped: the rows are only drawn folded, and seen state never reads them.
+ */
+export function finishedFolds<T extends AgentItem & { earlierResults?: T[]; pausedLater?: true }>(
+  view: readonly T[],
+  known: (sessionId: string) => boolean,
+  needsReview: (sessionId: string) => boolean,
+): T[] {
+  const folds = (entry: T) => {
+    const chat = resultChat(entry);
+    if (!chat || !known(chat)) return false;
+    const finished = finishedNotice(entry);
+    if (finished) return finished.state !== "failed";
+    if (answeredNotice(entry)) return true;
+    return !!entry.pausedLater || !needsReview(chat);
+  };
+  const out: T[] = [];
+  let run: T[] = [];
+  const flush = () => {
+    const latest = run.at(-1);
+    const earlier = run.slice(0, -1);
+    const [first] = earlier;
+    if (latest && first && run.length >= FOLD_FROM && !run.every(answeredNotice))
+      out.push({ ...first, earlierResults: earlier } as T, latest);
+    else out.push(...run);
+    run = [];
+  };
+  for (const entry of view) {
+    if (folds(entry)) run.push(entry);
+    else {
+      flush();
+      out.push(entry);
+    }
+  }
+  flush();
+  return out;
 }
 
 /** A Markdown image, `![alt](source "title")`, which a quoted reply can only name, never show. */
@@ -233,4 +301,55 @@ function inlineCode(code: string): string {
  */
 export function ellipsisTrim(text: string): number {
   return /[.,:;\s]*$/.exec(text)?.[0].length ?? 0;
+}
+
+/** The last character a clamp to `count` lines shows in `element`, as its text node and the offset after it. */
+function clampEnd(element: HTMLElement, count: number) {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  let lines = 0;
+  let bottom = -Infinity;
+  let end: { node: Text; offset: number } | null = null;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node as Text;
+    for (let offset = 0; offset < text.length; offset++) {
+      range.setStart(text, offset);
+      range.setEnd(text, offset + 1);
+      const rect = range.getClientRects()[0];
+      if (!rect?.width) continue;
+      // A glyph below everything on the line so far starts the next line.
+      if (rect.top >= bottom) {
+        if (++lines > count) return end;
+        bottom = rect.bottom;
+      } else bottom = Math.max(bottom, rect.bottom);
+      end = { node: text, offset: offset + 1 };
+    }
+  }
+  return end;
+}
+
+/**
+ * Takes the stops a clamp to `count` lines would leave before its "…" (see `ellipsisTrim`) out of
+ * the shown text, so a cut sentence never reads "phones.…". Left alone if taking them out lets more
+ * of the text up onto the last line. Returns what puts them back, unless React has since rewritten
+ * the text.
+ */
+export function trimClampEnd(element: HTMLElement, count = 2): (() => void) | null {
+  const end = clampEnd(element, count);
+  if (!end) return null;
+  const { node, offset } = end;
+  const original = node.data;
+  const drop = ellipsisTrim(original.slice(0, offset));
+  if (!drop) return null;
+  const trimmed = original.slice(0, offset - drop) + original.slice(offset);
+  node.data = trimmed;
+  const after = clampEnd(element, count);
+  const restore = () => {
+    if (node.data === trimmed) node.data = original;
+  };
+  if (after?.node !== node || after.offset !== offset - drop) {
+    restore();
+    return null;
+  }
+  return restore;
 }
