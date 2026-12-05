@@ -38,17 +38,19 @@ const boardNeeds = async (page: Page) => {
 };
 
 /**
- * A Board column header's mark: whether Working's spinner turns, and Needs you's dot colour.
+ * A Board column header's mark: whether Working's spinner shows and turns, where its label starts,
+ * and Needs you's dot colour.
  */
 const headerMarks = (page: Page) =>
   page.locator("[data-board]").evaluate((board) => {
     const header = (group: string) =>
       board.querySelector(`[data-board-column="${group}"] section > div:first-child h2 button`);
-    const spinner = header("Working")?.querySelector("svg");
+    const spinner = header("Working")?.querySelector(":scope > span[aria-hidden] svg");
     const dot = header("Needs you")?.querySelector("span[aria-hidden] > span");
     return {
+      spinner: Boolean(spinner),
       spinning: spinner ? getComputedStyle(spinner).animationName !== "none" : null,
-      still: spinner?.hasAttribute("data-still") ?? null,
+      label: header("Working")?.querySelector("span:not([aria-hidden])")?.getBoundingClientRect().x,
       dotMuted: dot?.hasAttribute("data-muted") ?? null,
       dotClass: dot?.className ?? "",
     };
@@ -950,17 +952,19 @@ test("Overview switches between List and Board, filters by workspace, and rememb
     ).toEqual(order);
     await expect(board.locator("[data-board-card]", { hasText: "Release editor" })).toHaveCount(1);
     await expect(board.locator("[data-board-card]", { hasText: "Game QA" })).toHaveCount(0);
-    // Empty groups' headers say so: Working's spinner still and muted, Needs you's dot muted.
+    // Empty groups' headers say so: no spinner for Working, its label where it stands at 1; Needs
+    // you's dot muted.
     await expect(board.locator('[data-board-column="Working"] [data-board-card]')).toHaveCount(0);
     await expect(board.locator('[data-board-column="Needs you"] [data-board-card]')).toHaveCount(0);
     await expect
       .poll(() => headerMarks(page))
       .toMatchObject({
-        spinning: false,
-        still: true,
+        spinner: false,
+        spinning: null,
         dotMuted: true,
       });
-    expect((await headerMarks(page)).dotClass).toContain("bg-muted-foreground");
+    const empty = await headerMarks(page);
+    expect(empty.dotClass).toContain("bg-muted-foreground");
     for (const padding of await board
       .locator("[data-board-column]")
       .evaluateAll((columns) =>
@@ -983,11 +987,15 @@ test("Overview switches between List and Board, filters by workspace, and rememb
     await expect
       .poll(() => headerMarks(page))
       .toMatchObject({
+        spinner: true,
         spinning: true,
-        still: false,
         dotMuted: false,
       });
-    expect((await headerMarks(page)).dotClass).toContain("bg-warning");
+    const active = await headerMarks(page);
+    expect(active.dotClass).toContain("bg-warning");
+    // The mark's slot is kept at 0: Working's label starts at the same x either way.
+    expect(active.label).toBeDefined();
+    expect(active.label).toBe(empty.label);
     await views.getByRole("tab", { name: "List" }).click();
     await expect(overview).toBeVisible();
   } finally {
