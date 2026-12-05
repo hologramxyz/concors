@@ -52,9 +52,10 @@ export function GroupIcon({ group, failed = false }: { group: OverviewGroup; fai
  * The whole item is one target: a Needs you item opens the review (on a phone, the chat), any
  * other its chat; its own controls sit above it. A desktop List's Needs you row instead expands in
  * place, like a to-do, into a card: under its line, why it waits and what it asks, shown at once.
- * Asking and the answers sit on its line just left of the age: shown while the row is hovered,
- * focused or open, in the same place each time, and hidden at rest; a question's answers are its
- * choices, under the line. Escape inside it folds it again.
+ * Its answers sit on its line 12px after its sentence, always shown and in the same place open or
+ * shut, the sentence giving way so they fit; a question's is "Answer", which opens it to its choices
+ * under the line. Asking sits at the right, shown while the row is hovered, focused or open. Escape
+ * inside it folds it again.
  *
  * Two sizes only: the body size for names and where a List row stands, the small size for the rest.
  * Chat names in medium and the foreground colour; workspaces, ages, counts and where an item stands
@@ -156,14 +157,15 @@ export function OverviewCard({
         className={cn(reveal, (selected || open) && "opacity-100", className)}
       />
     );
-  // A List row's question has no answer on its line: opened, its choices are its answers. A shut List
-  // row shows its answers only while it is in hand, where an open one shows them, so each is plainly
-  // its own row's.
-  const answers = waiting && !(question && expand) && (
-    <span
-      className={cn("flex shrink-0 items-center gap-2", expand && !open && !selected && reveal)}
-    >
-      {approval ? (
+  // A List row's answers are always on its line, right after its sentence, and stay put as it opens
+  // and shuts. A question's is "Answer", which opens it; open, its choices are its answers.
+  const answers = waiting && !(question && expand && open) && (
+    <span data-overview-answers="" className="flex shrink-0 items-center gap-2">
+      {question && expand ? (
+        <Button size="xs" variant="outline" className={control} onClick={expand.onToggle}>
+          Answer
+        </Button>
+      ) : approval ? (
         <QuickApproval agent={agent} pending={approval} className={control} outline />
       ) : failed ? (
         <TryAgain key={agent.turnId ?? agent.id} agent={agent} className={control} outline />
@@ -287,12 +289,16 @@ export function OverviewCard({
       <div className="pointer-events-none relative flex h-[36px] min-w-0 items-center gap-2 px-3.5">
         <GroupIcon group={row.group} failed={failed} />
         {nameLine("max-w-1/2 shrink-0 text-ui")}
-        <p data-overview-sentence="" className={cn("min-w-0 flex-1 truncate text-ui", stands)}>
-          {sentence}
-        </p>
-        {/* Open or shut, every action stays on this line, where it was; open, asking shows. */}
+        {/* The sentence gives way so its answers always fit, 12px after its end. */}
+        <span className="flex min-w-0 items-center gap-[12px]">
+          <p data-overview-sentence="" className={cn("min-w-0 truncate text-ui", stands)}>
+            {sentence}
+          </p>
+          {answers}
+        </span>
+        <span aria-hidden="true" className="min-w-0 flex-1" />
+        {/* Asking at the right, while the row is in hand or open. */}
         {ask("ml-0")}
-        {answers}
         {changed()}
         {/* Ages line up in a slot of their own: "now", "5m", "12h", "3d". */}
         <span className={cn("w-8 shrink-0 text-right", quiet)}>{age}</span>

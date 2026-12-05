@@ -606,7 +606,7 @@ test("the review card says what the agent last said, and nothing twice", async (
     const rowActions = ownRow.getByRole("button", {
       name: /^(Allow once|Decline|Ask Supervisor)$/,
     });
-    await expect(rowActions).toHaveText(["Ask Supervisor", "Allow once", "Decline"]);
+    await expect(rowActions).toHaveText(["Allow once", "Decline", "Ask Supervisor"]);
     const rowBoxes = await lefts(rowActions);
     expect([...rowBoxes].sort((a, b) => a - b)).toEqual(rowBoxes);
     const rowSides = await ownRow.evaluate((li) => {
@@ -1186,12 +1186,17 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
           opacity *= Number(getComputedStyle(node).opacity);
         return opacity;
       });
-    // At rest a shut row shows no answers and no asking: only its mark, its name, where it stands
-    // and its age.
+    // At rest a shut row shows its answers, 12px after its sentence, but not asking.
     await page.mouse.move(0, 0);
-    for (const name of ["Ask Supervisor", "Allow once", "Decline"])
-      await expect.poll(() => shown(visibleButtons(name))).toBe(0);
-    // Hovered, the row takes the hover surface and shows them, where an open row has them.
+    await expect.poll(() => shown(visibleButtons("Ask Supervisor"))).toBe(0);
+    for (const name of ["Allow once", "Decline"])
+      await expect.poll(() => shown(visibleButtons(name))).toBe(1);
+    const sentenceEnd = await qa
+      .locator("[data-overview-sentence]")
+      .evaluate((el) => el.getBoundingClientRect().right);
+    const allowStart = (await visibleButtons("Allow once").boundingBox())?.x ?? 0;
+    expect(Math.round(allowStart - sentenceEnd)).toBe(12);
+    // Hovered, the row takes the hover surface and shows asking too; the answers stay put.
     const surface = (li: typeof qa) => li.evaluate((el) => getComputedStyle(el).backgroundColor);
     const rest = await surface(qa);
     await toggle("Game QA").hover({ position: { x: 8, y: 6 } });
@@ -1200,8 +1205,8 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     expect(await surface(qa)).not.toBe(rest);
     expect(await answerBoxes()).toEqual(before);
     await page.mouse.move(0, 0);
-    await expect.poll(() => shown(visibleButtons("Allow once"))).toBe(0);
-    // Tabbing onto it shows them too, and Tab then goes through asking and the answers.
+    await expect.poll(() => shown(visibleButtons("Ask Supervisor"))).toBe(0);
+    // Tabbing onto it shows asking too, and Tab then goes through the answers, then asking.
     await toggle("Release editor").focus();
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
@@ -1210,12 +1215,12 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
     await expect(toggle("Game QA")).toBeFocused();
-    await expect.poll(() => shown(visibleButtons("Allow once"))).toBe(1);
+    await expect.poll(() => shown(visibleButtons("Ask Supervisor"))).toBe(1);
     for (const [role, name] of [
       ["link", "Game QA"],
-      ["button", "Ask Supervisor"],
       ["button", "Allow once"],
       ["button", "Decline"],
+      ["button", "Ask Supervisor"],
     ] as const) {
       await page.keyboard.press("Tab");
       await expect(qa.getByRole(role, { name, exact: true })).toBeFocused();
@@ -1252,11 +1257,11 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     const line = await toggle("Game QA").boundingBox();
     const askBox = await visibleButtons("Ask Supervisor").boundingBox();
     const allowBox = await visibleButtons("Allow once").boundingBox();
-    // On the row's line, just left of the answers.
+    // On the row's line, at the right, past the answers.
     expect(
       askBox && line && askBox.y >= line.y && askBox.y + askBox.height <= line.y + line.height,
     ).toBe(true);
-    expect((askBox?.x ?? 0) + (askBox?.width ?? 0)).toBeLessThanOrEqual(allowBox?.x ?? 0);
+    expect(askBox?.x ?? 0).toBeGreaterThanOrEqual((allowBox?.x ?? 0) + (allowBox?.width ?? 0));
 
     // A second click folds it.
     await toggle("Game QA").click({ position: { x: 8, y: 6 } });
@@ -1278,14 +1283,14 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     await expect(toggle("Release editor")).toHaveAttribute("aria-expanded", "false");
     await expect(toggle("Release editor")).toBeFocused();
 
-    // From the keyboard: Enter and Space toggle it; Tab goes to its name, asking, then its answers,
+    // From the keyboard: Enter and Space toggle it; Tab goes to its name, its answers, then asking,
     // in order.
     await toggle("Game QA").focus();
     await page.keyboard.press("Enter");
     await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "true");
     await page.keyboard.press("Tab");
     await expect(qa.getByRole("link", { name: "Game QA", exact: true })).toBeFocused();
-    for (const name of ["Ask Supervisor", "Allow once", "Decline"]) {
+    for (const name of ["Allow once", "Decline", "Ask Supervisor"]) {
       await page.keyboard.press("Tab");
       await expect(qa.getByRole("button", { name, exact: true })).toBeFocused();
     }
@@ -1295,12 +1300,12 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     await page.keyboard.press(" ");
     await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "true");
 
-    // A question's row has no answer on its line, shut, hovered or open; opened, its choices sit on
-    // the row's card with no frame of their own, and their one Submit is its only answer.
+    // A question's row has "Answer" on its line, shut or hovered, and none open; opened, its
+    // choices sit on the row's card with no frame of their own, and their one Submit is its answer.
     const hud = row("HUD polish");
-    await expect(hud.getByRole("button", { name: "Answer", exact: true })).toHaveCount(0);
+    await expect(hud.getByRole("button", { name: "Answer", exact: true })).toBeVisible();
     await toggle("HUD polish").hover({ position: { x: 8, y: 6 } });
-    await expect(hud.getByRole("button", { name: "Answer", exact: true })).toHaveCount(0);
+    await expect(hud.getByRole("button", { name: "Answer", exact: true })).toBeVisible();
     await expect.poll(() => shown(hud.getByRole("button", { name: "Ask Supervisor" }))).toBe(1);
     await toggle("HUD polish").click({ position: { x: 8, y: 6 } });
     await expect(hud.getByRole("radio").first()).toBeVisible();
@@ -1343,6 +1348,85 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     await row("Release editor").getByRole("link", { name: "Release editor", exact: true }).click();
     await expect(page.getByTestId("supervisor-page")).toHaveCount(0);
     await expect(page.getByRole("log").first()).toBeVisible();
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
+});
+
+test("List answers are always on the line after the sentence: a question's Answer opens it, and a long sentence gives way", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const url = "ws://127.0.0.1:7429/ws";
+  const cleanup = await seedSupervisorWorkspaces(url, { bot: botName(), delegate: false });
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "List answers", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  const agent = (id: string) => control.agents.find((a) => a.id === id);
+  const run = async (operation: Parameters<typeof control.requestAgent>[0]) => {
+    const result = await control.requestAgent(operation, crypto.randomUUID());
+    expect(result.outcome.status).toBe("ok");
+  };
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    await run({ kind: "send", sessionId: cleanup.tests, text: "Please approve the test command" });
+    await expect.poll(() => agent(cleanup.tests)?.status).toBe("needs_input");
+    await run({ kind: "send", sessionId: cleanup.ui, text: "I have a question" });
+    await expect.poll(() => agent(cleanup.ui)?.status).toBe("needs_input");
+    await signedIn(page, "Simone", undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const needsYou = list(page).getByRole("region", { name: "Needs you" });
+    const row = (chat: string) =>
+      needsYou.locator("[data-overview-needs-row]").filter({
+        has: page.getByRole("button", { name: `Review ${chat}` }),
+      });
+    await page.mouse.move(0, 0);
+    // Every Needs you row shows its answers at rest, 12px after its sentence.
+    for (const [chat, first] of [
+      ["Game QA", "Allow once"],
+      ["HUD polish", "Answer"],
+    ] as const) {
+      const line = row(chat);
+      const button = line.getByRole("button", { name: first, exact: true });
+      await expect(button).toBeVisible();
+      await expect(button).toHaveCSS("opacity", "1");
+      await expect(button).toHaveAttribute("data-variant", "outline");
+      const end = await line
+        .locator("[data-overview-sentence]")
+        .evaluate((el) => el.getBoundingClientRect().right);
+      expect(Math.round(((await button.boundingBox())?.x ?? 0) - end)).toBe(12);
+    }
+    // A question's "Answer" opens the row, and hides while it is open: its choices are below.
+    const hud = row("HUD polish");
+    await hud.getByRole("button", { name: "Answer", exact: true }).click();
+    await expect(hud.getByRole("button", { name: "Review HUD polish" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await expect(hud.getByRole("button", { name: "Answer", exact: true })).toHaveCount(0);
+    await expect(hud.getByRole("button", { name: /Submit answer/ })).toBeVisible();
+    await hud
+      .getByRole("button", { name: "Review HUD polish" })
+      .click({ position: { x: 8, y: 6 } });
+    await expect(hud.getByRole("button", { name: "Answer", exact: true })).toBeVisible();
+
+    // Narrow, the sentence is cut short and the answers still fit before the age.
+    await page.setViewportSize({ width: 720, height: 800 });
+    const qa = row("Game QA");
+    const sentence = qa.locator("[data-overview-sentence]");
+    await expect.poll(() => sentence.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    const lineBox = await qa.getByRole("button", { name: "Review Game QA" }).boundingBox();
+    for (const name of ["Allow once", "Decline"]) {
+      const box = await qa.getByRole("button", { name, exact: true }).boundingBox();
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
+        (lineBox?.x ?? 0) + (lineBox?.width ?? 0),
+      );
+    }
   } finally {
     off();
     control.disconnect();
