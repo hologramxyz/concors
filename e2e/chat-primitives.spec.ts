@@ -101,15 +101,15 @@ test("a command failure and its retry stay in one timed activity group", async (
     const timeline = page.getByRole("log");
     const activity = timeline.getByRole("article", { name: "Turn activity", exact: true });
     await expect(activity).toHaveCount(1);
-    const waiting = activity.getByRole("button", {
-      name: /Waiting for your approval.*1 command failed/,
-    });
-    await expect(waiting).toHaveAttribute("aria-expanded", "false");
-    await expect(waiting.getByLabel("Elapsed time")).toBeVisible();
+    const activityButton = activity.getByRole("button", { name: /Activity.*1 command failed/ });
+    await expect(activityButton).toHaveAttribute("aria-expanded", "false");
+    const waiting = page.locator("[data-chat-footer] [data-live-line]");
+    await expect(waiting).toHaveText("Waiting for your approval");
+    await expect(waiting.getByLabel("Elapsed time")).toHaveCount(0);
     await expect(timeline.getByText("I found the issue and will retry the command.")).toBeVisible();
     const allow = page.getByRole("button", { name: "Allow once", exact: true });
     await expect(allow).toBeVisible();
-    await waiting.click();
+    await activityButton.click();
 
     const calls = activity.getByRole("article", { name: "Tool call", exact: true });
     // The retry is already visible while it waits for approval.
@@ -135,7 +135,7 @@ test("a command failure and its retry stay in one timed activity group", async (
     await expect(calls.nth(1).getByText("Tests: 1 failed", { exact: false })).toBeVisible();
     await expect(calls.nth(3)).toContainText("pnpm test --run");
     await worked.click();
-    await expect(page.getByText("The retry passed.")).toBeVisible();
+    await expect(timeline.getByText("The retry passed.")).toBeVisible();
     await expect(worked).toHaveAttribute("aria-expanded", "false");
 
     await page.reload();

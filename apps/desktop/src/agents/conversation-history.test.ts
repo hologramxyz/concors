@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { AgentInfoSchema, type AgentConversation, type AgentItem } from "@concors/protocol";
 import { ConversationHistory, HISTORY_WINDOW, type HistoryCursor } from "./conversation-history";
+import { activeTurnPlan } from "./turn-status";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const agent = AgentInfoSchema.parse({
@@ -341,6 +342,55 @@ it("does not fetch on resume while the reader is paged away from the tail", asyn
   const calls = read.mock.calls.length;
   await history.resume();
   expect(read).toHaveBeenCalledTimes(calls);
+});
+
+it("tracks active plan and tool updates without splicing them into an older page", async () => {
+  const { history } = fixture();
+  await history.load("latest");
+  for (let i = 0; i < 4; i++) await history.load("earlier");
+  expect(history.getSnapshot().hasNewer).toBe(true);
+  const reading = history.getSnapshot().items;
+  const plan: AgentItem = {
+    ...item(801),
+    turnId: "current",
+    kind: "plan",
+    status: "running",
+    presentation: { type: "plan", steps: [{ step: "Validate", status: "inProgress" }] },
+  };
+  const tool: AgentItem = { ...item(802), turnId: "current", kind: "tool", status: "running" };
+  history.receive(plan);
+  history.receive(tool);
+  expect(history.getSnapshot().items).toBe(reading);
+  expect(history.getSnapshot().turnStatus).toEqual(expect.arrayContaining([plan, tool]));
+});
+
+it("restores the checklist on opening a long turn, without inserting a gap in the transcript", async () => {
+  const { page } = fixture();
+  const activePlan: AgentItem = {
+    ...item(5),
+    turnId: "current",
+    kind: "plan",
+    status: "running",
+    presentation: { type: "plan", steps: [{ step: "Validate", status: "inProgress" }] },
+  };
+  const active = { ...agent, turnId: activePlan.turnId, status: "working" as const };
+  const history = new ConversationHistory(async (cursor) => {
+    const result = page(cursor);
+    return {
+      ...result,
+      agent: active,
+      items: result.items.map((entry) => ({ ...entry, turnId: active.turnId })),
+      activePlan,
+    };
+  });
+  await history.load("latest");
+  expect(history.getSnapshot().items).toHaveLength(80);
+  expect(history.getSnapshot().items.some((entry) => entry.id === activePlan.id)).toBe(false);
+  expect(activeTurnPlan(history.getSnapshot().turnStatus, active.turnId)).toEqual(activePlan);
+  const updated = { ...activePlan, revision: 1, text: "Updated while reopening" };
+  history.receive(updated);
+  await history.load("latest");
+  expect(activeTurnPlan(history.getSnapshot().turnStatus, active.turnId)).toEqual(updated);
 });
 
 it("ignores a replayed history streamed before the first page, then opens at its latest", async () => {

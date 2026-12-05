@@ -61,6 +61,7 @@ export class TestAgentProvider implements AgentProvider {
   closed = false;
   private childReads = 0;
   private mcpSignedIn = false;
+  private reviewTurn: string | undefined;
   readonly provider: AgentProviderId;
   private readonly tools?: Parameters<AgentProviderFactory>[3] | undefined;
   constructor(
@@ -273,6 +274,7 @@ export class TestAgentProvider implements AgentProvider {
         model: this.provider === "codex" ? "fixture" : `fixture-${this.provider}`,
       };
     if (method === "turn/interrupt") {
+      this.reviewTurn = undefined;
       this.finish("interrupted");
       return {};
     }
@@ -283,6 +285,16 @@ export class TestAgentProvider implements AgentProvider {
       /^<concors-tools>[\s\S]*?<\/concors-tools>\n\n/,
       "",
     );
+    if (text === "Review the workspace and recommend what to do next") {
+      const turnId = this.turnId;
+      this.reviewTurn = turnId;
+      void this.reviewWorkspace(turnId).catch(() => this.finish("failed", turnId));
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
+    if (text === "Add regression tests" || text === "Update the release notes") {
+      this.reply(this.turnId, "I’ve captured that as the next step for this workspace.");
+      return { turn: { id: this.turnId, status: "inProgress", items: [] } };
+    }
     if (
       this.tools?.env?.CONCORS_CONTROL_URL &&
       text === "Check the game and the release notes. Tell me when anything needs my approval."
@@ -739,6 +751,97 @@ export class TestAgentProvider implements AgentProvider {
         }, 150);
     }
     return { turn: { id: this.turnId, status: "inProgress", items: [] } };
+  }
+  private async reviewWorkspace(turnId: string) {
+    const itemId = `review-${turnId}`;
+    const commands = ["rg --files", "pnpm test", "pnpm lint"];
+    const steps = [
+      "Inspect the workspace",
+      "Check the regression coverage",
+      "Review release notes",
+    ];
+    const sections = [
+      [
+        "Workspace layout",
+        "The project has a shared chat surface, a daemon that handles provider events, and a browser acceptance suite that exercises the whole flow.",
+      ],
+      [
+        "Where the work starts",
+        "The composer sends a prompt to the local daemon. The daemon updates the turn and then streams tool calls and assistant messages back to the chat.",
+      ],
+      [
+        "What I looked for",
+        "I traced updates that might arrive while someone is reading a long response. The chat history and the current turn can move independently, even in the same pane.",
+      ],
+      [
+        "Scroll behavior",
+        "Following the newest output is helpful until the reader scrolls back. Taking them back to the bottom after every tool update would make the transcript hard to read.",
+      ],
+      [
+        "Coverage gaps",
+        "The existing scenarios exercise tool disclosure and interrupting a running turn. Tests should also cover what stays visible when the first activity row scrolls out of view.",
+      ],
+      [
+        "Keyboard paths",
+        "The composer and its buttons need to remain usable while a turn is running. Reduced motion should preserve the working label and the elapsed time.",
+      ],
+      [
+        "Release notes",
+        "The notes should explain that the plan and live status now follow the composer instead of getting pushed offscreen by the response.",
+      ],
+      [
+        "Recommendation",
+        "Start with regression coverage for the live status, then document how to follow a plan from a long conversation.",
+      ],
+    ];
+    const delay = process.env["CONCORS_RECORD_PINNED_PLAN"] === "1" ? 4050 : 900;
+    const plan = (active: number) =>
+      this.emit("turn/plan/updated", {
+        plan: steps.map((step, index) => ({
+          step,
+          status: index < active ? "completed" : index === active ? "inProgress" : "pending",
+        })),
+      });
+    const command = (index: number, done = false) =>
+      this.emit(done ? "item/completed" : "item/started", {
+        item: {
+          id: `review-tool-${index}-${turnId}`,
+          type: "commandExecution",
+          command: commands[index],
+          status: done ? "completed" : "inProgress",
+        },
+      });
+    plan(0);
+    command(0);
+    this.emit("item/started", { item: { id: itemId, type: "agentMessage", text: "" } });
+    let message = "";
+    for (const [index, [title, detail]] of sections.entries()) {
+      if (this.closed || this.turnId !== turnId || this.reviewTurn !== turnId) return;
+      if (index === 3 || index === 6) {
+        const next = index / 3;
+        command(next - 1, true);
+        plan(next);
+        command(next);
+      }
+      const delta = `## ${title}\n\n${detail}\n\n> Review checkpoint ${index + 1} of ${sections.length}: ${steps[Math.floor(index / 3)]}.\n\n`;
+      message += delta;
+      this.emit("item/agentMessage/delta", { itemId, delta });
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+    if (this.closed || this.turnId !== turnId || this.reviewTurn !== turnId) return;
+    command(2, true);
+    plan(steps.length);
+    this.emit("item/completed", {
+      item: {
+        id: itemId,
+        type: "agentMessage",
+        text:
+          message +
+          "The workspace review is complete. I found one gap in scroll coverage and a small update for the release notes.\n\nWhat would you like me to do next?\n\n- Add regression tests\n- Update the release notes",
+      },
+    });
+    this.reviewTurn = undefined;
+    this.finish("completed", turnId);
   }
   private async supervisorDelegationFixture(turnId: string) {
     const { sessions } = (await this.supervisorControl({ kind: "sessions" })) as {

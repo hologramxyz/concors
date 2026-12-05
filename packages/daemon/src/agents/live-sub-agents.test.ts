@@ -79,6 +79,31 @@ it("reports a running sub-agent that has left the latest page of its chat", asyn
   expect(page.liveSubAgents?.[0]?.position).toBeGreaterThan(0);
 });
 
+it("reports the current checklist when a long turn pushes it out of the latest page", async () => {
+  const { workspace, id } = await setup();
+  workspace.saveAgent({ ...workspace.agent(id), turnId: "turn", status: "working" });
+  const plan = workspace.saveAgentItem(
+    row(id, "plan:turn", {
+      kind: "plan",
+      presentation: { type: "plan", steps: [{ step: "Inspect", status: "inProgress" }] },
+    }),
+  );
+  workspace.saveAgentItem(row(id, "proposal", { kind: "plan", presentation: undefined }));
+  for (let index = 0; index < 100; index++)
+    workspace.saveAgentItem(
+      row(id, `filler-${index}`, { kind: "assistant", presentation: undefined }),
+    );
+  const updated = workspace.saveAgentItem({
+    ...plan,
+    presentation: { type: "plan", steps: [{ step: "Validate", status: "inProgress" }] },
+  });
+  expect(updated.position).toBe(plan.position);
+  const page = workspace.agentConversation(id);
+  expect(page.items).toHaveLength(80);
+  expect(page.items.some((item) => item.id === plan.id)).toBe(false);
+  expect(page).toMatchObject({ activePlan: updated });
+});
+
 it("keeps the newest running sub-agents when a chat has more than one read reports", async () => {
   const { workspace, id } = await setup();
   for (let index = 0; index < MAX_LIVE_SUB_AGENTS + 3; index++)
