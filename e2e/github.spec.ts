@@ -510,7 +510,7 @@ test("organization repositories scroll, paginate and retry a failed page", async
   await page.getByRole("button", { name: "Switch machine" }).click();
   await page.getByRole("menuitem", { name: /Second machine/ }).click();
   await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Clone repository…", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Clone repository", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "GitHub account: alice" }).click();
   await page.getByRole("menuitemradio", { name: /^acme\b/ }).click();
