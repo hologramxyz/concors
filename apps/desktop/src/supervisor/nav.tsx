@@ -21,8 +21,8 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { chatState } from "@/workspace/sidebar-rows";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { supervisorPane } from "./pane";
-import { botShape } from "./bot-shapes";
 import { BotIcon } from "./bot-icon";
+import { BotCharacterMark } from "./bot-character-mark";
 import { useChatOwners, useSupervisorSidebar } from "./use-overview";
 import { ChatOwnerContext } from "./chat-owner";
 import { BotDialog, BotSettingsDialog } from "./bot-dialog";
@@ -36,6 +36,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+
+/** Each Bots row's character: the row about 52px tall with its padding. */
+const ROW_MARK = 36;
 
 export function SupervisorNav({
   workspace,
@@ -89,7 +92,7 @@ export function SupervisorNav({
           : undefined
       }
       className={cn(
-        "group/row flex items-start rounded-md hover:bg-sidebar-accent/70 has-[[aria-expanded=true]]:bg-sidebar-accent/70",
+        "group/row flex items-center rounded-md hover:bg-sidebar-accent/70 has-[[aria-expanded=true]]:bg-sidebar-accent/70",
         selected &&
           "bg-sidebar-accent hover:bg-sidebar-accent has-[[aria-expanded=true]]:bg-sidebar-accent",
       )}
@@ -101,53 +104,66 @@ export function SupervisorNav({
         aria-current={selected ? "page" : undefined}
         data-bot-id={botId ?? undefined}
         className={cn(
-          "flex min-w-0 flex-1 flex-col rounded-md px-2 py-2 text-ui",
+          "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-2 text-ui",
           selected ? "text-sidebar-foreground" : "text-muted-foreground",
         )}
       >
-        <span className="flex w-full items-center gap-2">
+        {/* Its character, still, centred on the row: a bot's own, the Supervisor's avatar. */}
+        {bot ? (
+          <BotCharacterMark workspace={workspace} botId={bot.id} size={ROW_MARK} />
+        ) : (
           <BotIcon
-            shape={botShape(workspace, bot?.id ?? null)}
-            className="size-4 shrink-0"
+            shape="supervisor"
+            data-row-mark=""
+            className="block shrink-0"
+            style={{ width: ROW_MARK, height: ROW_MARK }}
             aria-hidden="true"
           />
-          <span className="min-w-0 flex-1 truncate text-left">{name}</span>
-          {agent && (dot || state === "working") && (
+        )}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex w-full items-center gap-2">
             <span
-              role="img"
-              aria-label={`Agent status: ${chatAgentStatus(agent).status}`}
-              data-row-state={state}
-              className="flex size-4 shrink-0 items-center justify-center"
+              data-bot-row-name=""
+              className="min-w-0 flex-1 truncate text-left font-medium text-foreground"
             >
-              {state === "working" ? (
-                <AgentLoadingIcon className="size-3.5" />
-              ) : (
-                <SidebarDot dot={state} failed={agent.status === "failed"} />
-              )}
+              {name}
             </span>
-          )}
-          {!!count && !selected && (
-            <span className="text-xs tabular-nums" aria-label={`${count} need you`}>
-              {count}
+            {agent && (dot || state === "working") && (
+              <span
+                role="img"
+                aria-label={`Agent status: ${chatAgentStatus(agent).status}`}
+                data-row-state={state}
+                className="flex size-4 shrink-0 items-center justify-center"
+              >
+                {state === "working" ? (
+                  <AgentLoadingIcon className="size-3.5" />
+                ) : (
+                  <SidebarDot dot={state} failed={agent.status === "failed"} />
+                )}
+              </span>
+            )}
+            {!!count && !selected && (
+              <span className="text-xs tabular-nums" aria-label={`${count} need you`}>
+                {count}
+              </span>
+            )}
+          </span>
+          {detail && (
+            <span
+              data-bot-detail
+              className="block w-full truncate text-left text-xs text-muted-foreground"
+            >
+              {detail}
             </span>
           )}
         </span>
-        {detail && (
-          // Under the name, past the icon and its gap.
-          <span
-            data-bot-detail
-            className="block w-full truncate pl-6 text-left text-xs text-muted-foreground"
-          >
-            {detail}
-          </span>
-        )}
       </button>
       {actions ? (
         <DropdownMenu open={menu} onOpenChange={setMenu}>
           <SidebarTooltip content="Bot options">
             <DropdownMenuTrigger
               aria-label={`Actions for ${name}`}
-              className="mobile-tap-target mt-1.5 flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:text-sidebar-foreground aria-expanded:opacity-100 [@media(hover:none)]:opacity-100"
+              className="mobile-tap-target flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:text-sidebar-foreground aria-expanded:opacity-100 [@media(hover:none)]:opacity-100"
             >
               <Ellipsis className="size-4" />
             </DropdownMenuTrigger>

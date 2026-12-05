@@ -39,9 +39,14 @@ export function botLook(
   botId: string,
 ): BotLook {
   const stored = workspace?.bots?.find((bot) => bot.id === botId)?.appearance;
+  return lookOf(stored, botShape(workspace, botId));
+}
+
+/** `botLook` from its parts: a bot's stored look, if any, and the shape it showed before. */
+export function lookOf(stored: unknown, shape: BotShape): BotLook {
   if (stored) {
     const result = validateAppearance(stored);
     if (result.ok) return { appearance: result.appearance, saved: true };
   }
-  return { appearance: startingLook(botShape(workspace, botId)), saved: false };
+  return { appearance: startingLook(shape), saved: false };
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState, type SVGProps } from "react";
+import { useReducedMotion } from "./reduced-motion";
 import { cn } from "cn";
 import type { BotShape } from "./bot-shapes";
 
@@ -30,23 +31,6 @@ const EYE_LINE: Record<BotShape, number> = {
   hexagon: 11,
   pentagon: 11.4,
 };
-
-const motionQuery = () =>
-  typeof window === "undefined"
-    ? undefined
-    : window.matchMedia?.("(prefers-reduced-motion: reduce)");
-
-function useReducedMotion() {
-  const [reduced, setReduced] = useState(() => motionQuery()?.matches ?? false);
-  useEffect(() => {
-    const query = motionQuery();
-    if (!query) return;
-    const change = () => setReduced(query.matches);
-    query.addEventListener("change", change);
-    return () => query.removeEventListener("change", change);
-  }, []);
-  return reduced;
-}
 
 /** Blinks after a random 3 to 6 seconds, again and again, so bots never blink in step. */
 function useBlink(enabled: boolean) {

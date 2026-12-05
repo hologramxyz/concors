@@ -50,7 +50,38 @@ async function expectLook(
   dialog: Locator,
   look: { body: string; palette: string; material: string; face: string },
 ) {
-  const preview = dialog.locator("[data-bot-preview] .supervisor-character");
+  await expectCharacter(dialog.locator("[data-bot-preview] .supervisor-character"), look);
+}
+
+/**
+ * The colour at the middle of a character's body, as drawn on its canvas: [r, g, b], or null
+ * before it has drawn.
+ */
+function bodyColor(character: Locator) {
+  return character.evaluate((el) => {
+    const canvas = el.querySelector("canvas");
+    if (!canvas?.width) return null;
+    // A copy, whatever context the character draws with.
+    const copy = document.createElement("canvas");
+    [copy.width, copy.height] = [canvas.width, canvas.height];
+    const context = copy.getContext("2d", { willReadFrequently: true });
+    context?.drawImage(canvas, 0, 0);
+    const [r, g, b, a] =
+      context?.getImageData(canvas.width / 2, canvas.height * 0.72, 1, 1).data ?? [];
+    return a ? [r ?? 0, g ?? 0, b ?? 0] : null;
+  });
+}
+
+/** A CSS colour as [r, g, b]. */
+const rgb = (css: string) => (css.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+const near = (a: number[] | null, b: number[]) =>
+  !!a && Math.hypot(...a.map((value, i) => value - (b[i] ?? 0))) < 70;
+
+/** A character element draws `look`. */
+async function expectCharacter(
+  preview: Locator,
+  look: { body: string; palette: string; material: string; face: string },
+) {
   await expect(preview).toHaveAttribute("data-body-shape", look.body);
   await expect(preview).toHaveAttribute("data-palette", look.palette);
   await expect(preview).toHaveAttribute("data-material", look.material);
@@ -471,6 +502,23 @@ for (const scheme of ["light", "dark"] as const) {
       await page.keyboard.press("Enter");
       await expect(dialog).toHaveCount(0);
       await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+      // Its sidebar row and its page's header draw the look it was made with, 36px and 28px.
+      const made = { body: "pebble", palette: "sky", material: "solid", face: "face-starry" };
+      const botRow = page
+        .locator("[data-bot-row]")
+        // By CSS: while a dialog is open, the page behind it is hidden from role queries.
+        .filter({ has: page.locator(`button[aria-label="${name}"]`) });
+      const rowCharacter = botRow.locator("[data-bot-character] .supervisor-character");
+      const titleCharacter = page.locator(
+        "[data-bot-title] [data-bot-character] .supervisor-character",
+      );
+      await expectCharacter(rowCharacter, made);
+      await expectCharacter(titleCharacter, made);
+      await expect(botRow.locator("[data-bot-character]")).toHaveCSS("width", "36px");
+      await expect(page.locator("[data-bot-title] [data-bot-character]")).toHaveCSS(
+        "width",
+        "28px",
+      );
 
       // Escape closes "+" and gives focus back to it.
       await opener.click();
@@ -516,8 +564,26 @@ for (const scheme of ["light", "dark"] as const) {
       await settings.getByRole("textbox", { name: "Name", exact: true }).fill(name);
       await expect(save).toBeDisabled();
       await choice(settings, "Color", "Violet").click();
+      // The colours the dialog shows for Sky and Violet, to compare with what is drawn.
+      const swatch = async (label: string) =>
+        rgb(
+          await settings
+            .getByRole("radiogroup", { name: "Color" })
+            .locator("label")
+            .filter({ has: page.getByRole("radio", { name: label }) })
+            .locator("[data-swatch]")
+            .evaluate((el) => getComputedStyle(el).backgroundColor),
+        );
+      const [sky, violet] = [await swatch("Sky"), await swatch("Violet")];
+      await expect.poll(() => bodyColor(rowCharacter).then((c) => near(c, sky))).toBe(true);
       await save.click();
       await expect(settings).toHaveCount(0);
+      // Without a reload, the sidebar and the header draw it in its new colour.
+      const changed = { ...made, palette: "violet" };
+      await expectCharacter(rowCharacter, changed);
+      await expectCharacter(titleCharacter, changed);
+      for (const character of [rowCharacter, titleCharacter])
+        await expect.poll(() => bodyColor(character).then((c) => near(c, violet))).toBe(true);
       // Saved with the role it had: its empty chat still greets as an Engineer.
       await expect(page.locator("[data-bot-welcome]")).toContainText(
         `Hi, I'm ${name}. I build features and fix bugs`,

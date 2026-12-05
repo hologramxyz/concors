@@ -6,7 +6,7 @@ import {
   DaemonConnection,
   describeDaemonEndpoint,
 } from "../../packages/daemon-client/src/index.ts";
-import type { LayoutNode } from "../../packages/protocol/src/index.ts";
+import type { BotAppearance, LayoutNode } from "../../packages/protocol/src/index.ts";
 
 export const delegationPrompt =
   "Check the game and the release notes. Tell me when anything needs my approval.";
@@ -248,8 +248,8 @@ function cleanup(
   };
 }
 
-/** Makes a bot with nothing to show yet, for specs about its own page. */
-export async function makeBot(url: string, name: string) {
+/** Makes a bot with nothing to show yet, for specs about its own page, with a look if given. */
+export async function makeBot(url: string, name: string, appearance?: BotAppearance) {
   const transport = new DaemonConnection({
     endpoint: describeDaemonEndpoint(url),
     client: { kind: "test", name: "bot fixture", version: "0.0.0" },
@@ -259,7 +259,7 @@ export async function makeBot(url: string, name: string) {
     await transport.connect();
     await expect.poll(() => transport.workspace).not.toBeNull();
     const created = await transport.requestSupervisor(
-      { kind: "create-bot", name },
+      { kind: "create-bot", name, ...(appearance ? { appearance } : {}) },
       crypto.randomUUID(),
     );
     if (created.outcome.status !== "ok" || !created.outcome.project)

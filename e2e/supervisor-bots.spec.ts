@@ -91,38 +91,54 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await expect(page.getByRole("button", { name: "Supervisor", exact: true })).not.toHaveAttribute(
     "aria-current",
   );
-  // Every bot is an avatar: the Supervisor's own shape, a bot's solid shape with eyes in the
-  // page's background colour. Sidebar avatars stay still. The Supervisor's is never under 16px,
-  // and at this size its eyes are two dots, large enough to stay visible.
+  // Every Bots row starts with a 36px picture, centred on the row: the Supervisor's own avatar,
+  // its eyes two dots, and each bot's own character, still, with its name beside it.
   const supervisorRow = page.getByRole("button", { name: "Supervisor", exact: true });
   const supervisorMark = supervisorRow.locator('svg[data-bot-mark="supervisor"]');
   await expect(supervisorMark).toBeVisible();
-  await expect(supervisorMark).toHaveCSS("width", "16px");
+  await expect(supervisorMark).toHaveCSS("width", "36px");
   await expect(supervisorMark.locator("[data-bot-eyes] [data-bot-eye-dot]")).toHaveCount(2);
-  await expect(supervisorMark.locator("[data-bot-eye-dot]").first()).toHaveAttribute("r", "1.6");
-  for (const mark of await page
-    .getByRole("navigation", { name: "Primary" })
-    .locator('svg[data-bot-mark="supervisor"]')
-    .all())
-    expect((await mark.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(16);
-  const mark = row.locator("svg[data-bot-mark]");
-  await expect(mark.locator("path")).toHaveAttribute("fill", "currentColor");
-  await expect(mark).toHaveAttribute(
-    "data-bot-mark",
-    /^(square|triangle|diamond|hexagon|pentagon)$/,
+  const mark = row.locator(`[data-bot-character] .supervisor-character`);
+  await expect(mark).toHaveAttribute("data-material-status", "ready");
+  await expect(row.locator("[data-bot-character]")).toHaveCSS("width", "36px");
+  await expect(row.locator("[data-bot-character]")).toHaveCSS("height", "36px");
+  // The character fills its box exactly, never set on the line's baseline.
+  expect(await row.locator("[data-bot-character] .supervisor-character").boundingBox()).toEqual(
+    await row.locator("[data-bot-character]").boundingBox(),
   );
-  await expect(mark.locator("[data-bot-eyes] rect")).toHaveCount(2);
-  await expect(mark.locator("[data-bot-eyes]")).toHaveAttribute("fill", "var(--background)");
-  await expect(
-    page.getByRole("navigation", { name: "Primary" }).locator("[data-blink]"),
-  ).toHaveCount(0);
-  // Its avatar and name sit at the left of the page's header, the avatar at 20px; with nothing
-  // waiting there is no Needs you line. No avatar floats over its chat.
+  // With nothing said yet, its name alone, centred beside the character; the rows line up.
+  await expect(row.locator("[data-bot-detail]")).toHaveCount(0);
+  const centre = (box: { y: number; height: number } | null) => (box ? box.y + box.height / 2 : 0);
+  const left = (box: { x: number } | null) => box?.x ?? 0;
+  const [botMarkBox, botNameBox, supMarkBox, supNameBox] = [
+    await row.locator("[data-bot-character]").boundingBox(),
+    await row.locator("[data-bot-row-name]").boundingBox(),
+    await supervisorMark.boundingBox(),
+    await supervisorRow.locator("[data-bot-row-name]").boundingBox(),
+  ];
+  expect(Math.abs(centre(botNameBox) - centre(botMarkBox))).toBeLessThanOrEqual(1);
+  expect(Math.abs(left(botMarkBox) - left(supMarkBox))).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(left(botNameBox) - left(supNameBox))).toBeLessThanOrEqual(0.5);
+  // Each row is the character and the row's padding: 49px at the 13px root.
+  for (const each of await page.locator("[data-bot-row]").all())
+    expect(Math.round((await each.boundingBox())?.height ?? 0)).toBe(49);
+  // Its avatar and name sit at the left of the page's header, its own character at 28px, no
+  // taller than the header's own controls; with nothing waiting there is no Needs you line. No
+  // avatar floats over its chat.
   const header = page.locator("header [data-bot-title]");
   await expect(header).toContainText(name);
-  await expect(header.locator(`[data-bot-mark]`)).toHaveCount(1);
+  await expect(header.locator("[data-bot-character]")).toHaveCount(1);
   await expect(header.locator("[data-bot-name]")).toHaveText(name);
-  await expect(header.locator("svg[data-bot-mark]")).toHaveCSS("width", "20px");
+  await expect(header.locator("[data-bot-character]")).toHaveCSS("width", "28px");
+  await expect(header.locator("[data-bot-character] .supervisor-character")).toHaveAttribute(
+    "data-state",
+    "idle",
+  );
+  expect(
+    (await header.locator("[data-bot-character]").boundingBox())?.height ?? 99,
+  ).toBeLessThanOrEqual(
+    (await page.locator("#supervisor-overview-toggle").boundingBox())?.height ?? 0,
+  );
   await expect(header.locator("[data-bot-needs-you]")).toHaveCount(0);
   await expect(page.locator("[data-bot-header]")).toHaveCount(0);
   const [bar, title] = [
@@ -159,6 +175,52 @@ test("a bot is created from the sidebar and keeps a chat of its own beside the S
   await expect(log).not.toHaveAttribute("style", /padding-top/);
   // Once it has said something, the second line is its last message.
   await expect(row.locator("[data-bot-detail]")).toBeVisible({ timeout: 20000 });
+  // The name is larger and heavier than the message, in the normal text colour, the message in
+  // the muted one; hovered or selected, only the row's background changes.
+  const looks = () =>
+    row.evaluate((button) => {
+      const style = (el: Element | null) => {
+        const css = el ? getComputedStyle(el) : null;
+        return { size: css?.fontSize, weight: css?.fontWeight, color: css?.color };
+      };
+      const probe = document.createElement("span");
+      probe.style.color = "var(--foreground)";
+      const muted = document.createElement("span");
+      muted.style.color = "var(--muted-foreground)";
+      document.body.append(probe, muted);
+      const colors = {
+        foreground: getComputedStyle(probe).color,
+        muted: getComputedStyle(muted).color,
+      };
+      probe.remove();
+      muted.remove();
+      return {
+        name: style(button.querySelector("[data-bot-row-name]")),
+        detail: style(button.querySelector("[data-bot-detail]")),
+        colors,
+      };
+    });
+  const selectedLooks = await looks();
+  expect(selectedLooks.name).toEqual({
+    size: "13px",
+    weight: "500",
+    color: selectedLooks.colors.foreground,
+  });
+  expect(selectedLooks.detail).toEqual({
+    size: "12px",
+    weight: "400",
+    color: selectedLooks.colors.muted,
+  });
+  await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+  await row.hover();
+  const hoverLooks = await looks();
+  expect(hoverLooks.name).toEqual(selectedLooks.name);
+  expect(hoverLooks.detail).toEqual(selectedLooks.detail);
+  await page.mouse.move(0, 0);
+  const restLooks = await looks();
+  expect(restLooks.name).toEqual(selectedLooks.name);
+  expect(restLooks.detail).toEqual(selectedLooks.detail);
+  await row.click();
   await expect(row.locator("[data-bot-detail]")).not.toHaveText(
     "reviews changes and reports problems",
   );
@@ -318,15 +380,8 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
         timeout: 20000,
       });
     await expect(sidebar.locator(`[data-chat-owner="${name}"]`)).toHaveCount(3);
-    // The same solid shape its own row shows.
-    const shape = await page
-      .getByRole("button", { name, exact: true })
-      .locator("svg[data-bot-mark]")
-      .getAttribute("data-bot-mark");
     // On a chat row the avatar is 12px, too small for eyes: the shape alone.
-    const small = workerRow(cleanup.notes).locator(
-      `[data-chat-owner="${name}"] svg[data-bot-mark="${shape}"]`,
-    );
+    const small = workerRow(cleanup.notes).locator(`[data-chat-owner="${name}"] svg[data-bot-mark]`);
     await expect(small.locator("path")).toHaveAttribute("fill", "currentColor");
     await expect(small.locator("[data-bot-eyes]")).toHaveCount(0);
 
@@ -784,7 +839,7 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
   }
 });
 
-test("a bot's header avatar blinks, glances while it works, and keeps still with Reduce Motion", async ({
+test("a bot's header character blinks and glances, never shows its work, and keeps still with Reduce Motion", async ({
   page,
 }) => {
   test.setTimeout(60000);
@@ -796,29 +851,46 @@ test("a bot's header avatar blinks, glances while it works, and keeps still with
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeAttached();
-  const eyes = page.locator("[data-bot-title] [data-bot-eyes]");
-  // Idle, it only blinks: once within three to six seconds, a 150ms close and open.
-  await expect(eyes).not.toHaveAttribute("data-glance");
-  await expect(eyes.locator("[data-blink]")).toHaveCount(1, { timeout: 8000 });
-  await expect(eyes.locator("[data-blink] rect").first()).toHaveCSS("animation-name", "bot-blink");
-  await expect(eyes.locator("[data-blink] rect").first()).toHaveCSS("animation-duration", "0.15s");
-  // The avatars in the sidebar never move.
-  await expect(
-    page.getByRole("navigation", { name: "Primary" }).locator("[data-blink]"),
-  ).toHaveCount(0);
-  // While it works, its eyes also glance from side to side.
+  const character = page.locator("[data-bot-title] [data-bot-character] .supervisor-character");
+  await expect(character).toHaveAttribute("data-material-status", "ready");
+  // What each match's eyes and body draw, sampled every 100ms for `ms`: the most different
+  // pictures any one of them showed.
+  const pictures = (selector: string, ms: number) =>
+    page.evaluate(
+      async ({ selector, ms }) => {
+        const seen = new Map<Element, Set<string>>();
+        const end = performance.now() + ms;
+        while (performance.now() < end) {
+          for (const el of document.querySelectorAll(selector)) {
+            const set = seen.get(el) ?? new Set<string>();
+            set.add(
+              `${el.querySelector("svg")?.innerHTML ?? ""}|${el.querySelector("canvas")?.toDataURL() ?? ""}`,
+            );
+            seen.set(el, set);
+          }
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        return Math.max(0, ...[...seen.values()].map((set) => set.size));
+      },
+      { selector, ms },
+    );
+  const title = "[data-bot-title] [data-bot-character] .supervisor-character";
+  const rows = "[data-bot-row] [data-bot-character] .supervisor-character";
+  // Idle, its eyes move (blinks, glances); the sidebar's characters never do.
+  const [headerMoves, rowsMove] = await Promise.all([pictures(title, 6000), pictures(rows, 6000)]);
+  expect(headerMoves).toBeGreaterThan(1);
+  expect(rowsMove).toBe(1);
+  // While it works, it stays idle: the chat's character shows the work, not the header.
   await chooseProvider(page);
   const bot = page.getByTestId("supervisor-page");
   await bot.getByRole("textbox", { name: "Message Codex", exact: true }).fill("Please hold");
   await bot.getByRole("button", { name: "Send message", exact: true }).click();
-  await expect(eyes).toHaveAttribute("data-glance", "");
-  await expect(eyes).toHaveCSS("animation-name", "bot-glance");
+  await expect(bot.locator("[data-turn-character]")).toBeVisible();
+  await expect(character).toHaveAttribute("data-state", "idle");
   // With Reduce Motion on, nothing moves.
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(eyes).not.toHaveAttribute("data-glance");
-  await expect(eyes.locator("[data-blink]")).toHaveCount(0);
-  await page.waitForTimeout(6500);
-  await expect(eyes.locator("[data-blink]")).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect(await pictures(title, 4000)).toBe(1);
   await bot.getByRole("button", { name: "Interrupt agent", exact: true }).click();
 });
 

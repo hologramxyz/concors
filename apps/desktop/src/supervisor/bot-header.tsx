@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { BotIcon } from "./bot-icon";
+import { BotCharacterMark } from "./bot-character-mark";
 import { botShape } from "./bot-shapes";
 import { needsYouLine, reviewTitle, type ReviewState } from "./needs-you-rows";
 import { BotWho } from "./bot-who";
@@ -60,7 +61,16 @@ export function BotHeader({
     observer.observe(element);
     return () => observer.disconnect();
   }, [onHeight]);
-  const avatar = (
+  // A bot's own character (where a bot's page has no header bar), idle; the Supervisor's avatar.
+  const avatar = botId ? (
+    <BotCharacterMark
+      workspace={workspace}
+      botId={botId}
+      size={40}
+      motion="idle"
+      className="text-foreground"
+    />
+  ) : (
     <BotIcon
       shape={botShape(workspace, botId)}
       animate
@@ -151,6 +161,9 @@ export function BotHeader({
   );
 }
 
+/** A bot's character in its page's header. */
+const TITLE_MARK = 28;
+
 /**
  * A bot's avatar and name at the left of its page's header, and right after the name, when
  * something waits, how many, after the Needs you dot. The avatar blinks, and glances while the bot
@@ -181,7 +194,17 @@ export function BotTitle({
 }) {
   const name = (botId && workspace?.bots?.find((bot) => bot.id === botId)?.name) || "Supervisor";
   const press = "rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring";
-  const avatar = (
+  // A bot's own character at 28px, as tall as the header allows: idle, blinking and glancing,
+  // never its work. The Supervisor's avatar over its Kanban as before.
+  const avatar = botId ? (
+    <BotCharacterMark
+      workspace={workspace}
+      botId={botId}
+      size={TITLE_MARK}
+      motion="idle"
+      className="text-foreground"
+    />
+  ) : (
     <BotIcon
       shape={botShape(workspace, botId)}
       animate={animate}
