@@ -22,6 +22,7 @@ import { TestAgentProvider } from "../agents/testing/provider.ts";
 import {
   FRESH_CONVERSATION_RECORD,
   HANDOFF_DEDUPE_RECORD,
+  TITLE_RECORD,
   SupervisorManager,
   changedFiles,
   emptyReply,
@@ -3007,5 +3008,95 @@ describe("status message and Allow all", () => {
         }).success,
         kind,
       ).toBe(false);
+  });
+});
+
+describe("short chat titles", () => {
+  /** Titles as the small model is asked for them; "TITLE-FAIL" in the message makes it fail. */
+  const titler: ExplainModel = async ({ prompt }) => {
+    if (prompt.startsWith("Give a chat a short title")) {
+      if (prompt.includes("TITLE-FAIL")) throw new Error("No title");
+      if (prompt.includes("notes file")) return { text: "TITLE: Notes file", model: "fake" };
+      return { text: "TITLE: Test run.", model: "fake" };
+    }
+    return {
+      text: "It wants to run a check.\nPICK: allow\nRISK: safe - only runs checks",
+      model: "fake",
+    };
+  };
+  const send = async (f: Awaited<ReturnType<typeof setup>>, id: string, text: string) => {
+    await f.request({ kind: "send", sessionId: id, text });
+    await expect.poll(() => f.store.agent(id).status).not.toBe("working");
+  };
+
+  it("gives a chat its first words at once, then a short title from the small model", async () => {
+    const f = await setup(titler);
+    const chat = await f.target();
+    await f.request({
+      kind: "send",
+      sessionId: chat.id,
+      text: "Please add a notes file to the project root and link it from the README",
+    });
+    expect(f.store.agent(chat.id).name).toBe("Please add a notes file…");
+    await expect.poll(() => f.store.agent(chat.id).name).toBe("Notes file");
+    expect(f.store.supervisorRecord(TITLE_RECORD + chat.id)).toMatchObject({
+      title: "Notes file",
+      generated: true,
+    });
+    // Once: a later message leaves it.
+    await send(f, chat.id, "And add a heading");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(f.store.agent(chat.id).name).toBe("Notes file");
+  });
+
+  it("keeps the first five words when the model gives no title, never the whole message", async () => {
+    const f = await setup(titler);
+    const chat = await f.target();
+    await send(f, chat.id, "TITLE-FAIL run the whole suite and tell me what broke today");
+    await expect
+      .poll(() => f.store.supervisorRecord(TITLE_RECORD + chat.id))
+      .toMatchObject({ generated: false });
+    expect(f.store.agent(chat.id).name).toBe("TITLE-FAIL run the whole suite…");
+  });
+
+  it("leaves a chat named some other way, and the Supervisor's own conversation", async () => {
+    const f = await setup(titler);
+    const named = await f.agents.startScheduled(
+      randomUUID(),
+      f.projectId,
+      "claude",
+      "fixture-claude",
+      "Release editor",
+    );
+    await send(f, named.id, "Please run the release checks for the notes file");
+    await expect.poll(() => f.store.supervisorRecord(TITLE_RECORD + named.id)).toBeTruthy();
+    expect(f.store.agent(named.id).name).toBe("Release editor");
+    await send(f, f.source.id, "Please look at the notes file");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(f.store.supervisorRecord(TITLE_RECORD + f.source.id)).toBeUndefined();
+  });
+
+  it("gives an older chat still called by its whole first message a short title once", async () => {
+    const f = await setup(titler);
+    const chat = await f.target();
+    const message = "Please run the whole test suite and tell me which ones failed";
+    await send(f, chat.id, message);
+    await expect.poll(() => f.store.agent(chat.id).name).toBe("Test run");
+    // As chats were named before short titles, with no record of a title.
+    f.store.saveAgent({ ...f.store.agent(chat.id), name: message });
+    f.store.deleteSupervisorRecords([TITLE_RECORD + chat.id]);
+    f.restart();
+    await expect.poll(() => f.store.agent(chat.id).name).toBe("Test run");
+  });
+
+  it("names the chat by its short title in the Supervisor's own sentences", async () => {
+    const f = await setup(titler);
+    const chat = await f.target();
+    await send(f, chat.id, "Please approve the test command now, it is for the notes file");
+    await expect.poll(() => f.store.agent(chat.id).name).toBe("Notes file");
+    await expect.poll(() => f.store.agent(chat.id).pending.length).toBe(1);
+    expect(await f.manager.overviewContext()).toContain(
+      `[Notes file](concors://session/${chat.id})`,
+    );
   });
 });

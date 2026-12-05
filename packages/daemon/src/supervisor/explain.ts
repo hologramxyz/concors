@@ -624,7 +624,8 @@ export class Explanations {
 
   /**
    * One answer to a prompt from the same small model, within the same timeout: the Supervisor's
-   * suggestions (see `suggest.ts`). Rejects without a model, past the timeout, or when it fails.
+   * suggestions (see `suggest.ts`) and chats' short titles. Rejects without a model, past the
+   * timeout, or when it fails.
    */
   async ask(provider: AgentProviderId, prompt: string): Promise<string> {
     if (!this.model) throw new Error("no model");

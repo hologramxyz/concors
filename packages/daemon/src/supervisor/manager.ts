@@ -50,6 +50,7 @@ import {
 } from "./explain.ts";
 import { judge, requestPhrase, requestRisk, type Judgement, type ModelJudgement } from "./risk.ts";
 import { LOOKED_RECORD, asksForStatus, overviewContext } from "./status.ts";
+import { fullMessageTitle, parseTitle, titleFallback, titlePrompt } from "../agents/title.ts";
 import { suggestPrompt, suggestionLines, type SuggestContext } from "./suggest.ts";
 import { plainRequest, proseProblems, resultProse, statusProse } from "./answer.ts";
 
@@ -94,6 +95,8 @@ export const HANDOFF_DEDUPE_RECORD = "migration:handoff-dedupe";
  * before it worked from the Overview no longer reach its model; names the conversation it left.
  */
 export const FRESH_CONVERSATION_RECORD = "migration:fresh-conversation";
+/** Where a chat's short title is recorded, once it is written or kept, so it is asked for once. */
+export const TITLE_RECORD = "title:";
 /** How long the Overview a message carries waits for a pick still being written. */
 export const OVERVIEW_PATIENCE_MS = 3000;
 /**
@@ -184,6 +187,8 @@ export class SupervisorManager {
     // /clear leaves the previous conversation behind; like any closed chat, it may be retired to
     // make room. The shown conversation and its other harnesses stay, so switching back works.
     store.keepAgents(() => this.selected());
+    // Chats still called by their whole first message get a short title, once.
+    queueMicrotask(() => void this.retitleOlder().catch(() => undefined));
     // The conversation the fresh start left is kept for good: never retired to make room.
     store.keepAgents(() => {
       const left = store.supervisorRecord(FRESH_CONVERSATION_RECORD) as
@@ -1744,6 +1749,71 @@ export class SupervisorManager {
     }
   }
 
+  /** The chats whose short title is being written now. */
+  private readonly titling = new Set<string>();
+  /**
+   * Once per chat: its short title from the small model, in place of the first words of its first
+   * message it was given meanwhile (or, for an older chat, its whole first line). Kept as those
+   * words when the model gives none that fits. A name a chat was given some other way stays, and a
+   * name the person gives (a tab's or pane's) is shown in its place anyway.
+   */
+  private title(sessionId: string): void {
+    if (this.closed || this.titling.has(sessionId)) return;
+    if (this.store.supervisorRecord(TITLE_RECORD + sessionId)) return;
+    let agent: AgentInfo;
+    try {
+      agent = this.store.agent(sessionId);
+    } catch {
+      return;
+    }
+    if (agent.supervisor) return;
+    const first = this.store
+      .agentPrompts(sessionId)
+      .find((item) => !item.id.startsWith("steer:"))
+      ?.text.split(SUPERVISOR_REFERENCES_MARKER)[0]
+      ?.trim();
+    if (!first) return;
+    const fallback = titleFallback(first);
+    const named = (name: string) => name === fallback || fullMessageTitle(name, first);
+    const save = (record: Record<string, unknown>) =>
+      this.store.saveSupervisorRecord(TITLE_RECORD + sessionId, {
+        at: new Date().toISOString(),
+        ...record,
+      });
+    if (!named(agent.name)) return save({ kept: agent.name });
+    this.titling.add(sessionId);
+    void (async () => {
+      const written = parseTitle(
+        await this.explanations.ask(agent.provider, titlePrompt(first)).catch(() => ""),
+      );
+      if (this.closed) return;
+      const title = written ?? fallback;
+      save({ title, generated: !!written });
+      const current = this.store.agent(sessionId);
+      if (named(current.name)) this.agents.retitle(sessionId, title);
+    })()
+      .catch(() => undefined)
+      .finally(() => this.titling.delete(sessionId));
+  }
+
+  /**
+   * Once, for chats named before short titles: each still called by its whole first message gets
+   * its short title, one at a time.
+   */
+  private async retitleOlder(): Promise<void> {
+    for (const agent of this.store.agents()) {
+      if (this.closed) return;
+      if (agent.supervisor || this.store.supervisorRecord(TITLE_RECORD + agent.id)) continue;
+      const first = this.store
+        .agentPrompts(agent.id)[0]
+        ?.text.split(SUPERVISOR_REFERENCES_MARKER)[0];
+      if (!first || !fullMessageTitle(agent.name, first.trim())) continue;
+      this.title(agent.id);
+      while (this.titling.has(agent.id) && !this.closed)
+        await new Promise((resolve) => setTimeout(resolve, 50).unref());
+    }
+  }
+
   /** Whether a conversation is the original Supervisor's, which works from the Overview alone. */
   isOriginal(sessionId: string): boolean {
     const supervisor = this.store.snapshot().supervisor;
@@ -2170,6 +2240,8 @@ export class SupervisorManager {
   observe(event: AgentEvent): void {
     if (this.closed || (event.type !== "agent.state" && event.type !== "agent.item")) return;
     if (event.type === "agent.state") this.explainWaiting(event.agent);
+    // A chat's first message: its short title, written by the small model.
+    if (event.type === "agent.item" && event.item.kind === "user") this.title(event.item.sessionId);
     // The person asking what is going on, in the Supervisor they see: its status message.
     if (
       event.type === "agent.item" &&

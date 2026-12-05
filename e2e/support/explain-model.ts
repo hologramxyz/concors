@@ -21,6 +21,35 @@ export const fixtureExplainModel: ExplainModel = async ({ prompt, signal }) => {
       model: "test-small",
     };
   }
+  // A chat's short title (see the daemon's `agents/title.ts`): the message's words that say what it
+  // is about, two or three of them; none that fit when fewer are left, so the first words stay.
+  if (prompt.startsWith("Give a chat a short title")) {
+    const message = prompt.split("First message:\n")[1]?.split("\n")[0] ?? "";
+    if (message.includes("TITLE-FAIL")) throw new Error("No title");
+    // The fixture chats' messages, titled as a model would title them.
+    const known: Record<string, string> = {
+      "Please approve the test command": "Test run",
+      "Please approve the push": "Push to main",
+      "Please approve the lint": "Lint check",
+      "I have a question": "Colour choice",
+    };
+    if (known[message]) return { text: `TITLE: ${known[message]}`, model: "test-small" };
+    const filler = new Set(
+      "please approve allow the a an i have can you run to for me my of and in on with this that is it".split(
+        " ",
+      ),
+    );
+    const kept = message
+      .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+      .split(/\s+/)
+      .filter((word) => word && !filler.has(word.toLowerCase()))
+      .slice(0, 3);
+    const title = kept.join(" ").toLowerCase();
+    return {
+      text: kept.length >= 2 ? `TITLE: ${title.charAt(0).toUpperCase()}${title.slice(1)}` : "",
+      model: "test-small",
+    };
+  }
   if (signal.aborted || prompt.includes("EXPLAIN-FAIL")) throw new Error("No explanation");
   if (prompt.includes("EXPLAIN-SKIP")) return { text: "NONE", model: "test-small" };
   const line = (label: string) =>
