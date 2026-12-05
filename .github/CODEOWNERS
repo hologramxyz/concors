@@ -1,0 +1,19 @@
+# Tier C paths that retain named human owners.
+/.github/workflows/daemon-release.yml @pier0x @tong0x
+/.github/workflows/desktop-release.yml @pier0x @tong0x
+/.github/workflows/mobile-android.yml @pier0x @tong0x
+/.github/workflows/mobile-ios.yml @pier0x @tong0x
+/.github/workflows/mobile-ios-store.yml @pier0x @tong0x
+/.github/workflows/release.yml @pier0x @tong0x
+/.github/workflows/roll-out.yml @pier0x @tong0x
+/apps/desktop/src/auth/ @pier0x @tong0x
+/apps/desktop/src/billing/ @pier0x @tong0x
+/apps/desktop/src/settings/billing-section.tsx @pier0x @tong0x
+/apps/desktop/src/tauri/sign-in-listener.ts @pier0x @tong0x
+/apps/mobile/app/sign-in.tsx @pier0x @tong0x
+/apps/mobile/src/auth/ @pier0x @tong0x
+/packages/api-client/src/token-store.ts @pier0x @tong0x
+/packages/client-core/src/sign-in.ts @pier0x @tong0x
+/packages/client-core/src/token-store.ts @pier0x @tong0x
+/packages/daemon/src/managed/auth.ts @pier0x @tong0x
+/packages/protocol/src/auth-refresh.ts @pier0x @tong0x
