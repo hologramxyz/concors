@@ -51,6 +51,7 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { PlanProgress } from "./plan-progress";
 import { useAgents } from "./context";
 import { useConversation } from "./conversation";
+import { ChatItemsListener } from "./composer-extras";
 import { ProviderSwitchNotice } from "./provider-switch-notice";
 import { useConversationScroll } from "./conversation-scroll";
 import { useTabVisible } from "@/workspace/tab-visibility";
@@ -512,6 +513,9 @@ export function Chat({
   const connection = useContext(TerminalConnectionContext);
   const agent = useAgents().find((a) => a.id === sessionId);
   const conversation = useConversation(sessionId);
+  // The Supervisor works out its quick action pills from what this chat has loaded.
+  const hearItems = useContext(ChatItemsListener);
+  useEffect(() => hearItems?.(conversation.items), [hearItems, conversation.items]);
   const [busy, setBusy] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(false);
   const [error, setError] = useState<string | null>(null);

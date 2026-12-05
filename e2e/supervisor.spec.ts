@@ -859,7 +859,14 @@ test("the Supervisor's quick chat floats over Overview, opens, closes and is rem
   await button.click();
   await expect(popup).toBeHidden();
   await button.click();
-  await popup.getByRole("textbox", { name: "Message Codex", exact: true }).focus();
+  const field = popup.getByRole("textbox", { name: "Message Codex", exact: true });
+  await field.focus();
+  // With a likely next message in the box, the first Escape dismisses only that.
+  if (await field.getAttribute("data-suggestion")) {
+    await page.keyboard.press("Escape");
+    await expect(field).not.toHaveAttribute("data-suggestion", /./);
+    await expect(popup).toBeVisible();
+  }
   await page.keyboard.press("Escape");
   await expect(popup).toBeHidden();
   await expect(button).toBeFocused();

@@ -5,6 +5,22 @@ import type { ExplainModel } from "../../packages/daemon/src/supervisor/explain.
 // whose trigger says EXPLAIN-SKIP has nothing to add to itself.
 export const fixtureExplainModel: ExplainModel = async ({ prompt, signal }) => {
   await new Promise((resolve) => setTimeout(resolve, 1200));
+  // The Supervisor's suggestions (see the daemon's `suggest.ts`): a person's message saying
+  // SUGGEST-FAIL as their latest message makes the step fail. One line would allow the push, which the daemon drops.
+  if (prompt.includes("MESSAGE: <the message>")) {
+    const last = prompt
+      .split("\n")
+      .filter((line) => line.startsWith("Person: "))
+      .at(-1);
+    if (last?.includes("SUGGEST-FAIL")) throw new Error("No suggestions");
+    const push = /git push origin main\. \(waiting/.test(prompt);
+    return {
+      text: push
+        ? "MESSAGE: Allow the push\nMESSAGE: What's going on?\nMESSAGE: Why decline the push?\nMESSAGE: Show what finished\nNEXT: Why decline the push?"
+        : "MESSAGE: What's going on?\nMESSAGE: Show what finished\nNEXT: What's going on?",
+      model: "test-small",
+    };
+  }
   if (signal.aborted || prompt.includes("EXPLAIN-FAIL")) throw new Error("No explanation");
   if (prompt.includes("EXPLAIN-SKIP")) return { text: "NONE", model: "test-small" };
   const line = (label: string) =>

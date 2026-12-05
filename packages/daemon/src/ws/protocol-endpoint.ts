@@ -501,6 +501,10 @@ export function registerProtocolEndpoint(
               void supervisor.opened(message).then((result) => send(socket, result));
             else if (message.operation.kind === "allow-all")
               void supervisor.allowAll(message).then((result) => send(socket, result));
+            else if (message.operation.kind === "decline-item")
+              void supervisor.declineItem(message).then((result) => send(socket, result));
+            else if (message.operation.kind === "suggest")
+              void supervisor.suggest(message).then((result) => send(socket, result));
             else send(socket, supervisor.request(message));
           } else
             send(socket, {

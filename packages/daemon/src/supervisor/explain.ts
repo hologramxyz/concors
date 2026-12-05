@@ -623,6 +623,29 @@ export class Explanations {
   }
 
   /**
+   * One answer to a prompt from the same small model, within the same timeout: the Supervisor's
+   * suggestions (see `suggest.ts`). Rejects without a model, past the timeout, or when it fails.
+   */
+  async ask(provider: AgentProviderId, prompt: string): Promise<string> {
+    if (!this.model) throw new Error("no model");
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        this.model({ provider, prompt, signal: controller.signal }).then((out) => out.text),
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(new Error("timeout"));
+          }, this.timeoutMs);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
    * The item's explanation once it is written, skipped or has failed; failed when never asked
    * for.
    */

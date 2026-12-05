@@ -31,6 +31,14 @@ export function supervisorExplainKey(agent: {
  * and answer "allow-all" under a status message.
  */
 export const SUPERVISOR_STATUS_CAPABILITY = "supervisor-status-v1";
+/**
+ * Daemons that answer "decline-item" (declines one request a status message listed) and "suggest"
+ * (up to three messages the person might send next, and the one most likely), for the quick action
+ * pills above the Supervisor's composer.
+ */
+export const SUPERVISOR_QUICK_CAPABILITY = "supervisor-quick-v1";
+/** How many pills sit above the composer at most. */
+export const QUICK_PILLS_MAX = 3;
 /** The status message's title in the Supervisor's conversation. */
 export const SUPERVISOR_STATUS_TITLE = "Supervisor status";
 /** The row "Allow all" writes for the risky items it left: "Left for you: … because …". */
@@ -59,8 +67,11 @@ export const SupervisorStatusItemSchema = z.object({
   why: z.string().max(400).optional(),
   /** How many files a finished turn changed, when known. */
   files: z.number().int().min(0).optional(),
-  /** Set by "allow-all": "allowed", or "answered" for one already answered elsewhere. */
-  outcome: z.enum(["allowed", "answered"]).optional(),
+  /**
+   * Set by "allow-all": "allowed", or "answered" for one already answered elsewhere; by
+   * "decline-item": "declined".
+   */
+  outcome: z.enum(["allowed", "answered", "declined"]).optional(),
 });
 export type SupervisorStatusItem = z.infer<typeof SupervisorStatusItemSchema>;
 /** A status message's detail: its items as posted, and what "Allow all" did once it ran. */
@@ -212,6 +223,13 @@ export const SupervisorHandoffSchema = z.object({
   updatedAt: z.string(),
 });
 export type SupervisorHandoff = z.infer<typeof SupervisorHandoffSchema>;
+/** What "suggest" answers: messages the person might send next, and the likeliest. */
+export const SupervisorSuggestionsSchema = z.object({
+  status: z.enum(["ready", "failed"]),
+  messages: z.array(z.string().min(1).max(80)).max(QUICK_PILLS_MAX),
+  next: z.string().min(1).max(120).optional(),
+});
+export type SupervisorSuggestions = z.infer<typeof SupervisorSuggestionsSchema>;
 export const SupervisorRequestSchema = z.object({
   type: z.literal("supervisor.request"),
   requestId: Id,
@@ -259,6 +277,20 @@ export const SupervisorRequestSchema = z.object({
      * answered, and leaves the risky ones for the person, saying so in a row.
      */
     z.object({ kind: z.literal("allow-all"), itemId: z.string().min(1).max(300) }),
+    /**
+     * Declines one approval a status message listed (`entryId`, one of its items), as its "Decline"
+     * button would, and marks it declined in the message. Nothing else is answered.
+     */
+    z.object({
+      kind: z.literal("decline-item"),
+      itemId: z.string().min(1).max(300),
+      entryId: z.string().min(1).max(300),
+    }),
+    /**
+     * What the person might send the Supervisor next, from the small model: up to three short
+     * messages, and the one most likely when there is one. Failed when the model gave none in time.
+     */
+    z.object({ kind: z.literal("suggest") }),
   ]),
 });
 export type SupervisorRequest = z.infer<typeof SupervisorRequestSchema>;
@@ -315,6 +347,8 @@ export const SupervisorResultSchema = z.object({
           why: z.string().max(400).optional(),
         })
         .optional(),
+      /** What "suggest" asked for: failed when the small model gave none in time. */
+      suggestions: SupervisorSuggestionsSchema.optional(),
     }),
     z.object({ status: z.literal("error"), message: z.string() }),
   ]),

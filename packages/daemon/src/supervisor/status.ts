@@ -74,7 +74,9 @@ export function statusMarkdown(status: SupervisorStatus): string {
           ? " Allowed."
           : item.outcome === "answered"
             ? " Already answered."
-            : "";
+            : item.outcome === "declined"
+              ? " Declined."
+              : "";
       const pick = item.pick ? ` ${pickLine(item.pick)}.` : "";
       const why = item.why ? ` ${item.why}` : "";
       lines.push(`${number}. ${chat} ${item.text}${pick}${why}${outcome}`);

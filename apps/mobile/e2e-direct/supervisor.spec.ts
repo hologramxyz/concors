@@ -351,11 +351,31 @@ test("the phone's Supervisor sheet shows the status message, its picks and Allow
         .locator('[data-status-group="your-call"]')
         .getByRole("article", { name: "Release editor wants to run git push origin main." }),
     ).toBeVisible();
-    // Every answer is a 44pt target, "Allow N" too, at the end of "need you"; nothing hides
-    // behind a hover.
-    const allowAll = needYou.locator("[data-allow-all]");
-    await expect(allowAll).toHaveText(/^Allow \d+$/);
-    expect((await allowAll.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    // No button in the message: its pills sit above the reply box, in one row that scrolls
+    // sideways, each a 44pt target. No ghost text on a phone.
+    await expect(status.getByRole("button", { name: /^Allow/ })).toHaveCount(0);
+    const sheet = ui.locator("[data-supervisor-sheet]");
+    const pills = sheet.getByRole("group", { name: "Quick actions" });
+    await expect(pills.getByRole("button")).toHaveText(
+      ["Allow 1", "Decline git push", "What's going on?"],
+      { timeout: 20_000 },
+    );
+    await expect(pills).toHaveCSS("overflow-x", "auto");
+    await expect(pills).toHaveCSS("flex-wrap", "nowrap");
+    const tops = new Set<number>();
+    for (const pill of await pills.getByRole("button").all()) {
+      const box = await pill.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      tops.add(Math.round(box?.y ?? 0));
+    }
+    expect(tops.size).toBe(1);
+    // Just above the reply box.
+    const form = sheet.locator("form:has([data-agent-composer])");
+    const [row, reply] = [await pills.boundingBox(), await form.boundingBox()];
+    expect((row?.y ?? 0) + (row?.height ?? 0)).toBeLessThanOrEqual(reply?.y ?? 0);
+    const composer = sheet.getByRole("textbox", { name: /Message/ });
+    await expect(composer).not.toHaveAttribute("data-suggestion", /./);
+    await expect(composer).not.toHaveAttribute("placeholder", "Why decline the push?");
     // Opened as a tap would (the chat keeps its latest message in view while it is followed).
     await qa.locator("[data-status-text]").dispatchEvent("click");
     for (const name of ["Allow once", "Decline"])

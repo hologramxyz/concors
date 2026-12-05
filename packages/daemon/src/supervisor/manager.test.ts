@@ -2707,4 +2707,85 @@ describe("status message and Allow all", () => {
     });
     expect(again.outcome).toMatchObject({ status: "error" });
   });
+
+  it("declines only the one item a decline pill names, and marks it declined in place", async () => {
+    const f = await setup(picker);
+    const tests = await waiting(f, "Please approve the test command");
+    const push = await waiting(f, "Please approve the push");
+    await opened(f);
+    const message = statuses(f)[0]!;
+    const entry = detail(message).items.find((e) => e.sessionId === push.id)!;
+    expect(entry).toMatchObject({ group: "your-call", pick: "decline" });
+    const declined = await f.manager.declineItem({
+      type: "supervisor.request",
+      requestId: randomUUID(),
+      operation: { kind: "decline-item", itemId: message.id, entryId: entry.id },
+    });
+    expect(declined.outcome.status).toBe("ok");
+    await expect.poll(() => f.store.agent(push.id).pending.length).toBe(0);
+    // Nothing else is answered.
+    expect(f.store.agent(tests.id).pending).toHaveLength(1);
+    const after = f.store.agentItem(f.source.id, message.id)!;
+    expect(detail(after).items.find((e) => e.id === entry.id)?.outcome).toBe("declined");
+    expect(after.text).toContain("Declined.");
+    // Once is enough; an item it never listed is refused.
+    for (const entryId of [entry.id, "nothing:here"])
+      expect(
+        (
+          await f.manager.declineItem({
+            type: "supervisor.request",
+            requestId: randomUUID(),
+            operation: { kind: "decline-item", itemId: message.id, entryId },
+          })
+        ).outcome,
+      ).toMatchObject({ status: "error" });
+  });
+
+  it("suggests what to send next from the small model, once per state, and nothing when it fails", async () => {
+    let calls = 0;
+    const model: ExplainModel = async (input) => {
+      if (!input.prompt.includes("MESSAGE: <the message>")) return picker(input);
+      calls++;
+      if (input.prompt.includes("SUGGEST-FAIL")) throw new Error("No suggestions");
+      return {
+        text: "MESSAGE: Allow the push\nMESSAGE: Why decline the push?\nMESSAGE: What's going on?\nMESSAGE: Show what finished\nMESSAGE: One too many\nNEXT: Why decline the push?",
+        model: "fake",
+      };
+    };
+    const f = await setup(model);
+    await waiting(f, "Please approve the push");
+    await opened(f);
+    const suggest = () =>
+      f.manager.suggest({
+        type: "supervisor.request",
+        requestId: randomUUID(),
+        operation: { kind: "suggest" },
+      });
+    const first = await suggest();
+    expect(first.outcome).toMatchObject({
+      status: "ok",
+      suggestions: {
+        status: "ready",
+        // Never one that would allow anything; at most three.
+        messages: ["Why decline the push?", "What's going on?", "Show what finished"],
+        next: "Why decline the push?",
+      },
+    });
+    // The same state is not asked about again.
+    await suggest();
+    expect(calls).toBe(1);
+    // A failing model step leaves no suggestions.
+    await f.request({ kind: "send", sessionId: f.source.id, text: "SUGGEST-FAIL please" });
+    await expect
+      .poll(() =>
+        f.store
+          .agentConversation(f.source.id)
+          .items.some((i) => i.kind === "user" && i.text.includes("SUGGEST-FAIL")),
+      )
+      .toBe(true);
+    expect((await suggest()).outcome).toMatchObject({
+      status: "ok",
+      suggestions: { status: "failed", messages: [] },
+    });
+  });
 });

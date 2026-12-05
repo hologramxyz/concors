@@ -22,6 +22,7 @@ import {
   type SupervisorResult,
   type SupervisorStatus,
   type SupervisorStatusItem,
+  type SupervisorSuggestions,
   type WorkspaceCommand,
   type WorkspaceProject,
   isSupervisorProject,
@@ -49,6 +50,7 @@ import {
 } from "./explain.ts";
 import { judge, requestPhrase, requestRisk, type Judgement, type ModelJudgement } from "./risk.ts";
 import { LOOKED_RECORD, asksForStatus, leftForYouMarkdown, statusMarkdown } from "./status.ts";
+import { suggestPrompt, suggestionLines, type SuggestContext } from "./suggest.ts";
 
 const active = busy;
 /** Finished deliveries kept across restarts; status reports the newest 128 of all deliveries. */
@@ -1756,18 +1758,8 @@ export class SupervisorManager {
         else answered++;
         items.push({ ...entry, outcome });
       }
-      const waiting = (entry: SupervisorStatusItem) => {
-        try {
-          const agent = this.store.agent(entry.sessionId);
-          return entry.pendingId
-            ? agent.pending.some((p) => p.id === entry.pendingId)
-            : agent.status === "failed" || !!agent.queuePaused;
-        } catch {
-          return false;
-        }
-      };
       const left = items.filter(
-        (entry) => entry.group !== "finished" && !entry.outcome && waiting(entry),
+        (entry) => entry.group !== "finished" && !entry.outcome && this.stillWaits(entry),
       );
       const next: SupervisorStatus = {
         items,
@@ -1805,6 +1797,168 @@ export class SupervisorManager {
     } finally {
       this.allowing.delete(op.itemId);
     }
+  }
+
+  /** Whether a status message's item still waits on the person: its request, failure or queue. */
+  private stillWaits(entry: SupervisorStatusItem): boolean {
+    if (entry.group === "finished") return false;
+    try {
+      const agent = this.store.agent(entry.sessionId);
+      return entry.pendingId
+        ? agent.pending.some((p) => p.id === entry.pendingId)
+        : agent.status === "failed" || !!agent.queuePaused;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Items "decline-item" is declining, so a second press waits for none. */
+  private readonly declining = new Set<string>();
+
+  /**
+   * Declines one approval a status message listed, as its "Decline" button would, and marks it
+   * declined in the message, in place. Nothing else is answered.
+   */
+  async declineItem(request: SupervisorRequest): Promise<SupervisorResult> {
+    const op = request.operation;
+    if (op.kind !== "decline-item") return this.request(request);
+    const result = (outcome: SupervisorResult["outcome"]): SupervisorResult => ({
+      type: "supervisor.result",
+      requestId: request.requestId,
+      outcome,
+    });
+    if (this.declining.has(op.entryId))
+      return result({ status: "error", message: "It is already being declined." });
+    this.declining.add(op.entryId);
+    try {
+      const heir = this.heir();
+      const item = heir ? this.store.agentItem(heir, op.itemId) : undefined;
+      if (!heir || !item || item.title !== SUPERVISOR_STATUS_TITLE)
+        throw new Error("That status message is no longer here.");
+      const status = SupervisorStatusSchema.parse(JSON.parse(item.detail));
+      const entry = status.items.find((e) => e.id === op.entryId);
+      if (!entry || entry.kind !== "approval" || !entry.pendingId)
+        throw new Error("That message lists no such request.");
+      if (entry.outcome) throw new Error("That request was already answered.");
+      const agent = this.store.agent(entry.sessionId);
+      const pending = agent.pending.find((p) => p.id === entry.pendingId);
+      const choices = pending && quickChoices(pending);
+      if (!pending || !choices) throw new Error("That request no longer waits.");
+      const sent = await this.agents.request({
+        type: "agent.request",
+        requestId: randomUUID(),
+        operation: {
+          kind: "respond",
+          sessionId: agent.id,
+          pendingId: pending.id,
+          decision: choices.decline.decision,
+          ...(choices.decline.actionId ? { actionId: choices.decline.actionId } : {}),
+        },
+      });
+      if (sent.outcome.status !== "ok") throw new Error(sent.outcome.message);
+      // The message as it is now: "Allow all" may have run on it meanwhile.
+      const now = this.store.agentItem(heir, op.itemId) ?? item;
+      const current = SupervisorStatusSchema.parse(JSON.parse(now.detail));
+      const next: SupervisorStatus = {
+        ...current,
+        items: current.items.map((e) =>
+          e.id === entry.id ? { ...e, outcome: "declined" as const } : e,
+        ),
+      };
+      this.agents.recordSupervisorUpdate(heir, {
+        ...now,
+        text: statusMarkdown(next),
+        detail: JSON.stringify(next),
+      });
+      return result({ status: "ok", deliveries: [] });
+    } catch (error) {
+      return result({
+        status: "error",
+        message: error instanceof Error ? error.message : "Could not decline it",
+      });
+    } finally {
+      this.declining.delete(op.entryId);
+    }
+  }
+
+  /** Suggestions asked for, by their prompt: the same state is never asked about twice. */
+  private readonly suggested = new Map<string, Promise<SupervisorSuggestions>>();
+
+  /** What the suggestions are written from: the latest status message, and the last messages. */
+  private suggestContext(heir: string): SuggestContext {
+    const items = this.store.agentConversation(heir).items;
+    const latest = items.findLast(
+      (i) => i.kind === "system" && i.title === SUPERVISOR_STATUS_TITLE,
+    );
+    const status = (() => {
+      try {
+        return latest ? SupervisorStatusSchema.parse(JSON.parse(latest.detail)) : null;
+      } catch {
+        return null;
+      }
+    })();
+    const shown = (i: AgentItem) => i.text.split(SUPERVISOR_REFERENCES_MARKER)[0]?.trim() ?? "";
+    const messages = items
+      .filter(
+        (i) =>
+          (i.kind === "user" || i.kind === "assistant") &&
+          i.presentation?.type !== "thinking" &&
+          !!shown(i) &&
+          !emptyReply(shown(i)),
+      )
+      .slice(-6)
+      .map((i) => ({
+        from: i.kind === "user" ? ("person" as const) : ("supervisor" as const),
+        text: shown(i),
+      }));
+    return {
+      items: (status?.items ?? []).map((entry) => ({ ...entry, waiting: this.stillWaits(entry) })),
+      messages,
+    };
+  }
+
+  /**
+   * What the person might send next, for the pills above the Supervisor's composer and its reply
+   * box: from the small model that writes picks, once per state. Failed, with nothing, when the
+   * model gives none in time.
+   */
+  async suggest(request: SupervisorRequest): Promise<SupervisorResult> {
+    if (request.operation.kind !== "suggest") return this.request(request);
+    const failed: SupervisorSuggestions = { status: "failed", messages: [] };
+    const heir = this.heir();
+    let suggestions = failed;
+    if (heir) {
+      try {
+        const provider = this.store.agent(heir).provider;
+        const prompt = suggestPrompt(this.suggestContext(heir));
+        let run = this.suggested.get(prompt);
+        if (!run) {
+          run = this.explanations.ask(provider, prompt).then(
+            (raw): SupervisorSuggestions => {
+              const read = suggestionLines(raw);
+              return read.messages.length || read.next ? { status: "ready", ...read } : failed;
+            },
+            () => failed,
+          );
+          this.suggested.set(prompt, run);
+          // Only the latest few states are kept.
+          for (const old of this.suggested.keys()) {
+            if (this.suggested.size <= 8) break;
+            this.suggested.delete(old);
+          }
+        }
+        suggestions = await run;
+        // A failure is asked again for the same state next time.
+        if (suggestions.status === "failed") this.suggested.delete(prompt);
+      } catch {
+        suggestions = failed;
+      }
+    }
+    return {
+      type: "supervisor.result",
+      requestId: request.requestId,
+      outcome: { status: "ok", deliveries: [], suggestions },
+    };
   }
 
   /** Allows one listed approval once, as its "Allow once" button would; "answered" if it no longer waits. */

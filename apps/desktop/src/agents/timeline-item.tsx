@@ -4,7 +4,6 @@ import { MentionChip } from "@/supervisor/mention-menu";
 import { ApprovalAction, QuickApproval, WatchedApproval } from "@/supervisor/quick-approval";
 import { TryAgain } from "@/supervisor/try-again";
 import { quickChoices } from "@/supervisor/quick-choices";
-import { TerminalConnectionContext } from "@/terminal/connection-context";
 import {
   pendingNotice,
   pendingWord,
@@ -68,13 +67,11 @@ import { OverlayScroll } from "./overlay-scrollbar";
 import { Brain, Eye, Globe, Search, Pencil } from "lucide-react";
 import { resolveToolCallIconName } from "./paseo/tool-call-icon-name";
 import {
-  SUPERVISOR_STATUS_CAPABILITY,
   SUPERVISOR_STATUS_EMPTY,
   SUPERVISOR_LEFT_TITLE,
   SUPERVISOR_STATUS_TITLE,
   SupervisorLeftSchema,
   SupervisorStatusSchema,
-  allowAllItems,
   allowAllLine,
   supervisorStatusGroups,
   type AgentInfo,
@@ -840,8 +837,8 @@ function WatchNotice({ item }: { item: TimelineEntry }) {
  * The Supervisor's status message: under headings with their counts, drawn as Overview's List group
  * headers, what needs the person (safe approvals and questions, with its pick), what needs their call
  * (risky requests, with why and what to do), each numbered and opening as an open Overview row does,
- * then one line per chat that finished. "Allow N" ends the "need you" section while it lists a safe
- * approval, then what it did takes its place.
+ * then one line per chat that finished. Once the "Allow N" pill above the composer ran on it, what
+ * it did ends the "need you" section.
  */
 function StatusMessage({ item }: { item: TimelineEntry }) {
   const status = useMemo(() => {
@@ -887,12 +884,12 @@ function StatusMessage({ item }: { item: TimelineEntry }) {
           </div>
           {section.group === "need-you" && (
             <div className="mt-3 empty:hidden">
-              <AllowAll itemId={item.id} status={status} />
+              <AllowAllResult status={status} />
             </div>
           )}
         </section>
       ))}
-      {!allowAllShown && <AllowAll itemId={item.id} status={status} />}
+      {!allowAllShown && <AllowAllResult status={status} />}
     </article>
   );
 }
@@ -1006,11 +1003,13 @@ function StatusEntry({ entry, number }: { entry: SupervisorStatusItem; number: n
       ? "Allowed"
       : entry.outcome === "answered"
         ? "Already answered"
-        : entry.group === "finished"
-          ? "Finished"
-          : waits
-            ? undefined
-            : "Answered";
+        : entry.outcome === "declined"
+          ? "Declined"
+          : entry.group === "finished"
+            ? "Finished"
+            : waits
+              ? undefined
+              : "Answered";
   const chat: SupervisorReference = {
     id: entry.sessionId,
     kind: "Agent",
@@ -1123,52 +1122,15 @@ function StatusEntryBody({
 }
 
 /**
- * "Allow N" at the end of a status message's "need you" section while it lists a safe approval: it allows exactly those listed
- * (see `allowAllItems`), never a question or a risky one, and nothing that arrived since. Once it
- * has run, the message says what it did in one line instead.
+ * What "Allow N" did once its pill ran on a status message, in one line at the end of its "need you"
+ * section: "Allowed 3. 1 left for you." The pill itself sits above the composer (see `QuickPills`).
  */
-function AllowAll({ itemId, status }: { itemId: string; status: SupervisorStatus }) {
-  const connection = useContext(TerminalConnectionContext);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  if (status.allowAll)
-    return (
-      <p data-allow-all-result="" className="text-xs text-muted-foreground">
-        {allowAllLine(status.allowAll)}
-      </p>
-    );
-  const supported =
-    connection?.state.status === "ready" &&
-    !!connection.state.daemon.capabilities?.includes(SUPERVISOR_STATUS_CAPABILITY);
-  if (!connection || !supported || !allowAllItems(status).length) return null;
-  const run = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await connection.requestSupervisor(
-        { kind: "allow-all", itemId },
-        crypto.randomUUID(),
-      );
-      if (result.outcome.status === "error") throw new Error(result.outcome.message);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not allow them");
-    } finally {
-      setBusy(false);
-    }
-  };
+function AllowAllResult({ status }: { status: SupervisorStatus }) {
+  if (!status.allowAll) return null;
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <Button
-        size="xs"
-        variant="outline"
-        data-allow-all=""
-        disabled={busy}
-        onClick={() => void run()}
-      >
-        Allow {allowAllItems(status).length}
-      </Button>
-      {error && <span className="text-xs text-destructive">{error}</span>}
-    </div>
+    <p data-allow-all-result="" className="text-xs text-muted-foreground">
+      {allowAllLine(status.allowAll)}
+    </p>
   );
 }
 

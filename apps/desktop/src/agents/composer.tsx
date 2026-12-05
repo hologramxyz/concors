@@ -95,6 +95,11 @@ import { ATTACHMENT_LIMIT_BYTES, fileBase64, fitImage, fitImageFile } from "./im
 import { ImageViewer } from "./attachment-preview";
 import { useFollowUpMode } from "./follow-ups";
 import { MOD_KEY } from "@/lib/platform";
+import {
+  ComposerAccessoryContext,
+  ComposerSendContext,
+  ComposerSuggestionContext,
+} from "./composer-extras";
 import { useCommand } from "@/shortcuts/context";
 import { useShortcutLabels } from "@/shortcuts/preferences-context";
 import { rememberSentAttachments } from "./attachment-cache";
@@ -148,6 +153,8 @@ export function AgentComposer({
   const connection = useContext(TerminalConnectionContext);
   const compact = useContext(CompactLayoutContext);
   const visible = useContext(TabVisibility);
+  const accessory = useContext(ComposerAccessoryContext);
+  const offered = useContext(ComposerSuggestionContext);
   const nativeHost = useContext(NativeSurfaceContext);
   const native = compact && !!nativeHost;
   const { owner, expanded: webExpanded, expand } = useComposerExpansion(compact && !native);
@@ -518,6 +525,11 @@ export function AgentComposer({
    * Sends a message the way the Follow-ups setting says, or the other way when `alternate`
    * (⌘/Ctrl+Enter): into the running turn, or onto the queue. Messages that cannot steer queue.
    */
+  // What sits above the box sends as the box would: a pill's words, with no attachments.
+  const sendAbove = (text: string) => {
+    onSend?.();
+    void followUp({ message: text, attachments: [] });
+  };
   const followUp = (input: Draft = { message: draft, attachments }, alternate = false) => {
     if (unsent(input.attachments) && !input.attachments.some((f) => isUpload(f) && f.error)) {
       setDeferred({ alternate });
@@ -841,11 +853,13 @@ export function AgentComposer({
   const dragDepth = useRef(0);
   const [dropping, setDropping] = useState(false);
   // One value for the textarea, collapsed or expanded, and the native composer.
+  // The likely next message, in the empty box instead of its prompt (never on a phone).
+  const suggestion = !compact && !looksActive && !draft ? offered : null;
   const prompt = looksActive
     ? followUps === "steer" && canSteer("steer", 0)
       ? "Steer the current turn…"
       : "Add a follow-up to the queue…"
-    : (placeholder ?? "Reply…");
+    : (suggestion?.text ?? placeholder ?? "Reply…");
   useNativeSurface(
     nativeField,
     {
@@ -1397,462 +1411,500 @@ export function AgentComposer({
             </button>
           </div>
         )}
-        <form
-          ref={form}
-          data-native-composer={native || undefined}
-          data-composer-surface={owner}
-          data-new-chat-starting={preparing || undefined}
-          data-expanded={compact ? expanded : undefined}
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!uncertain) {
-              if (dictation.active) dictation.stop();
-              else void followUp();
-            }
-          }}
-          onDragEnter={(e) => {
-            if (!canDrop || !carriesFiles(e.dataTransfer)) return;
-            dragDepth.current++;
-            setDropping(true);
-          }}
-          onDragLeave={(e) => {
-            if (!carriesFiles(e.dataTransfer) || dragDepth.current === 0) return;
-            if (--dragDepth.current === 0) setDropping(false);
-          }}
-          onDragOver={(e) => {
-            if (!canDrop || !carriesFiles(e.dataTransfer)) return;
-            e.preventDefault();
-            e.dataTransfer.dropEffect = "copy";
-          }}
-          onDrop={(e) => {
-            dragDepth.current = 0;
-            setDropping(false);
-            if (!canDrop || !carriesFiles(e.dataTransfer)) return;
-            e.preventDefault();
-            const { files, folders } = droppedFiles(e.dataTransfer);
-            if (files.length) void addFiles(files);
-            else if (folders)
-              setError("Folders cannot be attached. Drop the files inside instead.");
-          }}
-          data-dropping={dropping || undefined}
-          className={`relative rounded-2xl border bg-background p-2 shadow-sm focus-within:border-primary/40 data-[dropping]:border-primary ${compact ? "mobile-composer" : "agent-composer-form"}`}
-        >
-          {dropping && (
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-background/90 text-sm font-medium text-primary"
-            >
-              Drop files to attach
-            </div>
-          )}
-          {(attachments.length > 0 || reading > 0) && (
-            <div data-composer-attachments className="flex flex-wrap gap-2 px-2 pt-1 pb-2">
-              {attachments.map((file, i) => (
-                <AttachmentChip
-                  key={isUpload(file) ? file.id : i}
-                  file={file}
-                  compact={!!compact}
-                  disabled={busy || uncertain}
-                  onRemove={() => removeAttachment(i)}
-                  {...(isUpload(file) && file.error && hasFile(file.id)
-                    ? { onRetry: () => retryUpload(file.id) }
-                    : {})}
-                />
-              ))}
-              {Array.from({ length: reading }, (_, i) => (
-                <div
-                  key={`reading-${i}`}
-                  role="status"
-                  aria-label="Reading attachment"
-                  data-composer-attachment-reading
-                  className="flex size-12 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-muted-foreground"
-                >
-                  <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-                </div>
-              ))}
-            </div>
-          )}
-          {mentionPicker}
-          {dictation.active ? (
-            <DictationRecording
-              state={dictation}
-              onStop={dictation.stop}
-              onCancel={dictation.cancel}
-              canSend={
-                connected && !busy && !uncertain && !attaching && !configuring && !!agent.threadId
+        {/* What sits above the box comes after it for the keyboard: Tab reaches it from the box's
+            own controls, while it shows just above, as far from the box as the box is from the
+            popup's edge. */}
+        <div className="flex flex-col gap-2">
+          <form
+            ref={form}
+            data-native-composer={native || undefined}
+            data-composer-surface={owner}
+            data-new-chat-starting={preparing || undefined}
+            data-expanded={compact ? expanded : undefined}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!uncertain) {
+                if (dictation.active) dictation.stop();
+                else void followUp();
               }
-              queued={looksActive}
-              levels={!compact}
-            />
-          ) : native ? (
-            <>
-              <div ref={nativeField} aria-hidden="true" style={{ height: nativeHeight }} />
-              {nativeMenu.dialogs}
-            </>
-          ) : (
-            <>
-              {tinting && (
-                <div
-                  ref={mentionBackdrop}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute overflow-hidden text-transparent select-none"
-                >
-                  {tinted.flatMap((range, index) => [
-                    draft.slice(tinted[index - 1]?.end ?? 0, range.start),
-                    <span
-                      key={range.start}
-                      className="rounded-sm bg-muted box-decoration-clone shadow-[-1px_0_var(--color-muted),1px_0_var(--color-muted)]"
-                    >
-                      {draft.slice(range.start, range.end)}
-                    </span>,
-                  ])}
-                  {draft.slice(tinted.at(-1)?.end ?? 0)}
-                  {/* A box ending in a line break shows an empty last line; so does this. */}
-                  {draft.endsWith("\n") && "\u200b"}
-                </div>
-              )}
-              <textarea
-                ref={textarea}
-                data-agent-composer
-                aria-label={`Message ${agentProviderName(agent.provider)}`}
-                placeholder={prompt}
-                value={draft}
-                rows={compact && !expanded ? 1 : 2}
-                onFocus={compact ? expand : undefined}
-                onClick={compact ? expand : undefined}
-                enterKeyHint={compact ? "enter" : "send"}
-                maxLength={16000}
-                disabled={!connected || busy || uncertain || !agent.threadId}
-                // Read-only, not disabled, so focus stays here for Escape and for typing after.
-                readOnly={!!deferred}
-                onChange={(e) => {
-                  setDraft(e.target.value);
-                  setCaret(e.target.selectionStart);
-                  setSlashActive(0);
-                  setMentionActive(0);
-                  dictation.dismissError();
-                }}
-                onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-                onPaste={(e) => {
-                  if (deferred) return;
-                  if (e.clipboardData.files.length) {
-                    e.preventDefault();
-                    void addFiles(e.clipboardData.files);
-                    // A web view can paste an image as no text and no file: read it natively.
-                  } else if (!e.clipboardData.getData("text/plain")) void pasteNativeImage();
-                }}
-                onKeyDown={(e) => {
-                  if (deferred) {
-                    if (e.key === "Escape") {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setDeferred(null);
-                    } else if (e.key === "Enter") e.preventDefault();
-                    return;
-                  }
-                  const mention = mentionMatches[mentionIndex];
-                  if (mention && !e.nativeEvent.isComposing) {
-                    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                      e.preventDefault();
-                      // Like commands, the list stacks upward from the best match.
-                      const step = e.key === "ArrowUp" ? 1 : -1;
-                      setMentionActive(
-                        (mentionIndex + step + mentionMatches.length) % mentionMatches.length,
-                      );
-                      return;
-                    }
-                    if ((e.key === "Enter" && !e.shiftKey) || (e.key === "Tab" && !e.shiftKey)) {
-                      e.preventDefault();
-                      chooseMention(mention);
-                      return;
-                    }
-                    if (e.key === "Escape") {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setMentionDismissed(draft);
-                      return;
-                    }
-                  }
-                  const command = slashCommands[slashIndex];
-                  if (command && !e.nativeEvent.isComposing) {
-                    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                      e.preventDefault();
-                      // The list stacks upward from the best match, so Up reaches further ones.
-                      const step = e.key === "ArrowUp" ? 1 : -1;
-                      setSlashActive(
-                        (slashIndex + step + slashCommands.length) % slashCommands.length,
-                      );
-                      return;
-                    }
-                    if ((e.key === "Enter" && !e.shiftKey) || (e.key === "Tab" && !e.shiftKey)) {
-                      e.preventDefault();
-                      if (!uncertain) chooseCommand(command, e.key === "Tab");
-                      return;
-                    }
-                    if (e.key === "Escape") {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setSlashDismissed(draft);
-                      return;
-                    }
-                  }
-                  if (
-                    (e.key === "ArrowUp" || e.key === "ArrowDown") &&
-                    !e.shiftKey &&
-                    !e.altKey &&
-                    !e.metaKey &&
-                    !e.ctrlKey &&
-                    !e.nativeEvent.isComposing
-                  ) {
-                    const field = e.currentTarget;
-                    const step = recallStep({
-                      key: e.key,
-                      history,
-                      recall,
-                      // The box itself, not the draft store, which can trail a key just typed.
-                      draft: field.value,
-                      selectionStart: field.selectionStart,
-                      selectionEnd: field.selectionEnd,
-                    });
-                    if (step) {
-                      e.preventDefault();
-                      setRecall(step.recall);
-                      // Replacing a text box's value puts the caret at its end, as a shell does.
-                      const recalled = splitSupervisorReferences(step.draft);
-                      setDraft(recalled.text);
-                      if (agent.supervisor && recalled.references.length)
-                        setReferences(recalled.references);
-                      return;
-                    }
-                  }
-                  if (
-                    e.key === "Tab" &&
-                    e.shiftKey &&
-                    !e.ctrlKey &&
-                    !e.metaKey &&
-                    !e.altKey &&
-                    !e.nativeEvent.isComposing &&
-                    !e.repeat &&
-                    !configuring &&
-                    advanced &&
-                    (agent.engine ?? agent.provider) === "codex"
-                  ) {
-                    e.preventDefault();
-                    const modes: AgentSettings["mode"][] = [
-                      "default",
-                      "auto-review",
-                      "full-access",
-                    ];
-                    void configure({
-                      ...settings,
-                      mode: modes[(modes.indexOf(settings.mode) + 1) % modes.length] ?? "default",
-                    });
-                  }
-                  if (
-                    e.key === "Enter" &&
-                    !e.shiftKey &&
-                    !e.nativeEvent.isComposing &&
-                    (!compact || e.metaKey || e.ctrlKey)
-                  ) {
-                    e.preventDefault();
-                    // On a phone ⌘/Ctrl+Enter is how a keyboard sends at all, not the other way.
-                    if (!uncertain) void followUp(undefined, !compact && (e.metaKey || e.ctrlKey));
-                  }
-                }}
-                className={`agent-composer-input relative ${compact ? "max-h-48" : "max-h-[min(40cqh,26rem)]"} min-h-16 w-full resize-none bg-transparent px-3 py-3 outline-none ${preparing ? "" : "read-only:opacity-50 disabled:opacity-50"}`}
-              />
-              {botMarks.length > 0 && (
-                // Over the box, a bot mention's "@" shows the bot's avatar, as its chip will once
-                // sent; every other glyph here is transparent, so the box's own words show.
-                <div
-                  ref={mentionMarks}
-                  aria-hidden="true"
-                  data-mention-marks=""
-                  className="pointer-events-none absolute overflow-hidden text-transparent select-none"
-                >
-                  {botMarks.flatMap((mark, index) => [
-                    draft.slice(botMarks[index - 1]?.end ?? 0, mark.start),
-                    <span key={mark.start} className="relative">
-                      @
-                      {/* The muted tint over the box's own surface: opaque, so the "@" under it never
-                          shows through, and the same colour as the rest of the tint. */}
-                      <span className="absolute inset-0 rounded-sm bg-background">
-                        <span className="flex size-full items-center justify-center rounded-sm bg-muted text-muted-foreground">
-                          <BotIcon
-                            shape={botShapes.get(mark.id) ?? "square"}
-                            className="size-[0.9em] shrink-0"
-                            aria-hidden="true"
-                          />
-                        </span>
-                      </span>
-                    </span>,
-                  ])}
-                  {draft.slice(botMarks.at(-1)?.end ?? 0)}
-                  {draft.endsWith("\n") && "\u200b"}
-                </div>
-              )}
+            }}
+            onDragEnter={(e) => {
+              if (!canDrop || !carriesFiles(e.dataTransfer)) return;
+              dragDepth.current++;
+              setDropping(true);
+            }}
+            onDragLeave={(e) => {
+              if (!carriesFiles(e.dataTransfer) || dragDepth.current === 0) return;
+              if (--dragDepth.current === 0) setDropping(false);
+            }}
+            onDragOver={(e) => {
+              if (!canDrop || !carriesFiles(e.dataTransfer)) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "copy";
+            }}
+            onDrop={(e) => {
+              dragDepth.current = 0;
+              setDropping(false);
+              if (!canDrop || !carriesFiles(e.dataTransfer)) return;
+              e.preventDefault();
+              const { files, folders } = droppedFiles(e.dataTransfer);
+              if (files.length) void addFiles(files);
+              else if (folders)
+                setError("Folders cannot be attached. Drop the files inside instead.");
+            }}
+            data-dropping={dropping || undefined}
+            className={`relative rounded-2xl border bg-background p-2 shadow-sm focus-within:border-primary/40 data-[dropping]:border-primary ${compact ? "mobile-composer" : "agent-composer-form"}`}
+          >
+            {dropping && (
               <div
-                ref={toolbar}
-                className={`flex items-center gap-1 px-1 ${compact ? "mobile-composer-toolbar" : "agent-composer-toolbar"}`}
+                aria-hidden
+                className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-background/90 text-sm font-medium text-primary"
               >
-                <input
-                  ref={picker}
-                  type="file"
-                  multiple
-                  className="hidden"
-                  aria-label="Upload files"
-                  onChange={(e) => {
-                    if (e.target.files) void addFiles(e.target.files);
-                    e.target.value = "";
-                  }}
-                />
-                <div className={compact ? "contents" : "agent-composer-controls"}>
-                  <ControlTooltip
-                    text={
-                      uploads
-                        ? `Attach files: up to ${UPLOAD_LIMIT} each`
-                        : "Attach files: up to three, 1 MB each"
-                    }
-                  >
-                    <button
-                      type="button"
-                      aria-label="Attach files"
-                      className="agent-control mobile-composer-attach"
-                      disabled={
-                        !advanced || !connected || busy || attaching || uncertain || !!deferred
-                      }
-                      onClick={() => picker.current?.click()}
-                    >
-                      <Plus className="size-4" />
-                    </button>
-                  </ControlTooltip>
-                  {compact && clipboardImage && (
-                    <button
-                      type="button"
-                      aria-label="Paste image"
-                      className="agent-control"
-                      disabled={
-                        !advanced || !connected || busy || attaching || uncertain || !!deferred
-                      }
-                      onClick={() => void pasteNativeImage()}
-                    >
-                      <ClipboardPaste className="size-4" />
-                    </button>
-                  )}
+                Drop files to attach
+              </div>
+            )}
+            {(attachments.length > 0 || reading > 0) && (
+              <div data-composer-attachments className="flex flex-wrap gap-2 px-2 pt-1 pb-2">
+                {attachments.map((file, i) => (
+                  <AttachmentChip
+                    key={isUpload(file) ? file.id : i}
+                    file={file}
+                    compact={!!compact}
+                    disabled={busy || uncertain}
+                    onRemove={() => removeAttachment(i)}
+                    {...(isUpload(file) && file.error && hasFile(file.id)
+                      ? { onRetry: () => retryUpload(file.id) }
+                      : {})}
+                  />
+                ))}
+                {Array.from({ length: reading }, (_, i) => (
                   <div
-                    className={compact ? "mobile-composer-settings" : "contents"}
-                    hidden={compact && !expanded}
+                    key={`reading-${i}`}
+                    role="status"
+                    aria-label="Reading attachment"
+                    data-composer-attachment-reading
+                    className="flex size-12 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-muted-foreground"
                   >
-                    <AgentModelPicker
-                      agent={agent}
-                      showValue={!compact}
-                      disabled={controlsDisabled}
-                      onSelect={(model) =>
-                        void configure({
-                          ...settings,
-                          model,
-                          effort: null,
-                          serviceTier: null,
-                          features: {},
-                        })
-                      }
-                    />
-                    {!compact && settingControls}
-                    {!compact ? (
-                      extraControls
-                    ) : hasComposerOptions(agent, effortModel) ? (
-                      <Popover.Root>
-                        <ControlTooltip text="More options">
-                          <Popover.Trigger
-                            type="button"
-                            className="agent-control"
-                            aria-label="More composer options"
-                          >
-                            <SlidersHorizontal className="size-4" />
-                          </Popover.Trigger>
-                        </ControlTooltip>
-                        <Popover.Portal>
-                          <Popover.Content
-                            data-composer-surface={owner}
-                            side="top"
-                            align="start"
-                            sideOffset={8}
-                            collisionPadding={12}
-                            className="mobile-composer-options"
-                          >
-                            <div className="mobile-composer-options-grid">
-                              {settingControls}
-                              {extraControls}
-                            </div>
-                          </Popover.Content>
-                        </Popover.Portal>
-                      </Popover.Root>
-                    ) : null}
+                    <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
                   </div>
-                </div>
-                {compact && (
-                  <div className="mobile-composer-utilities" hidden={!expanded}>
-                    {utilityControls}
+                ))}
+              </div>
+            )}
+            {mentionPicker}
+            {dictation.active ? (
+              <DictationRecording
+                state={dictation}
+                onStop={dictation.stop}
+                onCancel={dictation.cancel}
+                canSend={
+                  connected && !busy && !uncertain && !attaching && !configuring && !!agent.threadId
+                }
+                queued={looksActive}
+                levels={!compact}
+              />
+            ) : native ? (
+              <>
+                <div ref={nativeField} aria-hidden="true" style={{ height: nativeHeight }} />
+                {nativeMenu.dialogs}
+              </>
+            ) : (
+              <>
+                {tinting && (
+                  <div
+                    ref={mentionBackdrop}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute overflow-hidden text-transparent select-none"
+                  >
+                    {tinted.flatMap((range, index) => [
+                      draft.slice(tinted[index - 1]?.end ?? 0, range.start),
+                      <span
+                        key={range.start}
+                        className="rounded-sm bg-muted box-decoration-clone shadow-[-1px_0_var(--color-muted),1px_0_var(--color-muted)]"
+                      >
+                        {draft.slice(range.start, range.end)}
+                      </span>,
+                    ])}
+                    {draft.slice(tinted.at(-1)?.end ?? 0)}
+                    {/* A box ending in a line break shows an empty last line; so does this. */}
+                    {draft.endsWith("\n") && "\u200b"}
                   </div>
                 )}
-                <div className="mobile-composer-primary ml-auto flex shrink-0 items-center gap-1">
-                  {!compact && <div className="agent-composer-utilities">{utilityControls}</div>}
-                  {showStop && (
-                    <ControlTooltip text="Stop agent" shortcut="Esc">
-                      <button
-                        type="button"
-                        aria-label="Interrupt agent"
-                        disabled={
-                          !connected || !agent.turnId || agent.turnId.startsWith("pending:")
-                        }
-                        onClick={onInterrupt}
-                        className="rounded-lg border p-2"
-                      >
-                        <Square className="size-4" />
-                      </button>
-                    </ControlTooltip>
-                  )}
-                  {showDictate && microphone(true)}
-                  {(!compact || (!showStop && !showDictate)) && (
+                <textarea
+                  ref={textarea}
+                  data-agent-composer
+                  aria-label={`Message ${agentProviderName(agent.provider)}`}
+                  placeholder={prompt}
+                  data-suggestion={suggestion?.text}
+                  value={draft}
+                  rows={compact && !expanded ? 1 : 2}
+                  onFocus={compact ? expand : undefined}
+                  onClick={compact ? expand : undefined}
+                  enterKeyHint={compact ? "enter" : "send"}
+                  maxLength={16000}
+                  disabled={!connected || busy || uncertain || !agent.threadId}
+                  // Read-only, not disabled, so focus stays here for Escape and for typing after.
+                  readOnly={!!deferred}
+                  onChange={(e) => {
+                    setDraft(e.target.value);
+                    setCaret(e.target.selectionStart);
+                    setSlashActive(0);
+                    setMentionActive(0);
+                    dictation.dismissError();
+                  }}
+                  onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+                  onPaste={(e) => {
+                    if (deferred) return;
+                    if (e.clipboardData.files.length) {
+                      e.preventDefault();
+                      void addFiles(e.clipboardData.files);
+                      // A web view can paste an image as no text and no file: read it natively.
+                    } else if (!e.clipboardData.getData("text/plain")) void pasteNativeImage();
+                  }}
+                  onKeyDown={(e) => {
+                    if (deferred) {
+                      if (e.key === "Escape") {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setDeferred(null);
+                      } else if (e.key === "Enter") e.preventDefault();
+                      return;
+                    }
+                    // The likely next message: Tab fills it in, the caret at its end, for Enter to
+                    // send; Escape dismisses it, and the popup stays open.
+                    if (
+                      suggestion &&
+                      !e.nativeEvent.isComposing &&
+                      !e.shiftKey &&
+                      !e.altKey &&
+                      !e.metaKey &&
+                      !e.ctrlKey
+                    ) {
+                      if (e.key === "Tab") {
+                        e.preventDefault();
+                        const field = e.currentTarget;
+                        setDraft(suggestion.text);
+                        requestAnimationFrame(() =>
+                          field.setSelectionRange(field.value.length, field.value.length),
+                        );
+                        return;
+                      }
+                      if (e.key === "Escape") {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        suggestion.dismiss();
+                        return;
+                      }
+                    }
+                    const mention = mentionMatches[mentionIndex];
+                    if (mention && !e.nativeEvent.isComposing) {
+                      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                        e.preventDefault();
+                        // Like commands, the list stacks upward from the best match.
+                        const step = e.key === "ArrowUp" ? 1 : -1;
+                        setMentionActive(
+                          (mentionIndex + step + mentionMatches.length) % mentionMatches.length,
+                        );
+                        return;
+                      }
+                      if ((e.key === "Enter" && !e.shiftKey) || (e.key === "Tab" && !e.shiftKey)) {
+                        e.preventDefault();
+                        chooseMention(mention);
+                        return;
+                      }
+                      if (e.key === "Escape") {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setMentionDismissed(draft);
+                        return;
+                      }
+                    }
+                    const command = slashCommands[slashIndex];
+                    if (command && !e.nativeEvent.isComposing) {
+                      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                        e.preventDefault();
+                        // The list stacks upward from the best match, so Up reaches further ones.
+                        const step = e.key === "ArrowUp" ? 1 : -1;
+                        setSlashActive(
+                          (slashIndex + step + slashCommands.length) % slashCommands.length,
+                        );
+                        return;
+                      }
+                      if ((e.key === "Enter" && !e.shiftKey) || (e.key === "Tab" && !e.shiftKey)) {
+                        e.preventDefault();
+                        if (!uncertain) chooseCommand(command, e.key === "Tab");
+                        return;
+                      }
+                      if (e.key === "Escape") {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setSlashDismissed(draft);
+                        return;
+                      }
+                    }
+                    if (
+                      (e.key === "ArrowUp" || e.key === "ArrowDown") &&
+                      !e.shiftKey &&
+                      !e.altKey &&
+                      !e.metaKey &&
+                      !e.ctrlKey &&
+                      !e.nativeEvent.isComposing
+                    ) {
+                      const field = e.currentTarget;
+                      const step = recallStep({
+                        key: e.key,
+                        history,
+                        recall,
+                        // The box itself, not the draft store, which can trail a key just typed.
+                        draft: field.value,
+                        selectionStart: field.selectionStart,
+                        selectionEnd: field.selectionEnd,
+                      });
+                      if (step) {
+                        e.preventDefault();
+                        setRecall(step.recall);
+                        // Replacing a text box's value puts the caret at its end, as a shell does.
+                        const recalled = splitSupervisorReferences(step.draft);
+                        setDraft(recalled.text);
+                        if (agent.supervisor && recalled.references.length)
+                          setReferences(recalled.references);
+                        return;
+                      }
+                    }
+                    if (
+                      e.key === "Tab" &&
+                      e.shiftKey &&
+                      !e.ctrlKey &&
+                      !e.metaKey &&
+                      !e.altKey &&
+                      !e.nativeEvent.isComposing &&
+                      !e.repeat &&
+                      !configuring &&
+                      advanced &&
+                      (agent.engine ?? agent.provider) === "codex"
+                    ) {
+                      e.preventDefault();
+                      const modes: AgentSettings["mode"][] = [
+                        "default",
+                        "auto-review",
+                        "full-access",
+                      ];
+                      void configure({
+                        ...settings,
+                        mode: modes[(modes.indexOf(settings.mode) + 1) % modes.length] ?? "default",
+                      });
+                    }
+                    if (
+                      e.key === "Enter" &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing &&
+                      (!compact || e.metaKey || e.ctrlKey)
+                    ) {
+                      e.preventDefault();
+                      // On a phone ⌘/Ctrl+Enter is how a keyboard sends at all, not the other way.
+                      if (!uncertain)
+                        void followUp(undefined, !compact && (e.metaKey || e.ctrlKey));
+                    }
+                  }}
+                  className={`agent-composer-input relative ${compact ? "max-h-48" : "max-h-[min(40cqh,26rem)]"} min-h-16 w-full resize-none bg-transparent px-3 py-3 outline-none ${preparing ? "" : "read-only:opacity-50 disabled:opacity-50"}`}
+                />
+                {botMarks.length > 0 && (
+                  // Over the box, a bot mention's "@" shows the bot's avatar, as its chip will once
+                  // sent; every other glyph here is transparent, so the box's own words show.
+                  <div
+                    ref={mentionMarks}
+                    aria-hidden="true"
+                    data-mention-marks=""
+                    className="pointer-events-none absolute overflow-hidden text-transparent select-none"
+                  >
+                    {botMarks.flatMap((mark, index) => [
+                      draft.slice(botMarks[index - 1]?.end ?? 0, mark.start),
+                      <span key={mark.start} className="relative">
+                        @
+                        {/* The muted tint over the box's own surface: opaque, so the "@" under it never
+                          shows through, and the same colour as the rest of the tint. */}
+                        <span className="absolute inset-0 rounded-sm bg-background">
+                          <span className="flex size-full items-center justify-center rounded-sm bg-muted text-muted-foreground">
+                            <BotIcon
+                              shape={botShapes.get(mark.id) ?? "square"}
+                              className="size-[0.9em] shrink-0"
+                              aria-hidden="true"
+                            />
+                          </span>
+                        </span>
+                      </span>,
+                    ])}
+                    {draft.slice(botMarks.at(-1)?.end ?? 0)}
+                    {draft.endsWith("\n") && "\u200b"}
+                  </div>
+                )}
+                <div
+                  ref={toolbar}
+                  className={`flex items-center gap-1 px-1 ${compact ? "mobile-composer-toolbar" : "agent-composer-toolbar"}`}
+                >
+                  <input
+                    ref={picker}
+                    type="file"
+                    multiple
+                    className="hidden"
+                    aria-label="Upload files"
+                    onChange={(e) => {
+                      if (e.target.files) void addFiles(e.target.files);
+                      e.target.value = "";
+                    }}
+                  />
+                  <div className={compact ? "contents" : "agent-composer-controls"}>
                     <ControlTooltip
                       text={
-                        failedUpload
-                          ? "Remove or retry the attachments that did not upload"
-                          : waiting
-                            ? `${sendLabel} once the attachments finish uploading`
-                            : sendLabel
+                        uploads
+                          ? `Attach files: up to ${UPLOAD_LIMIT} each`
+                          : "Attach files: up to three, 1 MB each"
                       }
-                      shortcut={compact ? `${MOD_KEY}+Enter` : "Enter"}
                     >
                       <button
-                        type="submit"
-                        aria-label={sendLabel}
+                        type="button"
+                        aria-label="Attach files"
+                        className="agent-control mobile-composer-attach"
                         disabled={
-                          !connected ||
-                          attaching ||
-                          !!failedUpload ||
-                          !!deferred ||
-                          busy ||
-                          configuring ||
-                          uncertain ||
-                          (!draft.trim() && !attachments.length) ||
-                          !agent.threadId
+                          !advanced || !connected || busy || attaching || uncertain || !!deferred
                         }
-                        className="rounded-lg bg-primary p-2 text-primary-foreground disabled:opacity-30"
+                        onClick={() => picker.current?.click()}
                       >
-                        {busy || deferred ? (
-                          <LoaderCircle className="size-4 animate-spin" />
-                        ) : (
-                          <ArrowUp className="size-4" />
-                        )}
+                        <Plus className="size-4" />
                       </button>
                     </ControlTooltip>
+                    {compact && clipboardImage && (
+                      <button
+                        type="button"
+                        aria-label="Paste image"
+                        className="agent-control"
+                        disabled={
+                          !advanced || !connected || busy || attaching || uncertain || !!deferred
+                        }
+                        onClick={() => void pasteNativeImage()}
+                      >
+                        <ClipboardPaste className="size-4" />
+                      </button>
+                    )}
+                    <div
+                      className={compact ? "mobile-composer-settings" : "contents"}
+                      hidden={compact && !expanded}
+                    >
+                      <AgentModelPicker
+                        agent={agent}
+                        showValue={!compact}
+                        disabled={controlsDisabled}
+                        onSelect={(model) =>
+                          void configure({
+                            ...settings,
+                            model,
+                            effort: null,
+                            serviceTier: null,
+                            features: {},
+                          })
+                        }
+                      />
+                      {!compact && settingControls}
+                      {!compact ? (
+                        extraControls
+                      ) : hasComposerOptions(agent, effortModel) ? (
+                        <Popover.Root>
+                          <ControlTooltip text="More options">
+                            <Popover.Trigger
+                              type="button"
+                              className="agent-control"
+                              aria-label="More composer options"
+                            >
+                              <SlidersHorizontal className="size-4" />
+                            </Popover.Trigger>
+                          </ControlTooltip>
+                          <Popover.Portal>
+                            <Popover.Content
+                              data-composer-surface={owner}
+                              side="top"
+                              align="start"
+                              sideOffset={8}
+                              collisionPadding={12}
+                              className="mobile-composer-options"
+                            >
+                              <div className="mobile-composer-options-grid">
+                                {settingControls}
+                                {extraControls}
+                              </div>
+                            </Popover.Content>
+                          </Popover.Portal>
+                        </Popover.Root>
+                      ) : null}
+                    </div>
+                  </div>
+                  {compact && (
+                    <div className="mobile-composer-utilities" hidden={!expanded}>
+                      {utilityControls}
+                    </div>
                   )}
+                  <div className="mobile-composer-primary ml-auto flex shrink-0 items-center gap-1">
+                    {!compact && <div className="agent-composer-utilities">{utilityControls}</div>}
+                    {showStop && (
+                      <ControlTooltip text="Stop agent" shortcut="Esc">
+                        <button
+                          type="button"
+                          aria-label="Interrupt agent"
+                          disabled={
+                            !connected || !agent.turnId || agent.turnId.startsWith("pending:")
+                          }
+                          onClick={onInterrupt}
+                          className="rounded-lg border p-2"
+                        >
+                          <Square className="size-4" />
+                        </button>
+                      </ControlTooltip>
+                    )}
+                    {showDictate && microphone(true)}
+                    {(!compact || (!showStop && !showDictate)) && (
+                      <ControlTooltip
+                        text={
+                          failedUpload
+                            ? "Remove or retry the attachments that did not upload"
+                            : waiting
+                              ? `${sendLabel} once the attachments finish uploading`
+                              : sendLabel
+                        }
+                        shortcut={compact ? `${MOD_KEY}+Enter` : "Enter"}
+                      >
+                        <button
+                          type="submit"
+                          aria-label={sendLabel}
+                          disabled={
+                            !connected ||
+                            attaching ||
+                            !!failedUpload ||
+                            !!deferred ||
+                            busy ||
+                            configuring ||
+                            uncertain ||
+                            (!draft.trim() && !attachments.length) ||
+                            !agent.threadId
+                          }
+                          className="rounded-lg bg-primary p-2 text-primary-foreground disabled:opacity-30"
+                        >
+                          {busy || deferred ? (
+                            <LoaderCircle className="size-4 animate-spin" />
+                          ) : (
+                            <ArrowUp className="size-4" />
+                          )}
+                        </button>
+                      </ControlTooltip>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </>
+              </>
+            )}
+          </form>
+          {accessory && !draft.trim() && !uncertain && (
+            <div data-composer-accessory="" className={`order-first ${compact ? "" : "pb-1.5"}`}>
+              <ComposerSendContext value={sendAbove}>{accessory}</ComposerSendContext>
+            </div>
           )}
-        </form>
+        </div>
         <SlashCommandMenu
           anchor={form}
           commands={slashCommands}
