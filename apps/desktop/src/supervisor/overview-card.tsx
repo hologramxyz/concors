@@ -288,33 +288,41 @@ export function OverviewCard({
   else
     body = (
       // At the List's edges, as its group's header: the mark under the header's, the name under
-      // its label, the age as far from the right edge.
-      <div className="pointer-events-none relative flex h-[36px] min-w-0 items-center gap-2 px-3.5">
+      // its label, the age as far from the right edge. 44px tall, so one row's answers stand clear
+      // of the next's.
+      <div className="@container pointer-events-none relative flex h-[44px] min-w-0 items-center gap-2 px-3.5">
         <GroupIcon group={row.group} failed={failed} />
-        {/* Short of room, the sentence gives way first, down to about twelve characters; then the
-            workspace is cut and goes, then the chat's name, so the sentence never goes while its
-            answers show. */}
-        {nameLine("max-w-1/2 min-w-0 shrink-[0.001] text-ui")}
-        {/* Its answers always fit, 12px after the sentence's end. */}
-        <span className="flex items-center gap-[12px]">
+        {/* Mark, "Workspace / Chat", then the sentence, in the room the right-hand column leaves.
+            Short of room, the sentence gives way first, down to about twelve characters (it
+            shrinks far faster than the name); then the workspace is cut and goes, then the chat's
+            name, so the sentence never goes while its answers show. */}
+        <div className="flex min-w-[calc(12ch+var(--spacing)*2)] flex-1 items-center gap-2 text-ui">
+          {/* At most half the row, as wide as the line it was before the answers moved right. */}
+          {nameLine("max-w-[50cqw] min-w-0 text-ui")}
           <p
             data-overview-sentence=""
             className={cn(
               "truncate text-ui",
-              sentence.length > SENTENCE_KEPT ? "min-w-[12ch]" : "shrink-0",
+              sentence.length > SENTENCE_KEPT ? "min-w-[12ch] shrink-[1000]" : "min-w-fit",
               stands,
             )}
           >
             {sentence}
           </p>
-          {answers}
-        </span>
-        <span aria-hidden="true" className="min-w-0 flex-1" />
-        {/* Asking at the right, while the row is in hand or open. */}
-        {ask("ml-0")}
+        </div>
+        {/* Asking just left of the answers, while the row is in hand or open; its room is kept, so
+            nothing moves as it shows. */}
+        {ask("ml-0 shrink-0")}
         {changed()}
-        {/* Ages line up in a slot of their own: "now", "5m", "12h", "3d". */}
-        <span className={cn("w-8 shrink-0 text-right", quiet)}>{age}</span>
+        {/* The answers in a column of their own at the right, ending 12px before the age, so the
+            last answer's edge is the same on every row, at rest, hovered, open or shut. Ages line
+            up in a slot of their own: "now", "5m", "12h", "3d". */}
+        <span className="flex shrink-0 items-center gap-[12px]">
+          {answers}
+          <span data-overview-age="" className={cn("w-8 shrink-0 text-right", quiet)}>
+            {age}
+          </span>
+        </span>
       </div>
     );
 
@@ -327,7 +335,9 @@ export function OverviewCard({
         data-overview-expanded={open || undefined}
         data-selected={selected || open || undefined}
         className={cn(
-          "group/item min-w-0 rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70",
+          // Hovered or focused, the List's row band: the sidebar's row tint at full strength, so it
+          // stands clear of the page and of the group's header band in light and dark.
+          "group/item min-w-0 rounded-md hover:bg-sidebar-accent has-[:focus-visible]:bg-sidebar-accent",
           // Open, a card on the page, as the Board's. In dark, the raised surface dialogs sit on with
           // the header band's own tint laid over it, so it reads lighter than the bands and a hovered
           // row around it.
@@ -355,7 +365,10 @@ export function OverviewCard({
             aria-controls={panel}
             data-overview-row={row.group}
             data-overview-review={reviewKey(row)}
-            className={cn("absolute inset-0 outline-none", open ? "rounded-lg" : "rounded-md")}
+            className={cn(
+              "absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              open ? "rounded-lg" : "rounded-md",
+            )}
           />
           {body}
         </div>
@@ -391,7 +404,9 @@ export function OverviewCard({
         "group/item relative min-w-0",
         layout === "card"
           ? "rounded-lg bg-card shadow-xs hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70"
-          : "rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70",
+          : compact
+            ? "rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70"
+            : "rounded-md hover:bg-sidebar-accent has-[:focus-visible]:bg-sidebar-accent",
         selected && "bg-sidebar-accent hover:bg-sidebar-accent",
       )}
     >
@@ -405,6 +420,8 @@ export function OverviewCard({
         data-overview-review={onReview ? reviewKey(row) : undefined}
         className={cn(
           "absolute inset-0 outline-none",
+          // On a desktop's List, keyboard focus is the hover band with the focus ring.
+          layout !== "card" && !compact && "focus-visible:ring-2 focus-visible:ring-ring",
           layout === "card" ? "rounded-lg" : "rounded-md",
         )}
       />

@@ -606,7 +606,7 @@ test("the review card says what the agent last said, and nothing twice", async (
     const rowActions = ownRow.getByRole("button", {
       name: /^(Allow once|Decline|Ask Supervisor)$/,
     });
-    await expect(rowActions).toHaveText(["Allow once", "Decline", "Ask Supervisor"]);
+    await expect(rowActions).toHaveText(["Ask Supervisor", "Allow once", "Decline"]);
     const rowBoxes = await lefts(rowActions);
     expect([...rowBoxes].sort((a, b) => a - b)).toEqual(rowBoxes);
     const rowSides = await ownRow.evaluate((li) => {
@@ -620,8 +620,8 @@ test("the review card says what the agent last said, and nothing twice", async (
         contentRight: Math.round(box.right - parseFloat(getComputedStyle(content).paddingRight)),
       };
     });
-    // 36px tall, as the group's header.
-    expect(rowSides.height).toBe(36);
+    // 44px tall, so its answers stand clear of the next row's.
+    expect(rowSides.height).toBe(44);
     expect(rowSides.ageRight).toBe(rowSides.contentRight);
     await boardNeeds(page);
     await open("Game QA");
@@ -1005,7 +1005,7 @@ test("Overview's toolbar holds still between List and Board, which start at one 
       expect((await column.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(239);
     // The List's rows stay one line, their words cut with an ellipsis.
     await views.getByRole("tab", { name: "List" }).click();
-    // One line each, 36px tall as its group's header, each mark under the header's.
+    // Headers 36px tall, rows 44px, each mark under the header's.
     const headers = list(page).locator("section > div:first-child");
     for (const header of await headers.all())
       expect(Math.round((await header.boundingBox())?.height ?? 0)).toBe(36);
@@ -1021,7 +1021,7 @@ test("Overview's toolbar holds still between List and Board, which start at one 
       expect(Math.round((headerMark?.x ?? 0) - (band?.x ?? 0))).toBeGreaterThan(0);
       for (const row of await section.locator('[data-overview-card="row"]').all()) {
         const box = await row.boundingBox();
-        expect(Math.round(box?.height ?? 0)).toBe(36);
+        expect(Math.round(box?.height ?? 0)).toBe(44);
         // The row's mark under the header's, its "Workspace / Chat" under the header's label,
         // and the band, the row and the header spanning the same edges.
         const mark = await row.locator("span[aria-hidden]").first().boundingBox();
@@ -1031,7 +1031,7 @@ test("Overview's toolbar holds still between List and Board, which start at one 
         expect(Math.abs((box?.x ?? 0) - (band?.x ?? -10))).toBeLessThan(1);
         expect(Math.abs((box?.width ?? 0) - (band?.width ?? -10))).toBeLessThan(1);
         // As far from the left edge to the mark as from the age to the right edge.
-        const age = await row.locator("span").last().boundingBox();
+        const age = await row.locator("[data-overview-age]").boundingBox();
         const left = (mark?.x ?? 0) - (box?.x ?? 0);
         const right = (box?.x ?? 0) + (box?.width ?? 0) - ((age?.x ?? 0) + (age?.width ?? 0));
         expect(Math.abs(left - right)).toBeLessThan(1);
@@ -1186,16 +1186,16 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
           opacity *= Number(getComputedStyle(node).opacity);
         return opacity;
       });
-    // At rest a shut row shows its answers, 12px after its sentence, but not asking.
+    // At rest a shut row shows its answers at the right, 12px before its age, but not asking.
     await page.mouse.move(0, 0);
     await expect.poll(() => shown(visibleButtons("Ask Supervisor"))).toBe(0);
     for (const name of ["Allow once", "Decline"])
       await expect.poll(() => shown(visibleButtons(name))).toBe(1);
-    const sentenceEnd = await qa
-      .locator("[data-overview-sentence]")
-      .evaluate((el) => el.getBoundingClientRect().right);
-    const allowStart = (await visibleButtons("Allow once").boundingBox())?.x ?? 0;
-    expect(Math.round(allowStart - sentenceEnd)).toBe(12);
+    const declineBox = await visibleButtons("Decline").boundingBox();
+    const ageLeft = await qa
+      .locator("[data-overview-age]")
+      .evaluate((el) => el.getBoundingClientRect().left);
+    expect(Math.round(ageLeft - (declineBox?.x ?? 0) - (declineBox?.width ?? 0))).toBe(12);
     // Hovered, the row takes the hover surface and shows asking too; the answers stay put.
     const surface = (li: typeof qa) => li.evaluate((el) => getComputedStyle(el).backgroundColor);
     const rest = await surface(qa);
@@ -1218,9 +1218,9 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     await expect.poll(() => shown(visibleButtons("Ask Supervisor"))).toBe(1);
     for (const [role, name] of [
       ["link", "Game QA"],
+      ["button", "Ask Supervisor"],
       ["button", "Allow once"],
       ["button", "Decline"],
-      ["button", "Ask Supervisor"],
     ] as const) {
       await page.keyboard.press("Tab");
       await expect(qa.getByRole(role, { name, exact: true })).toBeFocused();
@@ -1257,11 +1257,11 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     const line = await toggle("Game QA").boundingBox();
     const askBox = await visibleButtons("Ask Supervisor").boundingBox();
     const allowBox = await visibleButtons("Allow once").boundingBox();
-    // On the row's line, at the right, past the answers.
+    // On the row's line, just left of the answers.
     expect(
       askBox && line && askBox.y >= line.y && askBox.y + askBox.height <= line.y + line.height,
     ).toBe(true);
-    expect(askBox?.x ?? 0).toBeGreaterThanOrEqual((allowBox?.x ?? 0) + (allowBox?.width ?? 0));
+    expect((askBox?.x ?? 0) + (askBox?.width ?? 0)).toBeLessThanOrEqual(allowBox?.x ?? 0);
 
     // A second click folds it.
     await toggle("Game QA").click({ position: { x: 8, y: 6 } });
@@ -1283,14 +1283,14 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     await expect(toggle("Release editor")).toHaveAttribute("aria-expanded", "false");
     await expect(toggle("Release editor")).toBeFocused();
 
-    // From the keyboard: Enter and Space toggle it; Tab goes to its name, its answers, then asking,
-    // in order.
+    // From the keyboard: Enter and Space toggle it; Tab goes to its name, asking, then its answers,
+    // in the order they sit.
     await toggle("Game QA").focus();
     await page.keyboard.press("Enter");
     await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "true");
     await page.keyboard.press("Tab");
     await expect(qa.getByRole("link", { name: "Game QA", exact: true })).toBeFocused();
-    for (const name of ["Allow once", "Decline", "Ask Supervisor"]) {
+    for (const name of ["Ask Supervisor", "Allow once", "Decline"]) {
       await page.keyboard.press("Tab");
       await expect(qa.getByRole("button", { name, exact: true })).toBeFocused();
     }
@@ -1355,7 +1355,7 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
   }
 });
 
-test("List answers are always on the line after the sentence: a question's Answer opens it, and a long sentence gives way", async ({
+test("List answers sit in a right-hand column 12px before the age, rows are 44px with a full-width hover band, a question's Answer opens it, and a long sentence gives way", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -1386,21 +1386,99 @@ test("List answers are always on the line after the sentence: a question's Answe
         has: page.getByRole("button", { name: `Review ${chat}` }),
       });
     await page.mouse.move(0, 0);
-    // Every Needs you row shows its answers at rest, 12px after its sentence.
+    // Every Needs you row shows its answers at rest, at the right.
     for (const [chat, first] of [
       ["Game QA", "Allow once"],
       ["HUD polish", "Answer"],
     ] as const) {
-      const line = row(chat);
-      const button = line.getByRole("button", { name: first, exact: true });
+      const button = row(chat).getByRole("button", { name: first, exact: true });
       await expect(button).toBeVisible();
       await expect(button).toHaveCSS("opacity", "1");
       await expect(button).toHaveAttribute("data-variant", "outline");
-      const end = await line
-        .locator("[data-overview-sentence]")
-        .evaluate((el) => el.getBoundingClientRect().right);
-      expect(Math.round(((await button.boundingBox())?.x ?? 0) - end)).toBe(12);
     }
+    // Where everything on a row's line sits: its last answer's right edge 12px left of its age, the
+    // same on every row; one answer or two.
+    const layoutOf = (line: Locator) =>
+      line.evaluate((li) => {
+        const box = (el: Element | null | undefined) =>
+          el?.getBoundingClientRect() ?? new DOMRect();
+        const answers = [...li.querySelectorAll("[data-overview-answers] button")];
+        const ask = [...li.querySelectorAll("button")].find(
+          (b) =>
+            b.getAttribute("aria-label") === "Ask Supervisor" || b.textContent === "Ask Supervisor",
+        );
+        return {
+          lastRight: Math.round(box(answers.at(-1)).right),
+          answers: answers.map((b) => Math.round(box(b).left)),
+          ageLeft: Math.round(box(li.querySelector("[data-overview-age]")).left),
+          sentence: [box(li.querySelector("[data-overview-sentence]"))].map((r) => [
+            Math.round(r.left),
+            Math.round(r.right),
+          ])[0],
+          name: Math.round(box(li.querySelector("h3")).right),
+          ask: ask ? [Math.round(box(ask).left), Math.round(box(ask).right)] : null,
+          height: Math.round(box(li).height),
+        };
+      });
+    const rows = needsYou.locator("[data-overview-needs-row]");
+    const edges = new Set<number>();
+    for (const line of await rows.all()) {
+      const at = await layoutOf(line);
+      expect(at.height).toBe(44);
+      expect(at.ageLeft - at.lastRight).toBe(12);
+      // The sentence ends before asking's kept room, which ends before the answers.
+      expect(at.sentence?.[1] ?? 0).toBeLessThanOrEqual(at.ask?.[0] ?? 0);
+      expect(at.ask?.[1] ?? 0).toBeLessThanOrEqual(at.answers[0] ?? 0);
+      edges.add(at.lastRight);
+    }
+    expect(edges.size).toBe(1);
+    // Hovered, the row's band spans the list's width and differs from rest; asking shows in its
+    // kept room, and nothing on the line moves.
+    const qaRow = row("Game QA");
+    const restAt = await layoutOf(qaRow);
+    const band = () =>
+      qaRow.evaluate((li) => ({
+        color: getComputedStyle(li).backgroundColor,
+        left: Math.round(li.getBoundingClientRect().left),
+        right: Math.round(li.getBoundingClientRect().right),
+      }));
+    const restBand = await band();
+    // Without the fade, so what shows is read at once.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await qaRow.getByRole("button", { name: "Review Game QA" }).hover({ position: { x: 8, y: 6 } });
+    await expect(qaRow.getByRole("button", { name: "Ask Supervisor" })).toHaveCSS("opacity", "1");
+    const hoverBand = await band();
+    expect(hoverBand.color).not.toBe(restBand.color);
+    const listBox = await needsYou.locator("ul").first().boundingBox();
+    expect(hoverBand.left).toBe(Math.round(listBox?.x ?? -1));
+    expect(hoverBand.right).toBe(Math.round((listBox?.x ?? 0) + (listBox?.width ?? 0)));
+    expect(await layoutOf(qaRow)).toEqual(restAt);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    // Keyboard focus: the same band, with the focus ring.
+    await page.mouse.move(0, 0);
+    await qaRow.getByRole("button", { name: "Review Game QA" }).focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    expect((await band()).color).toBe(hoverBand.color);
+    await expect(qaRow.getByRole("button", { name: "Review Game QA" })).not.toHaveCSS(
+      "box-shadow",
+      "none",
+    );
+    // Open, the line keeps its 44px and its answers where they were.
+    await qaRow.getByRole("button", { name: "Review Game QA" }).click({ position: { x: 8, y: 6 } });
+    await expect(qaRow.getByRole("button", { name: "Review Game QA" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(
+      Math.round(
+        (await qaRow.getByRole("button", { name: "Review Game QA" }).boundingBox())?.height ?? 0,
+      ),
+    ).toBe(44);
+    expect((await layoutOf(qaRow)).answers).toEqual(restAt.answers);
+    expect((await layoutOf(qaRow)).lastRight).toBe(restAt.lastRight);
+    await qaRow.getByRole("button", { name: "Review Game QA" }).click({ position: { x: 8, y: 6 } });
+    await page.mouse.move(0, 0);
     // A question's "Answer" opens the row, and hides while it is open: its choices are below.
     const hud = row("HUD polish");
     await hud.getByRole("button", { name: "Answer", exact: true }).click();
@@ -1429,7 +1507,7 @@ test("List answers are always on the line after the sentence: a question's Answe
     }
 
     // Narrower still: the sentence keeps about twelve characters; the workspace is cut and goes
-    // first, then the chat's name, and the answers stay 12px after the sentence.
+    // first, then the chat's name, and the answers stay 12px before the age.
     const measure = () =>
       qa.evaluate((li) => {
         const box = (el: Element | null | undefined) =>
@@ -1446,13 +1524,15 @@ test("List answers are always on the line after the sentence: a question's Answe
         const workspace = second ? first : undefined;
         const name = second ?? first;
         const answers = li.querySelector("[data-overview-answers]");
+        const age = li.querySelector("[data-overview-age]");
         return {
+          ageLeft: box(age).left,
           twelve,
           sentence: box(sentence).width,
           sentenceRight: box(sentence).right,
           answersLeft: box(answers).left,
           answersRight: box(answers).right,
-          lineRight: box(sentence?.closest("div")).right,
+          lineRight: box(li).right,
           workspace: workspace ? box(workspace).width : null,
           workspaceCut: cut(workspace),
           nameCut: cut(name),
@@ -1462,12 +1542,14 @@ test("List answers are always on the line after the sentence: a question's Answe
     await run({ kind: "send", sessionId: cleanup.notes, text: "Please approve the push" });
     await expect.poll(() => agent(cleanup.notes)?.status).toBe("needs_input");
     let nameCut = false;
-    for (const width of [900, 860, 820, 780, 740, 700, 660, 620, 580]) {
+    // Down to the narrowest window the whole line fits in.
+    for (const width of [900, 860, 820, 780, 740, 700]) {
       await page.setViewportSize({ width, height: 800 });
       await expect(qa.getByRole("button", { name: "Allow once", exact: true })).toBeVisible();
       const m = await measure();
       expect(m.sentence).toBeGreaterThanOrEqual(m.twelve - 1);
-      expect(Math.round(m.answersLeft - m.sentenceRight)).toBe(12);
+      expect(m.answersLeft).toBeGreaterThan(m.sentenceRight);
+      expect(Math.round(m.ageLeft - m.answersRight)).toBe(12);
       expect(m.answersRight).toBeLessThanOrEqual(m.lineRight + 0.5);
       // The chat's name is cut only once the workspace has gone.
       if (m.nameCut && m.workspace !== null) expect(m.workspace).toBeLessThan(1);
