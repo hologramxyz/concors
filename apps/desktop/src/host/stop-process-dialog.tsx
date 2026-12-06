@@ -11,6 +11,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { processStore } from "./process-store";
 
 /** Confirms, then asks the daemon to stop `process`; open while `process` is set. */
 export function StopProcessDialog({
@@ -50,9 +51,13 @@ export function StopProcessDialog({
         { kind: "stop", id: item.id },
         newRequestId(),
       );
+      if (result.outcome.status === "done") {
+        if (alive.current) onStopped(result.outcome.message);
+        void processStore(connection).refresh();
+        return;
+      }
       if (!alive.current) return;
       if (result.outcome.status === "error") throw new Error(result.outcome.message);
-      if (result.outcome.status === "done") onStopped(result.outcome.message);
     } catch (cause) {
       if (alive.current)
         setError(cause instanceof Error ? cause.message : "Could not stop process.");

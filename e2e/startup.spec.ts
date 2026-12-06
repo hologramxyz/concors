@@ -23,9 +23,11 @@ test("one branded splash stays mounted through auth, saved machine restoration a
   page,
 }) => {
   const auth = gate(),
+    organizations = gate(),
     machine = gate(),
     snapshot = gate();
   let authRequested = false,
+    organizationsRequested = false,
     machineRequested = false,
     snapshotReceived = false;
   await signedIn(page);
@@ -34,8 +36,15 @@ test("one branded splash stays mounted through auth, saved machine restoration a
     localStorage.setItem("concors.selected-machine.v1:e2e-user:e2e-org", "second-machine"),
   );
   await page.route("**/api/v1/me", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
     authRequested = true;
     await auth.promise;
+    await route.fallback();
+  });
+  await page.route("**/api/v1/organizations", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    organizationsRequested = true;
+    await organizations.promise;
     await route.fallback();
   });
   await page.route("**/api/v1/machines?**", async (route) => {
@@ -67,6 +76,7 @@ test("one branded splash stays mounted through auth, saved machine restoration a
   });
   await page.goto("/");
   await expect.poll(() => authRequested).toBe(true);
+  await expect.poll(() => organizationsRequested).toBe(true);
   const splash = page.getByRole("status", { name: "Opening Concors", exact: true });
   await expect(splash).toBeVisible();
   const original = await splash.elementHandle();
@@ -81,7 +91,15 @@ test("one branded splash stays mounted through auth, saved machine restoration a
     ).toHaveCount(0);
   };
   await quiet();
+  const validated = page.waitForResponse(
+    (response) => response.url().endsWith("/api/v1/me") && response.request().method() === "GET",
+  );
   auth.release();
+  await validated;
+  await quiet();
+  expect(machineRequested).toBe(false);
+  expect(connections).toEqual([]);
+  organizations.release();
   await expect.poll(() => machineRequested).toBe(true);
   await quiet();
   expect(connections.some((url) => url.includes(":7429/ws"))).toBe(false);

@@ -29,8 +29,7 @@ export function createProcessStore(
   >,
 ) {
   let state: ProcessState = EMPTY_PROCESSES;
-  let generation = 0;
-  let busy = false;
+  let pending: { machineId: string; epoch: string } | null = null;
   let stalled = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let unsubscribe: (() => void) | undefined;
@@ -40,10 +39,27 @@ export function createProcessStore(
     state = next;
     for (const notify of listeners) notify();
   };
-  const refresh = async () => {
-    if (busy || !listeners.size) return;
+  const stopObserving = () => {
+    unsubscribe?.();
+    unsubscribeWorkspace?.();
+    unsubscribe = unsubscribeWorkspace = undefined;
+  };
+  const invalidateWorkspace = () => {
+    const workspace = connection.workspace;
+    if (
+      pending &&
+      (pending.machineId !== workspace?.machineId || pending.epoch !== workspace.epoch)
+    ) {
+      pending = null;
+      return true;
+    }
+    return false;
+  };
+  const read = async () => {
+    if (!listeners.size) return;
     clearTimeout(timer);
     if (connection.state.status !== "ready") {
+      pending = null;
       update({
         snapshot: null,
         loading: false,
@@ -52,6 +68,7 @@ export function createProcessStore(
       return;
     }
     if (!connection.state.daemon.capabilities?.includes(RESOURCES_CAPABILITY)) {
+      pending = null;
       update({
         snapshot: null,
         loading: false,
@@ -59,74 +76,86 @@ export function createProcessStore(
       });
       return;
     }
-    if (!connection.workspace) return;
-    const epoch = generation;
-    busy = true;
+    invalidateWorkspace();
+    const workspace = connection.workspace;
+    if (!workspace) return;
+    if (pending) {
+      if (!state.snapshot && !state.loading) update({ snapshot: null, error: null, loading: true });
+      return;
+    }
+    const request = { machineId: workspace.machineId, epoch: workspace.epoch };
+    pending = request;
     if (!state.snapshot) update({ snapshot: null, error: null, loading: true });
     try {
       const result = await connection.requestResource({ kind: "processes" }, newRequestId());
-      if (epoch !== generation) return;
+      if (pending !== request || !listeners.size) return;
       if (result.outcome.status === "error") throw new Error(result.outcome.message);
       if (result.outcome.status !== "processes") throw new Error("Unexpected process response.");
       update({ snapshot: result.outcome.snapshot, error: null, loading: false });
     } catch (error) {
-      if (epoch === generation)
+      if (pending === request && listeners.size)
         update({
           snapshot: null,
           loading: false,
           error: error instanceof Error ? error.message : "Could not inspect processes.",
         });
     } finally {
-      if (epoch === generation) {
-        busy = false;
-        if (listeners.size) timer = setTimeout(() => void refresh(), 3000);
+      if (pending === request) {
+        pending = null;
+        if (listeners.size) timer = setTimeout(() => void read(), 3000);
+        else stopObserving();
       }
     }
   };
   return {
     scope: newRequestId(),
     getSnapshot: () => state,
-    refresh,
+    refresh() {
+      pending = null;
+      if (!listeners.size) stopObserving();
+      return read();
+    },
     subscribe(notify: () => void) {
       listeners.add(notify);
       if (listeners.size === 1) {
-        generation++;
-        busy = false;
         update(EMPTY_PROCESSES);
-        unsubscribe = connection.subscribe(() => {
-          if (connection.state.status !== "ready") {
-            generation++;
-            busy = false;
-            stalled = true;
-            clearTimeout(timer);
-            // Keep the last list on screen through a reconnect; the workspace resync refreshes it.
-            update(
-              state.snapshot
-                ? { ...state, loading: false }
-                : {
-                    snapshot: null,
-                    loading: false,
-                    error: "Machine disconnected. Reconnect to inspect resources.",
-                  },
-            );
-          } else void refresh();
-        });
-        unsubscribeWorkspace = connection.subscribeWorkspace(() => {
-          if (!state.snapshot || stalled) {
-            stalled = false;
-            void refresh();
-          }
-        });
-        void refresh();
+        if (!unsubscribe) {
+          unsubscribe = connection.subscribe(() => {
+            if (connection.state.status !== "ready") {
+              pending = null;
+              stalled = true;
+              clearTimeout(timer);
+              if (!listeners.size) return stopObserving();
+              // Keep the last list on screen through a reconnect; the workspace resync refreshes it.
+              update(
+                state.snapshot
+                  ? { ...state, loading: false }
+                  : {
+                      snapshot: null,
+                      loading: false,
+                      error: "Machine disconnected. Reconnect to inspect resources.",
+                    },
+              );
+            } else void read();
+          });
+          unsubscribeWorkspace = connection.subscribeWorkspace(() => {
+            const invalidated = invalidateWorkspace();
+            if (!listeners.size) {
+              if (!pending) stopObserving();
+            } else if (!state.snapshot || stalled || invalidated) {
+              stalled = false;
+              void read();
+            }
+          });
+        }
+        void read();
       }
       return () => {
         listeners.delete(notify);
         if (!listeners.size) {
-          generation++;
-          busy = false;
           clearTimeout(timer);
-          unsubscribe?.();
-          unsubscribeWorkspace?.();
+          // Watch for connection or workspace changes until an unobserved read settles.
+          if (!pending) stopObserving();
         }
       };
     },

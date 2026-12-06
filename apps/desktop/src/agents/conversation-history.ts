@@ -1,5 +1,5 @@
 import type { AgentConversation, AgentInfo, AgentItem } from "@concors/protocol";
-import { mergeItems } from "@concors/client-core";
+import { mergeItem, mergeItems } from "@concors/client-core";
 import { mergeTurnStatus } from "./turn-status";
 
 export const HISTORY_WINDOW = 240;
@@ -91,7 +91,9 @@ export class ConversationHistory {
     const turnStatus = mergeTurnStatus(current.turnStatus, [item]);
     // Until the latest page arrives it includes everything saved so far. Older daemons replay a
     // chat's whole history as items before answering its first read, which drew it from the top.
-    const existing = current.items.some((entry) => entry.id === item.id);
+    const items = current.ready ? mergeItem(current.items, item) : current.items;
+    // A merge that kept the length replaced a row it already had.
+    const existing = items.length === current.items.length;
     if (
       !current.ready ||
       (!existing && (current.hasNewer || item.position < (current.items[0]?.position ?? 0)))
@@ -99,7 +101,6 @@ export class ConversationHistory {
       if (turnStatus !== current.turnStatus) this.update({ turnStatus });
       return;
     }
-    const items = mergeItems(current.items, [item]);
     if (this.bidirectional && items.length > HISTORY_WINDOW) {
       if (this.following)
         this.update({ items: items.slice(-HISTORY_WINDOW), hasEarlier: true, turnStatus });
@@ -110,7 +111,7 @@ export class ConversationHistory {
     if (item.presentation?.type !== "sub_agent") return;
     const known = this.snapshot.subAgents;
     if (item.status !== "running" && !known.some((entry) => entry.id === item.id)) return;
-    this.update({ subAgents: mergeItems(known, [item]).slice(-KEPT_SUB_AGENTS) });
+    this.update({ subAgents: mergeItem(known, item).slice(-KEPT_SUB_AGENTS) });
   }
   /** Jump through the message index without retaining every intervening tool result. */
   reveal = async (position: number): Promise<void> => {

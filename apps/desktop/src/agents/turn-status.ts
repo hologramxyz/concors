@@ -1,5 +1,5 @@
 import type { AgentItem } from "@concors/protocol";
-import { mergeItems } from "@concors/client-core";
+import { mergeItem, mergeItems } from "@concors/client-core";
 import { stepKind, stepTarget } from "./step-groups";
 import { toolDisplayName } from "./tool-label";
 
@@ -23,7 +23,9 @@ const isTool = (item: AgentItem) =>
 export function mergeTurnStatus(current: AgentItem[], incoming: AgentItem[]): AgentItem[] {
   const updates = incoming.filter((item) => isChecklist(item) || isTool(item));
   if (!updates.length) return current;
-  const items = mergeItems(current, updates);
+  const [update] = updates;
+  const items =
+    updates.length === 1 && update ? mergeItem(current, update) : mergeItems(current, updates);
   const turns = [...new Set(items.map((item) => item.turnId).reverse())].slice(0, 2);
   const kept = new Set<AgentItem>();
   for (const turn of turns) {

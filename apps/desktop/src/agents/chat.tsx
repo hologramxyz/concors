@@ -60,6 +60,7 @@ import { ContextMeter } from "./context-meter";
 import { useAgentModelSelection } from "./use-model-selection";
 import { hasConversation } from "./provider-switch";
 import { timelineView, type TimelineEntry } from "./thinking";
+import { keep, sameList, sameMap, sameSet } from "./stable-rows";
 import { PinnedSubAgents } from "./pinned-sub-agents";
 import { knownSubAgentRows, pinnedSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
@@ -506,8 +507,14 @@ export function Chat({
     conversation.ready,
     conversation.items,
   );
-  const replies = useMemo(() => forkReplies(conversation.items), [conversation.items]);
-  const sent = useMemo(() => sentPrompts(conversation.items), [conversation.items]);
+  const replies = useMemo(
+    () => keep(conversation.history, "replies", forkReplies(conversation.items), sameSet),
+    [conversation.history, conversation.items],
+  );
+  const sent = useMemo(
+    () => keep(conversation.history, "sent", sentPrompts(conversation.items), sameList),
+    [conversation.history, conversation.items],
+  );
   const latestReply = conversation.hasNewer
     ? undefined
     : conversation.items.findLast((item) => item.kind === "assistant")?.id;
@@ -519,8 +526,14 @@ export function Chat({
     [view],
   );
   const footers = useMemo(
-    () => completedTurnFooters(conversation.items, activityByTurn),
-    [conversation.items, activityByTurn],
+    () =>
+      keep(
+        conversation.history,
+        "footers",
+        completedTurnFooters(conversation.items, activityByTurn),
+        (a, b) => sameMap(a.durations, b.durations) && sameSet(a.hidden, b.hidden),
+      ),
+    [conversation.history, conversation.items, activityByTurn],
   );
   const subAgentRows = useMemo(
     () => knownSubAgentRows(conversation.items, conversation.subAgents),
@@ -709,35 +722,39 @@ export function Chat({
       compact={compact}
     />
   );
-  const renderRow = (item: TimelineEntry) => {
-    if (footers.hidden.has(item.id)) return null;
-    return (
-      <div
-        key={item.id}
-        data-message-id={item.id}
-        data-message-position={item.position}
-        data-user-message={item.kind === "user" ? item.id : undefined}
-        tabIndex={item.kind === "user" ? -1 : undefined}
-        className="outline-none"
-      >
-        <TimelineItem
-          item={item}
-          workedFor={footers.durations.get(item.id)}
-          live={!!active && item.turnId === agent.turnId}
-          animate={false}
-          onFork={
-            connected &&
-            !busy &&
-            canFork(agent) &&
-            replies.has(item.id) &&
-            (agent.controls?.forkFromTurn || item.id === latestReply)
-              ? forkFrom
-              : undefined
-          }
-        />
-      </div>
-    );
-  };
+  // Stable while its inputs are, so a turn whose rows did not change skips rendering.
+  const renderRow = useCallback(
+    (item: TimelineEntry) => {
+      if (footers.hidden.has(item.id)) return null;
+      return (
+        <div
+          key={item.id}
+          data-message-id={item.id}
+          data-message-position={item.position}
+          data-user-message={item.kind === "user" ? item.id : undefined}
+          tabIndex={item.kind === "user" ? -1 : undefined}
+          className="outline-none"
+        >
+          <TimelineItem
+            item={item}
+            workedFor={footers.durations.get(item.id)}
+            live={!!active && item.turnId === agent.turnId}
+            animate={false}
+            onFork={
+              connected &&
+              !busy &&
+              canFork(agent) &&
+              replies.has(item.id) &&
+              (agent.controls?.forkFromTurn || item.id === latestReply)
+                ? forkFrom
+                : undefined
+            }
+          />
+        </div>
+      );
+    },
+    [footers, active, agent, connected, busy, replies, latestReply, forkFrom],
+  );
   return (
     <SubAgentViewContext value={agent?.controls?.childHistory ? setSubAgent : null}>
       <div ref={root} className="chat-with-sub-agent relative flex min-h-0 min-w-0 flex-1">

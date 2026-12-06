@@ -7,7 +7,7 @@ export {
   type ConnectionSnapshot,
 } from "./connection.ts";
 export { managedHost, createManagedConnection } from "./managed-host.ts";
-export { mergeItems, findSession } from "./conversation.ts";
+export { mergeItem, mergeItems, findSession } from "./conversation.ts";
 export { createProtocolRelay } from "./protocol-relay.ts";
 export * from "./mobile-bridge.ts";
 export * from "./native-surfaces.ts";
