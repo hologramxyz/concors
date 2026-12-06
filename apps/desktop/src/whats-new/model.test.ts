@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { hasFinishedOrBypassedSetup, parseSetupRecord } from "../setup/store";
 import bundledHighlights from "./highlights.json";
 import {
   acknowledgeUpdate,
@@ -67,6 +68,15 @@ describe("desktop release announcements", () => {
     expect(recordLaunch(acknowledgeUpdate(legacy, true), current, true).announcement?.status).toBe(
       "seen",
     );
+  });
+
+  it("announces on a device with an existing workspace even if it never recorded setup", () => {
+    const setup = parseSetupRecord(null);
+    const current = "0.20.10";
+    const existing = recordLaunch(null, current, hasFinishedOrBypassedSetup(setup, true));
+    const fresh = recordLaunch(null, current, hasFinishedOrBypassedSetup(setup, false));
+    expect(existing.announcement).toEqual({ version: current, status: "pending" });
+    expect(fresh).toEqual({ lastLaunchedVersion: current });
   });
 
   it("holds a pending announcement across launches and picks a modal or toast by the cards", () => {

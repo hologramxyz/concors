@@ -88,12 +88,12 @@ export function selectHighlights(
 export function recordLaunch(
   previous: ReleaseState | null,
   current: string,
-  setupAlreadyDone = false,
+  establishedDevice = false,
 ): ReleaseState {
   if (!previous) {
     return {
       lastLaunchedVersion: current,
-      ...(setupAlreadyDone && { announcement: { version: current, status: "pending" } }),
+      ...(establishedDevice && { announcement: { version: current, status: "pending" } }),
     };
   }
   if (previous.lastLaunchedVersion === current) return previous;

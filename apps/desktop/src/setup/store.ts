@@ -61,6 +61,10 @@ export function opensSetup(record: SetupRecord, hasWorkspace: boolean): boolean 
   return record.status === "none" && !hasWorkspace;
 }
 
+export function hasFinishedOrBypassedSetup(record: SetupRecord, hasWorkspace: boolean): boolean {
+  return !opensSetup(record, hasWorkspace);
+}
+
 const listeners = new Set<() => void>();
 // Without storage, setup is remembered until the app reloads.
 let fallback: string | null = null;

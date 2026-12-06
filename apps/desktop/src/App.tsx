@@ -71,7 +71,7 @@ import {
 } from "@/workspace/machines";
 import { ProjectWorkspace } from "@/workspace/project-workspace";
 import { FirstRunSetup } from "@/setup/setup";
-import { opensSetup, useSetupRecord } from "@/setup/store";
+import { hasFinishedOrBypassedSetup, useSetupRecord } from "@/setup/store";
 import { APP_VERSION } from "@/version";
 import { dismissWhatsNew, useWhatsNew } from "@/whats-new/store";
 import { UpdatedToast, Walkthrough } from "@/whats-new/walkthrough";
@@ -405,9 +405,10 @@ function AppContent() {
     !signingIn &&
     connection.workspaceReady &&
     !!workspace;
+  const establishedDevice = hasFinishedOrBypassedSetup(setupRecord, !!workspace?.projects.length);
   // Seed the launch before fresh setup can finish, but keep the announcement out of setup.
-  const whatsNew = useWhatsNew(desktopReady, setupRecord.status === "done");
-  const whatsNewReady = desktopReady && !opensSetup(setupRecord, workspace.projects.length > 0);
+  const whatsNew = useWhatsNew(desktopReady, establishedDevice);
+  const whatsNewReady = desktopReady && establishedDevice;
   const [replayingWhatsNew, setReplayingWhatsNew] = useState(false);
   const whatsNewTrigger = useRef<HTMLElement | null>(null);
   const openWhatsNew = (trigger: HTMLElement | null) => {
