@@ -96,3 +96,10 @@ it("preserves Markdown-like characters inside inline code", () => {
     "Updated __init__.py and [opts](defaults).",
   );
 });
+
+it("preserves a number at the start of a soft-wrapped line", () => {
+  const text = "Verified on Node\n24. The tests pass.";
+  expect(turnCompletion([item({ text })], "turn")?.summary).toBe(
+    "Verified on Node 24. The tests pass.",
+  );
+});

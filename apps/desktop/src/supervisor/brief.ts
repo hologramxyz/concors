@@ -42,7 +42,7 @@ function isTitle(line: string) {
   return /^#{1,6}\s/.test(line) || /^(\*\*|__)[^*_]+(\*\*|__):?$/.test(line);
 }
 
-export function stripMarkdown(line: string) {
+export function stripMarkdown(line: string, { stripOrderedListMarker = true } = {}) {
   const literals: string[] = [];
   return line
     .replace(/`([^`]+)`|\uFFFC/g, (match: string, code: string | undefined) => {
@@ -51,7 +51,7 @@ export function stripMarkdown(line: string) {
     })
     .replace(/^#{1,6}\s+/, "")
     .replace(/^>\s*/, "")
-    .replace(/^(?:[-*+]|\d+[.)])\s+/, "")
+    .replace(stripOrderedListMarker ? LIST_ITEM : /^[-*+]\s+/, "")
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/(\*\*|__)(.+?)\1/g, "$2")

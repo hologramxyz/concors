@@ -109,7 +109,13 @@ export function turnCompletion(
   const prose = (explicit ? paragraphs.slice(0, separated ? -2 : -1) : paragraphs).findLast(
     (part) => part && !/^(?:#|>|\||[-*+] |\d+[.)] |!\[)/.test(part),
   );
-  const excerpt = prose?.split("\n").map(stripMarkdown).join(" ").replace(/\s+/g, " ").trim() ?? "";
+  const excerpt =
+    prose
+      ?.split("\n")
+      .map((line, index) => stripMarkdown(line, { stripOrderedListMarker: index === 0 }))
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim() ?? "";
   const summary =
     excerpt.length <= 320 ? excerpt : `${excerpt.slice(0, 317).replace(/\s+\S*$/, "")}…`;
   if (!summary && !explicit) return undefined;
