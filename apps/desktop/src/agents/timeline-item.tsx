@@ -81,6 +81,7 @@ import {
 } from "./tool-label";
 import { shortPath, useShortPath } from "./short-path";
 import { ShellCommand } from "./shell-command";
+import { sameRow } from "./stable-rows";
 import {
   DECLINED,
   commandLine,
@@ -93,9 +94,18 @@ import {
   type StepKind,
 } from "./step-groups";
 
-/** Memoized: merges keep unchanged items' identity, so a streamed delta re-renders one row
- * instead of re-parsing every message's Markdown while the user scrolls. */
-export const TimelineItem = memo(function TimelineItem({
+/** Memoized by value: a streamed delta re-renders one row instead of re-parsing every message's
+ * Markdown while the user scrolls, though the timeline rebuilds every row object it passes. */
+export const TimelineItem = memo(
+  TimelineItemRow,
+  (before, next) =>
+    sameRow(before.item, next.item) &&
+    before.workedFor === next.workedFor &&
+    before.live === next.live &&
+    before.animate === next.animate &&
+    before.onFork === next.onFork,
+);
+function TimelineItemRow({
   item,
   workedFor,
   live,
@@ -304,7 +314,7 @@ export const TimelineItem = memo(function TimelineItem({
       )}
     </article>
   );
-});
+}
 
 /**
  * Names for the IDs in Supervisor's own tool calls: its mention list, which holds the chats and

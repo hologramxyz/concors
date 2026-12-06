@@ -1,10 +1,11 @@
 import { existsSync } from "node:fs";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawn } from "node:child_process";
-import { afterEach, describe, expect, it } from "vitest";
+import { spawn, type ChildProcess } from "node:child_process";
+import { EventEmitter } from "node:events";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DAEMON_VERSION } from "../version.ts";
 import {
@@ -14,6 +15,8 @@ import {
   waitForSessionHost,
 } from "./session-host.ts";
 
+vi.mock("node:child_process", { spy: true });
+
 const cli = fileURLToPath(new URL("../cli.ts", import.meta.url));
 const launch = {
   executable: process.execPath,
@@ -22,10 +25,12 @@ const launch = {
 const directories: string[] = [];
 
 afterEach(async () => {
+  vi.useRealTimers();
   for (const directory of directories.splice(0)) {
     await stopSessionHost(directory).catch(() => undefined);
     await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
+  vi.restoreAllMocks();
 });
 
 async function fixture() {
@@ -42,6 +47,33 @@ const alive = (pid: number) => {
     return false;
   }
 };
+
+function mockHostLaunch() {
+  const child = Object.assign(new EventEmitter(), {
+    connected: true,
+    disconnect: vi.fn(),
+    unref: vi.fn(),
+    exitCode: null as number | null,
+  });
+  const spawned = new Promise<void>((resolve) => {
+    vi.mocked(spawn).mockImplementationOnce(() => {
+      resolve();
+      return child as unknown as ChildProcess;
+    });
+  });
+  return { child, spawned };
+}
+
+async function mockHealthyHost(directory: string) {
+  const host = { protocol: 1, port: 12345, token: "a".repeat(64), pid: 12345, build: "test" };
+  await mkdir(join(directory, "session-host"));
+  await writeFile(join(directory, "session-host", "host.json"), JSON.stringify(host));
+  const health = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(new Response(null, { status: 401 }));
+  health.mockResolvedValueOnce(new Response(null, { headers: { "x-concors-host": "1" } }));
+  return { host, health };
+}
 
 describe("hostBuild", () => {
   it("changes when the daemon's code changes, even at the same version", async () => {
@@ -66,6 +98,75 @@ describe("hostBuild", () => {
 });
 
 describe("ensureSessionHost", () => {
+  it("checks the published host on the readiness signal and releases the IPC channel", async () => {
+    const directory = await fixture();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { child, spawned } = mockHostLaunch();
+    const pending = ensureSessionHost(directory, launch, "test");
+    await spawned;
+    const { host, health } = await mockHealthyHost(directory);
+    child.emit("message", "session-host-ready");
+
+    expect(await pending).toEqual(host);
+    expect(health).toHaveBeenCalledWith("http://127.0.0.1:12345/health", {
+      headers: { authorization: `Bearer ${host.token}` },
+      signal: expect.any(AbortSignal),
+    });
+    expect(child.disconnect).toHaveBeenCalledOnce();
+    expect(child.unref).toHaveBeenCalledOnce();
+  });
+
+  it("falls back to checking the descriptor when no readiness signal arrives", async () => {
+    const directory = await fixture();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { child, spawned } = mockHostLaunch();
+    const pending = ensureSessionHost(directory, launch, "test");
+    await spawned;
+    const { host } = await mockHealthyHost(directory);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await pending).toEqual(host);
+    expect(child.disconnect).toHaveBeenCalledOnce();
+  });
+
+  it("reports startup failure when the child exits unsuccessfully before signaling", async () => {
+    const directory = await fixture();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { child, spawned } = mockHostLaunch();
+    const pending = ensureSessionHost(directory, launch, "test");
+    await spawned;
+    child.exitCode = 1;
+    child.emit("exit", 1, null);
+    await expect(pending).rejects.toThrow("Session host could not start.");
+    expect(child.disconnect).toHaveBeenCalledOnce();
+  });
+
+  it("signals only after the session host has published its descriptor", async () => {
+    const directory = await fixture();
+    const env: NodeJS.ProcessEnv = { ...process.env, CONCORS_DATA_DIR: directory };
+    const host = spawn(launch.executable, launch.args, {
+      env,
+      stdio: ["ignore", "ignore", "ignore", "ipc"],
+    });
+    const exited = new Promise<void>((resolve) => host.once("exit", () => resolve()));
+    try {
+      const ready = new Promise((resolve, reject) => {
+        host.once("message", resolve);
+        host.once("error", reject);
+        host.once("exit", (code) => reject(new Error(`Session host exited: ${code}`)));
+      });
+      expect(await ready).toBe("session-host-ready");
+      const published = JSON.parse(
+        await readFile(join(directory, "session-host", "host.json"), "utf8"),
+      );
+      expect(published).toMatchObject({ pid: host.pid });
+    } finally {
+      if (host.connected) host.disconnect();
+      host.kill("SIGTERM");
+      await exited;
+    }
+  });
+
   it("keeps a host started directly by the service manager", async () => {
     const directory = await fixture();
     const env: NodeJS.ProcessEnv = { ...process.env, CONCORS_DATA_DIR: directory };

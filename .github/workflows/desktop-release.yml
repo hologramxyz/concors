@@ -1,7 +1,7 @@
 name: Desktop release
 
 # Builds, tests and publishes one desktop version. It is a step of release.yml, which bumps the
-# version, tags it and passes it here; nothing starts this workflow on its own.
+# version, commits its highlights, and tags it; all platforms build from that same tag.
 on:
   workflow_call:
     inputs:
@@ -533,6 +533,8 @@ jobs:
           const manifest = JSON.parse(readFileSync('release.json', 'utf8'));
           if (manifest.version !== process.env.VERSION)
             throw new Error(`manifest is ${manifest.version}, expected ${process.env.VERSION}`);
+          if (!Array.isArray(manifest.highlights) || manifest.highlights.length > 3)
+            throw new Error('expected a highlights array with at most three cards');
           const formats = manifest.artifacts.map((a) => a.format);
           // Linux always ships; the disk image and the Windows installer only when their signing
           // credentials are configured.

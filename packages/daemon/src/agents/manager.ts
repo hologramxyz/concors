@@ -438,8 +438,8 @@ export class AgentManager {
       | "origin"
       | "trigger"
     >,
+    previous = this.#store.agentItem(id, value.id),
   ): void {
-    const previous = this.#store.agentItem(id, value.id);
     const item = this.#store.saveAgentItem({
       ...value,
       sessionId: id,
@@ -2684,33 +2684,41 @@ export class AgentManager {
         .parse(params);
       const prior = this.#store.agentItem(id, event.itemId);
       const tool = method === "item/commandExecution/outputDelta";
-      this.item(id, event.turnId, {
-        id: event.itemId,
-        kind:
-          tool || method === "item/reasoning/summaryTextDelta"
-            ? "tool"
-            : method === "item/plan/delta"
-              ? "plan"
-              : "assistant",
-        presentation:
-          method === "item/reasoning/summaryTextDelta" ? { type: "thinking" } : prior?.presentation,
-        title:
-          prior?.title ??
-          (tool
-            ? "Run command"
-            : method === "item/reasoning/summaryTextDelta"
-              ? "Thinking"
-              : agentProviderName(info.provider)),
-        text: tool ? (prior?.text ?? "") : (prior?.text ?? "") + event.delta,
-        detail: tool ? (prior?.detail ?? "") + event.delta : (prior?.detail ?? ""),
-        // A server left running keeps writing after its turn settled it; output must not revive it.
-        status: prior?.status ?? "running",
-      });
+      this.item(
+        id,
+        event.turnId,
+        {
+          id: event.itemId,
+          kind:
+            tool || method === "item/reasoning/summaryTextDelta"
+              ? "tool"
+              : method === "item/plan/delta"
+                ? "plan"
+                : "assistant",
+          presentation:
+            method === "item/reasoning/summaryTextDelta"
+              ? { type: "thinking" }
+              : prior?.presentation,
+          title:
+            prior?.title ??
+            (tool
+              ? "Run command"
+              : method === "item/reasoning/summaryTextDelta"
+                ? "Thinking"
+                : agentProviderName(info.provider)),
+          text: tool ? (prior?.text ?? "") : (prior?.text ?? "") + event.delta,
+          detail: tool ? (prior?.detail ?? "") + event.delta : (prior?.detail ?? ""),
+          // A server left running keeps writing after its turn settled it; output must not revive it.
+          status: prior?.status ?? "running",
+        },
+        prior,
+      );
     } else if (method === "item/reasoning/summaryPartAdded") {
       // Each summary part opens with its own bold heading; without a break it runs into the last.
       const event = z.object({ itemId: z.string(), turnId: z.string() }).parse(params);
       const prior = this.#store.agentItem(id, event.itemId);
-      if (prior?.text.trim()) this.item(id, event.turnId, { ...prior, text: `${prior.text}\n\n` });
+      if (prior?.text.trim())
+        this.item(id, event.turnId, { ...prior, text: `${prior.text}\n\n` }, prior);
     } else if (method === "turn/plan/updated") {
       const plan = z
         .array(z.object({ step: z.string(), status: z.string() }))

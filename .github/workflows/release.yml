@@ -26,6 +26,9 @@ on:
       notes:
         description: Release notes, shown in the app before updating (required for desktop)
         type: string
+      highlights:
+        description: "Desktop highlights override: JSON array of up to 3 {title, body, demo?} cards. Blank selects automatically; [] shows no cards."
+        type: string
       roll_out_desktop:
         description: Offer the desktop release to everyone once it is published
         type: boolean
@@ -104,6 +107,9 @@ jobs:
     needs: [plan, tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: read
     env:
       DESKTOP: ${{ needs.plan.outputs.desktop }}
       DAEMON: ${{ needs.plan.outputs.daemon }}
@@ -115,9 +121,16 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
 
+      - uses: pnpm/action-setup@v4
+        if: env.DESKTOP != ''
+
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+
+      - name: Install desktop script dependencies
+        if: env.DESKTOP != ''
+        run: pnpm install --frozen-lockfile --filter @concors/desktop...
 
       - name: Write the versions
         run: |
@@ -131,6 +144,14 @@ jobs:
             cargo metadata --manifest-path apps/desktop/src-tauri/Cargo.toml --format-version 1 > /dev/null
           fi
           git status --short
+
+      - name: Generate desktop highlights for the tagged build
+        if: env.DESKTOP != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_HIGHLIGHTS_OVERRIDE: ${{ inputs.highlights }}
+          RELEASE_HIGHLIGHTS_OPENAI_API_KEY: ${{ secrets.RELEASE_HIGHLIGHTS_OPENAI_API_KEY }}
+        run: node apps/desktop/scripts/release-highlights.ts
 
       - name: Commit, tag and push
         run: |

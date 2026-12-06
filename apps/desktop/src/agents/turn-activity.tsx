@@ -1,14 +1,25 @@
-import { type ReactNode, useState } from "react";
+import { memo, type ReactNode, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Collapse } from "./collapse";
 import { activityFailureLabel, isActivityStep } from "./step-groups";
 import type { TimelineEntry } from "./thinking";
 import type { ConversationHistory } from "./conversation-history";
+import { sameRow, sameRows } from "./stable-rows";
 
 // Retain disclosure for as long as the chat retains its reading position and message window.
 const openActivities = new WeakMap<ConversationHistory, Set<string>>();
 
-export function TurnActivity({
+/** Memoized by value: while a later turn streams, an earlier turn's activity skips rendering. */
+export const TurnActivity = memo(
+  TurnActivityGroup,
+  (before, next) =>
+    sameRow(before.item, next.item) &&
+    sameRows(before.rows, next.rows) &&
+    before.history === next.history &&
+    before.duration === next.duration &&
+    before.renderRow === next.renderRow,
+);
+function TurnActivityGroup({
   item,
   history,
   rows,
