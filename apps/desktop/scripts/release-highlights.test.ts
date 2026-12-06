@@ -48,6 +48,33 @@ describe("release highlights", () => {
     expect(parseHighlight({ number: 42, body: "Title: No release highlight section" })).toBeNull();
   });
 
+  it.each(["- Summary: Open a chat", "- Summary:\n  Open a chat"])(
+    "joins wrapped release copy after %s without taking other fields or comments",
+    (summary) => {
+      expect(
+        parseHighlight({
+          number: 44,
+          body: `## Release highlight
+- Type: capability
+- Title: Split panes
+${summary}
+  alongside a terminal.
+  <!-- instructions
+  not part of the copy -->
+- Extra: not part of the summary
+  Still not part of the summary.
+- Demo: split-panes
+## Test plan
+Also not part of the summary.`,
+        })?.highlight,
+      ).toEqual({
+        title: "Split panes",
+        body: "Open a chat alongside a terminal.",
+        demo: "split-panes",
+      });
+    },
+  );
+
   it("ranks by type, breaks ties by PR number, deduplicates and caps at three", () => {
     const candidates = [
       pr(11, "capability", "Split panes"),

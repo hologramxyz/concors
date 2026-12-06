@@ -26,10 +26,19 @@ export function parseHighlight(pr: PullRequest): Candidate | null {
   const section = lines.findIndex((line) => /^#{1,6}[ \t]+Release highlight[ \t]*$/i.test(line));
   if (section < 0) return null;
   const fields = new Map<string, string>();
+  let readingSummary = false;
   for (const line of lines.slice(section + 1)) {
-    if (/^#{1,6}[ \t]+/.test(line)) break;
+    if (/^\s*#{1,6}[ \t]+/.test(line)) break;
     const match = /^\s*(?:[-*]\s+)?(type|title|summary|demo):\s*(.*?)\s*$/i.exec(line);
-    if (match?.[1] && match[2]) fields.set(match[1].toLowerCase(), match[2]);
+    if (match?.[1]) {
+      const field = match[1].toLowerCase();
+      readingSummary = field === "summary";
+      fields.set(field, match[2] ?? "");
+    } else if (/^\s*[-*]\s+[^:]+:/.test(line)) {
+      readingSummary = false;
+    } else if (readingSummary && line.trim()) {
+      fields.set("summary", `${fields.get("summary") ?? ""} ${line.trim()}`.trim());
+    }
   }
   const kind = fields.get("type")?.toLowerCase();
   if (kind !== "capability" && kind !== "improvement" && kind !== "fix") return null;
