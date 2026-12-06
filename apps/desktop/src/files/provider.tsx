@@ -29,10 +29,12 @@ export function FilesProvider({
   children,
   beforeLeaveRef,
   leaveLabel = "sign out",
+  commitOpen = (open) => open(),
 }: {
   children: ReactNode;
   beforeLeaveRef: RefObject<(() => boolean | Promise<boolean>) | null>;
   leaveLabel?: string;
+  commitOpen?: (open: () => void) => void;
 }) {
   const prompts = useFilePrompts();
   const compact = useContext(CompactLayoutContext);
@@ -108,34 +110,36 @@ export function FilesProvider({
       prompts.notify("Close a file tab before opening more files (32 maximum).");
       return;
     }
-    setFiles((current) => {
-      const existing = current.find((file) => file.id === id);
-      if (existing)
-        return current.map((file) =>
-          file.id === id ? { ...file, location, navigation: file.navigation + 1 } : file,
-        );
-      if (current.length >= 32) return current;
-      return [
-        ...current,
-        {
-          id,
-          scope,
-          path: location.path,
-          projectId: project.id,
-          directory: project.directory,
-          location,
-          navigation: 0,
-          document: new FileDocument({
-            projectId: project.id,
-            epoch: workspace.epoch,
-            directory: project.directory,
+    commitOpen(() => {
+      setFiles((current) => {
+        const existing = current.find((file) => file.id === id);
+        if (existing)
+          return current.map((file) =>
+            file.id === id ? { ...file, location, navigation: file.navigation + 1 } : file,
+          );
+        if (current.length >= 32) return current;
+        return [
+          ...current,
+          {
+            id,
+            scope,
             path: location.path,
-          }),
-        },
-      ];
+            projectId: project.id,
+            directory: project.directory,
+            location,
+            navigation: 0,
+            document: new FileDocument({
+              projectId: project.id,
+              epoch: workspace.epoch,
+              directory: project.directory,
+              path: location.path,
+            }),
+          },
+        ];
+      });
+      select(scope, id);
+      if (compact) sidebar.setOpen(true);
     });
-    select(scope, id);
-    if (compact) sidebar.setOpen(true);
   };
   const close = async (file: OpenFile) => {
     if (file.document.getSnapshot().busy) return;
