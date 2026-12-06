@@ -84,12 +84,15 @@ const offer =
   /^(?:(?:would you like|do you want|want me to|what (?:should I|would you like)|which (?:would you|should I)|shall I)\b.*\?|(?:I can (?:either|also)|choose|pick)\b.*:)$/i;
 const bullet = /^(?:[-*+] |\d+[.)] )(.+)$/;
 const orderedItem = /^ {0,3}(\d{1,9})([.)])[ \t]+\S/;
+const listBoundary =
+  /^ {0,3}(?:#{1,6}(?:[ \t]|$)|>|`{3,}|~{3,}|(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$)/;
 
 function completionExcerpt(prose: string) {
   let inOrderedList = false;
   return prose
     .split("\n")
     .map((line) => {
+      if (inOrderedList && listBoundary.test(line)) inOrderedList = false;
       const marker = orderedItem.exec(line);
       // Only a list starting at 1 can interrupt the surrounding paragraph.
       if (marker && (inOrderedList || marker[1] === "1")) {

@@ -107,9 +107,19 @@ it("preserves a number at the start of a soft-wrapped line", () => {
 it.each([".", ")"])(
   "removes ordered list markers using %s even when numbers are skipped",
   (marker) => {
-    const text = `Done.\n1${marker} Run tests.\n3${marker} Review changes.\n7${marker} Ship.`;
+    const text = `Done.\n1${marker} Run tests\non Node.\n3${marker} Review changes.\n7${marker} Ship.`;
     expect(turnCompletion([item({ text })], "turn")?.summary).toBe(
-      "Done. Run tests. Review changes. Ship.",
+      "Done. Run tests on Node. Review changes. Ship.",
+    );
+  },
+);
+
+it.each(["## Results", "> Results", "---", "***", "```text\noutput\n```"])(
+  "preserves a soft-wrapped number after %s ends the ordered list",
+  (block) => {
+    const text = `Done.\n1. Run tests.\n${block}\nVerified on Node\n24. The tests pass.`;
+    expect(turnCompletion([item({ text })], "turn")?.summary).toContain(
+      "Verified on Node 24. The tests pass.",
     );
   },
 );
