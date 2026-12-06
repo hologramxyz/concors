@@ -103,3 +103,10 @@ it("preserves a number at the start of a soft-wrapped line", () => {
     "Verified on Node 24. The tests pass.",
   );
 });
+
+it("removes link and image destinations containing balanced parentheses", () => {
+  const text = "See [the notes](a_(b).md) and ![the screenshot](view_(1).png).";
+  expect(turnCompletion([item({ text })], "turn")?.summary).toBe(
+    "See the notes and the screenshot.",
+  );
+});
