@@ -13,7 +13,10 @@ import { Button } from "@/components/ui/button";
 
 class ChunkLoadError extends Error {}
 
-class ChunkBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+class ChunkBoundary extends Component<
+  { children: ReactNode; retry: () => void },
+  { failed: boolean }
+> {
   override state = { failed: false };
 
   static getDerivedStateFromError(error: unknown) {
@@ -32,7 +35,10 @@ class ChunkBoundary extends Component<{ children: ReactNode }, { failed: boolean
         {
           variant: "outline",
           size: "sm",
-          onClick: () => this.setState({ failed: false }),
+          onClick: () => {
+            this.props.retry();
+            this.setState({ failed: false });
+          },
         },
         "Retry",
       ),
@@ -40,61 +46,115 @@ class ChunkBoundary extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
-export function chunk<Props extends object>(load: () => Promise<ComponentType<Props>>) {
+export function chunk<Props extends object>(
+  load: (attempt: number) => Promise<ComponentType<Props>>,
+) {
   let pending: Promise<ComponentType<Props>> | undefined;
   let loaded: ComponentType<Props> | undefined;
   let settled = false;
+  let failed = false;
+  let attempt = 0;
   const listeners = new Set<() => void>();
   const settle = () => {
     settled = true;
     for (const listener of listeners) listener();
   };
   const loadOnce = () =>
-    (pending ??= load().then(
+    (pending ??= load(attempt++).then(
       (component) => {
         loaded = component;
         settle();
         return component;
       },
       (error: unknown) => {
-        pending = undefined;
+        failed = true;
         settle();
         throw new ChunkLoadError("Could not load desktop feature", { cause: error });
       },
     ));
+  function preload() {
+    // Suspense must see the same rejection when React replays a suspended render.
+    if (failed) {
+      failed = false;
+      pending = undefined;
+    }
+    return loadOnce().then(
+      () => undefined,
+      () => undefined,
+    );
+  }
   const RenderChunk = (props: Props & Attributes) =>
     createElement(loaded ?? use(loadOnce()), props);
   return {
     Component: (props: Props & Attributes) =>
-      createElement(ChunkBoundary, { children: createElement(RenderChunk, props) }),
+      createElement(ChunkBoundary, { children: createElement(RenderChunk, props), retry: preload }),
     ready: () => loaded !== undefined,
     settled: () => settled,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    preload: () =>
-      loadOnce().then(
-        () => undefined,
-        () => undefined,
-      ),
+    preload,
   };
 }
 
-export const settings: ReturnType<typeof chunk<Parameters<typeof SettingsView>[0]>> = chunk(() =>
-  import("@/views/settings-view").then((m) => m.SettingsView),
+// A native import failure is memoized by URL for the life of the document.
+async function importRetry<Module>(source: string, attempt: number): Promise<Module> {
+  let path = source;
+  if (import.meta.env.PROD) {
+    const response = await fetch(`${import.meta.env.BASE_URL}assets/desktop-manifest.json`);
+    if (!response.ok) throw new Error("Could not load desktop manifest");
+    const manifest = (await response.json()) as Record<string, { file: string }>;
+    const file = manifest[source]?.file;
+    if (!file) throw new Error(`Missing desktop chunk: ${source}`);
+    path = file;
+  }
+  return import(
+    /* @vite-ignore */ `${import.meta.env.BASE_URL}${path}?retry=${attempt}`
+  ) as Promise<Module>;
+}
+
+function feature<Module, Props extends object>(
+  source: string,
+  load: () => Promise<Module>,
+  select: (module: Module) => ComponentType<Props>,
+) {
+  return chunk((attempt) => (attempt ? importRetry<Module>(source, attempt) : load()).then(select));
+}
+
+export const settings: ReturnType<typeof chunk<Parameters<typeof SettingsView>[0]>> = feature(
+  "src/views/settings-view.tsx",
+  () => import("@/views/settings-view"),
+  (m) => m.SettingsView,
 );
-export const schedules = chunk(() => import("@/schedules/page").then((m) => m.SchedulesPage));
-export const webhooks = chunk(() => import("@/webhooks/page").then((m) => m.WebhooksPage));
-export const pullRequests = chunk(() =>
-  import("@/pull-requests/page").then((m) => m.PullRequestsPage),
+export const schedules = feature(
+  "src/schedules/page.tsx",
+  () => import("@/schedules/page"),
+  (m) => m.SchedulesPage,
 );
-export const terminalPane = chunk(() =>
-  import("@/terminal/terminal-pane").then((m) => m.TerminalPane),
+export const webhooks = feature(
+  "src/webhooks/page.tsx",
+  () => import("@/webhooks/page"),
+  (m) => m.WebhooksPage,
 );
-export const fileTree = chunk(() => import("@/files/tree").then((m) => m.FileTree));
-export const fileTab = chunk(() => import("@/files/file-tab").then((m) => m.FileTab));
-export const fileTabLabel = chunk(() => import("@/files/file-tab").then((m) => m.FileTabLabel));
+export const pullRequests = feature(
+  "src/pull-requests/page.tsx",
+  () => import("@/pull-requests/page"),
+  (m) => m.PullRequestsPage,
+);
+export const terminalPane = feature(
+  "src/terminal/terminal-pane.tsx",
+  () => import("@/terminal/terminal-pane"),
+  (m) => m.TerminalPane,
+);
+export const fileTree = feature(
+  "src/files/tree.tsx",
+  () => import("@/files/tree"),
+  (m) => m.FileTree,
+);
+const fileTabModule = () => import("@/files/file-tab");
+export const fileTab = feature("src/files/file-tab.tsx", fileTabModule, (m) => m.FileTab);
+export const fileTabLabel = feature("src/files/file-tab.tsx", fileTabModule, (m) => m.FileTabLabel);
 
 const routes = {
   settings,

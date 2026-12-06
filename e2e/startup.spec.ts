@@ -19,7 +19,7 @@ function gate() {
   return { promise, release };
 }
 
-const SETTINGS_CHUNK = /\/assets\/settings-view-[\w-]+\.js$/;
+const SETTINGS_CHUNK = /\/assets\/settings-view-[\w-]+\.js(?:\?.*)?$/;
 const TERMINAL_CHUNK = /\/assets\/terminal-pane-[\w-]+\.js$/;
 
 test("a cold chat opens before desktop feature chunks and keeps painting during first navigation", async ({
@@ -42,6 +42,9 @@ test("a cold chat opens before desktop feature chunks and keeps painting during 
     },
   );
   try {
+    await page.addInitScript(() => {
+      window.requestIdleCallback = () => 0;
+    });
     await page.reload();
     await expect(composer).toBeEnabled();
     expect(requests).toEqual([]);
@@ -83,7 +86,12 @@ test("direct billing starts loading its selected route in parallel with authenti
 
 test("a failed feature download leaves the desktop shell usable", async ({ page }) => {
   await signedIn(page);
-  await page.route(SETTINGS_CHUNK, (route) => route.abort());
+  let offline = true;
+  const requests: string[] = [];
+  await page.route(SETTINGS_CHUNK, (route) => {
+    requests.push(route.request().url());
+    return offline ? route.abort() : route.continue();
+  });
   await page.goto("/?view=workspaces");
   await seedProject(page, "Startup chat", process.cwd(), { initialPane: "default" });
   const composer = page.locator("textarea[data-agent-composer]");
@@ -94,8 +102,30 @@ test("a failed feature download leaves the desktop shell usable", async ({ page 
   await expect(
     page.getByRole("alert").filter({ hasText: "Could not load this feature." }),
   ).toBeVisible();
+  const navigation = await page.evaluate(() => performance.timeOrigin);
+  offline = false;
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Profile", exact: true })).toBeVisible();
+  expect(requests.some((url) => new URL(url).searchParams.has("retry"))).toBe(true);
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(navigation);
   await page.getByRole("button", { name: "Back to app" }).click();
   await expect(composer).toHaveValue("unsent draft");
+});
+
+test("focusing a route preloads it before navigation", async ({ page }) => {
+  await signedIn(page);
+  await page.addInitScript(() => {
+    window.requestIdleCallback = () => 0;
+  });
+  await page.goto("/?view=workspaces");
+  await seedProject(page, "Startup chat", process.cwd(), { initialPane: "default" });
+  const composer = page.locator("textarea[data-agent-composer]");
+  await expect(composer).toBeEnabled();
+  const request = page.waitForRequest(SETTINGS_CHUNK);
+  await page.getByRole("button", { name: /^Account:/ }).click();
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).focus();
+  await request;
+  await expect(composer).toBeVisible();
 });
 
 test("a restored terminal preloads before the snapshot and keeps the startup screen until ready", async ({
@@ -136,6 +166,18 @@ test("a restored terminal preloads before the snapshot and keeps the startup scr
     chunk.release();
   }
   await expect(terminal).toBeFocused();
+  const viewport = page.locator(".concors-terminal .xterm-viewport");
+  await expect
+    .poll(() =>
+      viewport.evaluate((element) => {
+        const surface = element.closest(".concors-terminal")?.parentElement;
+        if (!surface) return false;
+        return (
+          getComputedStyle(element).backgroundColor === getComputedStyle(surface).backgroundColor
+        );
+      }),
+    )
+    .toBe(true);
   await expect(page.getByRole("status", { name: "Opening Concors" })).toHaveCount(0);
 });
 

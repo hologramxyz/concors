@@ -480,15 +480,19 @@ function AppContent() {
   useEffect(() => {
     if (starting || !usable || signingIn) return;
     let idle: number | undefined;
-    const timer = window.setTimeout(() => {
-      if (window.requestIdleCallback) {
-        idle = window.requestIdleCallback(preloadDesktopChunks, { timeout: 2_000 });
-      } else {
-        preloadDesktopChunks();
-      }
-    }, 1_500);
+    let afterPaint: number | undefined;
+    const frame = window.requestAnimationFrame(() => {
+      afterPaint = window.requestAnimationFrame(() => {
+        if (window.requestIdleCallback) {
+          idle = window.requestIdleCallback(preloadDesktopChunks);
+        } else {
+          preloadDesktopChunks();
+        }
+      });
+    });
     return () => {
-      window.clearTimeout(timer);
+      window.cancelAnimationFrame(frame);
+      if (afterPaint !== undefined) window.cancelAnimationFrame(afterPaint);
       if (idle !== undefined) window.cancelIdleCallback(idle);
     };
   }, [starting, usable, signingIn]);

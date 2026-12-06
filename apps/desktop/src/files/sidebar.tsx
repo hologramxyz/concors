@@ -33,6 +33,7 @@ export function FilesToggle() {
           aria-controls="project-file-tree"
           disabled={!available}
           onPointerEnter={preload}
+          onPointerDown={preload}
           onFocus={preload}
           onClick={() => {
             preload();
