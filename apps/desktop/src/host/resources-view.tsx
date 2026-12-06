@@ -196,7 +196,6 @@ function ResourceContent() {
         onStopped={(stopped) => {
           setMessage(stopped);
           setAction(null);
-          void refresh();
         }}
       />
     </div>
