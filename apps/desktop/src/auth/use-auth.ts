@@ -30,18 +30,23 @@ export function useAuth(api: ApiClient): Auth {
   const [state, setState] = useState<AuthState>({ status: "restoring" });
   const generation = useRef(0);
 
-  const refresh = useCallback(async (): Promise<AuthState> => {
+  const refresh = useCallback((): Promise<AuthState> => {
     const ticket = ++generation.current;
-    const hadToken = api.tokens.get() !== null;
-    const probe = await probeSession(api);
-    const { state: next, dropToken } = interpretProbe(probe, hadToken);
-    if (ticket !== generation.current) return next;
-    if (dropToken) {
-      api.tokens.set(null);
-      clearApiCache();
-    }
-    setState(next);
-    return next;
+    const check = (): Promise<AuthState> => {
+      const token = api.tokens.get();
+      return probeSession(api, token !== null).then((probe) => {
+        const { state: next, dropToken } = interpretProbe(probe, token !== null);
+        if (ticket !== generation.current) return next;
+        if (token !== api.tokens.get()) return check();
+        if (dropToken) {
+          api.tokens.set(null);
+          clearApiCache();
+        }
+        setState(next);
+        return next;
+      });
+    };
+    return check();
   }, [api]);
 
   useEffect(() => {
@@ -79,15 +84,22 @@ export function useAuth(api: ApiClient): Auth {
   return { state, refresh, signIn, signOut, setActiveOrganization };
 }
 
-async function probeSession(api: ApiClient): Promise<SessionProbe> {
+async function probeSession(api: ApiClient, hadToken: boolean): Promise<SessionProbe> {
   try {
-    const me = await api.getMe();
-    // Organizations are decoration on top of the session; failing to load them is not a sign-out.
-    const organizations = await api.listOrganizations().catch(() => []);
-    return { kind: "ok", me, organizations };
+    const meRequest = api.getMe();
+    // Both requests capture the same bearer token synchronously. Leave cookie-only checks
+    // sequential: guests need no org lookup, and /me can refresh a session cookie.
+    const organizations = hadToken ? probeOrganizations(api) : undefined;
+    const me = await meRequest;
+    return { kind: "ok", me, organizations: await (organizations ?? probeOrganizations(api)) };
   } catch (error) {
     return { kind: "failed", error };
   }
+}
+
+function probeOrganizations(api: ApiClient) {
+  // The org list only decorates a validated session; its failure must not sign anyone out.
+  return api.listOrganizations().catch(() => []);
 }
 
 function sessionNotAccepted(state: AuthState): string {
