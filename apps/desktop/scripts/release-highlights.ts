@@ -26,13 +26,18 @@ export function parseHighlight(pr: PullRequest): Candidate | null {
     .replace(/^[ \t]*<!--(?:(?!-->)[\s\S])*-->[ \t]*\r?\n/gm, "")
     .replace(/<!--[\s\S]*?-->/g, "")
     .split(/\r?\n/);
-  const section = lines.findIndex((line) => /^#{1,6}[ \t]+Release highlight[ \t]*$/i.test(line));
-  if (section < 0) return null;
+  const heading = /^ {0,3}(#{1,6})(?:[ \t]+(.*)|$)/;
+  const section = lines.findIndex((line) =>
+    /^Release highlight(?:[ \t]+#+)?$/i.test(heading.exec(line)?.[2]?.trim() ?? ""),
+  );
+  const level = heading.exec(lines[section] ?? "")?.[1]?.length;
+  if (level === undefined) return null;
   const fields = new Map<string, string>();
   const fieldLine = /^\s*(?:[-*]\s+)?(type|title|summary|demo):\s*(.*?)\s*$/i;
   for (let i = section + 1; i < lines.length; i++) {
     const line = lines[i] ?? "";
-    if (/^\s*#{1,2}[ \t]+/.test(line)) break;
+    const nextHeading = heading.exec(line)?.[1];
+    if (nextHeading && nextHeading.length <= level) break;
     const match = fieldLine.exec(line);
     if (!match?.[1]) continue;
     const field = match[1].toLowerCase();
@@ -40,7 +45,8 @@ export function parseHighlight(pr: PullRequest): Candidate | null {
     if (field === "summary") {
       while (i + 1 < lines.length) {
         const next = lines[i + 1]?.trim();
-        if (!next || /^(?:#{1,6}\s|[-*]\s+[^:]+:)/.test(next) || fieldLine.test(next)) break;
+        if (!next || heading.test(next) || /^[-*]\s+[^:]+:/.test(next) || fieldLine.test(next))
+          break;
         value.push(next);
         i++;
       }

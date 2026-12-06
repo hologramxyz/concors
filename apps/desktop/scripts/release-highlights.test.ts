@@ -93,6 +93,21 @@ This unrelated paragraph is not release copy.
     ).toEqual({ title: "Split panes", body: "Open a chat alongside a terminal." });
   });
 
+  it.each(["###", "##"])("ends the highlight section at the next %s heading", (heading) => {
+    expect(
+      parseHighlight({
+        number: 45,
+        body: `### Release highlight
+- Type: improvement
+- Title: Split panes
+- Summary: Open a chat alongside a terminal.
+
+${heading} Test results
+Summary: This must not overwrite the release copy.`,
+      })?.highlight,
+    ).toEqual({ title: "Split panes", body: "Open a chat alongside a terminal." });
+  });
+
   it("ranks by type, breaks ties by PR number, deduplicates and caps at three", () => {
     const candidates = [
       pr(11, "capability", "Split panes"),
