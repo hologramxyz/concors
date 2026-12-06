@@ -43,7 +43,12 @@ function isTitle(line: string) {
 }
 
 export function stripMarkdown(line: string) {
+  const literals: string[] = [];
   return line
+    .replace(/`([^`]+)`|\uFFFC/g, (match: string, code: string | undefined) => {
+      const index = literals.push(code ?? match) - 1;
+      return `\uFFFC${index}\uFFFC`;
+    })
     .replace(/^#{1,6}\s+/, "")
     .replace(/^>\s*/, "")
     .replace(/^(?:[-*+]|\d+[.)])\s+/, "")
@@ -51,6 +56,6 @@ export function stripMarkdown(line: string) {
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/(\*\*|__)(.+?)\1/g, "$2")
     .replace(/(^|\W)[*_](\S(?:.*?\S)?)[*_](?=\W|$)/g, "$1$2")
-    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\uFFFC(\d+)\uFFFC/g, (_, index: string) => literals[Number(index)] ?? "")
     .trim();
 }

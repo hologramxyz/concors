@@ -89,3 +89,10 @@ it("removes Markdown from the completion excerpt", () => {
     options: [],
   });
 });
+
+it("preserves Markdown-like characters inside inline code", () => {
+  const text = "Updated `__init__.py` and `[opts](defaults)`.";
+  expect(turnCompletion([item({ text })], "turn")?.summary).toBe(
+    "Updated __init__.py and [opts](defaults).",
+  );
+});
