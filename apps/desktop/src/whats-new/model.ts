@@ -14,7 +14,7 @@ export type Highlights = z.infer<typeof highlightsSchema>;
 export type Highlight = z.infer<typeof highlightSchema>;
 
 const announcementSchema = z.object({
-  from: versionSchema,
+  from: versionSchema.optional(),
   version: versionSchema,
   status: z.enum(["pending", "toast-dismissed", "seen"]),
 });
@@ -83,8 +83,17 @@ export function selectHighlights(
   return result;
 }
 
-export function recordLaunch(previous: ReleaseState | null, current: string): ReleaseState {
-  if (!previous) return { lastLaunchedVersion: current };
+export function recordLaunch(
+  previous: ReleaseState | null,
+  current: string,
+  setupAlreadyDone = false,
+): ReleaseState {
+  if (!previous) {
+    return {
+      lastLaunchedVersion: current,
+      ...(setupAlreadyDone && { announcement: { version: current, status: "pending" } }),
+    };
+  }
   if (previous.lastLaunchedVersion === current) return previous;
   const next: ReleaseState = { lastLaunchedVersion: current, seenVersion: previous.seenVersion };
   if (

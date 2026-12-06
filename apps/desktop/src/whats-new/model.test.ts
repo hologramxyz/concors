@@ -7,6 +7,7 @@ import {
   compareVersions,
   highlightsSchema,
   recordLaunch,
+  releaseStateSchema,
   selectHighlights,
 } from "./model";
 
@@ -47,8 +48,25 @@ describe("desktop release announcements", () => {
     const first = recordLaunch(null, "0.20.9");
     expect(first).toEqual({ lastLaunchedVersion: "0.20.9" });
     expect(recordLaunch(first, "0.20.9")).toBe(first);
+    expect(recordLaunch(first, "0.20.9", true)).toBe(first);
     expect(recordLaunch(first, "0.20.9+b")).not.toHaveProperty("announcement");
     expect(recordLaunch(first, "0.20.8")).not.toHaveProperty("announcement");
+  });
+
+  it("announces just the current release on an established device with no version record", () => {
+    const current = "0.20.10";
+    const legacy = releaseStateSchema.parse(
+      JSON.parse(JSON.stringify(recordLaunch(null, current, true))),
+    );
+    expect(legacy.announcement).toEqual({ version: current, status: "pending" });
+    const highlights = { "0.20.9": [card("Old")], [current]: [card("Current")] };
+    const cards = selectHighlights(highlights, current, legacy.announcement?.from);
+    expect(cards).toEqual([card("Current")]);
+    expect(announcementMode(legacy.announcement, cards)).toBe("walkthrough");
+    expect(announcementMode(legacy.announcement, [])).toBe("toast");
+    expect(recordLaunch(acknowledgeUpdate(legacy, true), current, true).announcement?.status).toBe(
+      "seen",
+    );
   });
 
   it("holds a pending announcement across launches and picks a modal or toast by the cards", () => {

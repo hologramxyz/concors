@@ -62,14 +62,14 @@ function subscribe(listener: () => void) {
   };
 }
 
-export function useWhatsNew(ready: boolean) {
+export function useWhatsNew(ready: boolean, setupAlreadyDone: boolean) {
   const state = useSyncExternalStore(subscribe, read, () => null);
   useEffect(() => {
     if (!ready) return;
     const current = read();
-    const next = recordLaunch(current, APP_VERSION);
+    const next = recordLaunch(current, APP_VERSION, setupAlreadyDone);
     if (next !== current) write(next);
-  }, [ready]);
+  }, [ready, setupAlreadyDone]);
   const announcement =
     state?.announcement?.version === APP_VERSION ? state.announcement : undefined;
   const cards = selectHighlights(highlights, APP_VERSION, announcement?.from);

@@ -398,15 +398,16 @@ function AppContent() {
     auth.state.status === "restoring" ||
     (usable && !signingIn && view !== "settings" && openedScope !== hostScope && !workspace);
   const setupRecord = useSetupRecord();
-  const whatsNewReady =
+  const desktopReady =
     (isTauri() || import.meta.env.DEV) &&
     usable &&
     !starting &&
     !signingIn &&
     connection.workspaceReady &&
-    !!workspace &&
-    !opensSetup(setupRecord, workspace.projects.length > 0);
-  const whatsNew = useWhatsNew(whatsNewReady);
+    !!workspace;
+  // Seed the launch before fresh setup can finish, but keep the announcement out of setup.
+  const whatsNew = useWhatsNew(desktopReady, setupRecord.status === "done");
+  const whatsNewReady = desktopReady && !opensSetup(setupRecord, workspace.projects.length > 0);
   const [replayingWhatsNew, setReplayingWhatsNew] = useState(false);
   const whatsNewTrigger = useRef<HTMLElement | null>(null);
   const openWhatsNew = (trigger: HTMLElement | null) => {
