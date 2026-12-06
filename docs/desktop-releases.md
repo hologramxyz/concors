@@ -32,6 +32,17 @@ Releasing in AGENTS.md). It commits the bumped version to `main`, tags that comm
 `.github/workflows/desktop-release.yml`. The notes become the release notes shown in the app
 before updating, so write them for the person who will read them there.
 
+For the post-update walkthrough, the workflow looks for optional **Release highlight** sections
+on PRs merged since the last desktop tag. It selects up to three: new capabilities before
+improvements before fixes. If the repository has a `RELEASE_HIGHLIGHTS_OPENAI_API_KEY` Actions
+secret, the script sends the eligible highlight copy (not full PR bodies) to OpenAI to rank
+within each category; otherwise it uses the newest PR numbers first.
+
+Leave **highlights** blank to use those picks, or supply a JSON array of up to three
+`{"title":"…","body":"…","demo":"…" }` cards. The demo is optional; `[]` opts out for the release.
+Read the final picks in the run summary. The same tagged bundle is used in every build, and the
+current version's cards are included in `release.json`.
+
 `desktop-release.yml` builds on Ubuntu 24.04 — the oldest base supported,
 which fixes the glibc floor — and produces:
 
