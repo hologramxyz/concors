@@ -38,7 +38,7 @@ const empty: Draft = { message: "", attachments: [], queue: [], uncertain: false
 interface DraftStore {
   values: Map<string, Draft>;
   sessions: Map<string, Session>;
-  listeners: Set<() => void>;
+  listeners: Map<string, Set<() => void>>;
   restored: Set<string>;
 }
 const stores = new WeakMap<object, DraftStore>();
@@ -47,10 +47,14 @@ function storeFor(connection: object | null): DraftStore {
   const key = connection ?? disconnected;
   let cached = stores.get(key);
   if (!cached) {
-    cached = { values: new Map(), sessions: new Map(), listeners: new Set(), restored: new Set() };
+    cached = { values: new Map(), sessions: new Map(), listeners: new Map(), restored: new Set() };
     stores.set(key, cached);
   }
   return cached;
+}
+function notify(store: DraftStore, id: string) {
+  const listeners = store.listeners.get(id);
+  if (listeners) for (const listener of listeners) listener();
 }
 /** Keeps a draft in memory and in storage; an empty one is forgotten in both. */
 function save(store: DraftStore, id: string, storageKey: string | null, draft: Draft) {
@@ -107,7 +111,8 @@ export function moveAgentDraft(
     references: source.references,
   });
   save(store, from, key(from), { ...source, message: "", attachments: [], references: [] });
-  for (const listener of store.listeners) listener();
+  notify(store, to);
+  notify(store, from);
 }
 /** Drafts are scoped to a machine/session; storage restores uncertain request IDs without resending. */
 export function useAgentDraft(connection: object | null, id: string, machineId?: string) {
@@ -132,19 +137,24 @@ export function useAgentDraft(connection: object | null, id: string, machineId?:
   const value = useSyncExternalStore(
     useCallback(
       (listener: () => void) => {
-        store.listeners.add(listener);
+        let listeners = store.listeners.get(id);
+        if (!listeners) {
+          listeners = new Set();
+          store.listeners.set(id, listeners);
+        }
+        listeners.add(listener);
         return () => {
-          store.listeners.delete(listener);
+          if (listeners.delete(listener) && !listeners.size) store.listeners.delete(id);
         };
       },
-      [store],
+      [store, id],
     ),
     useCallback(() => store.values.get(id) ?? empty, [store, id]),
     () => empty,
   );
   const update = (change: (prior: Draft) => Draft) => {
     save(store, id, storageKey, change(store.values.get(id) ?? empty));
-    for (const listener of store.listeners) listener();
+    notify(store, id);
   };
   const sessionRefs = useMemo(() => {
     let session = store.sessions.get(id);
