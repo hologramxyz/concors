@@ -72,7 +72,12 @@ export function useWhatsNew(ready: boolean, setupAlreadyDone: boolean) {
   }, [ready, setupAlreadyDone]);
   const announcement =
     state?.announcement?.version === APP_VERSION ? state.announcement : undefined;
-  const cards = selectHighlights(highlights, APP_VERSION, announcement?.from);
+  const cards = selectHighlights(
+    highlights,
+    APP_VERSION,
+    announcement?.from,
+    announcement?.includeFrom,
+  );
   return {
     cards,
     mode: ready ? announcementMode(announcement, cards) : null,

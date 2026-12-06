@@ -15,6 +15,7 @@ export type Highlight = z.infer<typeof highlightSchema>;
 
 const announcementSchema = z.object({
   from: versionSchema.optional(),
+  includeFrom: z.boolean().optional(),
   version: versionSchema,
   status: z.enum(["pending", "toast-dismissed", "seen"]),
 });
@@ -60,13 +61,14 @@ export function selectHighlights(
   highlights: Highlights,
   current: string,
   previous?: string,
+  includePrevious = false,
 ): Highlight[] {
   const versions = Object.keys(highlights)
     .filter((version) => {
       const order = compareVersions(version, current);
-      return previous === undefined
-        ? order === 0
-        : order <= 0 && compareVersions(version, previous) > 0;
+      if (previous === undefined) return order === 0;
+      const start = compareVersions(version, previous);
+      return order <= 0 && (start > 0 || (includePrevious && start === 0));
     })
     .sort((a, b) => compareVersions(b, a));
   const result: Highlight[] = [];
@@ -100,9 +102,15 @@ export function recordLaunch(
     compareVersions(current, previous.lastLaunchedVersion) > 0 &&
     (!previous.seenVersion || compareVersions(current, previous.seenVersion) > 0)
   ) {
-    const unread = previous.announcement?.status !== "seen" ? previous.announcement : undefined;
+    const announcement = previous.announcement;
+    const pending = announcement?.status === "pending";
     next.announcement = {
-      from: unread?.from ?? previous.lastLaunchedVersion,
+      from: pending
+        ? (announcement.from ?? announcement.version)
+        : (announcement?.version ?? previous.lastLaunchedVersion),
+      ...(pending && (announcement.includeFrom || announcement.from === undefined)
+        ? { includeFrom: true }
+        : {}),
       version: current,
       status: "pending",
     };

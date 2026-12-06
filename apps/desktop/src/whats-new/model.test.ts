@@ -78,6 +78,32 @@ describe("desktop release announcements", () => {
     expect(announcementMode(upgraded.announcement, [])).toBe("toast");
   });
 
+  it("keeps the unread range across upgrades, including the first tracked release on a legacy device", () => {
+    const highlights = {
+      "0.20.8": [card("Already installed")],
+      "0.20.9": [card("New panes"), card("Another change")],
+      "0.20.10": [card("New menu"), card("New search")],
+    };
+    const first = "0.20.9";
+    const next = "0.20.10";
+    const tracked = recordLaunch(recordLaunch(null, "0.20.8"), first);
+    const legacy = recordLaunch(null, first, true);
+    for (const state of [tracked, legacy]) {
+      const pending = recordLaunch(state, next).announcement;
+      expect(selectHighlights(highlights, next, pending?.from, pending?.includeFrom)).toEqual([
+        card("New menu"),
+        card("New search"),
+        card("New panes"),
+      ]);
+      for (const viewed of [false, true]) {
+        const acknowledged = recordLaunch(acknowledgeUpdate(state, viewed), next).announcement;
+        expect(
+          selectHighlights(highlights, next, acknowledged?.from, acknowledged?.includeFrom),
+        ).toEqual([card("New menu"), card("New search")]);
+      }
+    }
+  });
+
   it("dismisses the toast without reading it and does not reannounce a seen release", () => {
     const upgraded = recordLaunch(recordLaunch(null, "0.20.8"), "0.20.9");
     const dismissed = acknowledgeUpdate(upgraded, false);
