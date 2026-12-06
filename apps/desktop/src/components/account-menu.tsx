@@ -41,6 +41,7 @@ interface AccountMenuProps {
   readonly onSignOut: () => void;
   readonly onSignIn: () => void;
   readonly onOpenSettings: () => void;
+  readonly onSettingsIntent?: () => void;
   readonly collapsed?: boolean;
   /** Setup works on the live workspace, so it cannot open while that is not loaded. */
   readonly canSetup?: boolean;
@@ -53,6 +54,7 @@ export function AccountMenu({
   onSignOut,
   onSignIn,
   onOpenSettings,
+  onSettingsIntent,
   collapsed = false,
   canSetup = true,
   whatsNew,
@@ -111,7 +113,13 @@ export function AccountMenu({
               <DropdownMenuSeparator />
             </>
           )}
-          <DropdownMenuItem className="p-[8px] text-ui" onSelect={onOpenSettings}>
+          <DropdownMenuItem
+            className="p-[8px] text-ui"
+            onSelect={onOpenSettings}
+            onPointerEnter={onSettingsIntent}
+            onPointerDown={onSettingsIntent}
+            onFocus={onSettingsIntent}
+          >
             <Settings aria-hidden="true" />
             Settings
             <MenuKeyChips id="settings" />

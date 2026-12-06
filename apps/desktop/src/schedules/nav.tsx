@@ -4,15 +4,20 @@ export function SchedulesNav({
   selected,
   compact = false,
   onClick,
+  onIntent,
 }: {
   selected: boolean;
   compact?: boolean;
   onClick: () => void;
+  onIntent?: () => void;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      onPointerEnter={onIntent}
+      onPointerDown={onIntent}
+      onFocus={onIntent}
       aria-label="Schedules"
       aria-current={selected ? "page" : undefined}
       className={cn(

@@ -9,11 +9,13 @@ export function PullRequestsNav({
   selected,
   compact = false,
   onClick,
+  onIntent,
 }: {
   workspace: WorkspaceSnapshot | null;
   selected: boolean;
   compact?: boolean;
   onClick: () => void;
+  onIntent?: () => void;
 }) {
   const { workspaces } = usePullRequests(workspace);
   const count = totalOpenCount(workspaces.values());
@@ -21,6 +23,9 @@ export function PullRequestsNav({
     <button
       type="button"
       onClick={onClick}
+      onPointerEnter={onIntent}
+      onPointerDown={onIntent}
+      onFocus={onIntent}
       aria-label="Pull requests"
       aria-current={selected ? "page" : undefined}
       className={cn(
