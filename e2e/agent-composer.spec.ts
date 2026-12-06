@@ -368,7 +368,7 @@ test.describe("pinned turn status", () => {
   const record = process.env["CONCORS_RECORD_PINNED_PLAN"] === "1";
   const viewport = { width: 1440, height: 900 };
 
-  test("keeps the running plan and timer in view, then sends an offered next action", async ({
+  test("keeps the running plan and timer in view without a finished-turn card", async ({
     page,
     browser,
     baseURL,
@@ -444,33 +444,15 @@ test.describe("pinned turn status", () => {
       await expect(summary).toContainText("2 of 3 tasks");
       await expect(line).toContainText("Running pnpm lint");
       if (record) await page.screenshot({ path: test.info().outputPath("plan-progress.png") });
-      const card = footer.getByRole("region", { name: "Turn summary" });
-      await expect(card).toContainText("The workspace review is complete.", { timeout: 15_000 });
-      await expect(card).toContainText("What would you like me to do next?");
+      await expect(timeline.getByText(/^The workspace review is complete\./)).toBeAttached({
+        timeout: 15_000,
+      });
+      await expect(timeline.getByText(/^Worked for /)).toBeAttached();
       await expect(line).toHaveCount(0);
-      const primary = card.getByRole("button", { name: "Add regression tests", exact: true });
-      await expect(primary).toBeInViewport();
       await expect(
-        card.getByRole("button", { name: "Update the release notes", exact: true }),
-      ).toBeVisible();
-      if (record) {
-        await page.screenshot({ path: test.info().outputPath("turn-summary.png") });
-        await primary.hover();
-        await page.waitForTimeout(3600);
-      } else {
-        await composer.fill("My own draft");
-        await expect(primary).toBeDisabled();
-        await composer.clear();
-      }
-      await primary.click();
-      await expect(timeline.locator("[data-user-message]").last()).toHaveText(
-        "Add regression tests",
-      );
-      await expect(card).toContainText("I’ve captured that as the next step for this workspace.");
-      await expect(card.getByRole("button")).toHaveCount(1);
-      if (record) await page.waitForTimeout(3800);
-      await card.getByRole("button", { name: "Dismiss turn summary" }).click();
-      await expect(card).toHaveCount(0);
+        footer.getByRole("region", { name: "Turn summary", includeHidden: true }),
+      ).toHaveCount(0);
+      if (record) await page.screenshot({ path: test.info().outputPath("finished-turn.png") });
     } finally {
       await demoPage?.close();
       await rm(directory, { recursive: true, force: true });

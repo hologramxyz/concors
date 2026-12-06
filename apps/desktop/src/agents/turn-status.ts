@@ -1,6 +1,5 @@
 import type { AgentItem } from "@concors/protocol";
 import { mergeItem, mergeItems } from "@concors/client-core";
-import { PLATFORM } from "@/lib/platform";
 import { stepKind, stepTarget } from "./step-groups";
 import { toolDisplayName } from "./tool-label";
 
@@ -22,9 +21,7 @@ const isTool = (item: AgentItem) =>
 
 /** Only the recent turn's status rows, not its entire transcript. */
 export function mergeTurnStatus(current: AgentItem[], incoming: AgentItem[]): AgentItem[] {
-  const updates = incoming.filter(
-    (item) => isChecklist(item) || isTool(item) || item.kind === "assistant",
-  );
+  const updates = incoming.filter((item) => isChecklist(item) || isTool(item));
   if (!updates.length) return current;
   const [update] = updates;
   const items =
@@ -34,9 +31,7 @@ export function mergeTurnStatus(current: AgentItem[], incoming: AgentItem[]): Ag
   for (const turn of turns) {
     const rows = items.filter((item) => item.turnId === turn);
     const plan = rows.findLast(isChecklist);
-    const reply = rows.findLast((item) => item.kind === "assistant");
     if (plan) kept.add(plan);
-    if (reply) kept.add(reply);
     for (const tool of rows.filter(isTool).slice(-16)) kept.add(tool);
   }
   return items.filter((item) => kept.has(item));
@@ -56,67 +51,4 @@ export function currentToolLabel(items: AgentItem[], turnId: string | null | und
   if (!kind) return toolDisplayName(tool.title);
   const target = stepTarget(tool, kind);
   return target ? `${LIVE_VERBS[kind]} ${target}` : LIVE_VERBS[kind];
-}
-
-export interface TurnCompletion {
-  summary: string;
-  question?: string;
-  options: string[];
-}
-
-export function isNextActionShortcut(event: {
-  key: string;
-  metaKey: boolean;
-  ctrlKey: boolean;
-  shiftKey: boolean;
-  altKey: boolean;
-  repeat: boolean;
-}) {
-  return (
-    event.key === "Enter" &&
-    !event.repeat &&
-    !event.shiftKey &&
-    !event.altKey &&
-    (PLATFORM === "macos" ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)
-  );
-}
-
-const offer =
-  /^(?:(?:would you like|do you want|want me to|what (?:should I|would you like)|which (?:would you|should I)|shall I)\b.*\?|(?:I can (?:either|also)|choose|pick)\b.*:)$/i;
-const bullet = /^(?:[-*+] |\d+[.)] )(.+)$/;
-
-export function turnCompletion(
-  items: AgentItem[],
-  turnId: string | null | undefined,
-): TurnCompletion | undefined {
-  const reply = items.findLast((item) => item.kind === "assistant" && item.turnId === turnId);
-  if (reply?.status !== "completed") return undefined;
-  const paragraphs = reply.text
-    .replace(/^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?^[ \t]*\1[^\n]*$/gm, "")
-    .trim()
-    .split(/\n\s*\n/)
-    .map((part) => part.trim());
-  // Only a trailing list introduced by an explicit offer is a set of prompt choices.
-  const tail = paragraphs.at(-1)?.split("\n") ?? [];
-  const firstBullet = tail.findIndex((line) => bullet.test(line));
-  const separated = firstBullet === 0;
-  const question = separated ? paragraphs.at(-2) : tail[0];
-  const labels = tail.slice(separated ? 0 : 1).map((line) => bullet.exec(line)?.[1]?.trim());
-  const explicit =
-    question &&
-    offer.test(question) &&
-    labels.length > 0 &&
-    labels.every((label) => !!label && !label.startsWith("/") && label.length <= 100);
-  const prose = (explicit ? paragraphs.slice(0, separated ? -2 : -1) : paragraphs).findLast(
-    (part) => part && !/^(?:#|>|\||[-*+] |\d+[.)] |!\[)/.test(part),
-  );
-  const excerpt = prose?.replace(/\s+/g, " ").trim() ?? "";
-  const summary =
-    excerpt.length <= 320 ? excerpt : `${excerpt.slice(0, 317).replace(/\s+\S*$/, "")}…`;
-  if (!summary && !explicit) return undefined;
-  return {
-    summary,
-    ...(explicit ? { question } : {}),
-    options: explicit ? [...new Set(labels as string[])].slice(0, 2) : [],
-  };
 }
