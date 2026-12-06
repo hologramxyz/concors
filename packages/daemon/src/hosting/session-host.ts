@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { mkdir, readFile, writeFile, rm, stat, open, realpath, rename } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -153,6 +153,7 @@ export async function runSessionHost(
       join(hostDirectory(directory), "host.tmp"),
       join(hostDirectory(directory), "host.json"),
     );
+    if (process.connected) process.send?.(HOST_READY, () => undefined);
     await finished;
   } catch (error) {
     await close();
@@ -167,6 +168,33 @@ export interface HostLaunch {
 
 /** Passes the launching gateway's build to the host it spawns, so both name it the same way. */
 const BUILD_ENV = "CONCORS_HOST_BUILD";
+const HOST_READY = "session-host-ready";
+
+async function waitForHostSignal(child: ChildProcess): Promise<void> {
+  let wake!: () => void;
+  const signaled = new Promise<void>((resolve) => {
+    wake = resolve;
+  });
+  const onMessage = (message: unknown) => {
+    if (message === HOST_READY) wake();
+  };
+  child.on("message", onMessage);
+  child.once("disconnect", wake);
+  child.once("exit", wake);
+  child.once("error", wake);
+  // Older hosts may never send a signal. Keep most of the startup budget for the polling fallback.
+  const timeout = setTimeout(wake, 1000);
+  try {
+    await signaled;
+  } finally {
+    clearTimeout(timeout);
+    child.off("message", onMessage);
+    child.off("disconnect", wake);
+    child.off("exit", wake);
+    child.off("error", wake);
+    if (child.connected) child.disconnect();
+  }
+}
 
 /**
  * Identifies the daemon build a host should be running.
@@ -210,15 +238,17 @@ export async function ensureSessionHost(
   const child = spawn(launch.executable, launch.args, {
     detached: true,
     windowsHide: true,
-    stdio: ["ignore", log.fd, log.fd],
+    stdio: ["ignore", log.fd, log.fd, "ipc"],
     env: { ...resolvedDataDirEnv(directory), [BUILD_ENV]: expected },
   });
   child.on("error", (error) => {
     launchError = error;
   });
   child.unref();
+  const signaled = waitForHostSignal(child);
   await log.close();
   const deadline = Date.now() + 20000;
+  await signaled;
   while (Date.now() < deadline) {
     if (launchError) throw launchError;
     const host = await descriptor(directory);
