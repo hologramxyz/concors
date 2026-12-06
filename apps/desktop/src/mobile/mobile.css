@@ -1568,7 +1568,6 @@ body {
   [data-chat-footer]
   :is(
     [data-live-line],
-    [data-turn-summary],
     [aria-label="Agent tasks"],
     [data-composer-queue],
     [data-composer-attachments],
@@ -1941,7 +1940,7 @@ body {
 /* In a keyboard-height landscape pane, the reading-position shortcut would take the
    last row the field and primary action need. It returns once editing has room again. */
 @media (max-height: 220px) {
-  .mobile-pane [data-chat-footer] :is([data-turn-status], [data-turn-summary]) {
+  .mobile-pane [data-chat-footer] [data-turn-status] {
     display: none;
   }
   .mobile-pane

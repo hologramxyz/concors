@@ -123,7 +123,6 @@ test("shared chat streams, handles approvals and removes detached sidebar entrie
     const waiting = second.locator("[data-chat-footer] [data-live-line]");
     await expect(waiting).toHaveText("Waiting for your approval");
     await expect(waiting.locator(".agent-shimmer, .braille-frames")).toHaveCount(0);
-    await expect(second.getByRole("region", { name: "Turn summary" })).toHaveCount(0);
     // What an agent asks can be selected and copied, like the messages above it.
     const asked = approval.getByRole("heading", { name: "Allow command execution?" });
     await asked.click({ clickCount: 3 });

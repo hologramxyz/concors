@@ -8,7 +8,7 @@ import { canFork, forkReplies, useForkChat } from "./fork";
 import { AgentComposer } from "./composer";
 import { TimelineItem } from "./timeline-item";
 import { TurnActivity } from "./turn-activity";
-import { activeTurnPlan, currentToolLabel, turnCompletion } from "./turn-status";
+import { activeTurnPlan, currentToolLabel } from "./turn-status";
 import { TurnStatusDock } from "./turn-status-dock";
 import { HIDE_NATIVE_SCROLLBAR, OverlayScrollbar } from "./overlay-scrollbar";
 import { activitySteps, groupTurnActivity } from "./step-groups";
@@ -679,15 +679,6 @@ export function Chat({
       {agent && <AgentLimitPrompt agent={agent} canEdit={!!connected} />}
     </>
   );
-  const completion =
-    agent?.status === "done" &&
-    agent.turnId &&
-    agent.turnId !== conversation.dismissedTurn &&
-    !agent.queue?.length &&
-    !agent.pending.length &&
-    !canImplement
-      ? turnCompletion(conversation.turnStatus, agent.turnId)
-      : undefined;
   const composer = agent && (
     <AgentComposer
       key={agent.id}
@@ -699,10 +690,6 @@ export function Chat({
       // The phone has no start screen, only the composer to say what a new chat is for.
       placeholder={(start || compact) && fresh ? START_PLACEHOLDER : undefined}
       history={sent}
-      completion={completion}
-      onDismissCompletion={() => {
-        if (agent.turnId) conversation.history.dismissCompletion(agent.turnId);
-      }}
     />
   );
   const waitingFor = !active

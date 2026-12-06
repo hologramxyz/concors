@@ -1,12 +1,8 @@
-import { Clock3, X } from "lucide-react";
-import type { Ref } from "react";
+import { Clock3 } from "lucide-react";
 import type { AgentItem } from "@concors/protocol";
-import { Button } from "@/components/ui/button";
-import { modShortcut, PLATFORM } from "@/lib/platform";
 import { BrailleSpinner, Elapsed } from "./activity";
 import { useLiveVoice } from "./live-voice";
 import { PlanProgress } from "./plan-progress";
-import { isNextActionShortcut, type TurnCompletion } from "./turn-status";
 
 export function TurnStatusDock({
   plan,
@@ -48,81 +44,5 @@ export function TurnStatusDock({
         {!waiting && <Elapsed startedAt={startedAt} />}
       </div>
     </div>
-  );
-}
-
-export function TurnCompletionCard({
-  ref,
-  completion,
-  canSend,
-  onSend,
-  onDismiss,
-}: {
-  ref: Ref<HTMLElement>;
-  completion: TurnCompletion;
-  canSend: boolean;
-  onSend: (option: string) => boolean;
-  onDismiss: () => void;
-}) {
-  const first = completion.options[0];
-  return (
-    <section
-      ref={ref}
-      data-turn-summary
-      aria-label="Turn summary"
-      className="relative min-w-0 space-y-2 rounded-xl border bg-muted/50 p-3 pr-10"
-      onKeyDown={(event) => {
-        if (!first || !canSend || event.nativeEvent.isComposing || !isNextActionShortcut(event))
-          return;
-        if (onSend(first)) event.preventDefault();
-      }}
-    >
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="absolute top-1 right-1 size-8 text-muted-foreground"
-        aria-label="Dismiss turn summary"
-        onClick={onDismiss}
-      >
-        <X className="size-4" />
-      </Button>
-      {completion.summary && (
-        <p className="line-clamp-3 text-sm break-words text-muted-foreground">
-          {completion.summary}
-        </p>
-      )}
-      {completion.question && <p className="text-sm break-words">{completion.question}</p>}
-      {!!completion.options.length && (
-        <div className="flex flex-wrap gap-2">
-          {completion.options.map((option, index) => (
-            <Button
-              key={option}
-              type="button"
-              size="sm"
-              variant={index === 0 ? "default" : "secondary"}
-              className="h-auto min-w-0 py-1 whitespace-normal"
-              disabled={!canSend}
-              aria-keyshortcuts={
-                index === 0 && canSend
-                  ? `${PLATFORM === "macos" ? "Meta" : "Control"}+Enter`
-                  : undefined
-              }
-              onClick={() => onSend(option)}
-            >
-              {option}
-              {index === 0 && canSend && (
-                <kbd
-                  aria-hidden="true"
-                  className="hidden shrink-0 rounded bg-background/15 px-1 text-xs sm:inline"
-                >
-                  {modShortcut("↵")}
-                </kbd>
-              )}
-            </Button>
-          ))}
-        </div>
-      )}
-    </section>
   );
 }

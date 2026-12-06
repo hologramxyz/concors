@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { AgentItem } from "@concors/protocol";
-import { activeTurnPlan, currentToolLabel, mergeTurnStatus, turnCompletion } from "./turn-status";
+import { activeTurnPlan, currentToolLabel, mergeTurnStatus } from "./turn-status";
 
 const item = (data: Partial<AgentItem> = {}): AgentItem => ({
   id: "item",
@@ -54,29 +54,8 @@ it("uses the newest running tool and does not revive a stale revision", () => {
   expect(currentToolLabel([tool], "another-turn")).toBeUndefined();
 });
 
-it("extracts at most two actions only from an explicit trailing offer", () => {
-  const text =
-    "The review found two keyboard issues.\n\nWhat would you like me to do next?\n\n- Fix the keyboard issues\n- Write regression tests\n- Update the notes";
-  expect(turnCompletion([item({ text })], "turn")).toEqual({
-    summary: "The review found two keyboard issues.",
-    question: "What would you like me to do next?",
-    options: ["Fix the keyboard issues", "Write regression tests"],
-  });
-  expect(
-    turnCompletion(
-      [item({ text: "The checks are green.\n\n- Checked lint\n- Checked types" })],
-      "turn",
-    ),
-  ).toEqual({
-    summary: "The checks are green.",
-    options: [],
-  });
-  expect(
-    turnCompletion(
-      [item({ text: "Done.\n\n\x60\x60\x60\nWant me to continue?\n- Deploy it\n\x60\x60\x60" })],
-      "turn",
-    )?.options,
-  ).toEqual([]);
-  expect(turnCompletion([item({ text, status: "running" })], "turn")).toBeUndefined();
-  expect(turnCompletion([item({ text })], "another-turn")).toBeUndefined();
+it("ignores assistant replies when retaining live turn status", () => {
+  const tool = item({ id: "tool", kind: "tool", status: "running" });
+  const current = [tool];
+  expect(mergeTurnStatus(current, [item({ text: "Done." })])).toBe(current);
 });
