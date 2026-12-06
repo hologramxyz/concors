@@ -83,6 +83,25 @@ export function isNextActionShortcut(event: {
 const offer =
   /^(?:(?:would you like|do you want|want me to|what (?:should I|would you like)|which (?:would you|should I)|shall I)\b.*\?|(?:I can (?:either|also)|choose|pick)\b.*:)$/i;
 const bullet = /^(?:[-*+] |\d+[.)] )(.+)$/;
+const orderedItem = /^ {0,3}(\d{1,9})([.)])[ \t]+\S/;
+
+function completionExcerpt(prose: string) {
+  let nextMarker: string | undefined;
+  return prose
+    .split("\n")
+    .map((line) => {
+      const marker = orderedItem.exec(line);
+      // Only a list starting at 1 can interrupt the surrounding paragraph.
+      if (marker && (marker[1] === "1" || `${marker[1]}${marker[2]}` === nextMarker)) {
+        nextMarker = `${Number(marker[1]) + 1}${marker[2]}`;
+        return stripMarkdown(line.trimStart());
+      }
+      return stripMarkdown(line, { stripOrderedListMarker: false });
+    })
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 export function turnCompletion(
   items: AgentItem[],
@@ -109,13 +128,7 @@ export function turnCompletion(
   const prose = (explicit ? paragraphs.slice(0, separated ? -2 : -1) : paragraphs).findLast(
     (part) => part && !/^(?:#|>|\||[-*+] |\d+[.)] |!\[)/.test(part),
   );
-  const excerpt =
-    prose
-      ?.split("\n")
-      .map((line, index) => stripMarkdown(line, { stripOrderedListMarker: index === 0 }))
-      .join(" ")
-      .replace(/\s+/g, " ")
-      .trim() ?? "";
+  const excerpt = prose ? completionExcerpt(prose) : "";
   const summary =
     excerpt.length <= 320 ? excerpt : `${excerpt.slice(0, 317).replace(/\s+\S*$/, "")}…`;
   if (!summary && !explicit) return undefined;

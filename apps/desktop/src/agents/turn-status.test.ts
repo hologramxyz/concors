@@ -104,6 +104,14 @@ it("preserves a number at the start of a soft-wrapped line", () => {
   );
 });
 
+it.each([".", ")"])(
+  "removes ordered list markers using %s when the list follows prose",
+  (marker) => {
+    const text = `Done.\n1${marker} Run tests.\n2${marker} Ship.`;
+    expect(turnCompletion([item({ text })], "turn")?.summary).toBe("Done. Run tests. Ship.");
+  },
+);
+
 it("removes link and image destinations containing balanced parentheses", () => {
   const text = "See [the notes](a_(b).md) and ![the screenshot](view_(1).png).";
   expect(turnCompletion([item({ text })], "turn")?.summary).toBe(
