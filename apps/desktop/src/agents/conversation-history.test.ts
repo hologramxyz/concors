@@ -97,6 +97,22 @@ it("deduplicates simultaneous edge loads and preserves newer streamed revisions"
   await older;
   expect(history.getSnapshot().items.at(-1)?.text).toBe("Streamed update");
 });
+it("streams a revision into its row, keeping every other row and ignoring stale revisions", async () => {
+  const { history } = fixture();
+  await history.load("latest");
+  const before = history.getSnapshot().items;
+  history.receive({ ...item(790), text: "Streaming", revision: 2 });
+  const streamed = history.getSnapshot().items;
+  expect(streamed.map((entry) => entry.position)).toEqual(before.map((entry) => entry.position));
+  expect(streamed.filter((entry, index) => entry !== before[index])).toEqual([
+    { ...item(790), text: "Streaming", revision: 2 },
+  ]);
+  history.receive({ ...item(790), text: "Stale", revision: 1 });
+  expect(history.getSnapshot().items).toBe(streamed);
+  history.receive(item(800));
+  expect(history.getSnapshot().items.at(-1)).toEqual(item(800));
+  expect(history.getSnapshot().items.slice(0, -1)).toEqual(streamed);
+});
 it("does not splice live replies into an older window and can jump to the actual latest page", async () => {
   const { history, all } = fixture();
   await history.load("latest");
