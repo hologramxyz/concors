@@ -3,11 +3,48 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { AgentInfoSchema, type WorkspaceCommand } from "@concors/protocol";
+import { AgentInfoSchema, type AgentItem, type WorkspaceCommand } from "@concors/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { WorkspaceStore } from "./store.ts";
 
 describe("workspace persistence", () => {
+  it("increments the current item revision regardless of the writer's stale item", () => {
+    const directory = mkdtempSync(join(tmpdir(), "concors-agent-item-"));
+    const path = join(directory, "workspace.sqlite");
+    const first = new WorkspaceStore(path);
+    const second = new WorkspaceStore(path);
+    try {
+      const item: AgentItem = {
+        id: "item",
+        sessionId: randomUUID(),
+        turnId: "turn",
+        kind: "assistant",
+        title: "Codex",
+        text: "draft",
+        detail: "",
+        status: "running",
+        position: 0,
+        revision: 7,
+        createdAt: new Date().toISOString(),
+      };
+      const original = first.saveAgentItem(item);
+      expect(original.revision).toBe(0);
+      expect(original.position).toBeGreaterThan(0);
+      expect(second.saveAgentItem({ ...original, text: "second" })).toEqual({
+        ...original,
+        text: "second",
+        revision: 1,
+      });
+      const current = first.saveAgentItem({ ...original, text: "third" });
+      expect(current).toEqual({ ...original, text: "third", revision: 2 });
+      expect(second.agentItem(item.sessionId, item.id)).toEqual(current);
+    } finally {
+      second.close();
+      first.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("persists machine identity, layout and command receipts across restart", () => {
     const directory = mkdtempSync(join(tmpdir(), "concors-workspace-"));
     const path = join(directory, "workspace.sqlite");
