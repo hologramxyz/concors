@@ -80,3 +80,12 @@ it("extracts at most two actions only from an explicit trailing offer", () => {
   expect(turnCompletion([item({ text, status: "running" })], "turn")).toBeUndefined();
   expect(turnCompletion([item({ text })], "another-turn")).toBeUndefined();
 });
+
+it("removes Markdown from the completion excerpt", () => {
+  const text =
+    "**Next steps**\n- **Me:** Run `pnpm test`.\n- **You:** Review [the changes](https://example.com).";
+  expect(turnCompletion([item({ text })], "turn")).toEqual({
+    summary: "Next steps Me: Run pnpm test. You: Review the changes.",
+    options: [],
+  });
+});

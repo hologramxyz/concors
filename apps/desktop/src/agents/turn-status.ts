@@ -1,6 +1,7 @@
 import type { AgentItem } from "@concors/protocol";
 import { mergeItems } from "@concors/client-core";
 import { PLATFORM } from "@/lib/platform";
+import { stripMarkdown } from "@/supervisor/brief";
 import { stepKind, stepTarget } from "./step-groups";
 import { toolDisplayName } from "./tool-label";
 
@@ -108,7 +109,7 @@ export function turnCompletion(
   const prose = (explicit ? paragraphs.slice(0, separated ? -2 : -1) : paragraphs).findLast(
     (part) => part && !/^(?:#|>|\||[-*+] |\d+[.)] |!\[)/.test(part),
   );
-  const excerpt = prose?.replace(/\s+/g, " ").trim() ?? "";
+  const excerpt = prose?.split("\n").map(stripMarkdown).join(" ").replace(/\s+/g, " ").trim() ?? "";
   const summary =
     excerpt.length <= 320 ? excerpt : `${excerpt.slice(0, 317).replace(/\s+\S*$/, "")}…`;
   if (!summary && !explicit) return undefined;
