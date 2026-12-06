@@ -1506,19 +1506,23 @@ export class WorkspaceStore {
       text.length > limit ? text.slice(0, limit) + "\n[Display truncated]" : text;
     const value = AgentItemSchema.parse({
       ...item,
-      revision: (this.agentItem(item.sessionId, item.id)?.revision ?? -1) + 1,
+      revision: 0,
       text: bound(item.text, item.trigger ? 100000 : 16000),
       detail: bound(item.detail, 16000),
       title: bound(item.title, 240),
     });
-    this.#db
+    // Drain RETURNING to SQLITE_DONE so an autocommit failure surfaces before the item is emitted.
+    const [saved] = this.#db
       .prepare(
-        "INSERT INTO agent_items (session_id, item_id, item) VALUES (?, ?, ?) ON CONFLICT(session_id, item_id) DO UPDATE SET item=excluded.item",
+        `INSERT INTO agent_items (session_id, item_id, item) VALUES (?, ?, ?)
+         ON CONFLICT(session_id, item_id) DO UPDATE SET item = json_replace(
+           excluded.item, '$.revision', COALESCE(json_extract(agent_items.item, '$.revision'), 0) + 1
+         ) WHERE COALESCE(json_extract(agent_items.item, '$.revision'), 0) < ${Number.MAX_SAFE_INTEGER}
+         RETURNING position, json_extract(item, '$.revision') AS revision`,
       )
-      .run(item.sessionId, item.id, JSON.stringify(value));
-    const saved = this.agentItem(item.sessionId, item.id);
+      .all(value.sessionId, value.id, JSON.stringify(value));
     if (!saved) throw new Error("Agent item was not saved");
-    return saved;
+    return { ...value, position: Number(saved["position"]), revision: Number(saved["revision"]) };
   }
   agentTurnItems(sessionId: string, turnId: string): AgentItem[] {
     return this.#db
