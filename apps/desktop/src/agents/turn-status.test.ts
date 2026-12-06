@@ -124,6 +124,11 @@ it.each(["## Results", "> Results", "---", "***", "```text\noutput\n```"])(
   },
 );
 
+it("keeps an ordered list active across an indented quote", () => {
+  const text = "Done.\n1. Run tests.\n   > A note\n2. Ship.";
+  expect(turnCompletion([item({ text })], "turn")?.summary).toContain("A note Ship.");
+});
+
 it("removes link and image destinations containing balanced parentheses", () => {
   const text = "See [the notes](a_(b).md) and ![the screenshot](view_(1).png).";
   expect(turnCompletion([item({ text })], "turn")?.summary).toBe(

@@ -85,7 +85,7 @@ const offer =
 const bullet = /^(?:[-*+] |\d+[.)] )(.+)$/;
 const orderedItem = /^ {0,3}(\d{1,9})([.)])[ \t]+\S/;
 const listBoundary =
-  /^ {0,3}(?:#{1,6}(?:[ \t]|$)|>|`{3,}|~{3,}|(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$)/;
+  /^(?:#{1,6}(?:[ \t]|$)|>|`{3,}|~{3,}|(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$)/;
 
 function completionExcerpt(prose: string) {
   let inOrderedList = false;
