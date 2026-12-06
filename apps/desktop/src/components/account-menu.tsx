@@ -9,6 +9,7 @@ import {
   UserRound,
   Settings,
   Smartphone,
+  Sparkles,
 } from "lucide-react";
 import { useContext, useRef, useState, type ReactNode } from "react";
 import { useNativeSurface } from "@/components/native-surface";
@@ -44,6 +45,7 @@ interface AccountMenuProps {
   readonly collapsed?: boolean;
   /** Setup works on the live workspace, so it cannot open while that is not loaded. */
   readonly canSetup?: boolean;
+  readonly whatsNew?: { unread: boolean; open: (trigger: HTMLElement | null) => void } | undefined;
 }
 
 /** Sidebar footer: who is signed in, with settings and sign out, or the way to sign in. */
@@ -55,10 +57,12 @@ export function AccountMenu({
   onSettingsIntent,
   collapsed = false,
   canSetup = true,
+  whatsNew,
 }: AccountMenuProps) {
   const compact = useContext(CompactLayoutContext);
   const [mobileAppOpen, setMobileAppOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const openingWhatsNew = useRef(false);
   if (compact)
     return <MobileAccountMenu auth={auth} onSignOut={onSignOut} onOpenSettings={onOpenSettings} />;
   return (
@@ -66,6 +70,7 @@ export function AccountMenu({
       <DropdownMenu>
         <DropdownMenuTrigger
           ref={trigger}
+          data-whats-new-account={whatsNew ? "" : undefined}
           className={`flex items-center rounded-md hover:bg-sidebar-accent aria-expanded:bg-sidebar-accent ${collapsed ? "sidebar-rail-control" : "w-full gap-2 p-[8px] text-left"}`}
           aria-label={
             auth ? `Account: ${auth.user.name}` : "Using this computer without an account"
@@ -93,7 +98,8 @@ export function AccountMenu({
           side="top"
           className="w-[calc(var(--sidebar-width)-16px)] max-w-[calc(100vw-16px)]"
           onCloseAutoFocus={(event) => {
-            if (mobileAppOpen) event.preventDefault();
+            if (mobileAppOpen || openingWhatsNew.current) event.preventDefault();
+            openingWhatsNew.current = false;
           }}
         >
           {auth && (
@@ -122,6 +128,27 @@ export function AccountMenu({
             <MapIcon aria-hidden="true" />
             Set up Concors
           </DropdownMenuItem>
+          {whatsNew && (
+            <DropdownMenuItem
+              className="p-[8px] text-ui"
+              onSelect={() => {
+                openingWhatsNew.current = true;
+                whatsNew.open(trigger.current);
+              }}
+            >
+              <Sparkles aria-hidden="true" />
+              What’s new
+              {whatsNew.unread && (
+                <>
+                  <span
+                    className="ml-auto size-1.5 rounded-full bg-[var(--link)]"
+                    aria-hidden="true"
+                  />
+                  <span className="sr-only">Unread</span>
+                </>
+              )}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem className="p-[8px] text-ui" onSelect={() => setMobileAppOpen(true)}>
             <Smartphone aria-hidden="true" />
             Get the iOS app

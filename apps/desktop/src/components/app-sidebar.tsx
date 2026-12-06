@@ -57,6 +57,7 @@ interface AppSidebarProps {
   guest: boolean;
   /** The workspace is loaded, so Set up Concors has something to work on. */
   canSetup: boolean;
+  whatsNew: React.ComponentProps<typeof AccountMenu>["whatsNew"];
   onSignIn: () => void;
   onSignOut: () => void;
   execute: (operation: WorkspaceOperation) => Promise<void>;
@@ -195,6 +196,7 @@ export function AppSidebar(props: AppSidebarProps) {
             collapsed={false}
             auth={props.auth}
             canSetup={props.canSetup}
+            whatsNew={props.whatsNew}
             onSignOut={props.onSignOut}
             onSignIn={props.onSignIn}
             onOpenSettings={props.onOpenSettings}
