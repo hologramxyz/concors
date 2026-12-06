@@ -86,14 +86,14 @@ const bullet = /^(?:[-*+] |\d+[.)] )(.+)$/;
 const orderedItem = /^ {0,3}(\d{1,9})([.)])[ \t]+\S/;
 
 function completionExcerpt(prose: string) {
-  let nextMarker: string | undefined;
+  let inOrderedList = false;
   return prose
     .split("\n")
     .map((line) => {
       const marker = orderedItem.exec(line);
       // Only a list starting at 1 can interrupt the surrounding paragraph.
-      if (marker && (marker[1] === "1" || `${marker[1]}${marker[2]}` === nextMarker)) {
-        nextMarker = `${Number(marker[1]) + 1}${marker[2]}`;
+      if (marker && (inOrderedList || marker[1] === "1")) {
+        inOrderedList = true;
         return stripMarkdown(line.trimStart());
       }
       return stripMarkdown(line, { stripOrderedListMarker: false });

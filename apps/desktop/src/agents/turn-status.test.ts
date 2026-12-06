@@ -105,10 +105,12 @@ it("preserves a number at the start of a soft-wrapped line", () => {
 });
 
 it.each([".", ")"])(
-  "removes ordered list markers using %s when the list follows prose",
+  "removes ordered list markers using %s even when numbers are skipped",
   (marker) => {
-    const text = `Done.\n1${marker} Run tests.\n2${marker} Ship.`;
-    expect(turnCompletion([item({ text })], "turn")?.summary).toBe("Done. Run tests. Ship.");
+    const text = `Done.\n1${marker} Run tests.\n3${marker} Review changes.\n7${marker} Ship.`;
+    expect(turnCompletion([item({ text })], "turn")?.summary).toBe(
+      "Done. Run tests. Review changes. Ship.",
+    );
   },
 );
 
