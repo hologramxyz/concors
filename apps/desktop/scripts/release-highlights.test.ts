@@ -58,9 +58,9 @@ describe("release highlights", () => {
 - Type: capability
 - Title: Split panes
 ${summary}
-  alongside a terminal.
   <!-- instructions
   not part of the copy -->
+  alongside a terminal.
 - Extra: not part of the summary
   Still not part of the summary.
 - Demo: split-panes
@@ -74,6 +74,24 @@ Also not part of the summary.`,
       });
     },
   );
+
+  it("stops the summary at a blank line even when the PR omits the demo", () => {
+    expect(
+      parseHighlight({
+        number: 44,
+        body: `## Release highlight
+- Type: capability
+- Title: Split panes
+- Summary: Open a chat
+  alongside a terminal.
+
+This unrelated paragraph is not release copy.
+
+## Test plan
+- Summary: Neither is the test plan.`,
+      })?.highlight,
+    ).toEqual({ title: "Split panes", body: "Open a chat alongside a terminal." });
+  });
 
   it("ranks by type, breaks ties by PR number, deduplicates and caps at three", () => {
     const candidates = [

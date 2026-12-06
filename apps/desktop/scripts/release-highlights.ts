@@ -22,23 +22,31 @@ interface PullRequest {
 }
 
 export function parseHighlight(pr: PullRequest): Candidate | null {
-  const lines = (pr.body ?? "").replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/);
+  const lines = (pr.body ?? "")
+    .replace(/^[ \t]*<!--(?:(?!-->)[\s\S])*-->[ \t]*\r?\n/gm, "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .split(/\r?\n/);
   const section = lines.findIndex((line) => /^#{1,6}[ \t]+Release highlight[ \t]*$/i.test(line));
   if (section < 0) return null;
   const fields = new Map<string, string>();
-  let readingSummary = false;
-  for (const line of lines.slice(section + 1)) {
-    if (/^\s*#{1,6}[ \t]+/.test(line)) break;
-    const match = /^\s*(?:[-*]\s+)?(type|title|summary|demo):\s*(.*?)\s*$/i.exec(line);
-    if (match?.[1]) {
-      const field = match[1].toLowerCase();
-      readingSummary = field === "summary";
-      fields.set(field, match[2] ?? "");
-    } else if (/^\s*[-*]\s+[^:]+:/.test(line)) {
-      readingSummary = false;
-    } else if (readingSummary && line.trim()) {
-      fields.set("summary", `${fields.get("summary") ?? ""} ${line.trim()}`.trim());
+  const fieldLine = /^\s*(?:[-*]\s+)?(type|title|summary|demo):\s*(.*?)\s*$/i;
+  for (let i = section + 1; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    if (/^\s*#{1,2}[ \t]+/.test(line)) break;
+    const match = fieldLine.exec(line);
+    if (!match?.[1]) continue;
+    const field = match[1].toLowerCase();
+    const value = [match[2] ?? ""];
+    if (field === "summary") {
+      while (i + 1 < lines.length) {
+        const next = lines[i + 1]?.trim();
+        if (!next || /^(?:#{1,6}\s|[-*]\s+[^:]+:)/.test(next) || fieldLine.test(next)) break;
+        value.push(next);
+        i++;
+      }
     }
+    const text = value.join(" ").trim();
+    if (text) fields.set(field, text);
   }
   const kind = fields.get("type")?.toLowerCase();
   if (kind !== "capability" && kind !== "improvement" && kind !== "fix") return null;
