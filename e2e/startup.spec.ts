@@ -81,6 +81,23 @@ test("direct billing starts loading its selected route in parallel with authenti
   await expect(page.getByRole("main").getByRole("heading", { name: "Billing" })).toBeVisible();
 });
 
+test("a failed feature download leaves the desktop shell usable", async ({ page }) => {
+  await signedIn(page);
+  await page.route(SETTINGS_CHUNK, (route) => route.abort());
+  await page.goto("/?view=workspaces");
+  await seedProject(page, "Startup chat", process.cwd(), { initialPane: "default" });
+  const composer = page.locator("textarea[data-agent-composer]");
+  await expect(composer).toBeEnabled();
+  await composer.fill("unsent draft");
+  await page.getByRole("button", { name: /^Account:/ }).click();
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Could not load this feature." }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Back to app" }).click();
+  await expect(composer).toHaveValue("unsent draft");
+});
+
 test("a restored terminal preloads before the snapshot and keeps the startup screen until ready", async ({
   page,
 }) => {

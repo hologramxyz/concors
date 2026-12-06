@@ -1,9 +1,46 @@
-import { createElement, use, type Attributes, type ComponentType } from "react";
+import {
+  Component,
+  createElement,
+  use,
+  type Attributes,
+  type ComponentType,
+  type ReactNode,
+} from "react";
 import type { WorkspaceSnapshot, WorkspaceTab } from "@concors/protocol";
 import type { View } from "@/navigation";
 import type { SettingsView } from "@/views/settings-view";
+import { Button } from "@/components/ui/button";
 
-function chunk<Props extends object>(load: () => Promise<ComponentType<Props>>) {
+class ChunkLoadError extends Error {}
+
+class ChunkBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError(error: unknown) {
+    if (!(error instanceof ChunkLoadError)) throw error;
+    return { failed: true };
+  }
+
+  override render() {
+    if (!this.state.failed) return this.props.children;
+    return createElement(
+      "div",
+      { className: "flex items-center gap-2 p-3 text-sm", role: "alert" },
+      "Could not load this feature.",
+      createElement(
+        Button,
+        {
+          variant: "outline",
+          size: "sm",
+          onClick: () => this.setState({ failed: false }),
+        },
+        "Retry",
+      ),
+    );
+  }
+}
+
+export function chunk<Props extends object>(load: () => Promise<ComponentType<Props>>) {
   let pending: Promise<ComponentType<Props>> | undefined;
   let loaded: ComponentType<Props> | undefined;
   let settled = false;
@@ -20,19 +57,27 @@ function chunk<Props extends object>(load: () => Promise<ComponentType<Props>>) 
         return component;
       },
       (error: unknown) => {
+        pending = undefined;
         settle();
-        throw error;
+        throw new ChunkLoadError("Could not load desktop feature", { cause: error });
       },
     ));
+  const RenderChunk = (props: Props & Attributes) =>
+    createElement(loaded ?? use(loadOnce()), props);
   return {
-    Component: (props: Props & Attributes) => createElement(loaded ?? use(loadOnce()), props),
+    Component: (props: Props & Attributes) =>
+      createElement(ChunkBoundary, { children: createElement(RenderChunk, props) }),
     ready: () => loaded !== undefined,
     settled: () => settled,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    preload: () => void loadOnce().catch(() => undefined),
+    preload: () =>
+      loadOnce().then(
+        () => undefined,
+        () => undefined,
+      ),
   };
 }
 
