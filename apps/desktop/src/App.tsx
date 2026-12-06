@@ -71,6 +71,10 @@ import {
 } from "@/workspace/machines";
 import { ProjectWorkspace } from "@/workspace/project-workspace";
 import { FirstRunSetup } from "@/setup/setup";
+import { opensSetup, useSetupRecord } from "@/setup/store";
+import { APP_VERSION } from "@/version";
+import { dismissWhatsNew, useWhatsNew } from "@/whats-new/store";
+import { UpdatedToast, Walkthrough } from "@/whats-new/walkthrough";
 import { machineListResource, SETTLING_POLL_MS } from "@/machines/use-machines";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 
@@ -393,6 +397,22 @@ function AppContent() {
   const starting =
     auth.state.status === "restoring" ||
     (usable && !signingIn && view !== "settings" && openedScope !== hostScope && !workspace);
+  const setupRecord = useSetupRecord();
+  const whatsNewReady =
+    (isTauri() || import.meta.env.DEV) &&
+    usable &&
+    !starting &&
+    !signingIn &&
+    connection.workspaceReady &&
+    !!workspace &&
+    !opensSetup(setupRecord, workspace.projects.length > 0);
+  const whatsNew = useWhatsNew(whatsNewReady);
+  const [replayingWhatsNew, setReplayingWhatsNew] = useState(false);
+  const whatsNewTrigger = useRef<HTMLElement | null>(null);
+  const openWhatsNew = (trigger: HTMLElement | null) => {
+    whatsNewTrigger.current = trigger;
+    setReplayingWhatsNew(true);
+  };
   const connectionSettings = () => {
     setOpenedScope(hostScope);
     openSettings("machines");
@@ -562,6 +582,11 @@ function AppContent() {
                           auth={account}
                           guest={guest}
                           canSetup={connection.workspaceReady && !!workspace}
+                          whatsNew={
+                            whatsNewReady
+                              ? { unread: whatsNew.unread, open: openWhatsNew }
+                              : undefined
+                          }
                           onSignOut={signOut}
                           onSignIn={signIn}
                         />
@@ -881,6 +906,27 @@ function AppContent() {
                         if (projectId && tabId) selectTab(projectId, tabId);
                       }}
                     />
+                    {whatsNewReady &&
+                      (replayingWhatsNew || whatsNew.mode === "walkthrough" ? (
+                        <Walkthrough
+                          version={APP_VERSION}
+                          cards={whatsNew.cards}
+                          onClose={() => {
+                            dismissWhatsNew(true);
+                            setReplayingWhatsNew(false);
+                          }}
+                          returnFocus={() =>
+                            whatsNewTrigger.current ??
+                            document.querySelector<HTMLElement>("[data-whats-new-account]")
+                          }
+                        />
+                      ) : whatsNew.mode === "toast" ? (
+                        <UpdatedToast
+                          version={APP_VERSION}
+                          onOpen={() => openWhatsNew(null)}
+                          onDismiss={() => dismissWhatsNew(false)}
+                        />
+                      ) : null)}
                     <WorkspaceSearch
                       key={`${hostScope}:${memoryKey}`}
                       activeProjectId={selection?.projectId}
