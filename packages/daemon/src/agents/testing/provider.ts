@@ -242,6 +242,9 @@ export class TestAgentProvider implements AgentProvider {
     const input = params as Record<string, unknown>;
     if (method === "thread/resume" && typeof input["threadId"] === "string")
       this.threadId = input["threadId"];
+    // A folder named for it starts slowly, as a real CLI does while it signs in and loads tools.
+    if (method === "thread/start" && this.cwd.includes("concors-slow-start"))
+      await new Promise((resolve) => setTimeout(resolve, 3000));
     if (method === "thread/start" || method === "thread/resume")
       return {
         thread: {
