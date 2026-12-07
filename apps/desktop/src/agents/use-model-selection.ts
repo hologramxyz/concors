@@ -69,7 +69,8 @@ export function useAgentModelSelection(
     paneVisible &&
     tabVisible &&
     agent.status !== "starting" &&
-    !!agent.threadId &&
+    // A chat whose CLI is missing never starts, yet must still list the providers it can switch to.
+    (!!agent.threadId || !!agent.error) &&
     connection?.state.status === "ready";
   useEffect(() => {
     if (!cache || !ready) return;
