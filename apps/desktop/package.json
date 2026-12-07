@@ -1,6 +1,6 @@
 {
   "name": "@concors/desktop",
-  "version": "0.20.10",
+  "version": "0.20.11",
   "private": true,
   "description": "Concors desktop client (Tauri 2 + React).",
   "license": "MIT",
