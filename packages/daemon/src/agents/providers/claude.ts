@@ -20,7 +20,8 @@ import {
 import { AgentControlsSchema } from "@concors/protocol";
 import { claudeMcp } from "./mcp.ts";
 import type { McpServer } from "@concors/protocol";
-import { claudeStore, TranscriptTooLargeError } from "./claude-store.ts";
+import { claudeStore, TRANSCRIPT_READ_LIMIT, TranscriptTooLargeError } from "./claude-store.ts";
+import { claudeTranscript, forkClaudeTranscript } from "./claude-fork.ts";
 import { claudeHistory, claudeThinkingItems } from "./history.ts";
 import { launch } from "./launch.ts";
 import { AGENT_INSTRUCTIONS } from "../instructions.ts";
@@ -135,6 +136,7 @@ export class ClaudeProvider extends EventProvider {
   private launcher: typeof launch;
   private mcp: McpServer[];
   private transcriptStore: SessionStore | undefined;
+  private readonly configDirectory: string | undefined;
   /** The end of what the running Claude Code printed to stderr, which says why it exited. */
   private stderr = "";
   private readonly createQuery: typeof query;
@@ -149,6 +151,7 @@ export class ClaudeProvider extends EventProvider {
     super(onInput);
     this.cwd = cwd;
     this.mcp = mcp;
+    this.configDirectory = configDirectory;
     if (configDirectory) this.transcriptStore = claudeStore(configDirectory);
     this.launcher = launcher;
     this.createQuery = createQuery;
@@ -490,10 +493,18 @@ export class ClaudeProvider extends EventProvider {
     if (!session) throw new Error("Claude Code is disconnected");
     if (method === "session/fork") {
       const store = this.transcriptStore ? { sessionStore: this.transcriptStore } : {};
+      const before = p["before"] ? string(object(p["before"])["nativeTurnId"]) : undefined;
+      // A transcript too large to read into the daemon is forked one line at a time instead.
+      const source = this.configDirectory
+        ? await claudeTranscript(this.configDirectory, this.threadId)
+        : null;
+      if (source && source.size > TRANSCRIPT_READ_LIMIT)
+        return {
+          thread: { id: await forkClaudeTranscript(source, this.threadId, before), turns: [] },
+        };
       let upToMessageId: string | undefined;
-      if (p["before"]) {
+      if (before) {
         // The transcript is cut just before the prompt that starts the first dropped turn.
-        const before = string(object(p["before"])["nativeTurnId"]);
         const messages = await getSessionMessages(this.threadId, { dir: this.cwd, ...store });
         upToMessageId = messages[messages.findIndex((m) => m.uuid === before) - 1]?.uuid;
         if (!upToMessageId)
