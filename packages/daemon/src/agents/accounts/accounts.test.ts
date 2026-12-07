@@ -267,7 +267,11 @@ it("reads Claude status and forwards a pasted code on stdin without a terminal",
 });
 
 /** A stand-in for `agy acp`: signed out, it refuses `session/new` as the real one does. */
-function antigravity(signedIn: () => boolean, closed: string[]) {
+function antigravity(
+  signedIn: () => boolean,
+  closed: string[],
+  refuse = () => RequestError.authRequired(),
+) {
   const c = child();
   new AgentSideConnection(
     () => ({
@@ -278,7 +282,7 @@ function antigravity(signedIn: () => boolean, closed: string[]) {
       }),
       authenticate: async () => ({}),
       newSession: async () => {
-        if (!signedIn()) throw RequestError.authRequired();
+        if (!signedIn()) throw refuse();
         return { sessionId: "check" };
       },
       unstable_closeSession: async ({ sessionId }) => {
@@ -435,6 +439,26 @@ it("queues overlapping account requests instead of failing them", async () => {
   await accounts.close();
 });
 
+it("offers Antigravity's sign-in whenever agy answers but will not open a session", async () => {
+  const checks = await mkdtemp(join(tmpdir(), "concors-antigravity-refusal-"));
+  try {
+    // Not every build says "authentication required"; a check that cannot tell shows nothing.
+    const spawn = vi.fn<typeof launch>(() =>
+      antigravity(
+        () => false,
+        [],
+        () => new RequestError(-32603, "error getting token source: You are not logged in"),
+      ),
+    );
+    const cli = vi.fn<typeof launch>(() => child());
+    const account = new AntigravityAccount("/project", spawn, cli, checks);
+    expect((await account.read()).connected).toBe(false);
+    expect(cli).not.toHaveBeenCalled();
+    await account.close();
+  } finally {
+    await rm(checks, { recursive: true, force: true });
+  }
+});
 it.skipIf(process.platform === "win32")(
   "gives Antigravity its own sign-in and leaves other ACP agents to their CLI",
   async () => {

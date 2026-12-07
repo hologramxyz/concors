@@ -9,8 +9,6 @@ import { killTree } from "../../host/kill-tree.ts";
 import type { launch } from "../providers/launch.ts";
 import { browserUrl, type AccountBackend, type AccountChallenge } from "./backend.ts";
 
-/** ACP's "authentication required" error, which `agy` answers `session/new` with when signed out. */
-const AUTH_REQUIRED = -32000;
 const METHODS = [{ id: "google", label: "Sign in with Google", kind: "browser" as const }];
 
 /**
@@ -95,11 +93,12 @@ export class AntigravityAccount implements AccountBackend {
         if (agentCapabilities?.sessionCapabilities?.close)
           await connection.unstable_closeSession({ sessionId }).catch(() => undefined);
         return sessionId;
-      } catch (error) {
-        // The SDK rejects with the bare JSON-RPC error object, not an Error instance.
-        if (typeof error === "object" && error !== null && "code" in error)
-          if (error.code === AUTH_REQUIRED) return null;
-        throw error;
+      } catch {
+        // `agy` answered, then would not open a session. Signed out, it answers with ACP's
+        // "authentication required" (-32000), but not every build or machine says it that way,
+        // and a check that cannot tell shows the person nothing at all. Offering the sign-in is
+        // harmless when it was something else: signing in again just works.
+        return null;
       }
     };
     let session: string | null;
@@ -107,7 +106,7 @@ export class AntigravityAccount implements AccountBackend {
       session = await Promise.race([
         check(),
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error("Antigravity account check timed out")), 30000);
+          timer = setTimeout(() => reject(new Error("Antigravity account check timed out")), 60000);
           child.once("error", () => reject(new Error("Could not check Antigravity account")));
           child.once("close", () =>
             reject(new Error("Antigravity ended during its account check")),
