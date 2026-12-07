@@ -46,8 +46,12 @@ const BYPASS_MODE = {
   label: "Bypass permissions",
   description: "Runs every tool without asking",
 };
-/** The agent's own mode a bypassing chat runs in, so it asks as little as it can. */
-const BYPASS_BASE = "auto";
+/**
+ * The agent's own modes a bypassing chat can run in, least asking first, so it asks as little as
+ * it can. Antigravity offers Auto only where it can sandbox the terminal (on Linux, with
+ * Bubblewrap allowed), so elsewhere the chat runs in Accept edits, or Default.
+ */
+const BYPASS_BASES = ["auto", "accept-edits", "default"];
 
 /** Shared ACP transport for Copilot and configured agents. Controls come from the handshake. */
 export class AcpProvider extends EventProvider {
@@ -408,13 +412,13 @@ export class AcpProvider extends EventProvider {
   private get offersBypass() {
     return this.config.id === "antigravity";
   }
+  private get bypassBase() {
+    return BYPASS_BASES.find((id) => this.controls.modes.some((m) => m.id === id));
+  }
   /** The agent's modes, with Concors's bypass after them where it is offered. */
   private showModes() {
     const modes = this.controls.modes.filter((m) => m.id !== BYPASS_MODE.id);
-    this.controls.modes =
-      this.offersBypass && modes.some((m) => m.id === BYPASS_BASE)
-        ? [...modes, BYPASS_MODE]
-        : modes;
+    this.controls.modes = this.offersBypass && this.bypassBase ? [...modes, BYPASS_MODE] : modes;
     const mode = this.bypass ? BYPASS_MODE.id : this.agentMode;
     if (mode) this.controls.currentMode = mode;
   }
@@ -769,7 +773,11 @@ export class AcpProvider extends EventProvider {
     if (requested)
       this.bypass =
         requested === BYPASS_MODE.id && this.controls.modes.some((m) => m.id === BYPASS_MODE.id);
-    const mode = this.bypass ? BYPASS_BASE : requested === BYPASS_MODE.id ? "" : requested;
+    const mode = this.bypass
+      ? (this.bypassBase ?? "")
+      : requested === BYPASS_MODE.id
+        ? ""
+        : requested;
     if (mode && mode !== this.agentMode) {
       const option = this.configOptions.find((c) => c.category === "mode");
       if (option) await writeConfig(option, mode);
