@@ -1,3 +1,12 @@
+import {
+  teamHome,
+  teamView,
+  roomView,
+  teamReceipt,
+  teamOperation,
+  type TeamCommand,
+  type TeamBinding,
+} from "./team.ts";
 import { MachineIconSchema } from "./machine-icon.ts";
 import {
   GitHubStatusSchema,
@@ -700,6 +709,60 @@ export class ApiClient {
         { body: { repository }, schema: GitHubPreparedSchema },
       )
     ).data;
+  }
+  async teamHome() {
+    return (await this.#request("GET", "/api/v1/team/", { schema: teamHome })).data;
+  }
+  async createTeam(name: string) {
+    return (await this.#request("POST", "/api/v1/team/", { body: { name }, schema: teamReceipt }))
+      .data;
+  }
+  async joinTeam(id: string) {
+    return (await this.#request("POST", "/api/v1/team/join", { body: { id }, schema: teamReceipt }))
+      .data;
+  }
+  async buyTeamCredits() {
+    return (await this.#request("POST", "/api/v1/team/credits", { schema: RedirectSchema })).data;
+  }
+  async teamView(id: string) {
+    return (
+      await this.#request("GET", "/api/v1/team/" + encodeURIComponent(id), { schema: teamView })
+    ).data;
+  }
+  async teamCommand(id: string, body: TeamCommand) {
+    return (
+      await this.#request("POST", "/api/v1/team/" + encodeURIComponent(id) + "/commands", {
+        body,
+        schema: teamReceipt,
+      })
+    ).data;
+  }
+  async teamRoom(id: string, room: string) {
+    return (await this.#request("GET", this.teamRoomPath(id, room), { schema: roomView })).data;
+  }
+  async sendTeamMessage(
+    id: string,
+    room: string,
+    body: { id: string; text: string; binding: TeamBinding | null },
+  ) {
+    return (await this.#request("POST", this.teamRoomPath(id, room), { body, schema: teamReceipt }))
+      .data;
+  }
+  async teamAction(
+    id: string,
+    machine: string,
+    project: string,
+    state: "claimed" | "done" | "failed",
+  ) {
+    return (
+      await this.#request("POST", "/api/v1/team/actions/" + encodeURIComponent(id), {
+        body: { machine, project, state },
+        schema: teamReceipt.extend({ operation: teamOperation }),
+      })
+    ).data;
+  }
+  private teamRoomPath(id: string, room: string) {
+    return "/api/v1/team/" + encodeURIComponent(id) + "/rooms/" + encodeURIComponent(room);
   }
   async #request<T>(
     method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
