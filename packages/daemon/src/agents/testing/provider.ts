@@ -306,10 +306,6 @@ export class TestAgentProvider implements AgentProvider {
       void this.reviewWorkspace(turnId).catch(() => this.finish("failed", turnId));
       return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
-    if (text === "Add regression tests" || text === "Update the release notes") {
-      this.reply(this.turnId, "I’ve captured that as the next step for this workspace.");
-      return { turn: { id: this.turnId, status: "inProgress", items: [] } };
-    }
     if (
       this.tools?.env?.CONCORS_CONTROL_URL &&
       text === "Check the game and the release notes. Tell me when anything needs my approval."

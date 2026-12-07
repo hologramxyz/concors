@@ -13,7 +13,6 @@ export interface HistoryCursor {
 export interface HistorySnapshot {
   items: AgentItem[];
   turnStatus: AgentItem[];
-  dismissedTurn: string | null;
   /**
    * Sub-agent rows kept current whether or not they are in `items`: the window moves with the
    * reader, and what is still running stays on show wherever that is.
@@ -32,7 +31,6 @@ export class ConversationHistory {
   private snapshot: HistorySnapshot = {
     items: [],
     turnStatus: [],
-    dismissedTurn: null,
     subAgents: [],
     hasEarlier: false,
     hasNewer: false,
@@ -65,7 +63,6 @@ export class ConversationHistory {
   setFollowing = (following: boolean) => {
     this.following = following;
   };
-  dismissCompletion = (turnId: string) => this.update({ dismissedTurn: turnId });
   cancel = () => {
     this.generation++;
     this.update({ loading: null });

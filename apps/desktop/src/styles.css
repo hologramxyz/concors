@@ -796,9 +796,6 @@ html[data-pane-resizing="row"] * {
   .start-heading {
     display: none;
   }
-  .agent-composer-dock [data-turn-summary] {
-    display: none;
-  }
 }
 @container agent-conversation (max-height: 170px) {
   .agent-composer-dock {
