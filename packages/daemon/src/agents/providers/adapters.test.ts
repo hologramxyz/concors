@@ -1069,8 +1069,12 @@ it("tells the user how to sign in when an ACP agent answers session/new with aut
 });
 it("offers Antigravity a Bypass permissions mode that allows each command, until left", async () => {
   // Antigravity's own modes, sent as a config option as agy 1.5 does; none skips every approval.
-  const agyModes = ["default", "accept-edits", "auto", "plan"];
-  for (const id of ["antigravity", "fixture-acp"]) {
+  // It offers Auto only where it can sandbox the terminal, which a Linux machine may not allow.
+  for (const [id, agyModes, base] of [
+    ["antigravity", ["default", "accept-edits", "auto", "plan"], "auto"],
+    ["antigravity", ["default", "accept-edits", "plan"], "accept-edits"],
+    ["fixture-acp", ["default", "accept-edits", "auto", "plan"], ""],
+  ] as const) {
     const process = child();
     let mode = "default";
     const set: string[] = [];
@@ -1101,7 +1105,7 @@ it("offers Antigravity a Bypass permissions mode that allows each command, until
           /* Turns finish on their own here. */
         },
         prompt: async (p) => {
-          // Auto still asks before what it cannot undo, which bypass then allows too.
+          // Even Auto asks before what it cannot undo, which bypass then allows too.
           const { outcome } = await client.requestPermission({
             sessionId: p.sessionId,
             options: [
@@ -1147,7 +1151,7 @@ it("offers Antigravity a Bypass permissions mode that allows each command, until
 
     if (id === "fixture-acp") {
       // Only Antigravity is known to need it; another agent keeps exactly its own modes.
-      expect(await modes()).toEqual({ current: "default", ids: agyModes });
+      expect(await modes()).toEqual({ current: "default", ids: [...agyModes] });
       continue;
     }
     expect(await modes()).toEqual({
@@ -1157,14 +1161,14 @@ it("offers Antigravity a Bypass permissions mode that allows each command, until
 
     await provider.request("turn/start", { ...turn, nativeMode: "bypassPermissions" });
     await completed(1);
-    expect(set).toEqual(["auto"]);
+    expect(set).toEqual([base]);
     expect(asked).toEqual([]);
     expect(outcomes).toEqual([{ outcome: "selected", optionId: "allow" }]);
     expect(await modes()).toMatchObject({ current: "bypassPermissions" });
 
     await provider.request("turn/start", { ...turn, nativeMode: "default" });
     await completed(2);
-    expect(set).toEqual(["auto", "default"]);
+    expect(set).toEqual([base, "default"]);
     expect(asked).toEqual(["item/commandExecution/requestApproval"]);
     expect(outcomes.at(-1)).toEqual({ outcome: "selected", optionId: "deny" });
     expect(await modes()).toMatchObject({ current: "default" });
