@@ -740,6 +740,8 @@ export function Chat({
             workedFor={footers.durations.get(item.id)}
             live={!!active && item.turnId === agent.turnId}
             animate={false}
+            // A turn still running has not said its last word yet.
+            final={replies.has(item.id) && !(active && item.turnId === agent.turnId)}
             onFork={
               connected &&
               !busy &&

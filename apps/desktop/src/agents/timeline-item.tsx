@@ -103,6 +103,7 @@ export const TimelineItem = memo(
     before.workedFor === next.workedFor &&
     before.live === next.live &&
     before.animate === next.animate &&
+    before.final === next.final &&
     before.onFork === next.onFork,
 );
 function TimelineItemRow({
@@ -110,6 +111,7 @@ function TimelineItemRow({
   workedFor,
   live,
   animate = true,
+  final = true,
   onFork,
 }: {
   item: TimelineEntry;
@@ -117,6 +119,12 @@ function TimelineItemRow({
   /** Whether the item's turn is still in progress; a finished turn has nothing left running. */
   live: boolean;
   animate?: boolean;
+  /**
+   * Whether this is the reply a turn ends with. Only that one gets Copy; the progress lines an
+   * agent writes on the way ("Now checking…") are not worth copying, and a button under each
+   * crowded the chat.
+   */
+  final?: boolean;
   /** Set on a turn's last reply when the chat can be forked from there. */
   onFork?: ((turnId: string) => void) | undefined;
 }) {
@@ -177,9 +185,9 @@ function TimelineItemRow({
             <AgentMarkdown item={item}>{item.text}</AgentMarkdown>
           )}
         </div>
-        {item.kind === "assistant" && !running && (
+        {item.kind === "assistant" && !running && (final || onFork || workedFor) && (
           <div className="mt-2 flex items-center gap-2">
-            <CopyButton text={item.text} />
+            {final && <CopyButton text={item.text} />}
             {onFork && (
               <SidebarTooltip place="above" content="Fork from here">
                 <button
