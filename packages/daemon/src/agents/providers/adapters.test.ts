@@ -1067,6 +1067,109 @@ it("tells the user how to sign in when an ACP agent answers session/new with aut
     );
   }
 });
+it("offers Antigravity a Bypass permissions mode that allows each command, until left", async () => {
+  // Antigravity's own modes, sent as a config option as agy 1.5 does; none skips every approval.
+  const agyModes = ["default", "accept-edits", "auto", "plan"];
+  for (const id of ["antigravity", "fixture-acp"]) {
+    const process = child();
+    let mode = "default";
+    const set: string[] = [];
+    const outcomes: unknown[] = [];
+    const modeOption = () => ({
+      id: "mode",
+      name: "Mode",
+      category: "mode" as const,
+      type: "select" as const,
+      currentValue: mode,
+      options: agyModes.map((value) => ({ value, name: value })),
+    });
+    new AgentSideConnection(
+      (client) => ({
+        initialize: async () => ({
+          protocolVersion: PROTOCOL_VERSION,
+          agentCapabilities: {},
+          authMethods: [],
+        }),
+        authenticate: async () => ({}),
+        newSession: async () => ({ sessionId: "s1", configOptions: [modeOption()] }),
+        setSessionConfigOption: async (p) => {
+          mode = String(p.value);
+          set.push(mode);
+          return { configOptions: [modeOption()] };
+        },
+        cancel: async () => {
+          /* Turns finish on their own here. */
+        },
+        prompt: async (p) => {
+          // Auto still asks before what it cannot undo, which bypass then allows too.
+          const { outcome } = await client.requestPermission({
+            sessionId: p.sessionId,
+            options: [
+              { optionId: "allow", name: "Allow", kind: "allow_once" },
+              { optionId: "deny", name: "Deny", kind: "reject_once" },
+            ],
+            toolCall: { toolCallId: "rm", title: "rm build.log", rawInput: { CommandLine: "rm" } },
+          });
+          outcomes.push(outcome);
+          return { stopReason: "end_turn" as const };
+        },
+      }),
+      ndJsonStream(
+        Writable.toWeb(process.stdout as PassThrough),
+        Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+      ),
+    );
+    const asked: string[] = [];
+    const provider = new AcpProvider(
+      tmpdir(),
+      async (method) => {
+        asked.push(method);
+        return { decision: "decline" };
+      },
+      { id, label: id, engine: "acp", command: ["fixture"], enabled: true },
+      () => process,
+    );
+    const { notifications } = observe(provider);
+    await provider.initialize();
+    await provider.request("thread/start", {});
+    const modes = () =>
+      provider
+        .request("session/controls")
+        .then((c) => object(c))
+        .then((c) => ({
+          current: c["currentMode"],
+          ids: (c["modes"] as { id: string }[]).map((m) => m.id),
+        }));
+    const completed = (count: number) =>
+      expect
+        .poll(() => notifications.filter((n) => n.method === "turn/completed").length)
+        .toBe(count);
+
+    if (id === "fixture-acp") {
+      // Only Antigravity is known to need it; another agent keeps exactly its own modes.
+      expect(await modes()).toEqual({ current: "default", ids: agyModes });
+      continue;
+    }
+    expect(await modes()).toEqual({
+      current: "default",
+      ids: [...agyModes, "bypassPermissions"],
+    });
+
+    await provider.request("turn/start", { ...turn, nativeMode: "bypassPermissions" });
+    await completed(1);
+    expect(set).toEqual(["auto"]);
+    expect(asked).toEqual([]);
+    expect(outcomes).toEqual([{ outcome: "selected", optionId: "allow" }]);
+    expect(await modes()).toMatchObject({ current: "bypassPermissions" });
+
+    await provider.request("turn/start", { ...turn, nativeMode: "default" });
+    await completed(2);
+    expect(set).toEqual(["auto", "default"]);
+    expect(asked).toEqual(["item/commandExecution/requestApproval"]);
+    expect(outcomes.at(-1)).toEqual({ outcome: "selected", optionId: "deny" });
+    expect(await modes()).toMatchObject({ current: "default" });
+  }
+});
 it("recovers ACP turns with stable chunk identities instead of appending duplicate replay items", async () => {
   const process = child();
   new AgentSideConnection(
