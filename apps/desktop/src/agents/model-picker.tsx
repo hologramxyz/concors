@@ -1,7 +1,7 @@
 import { modelMenu, modelOptions } from "@concors/client-core";
 import { Download, LoaderCircle } from "lucide-react";
 import { agentProviderName, type AgentInfo } from "@concors/protocol";
-import { accountName } from "./account-name";
+import { accountName, agentCli } from "./account-name";
 import { useModelMenuActions } from "./model-menu-actions";
 import { ProviderAccountFooter } from "./provider-account-footer";
 import { ControlPicker } from "./control-picker";
@@ -94,7 +94,7 @@ export function AgentModelPicker({
             <>
               {p.id === agent.provider ? (
                 <ProviderUpdateFooter
-                  provider={agent.engine ?? agent.provider}
+                  provider={agentCli(agent)}
                   label={providerLabel}
                   version={version}
                   error={updateError}

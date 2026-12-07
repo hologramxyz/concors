@@ -96,3 +96,17 @@ it("warms provider lists and models without duplicate work", async () => {
   expect(requestAgent).toHaveBeenCalledTimes(2);
   expect(cache.getSnapshot().providers[1]?.loaded).toBe(true);
 });
+it("lists the machine's providers for a chat whose CLI is missing, so it can switch away", async () => {
+  const { cache, requestAgent } = setup();
+  const starting = { ...agent, threadId: null } as AgentInfo;
+  // A chat still starting has nothing to ask yet.
+  await cache.load(starting);
+  expect(requestAgent).not.toHaveBeenCalled();
+  await cache.load({
+    ...starting,
+    provider: "antigravity",
+    error: "Antigravity is not installed on this machine.",
+  } as AgentInfo);
+  expect(requestAgent).toHaveBeenCalledTimes(1);
+  expect(cache.getSnapshot().providers.map((p) => p.id)).toEqual(["codex", "claude"]);
+});

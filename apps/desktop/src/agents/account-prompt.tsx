@@ -14,7 +14,7 @@ import {
 } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { openExternal } from "@/tauri/open-external";
-import { accountName, signsInThroughConcors } from "./account-name";
+import { accountName, agentCli, signsInThroughConcors } from "./account-name";
 import { accountChanges } from "./account-requests";
 import {
   accountPromptKey,
@@ -192,12 +192,12 @@ function AccountPrompt({
     if (challenge) void request({ type: "cancel", flowId: challenge.flowId });
     setValue("");
   }, [hidden, request]);
+  const cliId = agentCli(agent);
   const provider = useCallback(
     async (operation: ProviderOperation) => {
       const result = await connection.requestProvider(operation, crypto.randomUUID());
       if (result.outcome.status === "error") throw new Error(result.outcome.message);
-      const next =
-        result.outcome.providers.find((p) => p.id === (agent.engine ?? agent.provider)) ?? null;
+      const next = result.outcome.providers.find((p) => p.id === cliId) ?? null;
       const before = latestCli.current;
       latestCli.current = next;
       if (!mounted.current) return;
@@ -219,7 +219,7 @@ function AccountPrompt({
             .catch(() => undefined);
       }
     },
-    [connection, agent.id, agent.engine, agent.provider, dismissalKey, request],
+    [connection, agent.id, cliId, dismissalKey, request],
   );
   const listing = useRef(false);
   const checkInstall = useCallback(() => {

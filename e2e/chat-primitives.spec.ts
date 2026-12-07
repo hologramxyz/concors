@@ -107,6 +107,9 @@ test("a command failure and its retry stay in one timed activity group", async (
     await expect(waiting).toHaveText("Waiting for your approval");
     await expect(waiting.getByLabel("Elapsed time")).toHaveCount(0);
     await expect(timeline.getByText("I found the issue and will retry the command.")).toBeVisible();
+    const copies = timeline.getByRole("button", { name: "Copy message", exact: true });
+    // A turn still running has no last word yet, so its progress line has nothing to copy.
+    await expect(copies).toHaveCount(0);
     const allow = page.getByRole("button", { name: "Allow once", exact: true });
     await expect(allow).toBeVisible();
     await activityButton.click();
@@ -127,6 +130,14 @@ test("a command failure and its retry stay in one timed activity group", async (
 
     await allow.click();
     await expect(timeline.getByText("The retry passed.")).toBeVisible();
+    // Only the reply the turn ended with can be copied, not the progress line before it.
+    await expect(copies).toHaveCount(1);
+    await expect(
+      timeline
+        .getByRole("article")
+        .filter({ hasText: "I found the issue and will retry the command." })
+        .getByRole("button", { name: "Copy message", exact: true }),
+    ).toHaveCount(0);
     const worked = activity.getByRole("button", { name: /^Worked for .*1 command failed/ });
     await expect(worked).toHaveAttribute("aria-expanded", "true");
     await expect(timeline.getByText(/^Worked for /)).toHaveCount(1);

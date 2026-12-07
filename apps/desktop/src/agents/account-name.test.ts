@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { accountName, signsInThroughConcors } from "./account-name";
+import { accountName, agentCli, signsInThroughConcors } from "./account-name";
 
 it("names Antigravity's account Google and offers its sign-in, but not other ACP agents'", () => {
   expect(accountName("acp", "Antigravity", "antigravity")).toBe("Google");
@@ -9,4 +9,10 @@ it("names Antigravity's account Google and offers its sign-in, but not other ACP
   expect(signsInThroughConcors("acp", "acp-gemini")).toBe(false);
   expect(signsInThroughConcors(undefined, "codex")).toBe(true);
   expect(signsInThroughConcors("opencode", "opencode-work")).toBe(true);
+});
+
+it("finds the CLI a chat runs, Antigravity by its own id rather than its ACP engine", () => {
+  expect(agentCli({ engine: "acp", provider: "antigravity" })).toBe("antigravity");
+  expect(agentCli({ engine: "claude", provider: "claude-work" })).toBe("claude");
+  expect(agentCli({ provider: "codex" })).toBe("codex");
 });

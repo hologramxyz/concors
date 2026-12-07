@@ -29,3 +29,12 @@ export const UNNAMED_SUBSCRIPTION = "Account";
 export function presetEngine(providerId: string) {
   return providerPresets.find((preset) => preset.id === providerId)?.engine;
 }
+
+/**
+ * The CLI a chat runs, as the machine's provider list names it. A subscription runs its engine's
+ * CLI (`claude-work` runs `claude`). Antigravity runs on the shared ACP engine, so its engine
+ * (`acp`) names no CLI: it goes by its own id.
+ */
+export function agentCli(agent: { engine?: string | undefined; provider: string }) {
+  return agent.provider === "antigravity" ? agent.provider : (agent.engine ?? agent.provider);
+}

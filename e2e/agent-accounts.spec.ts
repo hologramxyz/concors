@@ -332,6 +332,73 @@ test("a missing CLI is offered as a one-click install instead of an account chec
   }
 });
 
+test("a chat moved to a missing Antigravity offers its install and can still switch back", async ({
+  page,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-account-antigravity-"));
+  // Whether this machine has `agy` varies, so a missing one is played here, as for Codex above.
+  const accountReads = new Set<string>();
+  await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((raw) => {
+      const event = JSON.parse(String(raw));
+      if (event.type === "agent.request" && event.operation.kind === "account")
+        accountReads.add(event.requestId);
+      server.send(raw);
+    });
+    server.onMessage((raw) => {
+      const event = JSON.parse(String(raw));
+      const missing = <T extends { id: string }>(p: T) =>
+        p.id === "antigravity" ? { ...p, installed: false, models: [], installStatus: "idle" } : p;
+      if (event.type === "provider.result" && event.outcome.status === "ok") {
+        event.outcome.providers = event.outcome.providers.map(missing);
+        socket.send(JSON.stringify(event));
+        return;
+      }
+      if (event.type === "agent.result" && event.outcome.providers) {
+        event.outcome.providers = event.outcome.providers.map(missing);
+        socket.send(JSON.stringify(event));
+        return;
+      }
+      if (accountReads.delete(event.requestId)) {
+        event.outcome = {
+          status: "error",
+          message: "Antigravity is not installed on this machine.",
+        };
+        socket.send(JSON.stringify(event));
+        return;
+      }
+      socket.send(raw);
+    });
+  });
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Missing Antigravity", directory);
+    await page.getByRole("button", { name: "New tab options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    await expect(page.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
+    const menu = page.getByRole("button", { name: "Agent and model", exact: true });
+    await menu.click();
+    await page.getByRole("button", { name: "Back to providers", exact: true }).click();
+    await page.getByRole("option", { name: /^Antigravity/ }).click();
+    await page.getByRole("option", { name: "Install Antigravity", exact: true }).click();
+    // Antigravity runs on the shared ACP engine; its install is still found by its own name.
+    const install = page.getByRole("region", { name: "Antigravity installation", exact: true });
+    await expect(install).toBeVisible();
+    await expect(install).toContainText("Install Antigravity");
+    // The chat is not stuck on it: every provider is still offered.
+    await menu.click();
+    const back = page.getByRole("button", { name: "Back to providers", exact: true });
+    if (await back.isVisible()) await back.click();
+    await expect(page.getByRole("option", { name: /^Claude Code( |$)/ })).toBeVisible();
+    await expect(page.getByRole("option", { name: /^Codex( |$)/ })).toBeVisible();
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("a dismissed sign-in prompt comes back once a login made elsewhere has expired", async ({
   page,
 }) => {
