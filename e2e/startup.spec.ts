@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { managedHost } from "./support/managed-host.ts";
+import { seedProject } from "./support/projects.ts";
 
 /** The first shape of the logo mark, which index.html's startup screen is built with. */
 const MARK_PATH = /\sd="([^"]+)"/.exec(
@@ -17,6 +18,168 @@ function gate() {
   });
   return { promise, release };
 }
+
+const SETTINGS_CHUNK = /\/assets\/settings-view-[\w-]+\.js(?:\?.*)?$/;
+const TERMINAL_CHUNK = /\/assets\/terminal-pane-[\w-]+\.js$/;
+
+test("a cold chat opens before desktop feature chunks and keeps painting during first navigation", async ({
+  page,
+}) => {
+  await signedIn(page);
+  await page.goto("/?view=workspaces");
+  await seedProject(page, "Startup chat", process.cwd(), { initialPane: "default" });
+  const composer = page.locator("textarea[data-agent-composer]");
+  await expect(composer).toBeEnabled();
+
+  const settings = gate();
+  const requests: string[] = [];
+  await page.route(
+    /\/assets\/(?:settings-view|terminal-pane|file-type-icon|file-tab|tree|page)-[\w-]+\.js$/,
+    async (route) => {
+      requests.push(route.request().url());
+      if (SETTINGS_CHUNK.test(route.request().url())) await settings.promise;
+      await route.continue();
+    },
+  );
+  try {
+    await page.addInitScript(() => {
+      window.requestIdleCallback = () => 0;
+    });
+    await page.reload();
+    await expect(composer).toBeEnabled();
+    expect(requests).toEqual([]);
+    await page.getByRole("button", { name: /^Account:/ }).click();
+    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+    await expect.poll(() => requests.some((url) => SETTINGS_CHUNK.test(url))).toBe(true);
+    await expect(composer).toBeVisible();
+    await expect(page.getByRole("status", { name: "Opening Concors" })).toHaveCount(0);
+  } finally {
+    settings.release();
+  }
+  await expect(page.getByRole("navigation", { name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Profile", exact: true })).toBeVisible();
+});
+
+test("direct billing starts loading its selected route in parallel with authentication", async ({
+  page,
+}) => {
+  const auth = gate();
+  let requested = false;
+  await signedIn(page);
+  await page.route("**/api/v1/me", async (route) => {
+    await auth.promise;
+    await route.fallback();
+  });
+  await page.route(SETTINGS_CHUNK, async (route) => {
+    requested = true;
+    await route.continue();
+  });
+  try {
+    await page.goto("/settings/billing");
+    await expect.poll(() => requested).toBe(true);
+    await expect(page.getByRole("status", { name: "Opening Concors" })).toBeVisible();
+  } finally {
+    auth.release();
+  }
+  await expect(page.getByRole("main").getByRole("heading", { name: "Billing" })).toBeVisible();
+});
+
+test("a failed feature download leaves the desktop shell usable", async ({ page }) => {
+  await signedIn(page);
+  let offline = true;
+  const requests: string[] = [];
+  await page.route(SETTINGS_CHUNK, (route) => {
+    requests.push(route.request().url());
+    return offline ? route.abort() : route.continue();
+  });
+  await page.goto("/?view=workspaces");
+  await seedProject(page, "Startup chat", process.cwd(), { initialPane: "default" });
+  const composer = page.locator("textarea[data-agent-composer]");
+  await expect(composer).toBeEnabled();
+  await composer.fill("unsent draft");
+  await page.getByRole("button", { name: /^Account:/ }).click();
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Could not load this feature." }),
+  ).toBeVisible();
+  const navigation = await page.evaluate(() => performance.timeOrigin);
+  offline = false;
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Profile", exact: true })).toBeVisible();
+  expect(requests.some((url) => new URL(url).searchParams.has("retry"))).toBe(true);
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(navigation);
+  await page.getByRole("button", { name: "Back to app" }).click();
+  await expect(composer).toHaveValue("unsent draft");
+});
+
+test("focusing a route preloads it before navigation", async ({ page }) => {
+  await signedIn(page);
+  await page.addInitScript(() => {
+    window.requestIdleCallback = () => 0;
+  });
+  await page.goto("/?view=workspaces");
+  await seedProject(page, "Startup chat", process.cwd(), { initialPane: "default" });
+  const composer = page.locator("textarea[data-agent-composer]");
+  await expect(composer).toBeEnabled();
+  const request = page.waitForRequest(SETTINGS_CHUNK);
+  await page.getByRole("button", { name: /^Account:/ }).click();
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).focus();
+  await request;
+  await expect(composer).toBeVisible();
+});
+
+test("a restored terminal preloads before the snapshot and keeps the startup screen until ready", async ({
+  page,
+}) => {
+  await signedIn(page);
+  await page.goto("/?view=workspaces");
+  await seedProject(page, "Restored terminal", process.cwd());
+  const terminal = page.getByRole("textbox", { name: "Terminal input" });
+  await expect(terminal).toBeVisible();
+
+  const chunk = gate();
+  const snapshot = gate();
+  await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((raw) => {
+      if (JSON.parse(String(raw)).type === "workspace.snapshot") {
+        void snapshot.promise.then(() => socket.send(raw));
+      } else {
+        socket.send(raw);
+      }
+    });
+  });
+  let requested = false;
+  await page.route(TERMINAL_CHUNK, async (route) => {
+    requested = true;
+    await chunk.promise;
+    await route.continue();
+  });
+  try {
+    await page.reload();
+    await expect.poll(() => requested).toBe(true);
+    snapshot.release();
+    await expect(page.getByRole("status", { name: "Opening Concors" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Primary" })).toHaveCount(0);
+  } finally {
+    snapshot.release();
+    chunk.release();
+  }
+  await expect(terminal).toBeFocused();
+  const viewport = page.locator(".concors-terminal .xterm-viewport");
+  await expect
+    .poll(() =>
+      viewport.evaluate((element) => {
+        const surface = element.closest(".concors-terminal")?.parentElement;
+        if (!surface) return false;
+        return (
+          getComputedStyle(element).backgroundColor === getComputedStyle(surface).backgroundColor
+        );
+      }),
+    )
+    .toBe(true);
+  await expect(page.getByRole("status", { name: "Opening Concors" })).toHaveCount(0);
+});
 
 // Hold each real startup boundary independently so an intermediate page cannot hide in a fast run.
 test("one branded splash stays mounted through auth, saved machine restoration and the first snapshot", async ({

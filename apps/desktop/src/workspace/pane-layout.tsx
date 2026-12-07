@@ -25,7 +25,7 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ChatPane } from "@/agents/chat";
-import { TerminalPane } from "@/terminal/terminal-pane";
+import { terminalPane } from "@/startup/desktop-chunks";
 import {
   Fragment,
   useContext,
@@ -924,7 +924,7 @@ function Pane({
         </SidebarTooltip>
       </header>
       {node.profile !== "chat" ? (
-        <TerminalPane
+        <terminalPane.Component
           key={`${node.profile}:${node.terminalProfile?.id ?? ""}:${node.terminalProfile?.version ?? ""}`}
           project={project}
           tab={tab}

@@ -2,10 +2,7 @@ import { SupervisorOverviewButton } from "@/supervisor/overview";
 import { SupervisorPage } from "@/supervisor/page";
 import { SupervisorActions } from "@/supervisor/actions";
 import { X } from "lucide-react";
-import { SchedulesPage } from "@/schedules/page";
-import { WebhooksPage } from "@/webhooks/page";
 import { webhookHostname } from "@/webhooks/helpers";
-import { PullRequestsPage } from "@/pull-requests/page";
 import { allPullRequests, type PullRequestsView } from "@/pull-requests/view";
 import { StartupScreen } from "@/startup/startup-screen";
 import { WindowControls, StandaloneWindowBar } from "@/window/controls";
@@ -32,7 +29,17 @@ import { useBackgroundTerminals } from "@/terminal/use-background-terminals";
 import { DEFAULT_TERMINAL_PROFILES, nextWorkspaceTabName } from "@concors/protocol";
 import type { DaemonEndpoint } from "@concors/daemon-client";
 import type { WorkspaceOperation } from "@concors/protocol";
-import { useCallback, useEffect, useRef, useState, useMemo } from "react";
+import {
+  startTransition,
+  Suspense,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useMemo,
+} from "react";
 
 import { api } from "@/auth/api";
 import { AuthScreen } from "@/auth/auth-screen";
@@ -56,7 +63,21 @@ import { SettingsSidebar } from "@/settings/settings-sidebar";
 import { useBillingStatus } from "@/billing/use-billing";
 import { useTheme } from "@/theme/use-theme";
 import { useCornerStyle } from "@/theme/use-corner-style";
-import { SettingsView } from "@/views/settings-view";
+import {
+  fileTab,
+  fileTabLabel,
+  preloadDesktopChunks,
+  preloadReloadedTerminal,
+  preloadRoute,
+  pullRequests,
+  rememberSelectedTerminal,
+  schedules,
+  selectedTabHasTerminal,
+  settings,
+  tabHasTerminal,
+  terminalPane,
+  webhooks,
+} from "@/startup/desktop-chunks";
 import { useNewWorkspace } from "@/workspace/use-new-workspace";
 import { ProjectSetupDialog } from "@/workspace/project-setup-dialog";
 import {
@@ -77,6 +98,17 @@ import { dismissWhatsNew, useWhatsNew } from "@/whats-new/store";
 import { UpdatedToast, Walkthrough } from "@/whats-new/walkthrough";
 import { machineListResource, SETTLING_POLL_MS } from "@/machines/use-machines";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
+
+const subscribeToNothing = () => () => undefined;
+const noPendingChunk = () => true;
+
+function initialView(): View {
+  return window.location.pathname === "/settings/billing"
+    ? "settings"
+    : new URLSearchParams(window.location.search).get("view") === "workspaces"
+      ? "projects"
+      : "supervisor";
+}
 
 export function App() {
   const setup = new URLSearchParams(window.location.search).get("setup");
@@ -102,7 +134,16 @@ export function App() {
   }
   return (
     <ShortcutProvider>
-      <AppContent />
+      <Suspense
+        fallback={
+          <>
+            <StandaloneWindowBar />
+            <StartupScreen />
+          </>
+        }
+      >
+        <AppContent />
+      </Suspense>
     </ShortcutProvider>
   );
 }
@@ -119,13 +160,16 @@ function AppContent() {
   const lastTabs = useRef(new Map<string, string>());
   const lastPanes = useRef(new Map<string, string>());
   const [paneFocus, setPaneFocus] = useState<PaneFocusRequest | null>(null);
-  const [view, setView] = useState<View>(() =>
-    window.location.pathname === "/settings/billing"
-      ? "settings"
-      : new URLSearchParams(window.location.search).get("view") === "workspaces"
-        ? "projects"
-        : "supervisor",
-  );
+  const [view, setActiveView] = useState(initialView);
+  useEffect(() => {
+    const route = initialView();
+    preloadRoute(route);
+    if (route === "projects") preloadReloadedTerminal();
+  }, []);
+  const setView = useCallback((destination: View) => {
+    if (preloadRoute(destination)) setActiveView(destination);
+    else startTransition(() => setActiveView(destination));
+  }, []);
   const [pullRequestsView, setPullRequestsView] = useState<PullRequestsView>(allPullRequests);
   const mainScroll = useRef<HTMLElement>(null);
   const [focusedCloudMachineId, setFocusedCloudMachineId] = useState<string | null>(null);
@@ -213,9 +257,36 @@ function AppContent() {
     selectedMachineId,
     hostScope,
   );
-  const workspace = connection.workspace;
+  const liveWorkspace = connection.workspace;
+  const coldTerminal = view === "projects" && !terminalPane.ready();
+  const deferredWorkspace = useDeferredValue(coldTerminal ? liveWorkspace : null);
+  const hasSelectedTerminal = selectedTabHasTerminal(liveWorkspace);
+  // A remote layout edit arrives outside a transition. Keep the same workspace visible
+  // until its newly selected terminal can mount, without deferring ordinary chat updates.
+  const workspace =
+    coldTerminal &&
+    liveWorkspace?.epoch === deferredWorkspace?.epoch &&
+    liveWorkspace?.machineId === deferredWorkspace?.machineId &&
+    hasSelectedTerminal
+      ? deferredWorkspace
+      : liveWorkspace;
+  useEffect(() => {
+    if (
+      !terminalPane.ready() &&
+      liveWorkspace?.projects.some((project) => project.tabs.some(tabHasTerminal))
+    ) {
+      terminalPane.preload();
+    }
+  }, [liveWorkspace]);
+  const workspaceReady = liveWorkspace !== null && connection.workspaceReady;
+  useEffect(() => {
+    if (workspaceReady) rememberSelectedTerminal(hasSelectedTerminal);
+  }, [workspaceReady, hasSelectedTerminal]);
   const background = useBackgroundTerminals(connection, {
-    onReopen: () => setView("projects"),
+    onReopen: () => {
+      terminalPane.preload();
+      setView("projects");
+    },
     onError: setError,
   });
   const canEdit = connection.state.status === "ready" && connection.workspaceReady && !pending;
@@ -347,7 +418,7 @@ function AppContent() {
           setError(cause instanceof Error ? cause.message : "Could not open pane"),
         );
     },
-    [transport, memoryKey],
+    [transport, memoryKey, setView],
   );
   const openAgent = useCallback(
     (id: string) => {
@@ -369,7 +440,7 @@ function AppContent() {
             setError(cause instanceof Error ? cause.message : "Could not open agent"),
           );
     },
-    [transport, openPane],
+    [transport, openPane, setView],
   );
   const openSearch = useCallback(() => setSearchOpen(true), []);
   const beforeLeaveFiles = useRef<(() => boolean | Promise<boolean>) | null>(null);
@@ -394,9 +465,41 @@ function AppContent() {
   if (!usable && openedScope !== null) setOpenedScope(null);
   else if (workspace && connection.workspaceReady && openedScope !== hostScope)
     setOpenedScope(hostScope);
+  const [shellShown, setShellShown] = useState(false);
+  const startupChunk =
+    view === "settings"
+      ? settings
+      : view === "projects" && hasSelectedTerminal
+        ? terminalPane
+        : undefined;
+  const startupChunkSettled = useSyncExternalStore(
+    startupChunk?.subscribe ?? subscribeToNothing,
+    startupChunk?.settled ?? noPendingChunk,
+  );
   const starting =
     auth.state.status === "restoring" ||
+    (!shellShown && !startupChunkSettled) ||
     (usable && !signingIn && view !== "settings" && openedScope !== hostScope && !workspace);
+  if (!shellShown && !starting && usable && !signingIn) setShellShown(true);
+  useEffect(() => {
+    if (starting || !usable || signingIn) return;
+    let idle: number | undefined;
+    let afterPaint: number | undefined;
+    const frame = window.requestAnimationFrame(() => {
+      afterPaint = window.requestAnimationFrame(() => {
+        if (window.requestIdleCallback) {
+          idle = window.requestIdleCallback(preloadDesktopChunks);
+        } else {
+          preloadDesktopChunks();
+        }
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      if (afterPaint !== undefined) window.cancelAnimationFrame(afterPaint);
+      if (idle !== undefined) window.cancelIdleCallback(idle);
+    };
+  }, [starting, usable, signingIn]);
   const setupRecord = useSetupRecord();
   const desktopReady =
     (isTauri() || import.meta.env.DEV) &&
@@ -457,6 +560,14 @@ function AppContent() {
     : null;
   const signIn = () => setSigningIn(true);
   const execute = async (operation: WorkspaceOperation) => {
+    if (
+      (operation.kind === "tab.create" ||
+        operation.kind === "pane.split" ||
+        operation.kind === "pane.configure") &&
+      operation.profile !== "chat"
+    ) {
+      terminalPane.preload();
+    }
     // A selection shows at once and is not version-checked, so it never holds up the next action.
     if (operation.kind === "selection.set") return connection.execute(operation);
     const closing = background.closing(operation);
@@ -529,7 +640,13 @@ function AppContent() {
                 !!connection.state.daemon.capabilities?.includes("terminal-profiles"),
             }}
           >
-            <FilesProvider beforeLeaveRef={beforeLeaveFiles}>
+            <FilesProvider
+              beforeLeaveRef={beforeLeaveFiles}
+              commitOpen={(open) => {
+                if (fileTab.ready() && fileTabLabel.ready()) open();
+                else startTransition(open);
+              }}
+            >
               <NotificationProvider connection={connection.transport} onOpen={openAgent}>
                 <AgentsProvider connection={connection.transport} onStarted={openAgent}>
                   <TooltipProvider>
@@ -716,7 +833,7 @@ function AppContent() {
                         )}
                         <main ref={mainScroll} className="min-h-0 flex-1 overflow-auto">
                           {view === "settings" ? (
-                            <SettingsView
+                            <settings.Component
                               key={workspace?.machineId ?? endpoint?.url}
                               page={settingsPage}
                               machines={{
@@ -756,7 +873,7 @@ function AppContent() {
                               onOpenProject={selectProject}
                             />
                           ) : view === "schedules" ? (
-                            <SchedulesPage
+                            <schedules.Component
                               key={workspace?.machineId ?? endpoint?.url}
                               workspace={workspace}
                               connected={
@@ -766,7 +883,7 @@ function AppContent() {
                               onOpenAgent={openAgent}
                             />
                           ) : view === "webhooks" ? (
-                            <WebhooksPage
+                            <webhooks.Component
                               key={selectedMachineId}
                               workspace={workspace}
                               connected={
@@ -776,7 +893,7 @@ function AppContent() {
                               onOpenAgent={openAgent}
                             />
                           ) : view === "pull-requests" ? (
-                            <PullRequestsPage
+                            <pullRequests.Component
                               key={workspace?.machineId ?? endpoint?.url}
                               workspace={workspace}
                               connected={

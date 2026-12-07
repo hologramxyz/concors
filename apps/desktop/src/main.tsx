@@ -7,6 +7,8 @@ import { guardFileDrops } from "./window/file-drops";
 import { markPointerFocus } from "./lib/pointer-focus";
 
 import { App } from "./App.tsx";
+// Keep xterm's stylesheet before the app's overrides, independent of when the pane loads.
+import "@xterm/xterm/css/xterm.css";
 import "./styles.css";
 
 const container = document.getElementById("root");

@@ -1,10 +1,10 @@
-import { useContext, useRef, useState, type CSSProperties } from "react";
+import { startTransition, useContext, useRef, useState, type CSSProperties } from "react";
 import { FolderOpen } from "lucide-react";
 import type { WorkspaceProject } from "@concors/protocol";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { useFiles, fileScope, knownWorkspace } from "./context";
-import { FileTree } from "./tree";
+import { fileTree } from "@/startup/desktop-chunks";
 import { DEFAULT_FILE_SIDEBAR_WIDTH } from "./sidebar-state";
 import { preloadCodeEditor } from "./editor-loader";
 
@@ -14,6 +14,10 @@ export function FilesToggle() {
   const available =
     connection?.state.status === "ready" &&
     connection.state.daemon.capabilities?.includes("project-files");
+  const preload = () => {
+    fileTree.preload();
+    preloadCodeEditor();
+  };
   return (
     <div className="size-7 shrink-0">
       <SidebarTooltip
@@ -28,11 +32,14 @@ export function FilesToggle() {
           aria-expanded={sidebar.open}
           aria-controls="project-file-tree"
           disabled={!available}
-          onPointerEnter={preloadCodeEditor}
-          onFocus={preloadCodeEditor}
+          onPointerEnter={preload}
+          onPointerDown={preload}
+          onFocus={preload}
           onClick={() => {
-            preloadCodeEditor();
-            sidebar.setOpen(!sidebar.open);
+            preload();
+            const toggle = () => sidebar.setOpen((open) => !open);
+            if (fileTree.ready()) toggle();
+            else startTransition(toggle);
           }}
           style={
             !sidebar.docked
@@ -125,7 +132,7 @@ export function FilesSidebar({ project }: { project: WorkspaceProject | undefine
           }}
         />
         {project && visited && (
-          <FileTree
+          <fileTree.Component
             key={`${scope}:${project.directory}`}
             project={project}
             open={open}

@@ -1,7 +1,7 @@
 import { WindowControls } from "@/window/controls";
 import { useWindowChrome } from "@/window/context";
 import { FilesToggle } from "@/files/sidebar";
-import { FileTab, FileTabLabel } from "@/files/file-tab";
+import { fileTab, fileTabLabel } from "@/startup/desktop-chunks";
 import { useFiles, fileScope } from "@/files/context";
 import { ProjectFileLinks } from "@/files/provider";
 import { useCommand } from "@/shortcuts/context";
@@ -539,7 +539,7 @@ export function ProjectWorkspace({
                 </ContextMenu.Root>
               ))}
               {projectFiles.map((file) => (
-                <FileTabLabel key={file.id} file={file} />
+                <fileTabLabel.Component key={file.id} file={file} />
               ))}
             </TabStrip>
             <NewTabMenu
@@ -568,7 +568,7 @@ export function ProjectWorkspace({
           <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
             {activeFile && (
               <ProjectFileLinks project={{ ...project, directory: activeFile.directory }}>
-                <FileTab key={activeFile.id} file={activeFile} />
+                <fileTab.Component key={activeFile.id} file={activeFile} />
               </ProjectFileLinks>
             )}
             {/* Recent projects' visited tabs stay mounted, so switching back to one is instant. */}

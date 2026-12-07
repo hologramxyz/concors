@@ -25,6 +25,7 @@ import { SidebarNotice } from "@/notifications/provider";
 import { UpdateBadge } from "@/update/update-badge";
 import { MachineSwitcher } from "@/workspace/machine-switcher";
 import type { Host } from "@/workspace/machines";
+import { settings, schedules, webhooks, pullRequests } from "@/startup/desktop-chunks";
 
 interface AppSidebarProps {
   collapsed: boolean;
@@ -127,13 +128,19 @@ export function AppSidebar(props: AppSidebarProps) {
               selected={props.view === "schedules"}
               compact={false}
               onClick={props.onOpenSchedules}
+              onIntent={schedules.preload}
             />
-            <WebhooksNav selected={props.view === "webhooks"} onClick={props.onOpenWebhooks} />
+            <WebhooksNav
+              selected={props.view === "webhooks"}
+              onClick={props.onOpenWebhooks}
+              onIntent={webhooks.preload}
+            />
             <PullRequestsNav
               workspace={props.workspace}
               selected={props.view === "pull-requests"}
               compact={false}
               onClick={() => props.onOpenPullRequests()}
+              onIntent={pullRequests.preload}
             />
           </div>
           <>
@@ -193,6 +200,7 @@ export function AppSidebar(props: AppSidebarProps) {
             onSignOut={props.onSignOut}
             onSignIn={props.onSignIn}
             onOpenSettings={props.onOpenSettings}
+            onSettingsIntent={settings.preload}
           />
         </div>
       </nav>
