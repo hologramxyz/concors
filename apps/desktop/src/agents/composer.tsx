@@ -525,6 +525,8 @@ export function AgentComposer({
       (agentStarting && (!!input.message.trim() || !!input.attachments.length)) ||
       (unsent(input.attachments) && !input.attachments.some((f) => isUpload(f) && f.error))
     ) {
+      // What goes later is the draft as it is then, so keep the text this press carried.
+      setDraft(input.message);
       setDeferred({ alternate });
       return Promise.resolve(undefined);
     }
@@ -550,15 +552,15 @@ export function AgentComposer({
     );
   };
   useEffect(() => {
-    if (!deferred || ((waiting || agentStarting) && !failedUpload)) return;
+    if (!deferred || ((waiting || agentStarting || !connected) && !failedUpload)) return;
     // The uploads settled or the agent started outside React (the machine answered); the wait
-    // ends with them.
+    // ends with them, once this chat can send again (its tab may be in the background).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setDeferred(null);
     if (!failedUpload) void followUp(undefined, deferred.alternate);
     // Runs when the uploads settle; followUp reads the composer as it is then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deferred, waiting, agentStarting, failedUpload]);
+  }, [deferred, waiting, agentStarting, connected, failedUpload]);
   // Escape hides the list for the exact draft it was pressed on; typing brings it back.
   const [slashDismissed, setSlashDismissed] = useState<string | null>(null);
   const [slashActive, setSlashActive] = useState(0);
@@ -920,7 +922,7 @@ export function AgentComposer({
           connected &&
           !busy &&
           !uncertain &&
-          agent.threadId &&
+          (agent.threadId || agentStarting) &&
           event.sequence > nativeEditSequence.current
         ) {
           nativeEditSequence.current = event.sequence;
@@ -1397,7 +1399,9 @@ export function AgentComposer({
             <span role="status">
               {agentStarting
                 ? `Sending once ${agentProviderName(agent.provider)} is ready…`
-                : "Sending once the attachments finish uploading…"}
+                : waiting
+                  ? "Sending once the attachments finish uploading…"
+                  : "Sending…"}
             </span>
             <button className="text-primary" onClick={() => setDeferred(null)}>
               Don’t send yet
