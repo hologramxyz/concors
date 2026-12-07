@@ -47,8 +47,9 @@ const transcript = [
 
 async function account() {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "concors-claude-fork-")));
-  directories.push(directory);
-  const cwd = "/work/app";
+  // A real folder, so the SDK finds the project under the same name on every platform.
+  const cwd = await realpath(await mkdtemp(join(tmpdir(), "concors-claude-project-")));
+  directories.push(directory, cwd);
   const project = join(directory, "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"));
   await mkdir(project, { recursive: true });
   await writeFile(
