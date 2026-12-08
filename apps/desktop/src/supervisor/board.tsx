@@ -46,8 +46,14 @@ export function SupervisorBoard({
   onOpenChat,
   canAsk,
   leaving = false,
+  botId = null,
+  askLabel = "Ask Supervisor",
 }: {
   workspace: WorkspaceSnapshot | null;
+  /** On a bot's own page, that bot: its cards need not name it. */
+  botId?: string | null;
+  /** Asking on this page: the Supervisor, or the bot whose page it is. */
+  askLabel?: string;
   /** Fading out as the chat comes back: on screen, out of reach. */
   leaving?: boolean;
   /** What it shows, read by the page, which also reviews its Needs you items. */
@@ -142,8 +148,11 @@ export function SupervisorBoard({
                       key={card.row.agent.id}
                       row={card.row}
                       who={
-                        <BotWho workspace={workspace} owner={card.owner} handoff={card.handoff} />
+                        card.owner === botId && !card.handoff ? null : (
+                          <BotWho workspace={workspace} owner={card.owner} handoff={card.handoff} />
+                        )
                       }
+                      askLabel={askLabel}
                       request={card.handoff?.title}
                       roots={roots}
                       workspace={names.get(card.row.agent.projectId) ?? ""}
@@ -198,9 +207,11 @@ function ChatCard({
   onOpenChat,
   onAsk,
   askBot,
+  askLabel,
   canAsk,
 }: {
   row: OverviewRow;
+  askLabel: string;
   who: ReactNode;
   /** For a bot's own failed turn or paused queue: asking that bot, as before. */
   askBot: { label: string; onAsk: () => void };
@@ -249,7 +260,7 @@ function ChatCard({
       ask={
         own && (sessionKind(agent) === "failed" || sessionKind(agent) === "paused")
           ? { label: askBot.label, onAsk: askBot.onAsk, canAsk }
-          : { label: "Ask Supervisor", onAsk, canAsk }
+          : { label: askLabel, onAsk, canAsk }
       }
       short={pathOf}
     />

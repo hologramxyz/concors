@@ -109,7 +109,8 @@ export function App() {
 function AppContent() {
   const windowChrome = useWindowChrome();
   // The original Supervisor's board, kept apart from the bots' Overview panel.
-  const [supervisorBoard, setSupervisorBoard] = useState(false);
+  // The Kanban or the chat, per Supervisor page ("" is the original's), as last switched there.
+  const [boards, setBoards] = useState<ReadonlySet<string>>(() => new Set());
   // Where the Supervisor page puts its title: a bot's avatar and name at the header's left.
   const [supervisorTitle, setSupervisorTitle] = useState<HTMLDivElement | null>(null);
   /** The bot the Supervisor view shows; null for the original Supervisor. */
@@ -230,6 +231,16 @@ function AppContent() {
   // A bot's page opens with its Overview showing, unless the person closed it for that bot.
   const closedOverviews = useClosedOverviews();
   const supervisorOverview = !!selectedBot && !closedOverviews.has(selectedBot.id);
+  const boardKey = selectedBot?.id ?? "";
+  const supervisorBoard = boards.has(boardKey);
+  const setSupervisorBoard = (board: boolean) =>
+    setBoards((current) => {
+      if (current.has(boardKey) === board) return current;
+      const next = new Set(current);
+      if (board) next.add(boardKey);
+      else next.delete(boardKey);
+      return next;
+    });
   // The original Supervisor's chat view, which has no header bar of its own.
   const supervisorChat = view === "supervisor" && !selectedBot && !supervisorBoard;
   const background = useBackgroundTerminals(connection, {
@@ -655,7 +666,11 @@ function AppContent() {
                               <span className="flex-1" aria-hidden="true" />
                               {view === "supervisor" && (
                                 <>
-                                  {selectedBot ? (
+                                  <SupervisorViewSwitch
+                                    board={supervisorBoard}
+                                    onChange={setSupervisorBoard}
+                                  />
+                                  {selectedBot && (
                                     <SupervisorOverviewButton
                                       workspace={workspace}
                                       open={supervisorOverview}
@@ -663,11 +678,6 @@ function AppContent() {
                                         setOverviewClosed(selectedBot.id, supervisorOverview)
                                       }
                                       botId={selectedBot.id}
-                                    />
-                                  ) : (
-                                    <SupervisorViewSwitch
-                                      board={supervisorBoard}
-                                      onChange={setSupervisorBoard}
                                     />
                                   )}
                                   <SupervisorActions workspace={workspace} botId={botId} />

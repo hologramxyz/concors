@@ -41,7 +41,7 @@ import { botShape } from "./bot-shapes";
 import { BotHeader, BotTitle, NeedsYouDialog } from "./bot-header";
 import { SupervisorTurnContext, type SupervisorTurn } from "./bot-turn-state";
 import { toggleReview, useNeedsYouRows, type ReviewState } from "./needs-you-rows";
-import { failedRows, useBoard, useBotOwners } from "./use-overview";
+import { botBoard, failedRows, useBoard, useBotOwners } from "./use-overview";
 
 /** The ordinary unified chat, including its provider picker and native mobile composer. */
 export function SupervisorPage({
@@ -207,11 +207,14 @@ export function SupervisorPage({
   const waiting = useNeedsYouRows(workspace, botId);
   // The original Supervisor's page shows every bot's work on a board in place of its chat, from
   // the button that opens Overview on a bot's page. Only read there.
-  const boardPage = !botId && !compact;
+  // A bot's page has its own Kanban: the same board, only its chats and its hand-offs.
+  const boardPage = !compact;
   const boardOpen = boardPage && boardShown;
-  const board = useBoard(boardPage ? workspace : null);
-  // Chat and Kanban switch with the avatar gliding between the centre and the header.
-  const { leaving, avatar: glideAvatar } = useKanbanGlide(boardOpen, boardPage);
+  const allWork = useBoard(boardPage ? workspace : null);
+  const board = botId ? botBoard(allWork, botId) : allWork;
+  // The original's Chat and Kanban switch with its avatar gliding between the centre and the
+  // header; a bot's avatar stays in its header.
+  const { leaving, avatar: glideAvatar } = useKanbanGlide(boardOpen && !botId, boardPage && !botId);
   // Kept per bot, so switching bots never shows another bot's card.
   const [reviewed, setReviewed] = useState<{ botId: string | null; review: ReviewState | null }>({
     botId,
@@ -361,6 +364,7 @@ export function SupervisorPage({
                     <div className="relative flex min-h-0 min-w-0 flex-1">
                       {glideAvatar}
                       {boardOpen &&
+                        !bot &&
                         titleSlot &&
                         // Whose board this is: the Supervisor's avatar and name at the header's left,
                         // as a bot's page has its own there.
@@ -377,6 +381,8 @@ export function SupervisorPage({
                         )}
                       {(boardOpen || leaving === "kanban") && (
                         <SupervisorBoard
+                          botId={botId}
+                          askLabel={askLabel}
                           leaving={leaving === "kanban"}
                           workspace={workspace}
                           board={board}
@@ -500,8 +506,8 @@ export function SupervisorPage({
                       </div>
                       {compact
                         ? overviewOpen && overview
-                        : // The original Supervisor has the board instead.
-                          !boardPage && (
+                        : // The original Supervisor has the board instead; a bot's stays beside both.
+                          !!botId && (
                             <OverviewDock open={overviewOpen} onClose={onCloseOverview}>
                               {overview}
                             </OverviewDock>

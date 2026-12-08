@@ -305,6 +305,20 @@ export function useBoard(workspace: WorkspaceSnapshot | null) {
   };
 }
 
+/** One bot's part of the board: the chats it owns, its own conversation, and its hand-offs. */
+export function botBoard(
+  board: ReturnType<typeof useBoard>,
+  botId: string,
+): ReturnType<typeof useBoard> {
+  return {
+    ...board,
+    rows: board.rows.filter((row) => board.owner.get(row.agent.id) === botId),
+    handoffs: board.handoffs.filter(
+      (handoff) => handoff.askerId === botId || handoff.askedId === botId,
+    ),
+  };
+}
+
 /** Every hand-off between bots, newest first, as the daemon records them. */
 export function useHandoffs(): SupervisorHandoff[] {
   return useSupervisorStatus().status?.handoffs ?? [];

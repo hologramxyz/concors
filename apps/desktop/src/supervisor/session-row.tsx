@@ -347,9 +347,11 @@ export function SessionCard({
         className="absolute inset-0 rounded-lg outline-none"
       />
       <div className="pointer-events-none relative flex min-w-0 flex-col gap-1 p-3">
-        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          {who}
-        </span>
+        {who && (
+          <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+            {who}
+          </span>
+        )}
         <span className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 truncate font-medium">{title}</span>
           {/* Kept for the board's own checks: a failure reads as one wherever it sits. */}

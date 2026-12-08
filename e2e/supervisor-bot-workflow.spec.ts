@@ -387,3 +387,74 @@ test("a bot's work shows as live session rows in its reply group, a new row for 
     await removeBot(url, seeded.botId);
   }
 });
+
+test("each bot has the Supervisor's Kanban, of its own work, remembered per bot", async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  const seeded = await seedSupervisorWorkspaces(url, { delegate: false, bot: `Board ${stamp()}` });
+  const other = `Quiet ${stamp()}`;
+  try {
+    await sendToChat(url, seeded.tests, "Please approve the test command", "needs_input");
+    await sendToChat(url, seeded.ui, "hold for the HUD review", "working");
+    await sendToChat(url, seeded.notes, "Hello there", "done");
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    await chooseProvider(page$(page));
+    await newBot(page, other);
+    await openBot(page, seeded.botName);
+    // The same switch, beside the Overview button, which stays.
+    const toggle = page.locator("#supervisor-overview-toggle");
+    await expect(page.locator("[data-supervisor-switch]")).toBeVisible();
+    await expect(toggle).toBeVisible();
+    await view(page, "Kanban");
+    const board = page.locator("[data-board]");
+    await expect(board).toBeVisible();
+    // Its header stays, and so does the Overview panel.
+    await expect(page.locator("[data-bot-title] [data-bot-name]").first()).toHaveText(
+      seeded.botName,
+    );
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("complementary", { name: "Overview" })).toBeVisible();
+    // Only its own chats, in the shared card, which needs no owner on its own page.
+    const column = (title: string) => board.locator(`[data-board-column="${title}"]`);
+    await expect(column("Needs you").locator(`[data-session-id="${seeded.tests}"]`)).toBeVisible({
+      timeout: 20000,
+    });
+    await expect(column("In progress").locator(`[data-session-id="${seeded.ui}"]`)).toBeVisible();
+    await expect(column("Done").locator(`[data-session-id="${seeded.notes}"]`)).toBeVisible();
+    await expect(board.locator("[data-session-card]")).toHaveCount(3);
+    await expect(board.locator("[data-session-card] [data-bot-character]")).toHaveCount(0);
+    await expect(
+      column("Needs you").getByRole("button", { name: `Ask ${seeded.botName}` }),
+    ).toBeVisible();
+    // Another bot with nothing: three empty columns, in the chat until switched.
+    await openBot(page, other);
+    await expect(board).toHaveCount(0);
+    await view(page, "Kanban");
+    await expect(board.locator("[data-board-column]")).toHaveCount(3);
+    await expect(board.locator("[data-board-card]")).toHaveCount(0);
+    // Each bot's view is its own, as last switched there.
+    await view(page, "Chat");
+    await openBot(page, seeded.botName);
+    await expect(board).toBeVisible();
+    await openSupervisor(page);
+    await expect(
+      page.locator("[data-supervisor-switch]").getByRole("tab", { name: "Chat", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    // The Supervisor's Kanban is unchanged: every bot's work, each card naming its bot.
+    await view(page, "Kanban");
+    await expect(
+      board.locator(`[data-session-id="${seeded.tests}"] [data-bot-character]`),
+    ).toHaveCount(1);
+    await view(page, "Chat");
+  } finally {
+    await seeded();
+    await removeBot(url, seeded.botId);
+    const id = await bots(page)
+      .getByRole("button", { name: other, exact: true })
+      .getAttribute("data-bot-id", { timeout: 2000 })
+      .catch(() => null);
+    if (id) await removeBot(url, id);
+  }
+});
