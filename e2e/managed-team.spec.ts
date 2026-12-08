@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
@@ -93,8 +93,18 @@ test("two teammates use the shared board and only the sender runs delegated work
     await button(page, "Invite teammate").click();
     await expect(page.getByRole("status").filter({ hasText: "Invitation is ready" })).toBeVisible();
     const other = await peer.newPage();
+    // The two clients each have their own local daemon and independent provider settings.
+    await other.addInitScript(() => {
+      const Native = window.WebSocket;
+      window.WebSocket = class extends Native {
+        constructor(url: string | URL, protocols?: string | string[]) {
+          super(String(url).includes(":7429/ws") ? "ws://127.0.0.1:7430/ws" : url, protocols);
+        }
+      };
+    });
     await connect(other, fixture, caller);
-    await seedProject(other, "Personal QA", dir);
+    await mkdir(join(dir, "qa"));
+    await seedProject(other, "Personal QA", join(dir, "qa"), { url: "ws://127.0.0.1:7430/ws" });
     await button(other, "Teams").click();
     await button(other, "Join Pilot").click();
     await button(page, "New bot").click();
@@ -119,15 +129,28 @@ test("two teammates use the shared board and only the sender runs delegated work
     await expect(page.getByRole("log")).toContainText("I created the release checklist");
     await expect(page.getByRole("log")).toContainText("Machine confirmed: start session.");
     await expect(page.getByText("Started Team QA in Personal QA")).toHaveCount(0);
+    await expect(
+      page
+        .getByLabel("Personal workspace for this request")
+        .locator("option", { hasText: "Personal QA" }),
+    ).toHaveCount(0);
+    await other.getByLabel("Message", { exact: true }).fill("@chief ready for review");
+    await button(other, "Send message").click();
+    await expect(other.getByRole("log")).toContainText("Moved Release checklist to review");
     await button(other, "Tasks").click();
     await expect(other.getByText("Release checklist", { exact: true })).toBeVisible();
+    await expect(other.getByRole("region", { name: "In review" })).toContainText(
+      "Release checklist",
+    );
     await button(other, "List").click();
     await button(other, "Board").click();
     await other.screenshot({ path: testInfo.outputPath("team-board.png") });
+    await button(other, "Pull requests").click();
+    await expect(other.getByText("Onboarding QA")).toBeVisible();
     await button(other, "Artifacts").click();
     await expect(other.getByText("QA notes", { exact: true })).toBeVisible();
     await button(other, "Pilot").click();
-    await expect(other.getByRole("heading", { name: /Your bot credits/ })).toContainText("$9.9890");
+    await expect(other.getByRole("heading", { name: /Your bot credits/ })).toContainText("$9.9780");
   } finally {
     await peer.close();
     child.kill("SIGTERM");
