@@ -392,8 +392,9 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
     const field = start.getByRole("textbox", { name: "Message Codex", exact: true });
     await expect(field).toHaveValue("Fix a bug");
     await expect(field).toBeFocused();
-    await expect(start.locator("[data-bot-welcome]")).toBeVisible();
-    await expect(start.getByRole("log")).not.toContainText("Fix a bug");
+    // Nothing was sent: the chat is still empty, its welcome at the top of the timeline.
+    await expect(start.locator("[data-chat-welcome] [data-bot-welcome]")).toBeVisible();
+    await expect(start.getByRole("log").locator(".mobile-user-bubble")).toHaveCount(0);
     await field.fill("");
 
     // The bot sends work to the three fixture chats.

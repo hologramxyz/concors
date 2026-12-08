@@ -573,6 +573,9 @@ export function Chat({
   const active = agent && ["working", "needs_input"].includes(agent.status);
   // Nothing was said yet: the pane is still the start screen.
   const fresh = !!agent && !hasConversation(agent) && !conversation.items.length;
+  // A bot's page greets at the top of its empty timeline instead, with the composer docked at the
+  // foot as in any chat under way, so the first message moves nothing.
+  const welcome = useContext(ChatStartContext);
   const topInset = useContext(ChatTopInsetContext);
   // A new chat has nothing to load.
   const slowLoad = useSlowLoad(conversation.loading === "latest" && !fresh);
@@ -911,6 +914,7 @@ export function Chat({
                 onScroll={onScroll}
               >
                 <div className={`mx-auto max-w-chat ${blocks ? BOT_CHAT_GAP : "space-y-5"}`}>
+                  {welcome && fresh && <div data-chat-welcome="">{welcome}</div>}
                   {canResume && agent && (
                     <ProviderSwitchNotice agent={agent} disabled={!connected || busy} />
                   )}
@@ -998,7 +1002,7 @@ export function Chat({
                 hasNewer={conversation.hasNewer}
               />
             </div>
-            {start && fresh && <StartHeading provider={agent.provider} />}
+            {start && fresh && !welcome && <StartHeading provider={agent.provider} />}
             {compact ? (
               <div data-chat-footer className="shrink-0 px-3 pt-2 pb-3">
                 <div className="mx-auto flex min-h-0 w-full max-w-chat flex-col gap-3">
@@ -1025,7 +1029,7 @@ export function Chat({
                 </div>
               </>
             )}
-            {start && <StartSpace open={fresh}>{fresh && start}</StartSpace>}
+            {start && !welcome && <StartSpace open={fresh}>{fresh && start}</StartSpace>}
           </div>
           {subAgent && (
             <SubAgentPanel
