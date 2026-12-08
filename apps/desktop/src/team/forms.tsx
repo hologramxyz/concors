@@ -213,7 +213,7 @@ export function ConversationForm({
     </Submit>
   );
 }
-export function TeamSettings() {
+export function TeamSettings({ allowCheckout = true }: { allowCheckout?: boolean }) {
   const { user, home, data, team, switchTeam, go } = useTeam();
   const info = home.data;
   const [notice, setNotice] = useState("");
@@ -316,14 +316,16 @@ export function TeamSettings() {
         <p className="text-sm text-muted-foreground">
           Managed model usage plus 10%. Coding sessions use the account connected on your machine.
         </p>
-        <Submit
-          label="Add $10 in credits"
-          disabled={!info.models.length}
-          run={async () => {
-            const r = await api.buyTeamCredits();
-            await openExternal(r.url);
-          }}
-        />
+        {allowCheckout && (
+          <Submit
+            label="Add $10 in credits"
+            disabled={!info.models.length}
+            run={async () => {
+              const r = await api.buyTeamCredits();
+              await openExternal(r.url);
+            }}
+          />
+        )}
         {info.ledger.slice(0, 5).map((row, i) => (
           <div key={i} className="text-xs text-muted-foreground">
             {row.model} · {row.status} · ${((row.charged ?? 0) / 1e6).toFixed(6)}

@@ -121,3 +121,5 @@ export type {
   TeamOperation,
   TeamAction,
 } from "./team.ts";
+
+export { teamCommandSchema } from "./team.ts";

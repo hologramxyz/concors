@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  teamCommandSchema,
   MachineSchema,
   MachineIconSchema,
   MeSchema,
@@ -21,6 +22,30 @@ const empty = z.tuple([]);
 const page = z.number().int().positive().max(10000);
 /** Deliberately no generic fetch, token access, sign-in, or connection-ticket RPC. */
 export const MobileApiCallSchema = z.discriminatedUnion("method", [
+  z.object({ method: z.literal("teamHome"), args: empty }),
+  z.object({ method: z.literal("createTeam"), args: z.tuple([z.string().min(1).max(80)]) }),
+  z.object({ method: z.literal("joinTeam"), args: z.tuple([z.uuid()]) }),
+  z.object({ method: z.literal("teamView"), args: z.tuple([z.uuid()]) }),
+  z.object({ method: z.literal("teamCommand"), args: z.tuple([z.uuid(), teamCommandSchema]) }),
+  z.object({ method: z.literal("teamRoom"), args: z.tuple([z.uuid(), z.uuid()]) }),
+  z.object({
+    method: z.literal("sendTeamMessage"),
+    args: z.tuple([
+      z.uuid(),
+      z.uuid(),
+      z.object({
+        id: z.uuid(),
+        text: z.string().min(1).max(4000),
+        binding: z
+          .object({ machine: id, project: z.uuid(), layout: z.string().max(5000) })
+          .nullable(),
+      }),
+    ]),
+  }),
+  z.object({
+    method: z.literal("teamAction"),
+    args: z.tuple([z.uuid(), id, z.uuid(), z.enum(["claimed", "done", "failed"])]),
+  }),
   z.object({ method: z.literal("getMachineCatalog"), args: empty }),
   z.object({ method: z.literal("listMachines"), args: scoped }),
   z.object({ method: z.literal("getMachine"), args: z.tuple([id]) }),

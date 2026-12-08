@@ -46,7 +46,9 @@ function TeamBoard({ tasks }: { tasks: TeamView["tasks"] }) {
 export function TeamPage({
   machine,
   workspace,
+  allowCheckout = true,
 }: {
+  allowCheckout?: boolean;
   machine: string;
   workspace: WorkspaceSnapshot | null;
 }) {
@@ -94,7 +96,7 @@ export function TeamPage({
         )}
       </header>
       {section === "settings" ? (
-        <TeamSettings />
+        <TeamSettings allowCheckout={allowCheckout} />
       ) : !data.data ? (
         <p>Loading team…</p>
       ) : section === "tasks" ? (

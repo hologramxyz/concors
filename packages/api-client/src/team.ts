@@ -83,12 +83,23 @@ export type TeamView = z.infer<typeof teamView>;
 export type TeamHome = z.infer<typeof teamHome>;
 export type TeamOperation = z.infer<typeof teamOperation>;
 export type TeamAction = z.infer<typeof roomView>["actions"][number];
-export type TeamCommand =
-  | { kind: "invite"; email: string }
-  | { kind: "bot"; name: string; model: string; instructions: string; people: string[] }
-  | { kind: "share"; botId: string; people: string[] }
-  | { kind: "room"; type: "dm" | "channel"; name: string; people: string[]; bots: string[] }
-  | { kind: "add"; roomId: string; people: string[]; bots: string[] };
+const people = z.array(z.string().min(1).max(256)).max(64);
+const bots = z.array(z.uuid()).max(16);
+const label = z.string().min(1).max(80);
+export const teamCommandSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("invite"), email: z.email().max(254) }),
+  z.object({
+    kind: z.literal("bot"),
+    name: z.string().regex(/^[a-z][a-z0-9_-]{0,30}$/i),
+    model: z.string().min(1).max(256),
+    instructions: z.string().min(1).max(1800),
+    people,
+  }),
+  z.object({ kind: z.literal("share"), botId: z.uuid(), people }),
+  z.object({ kind: z.literal("room"), type: z.enum(["dm", "channel"]), name: label, people, bots }),
+  z.object({ kind: z.literal("add"), roomId: z.uuid(), people, bots }),
+]);
+export type TeamCommand = z.infer<typeof teamCommandSchema>;
 export interface TeamBinding {
   machine: string;
   project: string;
