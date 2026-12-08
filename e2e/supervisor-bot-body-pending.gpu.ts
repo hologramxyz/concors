@@ -1,9 +1,11 @@
+// Opt-in, never in the default or CI runs: it times how long a new body takes to draw, which only
+// means something on a GPU. The headless shell draws WebGL on the CPU, where even a body it already
+// built takes about as long to show again as the pending state waits, so the test failed there by
+// chance. Named .gpu.ts so the default config does not pick it up; run it in full Chromium with
+// the GPU, against the same daemons and app as the default run:
+//   pnpm exec playwright test --config playwright.gpu.config.ts
 import type { Locator } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
-
-// On the GPU, as the app draws: the headless shell draws WebGL on the CPU, where even a body it
-// already built takes about as long to show again as the pending state waits.
-test.use({ channel: "chromium" });
 
 function radio(dialog: Locator, group: string, name: string) {
   return dialog
