@@ -33,7 +33,11 @@ import {
   type HandoffRow,
 } from "@/supervisor/finished-notice";
 import { BotCharacterMark } from "@/supervisor/bot-character-mark";
-import { BotRowsContext, type RowBot } from "@/supervisor/bot-rows";
+import { BotRowsContext, LatestNoticeContext, type RowBot } from "@/supervisor/bot-rows";
+import { noticeSessionId } from "@/supervisor/notice-session";
+import { SessionRow } from "@/supervisor/session-row";
+import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { useMinuteClock } from "@/workspace/sidebar-rows";
 import { AskButton } from "@/supervisor/ask-button";
 import { TryAgain } from "@/supervisor/try-again";
 import {
@@ -754,6 +758,14 @@ function SupervisorNotice({ item }: { item: TimelineEntry }) {
   const references = useContext(SupervisorReferences);
   const rows = useContext(BotRowsContext);
   const nameNow = useBotNameNow();
+  // A bot's workspace chat, at its latest notice: the session as it is now, with its actions, as
+  // the Overview panel and the Kanban show it.
+  const latest = useContext(LatestNoticeContext);
+  const sessionId = latest ? noticeSessionId(item) : null;
+  const liveBot =
+    sessionId && latest?.get(sessionId) === item.id ? (rows?.botOf(sessionId) ?? null) : null;
+  if (sessionId && liveBot && !liveBot.own)
+    return <NoticeSession item={item} sessionId={sessionId} bot={liveBot} />;
   // In the original Supervisor's chat, a bot's work names the bot in place of the workspace: its
   // own conversation by the bot alone, a chat it owns as "Bot / Chat".
   const chatOf = (sessionId: string) => {
@@ -858,6 +870,67 @@ function SupervisorNotice({ item }: { item: TimelineEntry }) {
         <WatchedApproval itemId={item.id} />
       )}
     </article>
+  );
+}
+
+/**
+ * A chat's latest notice as its shared session row, live: what it is doing now, the bot that owns
+ * it and its workspace, and the actions every place gives it. Until the app knows the chat, the
+ * notice reads as the daemon wrote it.
+ */
+function NoticeSession({
+  item,
+  sessionId,
+  bot,
+}: {
+  item: TimelineEntry;
+  sessionId: string;
+  bot: RowBot;
+}) {
+  const agent = useAgents().find((value) => value.id === sessionId);
+  const rows = useContext(BotRowsContext);
+  const openSession = useContext(SessionLinkContext);
+  const references = useContext(SupervisorReferences);
+  const workspace = useContext(TerminalConnectionContext)?.workspace ?? null;
+  const now = useMinuteClock();
+  if (!agent)
+    return (
+      <article className="text-sm text-muted-foreground">
+        <AgentMarkdown>{item.text}</AgentMarkdown>
+      </article>
+    );
+  const finished = finishedNotice(item);
+  const update = finished && !finished.error ? (finished.quote ?? "") : "";
+  const place =
+    answeredChat(references, sessionId)?.workspace ||
+    [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])].find(
+      (project) => project.id === agent.projectId,
+    )?.name ||
+    "";
+  const review = rows?.review ? () => rows.review?.(sessionId) : undefined;
+  return (
+    <SessionRow
+      as="div"
+      className="-mx-2"
+      agent={agent}
+      update={update}
+      task=""
+      updatedAt={agent.updatedAt}
+      workspace={place}
+      owner={bot.botId}
+      looks={workspace}
+      now={now}
+      onOpen={() => openSession?.(sessionId)}
+      onReview={review}
+      onAnswer={review}
+      ask={
+        rows?.askHere && {
+          label: rows.askHere.label,
+          onAsk: () => rows.askHere?.onAsk(agent),
+          canAsk: rows.askHere.canAsk,
+        }
+      }
+    />
   );
 }
 

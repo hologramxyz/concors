@@ -156,3 +156,141 @@ test("a renamed bot's name updates on its waiting items without a reload", async
     await removeBot(url, seeded.botId);
   }
 });
+
+/** What a session shows in one place: its state word and its actions, "Ask …" aside. */
+async function sessionIn(place: Locator) {
+  await expect(place).toBeVisible({ timeout: 20000 });
+  const word = (await place.locator("[data-session-word]").first().textContent())?.trim() ?? "";
+  const actions = (await place.locator("[data-session-actions] button").allTextContents())
+    .map((text) => text.trim())
+    .filter((text) => text && !text.startsWith("Ask "));
+  return { word, actions };
+}
+
+const overviewRow = (page: Page, id: string) =>
+  page.locator(`li[data-session-row][data-session-id="${id}"]`);
+const chatRow = (page: Page, id: string) =>
+  page$(page).getByRole("log").locator(`div[data-session-row][data-session-id="${id}"]`);
+const boardCard = (page: Page, id: string) =>
+  page.locator(`li[data-session-card][data-session-id="${id}"]`);
+
+/** Done starts folded in the Overview: opened when the row is there, so it can be read. */
+async function showInOverview(page: Page, row: Locator) {
+  const done = page.getByRole("region", { name: "Done" }).getByRole("button", { name: "Done" });
+  await expect(async () => {
+    if (
+      !(await row.isVisible()) &&
+      (await done.count()) &&
+      (await done.getAttribute("aria-expanded")) === "false"
+    )
+      await done.click();
+    await expect(row).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 20000 });
+}
+
+/** The session as the bot's Overview, the Supervisor's chat and its Kanban show it: all alike. */
+async function everywhere(page: Page, bot: string, id: string, word: string, actions: string[]) {
+  await openBot(page, bot);
+  await openOverview(page);
+  await showInOverview(page, overviewRow(page, id));
+  await expect(overviewRow(page, id).locator("[data-session-word]")).toHaveText(word, {
+    timeout: 20000,
+  });
+  const overview = await sessionIn(overviewRow(page, id));
+  await openSupervisor(page);
+  await view(page, "Chat");
+  await expect(chatRow(page, id).locator("[data-session-word]")).toHaveText(word, {
+    timeout: 20000,
+  });
+  const chat = await sessionIn(chatRow(page, id));
+  await view(page, "Kanban");
+  await expect(boardCard(page, id).locator("[data-session-word]")).toHaveText(word, {
+    timeout: 20000,
+  });
+  const card = await sessionIn(boardCard(page, id));
+  await view(page, "Chat");
+  expect({ overview, chat, card }).toEqual({
+    overview: { word, actions },
+    chat: { word, actions },
+    card: { word, actions },
+  });
+}
+
+test("a bot's session reads the same in its Overview, the Supervisor's chat and the Kanban", async ({
+  page,
+}) => {
+  test.setTimeout(240000);
+  const name = `Same ${stamp()}`;
+  const seeded = await seedSupervisorWorkspaces(url, { delegate: false, bot: name });
+  try {
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    await expect(page$(page)).toBeVisible();
+    await sendToChat(url, seeded.tests, "Please approve the test command", "needs_input");
+    await sendToChat(url, seeded.ui, "Pick a question color", "needs_input");
+    await sendToChat(url, seeded.notes, "Please fail this check", "failed");
+
+    await everywhere(page, name, seeded.tests, "Needs your approval", [
+      "Allow once",
+      "Decline",
+      "Open chat",
+    ]);
+    await everywhere(page, name, seeded.ui, "Needs your answer", ["Answer", "Open chat"]);
+    await everywhere(page, name, seeded.notes, "Failed", ["Try again", "Open chat"]);
+
+    // Sidebar: a failure's dot is red, a waiting chat's yellow.
+    const sidebar = page.getByRole("navigation", { name: "Primary" });
+    const dot = (id: string) => sidebar.locator(`[data-agent-id="${id}"] [data-row-state] > span`);
+    await expect(dot(seeded.notes)).toHaveClass(/bg-destructive/);
+    await expect(dot(seeded.tests)).toHaveClass(/bg-warning/);
+    await expect(dot(seeded.tests)).not.toHaveClass(/bg-destructive/);
+
+    // A failure keeps its mark and Try again once it has been opened.
+    await sidebar.locator(`[data-agent-id="${seeded.notes}"]`).click();
+    await expect(dot(seeded.notes)).toHaveCount(0, { timeout: 20000 });
+    await everywhere(page, name, seeded.notes, "Failed", ["Try again", "Open chat"]);
+
+    // An answered question shows the answer given, not what was asked.
+    await openSupervisor(page);
+    await view(page, "Kanban");
+    await boardCard(page, seeded.ui).getByRole("button", { name: "Answer", exact: true }).click();
+    const review = page.getByRole("dialog", { name: "Review Needs you item" });
+    await review.getByText("Blue", { exact: true }).click();
+    await review.getByRole("button", { name: /^Submit/ }).click();
+    await expect(review).toHaveCount(0);
+    await view(page, "Chat");
+    await everywhere(page, name, seeded.ui, "Finished", ["Open chat"]);
+    await expect(boardCard(page, seeded.ui)).toHaveCount(0);
+    await view(page, "Kanban");
+    await expect(boardCard(page, seeded.ui).locator("[data-session-line]")).toHaveText("Blue");
+    await expect(boardCard(page, seeded.ui)).not.toContainText("Which color?");
+    await view(page, "Chat");
+
+    // An approval allowed from a row finishes.
+    await chatRow(page, seeded.tests).getByRole("button", { name: "Allow once" }).click();
+    await everywhere(page, name, seeded.tests, "Finished", ["Open chat"]);
+
+    // A stopped chat reads Stopped everywhere, and never as finished.
+    await sendToChat(url, seeded.tests, "hold for feedback", "working");
+    await openBot(page, name);
+    await openOverview(page);
+    await expect(overviewRow(page, seeded.tests).locator("[data-session-word]")).toHaveText(
+      "Working",
+      { timeout: 20000 },
+    );
+    await overviewRow(page, seeded.tests)
+      .getByRole("button", { name: "Stop", exact: true })
+      .click();
+    await everywhere(page, name, seeded.tests, "Stopped", ["Open chat"]);
+    await openSupervisor(page);
+    await view(page, "Kanban");
+    await expect(
+      page.locator(`[data-board-column="Done"] li[data-session-id="${seeded.tests}"]`),
+    ).toBeVisible();
+    await expect(boardCard(page, seeded.tests)).not.toContainText("Finished");
+    await view(page, "Chat");
+  } finally {
+    await seeded();
+    await removeBot(url, seeded.botId);
+  }
+});

@@ -871,7 +871,7 @@ test("a bot's work marks its chats, fills its Overview and names it as the sende
       page
         .getByRole("complementary", { name: "Overview" })
         .getByRole("region", { name: "Needs you" }),
-    ).toContainText(`${second}nowWrite`);
+    ).toContainText(`${second}nowNeeds your approvalWrite`);
     // Its own conversation's row is in no workspace: the bot's character, still, 16px, where a
     // workspace chat's row has its folder icon.
     const secondId = await secondRow.getAttribute("data-bot-id");
@@ -1368,11 +1368,12 @@ test("a request repeated while the first is open runs once, and a bot's own fail
   await expect(row.getByLabel("1 failed")).toBeVisible();
   await page.getByRole("tab", { name: /^Kanban/ }).click();
   const needs = page.locator('[data-board-column="Needs you"] [data-board-card]');
-  const card = needs.filter({ hasText: name }).filter({ hasText: "Failed:" });
+  const card = needs.filter({ hasText: name }).and(page.locator('[data-session-card="failed"]'));
   await expect(card).toHaveCount(1);
-  await expect(card.locator("[data-board-failed] .text-destructive")).toHaveText("Failed:");
+  await expect(card.locator("[data-session-word]")).toHaveText("Failed");
+  await expect(card.locator("[data-session-word]")).toHaveClass(/text-destructive/);
   // In plain words, never the raw error ("Fixture failure" from the test provider).
-  await expect(card).toContainText("Failed: Something went wrong");
+  await expect(card.locator("[data-session-line]")).toHaveText("Something went wrong");
   await expect(card).not.toContainText("Fixture failure");
   // Red is for failures: its sidebar dot is red, where a question's or an approval's is yellow.
   await expect(row.locator('[data-row-state="failed"] > span')).toHaveClass(/bg-destructive/);
@@ -2401,37 +2402,34 @@ test("a bot asked for workspace work starts a named chat there, and its approval
       return above.at(-1)?.querySelector("[data-workspace-id]")?.getAttribute("aria-label");
     });
     expect(workspace).toMatch(/^Star Catcher/);
-    // Its approval reaches the bot's header, and the Supervisor's chat from that chat, the bot's
-    // avatar and name in place of the workspace.
+    // Its approval reaches the bot's header, and the Supervisor's chat as that chat's session
+    // row: the bot's character and name, then the workspace and the chat.
     await expect(page.locator("[data-bot-title] [data-bot-needs-you]")).toHaveText("1 needs you", {
       timeout: 20000,
     });
     const bots = sidebar.getByRole("region", { name: "Bots" });
     await bots.getByRole("button", { name: "Supervisor", exact: true }).click();
     const log = start.getByRole("log", { name: "Chat timeline" });
-    const approval = log.getByRole("article", {
-      name: `${chat} needs your approval`,
-      exact: true,
-    });
-    await expect(approval).toBeVisible({ timeout: 20000 });
-    await expect(approval.locator("[data-row-bot]")).toHaveCount(1);
-    await expect(approval).toContainText(name);
+    const approval = log.locator("div[data-session-row]", { hasText: chat });
+    await expect(approval).toHaveCount(1, { timeout: 20000 });
+    await expect(approval).toHaveAttribute("data-session-row", "approval");
+    await expect(approval.locator("[data-session-owner]")).toHaveText(name);
+    await expect(approval).toContainText("Star Catcher");
     await expect(approval).toContainText("haiku.txt");
     // The bot's own turn only started that chat: no Finished row of its own.
     const finished = log.getByRole("article", { name: `${name} finished`, exact: true });
     await expect(finished).toHaveCount(0);
-    // Answered, its row shrinks to the title the Needs you dialog gives it.
-    await approval.getByRole("button", { name: `Review ${chat} needs your approval` }).click();
+    // The row opens the Needs you review, titled with the file.
+    await approval.locator("[data-session-open]").click({ position: { x: 4, y: 4 } });
     const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
     const title = (await dialog.getByRole("heading").first().textContent())?.trim() ?? "";
     expect(title).toMatch(/haiku\.txt/);
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
+    // Declined, the same row updates in place: no longer waiting.
     await approval.getByRole("button", { name: "Decline", exact: true }).click();
-    await expect(approval).toHaveCount(0);
-    const answered = log.locator('[data-answered="Declined"]', { hasText: chat }).last();
-    await expect(answered).toBeVisible();
-    await expect(answered).toContainText(title);
+    await expect(approval).not.toHaveAttribute("data-session-row", "approval", { timeout: 20000 });
+    await expect(log.locator("div[data-session-row]", { hasText: chat })).toHaveCount(1);
 
     // A turn with nothing to say posts no Finished row either; one with a reply still does.
     await bots.getByRole("button", { name, exact: true }).click();

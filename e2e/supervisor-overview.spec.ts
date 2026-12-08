@@ -702,8 +702,8 @@ test("the review card says what the agent last said, and nothing twice", async (
     await expect(rowActions).toHaveText(order);
     const rowBoxes = await lefts(rowActions);
     expect([...rowBoxes].sort((a, b) => a - b)).toEqual(rowBoxes);
-    // On the row too: the answers at the left under the chat's line, asking at the right edge,
-    // under the time.
+    // On the row too: the answers under the chat's line, from its state's left edge (after the
+    // state, or wrapped under it in a narrow panel), asking at the right edge, under the time.
     const rowSides = await ownRow.evaluate((li, askLabel) => {
       const named = (name: string) =>
         [...li.querySelectorAll("button")]
@@ -712,9 +712,7 @@ test("the review card says what the agent last said, and nothing twice", async (
       const age = [...li.querySelectorAll("span")].find(
         (span) => span.textContent?.trim() === "now",
       );
-      const sentence = [...li.querySelectorAll("span")].find(
-        (span) => span.textContent?.trim() === "Approve: pnpm test",
-      );
+      const sentence = li.querySelector("[data-session-state]");
       return {
         timeRight: Math.round(age?.getBoundingClientRect().right ?? 0),
         askRight: Math.round(named(askLabel)?.right ?? 0),
@@ -723,7 +721,8 @@ test("the review card says what the agent last said, and nothing twice", async (
       };
     }, `Ask ${bot}`);
     expect(rowSides.askRight).toBe(rowSides.timeRight);
-    expect(rowSides.allowLeft).toBe(rowSides.lineLeft);
+    expect(rowSides.lineLeft).toBeGreaterThan(0);
+    expect(rowSides.allowLeft).toBeGreaterThanOrEqual(rowSides.lineLeft);
     await open("Game QA");
     await expect(card.getByRole("button", { name: "Open chat" })).toHaveCount(0);
     expect(await times("pnpm test")).toBe(2);

@@ -1,4 +1,5 @@
 import { createContext } from "react";
+import type { AgentInfo } from "@concors/protocol";
 import type { BotShape } from "./bot-shapes";
 
 /** The bot a notice's chat belongs to, in the original Supervisor's chat. */
@@ -21,4 +22,12 @@ export const BotRowsContext = createContext<{
   /** Opens the bot's page with its message box ready for a question. */
   ask: (botId: string) => void;
   canAsk: boolean;
+  /** Mentions a chat in this page's own message box, as the page's "Ask" does elsewhere. */
+  askHere?: { label: string; onAsk: (agent: AgentInfo) => void; canAsk: boolean } | undefined;
 } | null>(null);
+
+/**
+ * In a Supervisor's chat, each session's latest notice, by session ID: that one notice shows the
+ * session as it is now (see `SessionRow`); earlier ones keep what they said.
+ */
+export const LatestNoticeContext = createContext<ReadonlyMap<string, string> | null>(null);

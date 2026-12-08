@@ -1,19 +1,16 @@
 import type { ReactNode } from "react";
-import { AskButton } from "./ask-button";
 import type { AgentInfo, SupervisorHandoff, WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
-import { Button } from "@/components/ui/button";
 import { SidebarSection } from "@/components/sidebar-section";
 import { BotWho } from "./bot-who";
 import { botName as nameOf } from "./pane";
 import { briefLine } from "./brief";
 import { failureWords } from "@/agents/failure-words";
-import { NeedsText } from "./overview";
 import { overviewGroups, reviewKey, type OverviewGroup, type OverviewRow } from "./overview-model";
-import { QuickApproval } from "./quick-approval";
-import { TryAgain } from "./try-again";
 import { cardPath, insideOwn, shortenPaths } from "./card-path";
 import { supervisorAgentName } from "./reference-context";
+import { SessionCard } from "./session-row";
+import { sessionKind, shortTitle } from "./session-state";
 import type { useBoard } from "./use-overview";
 
 /** Done shows the newest this many cards. */
@@ -46,6 +43,7 @@ export function SupervisorBoard({
   onReview,
   onAsk,
   onAskBot,
+  onOpenChat,
   canAsk,
   leaving = false,
 }: {
@@ -60,6 +58,8 @@ export function SupervisorBoard({
   onAsk: (agent: AgentInfo) => void;
   /** Asks a bot about its own failed turn or paused queue, on its page; null is the original's. */
   onAskBot: (botId: string | null) => void;
+  /** Opens a card's chat, in its workspace. */
+  onOpenChat: (sessionId: string) => void;
   canAsk: boolean;
 }) {
   const { rows, owner, handoffs, waits } = board;
@@ -147,16 +147,13 @@ export function SupervisorBoard({
                       request={card.handoff?.title}
                       roots={roots}
                       workspace={names.get(card.row.agent.projectId) ?? ""}
-                      onOpen={() =>
-                        card.row.group === "Needs you"
-                          ? onReview(reviewKey(card.row))
-                          : open(card.owner)
-                      }
+                      onReview={() => onReview(reviewKey(card.row))}
+                      onOpenOwner={() => open(card.owner)}
+                      onOpenChat={() => onOpenChat(card.row.agent.id)}
                       onAsk={() => onAsk(card.row.agent)}
                       askBot={{
                         label: `Ask ${botName(card.owner)}`,
                         onAsk: () => onAskBot(card.owner === supervisorId ? null : card.owner),
-                        onOpen: () => open(card.owner),
                       }}
                       canAsk={canAsk}
                     />
@@ -166,7 +163,7 @@ export function SupervisorBoard({
                       kind="handoff"
                       label={`Open ${botName(card.handoff.askedId)}`}
                       who={pair(card.handoff)}
-                      title={shortenPaths(card.handoff.title, roots)}
+                      title={shortTitle(shortenPaths(card.handoff.title, roots))}
                       // What this request got back once it ended. While it runs, nothing: the
                       // asked bot's latest message may be about something else.
                       failed={card.handoff.status === "failed"}
@@ -196,29 +193,29 @@ function ChatCard({
   request,
   workspace,
   roots,
-  onOpen,
+  onReview,
+  onOpenOwner,
+  onOpenChat,
   onAsk,
   askBot,
   canAsk,
 }: {
   row: OverviewRow;
   who: ReactNode;
-  /** For a bot's own failed turn or paused queue: asking that bot, and opening its page. */
-  askBot: { label: string; onAsk: () => void; onOpen: () => void };
+  /** For a bot's own failed turn or paused queue: asking that bot, as before. */
+  askBot: { label: string; onAsk: () => void };
   /** The hand-off's original request, when this item waits for one: the card's title then. */
   request?: string | undefined;
   workspace: string;
   /** The machine's workspace folders, which a file a bot names is shortened against. */
   roots: readonly string[];
-  onOpen: () => void;
+  onReview: () => void;
+  onOpenOwner: () => void;
+  onOpenChat: () => void;
   onAsk: () => void;
   canAsk: boolean;
 }) {
-  const { agent, needs } = row;
-  const approval = agent.pending[0]?.kind === "approval" ? agent.pending[0] : undefined;
-  // A question is answered in the Needs you review, which has room for its choices.
-  const question = agent.pending[0]?.kind === "questions";
-  const failed = needs?.action === "Failed";
+  const { agent } = row;
   // Paths from the session's folder or the workspace it is in (a bot works from its own folder);
   // any other path by its last two parts. Titles and lines alike, so no card shows a full path.
   // A bot's own conversation works in its own folder, whose name is only its ID: a path there
@@ -230,100 +227,31 @@ function ChatCard({
     const inside = insideOwn(path, home);
     return inside === path ? cardPath(path, places) : inside;
   };
-  // What it needs, as its Overview row says it; otherwise its latest update or what it was asked.
-  const line = shorten(
-    needs
-      ? // Codex gives the tool's name as the reason, which is no words of its own.
-        (needs.description !== needs.verb && needs.description) ||
-          [needs.verb, needs.path ? pathOf(needs.text) : needs.text].filter(Boolean).join(" ")
-      : briefLine(row.update || row.task),
-  );
-  // A bot's own item is that bot's conversation, which the card's first line already names: what
-  // it needs is the title.
+  // A bot's own item is that bot's conversation, which the card's first line already names.
   const own = !!agent.supervisor && !request;
-  const title = shorten(request ?? (own ? line : supervisorAgentName(agent)));
-  // A bot's own failed turn or paused queue reads as its Overview row does ("Failed: …" in the
-  // failure colour, "Queue paused: …"), and the bot itself is the one to ask about it.
-  const stopped =
-    own && (needs?.action === "Failed" || needs?.action === "Queue paused") ? needs : null;
-  const ask = (label: string, onClick: () => void) => (
-    <AskButton label={label} disabled={!canAsk} onClick={onClick} />
-  );
-  if (stopped)
-    return (
-      <BoardCard
-        kind="chat"
-        label={`Review ${title}`}
-        who={who}
-        title={title}
-        titleText={
-          <NeedsText
-            needs={{ ...stopped, text: shorten(stopped.text) }}
-            short={pathOf}
-            dot={false}
-            title
-          />
-        }
-        failed={stopped.action === "Failed"}
-        line=""
-        onOpen={onOpen}
-        actions={
-          <>
-            {stopped.action === "Failed" && (
-              <TryAgain
-                key={agent.turnId ?? agent.id}
-                agent={agent}
-                className="pointer-events-auto"
-              />
-            )}
-            {stopped.action === "Queue paused" && (
-              // As on its Overview row, outlined as the chat's own "Review queue".
-              <Button
-                size="xs"
-                variant="outline"
-                className="pointer-events-auto"
-                onClick={askBot.onOpen}
-              >
-                Review queue
-              </Button>
-            )}
-            {ask(askBot.label, askBot.onAsk)}
-          </>
-        }
-      />
-    );
+  const title = shortTitle(shorten(request ?? supervisorAgentName(agent)));
+  const needs = row.group === "Needs you";
   return (
-    <BoardCard
+    <SessionCard
       kind={request ? "handoff" : "chat"}
-      label={`${row.group === "Needs you" ? "Review" : "Open"} ${title}`}
+      agent={agent}
+      update={shorten(row.update)}
+      task={shorten(row.task)}
       who={who}
+      workspace={own ? "" : workspace}
       title={title}
-      workspace={workspace}
-      line={own ? "" : line}
-      onOpen={onOpen}
-      actions={
-        row.group === "Needs you" &&
-        (approval || question || failed) && (
-          // As on its Overview row: the answers, or trying a failure again, from the left, asking
-          // at the right edge.
-          <>
-            {approval ? (
-              <QuickApproval agent={agent} pending={approval} className="pointer-events-auto" />
-            ) : failed ? (
-              <TryAgain
-                key={agent.turnId ?? agent.id}
-                agent={agent}
-                className="pointer-events-auto"
-              />
-            ) : (
-              <Button size="xs" className="pointer-events-auto" onClick={onOpen}>
-                Answer
-              </Button>
-            )}
-            {ask("Ask Supervisor", onAsk)}
-          </>
-        )
+      cardLabel={`${needs ? "Review" : "Open"} ${title}`}
+      onCard={needs ? onReview : onOpenOwner}
+      onOpen={own ? onOpenOwner : onOpenChat}
+      onAnswer={onReview}
+      // Asking is the Supervisor's on its page; a bot's own failed turn or paused queue is asked
+      // of that bot, as before.
+      ask={
+        own && (sessionKind(agent) === "failed" || sessionKind(agent) === "paused")
+          ? { label: askBot.label, onAsk: askBot.onAsk, canAsk }
+          : { label: "Ask Supervisor", onAsk, canAsk }
       }
+      short={pathOf}
     />
   );
 }

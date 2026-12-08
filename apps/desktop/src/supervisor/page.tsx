@@ -277,10 +277,20 @@ export function SupervisorPage({
           ? undefined
           : (sessionId: string) => {
               const row = reviewRows.find((value) => value.agent.id === sessionId);
+              // Nothing waits on the person any more: its chat says what happened.
               if (row) setReview(toggleReview(null, reviewRows, reviewKey(row)));
+              else onOpenAgent(sessionId);
             },
         ask: (id: string) => askBot(id),
         canAsk: connected,
+        askHere: {
+          label: askLabel,
+          onAsk: (worker: AgentInfo) => {
+            ask(worker);
+            requestAnimationFrame(focusComposer);
+          },
+          canAsk,
+        },
       };
   const overview = (
     <SupervisorOverview
@@ -364,6 +374,7 @@ export function SupervisorPage({
                           onCloseBoard();
                           askBot(id);
                         }}
+                        onOpenChat={onOpenAgent}
                       />
                     )}
                     {/* Hidden, not removed, behind the board, so what is drafted there stays. */}

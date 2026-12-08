@@ -13,6 +13,7 @@ import { QuickApproval } from "./quick-approval";
 import { TryAgain } from "./try-again";
 import { useExplanation } from "./explanation";
 import { supervisorAgentName } from "./reference-context";
+import { rememberAnswer } from "./session-state";
 
 export function OverviewReview({
   row,
@@ -312,6 +313,7 @@ function QuestionAnswer({
               crypto.randomUUID(),
             );
             if (result.outcome.status === "error") throw new Error(result.outcome.message);
+            rememberAnswer({ id: sessionId, turnId: pending.turnId }, value.answers);
           } catch (cause) {
             setError(cause instanceof Error ? cause.message : "Could not answer");
             setBusy(false);
