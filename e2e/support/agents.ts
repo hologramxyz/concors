@@ -28,3 +28,14 @@ export async function chooseProvider(scope: Scope, provider = "Codex", root: Sco
     scope.getByRole("textbox", { name: `Message ${provider}`, exact: true }).first(),
   ).toBeVisible();
 }
+
+/**
+ * Opens every run of steps folded under one line ("Ran 3 commands and edited 1 file") in `scope`,
+ * as a person would after opening a turn's activity to see each call.
+ */
+export async function openStepRuns(scope: Pick<Page, "locator">) {
+  const folded = scope
+    .locator('button[aria-expanded="false"]')
+    .filter({ hasText: /^(Ran|Read|Created|Edited|Searched|Used) \d/ });
+  while ((await folded.count()) > 0) await folded.first().click();
+}

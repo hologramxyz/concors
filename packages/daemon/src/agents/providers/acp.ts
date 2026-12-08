@@ -35,9 +35,30 @@ const choices = (option: SessionConfigOption) =>
         .map((o) => ({ id: o.value, label: o.name }))
     : [];
 
+/**
+ * Concors's own "run every tool" mode, offered beside the agent's modes as Claude Code offers
+ * its own. Antigravity has no such mode over ACP: its `--dangerously-skip-permissions` covers the
+ * whole process and overrides every mode, so a chat could never ask again. Here the agent runs in
+ * its least-asking mode and Concors allows whatever it still asks.
+ */
+const BYPASS_MODE = {
+  id: "bypassPermissions",
+  label: "Bypass permissions",
+  description: "Runs every tool without asking",
+};
+/**
+ * The agent's own modes a bypassing chat can run in, least asking first, so it asks as little as
+ * it can. Antigravity offers Auto only where it can sandbox the terminal (on Linux, with
+ * Bubblewrap allowed), so elsewhere the chat runs in Accept edits, or Default.
+ */
+const BYPASS_BASES = ["auto", "accept-edits", "default"];
+
 /** Shared ACP transport for Copilot and configured agents. Controls come from the handshake. */
 export class AcpProvider extends EventProvider {
   private child: ReturnType<typeof launch> | undefined;
+  /** The mode the agent itself reports; the chat shows Concors's bypass in its place. */
+  private agentMode: string | undefined;
+  private bypass = false;
   private connection: ClientSideConnection | undefined;
   private capabilities: AgentCapabilities = {};
   private configOptions: SessionConfigOption[] = [];
@@ -265,6 +286,9 @@ export class AcpProvider extends EventProvider {
       deny =
         p.options.find((o) => o.kind === "reject_once") ??
         p.options.find((o) => o.kind === "reject_always");
+    // Allowed once each time, so leaving the mode asks again from the next request on.
+    if (this.bypass && once)
+      return { outcome: { outcome: "selected" as const, optionId: once.optionId } };
     if (!once)
       return deny
         ? { outcome: { outcome: "selected" as const, optionId: deny.optionId } }
@@ -328,7 +352,7 @@ export class AcpProvider extends EventProvider {
           label: string(m["name"]),
           description: string(m["description"]),
         }));
-    if (modes["currentModeId"]) this.controls.currentMode = string(modes["currentModeId"]);
+    if (modes["currentModeId"]) this.agentMode = string(modes["currentModeId"]);
     if (models["availableModels"])
       this.models = array(models["availableModels"])
         .map(object)
@@ -343,7 +367,7 @@ export class AcpProvider extends EventProvider {
       }
       if (c.category === "mode" && c.type === "select") {
         this.controls.modes = choices(c);
-        this.controls.currentMode = c.currentValue;
+        this.agentMode = c.currentValue;
       }
     }
     this.controls.features = this.configOptions
@@ -382,7 +406,21 @@ export class AcpProvider extends EventProvider {
         ),
       });
     if (this.currentModel) this.emit("session/model/updated", { model: this.currentModel });
+    this.showModes();
     this.controlsChanged();
+  }
+  private get offersBypass() {
+    return this.config.id === "antigravity";
+  }
+  private get bypassBase() {
+    return BYPASS_BASES.find((id) => this.controls.modes.some((m) => m.id === id));
+  }
+  /** The agent's modes, with Concors's bypass after them where it is offered. */
+  private showModes() {
+    const modes = this.controls.modes.filter((m) => m.id !== BYPASS_MODE.id);
+    this.controls.modes = this.offersBypass && this.bypassBase ? [...modes, BYPASS_MODE] : modes;
+    const mode = this.bypass ? BYPASS_MODE.id : this.agentMode;
+    if (mode) this.controls.currentMode = mode;
   }
   private commands(commands: unknown[]) {
     this.commandsReceived = true;
@@ -410,7 +448,8 @@ export class AcpProvider extends EventProvider {
       return;
     }
     if (update.sessionUpdate === "current_mode_update") {
-      this.controls.currentMode = update.currentModeId;
+      this.agentMode = update.currentModeId;
+      this.showModes();
       this.controlsChanged();
       return;
     }
@@ -730,15 +769,24 @@ export class AcpProvider extends EventProvider {
         this.currentModel = model;
       }
     }
-    const mode = string(p["nativeMode"]);
-    if (mode && mode !== this.controls.currentMode) {
+    const requested = string(p["nativeMode"]);
+    if (requested)
+      this.bypass =
+        requested === BYPASS_MODE.id && this.controls.modes.some((m) => m.id === BYPASS_MODE.id);
+    const mode = this.bypass
+      ? (this.bypassBase ?? "")
+      : requested === BYPASS_MODE.id
+        ? ""
+        : requested;
+    if (mode && mode !== this.agentMode) {
       const option = this.configOptions.find((c) => c.category === "mode");
       if (option) await writeConfig(option, mode);
       else {
         await connection.setSessionMode({ sessionId: this.threadId, modeId: mode });
-        this.controls.currentMode = mode;
+        this.agentMode = mode;
       }
     }
+    this.showModes();
     const effort = this.configOptions.find((c) => c.category === "thought_level");
     if (effort && p["effort"] && p["effort"] !== effort.currentValue)
       await writeConfig(

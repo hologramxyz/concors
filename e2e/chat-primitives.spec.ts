@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
-import { chooseProvider } from "./support/agents.ts";
+import { chooseProvider, openStepRuns } from "./support/agents.ts";
 
 test("chat presents native forms, plan review, file content and durable attachment previews", async ({
   page,
@@ -58,6 +58,7 @@ test("chat presents native forms, plan review, file content and durable attachme
     const run = activity.last();
     await expect(activity).toHaveCount(2);
     await run.getByRole("button", { name: /^Worked for/ }).click();
+    await openStepRuns(run);
     await expect(run.getByRole("article", { name: "Tool call", exact: true })).toHaveCount(4);
     await expect(run).toContainText("Tool search");
     // Supervisor's own calls say what they did, not the tool's name and its operation. The verb
@@ -113,6 +114,7 @@ test("a command failure and its retry stay in one timed activity group", async (
     const allow = page.getByRole("button", { name: "Allow once", exact: true });
     await expect(allow).toBeVisible();
     await activityButton.click();
+    await openStepRuns(activity);
 
     const calls = activity.getByRole("article", { name: "Tool call", exact: true });
     // The retry is already visible while it waits for approval.
@@ -153,6 +155,7 @@ test("a command failure and its retry stay in one timed activity group", async (
     await expect(worked).toBeVisible();
     await expect(activity).toHaveCount(1);
     await worked.click();
+    await openStepRuns(activity);
     await expect(calls).toHaveCount(4);
     await expect(calls.nth(1)).toContainText(/pnpm test.*Exit code 103/);
   } finally {

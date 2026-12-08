@@ -2,6 +2,7 @@ import { expect, test, type Page, type FrameLocator, type Locator } from "@playw
 import { ids, SIDEBAR_TREE_FLAG, TERMINAL_PROFILE_FLAG, treeIds } from "../src/demo/fixtures";
 import { hold, swipe as touchSwipe, scrollTimelineUp } from "./support/swipe";
 import { reportNonMac } from "../../../e2e/support/platform.ts";
+import { openStepRuns } from "../../../e2e/support/agents.ts";
 import { BINDINGS, isCompactCommand } from "../../desktop/src/shortcuts/bindings";
 import { defaultKeymap, mainBinding, strokeLabel } from "../../desktop/src/shortcuts/keymap";
 const workspace = (page: Page) => page.frameLocator('iframe[title="Concors workspace"]');
@@ -618,6 +619,7 @@ test("desktop tool cards, diffs, MCP results, subagents and markdown fit a phone
   await scrollTimelineUp(page, ui.getByRole("log", { name: "Chat timeline" }), 400);
   await expect(ui.getByRole("button", { name: "Latest", exact: true })).toBeVisible();
   await run.getByRole("button").first().click();
+  await openStepRuns(run);
   const tools = run.getByRole("article", { name: "Tool call", exact: true });
   await expect(tools).toHaveCount(3);
   for (let i = 0; i < 3; i++) {

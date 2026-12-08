@@ -127,6 +127,7 @@ export function AgentComposer({
   agent,
   connected,
   reachable = connected,
+  writable = connected,
   onInterrupt,
   onSend,
   placeholder,
@@ -139,6 +140,12 @@ export function AgentComposer({
    * must not end dictation or blame the connection.
    */
   reachable?: boolean;
+  /**
+   * The person may write here: false in a read-only chat or while a chat action runs. Losing the
+   * connection does not take it away; typing goes on while the machine reconnects, and only
+   * sending waits for it.
+   */
+  writable?: boolean;
   onInterrupt: () => void;
   /** The user sent or queued a message: show the bottom of the chat. */
   onSend?: () => void;
@@ -868,8 +875,7 @@ export function AgentComposer({
       draft,
       editAck,
       expanded,
-      editable:
-        connected && !busy && !uncertain && !deferred && (!!agent.threadId || agentStarting),
+      editable: writable && !busy && !uncertain && !deferred && (!!agent.threadId || agentStarting),
       placeholder: prompt,
       active: looksActive,
       canSend:
@@ -1561,7 +1567,7 @@ export function AgentComposer({
                 onClick={compact ? expand : undefined}
                 enterKeyHint={compact ? "enter" : "send"}
                 maxLength={16000}
-                disabled={!connected || busy || uncertain || (!agent.threadId && !agentStarting)}
+                disabled={!writable || busy || uncertain || (!agent.threadId && !agentStarting)}
                 // Read-only, not disabled, so focus stays here for Escape and for typing after.
                 readOnly={!!deferred}
                 onChange={(e) => {

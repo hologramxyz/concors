@@ -10,7 +10,7 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { createServer, type ServerResponse } from "node:http";
-import { mkdir, mkdtemp, open, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -19,7 +19,7 @@ import { canBypassPermissions, ClaudeProvider, isPlaceholderModel } from "./clau
 import { OpenCodeProvider, resumableOpenCodeSessions } from "./opencode.ts";
 import { PiProvider } from "./pi.ts";
 import { launch } from "./launch.ts";
-import { object, type ConversationProvider } from "./contract.ts";
+import { object, string, type ConversationProvider } from "./contract.ts";
 import { AGENT_INSTRUCTIONS } from "../instructions.ts";
 
 vi.mock("./launch.ts", () => ({ launch: vi.fn() }));
@@ -403,6 +403,76 @@ it("resumes a Claude chat whose transcript is too large to read back, without it
   const resumed = object(await provider.request("thread/resume", { threadId }));
   expect(object(resumed["thread"])).toMatchObject({ id: threadId, turns: [] });
   expect(opened.at(-1)?.resume).toBe(threadId);
+  await provider.close();
+});
+it("forks a Claude chat whose transcript is too large to read, whole or before a turn", async () => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "concors-claude-large-")));
+  const account = await realpath(await mkdtemp(join(tmpdir(), "concors-claude-account-")));
+  cleanup.push(() => rm(directory, { recursive: true, force: true }));
+  cleanup.push(() => rm(account, { recursive: true, force: true }));
+  await writeFile(join(directory, process.platform === "win32" ? "claude.cmd" : "claude"), "", {
+    mode: 0o755,
+  });
+  vi.stubEnv("PATH", directory);
+  // Three turns, the second carrying a 65 MB screenshot, past what the daemon reads whole.
+  const threadId = "4b8686b9-7634-432b-b0a8-91460c0dcb15";
+  const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const screenshot = "A".repeat(65 * 1024 * 1024);
+  const entry = (n: number, type: "user" | "assistant", content: unknown) =>
+    JSON.stringify({
+      type,
+      uuid: id(n),
+      parentUuid: n === 1 ? null : id(n - 1),
+      sessionId: threadId,
+      isSidechain: false,
+      timestamp: "2026-12-06T12:00:00.000Z",
+      message: { role: type, content },
+    });
+  const project = join(account, "projects", directory.replace(/[^a-zA-Z0-9]/g, "-"));
+  await mkdir(project, { recursive: true });
+  await writeFile(
+    join(project, `${threadId}.jsonl`),
+    [
+      entry(1, "user", "Fix the composer"),
+      entry(2, "assistant", [{ type: "text", text: "Done." }]),
+      entry(3, "user", [
+        { type: "text", text: "It still wraps" },
+        { type: "image", source: { type: "base64", media_type: "image/png", data: screenshot } },
+      ]),
+      entry(4, "assistant", [{ type: "text", text: "Fixed the toolbar." }]),
+      entry(5, "user", "Now the tests"),
+      entry(6, "assistant", [{ type: "text", text: "They pass." }]),
+    ].join("\n") + "\n",
+  );
+  const createQuery = vi.fn(() => {
+    const messages = new PassThrough({ objectMode: true });
+    return Object.assign(messages, {
+      initializationResult: async () => ({
+        models: [{ value: "default", displayName: "Default" }],
+      }),
+      getContextUsage: async () => ({ model: "claude-sonnet-5" }),
+      close: () => {
+        messages.end();
+      },
+    }) as unknown as Query;
+  });
+  const provider = new ClaudeProvider(directory, vi.fn(), createQuery, launch, account);
+  await provider.initialize();
+  await provider.request("thread/resume", { threadId });
+  const forked = async (params: Record<string, unknown> = {}) => {
+    const thread = object(object(await provider.request("session/fork", params))["thread"]);
+    const lines = (await readFile(join(project, `${string(thread["id"])}.jsonl`), "utf8"))
+      .trimEnd()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { type: string; forkedFrom?: { messageUuid: string } });
+    return lines.flatMap((line) => (line.forkedFrom ? [line.forkedFrom.messageUuid] : []));
+  };
+
+  expect(await forked()).toEqual([1, 2, 3, 4, 5, 6].map(id));
+  expect(await forked({ before: { nativeTurnId: id(5) } })).toEqual([1, 2, 3, 4].map(id));
+  await expect(forked({ before: { nativeTurnId: id(9) } })).rejects.toThrow(
+    "Claude Code no longer has that point in its transcript",
+  );
   await provider.close();
 });
 it("offers only OpenCode conversations someone wrote in, in this directory", () => {
@@ -995,6 +1065,113 @@ it("tells the user how to sign in when an ACP agent answers session/new with aut
     await expect(provider.request("thread/start", {})).rejects.toThrow(
       `${label} requires authentication. ${hint}`,
     );
+  }
+});
+it("offers Antigravity a Bypass permissions mode that allows each command, until left", async () => {
+  // Antigravity's own modes, sent as a config option as agy 1.5 does; none skips every approval.
+  // It offers Auto only where it can sandbox the terminal, which a Linux machine may not allow.
+  for (const [id, agyModes, base] of [
+    ["antigravity", ["default", "accept-edits", "auto", "plan"], "auto"],
+    ["antigravity", ["default", "accept-edits", "plan"], "accept-edits"],
+    ["fixture-acp", ["default", "accept-edits", "auto", "plan"], ""],
+  ] as const) {
+    const process = child();
+    let mode = "default";
+    const set: string[] = [];
+    const outcomes: unknown[] = [];
+    const modeOption = () => ({
+      id: "mode",
+      name: "Mode",
+      category: "mode" as const,
+      type: "select" as const,
+      currentValue: mode,
+      options: agyModes.map((value) => ({ value, name: value })),
+    });
+    new AgentSideConnection(
+      (client) => ({
+        initialize: async () => ({
+          protocolVersion: PROTOCOL_VERSION,
+          agentCapabilities: {},
+          authMethods: [],
+        }),
+        authenticate: async () => ({}),
+        newSession: async () => ({ sessionId: "s1", configOptions: [modeOption()] }),
+        setSessionConfigOption: async (p) => {
+          mode = String(p.value);
+          set.push(mode);
+          return { configOptions: [modeOption()] };
+        },
+        cancel: async () => {
+          /* Turns finish on their own here. */
+        },
+        prompt: async (p) => {
+          // Even Auto asks before what it cannot undo, which bypass then allows too.
+          const { outcome } = await client.requestPermission({
+            sessionId: p.sessionId,
+            options: [
+              { optionId: "allow", name: "Allow", kind: "allow_once" },
+              { optionId: "deny", name: "Deny", kind: "reject_once" },
+            ],
+            toolCall: { toolCallId: "rm", title: "rm build.log", rawInput: { CommandLine: "rm" } },
+          });
+          outcomes.push(outcome);
+          return { stopReason: "end_turn" as const };
+        },
+      }),
+      ndJsonStream(
+        Writable.toWeb(process.stdout as PassThrough),
+        Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+      ),
+    );
+    const asked: string[] = [];
+    const provider = new AcpProvider(
+      tmpdir(),
+      async (method) => {
+        asked.push(method);
+        return { decision: "decline" };
+      },
+      { id, label: id, engine: "acp", command: ["fixture"], enabled: true },
+      () => process,
+    );
+    const { notifications } = observe(provider);
+    await provider.initialize();
+    await provider.request("thread/start", {});
+    const modes = () =>
+      provider
+        .request("session/controls")
+        .then((c) => object(c))
+        .then((c) => ({
+          current: c["currentMode"],
+          ids: (c["modes"] as { id: string }[]).map((m) => m.id),
+        }));
+    const completed = (count: number) =>
+      expect
+        .poll(() => notifications.filter((n) => n.method === "turn/completed").length)
+        .toBe(count);
+
+    if (id === "fixture-acp") {
+      // Only Antigravity is known to need it; another agent keeps exactly its own modes.
+      expect(await modes()).toEqual({ current: "default", ids: [...agyModes] });
+      continue;
+    }
+    expect(await modes()).toEqual({
+      current: "default",
+      ids: [...agyModes, "bypassPermissions"],
+    });
+
+    await provider.request("turn/start", { ...turn, nativeMode: "bypassPermissions" });
+    await completed(1);
+    expect(set).toEqual([base]);
+    expect(asked).toEqual([]);
+    expect(outcomes).toEqual([{ outcome: "selected", optionId: "allow" }]);
+    expect(await modes()).toMatchObject({ current: "bypassPermissions" });
+
+    await provider.request("turn/start", { ...turn, nativeMode: "default" });
+    await completed(2);
+    expect(set).toEqual([base, "default"]);
+    expect(asked).toEqual(["item/commandExecution/requestApproval"]);
+    expect(outcomes.at(-1)).toEqual({ outcome: "selected", optionId: "deny" });
+    expect(await modes()).toMatchObject({ current: "default" });
   }
 });
 it("recovers ACP turns with stable chunk identities instead of appending duplicate replay items", async () => {

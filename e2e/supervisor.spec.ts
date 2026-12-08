@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DaemonConnection, describeDaemonEndpoint } from "../packages/daemon-client/src/index.ts";
 import { test, expect, signedIn } from "./signed-in.ts";
-import { chooseProvider } from "./support/agents.ts";
+import { chooseProvider, openStepRuns } from "./support/agents.ts";
 import { mockDictation } from "./support/dictation.ts";
 import { reportNonMac } from "./support/platform.ts";
 import { seedProject } from "./support/projects.ts";
@@ -403,6 +403,7 @@ test("the Supervisor's own tool calls say what they did to which chat, never its
     const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-/;
     await expect(run).not.toContainText(uuid);
     await run.getByRole("button").first().click();
+    await openStepRuns(run);
     // The chats are named from the Supervisor's mention list.
     for (const line of [
       /Searched chats for\s*touch targets/,
