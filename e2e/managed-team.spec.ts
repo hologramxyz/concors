@@ -118,25 +118,34 @@ test("two teammates use the shared board and only the sender runs delegated work
     await page.getByLabel("@chief", { exact: true }).check();
     await button(page, "Create channel").click();
     await button(other, "shipping").click();
-    await other
-      .getByLabel("Personal workspace for this request")
-      .selectOption({ label: "Personal QA" });
+    // The workspace is the sender's own; a bot may only ask to work there.
+    await other.getByRole("button", { name: "Workspace for this message" }).click();
+    await other.getByRole("menuitem", { name: "Personal QA" }).click();
     await other
       .getByLabel("Message", { exact: true })
       .fill("@chief start a QA session and create the release checklist");
     await button(other, "Send message").click();
+    // Telling a coding agent what to do waits for the sender, on their machine.
+    const action = other.locator('[data-team-action="start_session"]');
+    await expect(action).toContainText("Waiting for you", { timeout: 20000 });
+    await expect(action).toContainText("Check onboarding.");
+    await expect(page.locator('[data-team-action="start_session"]')).toHaveCount(0);
+    await action.getByRole("button", { name: "Run on my machine" }).click();
     await expect(other.getByText("Started Team QA in Personal QA")).toBeVisible({ timeout: 20000 });
     await expect(page.getByRole("log")).toContainText("I created the release checklist");
-    await expect(page.getByRole("log")).toContainText("Machine confirmed: start session.");
+    await expect(page.getByRole("log")).toContainText(
+      "Done on Teammate’s machine: started codex session “Team QA”.",
+    );
     await expect(page.getByText("Started Team QA in Personal QA")).toHaveCount(0);
-    await expect(
-      page
-        .getByLabel("Personal workspace for this request")
-        .locator("option", { hasText: "Personal QA" }),
-    ).toHaveCount(0);
+    await page.getByRole("button", { name: "Workspace for this message" }).click();
+    await expect(page.getByRole("menuitem", { name: "Personal QA" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await other.getByLabel("Message", { exact: true }).fill("@chief ready for review");
     await button(other, "Send message").click();
-    await expect(other.getByRole("log")).toContainText("Moved Release checklist to review");
+    // What the bot did arrives as cards: the task, now in review, and the shared PR.
+    await expect(other.getByRole("log")).toContainText("Ready for review.");
+    await expect(other.getByRole("log")).toContainText("Task · In review");
+    await expect(other.getByRole("log")).toContainText("Onboarding QA");
     await button(other, "Tasks").click();
     await expect(other.getByText("Release checklist", { exact: true })).toBeVisible();
     await expect(other.getByRole("region", { name: "In review" })).toContainText(
@@ -150,7 +159,7 @@ test("two teammates use the shared board and only the sender runs delegated work
     await button(other, "Artifacts").click();
     await expect(other.getByText("QA notes", { exact: true })).toBeVisible();
     await button(other, "Pilot").click();
-    await expect(other.getByRole("heading", { name: /Your bot credits/ })).toContainText("$9.9780");
+    await expect(other.getByRole("heading", { name: /Your bot credits/ })).toContainText("$9.98");
   } finally {
     await peer.close();
     child.kill("SIGTERM");

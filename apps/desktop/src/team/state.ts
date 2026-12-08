@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { api } from "@/auth/api";
 import { useApiResource } from "@/data/api-resource";
 import type { TeamView } from "@concors/api-client";
@@ -7,6 +7,28 @@ export type TeamSection =
 interface Place {
   section: TeamSection;
   room?: string;
+  /** The task whose details are open beside the board. */
+  task?: string;
+}
+type Seen = Record<string, string>;
+const seenKey = (user: string) => "concors:team-seen:" + user;
+function readSeen(user: string | null): Seen {
+  if (!user) return {};
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(seenKey(user)) ?? "{}");
+    return value && typeof value === "object" ? (value as Seen) : {};
+  } catch {
+    return {};
+  }
+}
+/**
+ * A conversation is unread when its latest message is newer than when this person last had it
+ * open on this device. Opening it, or a new message arriving while it is open, marks it read.
+ */
+export function isUnread(room: TeamView["rooms"][number], seen: Seen) {
+  if (!room.lastAt) return false;
+  const at = seen[room.id];
+  return !at || Date.parse(room.lastAt) > Date.parse(at);
 }
 export function useTeamState(user: string | null, open: () => void) {
   const home = useApiResource("team-home", () => api.teamHome(), { enabled: !!user });
@@ -15,8 +37,29 @@ export function useTeamState(user: string | null, open: () => void) {
   const id = team?.id ?? "";
   const data = useApiResource("team:" + id, () => api.teamView(id), { enabled: !!user && !!id });
   const [place, setPlace] = useState<Place>({ section: "tasks" });
-  const go = (section: TeamSection, room?: string) => {
-    setPlace(room ? { section, room } : { section });
+  // What this person has read, kept per person; another sign-in brings its own.
+  const [read, setRead] = useState(() => ({ user, seen: readSeen(user) }));
+  if (read.user !== user) setRead({ user, seen: readSeen(user) });
+  const seen = read.seen;
+  const markSeen = useCallback(
+    (room: string, at: string | null) => {
+      if (!user || !at) return;
+      setRead((current) => {
+        const before = current.seen[room];
+        if (before && Date.parse(before) >= Date.parse(at)) return current;
+        const next = { ...current.seen, [room]: at };
+        try {
+          localStorage.setItem(seenKey(user), JSON.stringify(next));
+        } catch {
+          // A full or unavailable store only means the dot comes back after a reload.
+        }
+        return { user, seen: next };
+      });
+    },
+    [user],
+  );
+  const go = (section: TeamSection, room?: string, task?: string) => {
+    setPlace({ section, ...(room ? { room } : {}), ...(task ? { task } : {}) });
     open();
   };
   const switchTeam = (id: string) => {
@@ -33,7 +76,7 @@ export function useTeamState(user: string | null, open: () => void) {
     }, 5000);
     return () => clearInterval(timer);
   }, [id, user, data.resource, home.resource]);
-  return { user, home, data, team, place, go, switchTeam };
+  return { user, home, data, team, place, go, switchTeam, seen, markSeen };
 }
 export const TeamContext = createContext<ReturnType<typeof useTeamState> | null>(null);
 export function useTeam() {
@@ -48,4 +91,22 @@ export function roomName(room: TeamView["rooms"][number], data: TeamView, user: 
     data.members.find((m) => m.id !== user && room.people.includes(m.id))?.name ??
     room.name
   );
+}
+/** Who wrote a message or made a task: a bot by its handle, a person by name. */
+export function authorOf(view: TeamView, ids: { botId: string | null; userId: string | null }) {
+  const bot = ids.botId ? view.bots.find((b) => b.id === ids.botId) : undefined;
+  if (bot) return { kind: "bot" as const, id: bot.id, name: bot.name };
+  const person = ids.userId ? view.members.find((m) => m.id === ids.userId) : undefined;
+  if (person) return { kind: "person" as const, id: person.id, name: person.name };
+  return null;
+}
+export const STAGES = [
+  { id: "backlog", name: "Backlog" },
+  { id: "todo", name: "Todo" },
+  { id: "working", name: "In progress" },
+  { id: "review", name: "In review" },
+  { id: "done", name: "Done" },
+] as const;
+export function shortTime(at: string) {
+  return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }

@@ -1,90 +1,130 @@
-import { Box, GitPullRequest, Hash, Kanban, MessagesSquare, Plus, Users } from "lucide-react";
-import { SidebarSection } from "@/components/sidebar-section";
-import { useTeam, roomName, type TeamSection } from "./state";
+import { Box, GitPullRequest, Hash, Plus, SquareKanban, Users } from "lucide-react";
 import { cn } from "cn";
+import { SidebarSection } from "@/components/sidebar-section";
+import { SidebarDot } from "@/workspace/sidebar-tabs";
+import { BotAvatar, PersonAvatar } from "./avatars";
+import { isUnread, roomName, useTeam, type TeamSection } from "./state";
+
+/** Kept for callers that draw a bot's face inline. */
 export function BotMark({ name }: { name: string }) {
-  const i = Array.from(name).reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 4;
-  const paths = [
-    "M3 20v-8a9 9 0 1 1 18 0v8z",
-    "M7 2h10l6 10-6 10H7L1 12z",
-    "M12 3c8-6 15 2 9 9 6 8-2 15-9 9-8 6-15-2-9-9-6-8 2-15 9-9z",
-    "M12 1 23 12 12 23 1 12z",
-  ];
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4 shrink-0">
-      <path d={paths[i]} fill={["#a99ed1", "#deae74", "#91bcb0", "#85acd6"][i]} />
-      <path d="M9 11v3m6-3v3" stroke="#25242a" strokeWidth="2" strokeLinecap="round" />
-    </svg>
-  );
+  return <BotAvatar name={name} size={16} />;
 }
+
+const row =
+  "flex w-full items-center gap-2 rounded-md px-2 py-2 text-ui hover:bg-sidebar-accent/70 text-left";
+
+/**
+ * The team's part of the sidebar: its board, pull requests and artifacts, then direct messages
+ * with people and bots, then channels. A conversation with something new is in bold with a dot.
+ */
 export function TeamSidebar({ active }: { active: boolean }) {
-  const { user, team, data, go, home, place } = useTeam();
+  const { user, team, data, go, home, place, seen } = useTeam();
   const view = data.data;
   if (!user || !home.data) return null;
-  const item = (section: TeamSection, label: string, icon: React.ReactNode, room?: string) => {
-    const on = active && place.section === section && place.room === room;
-    return (
-      <button
-        key={room ?? section}
-        type="button"
-        aria-current={on ? "page" : undefined}
-        onClick={() => go(section, room)}
-        className={cn(
-          "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-ui hover:bg-sidebar-accent",
-          on ? "bg-sidebar-accent" : "text-muted-foreground",
-        )}
-      >
-        {icon}
-        <span className="truncate">{label}</span>
-      </button>
-    );
-  };
+  const on = (section: TeamSection, room?: string) =>
+    active && place.section === section && place.room === room;
+  const item = (
+    section: TeamSection,
+    label: string,
+    icon: React.ReactNode,
+    extra?: { room?: string; count?: number; unread?: boolean },
+  ) => (
+    <button
+      key={extra?.room ?? section}
+      type="button"
+      aria-label={label}
+      aria-current={on(section, extra?.room) ? "page" : undefined}
+      data-unread={extra?.unread || undefined}
+      onClick={() => go(section, extra?.room)}
+      className={cn(
+        row,
+        on(section, extra?.room)
+          ? "bg-sidebar-accent text-sidebar-foreground hover:bg-sidebar-accent"
+          : extra?.unread
+            ? "font-medium text-sidebar-foreground"
+            : "text-muted-foreground",
+      )}
+    >
+      <span className="flex size-4 shrink-0 items-center justify-center">{icon}</span>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {extra?.unread ? (
+        <span aria-hidden="true" title="Unread" className="flex size-4 items-center justify-center">
+          <SidebarDot dot="done" />
+        </span>
+      ) : extra?.count ? (
+        <span aria-hidden="true" className="text-xs text-muted-foreground tabular-nums">
+          {extra.count}
+        </span>
+      ) : null}
+    </button>
+  );
   const add = (section: TeamSection, name: string) => (
     <button
       type="button"
-      className="rounded p-1 hover:bg-sidebar-accent"
+      className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
       aria-label={name}
       onClick={() => go(section)}
     >
       <Plus className="size-3.5" />
     </button>
   );
+  const open = view?.tasks.filter((t) => t.stage !== "done").length ?? 0;
+  const pulls = view?.pulls.filter((p) => !p.mergedAt).length ?? 0;
   return (
-    <div className="space-y-2">
-      {item("settings", team?.name ?? "Teams", <Users className="size-4" />)}
-      {team && (
-        <>
-          <div>
-            {item("tasks", "Tasks", <Kanban className="size-4" />)}
-            {item("prs", "Pull requests", <GitPullRequest className="size-4" />)}
-            {item("artifacts", "Artifacts", <Box className="size-4" />)}
-          </div>
-          {(["dm", "channel"] as const).map((kind) => (
-            <SidebarSection
-              key={kind}
-              title={kind === "dm" ? "Direct messages" : "Channels"}
-              action={add(kind, kind === "dm" ? "New direct message" : "New channel")}
-            >
+    <div className="space-y-4">
+      <div className="space-y-0.5">
+        {item("settings", team?.name ?? "Teams", <Users className="size-4" />)}
+        {team && (
+          <>
+            {item("tasks", "Tasks", <SquareKanban className="size-4" />, { count: open })}
+            {item("prs", "Pull requests", <GitPullRequest className="size-4" />, { count: pulls })}
+            {item("artifacts", "Artifacts", <Box className="size-4" />, {
+              count: view?.artifacts.length ?? 0,
+            })}
+          </>
+        )}
+      </div>
+      {team &&
+        (["dm", "channel"] as const).map((kind) => (
+          <SidebarSection
+            key={kind}
+            title={kind === "dm" ? "Direct messages" : "Channels"}
+            action={add(kind, kind === "dm" ? "New direct message" : "New channel")}
+          >
+            <div className="space-y-0.5">
               {view?.rooms
                 .filter((r) => r.kind === kind)
-                .map((room) =>
-                  item(
+                .map((room) => {
+                  const name = roomName(room, view, user);
+                  const bot = view.bots.find((b) => room.bots.includes(b.id));
+                  const person = view.members.find(
+                    (m) => m.id !== user && room.people.includes(m.id),
+                  );
+                  return item(
                     "room",
-                    roomName(room, view, user),
+                    name,
                     room.kind === "channel" ? (
                       <Hash className="size-4" />
-                    ) : room.bots.length ? (
-                      <BotMark name={roomName(room, view, user)} />
+                    ) : bot ? (
+                      <BotAvatar name={bot.name} size={18} />
                     ) : (
-                      <MessagesSquare className="size-4" />
+                      <PersonAvatar id={person?.id ?? room.id} name={name} size={18} />
                     ),
-                    room.id,
-                  ),
-                )}
-            </SidebarSection>
-          ))}
-        </>
-      )}
+                    { room: room.id, unread: !on("room", room.id) && isUnread(room, seen) },
+                  );
+                })}
+              {!view?.rooms.some((r) => r.kind === kind) && (
+                <button
+                  type="button"
+                  onClick={() => go(kind === "dm" ? "dm" : "channel")}
+                  className="px-2 py-1 text-left text-xs text-muted-foreground hover:text-sidebar-foreground"
+                >
+                  {kind === "dm" ? "Message a teammate or a bot" : "Start a channel"}
+                </button>
+              )}
+            </div>
+          </SidebarSection>
+        ))}
     </div>
   );
 }

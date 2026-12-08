@@ -1,27 +1,42 @@
 import { useState, type FormEvent, type ReactNode } from "react";
+import { Check, ChevronDown, CreditCard, Plus, Users } from "lucide-react";
+import type { TeamCommand, TeamView } from "@concors/api-client";
+import { cn } from "cn";
 import { api } from "@/auth/api";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { openExternal } from "@/tauri";
+import { BotAvatar, PersonAvatar } from "./avatars";
+import { TeamHeader } from "./parts";
 import { useTeam } from "./state";
-import { BotMark } from "./sidebar";
-import type { TeamCommand, TeamView } from "@concors/api-client";
 
-export function Submit({
-  label,
-  run,
-  children,
-  disabled = false,
-}: {
-  label: string;
-  run: (form: FormData) => Promise<void>;
-  children?: ReactNode;
-  disabled?: boolean;
-}) {
+const value = (f: FormData, key: string) => String(f.get(key) ?? "").trim();
+const values = (f: FormData, key: string) => f.getAll(key).map(String);
+const field = "grid gap-1.5 text-ui";
+const select =
+  "h-9 w-full rounded-md border bg-transparent px-2.5 text-ui outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+/** A form that shows its own errors and stays put while it works. */
+function useSubmit(run: (form: FormData) => Promise<void>) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const submit = async (e: FormEvent<HTMLFormElement>) => {
+  const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (busy) return;
     const form = e.currentTarget;
@@ -36,81 +51,89 @@ export function Submit({
       setBusy(false);
     }
   };
-  return (
-    <form
-      onSubmit={(e) => void submit(e)}
-      className="grid max-w-xl gap-3 rounded-lg border bg-card p-4"
-    >
-      {children}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      <Button type="submit" className="justify-self-start" disabled={busy || disabled}>
-        {busy ? "Working…" : label}
-      </Button>
-    </form>
-  );
+  return { busy, error, onSubmit: (e: FormEvent<HTMLFormElement>) => void onSubmit(e) };
 }
-const value = (f: FormData, key: string) => String(f.get(key) ?? "").trim();
-const values = (f: FormData, key: string) => f.getAll(key).map(String);
-function People({
-  items,
-  selected = [],
+function Choice({
+  name,
+  value: id,
+  type = "checkbox",
+  checked,
+  aside,
+  children,
 }: {
-  items: { id: string; name: string }[];
-  selected?: string[];
+  name: string;
+  value: string;
+  type?: "checkbox" | "radio";
+  checked?: boolean;
+  /** Shown beside the choice, outside its label, so it is not part of the choice's name. */
+  aside?: ReactNode;
+  children: ReactNode;
 }) {
   return (
-    <fieldset className="grid gap-1">
-      <legend className="mb-1 text-xs text-muted-foreground">People</legend>
-      {items.map((p) => (
-        <label key={p.id} className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            name="people"
-            value={p.id}
-            defaultChecked={selected.includes(p.id)}
-          />
+    <div className="flex items-center gap-2 rounded-lg pr-2 hover:bg-muted has-checked:bg-muted/60">
+      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-2 py-1.5 text-ui">
+        <input
+          type={type}
+          name={name}
+          value={id}
+          defaultChecked={checked}
+          className="size-4 accent-[var(--foreground)]"
+        />
+        {children}
+      </label>
+      {aside && <span className="shrink-0 truncate text-xs text-muted-foreground">{aside}</span>}
+    </div>
+  );
+}
+function Picker({
+  title,
+  people,
+  bots,
+  selected = [],
+}: {
+  title?: string;
+  people: { id: string; name: string }[];
+  bots?: TeamView["bots"];
+  selected?: string[];
+}) {
+  if (!people.length && !bots?.length) return null;
+  return (
+    <fieldset className="grid gap-0.5">
+      {title && <legend className="mb-1 text-xs font-medium text-muted-foreground">{title}</legend>}
+      {people.map((p) => (
+        <Choice key={p.id} name="people" value={p.id} checked={selected.includes(p.id)}>
+          <PersonAvatar id={p.id} name={p.name} size={20} />
           {p.name}
-        </label>
+        </Choice>
+      ))}
+      {bots?.map((b) => (
+        <Choice key={b.id} name="bots" value={b.id} aside={b.model}>
+          <BotAvatar name={b.name} size={20} />@{b.name}
+        </Choice>
       ))}
     </fieldset>
   );
 }
-function Bots({ items }: { items: TeamView["bots"] }) {
-  return (
-    <fieldset className="grid gap-1">
-      <legend className="mb-1 text-xs text-muted-foreground">Bots</legend>
-      {items
-        .filter((b) => b.canDm)
-        .map((b) => (
-          <label className="flex items-center gap-2" key={b.id}>
-            <input type="checkbox" name="bots" value={b.id} />
-            <BotMark name={b.name} />@{b.name}
-          </label>
-        ))}
-    </fieldset>
-  );
-}
-const selectClass = "rounded-md border bg-background px-2 py-1.5 text-sm";
-export function ConversationForm({
+
+/** Start a DM or a channel, make a bot, or add people and bots to a channel. */
+export function ConversationDialog({
   mode,
   roomId,
+  onClose,
 }: {
   mode: "dm" | "channel" | "bot" | "add";
   roomId?: string;
+  onClose: () => void;
 }) {
   const { user, team, data, home, go } = useTeam();
-  if (!team || !data.data || !home.data) return null;
-  const { members, bots } = data.data;
-  const peers = members.filter((m) => m.id !== user);
-  const models = home.data.models;
-  const run = async (f: FormData) => {
+  const view = data.data;
+  const models = home.data?.models ?? [];
+  const room = view?.rooms.find((r) => r.id === roomId);
+  const { busy, error, onSubmit } = useSubmit(async (f) => {
+    if (!team || !view) return;
     let op: TeamCommand;
     const people = values(f, "people"),
-      botIds = values(f, "bots");
+      bots = values(f, "bots");
     if (mode === "bot")
       op = {
         kind: "bot",
@@ -120,11 +143,8 @@ export function ConversationForm({
         people,
       };
     else if (mode === "dm") {
-      const recipient = value(f, "recipient"),
-        separator = recipient.indexOf(":");
-      const kind = recipient.slice(0, separator),
-        id = recipient.slice(separator + 1);
-      if (!id) throw new Error("Choose a recipient");
+      const [kind, id] = value(f, "recipient").split(":");
+      if (!id) throw new Error("Choose a person or a bot");
       op = {
         kind: "room",
         type: "dm",
@@ -132,9 +152,10 @@ export function ConversationForm({
         people: kind === "human" ? [id] : [],
         bots: kind === "bot" ? [id] : [],
       };
-    } else if (mode === "add" && roomId) op = { kind: "add", roomId, people, bots: botIds };
-    else op = { kind: "room", type: "channel", name: value(f, "name"), people, bots: botIds };
+    } else if (mode === "add" && roomId) op = { kind: "add", roomId, people, bots };
+    else op = { kind: "room", type: "channel", name: value(f, "name"), people, bots };
     let result = await api.teamCommand(team.id, op);
+    // A new bot opens straight into a direct message with it.
     if (mode === "bot")
       result = await api.teamCommand(team.id, {
         kind: "room",
@@ -144,219 +165,475 @@ export function ConversationForm({
         bots: [result.id],
       });
     await data.refresh();
+    onClose();
     go("room", result.id);
-  };
-  const label = {
-    bot: "Create bot",
-    channel: "Create channel",
+  });
+  if (!team || !view) return null;
+  const peers = view.members.filter((m) => m.id !== user);
+  const usable = view.bots.filter((b) => b.canDm);
+  const title = {
+    dm: "New direct message",
+    channel: "New channel",
+    bot: "New bot",
+    add: "Add to #" + (room?.name ?? "channel"),
+  }[mode];
+  const description = {
+    dm: "Message a teammate, or a bot you can use.",
+    channel: "People and bots together. Anyone here can ask the channel’s bots for help.",
+    bot: "Say its job in plain words, as you would to a new teammate. Its replies use the credits of whoever asks.",
+    add: "Everyone in the channel can mention the bots you add.",
+  }[mode];
+  const submit = {
     dm: "Open direct message",
+    channel: "Create channel",
+    bot: "Create bot",
     add: "Add participants",
   }[mode];
   return (
-    <Submit label={label} run={run} disabled={mode === "bot" && !models.length}>
-      {mode === "dm" ? (
-        <label className="grid gap-2">
-          Recipient
-          <select name="recipient" className={selectClass} required defaultValue="">
-            <option disabled value="">
-              Choose a person or bot
-            </option>
-            {peers.map((p) => (
-              <option key={p.id} value={"human:" + p.id}>
-                {p.name}
-              </option>
-            ))}
-            {bots
-              .filter((b) => b.canDm)
-              .map((b) => (
-                <option key={b.id} value={"bot:" + b.id}>
-                  @{b.name}
-                </option>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <form className="grid gap-4" onSubmit={onSubmit}>
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>{description}</DialogDescription>
+          </DialogHeader>
+          {mode === "dm" && (
+            <fieldset className="grid max-h-72 gap-0.5 overflow-y-auto">
+              <legend className="sr-only">Recipient</legend>
+              {peers.map((p) => (
+                <Choice key={p.id} type="radio" name="recipient" value={"human:" + p.id}>
+                  <PersonAvatar id={p.id} name={p.name} size={20} />
+                  {p.name}
+                </Choice>
               ))}
-          </select>
-        </label>
-      ) : (
-        mode !== "add" && (
-          <label className="grid gap-1">
-            {mode === "bot" ? "Bot name" : "Channel name"}
-            <Input
-              required
-              name="name"
-              maxLength={mode === "bot" ? 31 : 80}
-              pattern={mode === "bot" ? "[a-zA-Z][a-zA-Z0-9_\\-]*" : undefined}
-              placeholder={mode === "bot" ? "chief" : "release"}
-            />
-          </label>
-        )
-      )}
-      {mode === "bot" && (
-        <>
-          <label className="grid gap-1">
-            Model
-            <select name="model" required className={selectClass}>
-              {models.map((m) => (
-                <option key={m}>{m}</option>
+              {usable.map((b) => (
+                <Choice key={b.id} type="radio" name="recipient" value={"bot:" + b.id} aside="Bot">
+                  <BotAvatar name={b.name} size={20} />@{b.name}
+                </Choice>
               ))}
-            </select>
-          </label>
-          {!models.length && <p role="status">Managed inference has not been configured.</p>}
-          <label className="grid gap-1">
-            Job
-            <Textarea
-              required
-              name="instructions"
-              maxLength={1800}
-              placeholder="Triage release work and keep the board current."
-            />
-          </label>
-        </>
-      )}
-      {mode !== "dm" && <People items={peers} />}
-      {(mode === "channel" || mode === "add") && <Bots items={bots} />}
-    </Submit>
+              {!peers.length && !usable.length && (
+                <p className="text-ui text-muted-foreground">
+                  Invite a teammate or make a bot first.
+                </p>
+              )}
+            </fieldset>
+          )}
+          {(mode === "channel" || mode === "bot") && (
+            <label className={field}>
+              {mode === "bot" ? "Bot name" : "Channel name"}
+              <Input
+                required
+                name="name"
+                maxLength={mode === "bot" ? 31 : 80}
+                pattern={mode === "bot" ? "[a-zA-Z][a-zA-Z0-9_\\-]*" : undefined}
+                placeholder={mode === "bot" ? "chief" : "release"}
+              />
+            </label>
+          )}
+          {mode === "bot" && (
+            <>
+              <label className={field}>
+                Job
+                <Textarea
+                  required
+                  name="instructions"
+                  maxLength={1800}
+                  rows={3}
+                  placeholder="Keep the release board current and ask a coding agent to review each PR."
+                />
+              </label>
+              <label className={field}>
+                Model
+                <select name="model" required className={select}>
+                  {models.map((m) => (
+                    <option key={m}>{m}</option>
+                  ))}
+                </select>
+              </label>
+              {!models.length && (
+                <p role="status" className="text-xs text-muted-foreground">
+                  Managed models are not configured on this server yet.
+                </p>
+              )}
+              <Picker title="Who else can message it" people={peers} />
+            </>
+          )}
+          {mode === "channel" && (
+            <div className="grid gap-3">
+              <Picker title="People" people={peers} />
+              <Picker title="Bots" people={[]} bots={usable} />
+            </div>
+          )}
+          {mode === "add" && room && (
+            <div className="grid gap-3">
+              <Picker title="People" people={peers.filter((p) => !room.people.includes(p.id))} />
+              <Picker
+                title="Bots"
+                people={[]}
+                bots={usable.filter((b) => !room.bots.includes(b.id))}
+              />
+            </div>
+          )}
+          {error && (
+            <p role="alert" className="text-ui text-destructive">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy || (mode === "bot" && !models.length)}>
+              {busy ? "Working…" : submit}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
+
+function Section({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="space-y-2">
+      <div className="flex items-center gap-2">
+        <h3 className="flex-1 text-ui font-semibold">{title}</h3>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+const box = "divide-y rounded-xl border bg-card";
+
 export function TeamSettings({ allowCheckout = true }: { allowCheckout?: boolean }) {
   const { user, home, data, team, switchTeam, go } = useTeam();
   const info = home.data;
+  const view = data.data;
   const [notice, setNotice] = useState("");
-  if (!info) return <p>Loading teams…</p>;
-  return (
-    <div className="space-y-5">
-      {info.teams.length > 0 && (
-        <label className="grid max-w-xl gap-1">
-          Team
-          <select
-            className={selectClass}
-            value={team?.id ?? ""}
-            onChange={(e) => switchTeam(e.target.value)}
-          >
-            {info.teams.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {info.invitations.map((i) => (
-        <Submit
-          key={i.id}
-          label={"Join " + i.name}
-          run={async () => {
-            const r = await api.joinTeam(i.id);
-            await home.refresh();
-            switchTeam(r.id);
-          }}
-        />
-      ))}
-      <Submit
-        label="Create team"
-        run={async (f) => {
-          const r = await api.createTeam(value(f, "name"));
-          await home.refresh();
-          switchTeam(r.id);
-        }}
-      >
-        <label className="grid gap-1">
-          New team name
-          <Input required name="name" maxLength={80} />
-        </label>
-      </Submit>
-      {team?.owner === user && team && (
-        <Submit
-          label="Invite teammate"
-          run={async (f) => {
-            await api.teamCommand(team.id, { kind: "invite", email: value(f, "email") });
-            setNotice("Invitation is ready for " + value(f, "email"));
-          }}
-        >
-          <label className="grid gap-1">
-            Teammate’s sign-in email
-            <Input name="email" type="email" required />
-          </label>
-          <p className="text-xs text-muted-foreground">They can accept under Teams in Concors.</p>
-        </Submit>
-      )}
-      {notice && <p role="status">{notice}</p>}
-      {team && (
-        <section className="space-y-2">
-          <div className="flex items-center gap-3">
-            <h3 className="font-medium">Managed bots</h3>
-            <Button size="sm" variant="outline" onClick={() => go("bot")}>
-              New bot
-            </Button>
-          </div>
-          {data.data?.bots.map((b) => (
-            <details key={b.id} className="rounded-md border p-2">
-              <summary className="cursor-pointer">
-                @{b.name} · {b.model}
-              </summary>
-              {b.owner === user && info.models.length > 0 && (
-                <Submit
-                  label="Save model"
-                  run={async (f) => {
-                    await api.teamCommand(team.id, {
-                      kind: "configure_bot",
-                      botId: b.id,
-                      model: value(f, "model"),
-                    });
-                    await data.refresh();
-                  }}
-                >
-                  <label className="grid gap-1">
-                    Model
-                    <select name="model" defaultValue={b.model} className={selectClass}>
-                      {info.models.map((model) => (
-                        <option key={model}>{model}</option>
-                      ))}
-                    </select>
-                  </label>
-                </Submit>
-              )}
-              {b.owner === user && (
-                <Submit
-                  label="Save DM access"
-                  run={async (f) => {
-                    await api.teamCommand(team.id, {
-                      kind: "share",
-                      botId: b.id,
-                      people: values(f, "people"),
-                    });
-                    await data.refresh();
-                  }}
-                >
-                  <People
-                    items={(data.data?.members ?? []).filter((m) => m.id !== user)}
-                    selected={b.sharedWith}
-                  />
-                </Submit>
-              )}
-            </details>
-          ))}
-        </section>
-      )}
-      <section className="grid gap-2">
-        <h3 className="font-medium">Your bot credits · ${(info.micros / 1e6).toFixed(4)}</h3>
-        <p className="text-sm text-muted-foreground">
-          Managed model usage plus 10%. Coding sessions use the account connected on your machine.
+  const [creating, setCreating] = useState(false);
+  const [sharing, setSharing] = useState<TeamView["bots"][number] | null>(null);
+  const create = useSubmit(async (f) => {
+    const r = await api.createTeam(value(f, "name"));
+    await home.refresh();
+    setCreating(false);
+    switchTeam(r.id);
+  });
+  const invite = useSubmit(async (f) => {
+    if (!team) return;
+    await api.teamCommand(team.id, { kind: "invite", email: value(f, "email") });
+    setNotice("Invitation is ready for " + value(f, "email") + ". They accept it under Teams.");
+  });
+  if (!info) return <p className="p-6 text-muted-foreground">Loading teams…</p>;
+  const createForm = (
+    <form onSubmit={create.onSubmit} className="flex flex-wrap items-end gap-2">
+      <label className={cn(field, "min-w-56 flex-1")}>
+        New team name
+        <Input required name="name" maxLength={80} placeholder="Hologram" />
+      </label>
+      <Button type="submit" disabled={create.busy}>
+        Create team
+      </Button>
+      {create.error && (
+        <p role="alert" className="w-full text-ui text-destructive">
+          {create.error}
         </p>
-        {allowCheckout && (
-          <Submit
-            label="Add $10 in credits"
-            disabled={!info.checkoutAvailable}
-            run={async () => {
-              const r = await api.buyTeamCredits();
-              await openExternal(r.url);
-            }}
-          />
+      )}
+    </form>
+  );
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <TeamHeader
+        icon={<Users className="size-4 text-muted-foreground" />}
+        title={team?.name ?? "Teams"}
+      >
+        {info.teams.length > 1 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="sm">
+                Switch team
+                <ChevronDown className="size-3" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {info.teams.map((t) => (
+                <DropdownMenuItem key={t.id} onSelect={() => switchTeam(t.id)}>
+                  <Check className={cn("size-4", t.id !== team?.id && "invisible")} />
+                  {t.name}
+                </DropdownMenuItem>
+              ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => setCreating(true)}>
+                <Plus className="size-4" />
+                New team
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
-        {info.ledger.slice(0, 5).map((row, i) => (
-          <div key={i} className="text-xs text-muted-foreground">
-            {row.model} · {row.status} · ${((row.charged ?? 0) / 1e6).toFixed(6)}
-          </div>
-        ))}
-      </section>
+        {info.teams.length === 1 && (
+          <Button variant="ghost" size="sm" onClick={() => setCreating(true)}>
+            <Plus />
+            New team
+          </Button>
+        )}
+      </TeamHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-3xl space-y-8 px-6 py-6">
+          {info.invitations.length > 0 && (
+            <Section title="Invitations">
+              <div className={box}>
+                {info.invitations.map((i) => (
+                  <div key={i.id} className="flex items-center gap-3 px-4 py-3">
+                    <Users className="size-4 text-muted-foreground" />
+                    <span className="flex-1 text-ui">
+                      You’re invited to <b>{i.name}</b>
+                    </span>
+                    <Button
+                      size="sm"
+                      onClick={async () => {
+                        const r = await api.joinTeam(i.id);
+                        await home.refresh();
+                        switchTeam(r.id);
+                      }}
+                    >
+                      Join {i.name}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </Section>
+          )}
+          {!info.teams.length && (
+            <Section title="Create a team">
+              <p className="text-ui text-muted-foreground">
+                A team shares a task board, pull requests, artifacts, channels and bots. Each person
+                keeps their own machines and chats.
+              </p>
+              {createForm}
+            </Section>
+          )}
+          {team && view && (
+            <Section title="Members">
+              <div className={box}>
+                {view.members.map((m) => (
+                  <div key={m.id} className="flex items-center gap-3 px-4 py-2.5">
+                    <PersonAvatar id={m.id} name={m.name} size={24} />
+                    <span className="flex-1 text-ui">
+                      {m.name}
+                      {m.id === user && <span className="text-muted-foreground"> (you)</span>}
+                    </span>
+                    {m.id === team.owner && (
+                      <span className="text-xs text-muted-foreground">Owner</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {team.owner === user && (
+                <form onSubmit={invite.onSubmit} className="flex flex-wrap items-end gap-2 pt-1">
+                  <label className={cn(field, "min-w-64 flex-1")}>
+                    Teammate’s sign-in email
+                    <Input name="email" type="email" required placeholder="name@company.com" />
+                  </label>
+                  <Button type="submit" variant="outline" disabled={invite.busy}>
+                    Invite teammate
+                  </Button>
+                  {invite.error && (
+                    <p role="alert" className="w-full text-ui text-destructive">
+                      {invite.error}
+                    </p>
+                  )}
+                </form>
+              )}
+              {notice && (
+                <p role="status" className="text-ui text-muted-foreground">
+                  {notice}
+                </p>
+              )}
+            </Section>
+          )}
+          {team && view && (
+            <Section
+              title="Bots"
+              action={
+                <Button size="sm" variant="outline" onClick={() => go("bot")}>
+                  <Plus />
+                  New bot
+                </Button>
+              }
+            >
+              <div className={box}>
+                {view.bots.map((b) => (
+                  <div key={b.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                    <BotAvatar name={b.name} size={28} />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-medium">@{b.name}</div>
+                      <div className="truncate text-xs text-muted-foreground">{b.instructions}</div>
+                    </div>
+                    {b.owner === user && info.models.length > 0 ? (
+                      <select
+                        aria-label={"Model for @" + b.name}
+                        className={cn(select, "h-8 w-auto max-w-56 text-xs")}
+                        defaultValue={b.model}
+                        onChange={async (e) => {
+                          await api.teamCommand(team.id, {
+                            kind: "configure_bot",
+                            botId: b.id,
+                            model: e.target.value,
+                          });
+                          await data.refresh();
+                        }}
+                      >
+                        {info.models.map((m) => (
+                          <option key={m}>{m}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="font-mono text-xs text-muted-foreground">{b.model}</span>
+                    )}
+                    {b.owner === user && (
+                      <Button size="sm" variant="ghost" onClick={() => setSharing(b)}>
+                        Sharing
+                      </Button>
+                    )}
+                  </div>
+                ))}
+                {!view.bots.length && (
+                  <p className="px-4 py-3 text-ui text-muted-foreground">
+                    No bots yet. A bot keeps the board current and asks coding agents on your own
+                    machine to do the work.
+                  </p>
+                )}
+              </div>
+            </Section>
+          )}
+          <Section title="Credits">
+            <div className="rounded-xl border bg-card p-4">
+              <div className="flex flex-wrap items-center gap-4">
+                <CreditCard className="size-5 text-muted-foreground" />
+                <div className="flex-1">
+                  <h4 className="text-ui font-semibold">
+                    Your bot credits · ${(info.micros / 1e6).toFixed(2)}
+                  </h4>
+                  <p className="text-xs text-muted-foreground">
+                    Bots’ replies cost what the model charges plus 10%. Coding sessions use the
+                    accounts connected on your own machine.
+                  </p>
+                </div>
+                {allowCheckout && (
+                  <Button
+                    disabled={!info.checkoutAvailable}
+                    onClick={async () => {
+                      const r = await api.buyTeamCredits();
+                      await openExternal(r.url);
+                    }}
+                  >
+                    Add $10 in credits
+                  </Button>
+                )}
+              </div>
+              {info.ledger.length > 0 && (
+                <table className="mt-4 w-full text-xs">
+                  <thead className="text-left text-muted-foreground">
+                    <tr>
+                      <th className="pb-1 font-medium">Model</th>
+                      <th className="pb-1 font-medium">When</th>
+                      <th className="pb-1 text-right font-medium">Charged</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {info.ledger.slice(0, 8).map((row, i) => (
+                      <tr key={i} className="border-t">
+                        <td className="py-1.5 font-mono">{row.model}</td>
+                        <td className="py-1.5 text-muted-foreground">
+                          {new Date(row.at).toLocaleString([], {
+                            month: "short",
+                            day: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                          {row.status !== "done" &&
+                            " · " + (row.status === "reserved" ? "running" : "not charged")}
+                        </td>
+                        <td className="py-1.5 text-right tabular-nums">
+                          ${((row.charged ?? 0) / 1e6).toFixed(4)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </Section>
+        </div>
+      </div>
+      {creating && (
+        <Dialog open onOpenChange={(open) => !open && setCreating(false)}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>New team</DialogTitle>
+              <DialogDescription>You’ll be its owner and can invite people.</DialogDescription>
+            </DialogHeader>
+            {createForm}
+          </DialogContent>
+        </Dialog>
+      )}
+      {sharing && team && view && (
+        <Dialog open onOpenChange={(open) => !open && setSharing(null)}>
+          <DialogContent className="sm:max-w-md">
+            <ShareForm
+              bot={sharing}
+              people={view.members.filter((m) => m.id !== user)}
+              onSave={async (people) => {
+                await api.teamCommand(team.id, { kind: "share", botId: sharing.id, people });
+                await data.refresh();
+                setSharing(null);
+              }}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
+  );
+}
+
+function ShareForm({
+  bot,
+  people,
+  onSave,
+}: {
+  bot: TeamView["bots"][number];
+  people: { id: string; name: string }[];
+  onSave: (people: string[]) => Promise<void>;
+}) {
+  const { busy, error, onSubmit } = useSubmit((f) => onSave(values(f, "people")));
+  return (
+    <form className="grid gap-4" onSubmit={onSubmit}>
+      <DialogHeader>
+        <DialogTitle>Who can message @{bot.name}</DialogTitle>
+        <DialogDescription>
+          Anyone in a channel with it can mention it there. These people can also message it
+          directly.
+        </DialogDescription>
+      </DialogHeader>
+      <Picker people={people} selected={bot.sharedWith} />
+      {error && (
+        <p role="alert" className="text-ui text-destructive">
+          {error}
+        </p>
+      )}
+      <DialogFooter>
+        <Button type="submit" disabled={busy}>
+          Save
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
