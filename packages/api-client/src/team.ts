@@ -52,7 +52,9 @@ export const teamOperation = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("follow_up"), sessionId: id, instruction: z.string() }),
   z.object({ kind: z.literal("interrupt_session"), sessionId: id }),
-  z.object({ kind: z.literal("review_pr"), ...pr }),
+  z.object({ kind: z.literal("read_session"), sessionId: id }),
+  z.object({ kind: z.literal("inspect_pr"), ...pr }),
+  z.object({ kind: z.literal("review_pr"), ...pr, provider: z.enum(["claude", "codex"]) }),
   z.object({ kind: z.literal("merge_pr"), ...pr, sha: z.string() }),
 ]);
 export const roomView = z.object({

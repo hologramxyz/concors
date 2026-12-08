@@ -35,6 +35,13 @@ export function TeamConversation({
     [error, setError] = useState(""),
     [members, setMembers] = useState(false),
     [result, setResult] = useState("");
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const retry = useRef({ id: crypto.randomUUID(), key: "" });
   const last = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -68,9 +75,35 @@ export function TeamConversation({
     const key = JSON.stringify([draft, binding]);
     if (key !== retry.current.key) retry.current = { key, id: crypto.randomUUID() };
     await doWork(async () => {
-      await api.sendTeamMessage(teamId, id, { id: retry.current.id, text: draft, binding });
+      const receipt = await api.sendTeamMessage(teamId, id, {
+        id: retry.current.id,
+        text: draft,
+        binding,
+      });
       setDraft("");
+      setProject("");
       retry.current.key = "";
+      if (binding && conn && mounted.current) {
+        const updated = await api.teamRoom(teamId, id);
+        const turns = new Set(
+          updated.turns.filter((t) => t.messageId === receipt.id).map((t) => t.id),
+        );
+        const completed: string[] = [];
+        for (const a of updated.actions) {
+          if (!mounted.current) break;
+          if (
+            turns.has(a.turnId) &&
+            a.status === "pending" &&
+            a.project === binding.project &&
+            a.machine === machine &&
+            a.operation.kind !== "merge_pr" &&
+            a.operation.kind !== "interrupt_session"
+          ) {
+            completed.push(await runPersonalAction(a, machine, conn));
+          }
+        }
+        setResult(completed.join("\n\n"));
+      }
     });
   };
   return (
@@ -158,7 +191,22 @@ export function TeamConversation({
               )}
             </div>
           ))}
-          {result && <pre className="rounded border p-2 text-xs whitespace-pre-wrap">{result}</pre>}
+          {result && (
+            <div className="space-y-1">
+              <p className="text-xs text-muted-foreground">
+                Result on your machine · only visible to you
+              </p>
+              <pre className="rounded border p-2 text-xs whitespace-pre-wrap">{result}</pre>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setDraft(result.slice(0, 4000))}
+              >
+                Use in message
+              </Button>
+            </div>
+          )}
           <div ref={last} />
         </div>
       </div>
@@ -221,6 +269,11 @@ export function TeamConversation({
                   </option>
                 ))}
               </select>
+            )}
+            {project && (
+              <span className="text-xs text-muted-foreground">
+                Use {project.name} for this message
+              </span>
             )}
             <Button
               className="ml-auto"
