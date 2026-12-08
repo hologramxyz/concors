@@ -25,6 +25,15 @@ export const teamView = z.object({
     entry.extend({ owner: id, model: z.string(), sharedWith: id.array(), canDm: z.boolean() }),
   ),
   tasks: z.array(z.object({ id, title: z.string(), stage: z.enum(["todo", "working", "done"]) })),
+  pulls: z.array(
+    z.object({
+      id,
+      repository: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
+      number: z.number().int().positive(),
+      title: z.string(),
+      mergedAt: z.string().nullable(),
+    }),
+  ),
   artifacts: z.array(
     z.object({
       id,

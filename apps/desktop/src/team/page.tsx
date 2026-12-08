@@ -82,9 +82,7 @@ export function TeamPage({
     bot: "New bot",
     room: "Conversation",
   }[section];
-  const pr = (url: string | null) =>
-    !!url && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+\/?$/i.test(url);
-  const links = data.data?.artifacts.filter((a) => pr(a.url) === (section === "prs")) ?? [];
+  const links = data.data?.artifacts ?? [];
   return (
     <section className="mx-auto max-w-6xl space-y-5 p-6" key={team?.id}>
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -108,16 +106,43 @@ export function TeamPage({
             </p>
           )}
         </>
-      ) : section === "prs" || section === "artifacts" ? (
+      ) : section === "prs" ? (
+        <ul className="divide-y rounded-lg border">
+          {data.data.pulls.map((pr) => (
+            <li key={pr.id}>
+              <button
+                type="button"
+                className="flex w-full items-center gap-3 p-3 text-left hover:bg-muted"
+                onClick={() =>
+                  void openExternal(
+                    "https://github.com/" + pr.repository + "/pull/" + pr.number,
+                  ).catch((e) => setError(describeAuthError(e)))
+                }
+              >
+                <GitPullRequest className="size-4 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <strong className="block text-sm">{pr.title}</strong>
+                  <span className="text-xs text-muted-foreground">
+                    {pr.repository} #{pr.number}
+                  </span>
+                </span>
+                {pr.mergedAt && <span className="text-xs">Merged</span>}
+                <ExternalLink className="size-3.5" />
+              </button>
+            </li>
+          ))}
+          {!data.data.pulls.length && (
+            <li className="p-3 text-sm text-muted-foreground">
+              Ask a bot to share a pull request with the team.
+            </li>
+          )}
+        </ul>
+      ) : section === "artifacts" ? (
         <div className="grid gap-3">
           {links.map((a) => (
             <article key={a.id} className="rounded-lg border bg-card p-3">
               <h3 className="flex items-center gap-2 text-sm font-medium">
-                {section === "prs" ? (
-                  <GitPullRequest className="size-4" />
-                ) : (
-                  <Box className="size-4" />
-                )}
+                <Box className="size-4" />
                 {a.title}
               </h3>
               {a.url && (
@@ -136,9 +161,7 @@ export function TeamPage({
           ))}
           {!links.length && (
             <p className="text-sm text-muted-foreground">
-              {section === "prs"
-                ? "Ask a bot to share a GitHub pull request with the team."
-                : "Ask a bot to publish a note or share a preview link."}
+              Ask a bot to publish a note or share a preview link.
             </p>
           )}
         </div>
