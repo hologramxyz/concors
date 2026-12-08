@@ -512,6 +512,7 @@ function AppContent() {
   // Seed the launch before fresh setup can finish, but keep the announcement out of setup.
   const whatsNew = useWhatsNew(desktopReady, establishedDevice);
   const whatsNewReady = desktopReady && establishedDevice;
+  const hasWhatsNew = whatsNew.cards.length > 0;
   const [replayingWhatsNew, setReplayingWhatsNew] = useState(false);
   const whatsNewTrigger = useRef<HTMLElement | null>(null);
   const openWhatsNew = (trigger: HTMLElement | null) => {
@@ -702,7 +703,7 @@ function AppContent() {
                           guest={guest}
                           canSetup={connection.workspaceReady && !!workspace}
                           whatsNew={
-                            whatsNewReady
+                            whatsNewReady && hasWhatsNew
                               ? { unread: whatsNew.unread, open: openWhatsNew }
                               : undefined
                           }
@@ -1026,7 +1027,7 @@ function AppContent() {
                       }}
                     />
                     {whatsNewReady &&
-                      (replayingWhatsNew || whatsNew.mode === "walkthrough" ? (
+                      (hasWhatsNew && (replayingWhatsNew || whatsNew.mode === "walkthrough") ? (
                         <Walkthrough
                           version={APP_VERSION}
                           cards={whatsNew.cards}
@@ -1042,7 +1043,6 @@ function AppContent() {
                       ) : whatsNew.mode === "toast" ? (
                         <UpdatedToast
                           version={APP_VERSION}
-                          onOpen={() => openWhatsNew(null)}
                           onDismiss={() => dismissWhatsNew(false)}
                         />
                       ) : null)}
