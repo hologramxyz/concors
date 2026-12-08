@@ -1,6 +1,6 @@
 # Teams pilot
 
-Open **Teams** in the sidebar while signed in. Create a team and invite another person using their verified Concors email. They accept the invitation in **Teams**. Each person selects their own machine in the existing switcher.
+Open **Teams** in the sidebar while signed in. The browser link `/?view=teams` also opens Teams when your machine is offline. Create a team and invite another person using their verified Concors email. They accept the invitation in **Teams**. Each person selects their own machine in the existing switcher.
 
 1. Under **Direct messages**, start a human DM or choose **New bot**. Give the bot a name, a job and a managed model. Its owner can change the model or direct-message access in team settings.
 2. Create a channel and add the people and bots who belong there. Channel members can mention any bot in that channel. A bot’s direct-message access is set separately. Messages between people do not consume credits.

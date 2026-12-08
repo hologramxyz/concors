@@ -105,11 +105,10 @@ const subscribeToNothing = () => () => undefined;
 const noPendingChunk = () => true;
 
 function initialView(): View {
-  return window.location.pathname === "/settings/billing"
-    ? "settings"
-    : new URLSearchParams(window.location.search).get("view") === "workspaces"
-      ? "projects"
-      : "supervisor";
+  if (window.location.pathname === "/settings/billing") return "settings";
+  const view = new URLSearchParams(window.location.search).get("view");
+  if (view === "teams") return "teams";
+  return view === "workspaces" ? "projects" : "supervisor";
 }
 
 export function App() {
@@ -478,10 +477,12 @@ function AppContent() {
     startupChunk?.subscribe ?? subscribeToNothing,
     startupChunk?.settled ?? noPendingChunk,
   );
+  // Team rooms and the board live on the control plane. Only machine views need a workspace.
+  const needsWorkspace = view !== "settings" && !(signedIn && view === "teams");
   const starting =
     auth.state.status === "restoring" ||
     (!shellShown && !startupChunkSettled) ||
-    (usable && !signingIn && view !== "settings" && openedScope !== hostScope && !workspace);
+    (usable && !signingIn && needsWorkspace && openedScope !== hostScope && !workspace);
   if (!shellShown && !starting && usable && !signingIn) setShellShown(true);
   useEffect(() => {
     if (starting || !usable || signingIn) return;
@@ -541,7 +542,10 @@ function AppContent() {
       >
         <StandaloneWindowBar />
         {starting ? (
-          <StartupScreen {...(usable ? { onOpenSettings: connectionSettings } : {})} />
+          <StartupScreen
+            {...(usable ? { onOpenSettings: connectionSettings } : {})}
+            {...(signedIn && needsWorkspace ? { onOpenTeams: () => setView("teams") } : {})}
+          />
         ) : auth.state.status !== "signed-in" ? (
           <AuthScreen
             state={auth.state}
