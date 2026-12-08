@@ -26,7 +26,12 @@ async function connect(page: Page, fixture: Fixture, person: Person) {
     });
     await route.fulfill({
       response,
-      headers: { ...response.headers(), "access-control-allow-origin": "*" },
+      headers: {
+        ...response.headers(),
+        "access-control-allow-origin":
+          route.request().headers()["origin"] ?? new URL(page.url()).origin,
+        "access-control-allow-credentials": "true",
+      },
     });
   });
   await page.goto("/");
@@ -43,7 +48,7 @@ test("two teammates use the shared board and only the sender runs delegated work
     "Set the control-plane checkout and a disposable PostgreSQL URL for this cross-repository test.",
   );
   if (!server || !database) return;
-  test.setTimeout(150000);
+  test.setTimeout(90000);
   const dir = await mkdtemp(join(tmpdir(), "team-browser-")),
     path = join(dir, "sessions.json");
   const child = spawn(
