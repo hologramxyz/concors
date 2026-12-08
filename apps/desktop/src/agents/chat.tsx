@@ -698,6 +698,9 @@ export function Chat({
       agent={agent}
       connected={!!connected && !busy}
       reachable={connection?.state.status === "ready"}
+      // `canEdit` is also false whenever the machine is not ready. The draft is kept on this
+      // device, so typing goes on while it reconnects; sending still waits for it.
+      writable={(canEdit || connection?.state.status !== "ready") && !busy}
       onSend={latest}
       onInterrupt={interrupt}
       // The phone has no start screen, only the composer to say what a new chat is for.
