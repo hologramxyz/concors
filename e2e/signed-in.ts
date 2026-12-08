@@ -143,7 +143,12 @@ export async function signedIn(
   name = "E2E User",
   subscriptions = new SubscriptionLibrary(),
   /** Leave first-run setup to open, for the specs that test it. */
-  options: { freshSetup?: boolean; supervisorLanding?: boolean } = {},
+  options: {
+    freshSetup?: boolean;
+    supervisorLanding?: boolean;
+    userId?: string;
+    email?: string;
+  } = {},
 ): Promise<void> {
   if (!options.freshSetup) await skipSetup(page);
   // Workspace-focused specs explicitly open the supported workspace deep link.
@@ -190,9 +195,9 @@ export async function signedIn(
       path === "/api/v1/me"
         ? {
             user: {
-              id: "e2e-user",
+              id: options.userId ?? "e2e-user",
               name,
-              email: "e2e@example.com",
+              email: options.email ?? "e2e@example.com",
               emailVerified: true,
               image: null,
               createdAt: "2026-09-07T00:00:00.000Z",
