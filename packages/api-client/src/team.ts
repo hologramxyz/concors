@@ -24,7 +24,15 @@ export const teamView = z.object({
   bots: z.array(
     entry.extend({ owner: id, model: z.string(), sharedWith: id.array(), canDm: z.boolean() }),
   ),
-  tasks: z.array(z.object({ id, title: z.string(), stage: z.enum(["todo", "working", "done"]) })),
+  tasks: z.array(
+    z.object({
+      id,
+      title: z.string(),
+      botId: id.nullable(),
+      description: z.string().nullable(),
+      stage: z.enum(["backlog", "todo", "working", "review", "done"]),
+    }),
+  ),
   pulls: z.array(
     z.object({
       id,
@@ -103,6 +111,11 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
     model: z.string().min(1).max(256),
     instructions: z.string().min(1).max(1800),
     people,
+  }),
+  z.object({
+    kind: z.literal("configure_bot"),
+    botId: z.uuid(),
+    model: z.string().min(1).max(256),
   }),
   z.object({ kind: z.literal("share"), botId: z.uuid(), people }),
   z.object({ kind: z.literal("room"), type: z.enum(["dm", "channel"]), name: label, people, bots }),

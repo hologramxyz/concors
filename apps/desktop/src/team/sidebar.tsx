@@ -56,7 +56,7 @@ export function TeamSidebar({ active }: { active: boolean }) {
         <>
           <div>
             {item("tasks", "Tasks", <Kanban className="size-4" />)}
-            {item("prs", "Team pull requests", <GitPullRequest className="size-4" />)}
+            {item("prs", "Pull requests", <GitPullRequest className="size-4" />)}
             {item("artifacts", "Artifacts", <Box className="size-4" />)}
           </div>
           {(["dm", "channel"] as const).map((kind) => (
@@ -86,5 +86,16 @@ export function TeamSidebar({ active }: { active: boolean }) {
         </>
       )}
     </div>
+  );
+}
+
+export function MachineTools({ children }: { children: React.ReactNode }) {
+  const { team } = useTeam();
+  return team ? (
+    <SidebarSection title="Machine tools" defaultExpanded={false}>
+      {children}
+    </SidebarSection>
+  ) : (
+    children
   );
 }

@@ -1,5 +1,5 @@
 import { TeamProvider } from "@/team/provider";
-import { TeamSidebar } from "@/team/sidebar";
+import { TeamSidebar, MachineTools } from "@/team/sidebar";
 import { TeamPage } from "@/team/page";
 import { SupervisorOverviewButton } from "@/supervisor/overview";
 import { SupervisorNav } from "@/supervisor/nav";
@@ -724,35 +724,37 @@ function MobileWorkspaceContent({
                       </div>
                       <nav aria-label="Primary" className="mobile-sidebar-content">
                         <TeamSidebar active={page?.kind === "teams"} />
-                        <div className="space-y-0.5">
-                          <SupervisorNav
-                            workspace={workspace}
-                            selected={page?.kind === "supervisor"}
-                            onClick={() => {
-                              setPage({ kind: "supervisor" });
-                              setSidebarOpen(false);
-                            }}
-                          />
-                          <SchedulesNav
-                            selected={page?.kind === "schedules"}
-                            onClick={() => {
-                              setPage({ kind: "schedules" });
-                              setSidebarOpen(false);
-                            }}
-                          />
-                          <WebhooksNav
-                            selected={page?.kind === "webhooks"}
-                            onClick={() => {
-                              setPage({ kind: "webhooks" });
-                              setSidebarOpen(false);
-                            }}
-                          />
-                          <PullRequestsNav
-                            workspace={workspace}
-                            selected={page?.kind === "pull-requests"}
-                            onClick={() => openPullRequests()}
-                          />
-                        </div>
+                        <MachineTools>
+                          <div className="space-y-0.5">
+                            <SupervisorNav
+                              workspace={workspace}
+                              selected={page?.kind === "supervisor"}
+                              onClick={() => {
+                                setPage({ kind: "supervisor" });
+                                setSidebarOpen(false);
+                              }}
+                            />
+                            <SchedulesNav
+                              selected={page?.kind === "schedules"}
+                              onClick={() => {
+                                setPage({ kind: "schedules" });
+                                setSidebarOpen(false);
+                              }}
+                            />
+                            <WebhooksNav
+                              selected={page?.kind === "webhooks"}
+                              onClick={() => {
+                                setPage({ kind: "webhooks" });
+                                setSidebarOpen(false);
+                              }}
+                            />
+                            <PullRequestsNav
+                              workspace={workspace}
+                              selected={page?.kind === "pull-requests"}
+                              onClick={() => openPullRequests()}
+                            />
+                          </div>
+                        </MachineTools>
                         <SidebarSection
                           title="Workspaces"
                           action={

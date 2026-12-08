@@ -9,37 +9,75 @@ import { useTeam } from "./state";
 import { TeamConversation } from "./conversation";
 import type { TeamView } from "@concors/api-client";
 
-function TeamBoard({ tasks }: { tasks: TeamView["tasks"] }) {
+const stages = [
+  ["backlog", "Backlog", "bg-muted-foreground"],
+  ["todo", "To do", "bg-slate-400"],
+  ["working", "In progress", "bg-amber-500"],
+  ["review", "In review", "bg-violet-400"],
+  ["done", "Done", "bg-emerald-500"],
+] as const;
+function TeamBoard({ view }: { view: TeamView }) {
+  const [layout, setLayout] = useState<"Board" | "List">("Board");
   return (
-    <div className="grid gap-3 md:grid-cols-3">
-      {(["todo", "working", "done"] as const).map((stage, i) => {
-        const list = tasks.filter((t) => t.stage === stage);
-        return (
-          <section key={stage} className="min-w-0 rounded-xl bg-muted/40 p-3">
-            <h3 className="mb-3 flex items-center gap-2 text-sm font-medium">
-              <span
-                className={
-                  "size-2 rounded-full " +
-                  ["bg-muted-foreground", "bg-amber-500", "bg-emerald-500"][i]
-                }
-              />
-              {["To do", "In progress", "Done"][i]}{" "}
-              <span className="text-xs text-muted-foreground">{list.length}</span>
-            </h3>
-            <ul className="space-y-2">
-              {list.map((t) => (
-                <li
-                  key={t.id}
-                  className="rounded-lg border bg-card p-3 text-sm break-words shadow-xs"
-                >
-                  {t.title}
-                </li>
-              ))}
-            </ul>
-            {!list.length && <p className="text-xs text-muted-foreground">No tasks</p>}
-          </section>
-        );
-      })}
+    <div className="space-y-4">
+      <div className="inline-flex gap-1 rounded-md bg-muted p-1" aria-label="Task view">
+        {(["Board", "List"] as const).map((v) => (
+          <button
+            type="button"
+            key={v}
+            className={
+              "rounded px-2 py-1 text-xs " +
+              (layout === v ? "bg-background shadow-xs" : "text-muted-foreground")
+            }
+            aria-pressed={layout === v}
+            onClick={() => setLayout(v)}
+          >
+            {v}
+          </button>
+        ))}
+      </div>
+      <div
+        className={layout === "Board" ? "flex items-start gap-3 overflow-x-auto pb-3" : "space-y-3"}
+      >
+        {stages.map(([stage, name, color]) => {
+          const rows = view.tasks.filter((t) => t.stage === stage);
+          return (
+            <section
+              key={stage}
+              aria-label={name}
+              className={
+                layout === "Board" ? "min-w-44 flex-1 rounded-lg bg-muted/40 p-2" : "border-t py-2"
+              }
+            >
+              <h3 className="flex items-center gap-2 px-1 py-2 text-sm font-medium">
+                <span className={"size-2 rounded-full " + color} />
+                {name}
+                <span className="text-xs text-muted-foreground">{rows.length}</span>
+              </h3>
+              <ul className="space-y-1.5">
+                {rows.map((t) => {
+                  const bot = view.bots.find((b) => b.id === t.botId);
+                  return (
+                    <li key={t.id} className="rounded-md border bg-card p-2.5">
+                      <strong className="text-sm font-medium break-words">{t.title}</strong>
+                      {t.description && (
+                        <p className="mt-1 text-xs whitespace-pre-wrap text-muted-foreground">
+                          {t.description}
+                        </p>
+                      )}
+                      {bot && (
+                        <span className="mt-1 block text-xs text-muted-foreground">
+                          @{bot.name}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -76,7 +114,7 @@ export function TeamPage({
     settings: "Team settings",
     tasks: "Tasks",
     artifacts: "Artifacts",
-    prs: "Team pull requests",
+    prs: "Pull requests",
     dm: "New direct message",
     channel: "New channel",
     bot: "New bot",
@@ -99,7 +137,7 @@ export function TeamPage({
         <p>Loading team…</p>
       ) : section === "tasks" ? (
         <>
-          <TeamBoard tasks={data.data.tasks} />
+          <TeamBoard view={data.data} />
           {!data.data.tasks.length && (
             <p className="text-sm text-muted-foreground">
               Ask a bot in a DM or channel to create the first task.

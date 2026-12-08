@@ -289,6 +289,28 @@ export function TeamSettings({ allowCheckout = true }: { allowCheckout?: boolean
               <summary className="cursor-pointer">
                 @{b.name} · {b.model}
               </summary>
+              {b.owner === user && info.models.length > 0 && (
+                <Submit
+                  label="Save model"
+                  run={async (f) => {
+                    await api.teamCommand(team.id, {
+                      kind: "configure_bot",
+                      botId: b.id,
+                      model: value(f, "model"),
+                    });
+                    await data.refresh();
+                  }}
+                >
+                  <label className="grid gap-1">
+                    Model
+                    <select name="model" defaultValue={b.model} className={selectClass}>
+                      {info.models.map((model) => (
+                        <option key={model}>{model}</option>
+                      ))}
+                    </select>
+                  </label>
+                </Submit>
+              )}
               {b.owner === user && (
                 <Submit
                   label="Save DM access"
