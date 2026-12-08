@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
 import { mockChatHistory } from "./support/chat-history.ts";
-import { chooseProvider } from "./support/agents.ts";
+import { chooseProvider, openStepRuns } from "./support/agents.ts";
 
 async function checkReadingPosition(page: Page, expandedActivity: boolean) {
   const directory = await mkdtemp(join(tmpdir(), "concors-chat-switch-"));
@@ -51,6 +51,7 @@ async function checkReadingPosition(page: Page, expandedActivity: boolean) {
     await timeline.hover();
     if (expandedActivity) {
       await timeline.getByRole("button", { name: "Activity", exact: true }).click();
+      await openStepRuns(timeline);
       const row = timeline.locator('[data-message-id="history-0-607"]');
       await expect(row).toBeVisible();
       await expect

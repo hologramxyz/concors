@@ -190,6 +190,76 @@ export function activityFailureLabel(rows: readonly TimelineEntry[]): string | u
   return `${failures.length} ${noun}${failures.length === 1 ? "" : "s"} failed`;
 }
 
+/**
+ * Distinct files for reads, new files and edits, calls for the rest; reasoning is not counted.
+ * A file the run made new counts as created even when a later call edits it.
+ */
+export function stepCounts(steps: readonly AgentItem[]): Map<StepKind, number> {
+  const files = new Map<StepKind, Set<string>>();
+  const counts = new Map<StepKind, number>();
+  const add = (kind: StepKind, path: string) =>
+    files.set(kind, (files.get(kind) ?? new Set<string>()).add(path));
+  for (const item of steps) {
+    const kind = stepKind(item);
+    if (!kind || kind === "thinking") continue;
+    if (kind === "read" || kind === "edit" || kind === "create") {
+      const created = createdPaths(item);
+      const paths = item.presentation?.files?.map((file) => file.path) ?? [];
+      for (const path of paths.length ? paths : [item.text])
+        add(kind === "read" ? "read" : created.has(path) ? "create" : "edit", path);
+    } else counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  }
+  const created = files.get("create");
+  if (created) for (const path of created) files.get("edit")?.delete(path);
+  for (const [kind, set] of files) if (set.size) counts.set(kind, set.size);
+  return counts;
+}
+
+const ORDER: StepKind[] = ["tool", "command", "read", "create", "edit", "search", "web"];
+
+function phrase(kind: StepKind, n: number, first: boolean): string {
+  const plural = (one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const verb = (word: string) => (first ? word : word.toLowerCase());
+  switch (kind) {
+    case "command":
+      return `${verb("Ran")} ${plural("command", "commands")}`;
+    case "read":
+      return `${verb("Read")} ${plural("file", "files")}`;
+    case "create":
+      return `${verb("Created")} ${plural("file", "files")}`;
+    case "edit":
+      return `${verb("Edited")} ${plural("file", "files")}`;
+    case "web":
+      return `${verb("Searched")} the web ${plural("time", "times")}`;
+    case "search":
+      return `${verb("Searched")} the code ${plural("time", "times")}`;
+    default:
+      return `${verb("Used")} ${plural("tool", "tools")}`;
+  }
+}
+
+function list(parts: string[]): string {
+  return parts.length < 2
+    ? (parts[0] ?? "")
+    : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+}
+
+/**
+ * "Ran 2 commands and edited 1 file". Up to three kinds are named; past that, the two largest,
+ * then the rest as a count: "Edited 2 files, searched the web 2 times and 4 more".
+ */
+export function stepSummary(steps: readonly AgentItem[]): string {
+  const counts = stepCounts(steps);
+  const kinds = ORDER.filter((kind) => counts.get(kind));
+  const count = (kind: StepKind) => counts.get(kind) ?? 0;
+  if (kinds.length <= 3) return list(kinds.map((kind, i) => phrase(kind, count(kind), i === 0)));
+  // A stable sort keeps the fixed order between kinds of the same size.
+  const sorted = [...kinds].sort((x, y) => count(y) - count(x));
+  const more = sorted.slice(2).reduce((sum, kind) => sum + count(kind), 0);
+  const named = sorted.slice(0, 2).map((kind, i) => phrase(kind, count(kind), i === 0));
+  return list([...named, `${more} more`]);
+}
+
 /** "+12 −3" for an edit, from its unified diff. */
 export function diffStat(diff: string): { added: number; removed: number } {
   let added = 0;
