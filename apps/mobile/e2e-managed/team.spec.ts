@@ -1,0 +1,80 @@
+import { expect, test } from "@playwright/test";
+import { signedIn } from "../../../e2e/signed-in.ts";
+import { managedHost } from "../../../e2e/support/managed-host.ts";
+
+test("the signed-in phone opens a team board and sends a channel message through its host", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signedIn(page);
+  await managedHost(page, true);
+  const team = crypto.randomUUID(),
+    room = crypto.randomUUID(),
+    task = crypto.randomUUID();
+  const messages: { id: string; userId: string; botId: null; text: string; createdAt: string }[] =
+    [];
+  await page.route("**/api/v1/team/**", async (route) => {
+    const request = route.request(),
+      path = new URL(request.url()).pathname;
+    const headers = {
+      "access-control-allow-origin": request.headers()["origin"] ?? "http://localhost:8088",
+      "access-control-allow-credentials": "true",
+      "access-control-allow-methods": "GET, POST, OPTIONS",
+      "access-control-allow-headers": "authorization, content-type",
+    };
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    if (path.endsWith("/rooms/" + room)) {
+      if (request.method() === "POST") {
+        const body = request.postDataJSON() as { id: string; text: string; binding: null };
+        expect(body.binding).toBeNull();
+        messages.push({
+          id: body.id,
+          text: body.text,
+          userId: "e2e-user",
+          botId: null,
+          createdAt: new Date().toISOString(),
+        });
+        return route.fulfill({ json: { id: body.id }, headers });
+      }
+      return route.fulfill({ json: { messages, turns: [], actions: [] }, headers });
+    }
+    if (path.endsWith("/" + team))
+      return route.fulfill({
+        headers,
+        json: {
+          members: [{ id: "e2e-user", name: "E2E User" }],
+          rooms: [{ id: room, name: "shipping", kind: "channel", people: ["e2e-user"], bots: [] }],
+          bots: [],
+          tasks: [
+            { id: task, title: "Check the build", stage: "review", description: null, botId: null },
+          ],
+          artifacts: [],
+          pulls: [],
+        },
+      });
+    return route.fulfill({
+      headers,
+      json: {
+        teams: [{ id: team, name: "Studio", owner: "e2e-user" }],
+        invitations: [],
+        models: [],
+        checkoutAvailable: false,
+        micros: 0,
+        ledger: [],
+      },
+    });
+  });
+  await page.goto("http://localhost:8088/?view=workspaces");
+  const ui = page.frameLocator('iframe[title="Concors workspace"]');
+  const sidebar = ui.getByRole("button", { name: "Open sidebar", exact: true });
+  await sidebar.click();
+  await ui.getByRole("button", { name: "Tasks", exact: true }).click();
+  await expect(ui.getByRole("region", { name: "In review" })).toContainText("Check the build");
+  await sidebar.click();
+  await ui.getByRole("button", { name: "shipping", exact: true }).click();
+  await ui.getByRole("textbox", { name: "Message", exact: true }).fill("Phone review complete");
+  await ui.getByRole("button", { name: "Send message" }).click();
+  await expect(ui.getByRole("log", { name: "Conversation" })).toContainText(
+    "Phone review complete",
+  );
+});
