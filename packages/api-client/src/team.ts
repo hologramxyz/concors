@@ -25,6 +25,40 @@ export const teamCard = z.object({
   id,
 });
 export type TeamCard = z.infer<typeof teamCard>;
+const pr = { repository: z.string(), number: z.number().int().positive() };
+export const teamOperation = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("create_tab"), name: z.string() }),
+  z.object({ kind: z.literal("rename_tab"), name: z.string(), tabId: id }),
+  z.object({
+    kind: z.literal("split_pane"),
+    tabId: id,
+    paneId: id,
+    axis: z.enum(["horizontal", "vertical"]),
+  }),
+  z.object({
+    kind: z.literal("start_session"),
+    name: z.string(),
+    provider: z.enum(["codex", "claude"]),
+    instruction: z.string(),
+  }),
+  z.object({ kind: z.literal("follow_up"), sessionId: id, instruction: z.string() }),
+  z.object({ kind: z.literal("interrupt_session"), sessionId: id }),
+  z.object({ kind: z.literal("read_session"), sessionId: id }),
+  z.object({ kind: z.literal("inspect_pr"), ...pr }),
+  z.object({ kind: z.literal("review_pr"), ...pr, provider: z.enum(["claude", "codex"]) }),
+  // Without a commit, the requester's machine merges the head it reads.
+  z.object({ kind: z.literal("merge_pr"), ...pr, sha: z.string().optional() }),
+]);
+/** Work a bot asked of the requester's own machine; only they are sent it. */
+export const teamAction = z.object({
+  id,
+  turnId: id,
+  machine: id,
+  project: id,
+  status: z.string(),
+  operation: teamOperation,
+  createdAt: z.string().optional(),
+});
 export const teamView = z.object({
   members: z.array(entry),
   rooms: z.array(
@@ -73,31 +107,9 @@ export const teamView = z.object({
       body: z.string().nullable(),
     }),
   ),
+  // This person's recent requests still waiting for their machine, from any conversation.
+  actions: z.array(teamAction).default([]),
 });
-const pr = { repository: z.string(), number: z.number().int().positive() };
-export const teamOperation = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("create_tab"), name: z.string() }),
-  z.object({ kind: z.literal("rename_tab"), name: z.string(), tabId: id }),
-  z.object({
-    kind: z.literal("split_pane"),
-    tabId: id,
-    paneId: id,
-    axis: z.enum(["horizontal", "vertical"]),
-  }),
-  z.object({
-    kind: z.literal("start_session"),
-    name: z.string(),
-    provider: z.enum(["codex", "claude"]),
-    instruction: z.string(),
-  }),
-  z.object({ kind: z.literal("follow_up"), sessionId: id, instruction: z.string() }),
-  z.object({ kind: z.literal("interrupt_session"), sessionId: id }),
-  z.object({ kind: z.literal("read_session"), sessionId: id }),
-  z.object({ kind: z.literal("inspect_pr"), ...pr }),
-  z.object({ kind: z.literal("review_pr"), ...pr, provider: z.enum(["claude", "codex"]) }),
-  // The requester's machine reads the head commit and asks them to confirm it.
-  z.object({ kind: z.literal("merge_pr"), ...pr, sha: z.string().optional() }),
-]);
 export const roomView = z.object({
   messages: z.array(
     z.object({
@@ -110,21 +122,12 @@ export const roomView = z.object({
     }),
   ),
   turns: z.array(z.object({ id, messageId: id, botId: id, status: z.string() })),
-  actions: z.array(
-    z.object({
-      id,
-      turnId: id,
-      machine: id,
-      project: id,
-      status: z.string(),
-      operation: teamOperation,
-    }),
-  ),
+  actions: z.array(teamAction),
 });
 export type TeamView = z.infer<typeof teamView>;
 export type TeamHome = z.infer<typeof teamHome>;
 export type TeamOperation = z.infer<typeof teamOperation>;
-export type TeamAction = z.infer<typeof roomView>["actions"][number];
+export type TeamAction = z.infer<typeof teamAction>;
 const people = z.array(z.string().min(1).max(256)).max(64);
 const bots = z.array(z.uuid()).max(16);
 const label = z.string().min(1).max(80);
