@@ -15,7 +15,13 @@ import {
   type Client,
   type RequestPermissionRequest,
 } from "@agentclientprotocol/sdk";
-import type { ProviderConfig } from "@concors/protocol";
+import {
+  subscriptionEngine,
+  unsupportedPlanUsage,
+  type AgentPlanUsage,
+  type ProviderConfig,
+} from "@concors/protocol";
+import { antigravityPlanUsage } from "../usage/antigravity-usage.ts";
 import {
   EventProvider,
   array,
@@ -104,11 +110,29 @@ export class AcpProvider extends EventProvider {
   private cwd: string;
   private config: ProviderConfig;
   private launcher: typeof launch;
-  constructor(cwd: string, onInput: InputHandler, config: ProviderConfig, launcher: typeof launch) {
+  /** Starts the agent's own CLI for its other commands, where it has any (Antigravity's `agy`). */
+  private cli: typeof launch | undefined;
+  constructor(
+    cwd: string,
+    onInput: InputHandler,
+    config: ProviderConfig,
+    launcher: typeof launch,
+    cli?: typeof launch,
+  ) {
     super(onInput);
     this.cwd = cwd;
     this.config = config;
     this.launcher = launcher;
+    this.cli = cli;
+  }
+  /** Antigravity, or one of the Google accounts added for it. */
+  private get antigravity() {
+    return subscriptionEngine(this.config) === "antigravity";
+  }
+  async planUsage(): Promise<AgentPlanUsage> {
+    if (!this.antigravity || !this.cli)
+      return unsupportedPlanUsage(this.config.engine, "This provider does not report plan limits.");
+    return antigravityPlanUsage(this.cli, this.cwd);
   }
   async initialize() {
     const child = this.launcher(this.config.id, [], this.cwd);
@@ -410,7 +434,7 @@ export class AcpProvider extends EventProvider {
     this.controlsChanged();
   }
   private get offersBypass() {
-    return this.config.id === "antigravity";
+    return this.antigravity;
   }
   private get bypassBase() {
     return BYPASS_BASES.find((id) => this.controls.modes.some((m) => m.id === id));
@@ -685,7 +709,7 @@ export class AcpProvider extends EventProvider {
         // The SDK rejects with the bare JSON-RPC error object, not an Error instance.
         if (typeof error === "object" && error !== null && "code" in error && error.code === -32000)
           throw new Error(
-            this.config.id === "antigravity"
+            this.antigravity
               ? `${this.config.label} requires authentication. Connect your Google account, or run \`agy acp --login\` once on this machine.`
               : `${this.config.label} requires authentication. Sign in with its CLI on this machine.`,
             { cause: error },

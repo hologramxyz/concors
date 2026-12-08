@@ -330,3 +330,85 @@ test("another computer lists the same accounts, and what each machine uses", asy
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("adds a Google account for Antigravity and signs it in on the Linux machine that uses it", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const directory = await mkdtemp(join(tmpdir(), "concors-subscriptions-google-"));
+  const library = new SubscriptionLibrary();
+  try {
+    await forgetSubscriptions();
+    await signedIn(page, undefined, library);
+    await managedHost(page, true);
+    await page.goto("/");
+    await seedProject(page, "Google accounts", directory);
+    const primaryNavigation = page.getByRole("navigation", { name: "Primary" });
+    await primaryNavigation.getByRole("button", { name: /^Account:/ }).click();
+    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+    await page
+      .getByRole("navigation", { name: "Settings" })
+      .getByRole("button", { name: "Subscriptions", exact: true })
+      .click();
+    const section = page.getByRole("region", { name: "Subscriptions" });
+    const local = section.getByRole("group", { name: "This computer assignments" });
+    const second = section.getByRole("group", { name: "Second machine assignments" });
+    await expect(second.getByText("Online", { exact: true })).toBeVisible();
+    // This computer (the fixture's stand-in for a Mac) has no Google account to choose: where
+    // `agy` is installed it says why.
+    await expect(
+      local.getByRole("button", { name: "This computer Antigravity subscription" }),
+    ).toHaveCount(0);
+    if (await local.getByText("Antigravity", { exact: true }).count())
+      await expect(local).toContainText("Extra Google accounts need a Linux machine.");
+    const secondPicker = second.getByRole("button", {
+      name: "Second machine Antigravity subscription",
+    });
+    await expect(secondPicker).toContainText("Not assigned");
+
+    // This computer cannot hold a second Google account, so it joins the library only.
+    await section.getByRole("button", { name: "Add subscription", exact: true }).click();
+    const addDialog = page.getByRole("dialog", { name: "Add a subscription" });
+    await addDialog.getByRole("radio", { name: /Antigravity/ }).check();
+    await expect(addDialog).toContainText("Choose it for a Linux machine below");
+    await addDialog.getByLabel(/^Name/).fill("Work Google");
+    await addDialog.getByRole("button", { name: "Add subscription", exact: true }).click();
+    await expect(addDialog).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: /^Sign in/ })).toHaveCount(0);
+    const account = section.getByRole("group", { name: "Antigravity subscription Work Google" });
+    await expect(account).toContainText("Signs in on a Linux machine it is assigned to");
+    await expect(account.getByRole("button", { name: "Connect", exact: true })).toHaveCount(0);
+    await expect
+      .poll(() => library.active.map(({ engine, nickname }) => ({ engine, nickname })))
+      .toEqual([{ engine: "antigravity", nickname: "Work Google" }]);
+
+    // The Linux machine takes it, then signs in to Google there.
+    await secondPicker.click();
+    await page.getByRole("menuitemradio", { name: "Use Work Google" }).click();
+    await section.getByRole("button", { name: "Save changes", exact: true }).click();
+    const confirm = page.getByRole("dialog", { name: "Save subscription changes?" });
+    await confirm.getByRole("button", { name: "Save changes", exact: true }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(second.getByText("Needs sign-in", { exact: true })).toBeVisible();
+    await second.getByRole("button", { name: "Connect Antigravity on Second machine" }).click();
+    const connect = page.getByRole("dialog", { name: "Sign in to Antigravity — Work Google" });
+    await connect.getByRole("button", { name: "Connect account", exact: true }).click();
+    await connect.getByLabel("Authorization code").fill("test-google-code");
+    await connect.getByRole("button", { name: "Connect", exact: true }).click();
+    await expect(connect).toContainText("Connected");
+    await connect.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(second.getByText("Needs sign-in", { exact: true })).toHaveCount(0);
+    await expect(secondPicker).toContainText("Work Google");
+    // Chats with Antigravity on that machine now run under it.
+    await onDaemon(7430, async (provider) => {
+      const { providers } = await provider({ kind: "list" });
+      expect(providers.filter((p) => p.id.startsWith("antigravity")).map((p) => p.active)).toEqual([
+        false,
+        true,
+      ]);
+    });
+  } finally {
+    await forgetSubscriptions().catch(() => undefined);
+    await rm(directory, { recursive: true, force: true });
+  }
+});

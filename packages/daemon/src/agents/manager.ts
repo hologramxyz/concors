@@ -1,4 +1,4 @@
-import { sessionProjects } from "@concors/protocol";
+import { sessionProjects, subscriptionEngine } from "@concors/protocol";
 import { runsUnattended, UNATTENDED_REFUSAL } from "../triggers/manager.ts";
 import { questionAnswers } from "./questions.ts";
 import { NativeSessions } from "./native-sessions.ts";
@@ -800,7 +800,7 @@ export class AgentManager {
     const switched = (current: AgentInfo) => {
       try {
         const config = this.registry.config(current.provider);
-        return config.engine === op.engine && !config.subscription;
+        return subscriptionEngine(config) === op.engine && !config.subscription;
       } catch {
         return false;
       }

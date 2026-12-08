@@ -308,7 +308,7 @@ it("checks Antigravity by opening a session in a folder of its own and signs in 
     // The worker that opened the session logs the account it signed in with.
     if (signedIn && !args.includes("--login"))
       writeFileSync(
-        join(checks, "check.log.123"),
+        `${args[1]}.123`,
         "server_oauth.go:221] applyAuthResult: email=someone@example.test, authMethod=consumer\n",
       );
     const c = args.includes("--login") ? child() : antigravity(() => signedIn, closed);
@@ -329,9 +329,10 @@ it("checks Antigravity by opening a session in a folder of its own and signs in 
       methods: [{ id: "google", label: "Sign in with Google", kind: "browser" }],
     });
     // The check never opens a session where a workspace's Resume a chat would list it.
+    // Each check logs to a file of its own, so checks of several accounts never mix them up.
     expect(spawn).toHaveBeenLastCalledWith(
       "antigravity",
-      ["--log-file", join(checks, "check.log")],
+      ["--log-file", expect.stringMatching(/check-[0-9a-f-]{36}\.log$/)],
       checks,
     );
     expect(deleted).toEqual([]);

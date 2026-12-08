@@ -1,6 +1,11 @@
 import { ProviderRegistry } from "./registry.ts";
 import { AcpProvider } from "./acp.ts";
-import type { AgentProviderId, McpServer, ProviderConfig } from "@concors/protocol";
+import {
+  subscriptionEngine,
+  type AgentProviderId,
+  type McpServer,
+  type ProviderConfig,
+} from "@concors/protocol";
 import { CodexAppServer } from "../codex/app-server.ts";
 import { ClaudeProvider } from "./claude.ts";
 import { OpenCodeProvider } from "./opencode.ts";
@@ -76,7 +81,16 @@ export function providerFactory(registry: ProviderRegistry): AgentProviderFactor
           ...tools.env,
         });
       case "acp":
-        return new AcpProvider(cwd, onInput, config, launch);
+        return new AcpProvider(
+          cwd,
+          onInput,
+          config,
+          launch,
+          // Plain `agy`, for the commands beside its ACP server, such as its usage.
+          subscriptionEngine(config) === "antigravity"
+            ? registry.launcher({ ...config, command: config.command.slice(0, 1) })
+            : undefined,
+        );
       case "codex":
         return new CodexAppServer(
           launch("codex", ["app-server", "--listen", "stdio://"], cwd),
