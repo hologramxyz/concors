@@ -11,6 +11,7 @@ import {
   firstErrorLine,
   shellOutput,
   stepKind,
+  stepSummary,
   stepTarget,
 } from "./step-groups";
 import { timelineView } from "./thinking";
@@ -70,6 +71,14 @@ const patch = (changes: { path: string; kind: "add" | "update" }[]) =>
       files: changes.map(({ path }) => ({ path, diff: "+a" })),
     },
   });
+const web = (query: string) =>
+  item({ title: "Search the web", text: query, presentation: { type: "search" } });
+const grep = (query: string) =>
+  item({ title: "Grep", text: query, presentation: { type: "search" } });
+const mcp = (tool: string) =>
+  item({ title: `github · ${tool}`, text: tool, presentation: { type: "mcp", input: "{}" } });
+const thought = (text: string) =>
+  item({ title: "Thinking", text, presentation: { type: "thinking" } });
 const message = (kind: "user" | "assistant", turnId = "turn") =>
   item({ kind, title: kind, text: "hi", turnId });
 const permission = (text = "Allow once") =>
@@ -374,5 +383,77 @@ describe("stepTarget", () => {
     expect(stepTarget(read, "read", (path) => path.replace("/w/", ""))).toBe("src/app.ts");
     expect(stepTarget(item({ text: "vitest config" }), "search")).toBe("vitest config");
     expect(stepTarget(item({ title: "mcp__github__create_issue" }), "tool")).toBe("Create issue");
+  });
+});
+
+describe("stepSummary", () => {
+  it("names each kind when there are up to three", () => {
+    expect(stepSummary([command("a"), command("b")])).toBe("Ran 2 commands");
+    expect(stepSummary([command("a"), edit("x.ts"), edit("y.ts")])).toBe(
+      "Ran 1 command and edited 2 files",
+    );
+    expect(
+      stepSummary([read("a.ts"), read("b.ts"), edit("a.ts"), edit("b.ts"), web("q"), web("r")]),
+    ).toBe("Read 2 files, edited 2 files and searched the web 2 times");
+    expect(stepSummary([mcp("search_issues"), grep("fetch(")])).toBe(
+      "Used 1 tool and searched the code 1 time",
+    );
+  });
+
+  it("names the two largest of more than three kinds and counts the rest", () => {
+    const steps = [
+      mcp("a"),
+      command("ls"),
+      read("a.ts"),
+      edit("x.ts"),
+      edit("y.ts"),
+      web("q"),
+      web("r"),
+    ];
+    expect(stepSummary(steps)).toBe("Edited 2 files, searched the web 2 times and 3 more");
+  });
+
+  it("says a new file was created when the agent reported it", () => {
+    expect(stepSummary([write("a.js"), write("b.js")])).toBe("Created 2 files");
+    expect(stepSummary([write("a.js"), edit("b.js")])).toBe("Created 1 file and edited 1 file");
+    expect(
+      stepSummary([
+        patch([
+          { path: "a.js", kind: "add" },
+          { path: "b.js", kind: "update" },
+        ]),
+      ]),
+    ).toBe("Created 1 file and edited 1 file");
+    // Overwriting a file that was there, or an agent that does not say, still reads as an edit.
+    expect(stepSummary([write("a.js", "update"), edit("b.js")])).toBe("Edited 2 files");
+  });
+
+  it("counts a file the run created as created, even after edits to it", () => {
+    expect(stepSummary([write("a.js"), edit("a.js"), edit("b.js")])).toBe(
+      "Created 1 file and edited 1 file",
+    );
+  });
+
+  it("calls a step a creation only when every file in it is new", () => {
+    expect(stepKind(write("a.js"))).toBe("create");
+    expect(stepKind(patch([{ path: "a.js", kind: "add" }]))).toBe("create");
+    expect(
+      stepKind(
+        patch([
+          { path: "a.js", kind: "add" },
+          { path: "b.js", kind: "update" },
+        ]),
+      ),
+    ).toBe("edit");
+    expect(stepKind(write("a.js", "update"))).toBe("edit");
+    expect(stepKind({ ...write("a.js"), detail: '{"output": {"details": {"type": "cre' })).toBe(
+      "edit",
+    );
+  });
+
+  it("counts a file once however often it is touched, and skips reasoning", () => {
+    expect(stepSummary([edit("a.ts"), edit("a.ts"), thought("**x**"), read("a.ts")])).toBe(
+      "Read 1 file and edited 1 file",
+    );
   });
 });

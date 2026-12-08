@@ -4,7 +4,7 @@ import {
   describeDaemonEndpoint,
   type WebSocketLike,
 } from "@concors/daemon-client";
-import { ConnectionAccessError, ConnectionController } from "./connection.ts";
+import { ConnectionAccessError, ConnectionController, WAKE_PROBE_MS } from "./connection.ts";
 
 const machineId = "11111111-1111-4111-8111-111111111111";
 const snapshot = {
@@ -148,6 +148,40 @@ describe("mobile connection lifecycle", () => {
     await Promise.resolve();
     expect(create).toHaveBeenCalledTimes(3);
     sockets[2]!.ready();
+    expect(controller.getSnapshot().phase).toBe("ready");
+    controller.dispose();
+  });
+  it("replaces a socket that died silently while the app was away, and keeps one that answers", async () => {
+    vi.useFakeTimers();
+    const { controller, sockets, create } = setup();
+    controller.setAvailable(true);
+    await Promise.resolve();
+    sockets[0]!.ready();
+    // Back within a heartbeat: nothing can have been missed, so nothing is asked.
+    await vi.advanceTimersByTimeAsync(0);
+    const sent = sockets[0]!.sent.length;
+    controller.wake();
+    expect(sockets[0]!.sent).toHaveLength(sent);
+    // Suspended past a heartbeat on a socket that still answers: it is kept.
+    await vi.advanceTimersByTimeAsync(20_000);
+    controller.wake();
+    const probe = sockets[0]!.sent.at(-1) as { type: string; requestId: string };
+    expect(probe.type).toBe("terminal.request");
+    sockets[0]!.message({
+      type: "terminal.result",
+      requestId: probe.requestId,
+      outcome: { status: "ok", sessions: [] },
+    });
+    await vi.advanceTimersByTimeAsync(WAKE_PROBE_MS);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(controller.getSnapshot().phase).toBe("ready");
+    // Suspended again, and iOS dropped the socket without closing it: replaced in seconds,
+    // not after the 45 s heartbeat watchdog.
+    await vi.advanceTimersByTimeAsync(20_000);
+    controller.wake();
+    await vi.advanceTimersByTimeAsync(WAKE_PROBE_MS);
+    expect(create).toHaveBeenCalledTimes(2);
+    sockets[1]!.ready();
     expect(controller.getSnapshot().phase).toBe("ready");
     controller.dispose();
   });

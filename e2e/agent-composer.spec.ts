@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, expect, signedIn } from "./signed-in.ts";
-import { chooseProvider } from "./support/agents.ts";
+import { chooseProvider, openStepRuns } from "./support/agents.ts";
 test("agent controls, uploads, tool details, plans, sub-agents, dictation and queued prompts work together", async ({
   page,
 }) => {
@@ -117,6 +117,7 @@ test("agent controls, uploads, tool details, plans, sub-agents, dictation and qu
       .getByRole("button", { name: /^Activity/ });
     await expect(activity).toHaveAttribute("aria-expanded", "false");
     await activity.click();
+    await openStepRuns(page.getByRole("article", { name: "Turn activity" }));
     // The finished edit and the running command are both in that activity.
     const edited = page
       .getByRole("article", { name: "Tool call", exact: true })
@@ -335,6 +336,7 @@ test("an edit's path opens its file, and the rest of its row opens the step", as
         name: /^Activity/,
       })
       .click();
+    await openStepRuns(page.getByRole("article", { name: "Turn activity" }));
     const edited = page
       .getByRole("log")
       .getByRole("article", { name: "Tool call", exact: true })
