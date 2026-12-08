@@ -17,21 +17,43 @@ export const teamHome = z.object({
     }),
   ),
 });
+export const taskStage = z.enum(["backlog", "todo", "working", "review", "done"]);
+export type TaskStage = z.infer<typeof taskStage>;
+/** What a bot's tools produced, kept on its message and drawn as a card. */
+export const teamCard = z.object({
+  kind: z.enum(["task", "pr", "artifact", "action"]),
+  id,
+});
+export type TeamCard = z.infer<typeof teamCard>;
 export const teamView = z.object({
   members: z.array(entry),
   rooms: z.array(
-    entry.extend({ kind: z.enum(["dm", "channel"]), people: id.array(), bots: id.array() }),
+    entry.extend({
+      kind: z.enum(["dm", "channel"]),
+      people: id.array(),
+      bots: id.array(),
+      // When its latest message arrived; older servers leave it out.
+      lastAt: z.string().nullable().default(null),
+    }),
   ),
   bots: z.array(
-    entry.extend({ owner: id, model: z.string(), sharedWith: id.array(), canDm: z.boolean() }),
+    entry.extend({
+      owner: id,
+      model: z.string(),
+      sharedWith: id.array(),
+      canDm: z.boolean(),
+      instructions: z.string().default(""),
+    }),
   ),
   tasks: z.array(
     z.object({
       id,
       title: z.string(),
       botId: id.nullable(),
+      userId: id.nullable().default(null),
       description: z.string().nullable(),
-      stage: z.enum(["backlog", "todo", "working", "review", "done"]),
+      stage: taskStage,
+      createdAt: z.string().optional(),
     }),
   ),
   pulls: z.array(
@@ -82,6 +104,7 @@ export const roomView = z.object({
       userId: id.nullable(),
       botId: id.nullable(),
       text: z.string(),
+      cards: z.array(teamCard).default([]),
       createdAt: z.string(),
     }),
   ),
@@ -121,6 +144,13 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("share"), botId: z.uuid(), people }),
   z.object({ kind: z.literal("room"), type: z.enum(["dm", "channel"]), name: label, people, bots }),
   z.object({ kind: z.literal("add"), roomId: z.uuid(), people, bots }),
+  z.object({
+    kind: z.literal("task"),
+    title: z.string().min(1).max(120),
+    description: z.string().max(4000).optional(),
+    stage: taskStage,
+  }),
+  z.object({ kind: z.literal("move_task"), id: z.uuid(), stage: taskStage }),
 ]);
 export type TeamCommand = z.infer<typeof teamCommandSchema>;
 export interface TeamBinding {

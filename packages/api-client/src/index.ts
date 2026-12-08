@@ -120,6 +120,8 @@ export type {
   TeamCommand,
   TeamOperation,
   TeamAction,
+  TeamCard,
+  TaskStage,
 } from "./team.ts";
 
 export { teamCommandSchema } from "./team.ts";
