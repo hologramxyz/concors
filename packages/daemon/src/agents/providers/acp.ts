@@ -53,11 +53,11 @@ const BYPASS_MODE = {
   description: "Runs every tool without asking",
 };
 /**
- * The agent's own modes a bypassing chat can run in, least asking first, so it asks as little as
- * it can. Antigravity offers Auto only where it can sandbox the terminal (on Linux, with
- * Bubblewrap allowed), so elsewhere the chat runs in Accept edits, or Default.
+ * The agent's own modes a bypassing chat can run in, least asking first; bypass approves whatever
+ * they still ask. Never Antigravity's Auto: it runs commands in a sandbox, where headless Chrome,
+ * for one, dies with SIGTRAP, and a bypassing chat should run commands as they are.
  */
-const BYPASS_BASES = ["auto", "accept-edits", "default"];
+const BYPASS_BASES = ["accept-edits", "default"];
 
 /** Shared ACP transport for Copilot and configured agents. Controls come from the handshake. */
 export class AcpProvider extends EventProvider {
