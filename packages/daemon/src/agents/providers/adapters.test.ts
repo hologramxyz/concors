@@ -1174,6 +1174,93 @@ it("offers Antigravity a Bypass permissions mode that allows each command, until
     expect(await modes()).toMatchObject({ current: "default" });
   }
 });
+it("learns every Antigravity model's efforts, not only the one agy starts on", async () => {
+  const process = child();
+  const efforts: Record<string, { options: string[]; current: string }> = {
+    "gemini-4-hydrogen": { options: ["low", "medium", "high", "xhigh"], current: "high" },
+    "gemini-4-neon": { options: ["low", "medium", "high"], current: "low" },
+  };
+  let model = "gemini-4-hydrogen";
+  const configOptions = () => [
+    {
+      id: "model",
+      name: "Model",
+      category: "model",
+      type: "select" as const,
+      currentValue: model,
+      options: [...Object.keys(efforts), "claude-locked"].map((value) => ({ value, name: value })),
+    },
+    {
+      id: "thought_level",
+      name: "Effort",
+      category: "thought_level",
+      type: "select" as const,
+      currentValue: efforts[model]?.current ?? "high",
+      options: (efforts[model]?.options ?? []).map((value) => ({ value, name: value })),
+    },
+  ];
+  const switched: string[] = [];
+  new AgentSideConnection(
+    () => ({
+      initialize: async () => ({
+        protocolVersion: PROTOCOL_VERSION,
+        agentCapabilities: {},
+        authMethods: [],
+      }),
+      authenticate: async () => ({}),
+      newSession: async () => ({ sessionId: "probe", configOptions: configOptions() }),
+      setSessionConfigOption: async (p) => {
+        // A model this account may not use refuses to be chosen.
+        if (p.value === "claude-locked") throw new Error("Not available on this plan");
+        switched.push(String(p.value));
+        model = String(p.value);
+        return { configOptions: configOptions() };
+      },
+      cancel: async () => undefined,
+      prompt: async () => ({ stopReason: "end_turn" as const }),
+    }),
+    ndJsonStream(
+      Writable.toWeb(process.stdout as PassThrough),
+      Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+    ),
+  );
+  const provider = new AcpProvider(
+    tmpdir(),
+    async () => ({ decision: "decline" }),
+    {
+      id: "antigravity",
+      label: "Antigravity",
+      engine: "acp",
+      command: ["agy", "acp"],
+      enabled: true,
+    },
+    () => process,
+  );
+  observe(provider);
+  await provider.initialize();
+  await provider.request("thread/start", {});
+  const listed = object(await provider.request("model/list", {}));
+  const models = (
+    listed["data"] as {
+      model: string;
+      supportedReasoningEfforts: { reasoningEffort: string }[];
+      defaultReasoningEffort: string | null;
+    }[]
+  ).map((m) => ({
+    id: m.model,
+    efforts: m.supportedReasoningEfforts.map((e) => e.reasoningEffort),
+    default: m.defaultReasoningEffort,
+  }));
+  expect(models).toEqual([
+    { id: "gemini-4-hydrogen", efforts: ["low", "medium", "high", "xhigh"], default: "high" },
+    { id: "gemini-4-neon", efforts: ["low", "medium", "high"], default: "low" },
+    { id: "claude-locked", efforts: [], default: null },
+  ]);
+  // The session is left on the model it started with, and asks each model once.
+  expect(model).toBe("gemini-4-hydrogen");
+  await provider.request("model/list", {});
+  expect(switched).toEqual(["gemini-4-neon", "gemini-4-hydrogen"]);
+});
 it("recovers ACP turns with stable chunk identities instead of appending duplicate replay items", async () => {
   const process = child();
   new AgentSideConnection(

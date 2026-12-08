@@ -651,19 +651,30 @@ export class AcpProvider extends EventProvider {
       };
       if (this.currentModel) this.modelEfforts.set(this.currentModel, thinking());
       const modelOption = this.configOptions.find((c) => c.category === "model");
-      if (this.config.id === "acp-kimi" && modelOption && effort && !this.turnId) {
+      // Kimi and Antigravity report the efforts of the session's current model only, so each
+      // other model is chosen once to learn its own; otherwise a chat on any model but the one
+      // the agent started on had no effort to pick.
+      const perModel = this.config.id === "acp-kimi" || this.antigravity;
+      if (perModel && modelOption && effort && !this.turnId) {
         const original = this.currentModel;
         try {
           for (const m of this.models)
             if (!this.modelEfforts.has(m.id)) {
-              this.state(
-                await connection.setSessionConfigOption({
-                  sessionId: this.threadId,
-                  configId: modelOption.id,
-                  value: m.id,
-                }),
-              );
-              this.modelEfforts.set(m.id, thinking());
+              try {
+                this.state(
+                  await connection.setSessionConfigOption({
+                    sessionId: this.threadId,
+                    configId: modelOption.id,
+                    value: m.id,
+                  }),
+                );
+                this.modelEfforts.set(m.id, thinking());
+              } catch (error) {
+                // A model this account cannot use refuses to be chosen; it is listed without
+                // efforts. Kimi's errors stay the model list's, as before.
+                if (!this.antigravity) throw error;
+                this.modelEfforts.set(m.id, { efforts: [], defaultEffort: null });
+              }
             }
         } finally {
           if (original && this.currentModel !== original)
