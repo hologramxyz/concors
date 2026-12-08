@@ -1,7 +1,11 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { chooseProvider } from "./support/agents.ts";
-import { deleteBot as removeBot } from "./support/supervisor-fixture.ts";
+import {
+  deleteBot as removeBot,
+  seedSupervisorWorkspaces,
+  sendToChat,
+} from "./support/supervisor-fixture.ts";
 
 // How a bot's workspace chats read wherever they show: the bot's chat and its Overview, the
 // Supervisor's chat and its Kanban, and the sidebar.
@@ -44,6 +48,20 @@ async function openBot(page: Page, name: string) {
 async function openSupervisor(page: Page) {
   await bots(page).getByRole("button", { name: "Supervisor", exact: true }).click();
 }
+
+async function openOverview(page: Page) {
+  const toggle = page.locator("#supervisor-overview-toggle");
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+}
+
+async function view(page: Page, name: "Chat" | "Kanban") {
+  const tab = page.locator("[data-supervisor-switch]").getByRole("tab", { name, exact: true });
+  if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
+}
+
+/** A card on the Supervisor's Kanban, in a column, with this text. */
+const card = (page: Page, column: string, text: string): Locator =>
+  page.locator(`[data-board-column="${column}"] [data-board-card]`, { hasText: text });
 
 test("the message box stays at the foot of a bot's and the Supervisor's chat, empty or not", async ({
   page,
@@ -88,4 +106,53 @@ test("the message box stays at the foot of a bot's and the Supervisor's chat, em
     url,
     (await bots(page).getByRole("button", { name, exact: true }).getAttribute("data-bot-id")) ?? "",
   );
+});
+
+test("a renamed bot's name updates on its waiting items without a reload", async ({ page }) => {
+  test.setTimeout(120000);
+  const before = `Namer ${stamp()}`;
+  const after = `Renamed ${stamp()}`;
+  const seeded = await seedSupervisorWorkspaces(url, { delegate: false, bot: before });
+  try {
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    await expect(page$(page)).toBeVisible();
+    await sendToChat(url, seeded.tests, "Please approve the test command", "needs_input");
+    await openBot(page, before);
+    await openOverview(page);
+    const item = page.locator("[data-overview-needs-row]", { hasText: "Game QA" });
+    await expect(item).toContainText(`Ask ${before}`, { timeout: 20000 });
+
+    // Renamed from its avatar, as the person would.
+    await page
+      .locator("[data-bot-title]")
+      .getByRole("button", { name: `${before} settings` })
+      .click();
+    const settings = page.getByRole("dialog", { name: before });
+    await settings.getByRole("textbox", { name: "Name", exact: true }).fill(after);
+    await settings.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(settings).toHaveCount(0);
+
+    // The Overview item and its review.
+    await expect(item).toContainText(`Ask ${after}`);
+    await expect(item).not.toContainText(before);
+    // The row itself opens its review; its own buttons sit above it.
+    await item.click({ position: { x: 8, y: 8 } });
+    const review = page.getByRole("dialog", { name: "Review Needs you item" });
+    await expect(review.locator("[data-overview-review-owner]")).toHaveText(after);
+    await expect(review).toContainText(`Ask ${after}`);
+    // The written explanation under them is the daemon's, kept as it was written.
+    await page.keyboard.press("Escape");
+
+    // The Kanban card.
+    await openSupervisor(page);
+    await view(page, "Kanban");
+    const waiting = card(page, "Needs you", "Game QA");
+    await expect(waiting).toContainText(after);
+    await expect(waiting).not.toContainText(before);
+    await view(page, "Chat");
+  } finally {
+    await seeded();
+    await removeBot(url, seeded.botId);
+  }
 });

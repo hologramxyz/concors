@@ -79,7 +79,7 @@ import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import type { TimelineEntry } from "./thinking";
 import type { Voice } from "./live-voice";
 import { promptSourceLabel } from "./prompt-source";
-import { useSenderName } from "@/supervisor/sender";
+import { useBotNameNow, useSenderName } from "@/supervisor/sender";
 import {
   commandSummary,
   controlStep,
@@ -753,6 +753,7 @@ function StepRow({ item, live }: { item: TimelineEntry; live: boolean }) {
 function SupervisorNotice({ item }: { item: TimelineEntry }) {
   const references = useContext(SupervisorReferences);
   const rows = useContext(BotRowsContext);
+  const nameNow = useBotNameNow();
   // In the original Supervisor's chat, a bot's work names the bot in place of the workspace: its
   // own conversation by the bot alone, a chat it owns as "Bot / Chat".
   const chatOf = (sessionId: string) => {
@@ -786,7 +787,12 @@ function SupervisorNotice({ item }: { item: TimelineEntry }) {
       <FinishedRow
         itemId={item.id}
         notice={handoff}
-        chat={{ id: handoff.sessionId, kind: "Bot", label: handoff.bot, workspace: "" }}
+        chat={{
+          id: handoff.sessionId,
+          kind: "Bot",
+          label: nameNow(handoff.sessionId, handoff.bot),
+          workspace: "",
+        }}
         latest
         icon={<HandoffBot sessionId={handoff.sessionId} />}
       />
@@ -864,18 +870,25 @@ function HandoffRowView({ itemId, row }: { itemId: string; row: HandoffRow }) {
   const rows = useContext(BotRowsContext);
   const agents = useAgents();
   const botOf = (sessionId: string) => agents.find((a) => a.id === sessionId)?.projectId ?? "";
+  // By ID, so a bot renamed since the row was written shows its name now.
+  const nameNow = useBotNameNow();
   return (
     <FinishedRow
       itemId={itemId}
       notice={row}
-      chat={{ id: row.sessionId, kind: "Bot", label: row.asked, workspace: "" }}
+      chat={{
+        id: row.sessionId,
+        kind: "Bot",
+        label: nameNow(row.sessionId, row.asked),
+        workspace: "",
+      }}
       latest
       word={row.running ? "In progress" : undefined}
       bot={row.state === "failed" ? (rows?.botOf(row.sessionId) ?? null) : null}
       icon={
         <>
           <BotMark botId={botOf(row.askerSessionId)} />
-          <span className="shrink-0 whitespace-pre text-muted-foreground">{`${row.asker} ›`}</span>
+          <span className="shrink-0 whitespace-pre text-muted-foreground">{`${nameNow(row.askerSessionId, row.asker)} ›`}</span>
           <BotMark botId={botOf(row.sessionId)} />
         </>
       }
