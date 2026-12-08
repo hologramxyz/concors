@@ -25,6 +25,11 @@ const TERMINAL_CHUNK = /\/assets\/terminal-pane-[\w-]+\.js$/;
 test("a cold chat opens before desktop feature chunks and keeps painting during first navigation", async ({
   page,
 }) => {
+  // The first document can start idle downloads while Chromium is beginning the reload.
+  // Keep both documents cold so the observed requests belong to the tested navigation.
+  await page.addInitScript(() => {
+    window.requestIdleCallback = () => 0;
+  });
   await signedIn(page);
   await page.goto("/?view=workspaces");
   await seedProject(page, "Startup chat", process.cwd(), { initialPane: "default" });
@@ -42,9 +47,6 @@ test("a cold chat opens before desktop feature chunks and keeps painting during 
     },
   );
   try {
-    await page.addInitScript(() => {
-      window.requestIdleCallback = () => 0;
-    });
     await page.reload();
     await expect(composer).toBeEnabled();
     expect(requests).toEqual([]);
