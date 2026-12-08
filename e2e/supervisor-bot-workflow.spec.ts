@@ -514,3 +514,60 @@ test("an owned workspace chat names its owner beside its title, and opens its pa
     await removeBot(url, owned.botId);
   }
 });
+
+test("a new bot starts with a body and colour no other bot has", async ({ page }) => {
+  test.setTimeout(120000);
+  const made: string[] = [];
+  try {
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    await chooseProvider(page$(page));
+    const dialog = page.getByRole("dialog", { name: "New bot" });
+    const chosen = async (group: string) =>
+      dialog
+        .getByRole("radiogroup", { name: group })
+        .locator("input:checked")
+        .getAttribute("aria-label");
+    const looks: string[] = [];
+    for (const n of [1, 2, 3, 4]) {
+      await page.getByRole("button", { name: "New bot", exact: true }).click();
+      await expect(dialog).toBeVisible();
+      // Flat, with the first face; the first body and colour in the registry no one has.
+      expect(await chosen("Material")).toBe("Flat");
+      expect(await chosen("Face")).toBe("Face 01");
+      looks.push(`${await chosen("Body")} ${await chosen("Color")}`);
+      if (n === 4) break;
+      const name = `Fresh ${n} ${stamp()}`;
+      await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+      await dialog.getByRole("button", { name: "Create", exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      made.push(
+        (await bots(page).getByRole("button", { name, exact: true }).getAttribute("data-bot-id")) ??
+          "",
+      );
+    }
+    // The Supervisor is Yellow, so the Supervisor body's next colours, in order.
+    expect(looks).toEqual([
+      "Supervisor Stone",
+      "Supervisor Olive",
+      "Supervisor Terracotta",
+      "Supervisor Blue",
+    ]);
+    await page.keyboard.press("Escape");
+    // Editing a bot is unchanged: it opens on that bot's own look.
+    await bots(page)
+      .getByRole("button", { name: /^Fresh 2 / })
+      .click();
+    await page
+      .locator("[data-bot-title]")
+      .getByRole("button", { name: /settings$/ })
+      .click();
+    const settings = page.getByRole("dialog", { name: /^Fresh 2 / });
+    await expect(
+      settings.getByRole("radiogroup", { name: "Color" }).locator("input:checked"),
+    ).toHaveAttribute("aria-label", "Olive");
+    await page.keyboard.press("Escape");
+  } finally {
+    for (const id of made) if (id) await removeBot(url, id);
+  }
+});

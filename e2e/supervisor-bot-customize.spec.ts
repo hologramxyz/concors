@@ -162,11 +162,12 @@ for (const scheme of ["light", "dark"] as const) {
       for (const [group, count] of Object.entries({ Body: 12, Color: 12, Material: 3, Face: 9 })) {
         const radios = dialog.getByRole("radiogroup", { name: group }).getByRole("radio");
         await expect(radios).toHaveCount(count);
-        await expect(radios.first()).toBeChecked();
+        // A new bot starts on the first body and colour no one has: the Supervisor is Yellow.
+        await expect(group === "Color" ? radios.nth(1) : radios.first()).toBeChecked();
       }
       await expectLook(dialog, {
         body: "supervisor",
-        palette: "yellow",
+        palette: "stone",
         material: "solid",
         face: "face-01",
       });

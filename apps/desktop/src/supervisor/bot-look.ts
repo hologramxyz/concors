@@ -1,6 +1,7 @@
 import {
   DEFAULT_APPEARANCE,
   createAppearance,
+  defaultRegistry,
   validateAppearance,
   type CharacterAppearance,
 } from "@concors/supervisor-character";
@@ -78,4 +79,28 @@ export function canSaveSupervisorLook(
     connection?.state.status === "ready" &&
     !!connection.state.daemon?.capabilities?.includes(SUPERVISOR_LOOK_CAPABILITY)
   );
+}
+
+/**
+ * The look a new bot starts from: the first body and colour, in the registry's order, that neither
+ * the original Supervisor nor any bot has, Flat with the first face. Every pair taken, the default.
+ */
+export function freshLook(
+  workspace: Pick<WorkspaceSnapshot, "bots" | "supervisorAppearance"> | null | undefined,
+): CharacterAppearance {
+  const pair = (look: CharacterAppearance) => `${look.body}\n${look.palette}`;
+  const used = new Set([
+    pair(supervisorLook(workspace).appearance),
+    ...(workspace?.bots ?? []).map((bot) => pair(botLook(workspace, bot.id).appearance)),
+  ]);
+  for (const body of defaultRegistry.bodies.keys())
+    for (const palette of defaultRegistry.palettes.keys())
+      if (!used.has(`${body}\n${palette}`))
+        return createAppearance({
+          body,
+          palette,
+          material: DEFAULT_APPEARANCE.material,
+          face: DEFAULT_APPEARANCE.face,
+        } as Parameters<typeof createAppearance>[0]);
+  return DEFAULT_APPEARANCE;
 }

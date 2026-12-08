@@ -25,7 +25,7 @@ import { BotCharacterMark } from "./bot-character-mark";
 import { useChatOwners, useSupervisorSidebar } from "./use-overview";
 import { ChatOwnerContext } from "./chat-owner";
 import { BotDialog, BotSettingsDialog, SupervisorSettingsDialog } from "./bot-dialog";
-import { canSaveSupervisorLook } from "./bot-look";
+import { canSaveSupervisorLook, freshLook } from "./bot-look";
 import { SidebarSection } from "@/components/sidebar-section";
 import { Button } from "@/components/ui/button";
 import {
@@ -296,6 +296,8 @@ export function SupervisorBotsNav({
         <BotDialog
           title="New bot"
           submit="Create"
+          // A look no other bot has yet, as the person may still change it.
+          appearance={freshLook(workspace)}
           onSubmit={async (name, appearance) => {
             if (!connection) throw new Error("Connect to this machine to make a bot.");
             const result = await connection.requestSupervisor(

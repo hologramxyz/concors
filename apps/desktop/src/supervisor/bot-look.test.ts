@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BOT_SHAPES, type SupervisorBot } from "@concors/protocol";
 import { DEFAULT_APPEARANCE } from "@concors/supervisor-character";
-import { botLook, startingLook, supervisorLook } from "./bot-look";
+import { botLook, freshLook, startingLook, supervisorLook } from "./bot-look";
 
 const bot = (id: string, extra: Partial<SupervisorBot> = {}): SupervisorBot => ({
   id,
@@ -90,5 +90,37 @@ describe("the original Supervisor's look", () => {
   it("is never a bot's look", () => {
     const workspace = { bots: [bot("a", { appearance: look })], supervisorAppearance: undefined };
     expect(supervisorLook(workspace).appearance).toBe(DEFAULT_APPEARANCE);
+  });
+});
+
+describe("a new bot's look", () => {
+  const saved = (body: string, palette: string) => ({ ...look, body, palette });
+
+  it("is the first body and colour, in the registry's order, the Supervisor does not have", () => {
+    expect(freshLook({ bots: [] })).toMatchObject({
+      body: "supervisor",
+      palette: "stone",
+      material: DEFAULT_APPEARANCE.material,
+      face: DEFAULT_APPEARANCE.face,
+    });
+  });
+
+  it("skips every pair a bot has, whatever its material or face", () => {
+    const workspace = {
+      bots: [
+        bot("a", { appearance: saved("supervisor", "stone") }),
+        bot("b", { appearance: saved("supervisor", "olive") }),
+      ],
+    };
+    expect(freshLook(workspace)).toMatchObject({ body: "supervisor", palette: "terracotta" });
+  });
+
+  it("counts a bot with no saved look by its starting look, and the Supervisor's saved one", () => {
+    const workspace = {
+      bots: [bot("a", { shape: "square" })],
+      supervisorAppearance: saved("supervisor", "stone"),
+    };
+    // Yellow is free again once the Supervisor wears stone.
+    expect(freshLook(workspace)).toMatchObject({ body: "supervisor", palette: "yellow" });
   });
 });
