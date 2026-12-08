@@ -95,7 +95,8 @@ export const teamOperation = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("read_session"), sessionId: id }),
   z.object({ kind: z.literal("inspect_pr"), ...pr }),
   z.object({ kind: z.literal("review_pr"), ...pr, provider: z.enum(["claude", "codex"]) }),
-  z.object({ kind: z.literal("merge_pr"), ...pr, sha: z.string() }),
+  // The requester's machine reads the head commit and asks them to confirm it.
+  z.object({ kind: z.literal("merge_pr"), ...pr, sha: z.string().optional() }),
 ]);
 export const roomView = z.object({
   messages: z.array(

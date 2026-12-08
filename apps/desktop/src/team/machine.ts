@@ -30,7 +30,7 @@ export function actionLabel(op: TeamOperation) {
     case "interrupt_session":
       return "Interrupt the running turn";
     case "merge_pr":
-      return "Merge " + op.repository + " #" + op.number + " at " + op.sha.slice(0, 8);
+      return "Merge " + op.repository + " #" + op.number;
     case "read_session":
       return "Read recent session replies";
     case "inspect_pr":
@@ -39,7 +39,47 @@ export function actionLabel(op: TeamOperation) {
       return "Review " + op.repository + " #" + op.number;
   }
 }
-export async function runPersonalAction(action: TeamAction, machine: string, c: DaemonConnection) {
+/**
+ * Work that instructs a coding agent, reviews, merges or interrupts runs only when the person who
+ * asked presses Run: a shared bot's job is written by its owner, and earlier messages in a room
+ * are anyone's, so neither may set what a coding agent on someone's own machine is told. Laying
+ * out tabs and reading are harmless and run on their own.
+ */
+export function needsConfirmation(op: TeamOperation) {
+  return (
+    op.kind === "start_session" ||
+    op.kind === "follow_up" ||
+    op.kind === "review_pr" ||
+    op.kind === "merge_pr" ||
+    op.kind === "interrupt_session"
+  );
+}
+/** The pull request as the requester's machine sees it now, to confirm a merge against. */
+export async function inspectPullRequest(action: TeamAction, c: DaemonConnection) {
+  const op = action.operation;
+  const workspace = c.workspace;
+  if (op.kind !== "merge_pr" || !workspace) throw new Error("Nothing to merge here.");
+  const { outcome } = await c.requestPullRequests(
+    {
+      kind: "detail",
+      epoch: workspace.epoch,
+      projectId: action.project,
+      repository: op.repository,
+      number: op.number,
+    },
+    crypto.randomUUID(),
+  );
+  if (outcome.status !== "detail")
+    throw new Error("message" in outcome ? outcome.message : "Pull request unavailable");
+  return outcome.detail;
+}
+export async function runPersonalAction(
+  action: TeamAction,
+  machine: string,
+  c: DaemonConnection,
+  /** For a merge: the head commit the requester confirmed. */
+  confirmedSha?: string,
+) {
   const workspace = c.workspace;
   const project = workspace?.projects.find((p) => p.id === action.project);
   if (c.state.status !== "ready" || !workspace || !project || action.machine !== machine)
@@ -118,11 +158,14 @@ export async function runPersonalAction(action: TeamAction, machine: string, c: 
       const info = outcome.detail;
       if (op.kind === "merge_pr") {
         const method = info.mergeMethods[0];
-        if (!method || info.headSha !== op.sha)
-          throw new Error("Refresh the pull request before merging.");
+        // Only what the requester saw and confirmed merges, and only if it is still the head and
+        // matches any commit the bot named.
+        const sha = confirmedSha;
+        if (!method || !sha || (op.sha && op.sha !== sha) || info.headSha !== sha)
+          throw new Error("The pull request changed. Review it again before merging.");
         current();
         const { outcome: merged } = await c.requestPullRequests(
-          { kind: "merge", ...pr, method, expectedHeadSha: op.sha },
+          { kind: "merge", ...pr, method, expectedHeadSha: sha },
           crypto.randomUUID(),
         );
         if (merged.status !== "updated")
