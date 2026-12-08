@@ -76,6 +76,8 @@ export class AcpProvider extends EventProvider {
   private thoughtText = "";
   private tools = new Map<string, Record<string, unknown>>();
   private activePrompt: Promise<void> | undefined;
+  /** Counts the prompts sent; one a steer has superseded ends without ending the turn. */
+  private promptCount = 0;
   private loading = false;
   private history: NativeTurn[] = [];
   private turnIndex = 0;
@@ -301,6 +303,9 @@ export class AcpProvider extends EventProvider {
     // agy reports no server's state, so Antigravity lists the servers it was started with, and
     // which were added since, to reload.
     this.controls.mcpStatus = this.antigravity && !!this.geminiHome;
+    // agy takes a prompt sent mid-turn into the work it is doing: the running prompt ends and the
+    // new one carries on from there. ACP does not promise this, so other agents queue instead.
+    this.controls.steer = this.controls.steerAttachments = this.antigravity;
   }
   private mcpServers() {
     // The built-in scheduling endpoint uses HTTP. Older ACP agents get the shell tool
@@ -821,6 +826,19 @@ export class AcpProvider extends EventProvider {
       }
       return {};
     }
+    if (method === "session/steer") {
+      if (!this.controls.steer || !this.turnId || p["turnId"] !== this.turnId)
+        throw new Error("Steering is only available during an active turn.");
+      const prompt = await this.promptBlocks(p);
+      // The steered prompt continues the turn, but agy saves it as a turn of its own, which a
+      // replay lists separately: number it as agy will, under the same turn, and start new
+      // message items for it. Tools keep their state, as a running one finishes under it.
+      this.flushText();
+      this.turnIndex++;
+      this.emit("turn/nativeIdentity", { nativeTurnId: `acp:${this.threadId}:${this.turnIndex}` });
+      this.send(connection, prompt);
+      return {};
+    }
     if (method !== "turn/start" && method !== "command/execute")
       throw new Error(`Unsupported ACP operation: ${method}`);
     if (method === "command/execute") {
@@ -876,6 +894,41 @@ export class AcpProvider extends EventProvider {
       const c = this.configOptions.find((o) => o.id === id);
       if (c && c.currentValue !== value) await writeConfig(c, value as string | boolean);
     }
+    const prompt = await this.promptBlocks(p);
+    this.resetText();
+    this.turnIndex++;
+    const result = this.begin(),
+      turnId = this.turnId;
+    this.emit("turn/nativeIdentity", { nativeTurnId: `acp:${this.threadId}:${this.turnIndex}` });
+    this.send(connection, prompt, turnId);
+    return result;
+  }
+  /** Sends a prompt; the turn ends with the last one sent, not with one a steer superseded. */
+  private send(connection: ClientSideConnection, prompt: ContentBlock[], turnId = this.turnId) {
+    const count = ++this.promptCount;
+    const current = () => turnId === this.turnId && count === this.promptCount;
+    this.activePrompt = connection
+      .prompt({ sessionId: this.threadId, prompt })
+      .then((response) => {
+        if (!current()) return;
+        if (response.stopReason === "cancelled") this.interrupted = true;
+        this.flushText();
+        this.finish();
+      })
+      .catch((error: Error) => {
+        if (current()) this.finish(error.message);
+      });
+  }
+  /** Completes the message and thought being written, so what follows starts new ones. */
+  private flushText() {
+    if (this.responseId)
+      this.item({ id: this.responseId, type: "agentMessage", text: this.responseText });
+    if (this.thoughtId)
+      this.item({ id: this.thoughtId, type: "reasoning", summary: [this.thoughtText] });
+    this.responseId = this.responseText = this.thoughtId = this.thoughtText = "";
+    this.messageIndex = this.thoughtIndex = 0;
+  }
+  private async promptBlocks(p: Record<string, unknown>): Promise<ContentBlock[]> {
     const prompt: ContentBlock[] = [];
     for (const input of array(p["input"]).map(object)) {
       if (input["type"] === "text") prompt.push({ type: "text", text: string(input["text"]) });
@@ -902,26 +955,7 @@ export class AcpProvider extends EventProvider {
         });
       }
     }
-    this.resetText();
-    this.turnIndex++;
-    const result = this.begin(),
-      turnId = this.turnId;
-    this.emit("turn/nativeIdentity", { nativeTurnId: `acp:${this.threadId}:${this.turnIndex}` });
-    this.activePrompt = connection
-      .prompt({ sessionId: this.threadId, prompt })
-      .then((response) => {
-        if (turnId !== this.turnId) return;
-        if (response.stopReason === "cancelled") this.interrupted = true;
-        if (this.responseId)
-          this.item({ id: this.responseId, type: "agentMessage", text: this.responseText });
-        if (this.thoughtId)
-          this.item({ id: this.thoughtId, type: "reasoning", summary: [this.thoughtText] });
-        this.finish();
-      })
-      .catch((error: Error) => {
-        if (turnId === this.turnId) this.finish(error.message);
-      });
-    return result;
+    return prompt;
   }
   async close() {
     this.closed = true;

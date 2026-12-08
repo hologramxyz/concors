@@ -1176,6 +1176,100 @@ it("offers Antigravity a Bypass permissions mode that allows each command, until
     expect(await modes()).toMatchObject({ current: "default" });
   }
 });
+it("steers Antigravity's running turn with a message sent while it works", async () => {
+  // agy ends the running prompt as soon as another arrives, and carries the work on under it.
+  for (const id of ["antigravity", "fixture-acp"]) {
+    const process = child();
+    const prompts: string[] = [];
+    let supersede: () => void = Boolean;
+    new AgentSideConnection(
+      (client) => ({
+        initialize: async () => ({
+          protocolVersion: PROTOCOL_VERSION,
+          agentCapabilities: {},
+          authMethods: [],
+        }),
+        authenticate: async () => ({}),
+        newSession: async () => ({ sessionId: "s1" }),
+        cancel: async () => {
+          /* Not exercised. */
+        },
+        prompt: async (p) => {
+          const text = p.prompt.map((b) => (b.type === "text" ? b.text : "")).join("");
+          prompts.push(text);
+          const say = (words: string) =>
+            client.sessionUpdate({
+              sessionId: "s1",
+              update: {
+                sessionUpdate: "agent_message_chunk",
+                content: { type: "text", text: words },
+              },
+            });
+          if (prompts.length === 1) {
+            supersede();
+            await say("Working on it.");
+            await new Promise<void>((resolve) => (supersede = resolve));
+          } else {
+            supersede();
+            await say("Done, and BANANA.");
+          }
+          return { stopReason: "end_turn" as const };
+        },
+      }),
+      ndJsonStream(
+        Writable.toWeb(process.stdout as PassThrough),
+        Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+      ),
+    );
+    const provider = new AcpProvider(
+      tmpdir(),
+      async () => ({ decision: "decline" }),
+      { id, label: id, engine: "acp", command: ["fixture"], enabled: true },
+      () => process,
+    );
+    const { notifications } = observe(provider);
+    await provider.initialize();
+    await provider.request("thread/start", {});
+    const controls = object(await provider.request("session/controls"));
+    if (id === "fixture-acp") {
+      // ACP does not promise it, so another agent's follow-ups queue.
+      expect(controls).toMatchObject({ steer: false, steerAttachments: false });
+      continue;
+    }
+    expect(controls).toMatchObject({ steer: true, steerAttachments: true });
+    const turnId = string(object(object(await provider.request("turn/start", turn))["turn"])["id"]);
+    await expect.poll(() => prompts.length).toBe(1);
+    await expect(
+      provider.request("session/steer", {
+        turnId: "another",
+        input: [{ type: "text", text: "x" }],
+      }),
+    ).rejects.toThrow("only available during an active turn");
+    await provider.request("session/steer", {
+      turnId,
+      input: [{ type: "text", text: "Also say BANANA." }],
+    });
+    await expect
+      .poll(() => notifications.filter((n) => n.method === "turn/completed").length)
+      .toBe(1);
+    expect(prompts).toEqual(["hello", "Also say BANANA."]);
+    // agy saves the steer as a turn of its own; both map to this one, for a later replay.
+    expect(
+      notifications
+        .filter((n) => n.method === "turn/nativeIdentity")
+        .map((n) => n.params["nativeTurnId"]),
+    ).toEqual(["acp:s1:1", "acp:s1:2"]);
+    const messages = new Map<string, unknown>();
+    for (const n of notifications.filter((n) => n.method === "item/completed")) {
+      const item = object(n.params["item"]);
+      if (item["type"] === "agentMessage") messages.set(string(item["id"]), item["text"]);
+    }
+    expect([...messages]).toEqual([
+      ["acp:s1:1:message:1", "Working on it."],
+      ["acp:s1:2:message:1", "Done, and BANANA."],
+    ]);
+  }
+});
 it("learns every Antigravity model's efforts, not only the one agy starts on", async () => {
   const process = child();
   const efforts: Record<string, { options: string[]; current: string }> = {
