@@ -294,3 +294,96 @@ test("a bot's session reads the same in its Overview, the Supervisor's chat and 
     await removeBot(url, seeded.botId);
   }
 });
+
+test("a bot's work shows as live session rows in its reply group, a new row for later work", async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  const seeded = await seedSupervisorWorkspaces(url, { delegate: false, bot: `Lead ${stamp()}` });
+  try {
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    await chooseProvider(page$(page));
+    await openBot(page, seeded.botName);
+    await chooseProvider(page$(page));
+    const log = page$(page).getByRole("log");
+    const delegate =
+      "Check the game and the release notes. Tell me when anything needs my approval.";
+    await sendIn(page, delegate);
+    await expect(log).toContainText("I sent work to", { timeout: 20000 });
+    const group = page$(page).locator("[data-bot-group]").last();
+    const work = group.locator("[data-session-work]");
+    const row = (id: string) => work.locator(`[data-session-id="${id}"]`);
+    // One row per chat in the group the bot sent the work from, each as it is now.
+    await expect(row(seeded.tests)).toHaveAttribute("data-session-row", "approval", {
+      timeout: 20000,
+    });
+    await expect(row(seeded.ui)).toHaveAttribute("data-session-row", "working");
+    await expect(row(seeded.notes)).toHaveAttribute("data-session-row", "done", { timeout: 20000 });
+    await expect(work.locator("[data-session-row]")).toHaveCount(3);
+    // In place of the chats' own notices.
+    await expect(log.locator("[data-pending-input], [data-finished-quote]")).toHaveCount(0);
+    await expect(log.getByRole("article", { name: /Release editor/ })).toHaveCount(0);
+    // Stacked tight, two lines each at most when the actions fit.
+    const boxes = await work
+      .locator("[data-session-row]")
+      .evaluateAll((rows) =>
+        rows.map((r) => r.getBoundingClientRect()).map((b) => ({ top: b.top, bottom: b.bottom })),
+      );
+    for (let i = 1; i < boxes.length; i++)
+      expect((boxes[i]?.top ?? 0) - (boxes[i - 1]?.bottom ?? 0)).toBeLessThan(4);
+    for (const box of boxes) expect(box.bottom - box.top).toBeLessThan(64);
+    // Updated in place: allowed, it finishes in the same row.
+    await row(seeded.tests).getByRole("button", { name: "Allow once" }).click();
+    await expect(row(seeded.tests)).toHaveAttribute("data-session-row", "done", {
+      timeout: 20000,
+    });
+    await expect(row(seeded.tests).locator("[data-session-line]")).toHaveText(
+      "The fixture test suite finished. All checks passed.",
+    );
+    await expect(work.locator("[data-session-row]")).toHaveCount(3);
+    // The chat's name opens the chat.
+    await row(seeded.notes).getByRole("link", { name: "Release editor" }).click();
+    await expect(page.getByTestId("supervisor-page")).toBeHidden();
+    await openBot(page, seeded.botName);
+
+    // Later work in the same chats: new rows in the later group; the earlier ones keep theirs.
+    await sendToChat(url, seeded.notes, "Please fail this check", "failed");
+    await sendIn(page, delegate);
+    await expect(page$(page).locator("[data-session-work]")).toHaveCount(2, { timeout: 20000 });
+    const earlier = page$(page).locator("[data-session-work]").first();
+    await expect(earlier.locator(`[data-session-id="${seeded.tests}"]`)).toHaveAttribute(
+      "data-session-row",
+      "done",
+    );
+    const later = page$(page).locator("[data-session-work]").last();
+    await expect(later.locator(`[data-session-id="${seeded.tests}"]`)).toHaveAttribute(
+      "data-session-row",
+      "approval",
+      { timeout: 20000 },
+    );
+    await expect(
+      earlier
+        .locator(`[data-session-id="${seeded.tests}"] [data-session-actions]`)
+        .getByRole("button"),
+    ).toHaveText(["Open chat"]);
+
+    // Narrow: rows wrap, nothing overlaps or scrolls sideways.
+    const toggle = page.locator("#supervisor-overview-toggle");
+    if ((await toggle.getAttribute("aria-expanded")) === "true") await toggle.click();
+    await page.setViewportSize({ width: 720, height: 850 });
+    const sideways = await log.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(sideways).toBeLessThanOrEqual(0);
+    const actions = later.locator(`[data-session-id="${seeded.tests}"] [data-session-actions]`);
+    const line = later.locator(`[data-session-id="${seeded.tests}"] [data-session-state]`);
+    await expect
+      .poll(async () => {
+        const [a, l] = [await actions.first().boundingBox(), await line.boundingBox()];
+        return !!a && !!l && (a.y >= l.y + l.height - 1 || a.x >= l.x + l.width);
+      })
+      .toBe(true);
+  } finally {
+    await seeded();
+    await removeBot(url, seeded.botId);
+  }
+});

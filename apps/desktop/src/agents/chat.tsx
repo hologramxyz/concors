@@ -13,8 +13,11 @@ import { HIDE_NATIVE_SCROLLBAR, OverlayScrollbar } from "./overlay-scrollbar";
 import { liveLineRow, liveStep, stepGroups } from "./step-groups";
 import { answeredRuns } from "@/supervisor/answered-notice";
 import { botFolds, finishedFolds, finishedRuns } from "@/supervisor/finished-notice";
-import { BotRowsContext, LatestNoticeContext } from "@/supervisor/bot-rows";
-import { latestNotices } from "@/supervisor/notice-session";
+import { BotRowsContext, BotWorkContext, LatestNoticeContext } from "@/supervisor/bot-rows";
+import { latestNotices, noticeSessionId } from "@/supervisor/notice-session";
+import { workRows } from "@/supervisor/session-work";
+import { SessionWorkRows } from "@/supervisor/session-work-row";
+import { useSupervisorDeliveries } from "@/supervisor/use-overview";
 import { rememberAnswer } from "@/supervisor/session-state";
 import { pausedRuns } from "@/supervisor/paused-notice";
 import { SupervisorReferences, type SupervisorReference } from "@/supervisor/reference-context";
@@ -547,13 +550,28 @@ export function Chat({
     () => (rowBot ? (sessionId: string) => rowBot(sessionId)?.botId ?? null : null),
     [rowBot],
   );
-  const { view, step } = useTimelineRows(
-    conversation.items,
-    footers.hidden,
-    agent,
-    references,
-    botOf,
+  // On a bot's page, the work it sent its workspace chats shows as those chats' rows in its reply
+  // groups (see `workRows`), in place of their notices. Hand-offs to other bots keep their rows.
+  const botWork = useContext(BotWorkContext);
+  const allAgents = useAgents();
+  const { deliveries: sentWork } = useSupervisorDeliveries(botWork ? sessionId : null);
+  const work = useMemo(
+    () =>
+      sentWork.filter((delivery) => {
+        const worker = allAgents.find((value) => value.id === delivery.sessionId);
+        return !!worker && !worker.supervisor;
+      }),
+    [sentWork, allAgents],
   );
+  const timelineItems = useMemo(() => {
+    if (!work.length) return conversation.items;
+    const sessions = new Set(work.map((delivery) => delivery.sessionId));
+    return conversation.items.filter((item) => {
+      const notice = noticeSessionId(item);
+      return !notice || !sessions.has(notice);
+    });
+  }, [work, conversation.items]);
+  const { view, step } = useTimelineRows(timelineItems, footers.hidden, agent, references, botOf);
   // In a Supervisor's chat, the notice that shows each of its chats as it is now.
   const supervising = !!agent?.supervisor;
   const noticeLatest = useMemo(
@@ -790,6 +808,7 @@ export function Chat({
   }, [ownTurn, reportTurn]);
   const blocks = ownBot ? replyGroups(view, showLive || phase.kind === "success") : null;
   const lastGroup = blocks?.findLast((block) => block.kind === "group");
+  const workByGroup = blocks && work.length ? workRows(blocks, work, conversation.items) : null;
   // The live line in a bot's group: the character in the gutter stands for its spinner.
   const groupLive = showLive && (
     <div className="flex min-h-[28px] flex-col justify-center">
@@ -887,6 +906,7 @@ export function Chat({
                   .join(" "),
               ),
             )}
+            {workByGroup && <SessionWorkRows rows={workByGroup.get(block.key) ?? []} />}
             {latest && anchor === null && slot()}
           </BotReplyGroup>
         );

@@ -31,3 +31,12 @@ export const BotRowsContext = createContext<{
  * session as it is now (see `SessionRow`); earlier ones keep what they said.
  */
 export const LatestNoticeContext = createContext<ReadonlyMap<string, string> | null>(null);
+
+/**
+ * Only on a bot's own page: what its work rows' actions do there, opening this page's Needs you
+ * review and asking this bot.
+ */
+export const BotWorkContext = createContext<{
+  review: ((sessionId: string) => void) | undefined;
+  askHere: { label: string; onAsk: (agent: AgentInfo) => void; canAsk: boolean };
+} | null>(null);

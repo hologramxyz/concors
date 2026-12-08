@@ -258,7 +258,7 @@ export function SessionRow({
                 data-session-line=""
                 title={words.lineText || undefined}
                 className={cn(
-                  "min-w-[8rem] flex-1 basis-0 truncate leading-5",
+                  "min-w-0 flex-1 basis-32 truncate leading-5",
                   words.kind === "working" || words.kind === "done" || words.kind === "stopped"
                     ? "text-muted-foreground"
                     : "text-foreground",
