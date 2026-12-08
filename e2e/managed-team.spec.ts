@@ -117,9 +117,12 @@ test("two teammates use the shared board and only the sender runs delegated work
     await button(other, "Send message").click();
     await expect(other.getByText("Started Team QA in Personal QA")).toBeVisible({ timeout: 20000 });
     await expect(page.getByRole("log")).toContainText("I created the release checklist");
+    await expect(page.getByRole("log")).toContainText("Machine confirmed: start session.");
     await expect(page.getByText("Started Team QA in Personal QA")).toHaveCount(0);
     await button(other, "Tasks").click();
     await expect(other.getByText("Release checklist", { exact: true })).toBeVisible();
+    await button(other, "List").click();
+    await button(other, "Board").click();
     await other.screenshot({ path: testInfo.outputPath("team-board.png") });
     await button(other, "Artifacts").click();
     await expect(other.getByText("QA notes", { exact: true })).toBeVisible();

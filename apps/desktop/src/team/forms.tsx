@@ -120,7 +120,10 @@ export function ConversationForm({
         people,
       };
     else if (mode === "dm") {
-      const [kind, id] = value(f, "recipient").split(":", 2);
+      const recipient = value(f, "recipient"),
+        separator = recipient.indexOf(":");
+      const kind = recipient.slice(0, separator),
+        id = recipient.slice(separator + 1);
       if (!id) throw new Error("Choose a recipient");
       op = {
         kind: "room",
@@ -341,7 +344,7 @@ export function TeamSettings({ allowCheckout = true }: { allowCheckout?: boolean
         {allowCheckout && (
           <Submit
             label="Add $10 in credits"
-            disabled={!info.models.length}
+            disabled={!info.checkoutAvailable}
             run={async () => {
               const r = await api.buyTeamCredits();
               await openExternal(r.url);
