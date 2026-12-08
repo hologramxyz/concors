@@ -764,6 +764,7 @@ export class AcpProvider extends EventProvider {
           const response = await connection.newSession(args);
           this.threadId = response.sessionId;
           this.state(response);
+          await this.switchMode(connection, await this.startingMode());
         }
       } catch (error) {
         // The SDK rejects with the bare JSON-RPC error object, not an Error instance.
@@ -875,14 +876,7 @@ export class AcpProvider extends EventProvider {
       : requested === BYPASS_MODE.id
         ? ""
         : requested;
-    if (mode && mode !== this.agentMode) {
-      const option = this.configOptions.find((c) => c.category === "mode");
-      if (option) await writeConfig(option, mode);
-      else {
-        await connection.setSessionMode({ sessionId: this.threadId, modeId: mode });
-        this.agentMode = mode;
-      }
-    }
+    await this.switchMode(connection, mode);
     this.showModes();
     const effort = this.configOptions.find((c) => c.category === "thought_level");
     if (effort && p["effort"] && p["effort"] !== effort.currentValue)
@@ -902,6 +896,43 @@ export class AcpProvider extends EventProvider {
     this.emit("turn/nativeIdentity", { nativeTurnId: `acp:${this.threadId}:${this.turnIndex}` });
     this.send(connection, prompt, turnId);
     return result;
+  }
+  private async switchMode(connection: ClientSideConnection, mode: string | undefined) {
+    if (!mode || mode === this.agentMode) return;
+    const option = this.configOptions.find((c) => c.category === "mode");
+    if (option)
+      this.state(
+        await connection.setSessionConfigOption({
+          sessionId: this.threadId,
+          configId: option.id,
+          value: mode,
+        }),
+      );
+    else {
+      await connection.setSessionMode({ sessionId: this.threadId, modeId: mode });
+      this.agentMode = mode;
+    }
+  }
+  /**
+   * The mode agy's own app starts a session in, which its ACP server does not apply: the Agent Mode
+   * saved in /config (an empty one is Default), else Auto where it is offered.
+   */
+  private async startingMode(): Promise<string | undefined> {
+    if (!this.antigravity || !this.geminiHome) return undefined;
+    let saved: unknown;
+    try {
+      const settings = await readFile(
+        join(this.geminiHome, "antigravity-cli", "settings.json"),
+        "utf8",
+      );
+      saved = object(JSON.parse(settings))["agentMode"];
+    } catch {
+      // No settings saved yet: agy's own default applies.
+    }
+    const mode = typeof saved === "string" ? saved || "default" : "auto";
+    return this.controls.modes.some((m) => m.id === mode && m.id !== BYPASS_MODE.id)
+      ? mode
+      : undefined;
   }
   /** Sends a prompt; the turn ends with the last one sent, not with one a steer superseded. */
   private send(connection: ClientSideConnection, prompt: ContentBlock[], turnId = this.turnId) {

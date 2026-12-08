@@ -4,6 +4,7 @@ import {
   ndJsonStream,
   PROTOCOL_VERSION,
   RequestError,
+  type PromptRequest,
 } from "@agentclientprotocol/sdk";
 import { AcpProvider } from "./acp.ts";
 import { EventEmitter } from "node:events";
@@ -1176,6 +1177,74 @@ it("offers Antigravity a Bypass permissions mode that allows each command, until
     expect(await modes()).toMatchObject({ current: "default" });
   }
 });
+it("starts a new Antigravity chat in the mode agy's own app would", async () => {
+  // agy's rule since 1.5.25, which its ACP server leaves out: the Agent Mode saved in /config,
+  // with an empty one meaning Default, else Auto wherever Auto is offered.
+  const all = ["default", "accept-edits", "auto", "plan"];
+  for (const [saved, offered, expected] of [
+    [undefined, all, "auto"],
+    ["", all, "default"],
+    ["plan", all, "plan"],
+    [undefined, ["default", "accept-edits", "plan"], "default"],
+    ["auto", ["default", "accept-edits", "plan"], "default"],
+  ] as const) {
+    const home = await mkdtemp(join(tmpdir(), "agy-mode-"));
+    cleanup.push(() => rm(home, { recursive: true, force: true }));
+    if (saved !== undefined) {
+      await mkdir(join(home, "antigravity-cli"));
+      await writeFile(
+        join(home, "antigravity-cli", "settings.json"),
+        JSON.stringify({ agentMode: saved }),
+      );
+    }
+    const process = child();
+    let mode = "default";
+    const modeOption = () => ({
+      id: "mode",
+      name: "Mode",
+      category: "mode" as const,
+      type: "select" as const,
+      currentValue: mode,
+      options: offered.map((value) => ({ value, name: value })),
+    });
+    new AgentSideConnection(
+      () => ({
+        initialize: async () => ({
+          protocolVersion: PROTOCOL_VERSION,
+          agentCapabilities: {},
+          authMethods: [],
+        }),
+        authenticate: async () => ({}),
+        newSession: async () => ({ sessionId: "s1", configOptions: [modeOption()] }),
+        setSessionConfigOption: async (p) => {
+          mode = String(p.value);
+          return { configOptions: [modeOption()] };
+        },
+        cancel: async () => {
+          /* Not exercised. */
+        },
+        prompt: async () => ({ stopReason: "end_turn" as const }),
+      }),
+      ndJsonStream(
+        Writable.toWeb(process.stdout as PassThrough),
+        Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+      ),
+    );
+    const provider = new AcpProvider(
+      tmpdir(),
+      async () => ({ decision: "decline" }),
+      { id: "antigravity", label: "Antigravity", engine: "acp", command: ["agy"], enabled: true },
+      () => process,
+      undefined,
+      home,
+    );
+    observe(provider);
+    await provider.initialize();
+    await provider.request("thread/start", {});
+    expect(mode).toBe(expected);
+    expect(object(await provider.request("session/controls"))["currentMode"]).toBe(expected);
+  }
+});
 it("steers Antigravity's running turn with a message sent while it works", async () => {
   // agy ends the running prompt as soon as another arrives, and carries the work on under it.
   for (const id of ["antigravity", "fixture-acp"]) {
@@ -1194,7 +1263,7 @@ it("steers Antigravity's running turn with a message sent while it works", async
         cancel: async () => {
           /* Not exercised. */
         },
-        prompt: async (p) => {
+        prompt: async (p: PromptRequest) => {
           const text = p.prompt.map((b) => (b.type === "text" ? b.text : "")).join("");
           prompts.push(text);
           const say = (words: string) =>
