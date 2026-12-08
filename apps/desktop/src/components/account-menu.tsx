@@ -10,6 +10,7 @@ import {
   Settings,
   Smartphone,
   Sparkles,
+  UserPlus,
 } from "lucide-react";
 import { useContext, useRef, useState, type ReactNode } from "react";
 import { useNativeSurface } from "@/components/native-surface";
@@ -24,6 +25,7 @@ import {
 } from "@/components/ui/dialog";
 
 import { initialOf, type SignedInAuth } from "@/auth/auth-state";
+import { TeamContext } from "@/team/state";
 import { MenuKeyChips } from "@/shortcuts/key-chips";
 import { startSetup } from "@/setup/store";
 import {
@@ -60,6 +62,7 @@ export function AccountMenu({
   whatsNew,
 }: AccountMenuProps) {
   const compact = useContext(CompactLayoutContext);
+  const team = useContext(TeamContext);
   const [mobileAppOpen, setMobileAppOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const openingWhatsNew = useRef(false);
@@ -124,6 +127,12 @@ export function AccountMenu({
             Settings
             <MenuKeyChips id="settings" />
           </DropdownMenuItem>
+          {auth && team && (
+            <DropdownMenuItem className="p-[8px] text-ui" onSelect={team.openSettings}>
+              <UserPlus aria-hidden="true" />
+              {team.team ? "Invite people" : "Create a team"}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem className="p-[8px] text-ui" disabled={!canSetup} onSelect={startSetup}>
             <MapIcon aria-hidden="true" />
             Set up Concors
@@ -178,6 +187,7 @@ export function MobileAccountMenu({
   onOpenProfile?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const team = useContext(TeamContext);
   const person = auth?.user ?? profile;
   const name = person?.name || person?.email || "Your profile";
   const { src } = useAccountImage(person, !!auth);
@@ -249,6 +259,18 @@ export function MobileAccountMenu({
             <Settings aria-hidden="true" />
             Settings
           </button>
+          {auth && team && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                team.openSettings();
+              }}
+            >
+              <UserPlus aria-hidden="true" />
+              {team.team ? "Invite people" : "Create a team"}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {

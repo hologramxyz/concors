@@ -1,4 +1,4 @@
-import { useState, type DragEvent } from "react";
+import { useContext, useState, type DragEvent } from "react";
 import type { TaskStage, TeamView } from "@concors/api-client";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import {
@@ -7,16 +7,16 @@ import {
   Copy,
   ExternalLink,
   FileText,
-  GitMerge,
-  GitPullRequest,
   List,
   Plus,
   SquareKanban,
+  Users,
   X,
 } from "lucide-react";
 import { cn } from "cn";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -36,31 +36,45 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { openExternal } from "@/tauri";
 import { TeamConversation } from "./conversation";
-import { ConversationDialog, TeamSettings } from "./forms";
+import { ConversationDialog } from "./forms";
 import { AuthorAvatar, StageIcon, TeamHeader } from "./parts";
 import { STAGES, authorOf, useTeam } from "./state";
 
 type Task = TeamView["tasks"][number];
 
-/** The team's part of the app: its board, pull requests, artifacts, conversations and settings. */
+/** The team's part of the app: its board, artifacts and conversations. */
 export function TeamPage({
   machine,
   workspace,
-  allowCheckout = true,
 }: {
-  allowCheckout?: boolean;
   machine: string;
   workspace: WorkspaceSnapshot | null;
 }) {
-  const { home, team, data, place, go } = useTeam();
+  const { home, team, data, place, go, openSettings } = useTeam();
   if (home.error || data.error)
     return (
       <p role="alert" className="p-6">
         {describeAuthError(home.error ?? data.error)}
       </p>
     );
-  const section = team ? place.section : "settings";
-  if (section === "settings" || !team) return <TeamSettings allowCheckout={allowCheckout} />;
+  if (!home.data) return <p className="p-6 text-muted-foreground">Loading your team…</p>;
+  if (!team)
+    return (
+      <div className="mx-auto flex h-full max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
+        <Users className="size-6 text-muted-foreground" />
+        <h2 className="text-lg font-semibold">
+          {home.data.invitations.length ? "You’re invited to a team" : "Start a team"}
+        </h2>
+        <p className="text-ui text-muted-foreground">
+          A team shares a task board, artifacts, channels and bots. Everyone keeps their own
+          machines and chats.
+        </p>
+        <Button onClick={openSettings}>
+          {home.data.invitations.length ? "See invitation" : "Create a team"}
+        </Button>
+      </div>
+    );
+  const section = place.section;
   const view = data.data;
   if (!view) return <p className="p-6 text-muted-foreground">Loading {team.name}…</p>;
   if (section === "room" && place.room)
@@ -81,10 +95,8 @@ export function TeamPage({
     ) : null;
   return (
     <>
-      {section === "prs" ? (
-        <PullsPage view={view} />
-      ) : section === "artifacts" ? (
-        <ArtifactsPage view={view} />
+      {section === "artifacts" ? (
+        <ArtifactsPage view={view} open={place.item} />
       ) : (
         <TasksPage view={view} teamId={team.id} />
       )}
@@ -95,7 +107,9 @@ export function TeamPage({
 
 function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) {
   const { data, place, go } = useTeam();
-  const [layout, setLayout] = useState<"board" | "list">("board");
+  // A phone shows one column at a time, so it starts with the list of every stage.
+  const compact = useContext(CompactLayoutContext);
+  const [layout, setLayout] = useState<"board" | "list">(compact ? "list" : "board");
   const [moves, setMoves] = useState<Record<string, TaskStage>>({});
   const [creating, setCreating] = useState<TaskStage | null>(null);
   const [over, setOver] = useState<TaskStage | null>(null);
@@ -104,7 +118,7 @@ function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) {
     const stage = moves[t.id];
     return stage ? { ...t, stage } : t;
   });
-  const open = tasks.find((t) => t.id === place.task);
+  const open = tasks.find((t) => t.id === place.item);
   const move = async (task: Task, stage: TaskStage) => {
     if (task.stage === stage) return;
     setMoves((m) => ({ ...m, [task.id]: stage }));
@@ -198,7 +212,7 @@ function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) {
           </p>
         )}
         {layout === "board" ? (
-          <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4">
+          <div className="flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto p-3 sm:snap-none sm:p-4">
             {STAGES.map((s) => {
               const rows = tasks.filter((t) => t.stage === s.id);
               return (
@@ -212,7 +226,7 @@ function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) {
                   onDragLeave={() => setOver((o) => (o === s.id ? null : o))}
                   onDrop={drop(s.id)}
                   className={cn(
-                    "flex w-72 shrink-0 flex-col rounded-xl p-1.5 transition-colors",
+                    "flex w-[min(18rem,82vw)] shrink-0 snap-start flex-col rounded-xl p-1.5 transition-colors",
                     over === s.id && "bg-muted/60",
                   )}
                 >
@@ -238,7 +252,7 @@ function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) {
             })}
           </div>
         ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
             {STAGES.map((s) => {
               const rows = tasks.filter((t) => t.stage === s.id);
               if (!rows.length) return null;
@@ -424,123 +438,15 @@ function NewTask({
   );
 }
 
-function PullsPage({ view }: { view: TeamView }) {
-  const [state, setState] = useState<"open" | "merged">("open");
-  const pulls = view.pulls.filter((p) => (state === "merged") === !!p.mergedAt);
-  const repos = [...new Set(pulls.map((p) => p.repository))];
-  const count = (merged: boolean) => view.pulls.filter((p) => !!p.mergedAt === merged).length;
-  return (
-    <div className="flex h-full min-h-0 flex-col">
-      <TeamHeader
-        icon={<GitPullRequest className="size-4 text-muted-foreground" />}
-        title="Pull requests"
-      />
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-4xl px-6 py-6">
-          <p className="mb-4 text-ui text-muted-foreground">
-            Pull requests shared with the team, by people’s bots. Merging one goes through the
-            requester’s own machine.
-          </p>
-          <div
-            role="tablist"
-            aria-label="Pull request state"
-            className="mb-5 inline-flex rounded-lg border p-0.5"
-          >
-            {(["open", "merged"] as const).map((s) => (
-              <button
-                key={s}
-                type="button"
-                role="tab"
-                aria-selected={state === s}
-                onClick={() => setState(s)}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-ui",
-                  state === s ? "bg-muted text-foreground" : "text-muted-foreground",
-                )}
-              >
-                {s === "open" ? (
-                  <GitPullRequest className="size-3.5 text-[#3fb950]" />
-                ) : (
-                  <GitMerge className="size-3.5 text-[#a371f7]" />
-                )}
-                {s === "open" ? "Open" : "Merged"}
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {count(s === "merged")}
-                </span>
-              </button>
-            ))}
-          </div>
-          {repos.map((repo) => (
-            <section
-              key={repo}
-              aria-label={repo}
-              className="mb-4 overflow-hidden rounded-xl border"
-            >
-              <div className="flex items-center justify-between border-b bg-muted/50 px-4 py-2">
-                <span className="text-ui font-semibold">{repo}</span>
-                <span className="text-xs text-muted-foreground">
-                  {pulls.filter((p) => p.repository === repo).length} {state}
-                </span>
-              </div>
-              {pulls
-                .filter((p) => p.repository === repo)
-                .map((pr) => (
-                  <button
-                    key={pr.id}
-                    type="button"
-                    onClick={() =>
-                      void openExternal(
-                        "https://github.com/" + pr.repository + "/pull/" + pr.number,
-                      )
-                    }
-                    className="flex w-full items-center gap-3 border-b px-4 py-2.5 text-left last:border-b-0 hover:bg-muted/40"
-                  >
-                    {pr.mergedAt ? (
-                      <GitMerge className="size-4 shrink-0 text-[#a371f7]" />
-                    ) : (
-                      <GitPullRequest className="size-4 shrink-0 text-[#3fb950]" />
-                    )}
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-medium">{pr.title}</span>
-                      <span className="text-xs text-muted-foreground">
-                        #{pr.number}
-                        {pr.mergedAt &&
-                          " · merged " +
-                            new Date(pr.mergedAt).toLocaleDateString([], {
-                              month: "short",
-                              day: "numeric",
-                            })}
-                      </span>
-                    </span>
-                    <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                      Open on GitHub
-                      <ExternalLink className="size-3.5" />
-                    </span>
-                  </button>
-                ))}
-            </section>
-          ))}
-          {!pulls.length && (
-            <p className="text-ui text-muted-foreground">
-              {state === "open"
-                ? "No open pull requests shared yet. Ask a bot to share one with the team."
-                : "No merged pull requests yet."}
-            </p>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ArtifactsPage({ view }: { view: TeamView }) {
-  const [reading, setReading] = useState<string | null>(null);
+function ArtifactsPage({ view, open }: { view: TeamView; open: string | undefined }) {
+  // A note opened from a conversation is already open here.
+  const [reading, setReading] = useState<string | null>(open ?? null);
   const [copied, setCopied] = useState<string | null>(null);
   return (
     <div className="flex h-full min-h-0 flex-col">
       <TeamHeader icon={<Box className="size-4 text-muted-foreground" />} title="Artifacts" />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-4xl px-6 py-6">
+        <div className="mx-auto max-w-4xl px-3 py-4 sm:px-6 sm:py-6">
           <p className="mb-5 text-ui text-muted-foreground">
             Previews, pages and notes from the team’s chats. A link opens with the access its own
             host requires.

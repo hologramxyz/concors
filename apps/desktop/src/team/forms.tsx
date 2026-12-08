@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Check, ChevronDown, CreditCard, Plus, Users } from "lucide-react";
+import { Check, ChevronDown, CreditCard, Plus, UserPlus, Users } from "lucide-react";
 import type { TeamCommand, TeamView } from "@concors/api-client";
 import { cn } from "cn";
 import { api } from "@/auth/api";
@@ -16,14 +16,13 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { openExternal } from "@/tauri";
+import { Row, Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
 import { BotAvatar, PersonAvatar } from "./avatars";
-import { TeamHeader } from "./parts";
 import { useTeam } from "./state";
 
 const value = (f: FormData, key: string) => String(f.get(key) ?? "").trim();
@@ -280,6 +279,17 @@ export function ConversationDialog({
             </p>
           )}
           <DialogFooter>
+            {mode === "dm" && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="sm:mr-auto"
+                onClick={() => go("bot")}
+              >
+                <Plus />
+                New bot
+              </Button>
+            )}
             <Button type="button" variant="ghost" onClick={onClose}>
               Cancel
             </Button>
@@ -293,33 +303,19 @@ export function ConversationDialog({
   );
 }
 
-function Section({
-  title,
-  action,
-  children,
-}: {
-  title: string;
-  action?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section className="space-y-2">
-      <div className="flex items-center gap-2">
-        <h3 className="flex-1 text-ui font-semibold">{title}</h3>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-const box = "divide-y rounded-xl border bg-card";
+const box = "divide-y";
 
-export function TeamSettings({ allowCheckout = true }: { allowCheckout?: boolean }) {
-  const { user, home, data, team, switchTeam, go } = useTeam();
+/**
+ * Settings → Team: which team, who is in it, its bots and this person's credits. Joining a team
+ * someone invited you to happens here too.
+ */
+export function TeamSettings() {
+  const { user, home, data, team, switchTeam, allowCheckout } = useTeam();
   const info = home.data;
   const view = data.data;
   const [notice, setNotice] = useState("");
   const [creating, setCreating] = useState(false);
+  const [newBot, setNewBot] = useState(false);
   const [sharing, setSharing] = useState<TeamView["bots"][number] | null>(null);
   const create = useSubmit(async (f) => {
     const r = await api.createTeam(value(f, "name"));
@@ -330,13 +326,15 @@ export function TeamSettings({ allowCheckout = true }: { allowCheckout?: boolean
   const invite = useSubmit(async (f) => {
     if (!team) return;
     await api.teamCommand(team.id, { kind: "invite", email: value(f, "email") });
-    setNotice("Invitation is ready for " + value(f, "email") + ". They accept it under Teams.");
+    setNotice(
+      "Invitation is ready for " + value(f, "email") + ". They’ll see it when they sign in.",
+    );
   });
-  if (!info) return <p className="p-6 text-muted-foreground">Loading teams…</p>;
+  if (!info) return <p className="text-muted-foreground">Loading your team…</p>;
   const createForm = (
-    <form onSubmit={create.onSubmit} className="flex flex-wrap items-end gap-2">
-      <label className={cn(field, "min-w-56 flex-1")}>
-        New team name
+    <form onSubmit={create.onSubmit} className="flex flex-wrap items-end gap-2 px-4 py-3.5">
+      <label className={cn(field, "min-w-48 flex-1")}>
+        Team name
         <Input required name="name" maxLength={80} placeholder="Hologram" />
       </label>
       <Button type="submit" disabled={create.busy}>
@@ -350,230 +348,244 @@ export function TeamSettings({ allowCheckout = true }: { allowCheckout?: boolean
     </form>
   );
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <TeamHeader
-        icon={<Users className="size-4 text-muted-foreground" />}
-        title={team?.name ?? "Teams"}
+    <>
+      <SettingsSection
+        title="Team"
+        description="Your team shares a task board, artifacts, channels and bots. Everyone keeps their own machines and chats."
+        actions={
+          info.teams.length > 0 && (
+            <Button variant="outline" size="sm" onClick={() => setCreating(true)}>
+              <Plus />
+              New team
+            </Button>
+          )
+        }
       >
-        {info.teams.length > 1 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm">
-                Switch team
-                <ChevronDown className="size-3" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {info.teams.map((t) => (
-                <DropdownMenuItem key={t.id} onSelect={() => switchTeam(t.id)}>
-                  <Check className={cn("size-4", t.id !== team?.id && "invisible")} />
-                  {t.name}
-                </DropdownMenuItem>
+        {info.invitations.length > 0 && (
+          <SettingsCard className="mb-3">
+            <div className={box}>
+              {info.invitations.map((i) => (
+                <div key={i.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                  <Users className="size-4 text-muted-foreground" />
+                  <span className="flex-1 text-ui">
+                    You’re invited to <b>{i.name}</b>
+                  </span>
+                  <Button
+                    size="sm"
+                    onClick={async () => {
+                      const r = await api.joinTeam(i.id);
+                      await home.refresh();
+                      switchTeam(r.id);
+                    }}
+                  >
+                    Join {i.name}
+                  </Button>
+                </div>
               ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => setCreating(true)}>
-                <Plus className="size-4" />
-                New team
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+            </div>
+          </SettingsCard>
         )}
-        {info.teams.length === 1 && (
-          <Button variant="ghost" size="sm" onClick={() => setCreating(true)}>
-            <Plus />
-            New team
-          </Button>
-        )}
-      </TeamHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-3xl space-y-8 px-6 py-6">
-          {info.invitations.length > 0 && (
-            <Section title="Invitations">
-              <div className={box}>
-                {info.invitations.map((i) => (
-                  <div key={i.id} className="flex items-center gap-3 px-4 py-3">
-                    <Users className="size-4 text-muted-foreground" />
-                    <span className="flex-1 text-ui">
-                      You’re invited to <b>{i.name}</b>
-                    </span>
-                    <Button
-                      size="sm"
-                      onClick={async () => {
-                        const r = await api.joinTeam(i.id);
-                        await home.refresh();
-                        switchTeam(r.id);
-                      }}
-                    >
-                      Join {i.name}
+        {team ? (
+          <SettingsCard>
+            <Row
+              label="Current team"
+              {...(info.teams.length > 1 ? { hint: "Switch to another" } : {})}
+            >
+              {info.teams.length > 1 ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm">
+                      {team.name}
+                      <ChevronDown className="size-3" />
                     </Button>
-                  </div>
-                ))}
-              </div>
-            </Section>
-          )}
-          {!info.teams.length && (
-            <Section title="Create a team">
-              <p className="text-ui text-muted-foreground">
-                A team shares a task board, pull requests, artifacts, channels and bots. Each person
-                keeps their own machines and chats.
-              </p>
-              {createForm}
-            </Section>
-          )}
-          {team && view && (
-            <Section title="Members">
-              <div className={box}>
-                {view.members.map((m) => (
-                  <div key={m.id} className="flex items-center gap-3 px-4 py-2.5">
-                    <PersonAvatar id={m.id} name={m.name} size={24} />
-                    <span className="flex-1 text-ui">
-                      {m.name}
-                      {m.id === user && <span className="text-muted-foreground"> (you)</span>}
-                    </span>
-                    {m.id === team.owner && (
-                      <span className="text-xs text-muted-foreground">Owner</span>
-                    )}
-                  </div>
-                ))}
-              </div>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {info.teams.map((t) => (
+                      <DropdownMenuItem key={t.id} onSelect={() => switchTeam(t.id)}>
+                        <Check className={cn("size-4", t.id !== team.id && "invisible")} />
+                        {t.name}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : (
+                <span className="font-medium text-foreground">{team.name}</span>
+              )}
+            </Row>
+          </SettingsCard>
+        ) : (
+          <SettingsCard>{createForm}</SettingsCard>
+        )}
+      </SettingsSection>
+      {team && view && (
+        <SettingsSection
+          title="Members"
+          description={
+            team.owner === user
+              ? "Invite people by the email they sign in to Concors with."
+              : "Only the team’s owner can invite people."
+          }
+        >
+          <SettingsCard>
+            <div className={box}>
+              {view.members.map((m) => (
+                <div key={m.id} className="flex items-center gap-3 px-4 py-2.5">
+                  <PersonAvatar id={m.id} name={m.name} size={24} />
+                  <span className="min-w-0 flex-1 truncate text-ui">
+                    {m.name}
+                    {m.id === user && <span className="text-muted-foreground"> (you)</span>}
+                  </span>
+                  {m.id === team.owner && (
+                    <span className="text-xs text-muted-foreground">Owner</span>
+                  )}
+                </div>
+              ))}
               {team.owner === user && (
-                <form onSubmit={invite.onSubmit} className="flex flex-wrap items-end gap-2 pt-1">
-                  <label className={cn(field, "min-w-64 flex-1")}>
-                    Teammate’s sign-in email
+                <form
+                  onSubmit={invite.onSubmit}
+                  className="flex flex-wrap items-end gap-2 px-4 py-3"
+                >
+                  <label className={cn(field, "min-w-48 flex-1")}>
+                    <span className="sr-only">Teammate’s sign-in email</span>
                     <Input name="email" type="email" required placeholder="name@company.com" />
                   </label>
-                  <Button type="submit" variant="outline" disabled={invite.busy}>
-                    Invite teammate
+                  <Button type="submit" disabled={invite.busy}>
+                    <UserPlus />
+                    Invite
                   </Button>
                   {invite.error && (
                     <p role="alert" className="w-full text-ui text-destructive">
                       {invite.error}
                     </p>
                   )}
+                  {notice && (
+                    <p role="status" className="w-full text-xs text-muted-foreground">
+                      {notice}
+                    </p>
+                  )}
                 </form>
               )}
-              {notice && (
-                <p role="status" className="text-ui text-muted-foreground">
-                  {notice}
+            </div>
+          </SettingsCard>
+        </SettingsSection>
+      )}
+      {team && view && (
+        <SettingsSection
+          title="Bots"
+          description="Bots keep the board current and ask coding agents to work, always on the machine of whoever asks them."
+          actions={
+            <Button size="sm" variant="outline" onClick={() => setNewBot(true)}>
+              <Plus />
+              New bot
+            </Button>
+          }
+        >
+          <SettingsCard>
+            <div className={box}>
+              {view.bots.map((b) => (
+                <div key={b.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                  <BotAvatar name={b.name} size={28} />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium">@{b.name}</div>
+                    <div className="truncate text-xs text-muted-foreground">{b.instructions}</div>
+                  </div>
+                  {b.owner === user && info.models.length > 0 ? (
+                    <select
+                      aria-label={"Model for @" + b.name}
+                      className={cn(select, "h-8 w-auto max-w-48 text-xs")}
+                      defaultValue={b.model}
+                      onChange={async (e) => {
+                        await api.teamCommand(team.id, {
+                          kind: "configure_bot",
+                          botId: b.id,
+                          model: e.target.value,
+                        });
+                        await data.refresh();
+                      }}
+                    >
+                      {info.models.map((m) => (
+                        <option key={m}>{m}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className="font-mono text-xs text-muted-foreground">{b.model}</span>
+                  )}
+                  {b.owner === user && (
+                    <Button size="sm" variant="ghost" onClick={() => setSharing(b)}>
+                      Sharing
+                    </Button>
+                  )}
+                </div>
+              ))}
+              {!view.bots.length && (
+                <p className="px-4 py-3.5 text-ui text-muted-foreground">
+                  No bots yet. Make one, give it a job, then mention it in a channel.
                 </p>
               )}
-            </Section>
-          )}
-          {team && view && (
-            <Section
-              title="Bots"
-              action={
-                <Button size="sm" variant="outline" onClick={() => go("bot")}>
-                  <Plus />
-                  New bot
-                </Button>
-              }
-            >
-              <div className={box}>
-                {view.bots.map((b) => (
-                  <div key={b.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                    <BotAvatar name={b.name} size={28} />
-                    <div className="min-w-0 flex-1">
-                      <div className="font-medium">@{b.name}</div>
-                      <div className="truncate text-xs text-muted-foreground">{b.instructions}</div>
-                    </div>
-                    {b.owner === user && info.models.length > 0 ? (
-                      <select
-                        aria-label={"Model for @" + b.name}
-                        className={cn(select, "h-8 w-auto max-w-56 text-xs")}
-                        defaultValue={b.model}
-                        onChange={async (e) => {
-                          await api.teamCommand(team.id, {
-                            kind: "configure_bot",
-                            botId: b.id,
-                            model: e.target.value,
-                          });
-                          await data.refresh();
-                        }}
-                      >
-                        {info.models.map((m) => (
-                          <option key={m}>{m}</option>
-                        ))}
-                      </select>
-                    ) : (
-                      <span className="font-mono text-xs text-muted-foreground">{b.model}</span>
-                    )}
-                    {b.owner === user && (
-                      <Button size="sm" variant="ghost" onClick={() => setSharing(b)}>
-                        Sharing
-                      </Button>
-                    )}
-                  </div>
-                ))}
-                {!view.bots.length && (
-                  <p className="px-4 py-3 text-ui text-muted-foreground">
-                    No bots yet. A bot keeps the board current and asks coding agents on your own
-                    machine to do the work.
-                  </p>
-                )}
-              </div>
-            </Section>
-          )}
-          <Section title="Credits">
-            <div className="rounded-xl border bg-card p-4">
-              <div className="flex flex-wrap items-center gap-4">
-                <CreditCard className="size-5 text-muted-foreground" />
-                <div className="flex-1">
-                  <h4 className="text-ui font-semibold">
-                    Your bot credits · ${(info.micros / 1e6).toFixed(2)}
-                  </h4>
-                  <p className="text-xs text-muted-foreground">
-                    Bots’ replies cost what the model charges plus 10%. Coding sessions use the
-                    accounts connected on your own machine.
-                  </p>
-                </div>
-                {allowCheckout && (
-                  <Button
-                    disabled={!info.checkoutAvailable}
-                    onClick={async () => {
-                      const r = await api.buyTeamCredits();
-                      await openExternal(r.url);
-                    }}
-                  >
-                    Add $10 in credits
-                  </Button>
-                )}
-              </div>
-              {info.ledger.length > 0 && (
-                <table className="mt-4 w-full text-xs">
-                  <thead className="text-left text-muted-foreground">
-                    <tr>
-                      <th className="pb-1 font-medium">Model</th>
-                      <th className="pb-1 font-medium">When</th>
-                      <th className="pb-1 text-right font-medium">Charged</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {info.ledger.slice(0, 8).map((row, i) => (
-                      <tr key={i} className="border-t">
-                        <td className="py-1.5 font-mono">{row.model}</td>
-                        <td className="py-1.5 text-muted-foreground">
-                          {new Date(row.at).toLocaleString([], {
-                            month: "short",
-                            day: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                          {row.status !== "done" &&
-                            " · " + (row.status === "reserved" ? "running" : "not charged")}
-                        </td>
-                        <td className="py-1.5 text-right tabular-nums">
-                          ${((row.charged ?? 0) / 1e6).toFixed(4)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            </div>
+          </SettingsCard>
+        </SettingsSection>
+      )}
+      <SettingsSection
+        title="Bot credits"
+        description="Your bots’ replies cost what the model charges plus 10%. Coding sessions use the accounts on your own machine."
+      >
+        <SettingsCard>
+          <div className="flex flex-wrap items-center gap-3 px-4 py-3.5">
+            <CreditCard className="size-5 text-muted-foreground" />
+            <div className="flex-1">
+              <div className="font-medium">${(info.micros / 1e6).toFixed(2)} left</div>
+              {!allowCheckout && (
+                <div className="text-xs text-muted-foreground">Add credits on the desktop app.</div>
               )}
             </div>
-          </Section>
-        </div>
-      </div>
+            {allowCheckout && (
+              <Button
+                disabled={!info.checkoutAvailable}
+                onClick={async () => {
+                  const r = await api.buyTeamCredits();
+                  await openExternal(r.url);
+                }}
+              >
+                Add $10 in credits
+              </Button>
+            )}
+          </div>
+          {info.ledger.length > 0 && (
+            <div className="border-t px-4 py-3">
+              <table className="w-full text-xs">
+                <thead className="text-left text-muted-foreground">
+                  <tr>
+                    <th className="pb-1 font-medium">Model</th>
+                    <th className="pb-1 font-medium">When</th>
+                    <th className="pb-1 text-right font-medium">Charged</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {info.ledger.slice(0, 8).map((row, i) => (
+                    <tr key={i} className="border-t">
+                      <td className="max-w-32 truncate py-1.5 font-mono">{row.model}</td>
+                      <td className="py-1.5 text-muted-foreground">
+                        {new Date(row.at).toLocaleString([], {
+                          month: "short",
+                          day: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                        {row.status !== "done" &&
+                          " · " + (row.status === "reserved" ? "running" : "not charged")}
+                      </td>
+                      <td className="py-1.5 text-right tabular-nums">
+                        ${((row.charged ?? 0) / 1e6).toFixed(4)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </SettingsCard>
+      </SettingsSection>
       {creating && (
         <Dialog open onOpenChange={(open) => !open && setCreating(false)}>
           <DialogContent className="sm:max-w-md">
@@ -585,6 +597,7 @@ export function TeamSettings({ allowCheckout = true }: { allowCheckout?: boolean
           </DialogContent>
         </Dialog>
       )}
+      {newBot && <ConversationDialog mode="bot" onClose={() => setNewBot(false)} />}
       {sharing && team && view && (
         <Dialog open onOpenChange={(open) => !open && setSharing(null)}>
           <DialogContent className="sm:max-w-md">
@@ -600,7 +613,7 @@ export function TeamSettings({ allowCheckout = true }: { allowCheckout?: boolean
           </DialogContent>
         </Dialog>
       )}
-    </div>
+    </>
   );
 }
 

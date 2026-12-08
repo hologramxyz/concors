@@ -2,13 +2,13 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { api } from "@/auth/api";
 import { useApiResource } from "@/data/api-resource";
 import type { TeamView } from "@concors/api-client";
-export type TeamSection =
-  "settings" | "tasks" | "prs" | "artifacts" | "room" | "dm" | "channel" | "bot";
+/** Where Teams is. Members, bots and credits are in Settings, not here. */
+export type TeamSection = "tasks" | "artifacts" | "room" | "dm" | "channel" | "bot";
 interface Place {
   section: TeamSection;
   room?: string;
-  /** The task whose details are open beside the board. */
-  task?: string;
+  /** The task open beside the board, or the note open among the artifacts. */
+  item?: string;
 }
 type Seen = Record<string, string>;
 const seenKey = (user: string) => "concors:team-seen:" + user;
@@ -30,7 +30,19 @@ export function isUnread(room: TeamView["rooms"][number], seen: Seen) {
   const at = seen[room.id];
   return !at || Date.parse(room.lastAt) > Date.parse(at);
 }
-export function useTeamState(user: string | null, open: () => void) {
+export function useTeamState({
+  user,
+  open,
+  openSettings,
+  allowCheckout,
+}: {
+  user: string | null;
+  open: () => void;
+  /** Settings → Team: the team, its people, bots and the person's credits. */
+  openSettings: () => void;
+  /** The phone app spends credits bought on desktop. */
+  allowCheckout: boolean;
+}) {
   const home = useApiResource("team-home", () => api.teamHome(), { enabled: !!user });
   const [selected, setSelected] = useState<string | null>(null);
   const team = home.data?.teams.find((t) => t.id === selected) ?? home.data?.teams[0];
@@ -58,13 +70,13 @@ export function useTeamState(user: string | null, open: () => void) {
     },
     [user],
   );
-  const go = (section: TeamSection, room?: string, task?: string) => {
-    setPlace({ section, ...(room ? { room } : {}), ...(task ? { task } : {}) });
+  const go = (section: TeamSection, room?: string, item?: string) => {
+    setPlace({ section, ...(room ? { room } : {}), ...(item ? { item } : {}) });
     open();
   };
   const switchTeam = (id: string) => {
     setSelected(id);
-    go("tasks");
+    setPlace({ section: "tasks" });
   };
   useEffect(() => {
     if (!user) return;
@@ -76,7 +88,19 @@ export function useTeamState(user: string | null, open: () => void) {
     }, 5000);
     return () => clearInterval(timer);
   }, [id, user, data.resource, home.resource]);
-  return { user, home, data, team, place, go, switchTeam, seen, markSeen };
+  return {
+    user,
+    home,
+    data,
+    team,
+    place,
+    go,
+    switchTeam,
+    seen,
+    markSeen,
+    openSettings,
+    allowCheckout,
+  };
 }
 export const TeamContext = createContext<ReturnType<typeof useTeamState> | null>(null);
 export function useTeam() {
@@ -109,4 +133,13 @@ export const STAGES = [
 ] as const;
 export function shortTime(at: string) {
   return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+/** The name of where Teams is, for a header that has room for one line. */
+export function placeTitle(place: Place, view: TeamView | null | undefined, user: string | null) {
+  if (place.section === "artifacts") return "Artifacts";
+  if (place.section === "room" && place.room && view) {
+    const room = view.rooms.find((r) => r.id === place.room);
+    if (room) return (room.kind === "channel" ? "#" : "") + roomName(room, view, user);
+  }
+  return "Tasks";
 }

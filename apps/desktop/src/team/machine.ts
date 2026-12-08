@@ -15,71 +15,11 @@ export function workspaceContext(project: WorkspaceProject) {
     })),
   }).slice(0, 5000);
 }
-export function actionLabel(op: TeamOperation) {
-  switch (op.kind) {
-    case "create_tab":
-      return "Create tab · " + op.name;
-    case "rename_tab":
-      return "Rename tab · " + op.name;
-    case "split_pane":
-      return "Split pane · " + op.axis;
-    case "start_session":
-      return "Start " + op.provider + " · " + op.name;
-    case "follow_up":
-      return "Send a follow-up";
-    case "interrupt_session":
-      return "Interrupt the running turn";
-    case "merge_pr":
-      return "Merge " + op.repository + " #" + op.number;
-    case "read_session":
-      return "Read recent session replies";
-    case "inspect_pr":
-      return "Inspect " + op.repository + " #" + op.number;
-    case "review_pr":
-      return "Review " + op.repository + " #" + op.number;
-  }
-}
 /**
- * Work that instructs a coding agent, reviews, merges or interrupts runs only when the person who
- * asked presses Run: a shared bot's job is written by its owner, and earlier messages in a room
- * are anyone's, so neither may set what a coding agent on someone's own machine is told. Laying
- * out tabs and reading are harmless and run on their own.
+ * Runs what a bot asked of the requester's own machine, with their accounts. The server hands it
+ * only to them and only one of their apps can claim it, so it runs once, on its own.
  */
-export function needsConfirmation(op: TeamOperation) {
-  return (
-    op.kind === "start_session" ||
-    op.kind === "follow_up" ||
-    op.kind === "review_pr" ||
-    op.kind === "merge_pr" ||
-    op.kind === "interrupt_session"
-  );
-}
-/** The pull request as the requester's machine sees it now, to confirm a merge against. */
-export async function inspectPullRequest(action: TeamAction, c: DaemonConnection) {
-  const op = action.operation;
-  const workspace = c.workspace;
-  if (op.kind !== "merge_pr" || !workspace) throw new Error("Nothing to merge here.");
-  const { outcome } = await c.requestPullRequests(
-    {
-      kind: "detail",
-      epoch: workspace.epoch,
-      projectId: action.project,
-      repository: op.repository,
-      number: op.number,
-    },
-    crypto.randomUUID(),
-  );
-  if (outcome.status !== "detail")
-    throw new Error("message" in outcome ? outcome.message : "Pull request unavailable");
-  return outcome.detail;
-}
-export async function runPersonalAction(
-  action: TeamAction,
-  machine: string,
-  c: DaemonConnection,
-  /** For a merge: the head commit the requester confirmed. */
-  confirmedSha?: string,
-) {
+export async function runPersonalAction(action: TeamAction, machine: string, c: DaemonConnection) {
   const workspace = c.workspace;
   const project = workspace?.projects.find((p) => p.id === action.project);
   if (c.state.status !== "ready" || !workspace || !project || action.machine !== machine)
@@ -158,14 +98,13 @@ export async function runPersonalAction(
       const info = outcome.detail;
       if (op.kind === "merge_pr") {
         const method = info.mergeMethods[0];
-        // Only what the requester saw and confirmed merges, and only if it is still the head and
-        // matches any commit the bot named.
-        const sha = confirmedSha;
-        if (!method || !sha || (op.sha && op.sha !== sha) || info.headSha !== sha)
-          throw new Error("The pull request changed. Review it again before merging.");
+        if (!method) throw new Error("This pull request cannot be merged from here.");
+        // The head this machine reads now is what merges; a commit the bot named must still be it.
+        if (op.sha && op.sha !== info.headSha)
+          throw new Error("The pull request changed after the bot looked at it.");
         current();
         const { outcome: merged } = await c.requestPullRequests(
-          { kind: "merge", ...pr, method, expectedHeadSha: sha },
+          { kind: "merge", ...pr, method, expectedHeadSha: info.headSha },
           crypto.randomUUID(),
         );
         if (merged.status !== "updated")
@@ -212,4 +151,30 @@ export async function runPersonalAction(
   }
   await api.teamAction(action.id, machine, project.id, "done");
   return detail || "Completed on " + project.name;
+}
+/** What it asked for, in a few words. */
+export function describeOperation(op: TeamOperation) {
+  const provider = (p: string) => (p === "claude" ? "Claude" : "Codex");
+  switch (op.kind) {
+    case "start_session":
+      return provider(op.provider) + " session “" + op.name + "”";
+    case "follow_up":
+      return "Follow-up to a session";
+    case "interrupt_session":
+      return "Stop a running turn";
+    case "read_session":
+      return "Read a session";
+    case "inspect_pr":
+      return "Look at " + op.repository + " #" + op.number;
+    case "review_pr":
+      return provider(op.provider) + " review of " + op.repository + " #" + op.number;
+    case "merge_pr":
+      return "Merge " + op.repository + " #" + op.number;
+    case "create_tab":
+      return "Tab “" + op.name + "”";
+    case "rename_tab":
+      return "Rename a tab to “" + op.name + "”";
+    case "split_pane":
+      return "Split a pane";
+  }
 }

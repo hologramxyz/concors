@@ -1,4 +1,5 @@
 import { TeamProvider } from "@/team/provider";
+import { TeamActionRunner } from "@/team/runner";
 import { teamPage } from "@/startup/desktop-chunks";
 import { SupervisorOverviewButton } from "@/supervisor/overview";
 import { SupervisorPage } from "@/supervisor/page";
@@ -230,7 +231,7 @@ function AppContent() {
     () =>
       new Set<SettingsPage>(
         guest
-          ? ["billing", "ssh-keys"]
+          ? ["billing", "ssh-keys", "team"]
           : billingStatus?.waived || billingStatus?.configured === false
             ? ["billing"]
             : [],
@@ -640,7 +641,9 @@ function AppContent() {
         <TeamProvider
           user={auth.state.status === "signed-in" ? auth.state.user.id : null}
           onOpen={() => setView("teams")}
+          onOpenSettings={() => openSettings("team")}
         >
+          <TeamActionRunner machine={selectedMachineId} workspace={workspace} />
           <BackgroundTerminalsContext value={background.actions}>
             <TerminalProfilesContext
               value={{

@@ -24,7 +24,7 @@ interface Candidate {
 /**
  * The message box of a team conversation, laid out as a chat's composer. Typing `@` lists the
  * bots and people in the room. When the room has bots, the person can choose one of their own
- * workspaces for this message: a bot may then ask to work there, on their machine only.
+ * workspaces: a bot they mention may then work there, on their machine only.
  */
 export function TeamComposer({
   room,
@@ -200,8 +200,7 @@ export function TeamComposer({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-72">
               <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-                A bot can only work in your own workspaces, on this machine, with your accounts. You
-                confirm before anything runs.
+                Bots you mention can work in this workspace, on this machine, with your accounts.
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => onProject("")}>

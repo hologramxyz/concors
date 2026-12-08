@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import type { TaskStage, TeamView } from "@concors/api-client";
 import { cn } from "cn";
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { BotAvatar, PersonAvatar } from "./avatars";
 
 /** A task's stage as Linear draws it: a dashed ring, a ring, a ring filling up, a check. */
@@ -50,18 +51,26 @@ export function TeamHeader({
   icon,
   title,
   detail,
+  phone = "shown",
   children,
 }: {
   icon?: ReactNode;
   title: ReactNode;
   detail?: ReactNode;
+  /** A conversation on the phone gives its header's room to the messages. */
+  phone?: "shown" | "hidden";
   children?: ReactNode;
 }) {
+  // The phone's own header already names the page; here only the page's controls remain.
+  const compact = useContext(CompactLayoutContext);
+  if (compact && (!children || phone === "hidden")) return <h2 className="sr-only">{title}</h2>;
   return (
-    <header className="flex h-11 shrink-0 items-center gap-2 border-b px-4">
-      {icon}
-      <h2 className="min-w-0 truncate text-ui font-medium">{title}</h2>
-      {detail && <span className="min-w-0 truncate text-ui text-muted-foreground">{detail}</span>}
+    <header className="flex min-h-11 shrink-0 items-center gap-2 border-b px-3 py-1.5 sm:px-4">
+      {!compact && icon}
+      <h2 className={compact ? "sr-only" : "min-w-0 truncate text-ui font-medium"}>{title}</h2>
+      {detail && !compact && (
+        <span className="min-w-0 truncate text-ui text-muted-foreground">{detail}</span>
+      )}
       <span className="flex-1" />
       {children}
     </header>

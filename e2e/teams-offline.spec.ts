@@ -21,11 +21,11 @@ test("a signed-in teammate can open Teams directly with their machine offline", 
   page,
 }) => {
   await page.goto("/?view=teams");
-  await expect(page.getByRole("button", { name: "Create team" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create a team" })).toBeVisible();
 });
 
 test("a signed-in teammate can leave the machine startup screen for Teams", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open Teams" }).click({ timeout: 20_000 });
-  await expect(page.getByRole("button", { name: "Create team" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create a team" })).toBeVisible();
 });

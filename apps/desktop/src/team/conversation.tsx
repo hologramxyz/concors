@@ -19,14 +19,14 @@ import { AvatarStack, BotAvatar, PersonAvatar } from "./avatars";
 import { MessageCards } from "./cards";
 import { TeamComposer } from "./composer";
 import { ConversationDialog } from "./forms";
-import { needsConfirmation, runPersonalAction, workspaceContext } from "./machine";
+import { workspaceContext } from "./machine";
+import { runOnce, runsHere } from "./actions";
 import { AuthorAvatar, MentionText, TeamHeader } from "./parts";
 import { authorOf, roomName, shortTime, useTeam } from "./state";
 
 /**
- * A channel or direct message. People and bots write in it; a bot's results arrive as cards.
- * Work a bot asks for on the sender's machine is shown only to the sender: harmless steps they
- * started from this window run at once, anything that instructs a coding agent waits for them.
+ * A channel or direct message, read like chat. A bot's results arrive as small links under its
+ * reply. What it asks of the sender's machine runs there by itself and shows only to the sender.
  */
 export function TeamConversation({
   id,
@@ -41,19 +41,17 @@ export function TeamConversation({
   machine: string;
   workspace: WorkspaceSnapshot | null;
 }) {
-  const { user, data, home, go, markSeen } = useTeam();
+  const { user, data, home, markSeen, openSettings } = useTeam();
   const room = view.rooms.find((r) => r.id === id);
   const thread = useApiResource("team-room:" + teamId + ":" + id, () => api.teamRoom(teamId, id));
   const conn = useContext(TerminalConnectionContext);
   const [draft, setDraft] = useState(""),
-    [projectId, setProject] = useState(""),
+    [projectId, setProjectId] = useState(() => lastProject(machine)),
     [pending, setPending] = useState(false),
     [error, setError] = useState(""),
     [adding, setAdding] = useState(false),
     [details, setDetails] = useState(true);
   const retry = useRef({ id: crypto.randomUUID(), key: "" });
-  const sentHere = useRef(new Set<string>());
-  const started = useRef(new Set<string>());
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const i = setInterval(() => {
@@ -75,29 +73,13 @@ export function TeamConversation({
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" });
   }, [messages.length, thread.data?.turns.length]);
-  // Layout and reads a person started from this window run as soon as the bot asks for them.
+  // The room sees its own requests sooner than the team view does; the runner keeps them to one.
+  const roomActions = thread.data?.actions;
   useEffect(() => {
-    const current = thread.data;
-    if (!current || !conn) return;
-    const mine = new Set(
-      current.turns.filter((t) => sentHere.current.has(t.messageId)).map((t) => t.id),
-    );
-    for (const action of current.actions) {
-      if (
-        action.status !== "pending" ||
-        !mine.has(action.turnId) ||
-        needsConfirmation(action.operation) ||
-        action.machine !== machine ||
-        !workspace?.projects.some((p) => p.id === action.project) ||
-        started.current.has(action.id)
-      )
-        continue;
-      started.current.add(action.id);
-      void runPersonalAction(action, machine, conn)
-        .catch(() => undefined)
-        .finally(() => void thread.refresh());
-    }
-  }, [thread.data, conn, machine, workspace, thread]);
+    for (const action of roomActions ?? [])
+      if (runsHere(action, machine, workspace, conn))
+        runOnce(action, machine, conn, () => thread.refresh());
+  }, [roomActions, conn, machine, workspace, thread]);
   if (!room) return <p className="p-6 text-muted-foreground">This conversation is unavailable.</p>;
   const project = workspace?.projects.find((p) => p.id === projectId);
   const bot = room.kind === "dm" ? view.bots.find((b) => room.bots.includes(b.id)) : undefined;
@@ -112,8 +94,6 @@ export function TeamConversation({
     setPending(true);
     setError("");
     try {
-      // Known before the reply can arrive, so a quick bot's request is not missed.
-      sentHere.current.add(retry.current.id);
       await api.sendTeamMessage(teamId, id, { id: retry.current.id, text: draft, binding });
       setDraft("");
       retry.current.key = "";
@@ -131,13 +111,14 @@ export function TeamConversation({
     workspace,
     connection: conn,
     onUseResult: (text: string) => setDraft((d) => (d ? d + "\n\n" : "") + text),
-    onSettled: () => Promise.all([thread.refresh(), data.refresh()]).then(() => undefined),
+    onSettled: () => Promise.all([thread.refresh(), data.refresh()]),
   };
   const working = (thread.data?.turns ?? []).filter((t) => t.status === "reserved");
   const people = view.members.filter((m) => room.people.includes(m.id));
   const bots = view.bots.filter((b) => room.bots.includes(b.id));
   const header = (
     <TeamHeader
+      phone="hidden"
       icon={
         room.kind === "channel" ? (
           <Hash className="size-4 text-muted-foreground" />
@@ -153,7 +134,12 @@ export function TeamConversation({
       }
     >
       {bot ? (
-        <Button variant="ghost" size="sm" onClick={() => setDetails(!details)}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="max-lg:hidden"
+          onClick={() => setDetails(!details)}
+        >
           <Info />
           {details ? "Hide details" : "Details"}
         </Button>
@@ -227,7 +213,7 @@ export function TeamConversation({
       <div className="flex min-w-0 flex-1 flex-col">
         {header}
         <div role="log" aria-label="Conversation" className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-3xl px-6 py-5">
+          <div className="mx-auto max-w-3xl px-3 py-4 sm:px-6 sm:py-5">
             {bot && (
               <div className="flex flex-col items-center gap-2 pt-4 pb-6 text-center">
                 <BotAvatar name={bot.name} size={56} />
@@ -321,7 +307,7 @@ export function TeamConversation({
             <div ref={end} />
           </div>
         </div>
-        <div className="mx-auto w-full max-w-3xl px-6 pb-4">
+        <div className="mx-auto w-full max-w-3xl px-3 pb-3 sm:px-6 sm:pb-4">
           {!!(error || thread.error) && (
             <p role="alert" className="mb-2 text-xs text-destructive">
               {error || describeAuthError(thread.error)}
@@ -333,7 +319,10 @@ export function TeamConversation({
             user={user}
             projects={workspace?.projects ?? []}
             project={project}
-            onProject={setProject}
+            onProject={(id) => {
+              setProjectId(id);
+              rememberProject(machine, id);
+            }}
             draft={draft}
             onDraft={setDraft}
             pending={pending}
@@ -373,11 +362,11 @@ export function TeamConversation({
               .join(", ") || "None yet"}
           </Detail>
           <Detail label="Where it works">
-            Only on the machine of whoever asks it, in a workspace they choose, after they confirm.
-            It uses your credits for its own replies.
+            On the machine of whoever asks it, in the workspace they pick, with their own accounts.
+            Its replies are paid from the asker’s credits.
           </Detail>
           {bot.owner === user && (
-            <Button variant="outline" size="sm" className="mt-3" onClick={() => go("settings")}>
+            <Button variant="outline" size="sm" className="mt-3" onClick={openSettings}>
               Edit in team settings
             </Button>
           )}
@@ -399,4 +388,22 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
       <div className="text-ui leading-relaxed">{children}</div>
     </div>
   );
+}
+
+// The workspace last picked for bots on this machine is picked again next time.
+const projectKey = (machine: string) => "concors:team-workspace:" + machine;
+function lastProject(machine: string) {
+  try {
+    return localStorage.getItem(projectKey(machine)) ?? "";
+  } catch {
+    return "";
+  }
+}
+function rememberProject(machine: string, id: string) {
+  try {
+    if (id) localStorage.setItem(projectKey(machine), id);
+    else localStorage.removeItem(projectKey(machine));
+  } catch {
+    // Without storage the choice lasts until the conversation closes.
+  }
 }

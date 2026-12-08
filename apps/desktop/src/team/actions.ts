@@ -1,0 +1,66 @@
+import { useSyncExternalStore } from "react";
+import { ApiError, type TeamAction } from "@concors/api-client";
+import type { DaemonConnection } from "@concors/daemon-client";
+import type { WorkspaceSnapshot } from "@concors/protocol";
+import { describeAuthError } from "@/auth/auth-state";
+import { runPersonalAction } from "./machine";
+
+/** How a bot's request went on this machine, as this app saw it. The result stays here. */
+export type Outcome =
+  { status: "running" } | { status: "done"; result: string } | { status: "failed"; error: string };
+
+const outcomes = new Map<string, Outcome>();
+const listeners = new Set<() => void>();
+const settle = (id: string, outcome: Outcome | null) => {
+  if (outcome) outcomes.set(id, outcome);
+  else outcomes.delete(id);
+  for (const listener of listeners) listener();
+};
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+export function useOutcome(id: string) {
+  return useSyncExternalStore(subscribe, () => outcomes.get(id));
+}
+
+/** Whether this app can run the request: it was sent from this machine, for one of its projects. */
+export function runsHere(
+  action: TeamAction,
+  machine: string,
+  workspace: WorkspaceSnapshot | null,
+  connection: DaemonConnection | null,
+): connection is DaemonConnection {
+  return (
+    action.status === "pending" &&
+    action.machine === machine &&
+    !!connection &&
+    connection.state.status === "ready" &&
+    !!workspace?.projects.some((p) => p.id === action.project)
+  );
+}
+
+/**
+ * Runs a bot's request once in this app. Another of the person's apps on the same machine may
+ * claim it first; the server lets only one, and the other simply leaves it.
+ */
+export function runOnce(
+  action: TeamAction,
+  machine: string,
+  connection: DaemonConnection,
+  then: () => unknown,
+) {
+  if (outcomes.has(action.id)) return;
+  settle(action.id, { status: "running" });
+  void runPersonalAction(action, machine, connection)
+    .then((result) => settle(action.id, { status: "done", result }))
+    .catch((error: unknown) =>
+      settle(
+        action.id,
+        error instanceof ApiError && error.status === 409
+          ? null
+          : { status: "failed", error: describeAuthError(error) },
+      ),
+    )
+    .finally(() => void then());
+}

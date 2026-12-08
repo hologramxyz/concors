@@ -1,5 +1,6 @@
 import { TeamProvider } from "@/team/provider";
-import { TeamSidebar, MachineTools } from "@/team/sidebar";
+import { TeamConversations, TeamNav, TeamTitle } from "@/team/sidebar";
+import { TeamActionRunner } from "@/team/runner";
 import { TeamPage } from "@/team/page";
 import { SupervisorOverviewButton } from "@/supervisor/overview";
 import { SupervisorNav } from "@/supervisor/nav";
@@ -606,7 +607,13 @@ function MobileWorkspaceContent({
         setPage({ kind: "teams" });
         setSidebarOpen(false);
       }}
+      onOpenSettings={() => {
+        setSidebarOpen(false);
+        openSettings("team");
+      }}
+      allowCheckout={false}
     >
+      <TeamActionRunner machine={host.machineId ?? ""} workspace={workspace} />
       <ColorThemeProvider
         compact
         connection={connection}
@@ -723,38 +730,38 @@ function MobileWorkspaceContent({
                         />
                       </div>
                       <nav aria-label="Primary" className="mobile-sidebar-content">
-                        <TeamSidebar active={page?.kind === "teams"} />
-                        <MachineTools>
-                          <div className="space-y-0.5">
-                            <SupervisorNav
-                              workspace={workspace}
-                              selected={page?.kind === "supervisor"}
-                              onClick={() => {
-                                setPage({ kind: "supervisor" });
-                                setSidebarOpen(false);
-                              }}
-                            />
-                            <SchedulesNav
-                              selected={page?.kind === "schedules"}
-                              onClick={() => {
-                                setPage({ kind: "schedules" });
-                                setSidebarOpen(false);
-                              }}
-                            />
-                            <WebhooksNav
-                              selected={page?.kind === "webhooks"}
-                              onClick={() => {
-                                setPage({ kind: "webhooks" });
-                                setSidebarOpen(false);
-                              }}
-                            />
-                            <PullRequestsNav
-                              workspace={workspace}
-                              selected={page?.kind === "pull-requests"}
-                              onClick={() => openPullRequests()}
-                            />
-                          </div>
-                        </MachineTools>
+                        <div className="space-y-0.5">
+                          <SupervisorNav
+                            workspace={workspace}
+                            selected={page?.kind === "supervisor"}
+                            onClick={() => {
+                              setPage({ kind: "supervisor" });
+                              setSidebarOpen(false);
+                            }}
+                          />
+                          <TeamNav section="tasks" active={page?.kind === "teams"} />
+                          <PullRequestsNav
+                            workspace={workspace}
+                            selected={page?.kind === "pull-requests"}
+                            onClick={() => openPullRequests()}
+                          />
+                          <TeamNav section="artifacts" active={page?.kind === "teams"} />
+                          <SchedulesNav
+                            selected={page?.kind === "schedules"}
+                            onClick={() => {
+                              setPage({ kind: "schedules" });
+                              setSidebarOpen(false);
+                            }}
+                          />
+                          <WebhooksNav
+                            selected={page?.kind === "webhooks"}
+                            onClick={() => {
+                              setPage({ kind: "webhooks" });
+                              setSidebarOpen(false);
+                            }}
+                          />
+                        </div>
+                        <TeamConversations active={page?.kind === "teams"} />
                         <SidebarSection
                           title="Workspaces"
                           action={
@@ -867,15 +874,17 @@ function MobileWorkspaceContent({
                               <h1
                                 className={`min-w-0 flex-1 truncate ${page.kind === "supervisor" ? "relative z-30 text-ui" : "text-base font-medium"}`}
                               >
-                                {page.kind === "teams"
-                                  ? "Team"
-                                  : page.kind === "supervisor"
-                                    ? "Supervisor"
-                                    : page.kind === "schedules"
-                                      ? "Schedules"
-                                      : page.kind === "webhooks"
-                                        ? "Webhooks"
-                                        : "Pull requests"}
+                                {page.kind === "teams" ? (
+                                  <TeamTitle />
+                                ) : page.kind === "supervisor" ? (
+                                  "Supervisor"
+                                ) : page.kind === "schedules" ? (
+                                  "Schedules"
+                                ) : page.kind === "webhooks" ? (
+                                  "Webhooks"
+                                ) : (
+                                  "Pull requests"
+                                )}
                               </h1>
                             ) : project && workspace ? (
                               <WorkspaceSwitcher
@@ -983,11 +992,7 @@ function MobileWorkspaceContent({
                             >
                               {page?.kind === "teams" ? (
                                 <div className="h-full overflow-y-auto">
-                                  <TeamPage
-                                    allowCheckout={false}
-                                    machine={host.machineId ?? ""}
-                                    workspace={workspace}
-                                  />
+                                  <TeamPage machine={host.machineId ?? ""} workspace={workspace} />
                                 </div>
                               ) : page?.kind === "supervisor" ? (
                                 <SupervisorPage

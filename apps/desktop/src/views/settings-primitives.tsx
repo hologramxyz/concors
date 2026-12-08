@@ -17,6 +17,7 @@ const COMPACT_HIDDEN_TITLES = new Set([
   "Plugins",
   "SSH keys",
   "Subscriptions",
+  "Team",
 ]);
 
 export function Section({

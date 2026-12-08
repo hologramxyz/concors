@@ -1,29 +1,18 @@
-import { Box, GitPullRequest, Hash, Plus, SquareKanban, Users } from "lucide-react";
+import { Box, Hash, Plus, SquareKanban, Users } from "lucide-react";
 import { cn } from "cn";
 import { SidebarSection } from "@/components/sidebar-section";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { BotAvatar, PersonAvatar } from "./avatars";
-import { isUnread, roomName, useTeam, type TeamSection } from "./state";
-
-/** Kept for callers that draw a bot's face inline. */
-export function BotMark({ name }: { name: string }) {
-  return <BotAvatar name={name} size={16} />;
-}
+import { isUnread, placeTitle, roomName, useTeam, type TeamSection } from "./state";
 
 const row =
   "flex w-full items-center gap-2 rounded-md px-2 py-2 text-ui hover:bg-sidebar-accent/70 text-left";
 
-/**
- * The team's part of the sidebar: its board, pull requests and artifacts, then direct messages
- * with people and bots, then channels. A conversation with something new is in bold with a dot.
- */
-export function TeamSidebar({ active }: { active: boolean }) {
-  const { user, team, data, go, home, place, seen } = useTeam();
-  const view = data.data;
-  if (!user || !home.data) return null;
+function useRow(active: boolean) {
+  const { go, place } = useTeam();
   const on = (section: TeamSection, room?: string) =>
     active && place.section === section && place.room === room;
-  const item = (
+  return (
     section: TeamSection,
     label: string,
     icon: React.ReactNode,
@@ -58,6 +47,34 @@ export function TeamSidebar({ active }: { active: boolean }) {
       ) : null}
     </button>
   );
+}
+
+/** The team's board or its artifacts, as a row among the app's own pages. */
+export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; active: boolean }) {
+  const { user, team, data } = useTeam();
+  const item = useRow(active);
+  if (!user || !team) return null;
+  const view = data.data;
+  return section === "tasks"
+    ? item("tasks", "Tasks", <SquareKanban className="size-4" />, {
+        count: view?.tasks.filter((t) => t.stage !== "done").length ?? 0,
+      })
+    : item("artifacts", "Artifacts", <Box className="size-4" />, {
+        count: view?.artifacts.length ?? 0,
+      });
+}
+
+/**
+ * Direct messages with people and bots, then channels. A conversation with something new is in
+ * bold with a dot. Someone invited to a team sees the invitation here until they answer it.
+ */
+export function TeamConversations({ active }: { active: boolean }) {
+  const { user, team, data, go, home, place, seen, openSettings } = useTeam();
+  const item = useRow(active);
+  const view = data.data;
+  if (!user || !home.data) return null;
+  const invitations = home.data.invitations;
+  const on = (room: string) => active && place.section === "room" && place.room === room;
   const add = (section: TeamSection, name: string) => (
     <button
       type="button"
@@ -68,22 +85,21 @@ export function TeamSidebar({ active }: { active: boolean }) {
       <Plus className="size-3.5" />
     </button>
   );
-  const open = view?.tasks.filter((t) => t.stage !== "done").length ?? 0;
-  const pulls = view?.pulls.filter((p) => !p.mergedAt).length ?? 0;
   return (
-    <div className="space-y-4">
-      <div className="space-y-0.5">
-        {item("settings", team?.name ?? "Teams", <Users className="size-4" />)}
-        {team && (
-          <>
-            {item("tasks", "Tasks", <SquareKanban className="size-4" />, { count: open })}
-            {item("prs", "Pull requests", <GitPullRequest className="size-4" />, { count: pulls })}
-            {item("artifacts", "Artifacts", <Box className="size-4" />, {
-              count: view?.artifacts.length ?? 0,
-            })}
-          </>
-        )}
-      </div>
+    <>
+      {invitations.length > 0 && (
+        <button
+          type="button"
+          onClick={openSettings}
+          className="flex w-full items-center gap-2 rounded-md border border-dashed px-2 py-2 text-left text-ui text-sidebar-foreground hover:bg-sidebar-accent/70"
+        >
+          <Users className="size-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate">
+            Join {invitations[0]?.name}
+            {invitations.length > 1 && " and " + (invitations.length - 1) + " more"}
+          </span>
+        </button>
+      )}
       {team &&
         (["dm", "channel"] as const).map((kind) => (
           <SidebarSection
@@ -110,13 +126,13 @@ export function TeamSidebar({ active }: { active: boolean }) {
                     ) : (
                       <PersonAvatar id={person?.id ?? room.id} name={name} size={18} />
                     ),
-                    { room: room.id, unread: !on("room", room.id) && isUnread(room, seen) },
+                    { room: room.id, unread: !on(room.id) && isUnread(room, seen) },
                   );
                 })}
               {!view?.rooms.some((r) => r.kind === kind) && (
                 <button
                   type="button"
-                  onClick={() => go(kind === "dm" ? "dm" : "channel")}
+                  onClick={() => go(kind)}
                   className="px-2 py-1 text-left text-xs text-muted-foreground hover:text-sidebar-foreground"
                 >
                   {kind === "dm" ? "Message a teammate or a bot" : "Start a channel"}
@@ -125,17 +141,12 @@ export function TeamSidebar({ active }: { active: boolean }) {
             </div>
           </SidebarSection>
         ))}
-    </div>
+    </>
   );
 }
 
-export function MachineTools({ children }: { children: React.ReactNode }) {
-  const { team } = useTeam();
-  return team ? (
-    <SidebarSection title="Machine tools" defaultExpanded={false}>
-      {children}
-    </SidebarSection>
-  ) : (
-    children
-  );
+/** Where Teams is, for the phone's one-line header. */
+export function TeamTitle() {
+  const { place, data, user } = useTeam();
+  return placeTitle(place, data.data, user);
 }

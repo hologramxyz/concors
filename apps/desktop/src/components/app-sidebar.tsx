@@ -1,4 +1,4 @@
-import { TeamSidebar, MachineTools } from "@/team/sidebar";
+import { TeamConversations, TeamNav } from "@/team/sidebar";
 import { SupervisorNav } from "@/supervisor/nav";
 import { SchedulesNav } from "@/schedules/nav";
 import { WebhooksNav } from "@/webhooks/nav";
@@ -119,34 +119,34 @@ export function AppSidebar(props: AppSidebarProps) {
           </div>
         )}
         <div className={cn("min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-2 py-3")}>
-          <TeamSidebar active={props.view === "teams"} />
-          <MachineTools>
-            <div className="space-y-0.5">
-              <SupervisorNav
-                workspace={props.workspace}
-                selected={props.view === "supervisor"}
-                onClick={props.onOpenSupervisor}
-              />
-              <SchedulesNav
-                selected={props.view === "schedules"}
-                compact={false}
-                onClick={props.onOpenSchedules}
-                onIntent={schedules.preload}
-              />
-              <WebhooksNav
-                selected={props.view === "webhooks"}
-                onClick={props.onOpenWebhooks}
-                onIntent={webhooks.preload}
-              />
-              <PullRequestsNav
-                workspace={props.workspace}
-                selected={props.view === "pull-requests"}
-                compact={false}
-                onClick={() => props.onOpenPullRequests()}
-                onIntent={pullRequests.preload}
-              />
-            </div>
-          </MachineTools>
+          <div className="space-y-0.5">
+            <SupervisorNav
+              workspace={props.workspace}
+              selected={props.view === "supervisor"}
+              onClick={props.onOpenSupervisor}
+            />
+            <TeamNav section="tasks" active={props.view === "teams"} />
+            <PullRequestsNav
+              workspace={props.workspace}
+              selected={props.view === "pull-requests"}
+              compact={false}
+              onClick={() => props.onOpenPullRequests()}
+              onIntent={pullRequests.preload}
+            />
+            <TeamNav section="artifacts" active={props.view === "teams"} />
+            <SchedulesNav
+              selected={props.view === "schedules"}
+              compact={false}
+              onClick={props.onOpenSchedules}
+              onIntent={schedules.preload}
+            />
+            <WebhooksNav
+              selected={props.view === "webhooks"}
+              onClick={props.onOpenWebhooks}
+              onIntent={webhooks.preload}
+            />
+          </div>
+          <TeamConversations active={props.view === "teams"} />
           <>
             <div>
               <SidebarSection
