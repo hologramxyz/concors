@@ -6,6 +6,7 @@ import {
   acknowledgeUpdate,
   announcementMode,
   compareVersions,
+  hasUnreadHighlights,
   highlightsSchema,
   recordLaunch,
   releaseStateSchema,
@@ -125,5 +126,17 @@ describe("desktop release announcements", () => {
     expect(recordLaunch(recordLaunch(viewed, "0.20.8"), "0.20.9")).not.toHaveProperty(
       "announcement",
     );
+  });
+
+  it("only marks highlights unread when cards exist and the announcement is not seen", () => {
+    const upgraded = recordLaunch(recordLaunch(null, "0.20.11"), "0.20.12");
+    const dismissed = acknowledgeUpdate(upgraded, false);
+    const viewed = acknowledgeUpdate(upgraded, true);
+    expect(hasUnreadHighlights(upgraded.announcement, [])).toBe(false);
+    expect(hasUnreadHighlights(dismissed.announcement, [])).toBe(false);
+    expect(hasUnreadHighlights(upgraded.announcement, [card("New")])).toBe(true);
+    expect(hasUnreadHighlights(dismissed.announcement, [card("New")])).toBe(true);
+    expect(hasUnreadHighlights(viewed.announcement, [card("New")])).toBe(false);
+    expect(hasUnreadHighlights(undefined, [card("New")])).toBe(false);
   });
 });
