@@ -8,3 +8,6 @@ export const ChatOwnerContext = createContext<
     { shape: BotShape; name: string; /** Null for the original. */ botId: string | null }
   >
 >(new Map());
+
+/** Opens a bot's page from a workspace chat's owner; null is the original Supervisor's. */
+export const OpenBotContext = createContext<((botId: string | null) => void) | null>(null);

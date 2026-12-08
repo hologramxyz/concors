@@ -1,4 +1,6 @@
 import { SupervisorOverviewButton, SupervisorViewSwitch } from "@/supervisor/overview";
+import { OpenBotContext } from "@/supervisor/chat-owner";
+import { SidebarChatOwners } from "@/supervisor/nav";
 import { BotLooksContext } from "@/supervisor/bot-shape-context";
 import { SupervisorPage } from "@/supervisor/page";
 import { SupervisorActions } from "@/supervisor/actions";
@@ -837,26 +839,36 @@ function AppContent() {
                               />
                             ) : view === "projects" ? (
                               workspace ? (
-                                <ProjectWorkspace
-                                  onPaneFocus={(paneId) => {
-                                    if (selection?.tabId)
-                                      lastPanes.current.set(
-                                        `${memoryKey}:${selection.tabId}`,
-                                        paneId,
-                                      );
+                                <OpenBotContext
+                                  value={(id) => {
+                                    setBotId(id, "chat owner");
+                                    setView("supervisor");
                                   }}
-                                  focusRequest={paneFocus}
-                                  workspace={workspace}
-                                  connected={
-                                    connection.state.status === "ready" && connection.workspaceReady
-                                  }
-                                  canEdit={canEdit && !newWorkspace.busy}
-                                  onCommand={command}
-                                  execute={execute}
-                                  onAddProject={startWorkspace}
-                                  onOpenFolder={openProjectDialog}
-                                  sidebarToggle={titleBarToggle}
-                                />
+                                >
+                                  <SidebarChatOwners workspace={workspace}>
+                                    <ProjectWorkspace
+                                      onPaneFocus={(paneId) => {
+                                        if (selection?.tabId)
+                                          lastPanes.current.set(
+                                            `${memoryKey}:${selection.tabId}`,
+                                            paneId,
+                                          );
+                                      }}
+                                      focusRequest={paneFocus}
+                                      workspace={workspace}
+                                      connected={
+                                        connection.state.status === "ready" &&
+                                        connection.workspaceReady
+                                      }
+                                      canEdit={canEdit && !newWorkspace.busy}
+                                      onCommand={command}
+                                      execute={execute}
+                                      onAddProject={startWorkspace}
+                                      onOpenFolder={openProjectDialog}
+                                      sidebarToggle={titleBarToggle}
+                                    />
+                                  </SidebarChatOwners>
+                                </OpenBotContext>
                               ) : (
                                 <StartupScreen embedded onOpenSettings={connectionSettings} />
                               )

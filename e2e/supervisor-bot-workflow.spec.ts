@@ -458,3 +458,59 @@ test("each bot has the Supervisor's Kanban, of its own work, remembered per bot"
     if (id) await removeBot(url, id);
   }
 });
+
+test("an owned workspace chat names its owner beside its title, and opens its page", async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  const owned = await seedSupervisorWorkspaces(url, { delegate: false, bot: `Owner ${stamp()}` });
+  const team = await seedSupervisorWorkspaces(url);
+  const plain = await seedSupervisorWorkspaces(url, { delegate: false });
+  try {
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    await chooseProvider(page$(page));
+    const sidebar = page.getByRole("navigation", { name: "Primary" });
+    const openChat = async (id: string) => {
+      await sidebar.locator(`[data-agent-id="${id}"]`).first().click();
+      await expect(page.locator("[data-workspace-tab-row]")).toBeVisible();
+    };
+    const owner = page.locator("[data-chat-owner-title]");
+    // A bot's chat: its still character, at least 16px, and its name.
+    await openChat(owned.tests);
+    await expect(owner).toHaveAttribute("data-chat-owner-title", owned.botName);
+    // Beside the chat's title in its header, not across the bar.
+    const title = owner.locator("xpath=preceding-sibling::span[1]");
+    await expect(title).toHaveText(/\S/);
+    const [titleBox, ownerBox] = [await title.boundingBox(), await owner.boundingBox()];
+    expect(titleBox && ownerBox && ownerBox.x - (titleBox.x + titleBox.width)).toBeLessThan(12);
+    await expect(owner).toContainText(owned.botName);
+    const mark = owner.locator("[data-bot-character]");
+    await expect(mark).toHaveAttribute("data-motion", "still");
+    expect((await mark.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(16);
+    // The sidebar's owner mark says whose it is, as its tooltip and to assistive tech.
+    const sideMark = sidebar.locator(`[data-agent-id="${owned.tests}"] [data-chat-owner]`).first();
+    await expect(sideMark.getByRole("img")).toHaveAccessibleName(owned.botName);
+    await sideMark.hover();
+    await expect(page.getByRole("tooltip")).toHaveText(owned.botName);
+    // Its name opens the bot's page.
+    await owner.click();
+    await expect(page.locator("[data-bot-title] [data-bot-name]").first()).toHaveText(
+      owned.botName,
+    );
+    // The original Supervisor's chats name it.
+    await openChat(team.tests);
+    await expect(owner).toHaveAttribute("data-chat-owner-title", "Supervisor");
+    await owner.click();
+    await expect(page$(page)).toBeVisible();
+    await expect(page.locator("[data-bot-title] [data-bot-name]")).toHaveCount(0);
+    // A chat no bot owns shows nothing new.
+    await openChat(plain.tests);
+    await expect(owner).toHaveCount(0);
+  } finally {
+    await owned();
+    await team();
+    await plain();
+    await removeBot(url, owned.botId);
+  }
+});

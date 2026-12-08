@@ -74,6 +74,8 @@ import { typingOutsidePanes } from "./typing-outside-panes";
 import { paneTransfer, sidebarTransferTarget, type PaneTransferTarget } from "./pane-transfer";
 import { useSchedules } from "@/schedules/use-schedules";
 import { defaultPaneTitle, PROFILE_LABELS, tabTitle } from "./tab-title";
+import { ChatOwnerTitle } from "@/supervisor/chat-owner-title";
+import { ChatOwnerContext } from "@/supervisor/chat-owner";
 
 interface Props {
   focusRequest?: PaneFocusRequest | null;
@@ -647,6 +649,9 @@ function Pane({
   const label = node.terminalProfile?.name ?? PROFILE_LABELS[node.profile];
   const fallbackTitle = defaultPaneTitle(node, agent ? [agent] : [], terminal ? [terminal] : []);
   const title = node.name ?? fallbackTitle;
+  // The bot that owns this chat, named beside its title; none for a chat no bot owns.
+  const owners = useContext(ChatOwnerContext);
+  const owner = node.profile === "chat" && node.sessionId ? owners.get(node.sessionId) : undefined;
   const target = {
     projectId: project.id,
     expectedVersion: project.version,
@@ -718,6 +723,19 @@ function Pane({
             onDoubleClick={(event) => event.stopPropagation()}
             className="min-w-0 flex-1 rounded bg-background px-1.5 py-0.5 text-ui text-foreground ring-1 ring-ring outline-none"
           />
+        ) : owner ? (
+          // A chat a bot owns: that bot beside the title.
+          <>
+            <span
+              className="min-w-0 truncate text-ui"
+              title={canRename ? `${title}. Double-click to rename.` : title}
+              onDoubleClick={startRename}
+            >
+              {title}
+            </span>
+            <ChatOwnerTitle workspace={connection?.workspace ?? null} owner={owner} />
+            <span className="flex-1" />
+          </>
         ) : (
           <span
             className="min-w-0 flex-1 truncate text-ui"
