@@ -1,3 +1,4 @@
+import { TeamSidebar } from "@/team/sidebar";
 import { SupervisorNav } from "@/supervisor/nav";
 import { SchedulesNav } from "@/schedules/nav";
 import { WebhooksNav } from "@/webhooks/nav";
@@ -118,6 +119,7 @@ export function AppSidebar(props: AppSidebarProps) {
           </div>
         )}
         <div className={cn("min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-2 py-3")}>
+          <TeamSidebar active={props.view === "teams"} />
           <div className="space-y-0.5">
             <SupervisorNav
               workspace={props.workspace}

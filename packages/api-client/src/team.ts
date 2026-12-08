@@ -87,5 +87,9 @@ export type TeamCommand =
   | { kind: "share"; botId: string; people: string[] }
   | { kind: "room"; type: "dm" | "channel"; name: string; people: string[]; bots: string[] }
   | { kind: "add"; roomId: string; people: string[]; bots: string[] };
-export type TeamBinding = { machine: string; project: string; layout: string };
+export interface TeamBinding {
+  machine: string;
+  project: string;
+  layout: string;
+}
 export const teamReceipt = z.object({ id });
