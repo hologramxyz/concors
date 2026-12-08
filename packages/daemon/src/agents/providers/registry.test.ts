@@ -240,8 +240,9 @@ it.skipIf(process.platform === "win32")(
       ),
     ).toEqual({ antigravity: true, "antigravity-work": false });
     // Its chats are the machine's: the account's folder links to them.
-    for (const name of ["conversations", "brain"])
-      expect((await lstat(join(home, "antigravity-cli", name))).isSymbolicLink()).toBe(true);
+    // So are agy's own MCP servers and plugins: `agy mcp add` on any account adds for all.
+    for (const name of ["antigravity-cli/conversations", "antigravity-cli/brain", "config"])
+      expect((await lstat(join(home, name))).isSymbolicLink()).toBe(true);
 
     const run = async (launch: ReturnType<ProviderRegistry["launcher"]>, args: string[]) => {
       const child = launch("antigravity", args, root);

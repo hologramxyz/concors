@@ -1261,6 +1261,70 @@ it("learns every Antigravity model's efforts, not only the one agy starts on", a
   await provider.request("model/list", {});
   expect(switched).toEqual(["gemini-4-neon", "gemini-4-hydrogen"]);
 });
+it("lists the MCP servers an Antigravity chat started with, and those it needs reloading for", async () => {
+  const gemini = await mkdtemp(join(tmpdir(), "concors-agy-mcp-"));
+  cleanup.push(() => rm(gemini, { recursive: true, force: true }));
+  await mkdir(join(gemini, "config"));
+  const own = (servers: Record<string, object>) =>
+    writeFile(join(gemini, "config", "mcp_config.json"), JSON.stringify({ mcpServers: servers }));
+  await own({
+    ava: { serverUrl: "https://ava.example.test/mcp" },
+    off: { command: "x", disabled: true },
+  });
+  const process = child();
+  new AgentSideConnection(
+    () => ({
+      initialize: async () => ({
+        protocolVersion: PROTOCOL_VERSION,
+        agentCapabilities: { loadSession: true, mcpCapabilities: { http: true } },
+        authMethods: [],
+      }),
+      authenticate: async () => ({}),
+      newSession: async () => ({ sessionId: "s" }),
+      cancel: async () => undefined,
+      prompt: async () => ({ stopReason: "end_turn" as const }),
+    }),
+    ndJsonStream(
+      Writable.toWeb(process.stdout as PassThrough),
+      Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+    ),
+  );
+  const provider = new AcpProvider(
+    tmpdir(),
+    async () => ({ decision: "decline" }),
+    {
+      id: "antigravity",
+      label: "Antigravity",
+      engine: "acp",
+      command: ["agy", "acp"],
+      enabled: true,
+      params: {
+        mcpServers: [{ name: "machine", type: "http", url: "https://machine.example.test/mcp" }],
+      },
+    },
+    () => process,
+    undefined,
+    gemini,
+  );
+  observe(provider);
+  await provider.initialize();
+  expect(object(await provider.request("session/controls"))["mcpStatus"]).toBe(true);
+  await provider.request("thread/start", {});
+  // Added while the chat runs, as Tong's agent did: agy reads its servers only as it starts.
+  await own({
+    ava: { serverUrl: "https://ava.example.test/mcp" },
+    off: { command: "x", disabled: true },
+    slack: { serverUrl: "https://mcp.slack.com/mcp" },
+  });
+  expect(await provider.request("mcp/status")).toEqual({
+    servers: [
+      { name: "machine", status: "configured" },
+      { name: "ava", status: "configured" },
+      { name: "off", status: "disabled" },
+      { name: "slack", status: "reload" },
+    ],
+  });
+});
 it("recovers ACP turns with stable chunk identities instead of appending duplicate replay items", async () => {
   const process = child();
   new AgentSideConnection(

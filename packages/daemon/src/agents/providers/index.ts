@@ -90,6 +90,9 @@ export function providerFactory(registry: ProviderRegistry): AgentProviderFactor
           subscriptionEngine(config) === "antigravity"
             ? registry.launcher({ ...config, command: config.command.slice(0, 1) })
             : undefined,
+          subscriptionEngine(config) === "antigravity"
+            ? (registry.credentialDir(config) ?? registry.geminiHome)
+            : undefined,
         );
       case "codex":
         return new CodexAppServer(

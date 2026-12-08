@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Readable, Writable } from "node:stream";
 import { readFile, writeFile, stat } from "node:fs/promises";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import spawn from "cross-spawn";
 import { killTree } from "../../host/kill-tree.ts";
 import {
@@ -112,18 +112,38 @@ export class AcpProvider extends EventProvider {
   private launcher: typeof launch;
   /** Starts the agent's own CLI for its other commands, where it has any (Antigravity's `agy`). */
   private cli: typeof launch | undefined;
+  /** Antigravity's folder (`--gemini_dir`), whose `config/mcp_config.json` names its own servers. */
+  private geminiHome: string | undefined;
+  /** The servers of `agy`'s own config when this session started: the ones it loaded. */
+  private ownServersAtStart = new Set<string>();
   constructor(
     cwd: string,
     onInput: InputHandler,
     config: ProviderConfig,
     launcher: typeof launch,
     cli?: typeof launch,
+    geminiHome?: string,
   ) {
     super(onInput);
     this.cwd = cwd;
     this.config = config;
     this.launcher = launcher;
     this.cli = cli;
+    this.geminiHome = geminiHome;
+  }
+  /** `agy`'s own MCP servers (added with `agy mcp add`), by name, and whether each is turned on. */
+  private async ownServers(): Promise<{ name: string; enabled: boolean }[]> {
+    if (!this.geminiHome) return [];
+    try {
+      const config = object(
+        JSON.parse(await readFile(join(this.geminiHome, "config", "mcp_config.json"), "utf8")),
+      );
+      return Object.entries(object(config["mcpServers"]))
+        .slice(0, 100)
+        .map(([name, server]) => ({ name, enabled: object(server)["disabled"] !== true }));
+    } catch {
+      return [];
+    }
   }
   /** Antigravity, or one of the Google accounts added for it. */
   private get antigravity() {
@@ -278,6 +298,9 @@ export class AcpProvider extends EventProvider {
     this.controls.importSessions = !!this.capabilities.sessionCapabilities?.list;
     this.controls.fork = !!this.capabilities.sessionCapabilities?.fork;
     this.controls.mcp = this.config.params?.supportsMcpServers !== false;
+    // agy reports no server's state, so Antigravity lists the servers it was started with, and
+    // which were added since, to reload.
+    this.controls.mcpStatus = this.antigravity && !!this.geminiHome;
   }
   private mcpServers() {
     // The built-in scheduling endpoint uses HTTP. Older ACP agents get the shell tool
@@ -633,6 +656,23 @@ export class AcpProvider extends EventProvider {
       return { thread: { id: response.sessionId, turns: [] } };
     }
     if (method === "session/controls") return this.controls;
+    if (method === "mcp/status" && this.controls.mcpStatus) {
+      const passed = this.mcpServers().map((server) => server.name);
+      const own = (await this.ownServers()).filter((server) => !passed.includes(server.name));
+      return {
+        servers: [
+          ...passed.map((name) => ({ name, status: "configured" })),
+          ...own.map(({ name, enabled }) => ({
+            name,
+            status: !enabled
+              ? "disabled"
+              : this.ownServersAtStart.has(name)
+                ? "configured"
+                : "reload",
+          })),
+        ],
+      };
+    }
     if (method === "collaborationMode/list") return { data: [] };
     if (method === "model/list") {
       const effort = this.configOptions.find((c) => c.category === "thought_level");
@@ -703,6 +743,10 @@ export class AcpProvider extends EventProvider {
       this.resetText();
       this.interrupted = false;
       const args = { cwd: this.cwd, mcpServers: this.mcpServers() };
+      if (this.controls.mcpStatus)
+        this.ownServersAtStart = new Set(
+          (await this.ownServers()).filter((s) => s.enabled).map((s) => s.name),
+        );
       try {
         if (this.loading) {
           if (!this.capabilities.loadSession)

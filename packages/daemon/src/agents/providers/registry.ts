@@ -88,9 +88,14 @@ export function scriptInstall(
 export const GEMINI_DIR_KEY = "CONCORS_GEMINI_DIR";
 /**
  * What an Antigravity account's folder shares with the machine's own: the conversations and what
- * each one wrote, so a chat carries on when the machine switches account, as Claude's do.
+ * each one wrote, so a chat carries on when the machine switches account, as Claude's do, and
+ * `agy`'s setup (its MCP servers and plugins), so every account has the same tools.
  */
-const SHARED_GEMINI_ENTRIES = ["conversations", "brain"];
+const SHARED_GEMINI_ENTRIES = [
+  join("antigravity-cli", "conversations"),
+  join("antigravity-cli", "brain"),
+  "config",
+];
 
 /**
  * Whether this machine can hold several Google accounts for Antigravity. `agy` keeps its sign-in
@@ -359,8 +364,8 @@ export class ProviderRegistry {
   private shareGeminiHome(home: string | undefined) {
     if (!home || dirname(home) !== join(dirname(this.directory), "accounts", "antigravity")) return;
     for (const name of SHARED_GEMINI_ENTRIES) {
-      const shared = join(this.geminiHome, "antigravity-cli", name);
-      const own = join(home, "antigravity-cli", name);
+      const shared = join(this.geminiHome, name);
+      const own = join(home, name);
       try {
         mkdirSync(shared, { recursive: true });
         mkdirSync(dirname(own), { recursive: true, mode: 0o700 });
