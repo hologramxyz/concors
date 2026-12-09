@@ -43,7 +43,7 @@ test("chat presents native forms, plan review, file content and durable attachme
     const activity = page.getByRole("article", { name: "Turn activity", exact: true });
     await activity
       .last()
-      .getByRole("button", { name: /^(Worked for|\d+ steps?)/ })
+      .getByRole("button", { name: /^(?:Worked for|Ran|Read|Created|Edited|Searched|Used) / })
       .click();
     await activity
       .last()
@@ -57,7 +57,9 @@ test("chat presents native forms, plan review, file content and durable attachme
     await send("primitive-tool-run");
     const run = activity.last();
     await expect(activity).toHaveCount(2);
-    await run.getByRole("button", { name: /^(Worked for|\d+ steps?)/ }).click();
+    await run
+      .getByRole("button", { name: /^(?:Worked for|Ran|Read|Created|Edited|Searched|Used) / })
+      .click();
     await openStepRuns(run);
     await expect(run.getByRole("article", { name: "Tool call", exact: true })).toHaveCount(4);
     await expect(run).toContainText("Tool search");
@@ -104,7 +106,9 @@ test("a command failure and its retry stay in one timed activity group", async (
     const timeline = page.getByRole("log");
     const activity = timeline.getByRole("article", { name: "Turn activity", exact: true });
     await expect(activity).toHaveCount(1);
-    const activityButton = activity.getByRole("button", { name: /^\d+ steps? 1 command failed$/ });
+    const activityButton = activity.getByRole("button", {
+      name: /^Ran 4 commands 1 command failed$/,
+    });
     await expect(activityButton).toHaveAttribute("aria-expanded", "false");
     const waiting = page.locator("[data-chat-footer] [data-live-line]");
     await expect(waiting).toHaveText("Waiting for your approval");

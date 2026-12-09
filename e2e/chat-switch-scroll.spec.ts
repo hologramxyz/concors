@@ -50,7 +50,9 @@ async function checkReadingPosition(page: Page, expandedActivity: boolean) {
     await newChat();
     await timeline.hover();
     if (expandedActivity) {
-      await timeline.getByRole("button", { name: /^\d+ steps?$/ }).click();
+      await timeline
+        .getByRole("button", { name: /^(?:Ran|Read|Created|Edited|Searched|Used) / })
+        .click();
       await openStepRuns(timeline);
       const row = timeline.locator('[data-message-id="history-0-607"]');
       await expect(row).toBeVisible();

@@ -131,13 +131,13 @@ test("shared chat streams, handles approvals and removes detached sidebar entrie
     ).toBe("Allow command execution?");
     await second.getByRole("button", { name: "Decline", exact: true }).click();
     // The open chat has seen its finished turn, so it reads as Ready rather than Done.
-    // A finished turn reads how long it worked; an activity under a second, how many steps.
+    // A finished turn reads how long it worked; an activity under a second, what it did.
     const finished = page
       .getByText(/^Worked for /)
       .or(
         page
           .getByRole("article", { name: "Turn activity" })
-          .getByRole("button", { name: /^\d+ steps?$/ }),
+          .getByRole("button", { name: /^(?:Ran|Read|Created|Edited|Searched|Used) / }),
       );
     await expect(finished).toBeVisible();
     await expect(page.getByLabel("Agent status: Ready").first()).toBeVisible();
