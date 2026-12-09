@@ -120,6 +120,8 @@ export function ProjectSetupDialog({
     >
       <DialogContent
         size={mode === "clone" ? "wide" : "default"}
+        // Open folder says what it does in its title and its button, with nothing to add below.
+        {...(mode === "open" ? { "aria-describedby": undefined } : {})}
         className={
           mode === "clone"
             ? "h-[min(680px,calc(100dvh-2rem))] max-w-4xl gap-0 overflow-hidden p-0"
@@ -128,11 +130,9 @@ export function ProjectSetupDialog({
       >
         <DialogHeader className={mode === "clone" ? "border-b px-6 py-5 pr-14" : undefined}>
           <DialogTitle>{mode === "open" ? "Open folder" : "Clone repository"}</DialogTitle>
-          <DialogDescription>
-            {mode === "clone"
-              ? "Bring a repository into your workspace."
-              : "Choose a folder on the selected machine. Its name becomes your workspace name."}
-          </DialogDescription>
+          {mode === "clone" && (
+            <DialogDescription>Bring a repository into your workspace.</DialogDescription>
+          )}
           {mode === "clone" && (
             <ol aria-label="Clone steps" className="mt-2 flex items-center gap-3 text-xs">
               <li
@@ -204,7 +204,11 @@ export function ProjectSetupDialog({
           }}
         >
           {mode === "open" && (
-            <FolderPicker disabled={busy || !connected} onChange={setCustomDirectory} />
+            <FolderPicker
+              disabled={busy || !connected}
+              local={machineId === "local"}
+              onChange={setCustomDirectory}
+            />
           )}
           {mode === "clone" && (
             <div className="flex min-h-0 flex-1 flex-col px-6 py-4">
@@ -325,7 +329,7 @@ export function ProjectSetupDialog({
                 {error}
               </p>
             )}
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center justify-between gap-2">
               <div>
                 {mode === "clone" && !choosing && (
                   <Button
@@ -342,12 +346,13 @@ export function ProjectSetupDialog({
                   </Button>
                 )}
               </div>
-              <div className="flex gap-2">
+              <div className="flex min-w-0 gap-2">
                 <Button type="button" variant="outline" onClick={onClose}>
                   Cancel
                 </Button>
                 <Button
                   type="submit"
+                  className="min-w-0 shrink"
                   disabled={
                     busy ||
                     (choosing
@@ -356,15 +361,19 @@ export function ProjectSetupDialog({
                   }
                 >
                   {busy && <LoaderCircle className="size-4 animate-spin" />}
-                  {busy
-                    ? mode === "clone"
-                      ? "Cloning…"
-                      : "Opening…"
-                    : mode === "open"
-                      ? "Open folder"
-                      : choosing
-                        ? "Continue"
-                        : "Clone repository"}
+                  {busy ? (
+                    mode === "clone" ? (
+                      "Cloning…"
+                    ) : (
+                      "Opening…"
+                    )
+                  ) : mode === "open" ? (
+                    <span className="truncate">{openLabel(customDirectory)}</span>
+                  ) : choosing ? (
+                    "Continue"
+                  ) : (
+                    "Clone repository"
+                  )}
                   {choosing && <ArrowRight className="size-4" />}
                 </Button>
               </div>
@@ -375,4 +384,10 @@ export function ProjectSetupDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** "Open agent-sandbox": the folder the button opens, by name, once one is chosen. */
+function openLabel(directory: string | null): string {
+  const name = directory?.split(/[\\/]/).filter(Boolean).at(-1);
+  return name ? `Open ${name}` : directory === "/" ? "Open /" : "Open folder";
 }
