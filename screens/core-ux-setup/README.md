@@ -1,15 +1,17 @@
 # Core UX round: setup notes
 
 Verification pass on `origin/main` at `fae6f010` (desktop 0.20.13, daemon 0.20.12), 2026-12-08.
-Nothing here is a fix; each item was reproduced, measured and screenshotted.
+Nothing here is a fix; each item was reproduced and measured.
+
+The screenshots from this pass were removed on 9 Dec because some showed a real home folder.
+Commit `a391c92` still holds them.
 
 **How it was run.** Items 1–4, 10, 11, 13 and 14 ran in the web build against the repo's e2e fixture
 daemons (`e2e/support/daemon.ts`, the same setup as `playwright.config.ts`), driven by Playwright
 scripts kept outside the repo. A cloud machine was simulated by holding back the daemon's
 messages. Item 9 used the installed `Concors.app` 0.20.12 binary; its native side differs from
 main only in version numbers. It was launched with its own `CONCORS_DATA_DIR`, so it was signed
-out and separate from the running copy. Screenshots are light and dark where the page has both;
-the launch frames are dark only, because this Mac is set to dark.
+out and separate from the running copy.
 
 `conflict-files.txt` lists the files that `origin/prototype-bot-workflow` and
 `origin/prototype-overview-first` change compared with `origin/main` (159 each).
@@ -35,9 +37,6 @@ The test split a chat tab into two agent panes, dragged the divider from 50% to 
 - **Fix:** UI only. Settle `committed` on the command's own result instead of the timer. Keep
   layout commands from blocking the composer.
 
-Screenshots: `01-pane-resize-after-release-light`, `01-pane-resize-snapped-back-light` (50/50 with
-both composers greyed out), `01-pane-resize-settled-*`.
-
 ## 2. Activity row: reproduced
 
 - **While a turn runs:** a folded `Activity ›` with no spinner, step count or elapsed time. The
@@ -47,8 +46,6 @@ both composers greyed out), `01-pane-resize-settled-*`.
 - **Cause:** `TurnActivityGroup` in `agents/turn-activity.tsx` shows `duration ? "Worked for …" :
 "Activity"`. The duration (`footers.durations`, `chat.tsx`) exists only once the turn has ended.
 - **Fix:** UI only.
-
-Screenshots: `02-activity-running(-open)-*`, `02-activity-ended-*`, `02-activity-failed(-open)-*`.
 
 ## 3. Loading states, tool names, tab clicks
 
@@ -63,12 +60,9 @@ Screenshots: `02-activity-running(-open)-*`, `02-activity-ended-*`, `02-activity
   - In a turn with a sub-agent, the sub-agent card shows twice (inline and pinned).
   - A command row repeats its command: `Running echo fixture` heading, then `echo fixture` in the
     body.
-  - See `03-rich-turn-running-*`.
 - **Tab clicks: not reproduced.** In 12 clicks across a terminal tab and two chat tabs, the pane
   showed in 13–25 ms. That held with a 400 ms daemon delay too, because `selection.set` skips
   `pending`. This was not measured in the native WKWebView.
-
-Screenshots: `03-tool-names-*`, `03-rich-turn-running-*`, `03-tabs-light`, `03-tabs-delay-light`.
 
 ## 4. New session or provider switch: reproduced, and PR #315 is not in main
 
@@ -78,9 +72,6 @@ Screenshots: `03-tool-names-*`, `03-rich-turn-running-*`, `03-tabs-light`, `03-t
 - **Cause:** `agents/composer.tsx:1556`, `disabled={… || !agent.threadId}`.
 - **PR #315** ("Let the composer take typing while a new chat's agent starts") is **open**, and none
   of its 5 commits are in `origin/main`. Its fix is UI only, in `composer.tsx`.
-
-Screenshots: `04-new-chat-starting-*` (composer greyed out while the agent starts),
-`04-provider-switched-light`.
 
 ## 9. Blank window on launch: partly reproduced
 
@@ -102,9 +93,6 @@ There were 5 launches. Launch 1 was cold; launches 2–5 followed with 4 s betwe
   anything until then.
 - **Fix:** native window config, not a daemon or protocol change. Create the window hidden and
   show it after the first paint, or give it a background colour.
-
-Screenshots: `09-launch-cold-1-grey-frame-dark`, `09-launch-cold-1-splash-dark`,
-`09-launch-cold-1-ready-dark`, `09-launch-warm-2-grey-frame-dark`.
 
 ## 10 and 11. Open folder dialog: reproduced
 
@@ -141,9 +129,6 @@ folder or choose a location you can write to.` The daemon writes this in
 - **Daemon change:** the permission-denied copy, or a new error code the client can word itself.
 - **Daemon or protocol change:** telling the user that macOS is waiting for permission.
 
-Screenshots: `10-open-folder-permission-pending-*`, `10-open-folder-permission-timeout-*`,
-`10-open-folder-no-permission-*`, `11-open-folder-long-name-*`.
-
 ## 13. Workspaces "+" menu: reproduced in the browser, native cause likely
 
 - **At rest:** opens on the first click 8 times out of 8.
@@ -156,30 +141,24 @@ Screenshots: `10-open-folder-permission-pending-*`, `10-open-folder-permission-t
   does not have.
 - **Fix:** UI only for `pending`. A native config change for the first click.
 
-Screenshots: `13-plus-disabled-while-pending-*`, `13-plus-menu-open-*`.
-
 ## 14. Open folder dialog as a whole
 
-- **Clicks to open `~/Documents/Holo Work/Concors/agent-sandbox` without typing: 7.**
+- **Clicks to open a project folder that sits inside three folders under home, without typing: 7.**
   1. "+"
   2. Open folder
-  3. Documents
-  4. Holo Work
-  5. Concors
-  6. agent-sandbox
+  3. The first folder
+  4. The second folder
+  5. The third folder
+  6. The project folder
   7. Open folder
 
-  `agent-sandbox` does not exist on this Mac (only `agent-sandbox-characters`), so the last two
-  were counted, not clicked.
+  The project folder did not exist on the test Mac, so the last two were counted, not clicked.
 
 - **The dialog:**
   - It always starts at `~`, with no recent folders.
   - The dialog for another machine reads exactly the same: nothing names the machine, and the list
     is still labelled "Folders on this machine".
 - **Remote machine:**
-  - The second-machine screenshot uses the e2e fixture's second daemon, which runs on this Mac.
+  - The second-machine check used the e2e fixture's second daemon, which runs on this Mac.
   - No real remote machine was connected to the test setup.
 - **Fix:** UI only.
-
-Screenshots: `14-open-folder-this-mac-*`, `14-open-folder-concors-*`,
-`14-open-folder-second-machine-*`.
