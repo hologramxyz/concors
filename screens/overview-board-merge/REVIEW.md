@@ -1,0 +1,105 @@
+# Reviewing feat/overview-board
+
+For the engineer reviewing this branch. It is draft PR #298 (prototype-overview-first) with main
+merged in, prototype leftovers taken out and six must-fix items done. The step-by-step log, with
+every conflict and decision, is [README.md](README.md).
+
+## What the branch adds
+
+1. Overview is the app's first screen and first sidebar item: every chat grouped as Needs you,
+   Working, Ready for review and Done, as a List or a Board, with a workspace filter.
+2. Each row or card says, in one plain sentence, what the chat needs or is doing, and a Needs you
+   item carries its answers (Allow once, Decline, a question's choices, Try again, Review queue).
+3. A Needs you item opens a review (inline under a List row, a dialog from the Board) with a
+   written explanation, the Supervisor's pick, and the raw request behind "Details".
+4. The Supervisor is one floating quick chat over Overview (a sheet on the phone). It posts a
+   status message when opened, answers in plain words with chat cards, folds its update rows, and
+   offers one suggested reply (Tab fills it); "Allow the N safe requests" answers only the
+   approvals its rules call safe.
+5. New chats get a short generated title from their first message.
+
+## Changes outside apps/desktop/src
+
+### Protocol (packages/protocol)
+
+| File                       | What changed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Why                                                                                         |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| src/supervisor.ts          | New Supervisor operations: `opened`, `allow-all`, `decline-item`, `suggest`, `retry`; status message schemas (`SupervisorStatusSchema`, items, `allowAllItems`, `supervisorStatusGroups`); `pick`, `risk`, `why` on an explanation result; `files` on a brief; capabilities `supervisor-status-v1`, `supervisor-quick-v2`. Still present from the prototype: `create-bot`, `update-bot`, `delete-bot`, `open` with `botId`, hand-off schemas, `watches`/`latest`/`owners`/`handoffs` on results, `supervisor-bots-v1` (see "Not yet removed" below). | The Supervisor's status message, Allow all, suggestion, Try again and the Overview's picks. |
+| src/workspace.ts           | Optional `bots` on the workspace snapshot, `supervisorProjects`, `isSupervisorProject`, bot shapes.                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Prototype multi-bot data; the app reads only the one Supervisor.                            |
+| src/quick-choices.ts (new) | The allow and decline choices of an approval, shared by app and daemon.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Allow all and the row answers must pick the same choice the chat's own buttons would.       |
+| src/agents.ts              | Optional `description` on a tool item's presentation (what the agent says a command is for).                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Plain wording of a request ("Wants to run the test suite").                                 |
+| src/index.ts               | Exports quick-choices.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |                                                                                             |
+
+### Daemon (packages/daemon)
+
+| File                                                  | What changed                                                                                                                                                                                                                                                                                                                                                       | Why                                                                                                           |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| src/supervisor/manager.ts                             | Status message on open or when asked ("what's going on?"), Allow all, Decline one item, suggestions, Try again, short chat titles, the "Current Overview" sent with each Supervisor message, the rules-plus-model pick for each waiting request, a one-time move of the Supervisor to a fresh conversation. Also still carries the prototype's bots and hand-offs. | All of the Supervisor features above.                                                                         |
+| src/supervisor/risk.ts (new)                          | Fixed rules for safe or risky: tests, linters, type-checks and builds in the workspace, reads and in-workspace edits are safe; deletes, anything outside the workspace, network and installs, git merge/push/reset/branch deletion, credentials and permission changes, and anything unreadable are risky. "When in doubt, risky."                                 | Allow all only ever answers what these rules call safe; the model's pick can never turn a risky request safe. |
+| src/supervisor/explain.ts                             | Main's explanations, plus a PICK and RISK line asked of the same small model for approvals and questions (`pickRules`, `pickLines`), a one-shot `ask()` for suggestions and titles (sharing the two-at-a-time limit), `EXPLANATION_VERSION` 9.                                                                                                                     | The pick and the safe/risky judgement shown on cards and used by Allow all.                                   |
+| src/supervisor/answer.ts, status.ts, suggest.ts (new) | Plain-language answer text built from the daemon's own facts, the status items and the Current Overview text, the suggestion prompt and parser.                                                                                                                                                                                                                    | Status messages and suggestions.                                                                              |
+| src/supervisor/tools.ts                               | Supervisor instructions (see next section); a refusal of file writes into a workspace from the Supervisor's own conversation.                                                                                                                                                                                                                                      |                                                                                                               |
+| src/supervisor/watch.ts                               | Answered notices keep the request they answered; per-chat notice keys; bot-era routing.                                                                                                                                                                                                                                                                            | Answered rows and folds in the Supervisor chat.                                                               |
+| src/agents/title.ts (new), agents/manager.ts          | Short chat titles (prompt, parser, fallback); `retitle`; `freshConversation`; the Current Overview appended to the Supervisor's tools block each turn; `isSupervisorProject` for bots.                                                                                                                                                                             | Titles on rows and cards; the Supervisor reads the current state.                                             |
+| src/agents/providers/claude.ts, providers/index.ts    | `refuse`: a PreToolUse hook that denies a tool call in any permission mode, even bypass; `turnContext`.                                                                                                                                                                                                                                                            | The workspace-write refusal above. Codex has no equivalent hook, so the refusal is Claude Code only.          |
+| src/agents/providers/tool-items.ts, codex/items.ts    | Carry the agent's own `description` of a command.                                                                                                                                                                                                                                                                                                                  | Plain request wording.                                                                                        |
+| src/workspace/store.ts                                | Bots kept in the snapshot (create, update, delete, keep shapes).                                                                                                                                                                                                                                                                                                   | Prototype; see below.                                                                                         |
+| src/ws/protocol-endpoint.ts                           | Routes the new Supervisor operations; runs the fresh-conversation move once at start.                                                                                                                                                                                                                                                                              |                                                                                                               |
+| src/state.ts                                          | Advertises the new capabilities.                                                                                                                                                                                                                                                                                                                                   |                                                                                                               |
+| src/agents/testing/provider.ts                        | Fixture turns for the specs.                                                                                                                                                                                                                                                                                                                                       | Tests only.                                                                                                   |
+
+## What changes what a model is told or allowed to do
+
+- Supervisor instructions now say it "plans and coordinates" (main: "can do ordinary agent work"),
+  that workspace work happens in a chat it starts there, never in its own conversation, a reply
+  style (short, plain, no paths or code unless asked), and, for the one Supervisor, that the
+  Current Overview sent with each message is its only source of truth and that it cannot allow,
+  decline or answer requests itself. Main's thinking effort and Codex approval-mode text is kept.
+- Every Supervisor turn gets the Current Overview (what waits, each item's plain sentence, safe or
+  risky and the pick) inside its tools block. It is not saved in the conversation.
+- The Supervisor's own conversation is refused file writes (Write, Edit, MultiEdit, NotebookEdit)
+  into an open workspace's folder, in every permission mode; it is told to start a chat there.
+  Claude Code only.
+- The small explanation model is now also asked for a PICK and a RISK line, with the risky list
+  spelled out. The daemon's fixed rules decide safe or risky; the model's answer can only make an
+  item riskier or supply the pick; with no model answer (none configured, failed or late), every
+  request is risky and has no pick. Allow all answers only items listed under "needs you", picked
+  "allow" and safe by the rules, as listed when the status message was posted, never anything
+  that arrived later.
+- The same small model writes chat titles (2 to 5 words) from each new chat's first message. That
+  is one more small-model call per new chat, on the chat's own provider.
+- Explanations saved before this branch (main's version 2, the prototype's 8) are written again.
+
+## Stored data and messages between app and daemon
+
+- Workspace snapshot: optional `bots`. An older app's schema drops unknown keys, so it still loads.
+  A machine that never made a bot has none.
+- Supervisor records: `title:<session>`, `migration:fresh-conversation`, `migration:handoff-dedupe`,
+  hand-off records, status-message bookkeeping, explanation records with `pick`/`risk`/`why`.
+  Older daemons ignore them.
+- Chat names: new chats are renamed once to their generated title (only while still called by
+  their first words).
+- One-time move: on first start, if the Supervisor's conversation has messages and nothing is
+  running or waiting, the daemon moves it to a fresh conversation (the old one stays in Resume a
+  chat). This affects every existing user with a Supervisor history. See DECISION in README.md.
+- New operations are gated by capabilities (`supervisor-status-v1`, `supervisor-quick-v2`,
+  `supervisor-explain-v1`): the app only calls them on a daemon that lists them, so a newer app on
+  an older daemon gets no status message or suggestion but otherwise works. An older app on this
+  daemon never calls them; extra result fields are dropped by its schema.
+- Removed in this branch: the optional `source` on a respond operation (prototype logging). No
+  released client sends it.
+
+## Not yet removed (prototype multi-bot code)
+
+Bots and hand-offs still exist in the protocol, the store and the daemon's Supervisor manager and
+tools, with their tests and an e2e fixture route. The app shows one Supervisor and never creates a
+bot, but the daemon still answers `create-bot` and friends. Removing it touches stored data and
+several hundred lines of daemon code, so it is listed for its own change; see README.md.
+
+## Tested
+
+See README.md for the full record. In short: format, lint, type-check and all unit tests pass; the
+Supervisor, Overview, status, mentions, bots, chat and workspace specs pass; a hand check of the
+merged build (chat turn, Overview List and Board, an approval answered from the Overview, the
+Supervisor asked something, reload) passed. Not tested: real Claude Code or Codex models (the
+specs use fixture providers), the iOS and Android apps on devices, Windows and Linux.
