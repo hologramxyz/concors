@@ -882,3 +882,34 @@ Commit: "Count the actions inside an activity row".
 Commit: "Tidy the setup notes".
 
 - `screens/core-ux-setup/README.md` no longer says an old commit holds the removed screenshots. The line that says they were removed stays. Nothing else changed.
+
+## Final polish, 9 Dec
+
+### Fix 1: no-busy-flash-after-resize: SKIPPED
+
+Commit: "Log skipped fix no-busy-flash-after-resize". No app code changed.
+
+- **Reproduced:** with the local test daemon, sampled every frame (about 60 per second). Releasing the divider, moving a tab (Alt+Shift+Arrow) and splitting a pane each dim or hide about 30 controls for one save, about a tenth of a second. A 400 ms daemon delay makes the flash easy to see (`before-1-400ms-delay-150ms-after-release-{light,dark}.png`). With a 4 s delay they stay dimmed for the whole save (`before-2-4s-delay-1s-after-release-{light,dark}.png`).
+- **Every control that reacts to pending.** `pending` in `App.tsx` turns `canEdit` off, and `canEdit` reaches these:
+  - **Sidebar:** the Workspaces "+" (`app-sidebar.tsx`, "Open workspace menu"); each workspace row (`sidebar-item.tsx`, dims to half); each row's "Actions for …" menu (`workspace-tree.tsx`, hidden).
+  - **Tab bar:** "New tab", "New tab options" (`new-tab-menu.tsx`); each tab's close button; tab dragging, renaming, and the next, previous and move-tab shortcuts (`project-workspace.tsx`).
+  - **Panes:** the pane menu (split, move, rename, close, fork), "Close pane", the profile choice, and the divider (`pane-layout.tsx`, drag and arrow keys); the close-pane shortcut.
+  - **Chats:** the composer toolbar (attach, agent and model, thinking effort, permission mode, plan mode, speed, dictation) and Send, through the chat's `connected`; "Fork from here" under replies, hidden with its row of icons when it is the only one (`pane-layout.tsx` `forkable`); the quick-start buttons (Terminal, Claude Code, Codex, OpenCode, Antigravity, in `start-options.tsx`); the chat's automatic start and provider list (`chat.tsx`); the account and limit prompts (`account-prompt.tsx`, `limit-prompt.tsx`, through the chat).
+  - **Elsewhere:** the terminal pane's automatic start and Restart (`terminal-pane.tsx`); "New workspace" and Open folder (`App.tsx`, `project-workspace.tsx`); the project actions menu (`project-actions.tsx`).
+- **Attempt 1:** `canEdit` followed a value that turns busy only after 500 ms, and `execute()` refused a second command while one was pending.
+  - **Result:** no control changed look after a resize or a tab move; controls dimmed at 0.5 s with a 4 s delay; clicks were refused; typing worked.
+  - **Review found it broke more than it fixed:**
+    - a pane drop sends a move and a resize back to back, and the resize was always refused, so the divider snapped back;
+    - deleting a chat showed its notice while the pane stayed open;
+    - closing a workspace closed the dialog without closing the workspace;
+    - resuming a chat and the first-run new chat selected tabs that were never made.
+- **Attempt 2:** the same 500 ms value for the look, and during that half second a window listener refused a person's clicks, a control's Enter and Space, and shortcuts, while `execute()` stayed as it was.
+  - **Result:** the same measurements held ("+" refused at 0.2 s, typing at 0.2 s, controls dimmed at about 0.5 s).
+  - **Review found it both too weak and too strong:**
+    - **Too weak:** a divider drag already under way, arrow keys on a focused divider, tab drag-and-drop, the second key of a two-key shortcut, and the chat's and terminal's automatic starts all still ran during a save.
+    - **Too strong:** typing with Option or AltGr, terminal clicks and selection, window dragging, clicking outside a menu to close it, links and copy buttons were all refused for that half second.
+    - **Specs:** `pane-drag.spec.ts:388` failed with it.
+- **Why skipped:** two attempts failed review, and the hour was up. Keeping every control disabled while changing only its look needs a different shape: each control marked as disabled only by the save, as the existing `data-steady-while-creating` does for six controls when a tab is created, plus the three controls that hide rather than dim ("Actions for …", "Fork from here", the account card). That is a change across about a dozen files.
+- **Also found:** the phone keeps its own `pending` (`mobile/shell.tsx`), so a fix in `App.tsx` alone would not reach it.
+- DECISION: how should the lock work during a quick save? Either mark each control (all disabled, only their look held steady), or let controls stay usable and queue workspace commands until the save ends. The first keeps today's behaviour exactly; the second is smaller, but is a change of behaviour.
+- **Screenshots:** `screens/no-busy-flash-after-resize/before-*` (no after shots, since no code was kept).
