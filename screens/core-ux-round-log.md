@@ -818,3 +818,40 @@ Commit: "Don't show Worked for 0s on an empty turn".
 - Format and type-check clean; lint only the 2 PRE-EXISTING warnings.
 - Unit tests all pass (desktop 1093, daemon 776, mobile 251, and the packages).
 - The whole desktop browser suite (374 tests): 47 failed in the long run, and 40 of them passed when run again. The 7 that failed again are all PRE-EXISTING: `agent-keyboard.spec.ts:28`, `files.spec.ts:267`, `setup.spec.ts:163`, `shortcuts.spec.ts:427`, and `window-controls.spec.ts` (3 tests, which need their own config).
+
+### Part C: clean branches for the pull requests
+
+Commit a391c92 put screenshots of a real home folder into the history of `polish-core-ux` and `feat/native-open-folder`, in a public repo. A later commit deleted the files, but the history keeps them. These two new branches were built so their history never held them:
+
+- **`polish/core-ux-clean`**, from `origin/main` (`fae6f010`): the 20 commits of `polish-core-ux`, then this log entry.
+- **`feat/native-open-folder-clean`**, on top of `polish/core-ux-clean`: the 2 commits of the system-window work. Each carries this log entry too, at the end of the log, so the stack adds only the feature's own changes.
+
+**How they were built: one commit per original commit, with its message and author.** Each original commit's snapshot was rebuilt on the new parent with a script kept outside the repo. No cherry-picks were needed, so there were no conflicts to resolve, and the per-group fallback was not used. In each snapshot:
+
+- **Images:** every image under `screens/core-ux-setup/` is left out.
+- **Setup README:** `screens/core-ux-setup/README.md` is the final version, with its numbers and no real folders or username. `conflict-files.txt` (repo paths only) is kept.
+- **Username:** two log lines that named the username read as the later commits already word them ("for the team to confirm", "It needs a hand test on a Mac.").
+
+On `feat/native-open-folder-clean`, the system-window commit takes the tree of the old branch's merge of `polish-core-ux` (`2b470e6c`) with the message of `d21fe4f2`, so its history is a straight line with no merge commit. The progress fix (`dce922e0`) follows it.
+
+The first clean commit keeps its original message, "Add core UX round setup notes and screenshots", though it no longer holds any screenshots.
+
+**Proof 1: the clean tips match the old ones.**
+
+| Old tip                              | Clean branch                                                      | Diff outside `screens/core-ux-setup/`                          | Diff inside |
+| ------------------------------------ | ----------------------------------------------------------------- | -------------------------------------------------------------- | ----------- |
+| `polish-core-ux` `d9356488`          | `polish/core-ux-clean`, its commit before this entry (`9a437787`) | 0 lines                                                        | 0 files     |
+| `polish-core-ux` `d9356488`          | `polish/core-ux-clean` tip                                        | only this entry, added at the end of this log; 0 lines removed | 0 files     |
+| `feat/native-open-folder` `dce922e0` | `feat/native-open-folder-clean` tip                               | only this entry, added at the end of this log; 0 lines removed | 0 files     |
+
+`a391c92` is an ancestor of neither clean branch. Neither has a merge commit.
+
+**Proof 2: no setup image and no username in any commit.** Every commit on both clean branches was checked: 21 on `polish/core-ux-clean`, 23 on `feat/native-open-folder-clean`, this entry included. Each was searched for files under `screens/core-ux-setup/` that are not `.md` or `.txt`, for the username in any file name, and for the username in any text file. Every check found nothing (0 of 44 commits). Commit messages have no username and no Co-Authored-By lines.
+
+**Checks on each clean branch:** format and type-check clean; lint only the 2 PRE-EXISTING warnings. All unit tests pass (desktop 1093 on `polish/core-ux-clean`, 1106 on `feat/native-open-folder-clean`; daemon 776, mobile 251, and the packages).
+
+**The old branches:** `polish-core-ux` and `feat/native-open-folder` are left exactly as they were, here and on GitHub.
+
+- DECISION (for the project owner and the dev mate): delete the old remote branches `polish-core-ux` and `feat/native-open-folder` once the clean branches are confirmed. This run does not delete remote branches.
+- DECISION (for the project owner and the dev mate): even after those branches are deleted, the old commit `a391c92`, with the home-folder screenshots, may stay reachable on GitHub by its ID until GitHub clears unreferenced commits. Asking GitHub Support to purge it would remove it sooner.
+- DECISION: the 34 screenshots in `open-folder-layout` and `open-folder-select-and-keys` with the real folder names "Holo Work", "Concors" and "agent-sandbox" (no username) are kept on the clean branches too, as the earlier DECISION left them.
