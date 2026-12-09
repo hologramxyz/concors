@@ -4,8 +4,7 @@ import { approvalParts, field } from "./approval-summary";
 /**
  * What an approval's details show, read from the request the agent sent rather than printed as
  * it: a person reviews the file it would write, the change it would make or the command it would
- * run, never the request's IDs or its escaped JSON. The card and the Supervisor's row draw the
- * same thing from this.
+ * run, never the request's IDs or its escaped JSON. The approval card draws it.
  *
  * - `write`: a new file's whole content, drawn as the chat draws a created file.
  * - `edit`: the change to each file, drawn as the chat draws an edit.
@@ -73,30 +72,6 @@ const INTERNAL = new Set([
 ]);
 /** What the card's header already shows of any request: why, and what it would widen. */
 const ON_CARD = new Set(["reason", "grantRoot", "networkApprovalContext"]);
-
-/**
- * The same for a row that opens its action in place, as the Supervisor chat's pending block does:
- * a command it quotes in full is shown there, so the details add only its facts; anything else
- * it quotes is shown there too.
- */
-export function rowReviewView(
-  details: ApprovalDetails | null,
-  quoted: string,
-): ApprovalView | null {
-  const command = details?.view.kind === "command" ? details.view.command?.trim() : undefined;
-  return reviewView(details, command ? quoted.trim().startsWith(command) : true);
-}
-
-/**
- * What a row that quotes a command says it is for, in words above it as the card does: Claude
- * Code's description of a command, where the row's action is that command. Nothing otherwise.
- */
-export function rowDescription(
-  details: ApprovalDetails | null,
-  command: boolean,
-): string | undefined {
-  return command && details?.view.kind === "command" ? details.description : undefined;
-}
 
 /**
  * The request as the agent sent it. Its details are cut at 16,000 characters, so a large file's

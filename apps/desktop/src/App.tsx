@@ -1,9 +1,6 @@
 import { TeamProvider } from "@/team/provider";
 import { TeamActionRunner } from "@/team/runner";
 import { teamPage } from "@/startup/desktop-chunks";
-import { SupervisorOverviewButton } from "@/supervisor/overview";
-import { SupervisorPage } from "@/supervisor/page";
-import { SupervisorActions } from "@/supervisor/actions";
 import { X } from "lucide-react";
 import { webhookHostname } from "@/webhooks/helpers";
 import { allPullRequests, type PullRequestsView } from "@/pull-requests/view";
@@ -108,8 +105,8 @@ const noPendingChunk = () => true;
 function initialView(): View {
   if (window.location.pathname === "/settings/billing") return "settings";
   const view = new URLSearchParams(window.location.search).get("view");
-  if (view === "supervisor") return "supervisor";
-  // The team's board is the front page, as the agents that work for the team replaced Supervisor.
+  // The team's board is the front page; the team's agents replaced Supervisor, and an old link to
+  // it lands here too.
   return view === "workspaces" ? "projects" : "teams";
 }
 
@@ -152,7 +149,6 @@ export function App() {
 }
 function AppContent() {
   const windowChrome = useWindowChrome();
-  const [supervisorOverview, setSupervisorOverview] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const toggleSidebar = (collapsed: boolean) => {
     setSidebarCollapsed(collapsed);
@@ -182,8 +178,8 @@ function AppContent() {
   const settingsReturnView = useRef<Exclude<View, "settings">>("teams");
   // Someone using this computer without an account has no team, so the default front page is
   // their workspaces instead; they can still open Artifacts for this machine's previews.
-  const [teamsByDefault, setTeamsByDefault] = useState(
-    () => new URLSearchParams(window.location.search).get("view") === null,
+  const [teamsByDefault, setTeamsByDefault] = useState(() =>
+    [null, "supervisor"].includes(new URLSearchParams(window.location.search).get("view")),
   );
   const [searchOpen, setSearchOpen] = useState(false);
   const [startedEndpoint, setLocalEndpoint] = useState<{
@@ -430,10 +426,8 @@ function AppContent() {
   );
   const openAgent = useCallback(
     (id: string) => {
-      if (transport?.agents.some((a) => a.id === id && a.supervisor)) {
-        setView("supervisor");
-        return;
-      }
+      // Supervisor's own chat has no place in the app any more.
+      if (transport?.agents.some((a) => a.id === id && a.supervisor)) return;
       const target = findSessionPane(transport?.workspace ?? null, id);
       if (target) openPane(target);
       else if (transport)
@@ -448,7 +442,7 @@ function AppContent() {
             setError(cause instanceof Error ? cause.message : "Could not open agent"),
           );
     },
-    [transport, openPane, setView],
+    [transport, openPane],
   );
   const openSearch = useCallback(() => setSearchOpen(true), []);
   const beforeLeaveFiles = useRef<(() => boolean | Promise<boolean>) | null>(null);
@@ -754,42 +748,21 @@ function AppContent() {
                               }
                               className={cn(
                                 "title-bar-row flex shrink-0 items-center gap-2 border-b select-none",
-                                view === "supervisor" ? "px-2" : "border-transparent pr-2 pl-4",
+                                "border-transparent pr-2 pl-4",
                                 windowChrome.inset ? "h-11" : "min-h-9 py-1",
                               )}
                             >
                               {titleBarToggle}
-                              {view === "supervisor" ? (
-                                <h1 className="min-w-0 truncate border border-transparent px-2 py-0.5 text-ui">
-                                  Supervisor
-                                </h1>
-                              ) : (
-                                <>
-                                  {/* Match the tab bar's height on pages that title themselves. */}
-                                  <span
-                                    aria-hidden="true"
-                                    className="invisible border py-0.5 text-ui"
-                                  >
-                                    &nbsp;
-                                  </span>
-                                  <h1 className="sr-only">
-                                    {view === "settings"
-                                      ? settingsNavItemFor(settingsPage).label
-                                      : navItemFor(view).label}
-                                  </h1>
-                                </>
-                              )}
+                              {/* Match the tab bar's height on pages that title themselves. */}
+                              <span aria-hidden="true" className="invisible border py-0.5 text-ui">
+                                &nbsp;
+                              </span>
+                              <h1 className="sr-only">
+                                {view === "settings"
+                                  ? settingsNavItemFor(settingsPage).label
+                                  : navItemFor(view).label}
+                              </h1>
                               <span className="flex-1" aria-hidden="true" />
-                              {view === "supervisor" && (
-                                <>
-                                  <SupervisorOverviewButton
-                                    workspace={workspace}
-                                    open={supervisorOverview}
-                                    onClick={() => setSupervisorOverview(!supervisorOverview)}
-                                  />
-                                  <SupervisorActions workspace={workspace} />
-                                </>
-                              )}
                               <WindowControls />
                             </header>
                           )}
@@ -899,18 +872,6 @@ function AppContent() {
                                 }
                                 machine={selectedMachineId}
                                 workspace={workspace}
-                              />
-                            ) : view === "supervisor" ? (
-                              <SupervisorPage
-                                key={workspace?.machineId ?? endpoint?.url}
-                                workspace={workspace}
-                                connected={
-                                  connection.workspaceReady && connection.state.status === "ready"
-                                }
-                                onOpenAgent={openAgent}
-                                overviewOpen={supervisorOverview}
-                                onCloseOverview={() => setSupervisorOverview(false)}
-                                onOpenProject={selectProject}
                               />
                             ) : mainView === "schedules" ? (
                               <schedules.Component

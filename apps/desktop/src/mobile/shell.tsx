@@ -2,8 +2,6 @@ import { TeamProvider } from "@/team/provider";
 import { TeamConversations, TeamNav, TeamTitle } from "@/team/sidebar";
 import { TeamActionRunner } from "@/team/runner";
 import { TeamPage } from "@/team/page";
-import { SupervisorOverviewButton } from "@/supervisor/overview";
-import { SupervisorPage } from "@/supervisor/page";
 import { SchedulesPage } from "@/schedules/page";
 import { WebhooksPage } from "@/webhooks/page";
 import { PullRequestsNav } from "@/pull-requests/nav";
@@ -157,30 +155,26 @@ function MobileWorkspaceContent({
   connection: DaemonConnection | null;
 }) {
   const files = useFiles();
-  const [supervisorOverview, setSupervisorOverview] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** A full-height page over the workspace; Pull requests may show one workspace. */
   const [page, setPage] = useState<
     | { kind: "teams" }
-    | { kind: "supervisor" }
     | { kind: "schedules" }
     | { kind: "webhooks" }
     | { kind: "pull-requests"; view: PullRequestsView }
     | null
   >(() =>
-    host.target.view === "supervisor"
-      ? { kind: "supervisor" }
-      : host.target.view === "workspaces" ||
-          host.target.projectId ||
-          host.target.tabId ||
-          host.target.paneId ||
-          host.target.sessionId ||
-          host.direct ||
-          !host.me
-        ? null
-        : // Signed in, the team's board is the front page; agents took over from Supervisor.
-          { kind: "teams" },
+    host.target.view === "workspaces" ||
+    host.target.projectId ||
+    host.target.tabId ||
+    host.target.paneId ||
+    host.target.sessionId ||
+    host.direct ||
+    !host.me
+      ? null
+      : // Signed in, the team's board is the front page; the team's agents replaced Supervisor.
+        { kind: "teams" },
   );
   const [resourcesOpen, setResourcesOpen] = useState(false);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>("account");
@@ -369,8 +363,7 @@ function MobileWorkspaceContent({
           setError(cause instanceof Error ? cause.message : "Could not open session"),
       );
     setLocal({ machineId: target.machineId, target });
-    if (target.view === "supervisor") setPage({ kind: "supervisor" });
-    else if (
+    if (
       target.view === "workspaces" ||
       target.projectId ||
       target.tabId ||
@@ -453,11 +446,8 @@ function MobileWorkspaceContent({
     );
   const openAgent = useCallback(
     (sessionId: string) => {
-      if (connection?.agents.some((a) => a.id === sessionId && a.supervisor)) {
-        setPage({ kind: "supervisor" });
-        setSidebarOpen(false);
-        return;
-      }
+      // Supervisor's own chat has no place in the app any more.
+      if (connection?.agents.some((a) => a.id === sessionId && a.supervisor)) return;
       const target =
         connection?.workspace && resolveMobileSelection(connection.workspace, { sessionId });
       if (!target?.pane || !target.tab) {
@@ -587,7 +577,7 @@ function MobileWorkspaceContent({
     !resourcesOpen &&
     !searchOpen &&
     !addingProject &&
-    (!page || page.kind === "supervisor");
+    !page;
   const cycleTab = (delta: number) => {
     if (!project || !tab || !pane) return;
     const entries = projectPanes(project);
@@ -855,13 +845,9 @@ function MobileWorkspaceContent({
                               <Menu />
                             </NativeHeaderButton>
                             {page ? (
-                              <h1
-                                className={`min-w-0 flex-1 truncate ${page.kind === "supervisor" ? "relative z-30 text-ui" : "text-base font-medium"}`}
-                              >
+                              <h1 className="min-w-0 flex-1 truncate text-base font-medium">
                                 {page.kind === "teams" ? (
                                   <TeamTitle />
-                                ) : page.kind === "supervisor" ? (
-                                  "Supervisor"
                                 ) : page.kind === "schedules" ? (
                                   "Schedules"
                                 ) : page.kind === "webhooks" ? (
@@ -882,16 +868,6 @@ function MobileWorkspaceContent({
                               <h1 className="min-w-0 flex-1 truncate text-base font-medium">
                                 Workspace
                               </h1>
-                            )}
-                            {page?.kind === "supervisor" && (
-                              <div className="pointer-events-auto relative z-30">
-                                <SupervisorOverviewButton
-                                  workspace={workspace}
-                                  compact
-                                  open={supervisorOverview}
-                                  onClick={() => setSupervisorOverview(!supervisorOverview)}
-                                />
-                              </div>
                             )}
                             <NativeHeaderButton
                               icon="files"
@@ -966,28 +942,12 @@ function MobileWorkspaceContent({
                               className="mobile-pane"
                               data-pane-id={pane?.id}
                               // A page shows instead of the pane, so it must not get a chat's layout.
-                              data-pane-profile={
-                                page?.kind === "supervisor"
-                                  ? "chat"
-                                  : page
-                                    ? undefined
-                                    : pane?.profile
-                              }
+                              data-pane-profile={page ? undefined : pane?.profile}
                             >
                               {page?.kind === "teams" ? (
                                 <div className="h-full overflow-y-auto">
                                   <TeamPage machine={host.machineId ?? ""} workspace={workspace} />
                                 </div>
-                              ) : page?.kind === "supervisor" ? (
-                                <SupervisorPage
-                                  key={host.machineId}
-                                  workspace={workspace}
-                                  connected={!!ready}
-                                  onOpenAgent={openAgent}
-                                  overviewOpen={supervisorOverview}
-                                  onCloseOverview={() => setSupervisorOverview(false)}
-                                  onOpenProject={selectProject}
-                                />
                               ) : page?.kind === "schedules" ? (
                                 <div className="h-full overflow-y-auto">
                                   <SchedulesPage
@@ -1200,10 +1160,7 @@ function MobileWorkspaceContent({
                     onOpenChange={setSearchOpen}
                     onNavigate={(view) => {
                       if (view === "settings") openSettings();
-                      else if (view === "supervisor") {
-                        setPage({ kind: "supervisor" });
-                        setSidebarOpen(false);
-                      } else if (view === "schedules") {
+                      else if (view === "schedules") {
                         setPage({ kind: "schedules" });
                         setSidebarOpen(false);
                       } else if (view === "webhooks") {

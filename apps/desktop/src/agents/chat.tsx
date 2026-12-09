@@ -12,10 +12,6 @@ import { activeTurnPlan, currentToolLabel } from "./turn-status";
 import { TurnStatusDock } from "./turn-status-dock";
 import { HIDE_NATIVE_SCROLLBAR, OverlayScrollbar } from "./overlay-scrollbar";
 import { activitySteps, groupTurnActivity } from "./step-groups";
-import { answeredRuns } from "@/supervisor/answered-notice";
-import { finishedFolds, finishedRuns } from "@/supervisor/finished-notice";
-import { pausedRuns, queueNeedsReview } from "@/supervisor/paused-notice";
-import { SupervisorReferences, type SupervisorReference } from "@/supervisor/reference-context";
 import { useViewedAgent } from "@/notifications/context";
 import { CompactLayoutContext, PaneVisibilityContext } from "@/components/compact-layout";
 import {
@@ -519,8 +515,7 @@ export function Chat({
     ? undefined
     : conversation.items.findLast((item) => item.kind === "assistant")?.id;
   const forkChat = useForkChat();
-  const references = useContext(SupervisorReferences);
-  const view = useTimelineRows(conversation.items, agent, references);
+  const view = useTimelineRows(conversation.items, agent);
   const activityByTurn = useMemo(
     () => new Map(view.flatMap((row) => (row.activity ? [[row.turnId, row.id] as const] : []))),
     [view],
@@ -953,34 +948,14 @@ function HistoryError({ message, onRetry }: { message: string; onRetry: () => vo
 
 /**
  * What the timeline shows: `timelineView`, with each turn's activity grouped and approvals attached
- * first, so outstanding requests stay reachable. In Supervisor, runs of answered-request notices
- * fold, and so do runs of its chats' result rows, down to the latest.
+ * first, so outstanding requests stay reachable.
  */
-function useTimelineRows(
-  items: AgentItem[],
-  agent: AgentInfo | undefined,
-  references: readonly SupervisorReference[],
-) {
+function useTimelineRows(items: AgentItem[], agent: AgentInfo | undefined) {
   const pending = agent?.pending;
-  const supervisor = !!agent?.supervisor;
-  // The chats whose paused queue waits on the person, as text: agents change far more often.
-  const agents = useAgents();
-  const review = references.length
-    ? agents.flatMap((a) => (queueNeedsReview(a) ? [a.id] : [])).join(" ")
-    : "";
   return useMemo(() => {
     const waiting = new Set(
       pending?.flatMap((request) => (request.sourceItemId ? [request.sourceItemId] : [])),
     );
-    const chats = new Set(references.flatMap((ref) => (ref.kind === "Agent" ? [ref.id] : [])));
-    const reviews = new Set(review.split(" "));
-    const known = (id: string) => chats.has(id);
-    const rows = activitySteps(timelineView(items, undefined, supervisor), waiting);
-    return groupTurnActivity(
-      answeredRuns(
-        finishedFolds(finishedRuns(pausedRuns(rows)), known, (id) => reviews.has(id)),
-        known,
-      ),
-    );
-  }, [items, pending, supervisor, references, review]);
+    return groupTurnActivity(activitySteps(timelineView(items), waiting));
+  }, [items, pending]);
 }

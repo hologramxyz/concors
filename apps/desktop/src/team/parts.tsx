@@ -46,7 +46,7 @@ export function StageIcon({ stage, className }: { stage: TaskStage; className?: 
   );
 }
 
-/** The bar across the top of every team page, as the Supervisor's title bar. */
+/** The bar across the top of every team page. */
 export function TeamHeader({
   icon,
   title,

@@ -145,26 +145,21 @@ export async function signedIn(
   /** Leave first-run setup to open, for the specs that test it. */
   options: {
     freshSetup?: boolean;
-    supervisorLanding?: boolean;
     userId?: string;
     email?: string;
   } = {},
 ): Promise<void> {
   if (!options.freshSetup) await skipSetup(page);
-  // Specs open a supported deep link: workspaces, or Supervisor, which the app no longer lists
-  // and opens only by its link. A link a spec opens itself is left as it is.
+  // Workspace-focused specs open the workspace deep link; a link a spec opens itself is left as it is.
   if (!options.freshSetup)
-    await page.addInitScript(
-      (landing: string) => {
-        if (window === window.top && location.pathname === "/") {
-          const url = new URL(location.href);
-          if (url.searchParams.has("view")) return;
-          url.searchParams.set("view", landing);
-          history.replaceState(null, "", url);
-        }
-      },
-      options.supervisorLanding ? "supervisor" : "workspaces",
-    );
+    await page.addInitScript(() => {
+      if (window === window.top && location.pathname === "/") {
+        const url = new URL(location.href);
+        if (url.searchParams.has("view")) return;
+        url.searchParams.set("view", "workspaces");
+        history.replaceState(null, "", url);
+      }
+    });
   await page.addInitScript(
     ([key, token]: [string, string]) => {
       // Mobile's sandboxed renderer has no storage access and must never receive account tokens.

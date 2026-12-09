@@ -1,7 +1,7 @@
 import { expect, signedIn, test } from "./signed-in";
 
 test.beforeEach(async ({ page }) => {
-  await signedIn(page, "Pilot member", undefined, { supervisorLanding: true });
+  await signedIn(page, "Pilot member");
   await page.routeWebSocket(/\/ws(?:\?|$)/, (socket) => socket.close());
   await page.route("**/api/v1/team/", (route) =>
     route.fulfill({
@@ -24,8 +24,14 @@ test("a signed-in teammate can open Teams directly with their machine offline", 
   await expect(page.getByRole("button", { name: "Create a team" })).toBeVisible();
 });
 
+test("a signed-in teammate lands on Teams with the machine offline", async ({ page }) => {
+  await page.goto("/?view=teams");
+  await expect(page.locator("[data-startup-screen]")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create a team" })).toBeVisible();
+});
+
 test("a signed-in teammate can leave the machine startup screen for Teams", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?view=workspaces");
   await page.getByRole("button", { name: "Open Teams" }).click({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: "Create a team" })).toBeVisible();
 });
