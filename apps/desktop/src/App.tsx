@@ -991,7 +991,14 @@ function AppContent() {
                         githubEnabled={!!account}
                         machineId={selectedMachineId}
                         // Named only when there are other machines it could be confused with.
-                        machineName={otherMachines ? selectedHost.label : undefined}
+                        machineName={
+                          otherMachines
+                            ? selectedHost.machineId === "local"
+                              ? // Inside the title's sentence: "Open folder on this computer".
+                                "this computer"
+                              : selectedHost.label
+                            : undefined
+                        }
                         mode={addingProject}
                         onClose={cancelProjectDialog}
                         onAdded={() => {

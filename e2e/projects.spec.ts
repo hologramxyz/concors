@@ -117,7 +117,8 @@ test("Open folder names the folder it opens, never the one it left, and says whe
     await expect(
       dialog.getByRole("button", { name: "Open agent-sandbox", exact: true }),
     ).toBeEnabled();
-    await expect(dialog.locator("p", { hasText: /^Open .*agent-sandbox$/ })).toBeVisible();
+    // The button names the folder; no second line repeats it.
+    await expect(dialog.locator("p", { hasText: /^Open / })).toHaveCount(0);
 
     hold = "slow";
     await typePath(join(root, "slow"));

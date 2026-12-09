@@ -8,13 +8,7 @@ import { CompactLayoutContext } from "@/components/compact-layout";
 import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import type { ProjectSetup } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { defaultCloneDirectory } from "./clone-directory";
@@ -128,8 +122,8 @@ export function ProjectSetupDialog({
     >
       <DialogContent
         size={framed ? "wide" : "default"}
-        // Open folder says what it does in its title and its button, with nothing to add below.
-        {...(mode === "open" ? { "aria-describedby": undefined } : {})}
+        // Each says what it does in its title, its steps and its button, with nothing to add below.
+        aria-describedby={undefined}
         className={
           framed
             ? "h-[min(680px,calc(100dvh-2rem))] max-w-4xl gap-0 overflow-hidden p-0"
@@ -144,9 +138,6 @@ export function ProjectSetupDialog({
                 ? `Open folder on ${machineName}`
                 : "Open folder"}
           </DialogTitle>
-          {mode === "clone" && (
-            <DialogDescription>Bring a repository into your workspace.</DialogDescription>
-          )}
           {mode === "clone" && (
             <ol aria-label="Clone steps" className="mt-2 flex items-center gap-3 text-xs">
               <li

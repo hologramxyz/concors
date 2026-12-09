@@ -1,4 +1,4 @@
-import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useContext, useEffect, useRef, useState } from "react";
 import { ChevronRight, Clock, Eye, EyeOff, Folder, Home, Search } from "lucide-react";
 import { folderName } from "@concors/protocol";
 import type { ProjectResult } from "@concors/protocol";
@@ -11,61 +11,15 @@ import {
   breadcrumb,
   homeRelative,
   joinPath,
-  pathParts,
+  parentPath,
   recentFolders,
   requestedPath,
-  shortenPath,
   STANDARD_PLACES,
 } from "./folder-path";
 
 type Listing = Extract<ProjectResult["outcome"], { status: "listed" }>;
 /** A listing that did not come back in time, told apart from an answer that was an error. */
 const TIMED_OUT = Symbol("timed out");
-
-let measuring: CanvasRenderingContext2D | null = null;
-
-/**
- * "Open ~/Documents/…/agent-sandbox" on one line: whole folders are taken out of the middle until
- * it fits. A last folder name too long for the line on its own wraps instead of being cut.
- */
-function TargetLine({ directory, home }: { directory: string; home: string | null }) {
-  const path = homeRelative(directory, home);
-  const line = useRef<HTMLParagraphElement>(null);
-  const [drop, setDrop] = useState<number | null>(0);
-  useLayoutEffect(() => {
-    const element = line.current;
-    if (!element) return;
-    const fit = () => {
-      measuring ??= document.createElement("canvas").getContext("2d");
-      if (!measuring) return;
-      const style = getComputedStyle(element);
-      measuring.font = style.font;
-      // The app's font features change some widths, which the canvas cannot apply; leave a margin.
-      const room = element.clientWidth - 4;
-      const most = Math.max(0, pathParts(path).length - 2);
-      for (let next = 0; next <= most; next++)
-        if (measuring.measureText(`Open ${shortenPath(path, next)}`).width <= room)
-          return setDrop(next);
-      setDrop(null);
-    };
-    fit();
-    // Measured again once the web font has loaded, and whenever the line's width changes.
-    void document.fonts?.ready.then(fit);
-    const observer = new ResizeObserver(fit);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [path]);
-  const shown = shortenPath(path, drop ?? Number.MAX_SAFE_INTEGER);
-  return (
-    <p
-      ref={line}
-      title={shown === directory ? undefined : directory}
-      className={`text-ui text-muted-foreground ${drop === null ? "wrap-break-word" : "overflow-hidden text-ellipsis whitespace-nowrap"}`}
-    >
-      Open {shown}
-    </p>
-  );
-}
 
 export function FolderPicker({
   disabled,
@@ -100,7 +54,6 @@ export function FolderPicker({
           if (outcome.status !== "listed")
             return setError("message" in outcome ? outcome.message : "Could not browse folders.");
           setListing(outcome);
-          setPath(outcome.directory);
           onChange(outcome.directory);
           setError(null);
         },
@@ -130,13 +83,24 @@ export function FolderPicker({
   // The folder a click or the arrow keys picked in the list; Open opens it, else the current one.
   const [selected, setSelected] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
-  // Going into a folder from the list keeps the keyboard there: its first folder takes focus.
-  const keepFocus = useRef(false);
+  // Going into a folder from the list keeps the keyboard there: its first folder takes focus. The
+  // first listing does the same, so the arrow keys work as soon as the dialog opens, unless the
+  // person has already clicked or typed somewhere in the dialog while it loaded.
+  const keepFocus = useRef(true);
+  const opening = useRef(true);
+  const touched = () => {
+    if (opening.current) keepFocus.current = false;
+  };
   useEffect(() => {
-    if (loading || !keepFocus.current) return;
+    if (loading) return;
+    opening.current = false;
+    if (!keepFocus.current) return;
     keepFocus.current = false;
-    // An empty folder has no row to take it; the path field's button keeps it in the dialog.
-    (list.current?.querySelector<HTMLElement>('[role="option"]') ?? typeButton.current)?.focus();
+    // An empty folder has no row to take it, and a failed read offers Retry; failing both, the path
+    // field's button keeps it in the dialog.
+    (
+      list.current?.querySelector<HTMLElement>('[role="option"], button') ?? typeButton.current
+    )?.focus();
   }, [loading]);
   const root = useRef<HTMLDivElement>(null);
   const typeButton = useRef<HTMLButtonElement>(null);
@@ -157,6 +121,12 @@ export function FolderPicker({
     window.addEventListener("keydown", leave, true);
     return () => window.removeEventListener("keydown", leave, true);
   }, [editing, shown]);
+  /** The path field, starting from the folder shown, written from `~` when it is under home. */
+  const startTyping = () => {
+    const at = failedAt ?? shown;
+    if (at) setPath(homeRelative(at, listing?.home ?? null));
+    setEditing(true);
+  };
   const browse = (next: string) => {
     onChange("");
     setLoading(true);
@@ -169,7 +139,10 @@ export function FolderPicker({
   };
   // ⌘L (Ctrl+L elsewhere) types a path, as in a Mac's Open window and a browser, and ⌘↑ goes up:
   // from anywhere in this dialog but its text fields, including when nothing in it has focus.
-  const up = listing?.parent ?? null;
+  // After a read failed, the folder asked for is the one shown (see `location`), so ⌘↑ and ⌘L act
+  // on it rather than on the folder left behind.
+  const failedAt = error ? requestedPath(directory, listing?.home ?? null) : null;
+  const up = failedAt ? parentPath(failedAt) : (listing?.parent ?? null);
   // Added again each render, so it always acts on the folder shown now.
   useEffect(() => {
     const type = (event: KeyboardEvent) => {
@@ -182,7 +155,7 @@ export function FolderPicker({
       // Text fields keep their own keys: ⌘↑ and ⌘L move within what is typed there.
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
       event.preventDefault();
-      if (key === "l") setEditing(true);
+      if (key === "l") startTyping();
       else if (up && !disabled && !loading) {
         keepFocus.current = !!list.current?.contains(document.activeElement);
         browse(up);
@@ -203,10 +176,15 @@ export function FolderPicker({
       icon: Folder,
     })),
   ];
-  const recent = recentFolders(connection?.workspace ?? null, home);
+  // A recent folder that is already a place (such as Documents) is not listed twice.
+  const recent = recentFolders(connection?.workspace ?? null, home).filter(
+    (directory) => !places.some((item) => item.directory === directory),
+  );
   const place = (
     item: { label: string; directory: string; icon: typeof Folder },
     title?: string,
+    /** Told apart from another recent folder of the same name by the folder that holds it. */
+    within?: string,
   ) => {
     const current = location === item.directory;
     return (
@@ -217,15 +195,17 @@ export function FolderPicker({
         disabled={disabled}
         aria-current={current ? "location" : undefined}
         onClick={() => browse(item.directory)}
-        className={`flex min-w-0 shrink-0 items-center gap-2 rounded-md px-2 text-left text-ui hover:bg-muted/70 focus-visible:bg-muted focus-visible:outline-none ${current ? "bg-muted" : ""} ${compact ? "min-h-11 border" : "py-1.5"}`}
+        className={`flex min-w-0 shrink-0 items-center gap-2 rounded-md px-2 text-left text-ui focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset ${current ? "bg-muted" : "hover:bg-muted/50"} ${compact ? "min-h-11 border" : "py-1.5"}`}
       >
         <item.icon className="size-4 shrink-0 text-muted-foreground" />
         <span className="truncate">{item.label}</span>
+        {within && <span className="truncate text-xs text-muted-foreground">{within}</span>}
       </button>
     );
   };
-  // While a folder loads, the breadcrumb already shows where it is going, not where it was.
-  const location = (loading && requestedPath(directory, home)) || listing?.directory;
+  // While a folder loads, or after it could not be read, the breadcrumb and places show the folder
+  // asked for, which Retry reads again, not the one left behind.
+  const location = ((loading || error) && requestedPath(directory, home)) || listing?.directory;
   const crumbs = location ? breadcrumb(location, home) : [];
   const visible =
     listing?.entries.filter(
@@ -253,6 +233,8 @@ export function FolderPicker({
     <div
       className={`flex min-h-0 min-w-0 flex-1 flex-col gap-3 ${compact ? "" : "px-6 py-4"}`}
       ref={root}
+      onPointerDownCapture={touched}
+      onKeyDownCapture={touched}
     >
       <div className="flex min-w-0 items-center gap-2">
         {editing ? (
@@ -304,9 +286,20 @@ export function FolderPicker({
                   disabled={disabled}
                   aria-current={index === crumbs.length - 1 ? "location" : undefined}
                   onClick={() => browse(crumb.directory)}
-                  className={`mobile-tap-target shrink-0 rounded-md px-1.5 py-1 text-ui whitespace-nowrap ${compact ? "min-h-11" : ""} hover:bg-muted/70 focus-visible:bg-muted focus-visible:outline-none aria-[current=location]:font-medium`}
+                  className={`mobile-tap-target inline-flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-ui whitespace-nowrap ${compact ? "min-h-11" : ""} hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset aria-[current=location]:font-medium`}
                 >
-                  {crumb.label}
+                  {/* Home by its name in the app, not by the account's folder name. */}
+                  {index === 0 && home && crumb.directory === home.replace(/[\\/]+$/, "") ? (
+                    <>
+                      <Home
+                        aria-hidden="true"
+                        className="size-3.5 shrink-0 text-muted-foreground"
+                      />
+                      Home
+                    </>
+                  ) : (
+                    crumb.label
+                  )}
                 </button>
               </Fragment>
             ))}
@@ -316,7 +309,7 @@ export function FolderPicker({
               type="button"
               aria-label="Type a path"
               disabled={disabled}
-              onClick={() => setEditing(true)}
+              onClick={startTyping}
               className={`min-h-8 flex-1 cursor-text self-stretch ${compact ? "min-w-11" : "min-w-6"} focus-visible:bg-muted focus-visible:outline-none`}
             />
           </nav>
@@ -336,20 +329,6 @@ export function FolderPicker({
           {showHidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
         </Button>
       </div>
-      <div className="relative">
-        <Search className="absolute top-2.5 left-3 size-4 text-muted-foreground" />
-        <Input
-          aria-label="Filter folders"
-          placeholder="Filter folders"
-          value={filter}
-          disabled={disabled || loading}
-          onChange={(event) => {
-            setFilter(event.target.value);
-            unpick();
-          }}
-          className="pl-9"
-        />
-      </div>
       <div className={`flex min-h-0 flex-1 gap-3 ${compact ? "flex-col" : ""}`}>
         <nav
           aria-label="Places"
@@ -363,115 +342,131 @@ export function FolderPicker({
           {recent.length > 0 && !compact && (
             <p className="mt-3 px-2 pb-1 text-xs text-muted-foreground">Recent</p>
           )}
-          {recent.map((directory) =>
-            place(
-              { label: folderName(directory), directory, icon: Clock },
+          {recent.map((directory) => {
+            const name = folderName(directory);
+            const clash = recent.some((other) => other !== directory && folderName(other) === name);
+            const holder = parentPath(directory);
+            return place(
+              { label: name, directory, icon: Clock },
               homeRelative(directory, home),
-            ),
-          )}
+              clash && holder
+                ? holder === home?.replace(/[\\/]+$/, "")
+                  ? "Home"
+                  : folderName(holder)
+                : undefined,
+            );
+          })}
         </nav>
-        <div
-          ref={list}
-          role={showsList ? "listbox" : undefined}
-          className={`overflow-auto rounded-md border ${compact ? "h-52" : "min-h-40 flex-1"}`}
-          aria-label="Folders on this machine"
-          aria-busy={loading}
-          onKeyDown={(event) => {
-            // Only the list's own rows: the filter field above keeps its arrow keys and Enter.
-            if (!(event.target instanceof HTMLElement) || !event.target.dataset["folder"]) return;
-            if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || disabled)
-              return;
-            const at = visible.findIndex((entry) => entry.directory === selected);
-            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-              event.preventDefault();
-              const step = event.key === "ArrowDown" ? 1 : -1;
-              const next = visible[Math.min(visible.length - 1, Math.max(0, at + step))];
-              if (next) choose(next.directory, true);
-            } else if (event.key === "Enter") {
-              event.preventDefault();
-              const target = selected ?? event.target.dataset["folder"];
-              if (target && !disabled) {
-                keepFocus.current = true;
-                browse(target);
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+          <div className="relative">
+            <Search className="absolute top-2.5 left-3 size-4 text-muted-foreground" />
+            <Input
+              aria-label="Filter folders"
+              placeholder="Filter folders"
+              value={filter}
+              disabled={disabled || loading}
+              onChange={(event) => {
+                setFilter(event.target.value);
+                unpick();
+              }}
+              className="pl-9"
+            />
+          </div>
+          <div
+            ref={list}
+            role={showsList ? "listbox" : undefined}
+            className={`overflow-auto rounded-md border ${compact ? "h-52" : "min-h-40 flex-1"}`}
+            aria-label="Folders on this machine"
+            aria-busy={loading}
+            onKeyDown={(event) => {
+              // Only the list's own rows: the filter field above keeps its arrow keys and Enter.
+              if (!(event.target instanceof HTMLElement) || !event.target.dataset["folder"]) return;
+              if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || disabled)
+                return;
+              const at = visible.findIndex((entry) => entry.directory === selected);
+              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                event.preventDefault();
+                const step = event.key === "ArrowDown" ? 1 : -1;
+                const next = visible[Math.min(visible.length - 1, Math.max(0, at + step))];
+                if (next) choose(next.directory, true);
+              } else if (event.key === "Enter") {
+                event.preventDefault();
+                const target = selected ?? event.target.dataset["folder"];
+                if (target && !disabled) {
+                  keepFocus.current = true;
+                  browse(target);
+                }
               }
-            }
-          }}
-        >
-          {loading ? (
-            <p role="status" className="p-3 text-ui text-muted-foreground">
-              Loading folders…
-            </p>
-          ) : error ? (
-            <div className="space-y-2 p-3">
-              <p role="alert" className="text-ui text-destructive">
-                {error === TIMED_OUT
-                  ? mac
-                    ? "Couldn't read this folder. If macOS is asking for permission, allow it, then try again."
-                    : "Couldn't read this folder."
-                  : error}
+            }}
+          >
+            {loading ? (
+              <p role="status" className="p-3 text-ui text-muted-foreground">
+                Loading folders…
               </p>
-              <Button type="button" variant="outline" size="sm" onClick={() => browse(directory)}>
-                Retry
-              </Button>
-            </div>
-          ) : (
-            <>
-              {visible.map((entry) => {
-                const chosen = selected === entry.directory;
-                return (
-                  <div
-                    key={entry.directory}
-                    role="option"
-                    aria-selected={chosen}
-                    aria-disabled={disabled || undefined}
-                    data-folder={entry.directory}
-                    // One stop in the tab order: the selected folder, else the first.
-                    tabIndex={entry.directory === (selected ?? visible[0]?.directory) ? 0 : -1}
-                    onClick={(event) => {
-                      if (disabled) return;
-                      // A tap goes in, as it always has; a click picks, and a second goes in.
-                      const touch = (event.nativeEvent as PointerEvent).pointerType === "touch";
-                      if (touch || compact) browse(entry.directory);
-                      else choose(entry.directory);
-                    }}
-                    onDoubleClick={() => {
-                      if (disabled || compact) return;
-                      keepFocus.current = true;
-                      browse(entry.directory);
-                    }}
-                    className={`flex w-full min-w-0 cursor-default items-center gap-2 px-3 text-left text-ui select-none hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset ${chosen ? "bg-muted text-foreground" : ""} ${compact ? "min-h-11" : "py-2"}`}
-                  >
-                    <Folder className="size-4 shrink-0 text-muted-foreground" />
-                    <span className="truncate">{entry.name}</span>
-                  </div>
-                );
-              })}
-              {!listing?.entries.some(
-                (entry) =>
-                  (showHidden || !entry.name.startsWith(".")) &&
-                  entry.name.toLowerCase().includes(filter.toLowerCase()),
-              ) && (
-                <p className="p-3 text-ui text-muted-foreground">
-                  {filter ? "No matching folders" : "No subfolders"}
+            ) : error ? (
+              <div className="space-y-2 p-3">
+                <p role="alert" className="text-ui text-destructive">
+                  {error === TIMED_OUT
+                    ? mac
+                      ? "Couldn't read this folder. If macOS is asking for permission, allow it, then try again."
+                      : "Couldn't read this folder."
+                    : error}
                 </p>
-              )}
-              {listing?.truncated && (
-                <p className="p-3 text-ui text-muted-foreground">
-                  Folder list is limited. Enter a path to open another folder.
-                </p>
-              )}
-            </>
-          )}
+                <Button type="button" variant="outline" size="sm" onClick={() => browse(directory)}>
+                  Retry
+                </Button>
+              </div>
+            ) : (
+              <>
+                {visible.map((entry) => {
+                  const chosen = selected === entry.directory;
+                  return (
+                    <div
+                      key={entry.directory}
+                      role="option"
+                      aria-selected={chosen}
+                      aria-disabled={disabled || undefined}
+                      data-folder={entry.directory}
+                      // One stop in the tab order: the selected folder, else the first.
+                      tabIndex={entry.directory === (selected ?? visible[0]?.directory) ? 0 : -1}
+                      onClick={(event) => {
+                        if (disabled) return;
+                        // A tap goes in, as it always has; a click picks, and a second goes in.
+                        const touch = (event.nativeEvent as PointerEvent).pointerType === "touch";
+                        if (touch || compact) browse(entry.directory);
+                        else choose(entry.directory);
+                      }}
+                      onDoubleClick={() => {
+                        if (disabled || compact) return;
+                        keepFocus.current = true;
+                        browse(entry.directory);
+                      }}
+                      className={`flex w-full min-w-0 cursor-default items-center gap-2 px-3 text-left text-ui select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset ${chosen ? "bg-muted text-foreground" : "hover:bg-muted/50"} ${compact ? "mobile-tap-target min-h-11" : "py-2"}`}
+                    >
+                      <Folder className="size-4 shrink-0 text-muted-foreground" />
+                      <span className="truncate">{entry.name}</span>
+                    </div>
+                  );
+                })}
+                {!listing?.entries.some(
+                  (entry) =>
+                    (showHidden || !entry.name.startsWith(".")) &&
+                    entry.name.toLowerCase().includes(filter.toLowerCase()),
+                ) && (
+                  <p className="p-3 text-ui text-muted-foreground">
+                    {filter ? "No matching folders" : "No subfolders"}
+                  </p>
+                )}
+                {listing?.truncated && (
+                  <p className="p-3 text-ui text-muted-foreground">
+                    Folder list is limited. Enter a path to open another folder.
+                  </p>
+                )}
+              </>
+            )}
+          </div>
         </div>
       </div>
-      {/* The folder Open would open: only once it is listed, never the one left behind. */}
-      {listing && !loading && !error ? (
-        <TargetLine directory={selected ?? listing.directory} home={listing.home} />
-      ) : (
-        <p aria-hidden="true" className="text-ui">
-          &nbsp;
-        </p>
-      )}
     </div>
   );
 }
