@@ -497,6 +497,163 @@
 }
 
 /* ------------------------------------------------------------------------------------------------
+ * B. Focused workbench (Cursor-leaning)
+ *
+ * An editor's feel: denser (a 0.23rem spacing step, 13px UI and body, 12px meta), flat panes split
+ * by hairlines with no shadows, small 4-6px radii. The composer is the centre: the one surface with
+ * a firm edge, which takes a Concors-blue focus ring. State is shown inline where the work is:
+ * running tools carry a thin scanning line, the selected row a blue edge, durations set in mono.
+ * Motion is snappy and mostly about status: overlays fade in 90ms without scaling, panes switch
+ * instantly, rows fade in 90ms. The completion moment is a success edge that sweeps off a card and a
+ * footer that lands in the success colour and settles to muted.
+ * --------------------------------------------------------------------------------------------- */
+:root[data-design="b"] {
+  --spacing: 0.23rem;
+  --corner-radius: 4px;
+  --sidebar: #e7e6e0;
+  --popover: #ffffff;
+  --border: color-mix(in srgb, var(--foreground) 13%, transparent);
+  --input: color-mix(in srgb, var(--foreground) 16%, transparent);
+  --raised-fill: color-mix(in srgb, var(--foreground) 9%, transparent);
+  --accent: color-mix(in srgb, var(--foreground) 8%, transparent);
+
+  --dl-dur-hover: 60ms;
+  --dl-dur-enter: 90ms;
+  --dl-dur-exit: 60ms;
+  --dl-dur-list: 90ms;
+  --dl-dur-pane: 0ms;
+  --dl-dur-done: 700ms;
+  --dl-ease-standard: cubic-bezier(0.3, 0, 0.2, 1);
+  --dl-ease-enter: cubic-bezier(0, 0, 0.2, 1);
+  --dl-ease-exit: linear;
+  --dl-ease-done: cubic-bezier(0, 0, 0.2, 1);
+  --dl-enter-scale: 1;
+  --dl-exit-scale: 1;
+  --dl-pop-shift: 1px;
+  --dl-dialog-rise: 0px;
+  --dl-list-rise: 0px;
+  --dl-press-scale: 1;
+  --dl-press-shift: 0px;
+  --dl-done-scale: 1;
+  --dl-done-glow: var(--success);
+  --dl-working-period: 1.1s;
+  --dl-working-dim: 0.35;
+
+  --dl-sheet-border: var(--border);
+  --dl-sheet-shadow: 0 0 #0000;
+  --dl-card-bg: var(--background);
+  --dl-card-border: var(--border);
+  --dl-card-shadow: 0 0 #0000;
+  --dl-card-shadow-hover: 0 0 0 1px color-mix(in srgb, var(--foreground) 14%, transparent);
+  --dl-card-radius: 6px;
+  --dl-card-pad: 10px;
+  --dl-card-gap: 3px;
+  --dl-lane-gap: 6px;
+  --dl-overlay-bg: var(--popover);
+  --dl-overlay-edge: 0 0 0 1px color-mix(in srgb, var(--foreground) 14%, transparent);
+  --dl-overlay-shadow: 0 4px 12px rgb(0 0 0 / 0.1);
+  --dl-overlay-radius: 6px;
+  --dl-dialog-shadow: 0 16px 40px -8px rgb(0 0 0 / 0.2);
+  --dl-dialog-radius: 8px;
+  --dl-scrim: rgb(0 0 0 / 0.12);
+  --dl-scrim-blur: 0px;
+  --dl-composer-radius: 8px;
+  --dl-composer-border: color-mix(in srgb, var(--foreground) 20%, transparent);
+  --dl-composer-shadow: 0 0 #0000;
+  --dl-composer-shadow-focus:
+    0 0 0 1px color-mix(in srgb, var(--link) 70%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--link) 14%, transparent);
+  --dl-control-radius: 4px;
+  --dl-item-radius: 4px;
+
+  --dl-text-tiny: 11px;
+  --dl-text-xs: 12px;
+  --dl-text-ui: 13px;
+  --dl-text-sm: 13px;
+  --dl-text-md: 13px;
+  --dl-text-base: 14px;
+  --dl-text-lg: 15px;
+  --dl-text-xl: 17px;
+  --dl-text-prose: 14px;
+  --dl-leading-prose: 21px;
+  --dl-text-composer: 14px;
+  --dl-text-title: 14px;
+  --dl-weight-title: 600;
+  --dl-weight-strong: 500;
+}
+:root[data-design="b"].dark {
+  --background: #0e0e0e;
+  --sidebar: #0b0b0b;
+  --popover: #1a1a1a;
+  --border: rgb(255 255 255 / 0.09);
+  --input: rgb(255 255 255 / 0.12);
+  --raised-fill: rgb(255 255 255 / 0.07);
+  --accent: rgb(255 255 255 / 0.07);
+
+  --dl-card-shadow-hover: 0 0 0 1px rgb(255 255 255 / 0.16);
+  --dl-overlay-edge: 0 0 0 1px rgb(255 255 255 / 0.12);
+  --dl-overlay-shadow: 0 4px 16px rgb(0 0 0 / 0.5);
+  --dl-dialog-shadow: 0 16px 48px rgb(0 0 0 / 0.6);
+  --dl-scrim: rgb(0 0 0 / 0.4);
+  --dl-composer-border: rgb(255 255 255 / 0.16);
+}
+/* The selected row in the sidebar carries a blue edge, as an editor marks the open file. A
+   workspace whose chat is open is current too; only the row itself is marked. */
+:root[data-design="b"]
+  nav[aria-label="Primary"]
+  [aria-current]:not([aria-current="false"], [data-workspace-row] [aria-current]) {
+  box-shadow: inset 2px 0 0 var(--link);
+}
+/* A running tool shows a thin line scanning along its foot, where the work is. */
+@keyframes dl-b-scan {
+  from {
+    background-position: -40% 100%;
+  }
+  to {
+    background-position: 140% 100%;
+  }
+}
+:root[data-design="b"] :is([data-tool-status="running"], [data-tool-status][aria-busy="true"]) {
+  background-image: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--link) 55%, transparent),
+    transparent
+  );
+  background-repeat: no-repeat;
+  background-size: 40% 1px;
+  animation:
+    dl-arrive var(--dl-dur-list) var(--dl-ease-enter) backwards,
+    dl-b-scan 1.1s linear infinite;
+}
+/* Durations read as numbers: set in mono, aligned. */
+:root[data-design="b"] :is([data-turn-finished] > span, [data-session-worked]) {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+/* Done, in the workbench's way: a success edge on the card's leading side that sweeps off. */
+@keyframes dl-b-done {
+  0%,
+  35% {
+    box-shadow: inset 3px 0 0 var(--success);
+  }
+}
+:root[data-design="b"] [data-board-column="Done"] [data-board-card],
+:root[data-design="b"] article[data-answered] {
+  animation:
+    dl-arrive var(--dl-dur-list) var(--dl-ease-enter) backwards,
+    dl-b-done var(--dl-dur-done) var(--dl-ease-done) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design="b"] [data-tool-status] {
+    animation: none;
+    background-image: none;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------
  * Reduced motion: every direction collapses to instant changes. Last, and doubly specific, so it
  * wins over each direction's tokens.
  * --------------------------------------------------------------------------------------------- */
