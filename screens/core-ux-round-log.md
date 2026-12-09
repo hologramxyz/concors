@@ -242,3 +242,69 @@ These are the slice's defaults, for dekid to confirm:
 - **Count calls or summary units?** The header counts calls, while the folded summaries count distinct files. Should the header use the same units?
 - **Turns with no time.** Failed or interrupted turns never get a "Worked for" time, because the daemon only reports one for completed turns. They keep the step count.
 - **The reply footer still says "Worked for 0s".** It shows on turns without activity (`timeline-item.tsx`) and was left alone as outside this slice. Should it match?
+
+## Slice 4: no-duplicate-step-rows
+
+**PASSED.** The commit is the one that adds this entry ("Show each sub-agent card and command once"). Took about 25 minutes (00:06 to 00:30).
+
+### What was shown twice, and where
+
+- **Sub-agent:** reproduced with the fixture's "rich hold" turn. It is one timeline entry drawn in two places, not two entries.
+  - Its inline card in the timeline ("Sub-agent activity": "Sub-agent Check the test coverage 2 steps 1s, Running a command").
+  - Its row in the "Sub-agents" strip pinned above the composer, with the same task, step count and current step.
+  - Both were on screen together while the card was in view (`before-subagent-running-rows-closed-*`).
+- **Command row: by design.** A closed row shows only its title ("Ran pnpm --filter … step-groups.test.ts", or "Running echo fixture"). Opening it shows the full command in its details, as the tool-call polish round intended. No closed row showed the same text twice.
+  - While a command runs, the live line above the composer also names it ("Running echo fixture"). That is the turn's live status, not a second row.
+
+### What changed
+
+- **Pinned only when needed:** the strip above the composer now leaves out a sub-agent while at least half of its own card shows in the timeline.
+- **Still keeps it in view:** once the timeline moves on and the card scrolls away, the sub-agent is pinned again, so the strip still does its job.
+- **Command rows:** unchanged.
+
+- **Files:** `apps/desktop/src/agents/pinned-sub-agents.tsx`, and `e2e/sub-agent-pane.spec.ts`, updated on purpose. It now checks there is no pinned copy while the card is on screen, then pushes the card away with a long reply before using the pinned row.
+- **Conflict-list overlap:** none.
+
+### Gate
+
+- **Format, type-check, unit tests:** clean. Lint has only the 2 PRE-EXISTING warnings. Desktop unit tests: 1082 passed.
+- **Desktop specs, 38 passed:** sub-agent-pane (also 3 repeats in a row), agent-composer, chat, chat-primitives, supervisor, small-panes, composer-short-pane, composer-one-row and chat-follow.
+- **Mobile suite:** all 80 passed (`apps/mobile/playwright.config.mts`). The mobile chat uses the same strip.
+- **Reproduction**, with the sub-agent's task text counted as actually visible on screen:
+
+  | State                     | Before         | After      |
+  | ------------------------- | -------------- | ---------- |
+  | Running                   | card and strip | card only  |
+  | Card scrolled away        | strip only     | strip only |
+  | Scrolled back to the card | card and strip | card only  |
+  - With nothing to show, the prompts area above the composer still collapses: `display: none`, height 0.
+
+- **Review:**
+  - **Fixed, blocking:** the first version kept a hidden element in the strip so it could find its chat. That stopped the prompts area from collapsing, leaving a blank band above the composer in every chat. It was replaced by a page-wide lookup of the card by its item ID, which is unique to one chat.
+  - **Fixed:** visibility is now settled before the first paint, so the strip no longer flashes a copy for a frame.
+  - **Fixed:** visibility is tracked per card, and cards that leave the page are released.
+  - **Fixed:** the page is re-scanned at most once a frame.
+  - **Fixed:** the component's comment now says a sub-agent on screen is not repeated.
+  - **Logged:** while scrolling past a card, the strip appears or goes and the composer moves with it (DECISION).
+  - **Logged:** if the pinned row that had the details panel open is hidden, its pressed state and any keyboard focus on it go with it. The panel stays open.
+  - **Logged:** the "Latest" button over the timeline, the "Failed" vs "interrupted" mismatch, and the doubled task list. All three are older and outside this slice; see "noticed".
+
+### Screenshots
+
+`screens/no-duplicate-step-rows/`, before and after, light and dark:
+
+- `subagent-running-rows-closed`
+- `short-command-open`
+- `long-command-closed` and `long-command-open`
+- `subagent-card-scrolled-away` and `subagent-card-scrolled-back`
+
+### DECISIONS
+
+- **The composer moves while scrolling past a card.** As the sub-agent card scrolls out of view, its row appears above the composer and the composer moves up, by about one row per sub-agent. Is that acceptable, or should the strip keep its height while the turn runs?
+- **Short commands repeat when opened.** A short command shows the same text in an opened row's title and its details, because the title is the full command when it fits. The details could leave out the command line when the title already shows all of it.
+
+### Noticed, not touched
+
+- **Task list doubled:** "1 of 2 tasks" shows both in the timeline and pinned above the composer while a turn runs (`before-subagent-running-rows-closed-dark.png`). This is the same kind of duplicate.
+- **Interrupted vs Failed:** an interrupted sub-agent reads "interrupted" on its card but "Failed" in the pinned strip (`after-subagent-card-scrolled-away-light.png`).
+- **"Latest" covers text:** the timeline's "Latest" button sits over the command text (`after-subagent-card-scrolled-back-light.png`).

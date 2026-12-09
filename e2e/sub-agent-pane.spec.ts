@@ -123,8 +123,14 @@ test("a sub-agent sent to the background stays live after its turn ends, until i
     await expect(marker).toHaveAttribute("data-row-state", "working");
     await expect(agents.getByRole("img", { name: "Agent status: Ready" })).toBeVisible();
 
-    // Pinned above the composer however far the timeline moves on, and it opens from there.
+    // While its own card is on screen, nothing above the composer repeats it.
     const pinned = page.getByRole("region", { name: "Sub-agents" });
+    await expect(pinned).toHaveCount(0);
+    // Once the timeline moves on past that card, it is pinned above the composer and opens from
+    // there.
+    await composer.fill("long-reply");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(page.getByRole("log")).toContainText("All ten steps pass.");
     const pin = pinned.getByRole("button", { name: /Explore/ });
     await expect(pin).toContainText("Check the test coverage");
     await expect(pin).toContainText("pnpm test --coverage");
