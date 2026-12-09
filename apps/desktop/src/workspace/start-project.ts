@@ -19,18 +19,43 @@ export async function startProject(
   if (result.outcome.status === "error") throw new Error(result.outcome.message);
 }
 
-/** Resolves once setup `id` is done; rejects with its progress text when it ends otherwise. */
-export function projectSetupDone(connection: DaemonConnection, id: string): Promise<void> {
+/** How long a picked folder may take to be set up before the in-app dialog takes over. */
+export const SETUP_LIMIT_MS = 20_000;
+
+/**
+ * Resolves once setup `id` is done. Rejects with its progress text when it ends otherwise, and
+ * with the dialog's own message when it takes longer than `limit` or the connection drops.
+ */
+export function projectSetupDone(
+  connection: DaemonConnection,
+  id: string,
+  limit = SETUP_LIMIT_MS,
+): Promise<void> {
   return new Promise((resolve, reject) => {
     let ended = false;
-    const stop = connection.subscribeProjectSetups((setups) => {
-      const setup = setups.find((item) => item.id === id);
-      if (!setup || setup.status === "working" || ended) return;
+    const end = (error?: Error) => {
+      if (ended) return;
       ended = true;
-      // The listener also runs at once, before `stop` is assigned.
-      queueMicrotask(() => stop());
-      if (setup.status === "done") resolve();
-      else reject(new Error(setup.progress.trim() || "Could not start project setup"));
+      clearTimeout(timer);
+      // The listeners also run at once, before both are assigned.
+      queueMicrotask(() => {
+        stopSetups();
+        stopState();
+      });
+      if (error) reject(error);
+      else resolve();
+    };
+    const timer = setTimeout(() => end(new Error("Could not start project setup")), limit);
+    const stopState = connection.subscribe((state) => {
+      if (state.status !== "ready") end(new Error("Could not start project setup"));
+    });
+    // A connection already gone by now would not report a change.
+    if (connection.state.status !== "ready") end(new Error("Could not start project setup"));
+    const stopSetups = connection.subscribeProjectSetups((setups) => {
+      const setup = setups.find((item) => item.id === id);
+      if (!setup || setup.status === "working") return;
+      if (setup.status === "done") end();
+      else end(new Error(setup.progress.trim() || "Could not start project setup"));
     });
   });
 }

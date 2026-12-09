@@ -1,7 +1,7 @@
 import { SupervisorOverviewButton } from "@/supervisor/overview";
 import { SupervisorPage } from "@/supervisor/page";
 import { SupervisorActions } from "@/supervisor/actions";
-import { X } from "lucide-react";
+import { LoaderCircle, X } from "lucide-react";
 import { webhookHostname } from "@/webhooks/helpers";
 import { allPullRequests, type PullRequestsView } from "@/pull-requests/view";
 import { StartupScreen } from "@/startup/startup-screen";
@@ -80,8 +80,13 @@ import {
 } from "@/startup/desktop-chunks";
 import { useNewWorkspace } from "@/workspace/use-new-workspace";
 import { ProjectSetupDialog } from "@/workspace/project-setup-dialog";
-import { openFolder, systemWindowStart, type InAppStart } from "@/workspace/open-folder";
-import { projectSetupDone, startProject } from "@/workspace/start-project";
+import {
+  openFolder,
+  sameFolder,
+  systemWindowStart,
+  type InAppStart,
+} from "@/workspace/open-folder";
+import { projectSetupDone, SETUP_LIMIT_MS, startProject } from "@/workspace/start-project";
 import {
   LOCAL_HOST,
   loadHosts,
@@ -393,6 +398,9 @@ function AppContent() {
     openDialog.current = addingProject;
   });
   const [folderStart, setFolderStart] = useState<InAppStart | null>(null);
+  // Folders picked in the system window that are still being set up, newest last.
+  const opening = useRef<string[]>([]);
+  const [openingFolder, setOpeningFolder] = useState(false);
   const openProjectDialog = (mode: "open" | "clone", trigger?: HTMLElement | null) => {
     projectDialogTrigger.current = trigger ?? null;
     if (mode === "clone") return setAddingProject(mode);
@@ -407,16 +415,26 @@ function AppContent() {
         const current = transport?.workspace;
         if (!transport || !current) throw new Error("Could not start project setup");
         const id = crypto.randomUUID();
-        await startProject(transport, {
-          epoch: current.epoch,
-          id,
-          mode: "open",
-          directory,
-          repository: "",
-        });
-        await projectSetupDone(transport, id);
-        setView("projects");
+        // The limit runs from the moment the system window closed, the request included.
+        const deadline = Date.now() + SETUP_LIMIT_MS;
+        opening.current.push(sameFolder(directory));
+        setOpeningFolder(true);
+        try {
+          await startProject(transport, {
+            epoch: current.epoch,
+            id,
+            mode: "open",
+            directory,
+            repository: "",
+          });
+          await projectSetupDone(transport, id, Math.max(0, deadline - Date.now()));
+          if (localSelected.current) setView("projects");
+        } finally {
+          opening.current = opening.current.filter((folder) => folder !== sameFolder(directory));
+          setOpeningFolder(opening.current.length > 0);
+        }
       },
+      isOpening: (directory) => opening.current.includes(sameFolder(directory)),
       showInApp: (at) => {
         // A failure that comes back later does not take over a dialog opened meanwhile, nor open
         // on another machine chosen meanwhile.
@@ -990,6 +1008,20 @@ function AppContent() {
                       </div>
                       <FilesSidebar project={view === "projects" ? activeProject : undefined} />
                     </div>
+                    {openingFolder && selectedHost.machineId === "local" && (
+                      // The in-app dialog's own words while a project sets up, in the notice a new
+                      // workspace's error uses, from the system window closing to the workspace.
+                      <div
+                        role="status"
+                        className="fixed top-14 left-1/2 z-50 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-md border bg-popover p-3 text-ui shadow-md duration-200 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2"
+                      >
+                        <LoaderCircle
+                          aria-hidden="true"
+                          className="size-4 animate-spin motion-reduce:animate-none"
+                        />
+                        <span>Setting up your project…</span>
+                      </div>
+                    )}
                     {newWorkspace.error && (
                       <div
                         role="alert"

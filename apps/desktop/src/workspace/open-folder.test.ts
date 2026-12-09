@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { openFolder, systemWindowStart } from "./open-folder";
+import { openFolder, sameFolder, systemWindowStart } from "./open-folder";
 
 const setup = (over: Partial<Parameters<typeof openFolder>[0]> = {}) => {
   const env = {
@@ -67,6 +67,15 @@ describe("openFolder", () => {
       error: "Permission denied",
     });
   });
+  it("does not set up a folder twice while its first setup is still going", async () => {
+    const env = setup({ isOpening: (directory) => directory === "/Users/sam/Projects/app" });
+    await openFolder(env);
+    expect(env.openPicked).not.toHaveBeenCalled();
+    expect(env.showInApp).not.toHaveBeenCalled();
+    const other = setup({ isOpening: (directory) => directory === "/Users/sam/other" });
+    await openFolder(other);
+    expect(other.openPicked).toHaveBeenCalledWith("/Users/sam/Projects/app");
+  });
 });
 
 describe("systemWindowStart", () => {
@@ -78,5 +87,13 @@ describe("systemWindowStart", () => {
     ).toBe("/Users/sam/Projects");
     expect(systemWindowStart({ projects: [] })).toBeUndefined();
     expect(systemWindowStart(null)).toBeUndefined();
+  });
+});
+
+describe("sameFolder", () => {
+  it("ignores a trailing separator, and keeps a root whole", () => {
+    expect(sameFolder("/Users/sam/app/")).toBe("/Users/sam/app");
+    expect(sameFolder("C:\\Users\\sam\\app\\")).toBe("C:\\Users\\sam\\app");
+    expect(sameFolder("/")).toBe("/");
   });
 });
