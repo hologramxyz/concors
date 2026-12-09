@@ -61,6 +61,7 @@
   --dl-card-pad: 0.75rem;
   --dl-card-gap: 0.25rem;
   --dl-card-lift: 0px;
+  --dl-lane-gap: 0.5rem; /* between cards in a Kanban lane */
   --dl-overlay-bg: var(--popover);
   --dl-overlay-edge: 0 0 0 1px color-mix(in srgb, var(--foreground) 10%, transparent);
   --dl-overlay-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
@@ -122,6 +123,10 @@
   background-color: var(--dl-card-bg);
   box-shadow: var(--dl-card-shadow-hover);
   translate: 0 calc(-1 * var(--dl-card-lift));
+}
+
+:root[data-design] [data-board-column] ul > * + * {
+  margin-top: var(--dl-lane-gap);
 }
 
 /* The composer: the box people type into, in every chat. */
@@ -383,6 +388,113 @@
 /* ================================================================================================
  * The directions. Each sets the tokens above, and adds only what is its own.
  * ============================================================================================= */
+
+/* ------------------------------------------------------------------------------------------------
+ * A. Quiet precision (Linear-leaning)
+ *
+ * Few text sizes (12, 13, 14, with 15 and 18 for titles); hierarchy from weight and colour.
+ * Surfaces lift with a hairline ring and a soft shadow instead of a border: cards white on the
+ * paper sheet, radius 8, padding 12, gap 8, no lane fills. Motion is fast and crisp and never
+ * draws attention: overlays rise 2-4px and scale from 98% in 140ms, leave in 90ms; rows fade up
+ * 2px. The completion moment is a hairline success ring that fades in half a second.
+ * --------------------------------------------------------------------------------------------- */
+:root[data-design="a"] {
+  --corner-radius: 6px;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --border: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --input: color-mix(in srgb, var(--foreground) 14%, transparent);
+  --raised-fill: color-mix(in srgb, var(--foreground) 8%, transparent);
+  --accent: color-mix(in srgb, var(--foreground) 7%, transparent);
+  --sidebar-border: transparent;
+
+  --dl-dur-hover: 80ms;
+  --dl-dur-enter: 140ms;
+  --dl-dur-exit: 90ms;
+  --dl-dur-list: 140ms;
+  --dl-dur-pane: 120ms;
+  --dl-dur-done: 520ms;
+  --dl-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --dl-ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --dl-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --dl-ease-done: cubic-bezier(0.2, 0, 0, 1);
+  --dl-enter-scale: 0.98;
+  --dl-exit-scale: 0.99;
+  --dl-pop-shift: 2px;
+  --dl-dialog-rise: 4px;
+  --dl-list-rise: 2px;
+  --dl-press-scale: 1;
+  --dl-press-shift: 0px;
+  --dl-done-scale: 1;
+  --dl-done-glow: color-mix(in srgb, var(--success) 75%, transparent);
+  --dl-working-period: 1.8s;
+  --dl-working-dim: 0.55;
+
+  --dl-sheet-border: transparent;
+  --dl-sheet-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.04);
+  --dl-card-bg: var(--card);
+  --dl-card-border: transparent;
+  --dl-card-shadow: 0 0 0 1px rgb(0 0 0 / 0.07), 0 1px 2px rgb(0 0 0 / 0.05);
+  --dl-card-shadow-hover: 0 0 0 1px rgb(0 0 0 / 0.1), 0 2px 6px rgb(0 0 0 / 0.07);
+  --dl-card-radius: 8px;
+  --dl-card-pad: 12px;
+  --dl-card-gap: 4px;
+  --dl-lane-gap: 8px;
+  --dl-overlay-bg: var(--popover);
+  --dl-overlay-edge: 0 0 0 1px rgb(0 0 0 / 0.08);
+  --dl-overlay-shadow: 0 1px 3px rgb(0 0 0 / 0.06), 0 8px 24px -4px rgb(0 0 0 / 0.12);
+  --dl-overlay-radius: 8px;
+  --dl-dialog-shadow: 0 2px 6px rgb(0 0 0 / 0.05), 0 20px 48px -12px rgb(0 0 0 / 0.22);
+  --dl-dialog-radius: 12px;
+  --dl-scrim: rgb(0 0 0 / 0.06);
+  --dl-scrim-blur: 2px;
+  --dl-composer-radius: 12px;
+  --dl-composer-border: transparent;
+  --dl-composer-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 1px 3px rgb(0 0 0 / 0.05);
+  --dl-composer-shadow-focus: 0 0 0 1px rgb(0 0 0 / 0.18), 0 2px 8px rgb(0 0 0 / 0.07);
+  --dl-control-radius: 6px;
+  --dl-item-radius: 6px;
+
+  --dl-text-tiny: 11px;
+  --dl-text-xs: 12px;
+  --dl-text-ui: 13px;
+  --dl-text-sm: 13px;
+  --dl-text-md: 14px;
+  --dl-text-base: 15px;
+  --dl-text-lg: 16px;
+  --dl-text-xl: 18px;
+  --dl-text-prose: 14px;
+  --dl-leading-prose: 22px;
+  --dl-text-composer: 14px;
+  --dl-text-title: 15px;
+  --dl-weight-title: 600;
+  --dl-weight-strong: 500;
+}
+:root[data-design="a"].dark {
+  --background: #0f0f10;
+  --sidebar: #0b0b0c;
+  --card: #18181a;
+  --popover: #1b1b1d;
+  --border: rgb(255 255 255 / 0.07);
+  --input: rgb(255 255 255 / 0.1);
+  --raised-fill: rgb(255 255 255 / 0.07);
+  --accent: rgb(255 255 255 / 0.07);
+
+  --dl-sheet-shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.5);
+  --dl-card-shadow: 0 0 0 1px rgb(255 255 255 / 0.07), 0 1px 2px rgb(0 0 0 / 0.4);
+  --dl-card-shadow-hover: 0 0 0 1px rgb(255 255 255 / 0.12), 0 2px 8px rgb(0 0 0 / 0.5);
+  --dl-overlay-edge: 0 0 0 1px rgb(255 255 255 / 0.09);
+  --dl-overlay-shadow: 0 1px 3px rgb(0 0 0 / 0.4), 0 12px 32px -4px rgb(0 0 0 / 0.6);
+  --dl-dialog-shadow: 0 24px 64px -12px rgb(0 0 0 / 0.7);
+  --dl-scrim: rgb(0 0 0 / 0.35);
+  --dl-composer-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 1px 3px rgb(0 0 0 / 0.4);
+  --dl-composer-shadow-focus: 0 0 0 1px rgb(255 255 255 / 0.18), 0 2px 8px rgb(0 0 0 / 0.5);
+}
+/* Lanes carry no fill; the cards are the only objects with depth. Section headings in the
+   sidebar step back by colour, not size. */
+:root[data-design="a"] nav[aria-label="Primary"] h2 {
+  color: var(--muted-foreground);
+}
 
 /* ------------------------------------------------------------------------------------------------
  * Reduced motion: every direction collapses to instant changes. Last, and doubly specific, so it
