@@ -1010,3 +1010,17 @@ Commit: "Hold controls steady during a quick workspace save".
   - A shadcn `Button` loses its hover background while disabled (`disabled:pointer-events-none`).
 - **Cost:** each save starts with one pass over the page's enabled controls, reading each one's opacity, and clearing the marks is a second pass.
 - DECISION: during that half second, the fork button and the "…" menus are disabled rather than gone, so a screen reader can find them, dimmed, where before there was nothing.
+
+### Fix B: activity-row-failure-not-twice: PASSED
+
+Commit: "Don't say a failed command twice in the activity row".
+
+- **What changed:** when every call in a turn's row is a command and each one failed, the closed row shows only the red part, "1 command failed" (or "2 commands failed"), not "Ran 1 command" followed by it. Every other case is as it was:
+  - a turn with other calls, or with a command that passed, keeps its sentence ("Ran 4 commands 1 command failed");
+  - a finished turn of a second or more still reads "Worked for 7s" with the failure beside it.
+- **Files:** `apps/desktop/src/agents/step-groups.ts` (`onlyFailedCommands`), `turn-activity.tsx` (the header shows when there is a label or a failure), `step-groups.test.ts` (2 new tests), `e2e/chat-primitives.spec.ts` (a new spec: the failed-command turn's row is named exactly "1 command failed" and opens to the command with "Exit code 1").
+- **Checked:** with the test daemon and a fake home. The failed-command turn read "Ran 1 command 1 command failed" before and "1 command failed" after. The retry turn (4 commands, 1 failed) read "Ran 4 commands 1 command failed" both times.
+- **Gate:** format and type-check clean; lint only the 2 PRE-EXISTING warnings. All unit tests pass: desktop 1104, daemon 776, mobile 251, and the packages. Specs `chat-primitives` (with the new one), `chat`, `agent-composer`, `chat-switch-scroll`, `chat-follow`, `chat-history`, `steer`, `composer-reconnect`, `composer-short-pane`, `composer-one-row`, `sub-agent-pane`, `pane-drag`, `pane-resize`, `pane-fork`, `small-panes` and `supervisor`: 60 passed.
+- **Screenshots:** `screens/activity-row-failure-not-twice/{before,after}-{1-only-failed-command-closed,2-only-failed-command-opened,3-one-of-four-failed-closed}-{light,dark}.png`.
+- **Self-review:** only the label changes; what the row opens to, and when it shows, are as before, apart from a row whose only content is the failure.
+- DECISION: an interrupted turn whose only calls were failed commands reads "Interrupted 1 command failed".

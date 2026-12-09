@@ -204,6 +204,21 @@ export function activityFailureLabel(rows: readonly TimelineEntry[]): string | u
   return `${failures.length} ${noun}${failures.length === 1 ? "" : "s"} failed`;
 }
 
+/** Whether every call in `rows` is a command and every one failed, so the failure says it all. */
+export function onlyFailedCommands(rows: readonly TimelineEntry[]): boolean {
+  const calls = rows.filter((row) => {
+    const kind = stepKind(row);
+    return !!kind && kind !== "thinking";
+  });
+  return (
+    calls.length > 0 &&
+    calls.every(
+      (call) =>
+        stepKind(call) === "command" && call.status === "failed" && call.approval !== DECLINED,
+    )
+  );
+}
+
 /**
  * Distinct files for reads, new files and edits, calls for the rest; reasoning is not counted.
  * A file the run made new counts as created even when a later call edits it.

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AgentItem } from "@concors/protocol";
 import {
   activityFailureLabel,
+  onlyFailedCommands,
   activitySteps,
   commandLine,
   groupTurnActivity,
@@ -527,5 +528,20 @@ describe("what an activity row says", () => {
     expect(said(rows(turn, new Set([first.id]))[0])).toBe("Ran 1 command");
     turn.push(command("ls"));
     expect(said(rows(turn, new Set([first.id]))[0])).toBe("Ran 2 commands");
+  });
+});
+
+describe("onlyFailedCommands", () => {
+  const failed = (text: string) => command(text, { status: "failed", detail: "Exit code: 1" });
+  it("holds when every call is a command and each one failed", () => {
+    expect(onlyFailedCommands([failed("pnpm test")])).toBe(true);
+    expect(onlyFailedCommands([thought("Looking"), failed("pnpm test"), failed("pnpm lint")])).toBe(
+      true,
+    );
+  });
+  it("does not hold for a command that passed, another kind of call, or none", () => {
+    expect(onlyFailedCommands([failed("pnpm test"), command("pnpm lint")])).toBe(false);
+    expect(onlyFailedCommands([failed("pnpm test"), read("a.ts")])).toBe(false);
+    expect(onlyFailedCommands([thought("Looking")])).toBe(false);
   });
 });
