@@ -476,3 +476,60 @@ Clone repository shares the dialog but not the picker, and New workspace uses ne
 - **Native Open window.** The macOS Open window was not added; it needs a new Tauri plugin.
 - **Phone title.** On the phone the title stays "Open folder": the mobile shell does not pass a machine name, and the change would be in `mobile/shell.tsx`.
 - **Machine name capitalisation.** The title uses the switcher's own label, so it reads "Open folder on This computer", capitalised.
+
+## Slice 7: open-folder-select-and-keys
+
+**PASSED.** The commit is the one that adds this entry ("Select folders with a click and open them from the keyboard"). Took about 15 minutes (01:25 to 01:40).
+
+### What changed
+
+- **Mouse:** a click picks a folder and a double click goes into it. Open opens and names the picked folder, or the one shown when nothing is picked. The "Open …" line under the list follows the same rule.
+- **Touch:** a tap still goes in, and there is no double tap.
+- **Keyboard:** Up and Down move the pick, Enter goes in, ⌘↑ (Ctrl+Up elsewhere) goes to the parent, and ⌘L types a path. Escape leaves the path field first, then closes the dialog. None of these act from the filter or path fields.
+- **Focus:** after going in or up from the list, focus moves to the new folder's first row. The picked row uses the existing selected style (`bg-muted`), and keyboard focus adds the standard ring.
+- **Reset:** the pick is cleared when the folder changes, and when the filter or the hidden-folders toggle hides it.
+
+- **Files:** `apps/desktop/src/workspace/folder-picker.tsx`, and `e2e/projects.spec.ts`. The spec has one new test; the main test now double-clicks to go into a folder.
+- **Conflict-list overlap:** none.
+
+### Gate
+
+- **Format, type-check, unit tests:** clean. Lint has only the 2 PRE-EXISTING warnings. Desktop unit tests: 1093 passed.
+- **Desktop specs, all passed:** projects (twice in a row), project-dialog-focus, sidebar-nav, dialogs, folder-workspaces, sidebar-polish, terminal-clipboard, corner-style and machine-selection.
+- **Mobile specs:** the `mobile.spec.ts` folder tests passed.
+- **Reproduction**, in the fake home "sam":
+
+  | Check                                          | Result                                                                                                                                  |
+  | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+  | Keyboard only, `~/Documents/Holo Work/Concors` | 19 keys from the sidebar's "+": Enter, the menu, Tab into the list, Down and Enter twice, Down to Concors, Tab to "Open Concors", Enter |
+  | Mouse only, same folder                        | 6 presses: "+", Open folder, the Documents place, double click Holo Work, click Concors, "Open Concors"                                 |
+  | Touch, phone demo                              | one tap on a folder went into it, as before                                                                                             |
+  | Screen reader names                            | the list is a `listbox` named "Folders on this machine" with options and `aria-selected`; the button's name is "Open Concors"           |
+
+- **Review:** no ground-rule breaks.
+  - **Fixed:** the filter or the hidden toggle could hide the picked folder while Open still opened it. The pick is now cleared.
+  - **Fixed:** focus fell to the page after ⌘↑, a double click, or going into an empty folder.
+  - **Fixed:** arrow keys acted with modifiers held, and while the dialog was disabled or loading.
+  - **Fixed:** the focus ring was too faint.
+  - **Fixed:** the ⌘L comment was stale.
+  - **Fixed:** the test's "nothing happened" checks passed before the keys could act. They now read once, after a wait.
+  - **Logged, not changed:**
+    - Escape does not clear a pick; the brief gives Escape to the path field, then the dialog.
+    - Space, Home and End are not handled.
+    - The "Folder list is limited" note sits inside the listbox.
+    - Touch is detected by the pointer type of the click, plus the phone layout. A tap would only pick on a large touch screen that reports clicks without a pointer type. That does not happen on the platforms the desktop app runs on.
+
+### Screenshots
+
+`screens/open-folder-select-and-keys/`:
+
+- `before-1-list-{light,dark}`
+- `after-2-keyboard-concors-picked-{light,dark}`
+- `after-3-keyboard-open-focused-{light,dark}`
+- `after-4-mouse-concors-picked-{light,dark}`
+- `before-` and `after-5-mobile-tap-went-in-light`. The two are the same, because a tap still goes in. The demo's folder is empty inside.
+
+### DECISIONS
+
+- **Fewer keys for the keyboard path.** Most of the 19 keys are Tabs through the breadcrumb, toggle, filter and places to reach the list. The list could take focus when the dialog opens, so typing letters and arrows works at once.
+- **Escape with a pick.** Should Escape clear a picked folder before it closes the dialog?
