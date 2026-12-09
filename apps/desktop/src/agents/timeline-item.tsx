@@ -141,6 +141,8 @@ function TimelineItemRow({
     return <ToolGroup first={item} items={item.group} live={live} animate={animate} />;
   if (item.kind === "user" || item.kind === "assistant") {
     const message = item.kind === "user" ? splitSupervisorReferences(item.text) : null;
+    // A turn under a second has no time worth showing; the activity row drops "0s" the same way.
+    const worked = workedFor === "0s" ? undefined : workedFor;
     return (
       <article
         className={
@@ -185,7 +187,7 @@ function TimelineItemRow({
             <AgentMarkdown item={item}>{item.text}</AgentMarkdown>
           )}
         </div>
-        {item.kind === "assistant" && !running && (final || onFork || workedFor) && (
+        {item.kind === "assistant" && !running && (final || onFork || worked) && (
           <div className="mt-2 flex items-center gap-2">
             {final && <CopyButton text={item.text} />}
             {onFork && (
@@ -200,9 +202,7 @@ function TimelineItemRow({
                 </button>
               </SidebarTooltip>
             )}
-            {workedFor && (
-              <span className="text-xs text-muted-foreground">Worked for {workedFor}</span>
-            )}
+            {worked && <span className="text-xs text-muted-foreground">Worked for {worked}</span>}
           </div>
         )}
       </article>

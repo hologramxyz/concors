@@ -157,9 +157,10 @@ test("shared chat streams, handles approvals and removes detached sidebar entrie
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(page.getByRole("log")).toContainText("Hello from Codex");
     const replyFooter = page.getByRole("article").filter({ hasText: "Hello from Codex" }).last();
-    await expect(replyFooter.getByText(/^Worked for /)).toBeVisible();
     const copy = replyFooter.getByRole("button", { name: "Copy message", exact: true });
     await expect(copy).toBeVisible();
+    // A turn under a second shows no time under its reply.
+    await expect(replyFooter.getByText(/^Worked for /)).toHaveCount(0);
     await expect(copy).not.toHaveAttribute("title");
     await copy.hover();
     await expect(page.getByRole("tooltip")).toContainText("Copy message");

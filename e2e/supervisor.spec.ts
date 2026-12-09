@@ -773,7 +773,7 @@ test("the Supervisor's chat column never overflows, whatever the live line says"
     await expect(supervisor).toBeVisible();
     const composer = supervisor.getByRole("textbox", { name: "Message Codex", exact: true });
     const log = supervisor.getByRole("log");
-    const worked = log.getByText(/^Worked for/);
+    const worked = log.getByRole("button", { name: "Copy message", exact: true });
     let turns = await worked.count();
     // Long enough that the list scrolls, with a user bubble that holds a mention.
     for (const text of ["long-reply one", "long-reply two", "long-reply three"]) {
