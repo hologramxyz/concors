@@ -47,12 +47,20 @@ test("browse and clone folders on the machine, derive names, and focus an existi
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
     await page.getByRole("menuitem", { name: "Open folder", exact: true }).click();
-    await expect(page.getByLabel("Folder path", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Go", exact: true })).toBeEnabled();
+    await page.getByRole("button", { name: "Type a path", exact: true }).click();
     await page.getByLabel("Folder path", { exact: true }).fill(root);
-    await page.getByRole("button", { name: "Go", exact: true }).click();
-    await page.getByRole("button", { name: "my-project", exact: true }).last().click();
-    await expect(page.getByLabel("Folder path", { exact: true })).toHaveValue(folder);
+    await page.getByLabel("Folder path", { exact: true }).press("Enter");
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "my-project", exact: true })
+      .last()
+      .click();
+    // The breadcrumb ends at the folder now shown.
+    await expect(
+      page
+        .getByRole("navigation", { name: "Folder path parts" })
+        .getByRole("button", { name: "my-project", exact: true }),
+    ).toHaveAttribute("aria-current", "location");
     await expect(page.getByRole("dialog")).not.toContainText("Project name");
     const size = await page.getByRole("dialog").evaluate((element) => ({
       width: element.clientWidth,
@@ -98,17 +106,21 @@ test("Open folder names the folder it opens, never the one it left, and says whe
     await page.getByRole("menuitem", { name: "Open folder", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Open folder" });
     const field = dialog.getByRole("textbox", { name: "Folder path", exact: true });
-    await expect(dialog.getByRole("button", { name: "Go", exact: true })).toBeEnabled();
-    await field.fill(join(root, "agent-sandbox"));
-    await field.press("Enter");
+    // Each path is typed into the field the breadcrumb's empty end turns into.
+    const typePath = async (directory: string) => {
+      await dialog.getByRole("button", { name: "Type a path", exact: true }).click();
+      await field.fill(directory);
+      await field.press("Enter");
+    };
+    await expect(dialog.getByRole("button", { name: "Type a path", exact: true })).toBeEnabled();
+    await typePath(join(root, "agent-sandbox"));
     await expect(
       dialog.getByRole("button", { name: "Open agent-sandbox", exact: true }),
     ).toBeEnabled();
     await expect(dialog.locator("p", { hasText: /^Open .*agent-sandbox$/ })).toBeVisible();
 
     hold = "slow";
-    await field.fill(join(root, "slow"));
-    await field.press("Enter");
+    await typePath(join(root, "slow"));
     await expect(dialog.getByRole("status")).toHaveText("Loading folders…");
     // While the next folder loads, nothing names the last one as what Open would open.
     await expect(dialog.getByText(/agent-sandbox$/)).toHaveCount(0);
@@ -118,8 +130,7 @@ test("Open folder names the folder it opens, never the one it left, and says whe
     });
 
     hold = "never";
-    await field.fill(join(root, "agent-sandbox"));
-    await field.press("Enter");
+    await typePath(join(root, "agent-sandbox"));
     await expect(dialog.getByRole("alert")).toHaveText(/^Couldn't read this folder\./, {
       timeout: 15_000,
     });
@@ -128,4 +139,32 @@ test("Open folder names the folder it opens, never the one it left, and says whe
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("Open folder's breadcrumb types a path on a click or ⌘L, and Escape leaves the field before the dialog", async ({
+  page,
+}) => {
+  await signedIn(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open folder", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: /^Open folder/ });
+  // Home is a place, and the folders shown are under it.
+  const places = dialog.getByRole("navigation", { name: "Places" });
+  await expect(places.getByRole("button", { name: "Home", exact: true })).toHaveAttribute(
+    "aria-current",
+    "location",
+  );
+  const field = dialog.getByRole("textbox", { name: "Folder path", exact: true });
+  await dialog.getByRole("button", { name: "Type a path", exact: true }).click();
+  await expect(field).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(field).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Type a path", exact: true })).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+l");
+  await expect(field).toBeFocused();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
 });
