@@ -399,7 +399,7 @@ test("the Supervisor's own tool calls say what they did to which chat, never its
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(supervisor.getByRole("log")).toContainText("Both chats are on it.");
     const run = supervisor.getByRole("article", { name: "Turn activity", exact: true }).last();
-    await expect(run).toContainText("Worked for");
+    await expect(run.getByRole("button").first()).toHaveText(/^(Worked for .+|\d+ steps?)$/);
     const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-/;
     await expect(run).not.toContainText(uuid);
     await run.getByRole("button").first().click();

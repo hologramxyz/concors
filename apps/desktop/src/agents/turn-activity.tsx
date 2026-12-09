@@ -47,6 +47,16 @@ function TurnActivityGroup({
 }) {
   const [open, toggle] = useDisclosure(history, item.id);
   const failure = activityFailureLabel(rows);
+  // Every row the header folds away, thinking included, so whatever it hides it can also open.
+  const steps = rows.filter(isActivityStep).length;
+  // How long the turn worked once it has ended, else how many steps it has folded away so far:
+  // a running turn's progress shows on the live line above the composer, and "0s" says nothing.
+  const label =
+    duration && duration !== "0s"
+      ? `Worked for ${duration}`
+      : steps
+        ? `${steps} ${steps === 1 ? "step" : "steps"}`
+        : null;
   const sections: { id: string; folded: boolean; rows: TimelineEntry[] }[] = [];
   for (const row of rows) {
     const folded = isActivityStep(row);
@@ -57,18 +67,23 @@ function TurnActivityGroup({
   return (
     <article aria-label="Turn activity" className="text-sm">
       <div data-message-id={item.id} data-message-position={item.position}>
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={toggle}
-          className="mobile-tap-target flex max-w-full items-center gap-2 py-0.5 pr-2 text-left text-muted-foreground hover:text-foreground"
-        >
-          <span>{duration ? `Worked for ${duration}` : "Activity"}</span>
-          {failure && <span className="text-xs text-destructive">· {failure}</span>}
-          <ChevronRight
-            className={`size-3 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
-          />
-        </button>
+        {/* Nothing folded yet, so nothing to open: the header waits for the first step. */}
+        {label && (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={toggle}
+            className="mobile-tap-target flex max-w-full items-center gap-2 py-0.5 pr-2 text-left text-muted-foreground hover:text-foreground"
+          >
+            <span>{label}</span>
+            {/* The space keeps the two apart in the button's name; the gap does it on screen. */}
+            {failure && " "}
+            {failure && <span className="text-xs text-destructive">{failure}</span>}
+            <ChevronRight
+              className={`size-3 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
+            />
+          </button>
+        )}
       </div>
       {sections.map(({ id, folded, rows: section }) =>
         folded ? (
@@ -119,7 +134,7 @@ function StepRun({
         className="mobile-tap-target flex max-w-full items-center gap-2 py-0.5 pr-2 text-left text-muted-foreground hover:text-foreground"
       >
         <span className="min-w-0 truncate">{stepSummary(rows)}</span>
-        {failure && <span className="shrink-0 text-xs text-destructive">· {failure}</span>}
+        {failure && <span className="shrink-0 text-xs text-destructive">{failure}</span>}
         <ChevronRight
           className={`size-3 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
         />
