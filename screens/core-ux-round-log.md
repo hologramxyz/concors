@@ -662,3 +662,27 @@ Commit: "Don't show Worked for 0s under a reply".
   - The phone before and after shots are the same image, as noted above.
 - **Screenshots:** `screens/reply-footer-no-zero-seconds/{before,after}-reply-under-1s-{light,dark}.png`, `{before,after}-mobile-reply-light.png`.
 - DECISION: a turn with no reply and no activity row still shows a bare "Worked for 0s" line in the timeline. Hide it too?
+
+### Fix 3: sub-agent-pinned-row-steady: PASSED
+
+Commit: "Keep the pinned sub-agent row steady while scrolling".
+
+- **What changed:** the strip above the composer now lists only the sub-agents that are working, whatever the scroll position. A sub-agent leaves it as soon as it finishes, fails or is interrupted, and its card in the timeline shows how it ended. Last night's check of whether the card is on screen is gone, so scrolling never adds or removes the strip, and the composer and timeline stay put.
+- **Same word for the same state:** the strip no longer shows finished, failed or interrupted sub-agents at all, so "Failed" in the strip against "interrupted" on the card can't happen. While it works, both read the same: the step count and the running time.
+- **Files touched:** `apps/desktop/src/agents/pinned-sub-agents.tsx`, `apps/desktop/src/agents/chat.tsx`, `apps/desktop/src/agents/running-sub-agents.ts` (doc comment only), `e2e/sub-agent-pane.spec.ts`.
+- **Conflict overlaps:** `chat.tsx` is on the list (both prototype branches). The edit is one word in an import and one in a call: the strip is now given `runningSubAgents`, which already existed, instead of `pinnedSubAgents`.
+- **Spec:** `sub-agent-pane.spec.ts` now checks that a working sub-agent is pinned while its card is on screen, and that the strip is gone once it finishes. That replaces last night's checks for the opposite.
+- **Reproduced, with the "background" fixture plus "long-reply", messages held back so the sub-agent kept working, then 24 wheel steps up and down:**
+
+  | State              | Before: strip shown           | Before: timeline bottom | After: strip shown | After: timeline bottom |
+  | ------------------ | ----------------------------- | ----------------------- | ------------------ | ---------------------- |
+  | Sub-agent working  | came and went with the scroll | 605 and 567 px          | always             | 567 px                 |
+  | Sub-agent finished | came and went with the scroll | 605 and 567 px          | never              | 605 px                 |
+
+  The composer's text box stayed at 716 px throughout; the strip takes its height from the timeline, so the timeline's bottom edge is what moved.
+
+- **Gate:** format and type-check clean; lint has only the 2 PRE-EXISTING warnings. Desktop unit tests 1093 passed. `sub-agent-pane`, `chat` and `supervisor` specs: 21 passed.
+- **Review:** no rule breaks. Fixed: the first version filtered finished ones inside the strip while `chat.tsx` still passed them, and `pinnedSubAgents`' comment still described the old strip. Not changed: `pinnedSubAgents` and its unit test still return the latest batch's finished sub-agents, because `runningSubAgents` builds on it; the card's `data-sub-agent` attribute, now unread, came from `main`.
+- **Mobile:** the phone demo's only sub-agent has finished, so neither build pins anything there, and the timeline held still while scrolling. Light only (the demo ignores dark mode).
+- **Screenshots:** `screens/sub-agent-pinned-row-steady/{before,after}-{running-at-bottom,running-card-in-view,ended-card-in-view,ended-at-bottom}-{light,dark}.png`, `{before,after}-mobile-light.png`.
+- DECISION: a finished sub-agent's result can no longer be opened from the strip; it is opened from its card in the timeline. Last night's "latest batch stays pinned, finished" behaviour is gone by this rule.
