@@ -559,6 +559,7 @@ export function Chat({
   // A new chat has nothing to load.
   const slowLoad = useSlowLoad(conversation.loading === "latest" && !fresh);
   const connected = canEdit && connection?.state.status === "ready";
+  const reachable = connection?.state.status === "ready";
   const canResume =
     agent &&
     conversation.ready &&
@@ -682,14 +683,12 @@ export function Chat({
           Implement plan
         </Button>
       )}
+      {/* They hide only while the machine is not ready, not while a workspace change saves:
+          their buttons ask the machine about accounts and touch nothing a save could race. */}
       {agent && (
-        <AgentAccountPrompt
-          agent={agent}
-          canEdit={!!connected}
-          onInstallPrompt={setInstallPrompt}
-        />
+        <AgentAccountPrompt agent={agent} canEdit={reachable} onInstallPrompt={setInstallPrompt} />
       )}
-      {agent && <AgentLimitPrompt agent={agent} canEdit={!!connected} />}
+      {agent && <AgentLimitPrompt agent={agent} canEdit={reachable} />}
     </>
   );
   const composer = agent && (
