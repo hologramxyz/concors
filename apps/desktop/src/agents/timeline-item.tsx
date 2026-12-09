@@ -230,18 +230,21 @@ function TimelineItemRow({
       />
     );
   if (item.kind === "system" && item.origin) return <SupervisorNotice item={item} />;
-  if (item.kind === "system")
+  if (item.kind === "system") {
+    const worked =
+      item.id === `turn:${item.turnId}` && item.status === "completed" && /^\d+s$/.test(item.text)
+        ? formatDuration(Number(item.text.slice(0, -1)))
+        : null;
+    // A turn under a second has no time worth a line; the reply footer drops "0s" the same way.
+    if (worked === "0s") return null;
     return (
       <article className="flex items-center gap-2 text-sm text-muted-foreground">
         <span className="min-w-0 break-words whitespace-pre-wrap">
-          {item.id === `turn:${item.turnId}` &&
-          item.status === "completed" &&
-          /^\d+s$/.test(item.text)
-            ? `Worked for ${formatDuration(Number(item.text.slice(0, -1)))}`
-            : `${item.title}${item.text ? `: ${item.text}` : ""}`}
+          {worked ? `Worked for ${worked}` : `${item.title}${item.text ? `: ${item.text}` : ""}`}
         </span>
       </article>
     );
+  }
   const detail = toolDetail(item);
   const display = buildToolCallDisplayModel({
     name: toolDisplayName(item.title),

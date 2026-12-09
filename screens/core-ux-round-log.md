@@ -793,3 +793,22 @@ Commit: "Count only the steps an activity row opens to".
 - DECISION: while a turn runs, the count can go down: one thought and one call read "2 steps", and when a second call joins that run it becomes one summing line, "1 step".
 - DECISION: ten calls together read "1 step", because they open to one summing line.
 - DECISION: a summing line counts as one row, so "2 steps" can open to "Ran rg --files" and "Ran 2 commands", three calls in all. That follows the rule as written; counting calls instead would bring back the mismatch with the rows.
+
+### Fix A2: no-bare-zero-seconds-line: PASSED
+
+Commit: "Don't show Worked for 0s on an empty turn".
+
+- **What changed:** a turn under a second that has no reply and no activity row no longer shows a "Worked for 0s" line of its own; nothing is shown for it. A turn of a second or more still gets its line ("Worked for 4s").
+- **Every place that could print "Worked for 0s", and what each does now:**
+  - The activity row (`turn-activity.tsx`): already showed the step count instead (overnight slice 3).
+  - The reply footer (`timeline-item.tsx`, the assistant row): already dropped it (fix 2 of the review fixes).
+  - The bare turn line in the chat (`completedTurnFooters` in `duration.ts`): now hides the line when it would read "0s", so no empty row is left in the timeline.
+  - The same bare line in the sub-agent panel's timeline, which draws rows through `TimelineItem` directly: `TimelineItem` now draws nothing for it.
+  - Running timers (`activity.tsx`, the sub-agent card and pinned row) count up while working and never say "Worked for"; the card and pinned row already hide 0s.
+- **Files:** `apps/desktop/src/agents/duration.ts`, `duration.test.ts` (1 new test), `timeline-item.tsx`, `e2e/chat.spec.ts`.
+- **Conflict overlaps:** `timeline-item.tsx` (both prototype branches): the system-row branch only.
+- **Reproduced with the "question" fixture, which ends the turn as soon as the question is answered:** before, the timeline read "Questions: Which color?: Blue" then "Worked for 0s"; after, only the answer.
+- **Spec:** `chat.spec.ts` waited for that bare line as the question turn's finish. It no longer does; once the next turn has replied, it checks that the question turn shows no time.
+- **Review:** no rule breaks; every place is covered (the chat, the sub-agent panel, the reply footer, the activity row; the phone loads the same bundle). Fixed: the spec's first version could pass before the question turn had ended. Not changed: the sub-agent panel's path has no unit test of its own; it is the same check in `TimelineItem`.
+- **Gate:** format and type-check clean; lint only the 2 PRE-EXISTING warnings. Desktop unit tests 1093 passed. Specs `agent-composer`, `chat`, `chat-primitives`, `supervisor`, `sub-agent-pane`: all pass.
+- **Screenshots:** `screens/no-bare-zero-seconds-line/{before,after}-empty-turn-{light,dark}.png`.

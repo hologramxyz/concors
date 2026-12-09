@@ -25,6 +25,8 @@ export function completedTurnFooters(
       durations.set(target, formatDuration(Number(match[1])));
       hidden.add(item.id);
     }
+    // With nowhere else to go, a turn under a second would read "Worked for 0s" on a line of its own.
+    else if (match && formatDuration(Number(match[1])) === "0s") hidden.add(item.id);
   }
   return { durations, hidden };
 }
