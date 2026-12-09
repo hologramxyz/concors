@@ -812,3 +812,9 @@ Commit: "Don't show Worked for 0s on an empty turn".
 - **Review:** no rule breaks; every place is covered (the chat, the sub-agent panel, the reply footer, the activity row; the phone loads the same bundle). Fixed: the spec's first version could pass before the question turn had ended. Not changed: the sub-agent panel's path has no unit test of its own; it is the same check in `TimelineItem`.
 - **Gate:** format and type-check clean; lint only the 2 PRE-EXISTING warnings. Desktop unit tests 1093 passed. Specs `agent-composer`, `chat`, `chat-primitives`, `supervisor`, `sub-agent-pane`: all pass.
 - **Screenshots:** `screens/no-bare-zero-seconds-line/{before,after}-empty-turn-{light,dark}.png`.
+
+### End of Part A: checks on the whole branch
+
+- Format and type-check clean; lint only the 2 PRE-EXISTING warnings.
+- Unit tests all pass (desktop 1093, daemon 776, mobile 251, and the packages).
+- The whole desktop browser suite (374 tests): 47 failed in the long run, and 40 of them passed when run again. The 7 that failed again are all PRE-EXISTING: `agent-keyboard.spec.ts:28`, `files.spec.ts:267`, `setup.spec.ts:163`, `shortcuts.spec.ts:427`, and `window-controls.spec.ts` (3 tests, which need their own config).
