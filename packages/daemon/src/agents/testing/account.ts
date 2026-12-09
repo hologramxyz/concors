@@ -44,6 +44,8 @@ export class TestAccountBackend implements AccountBackend {
     }
     if (engine === "claude")
       return { url: "https://claude.com/cai/oauth/authorize", input: "code" as const };
+    if (engine === "antigravity")
+      return { url: "https://accounts.google.com/o/oauth2/auth", input: "code" as const };
     return { input: "api-key" as const };
   }
   async complete(value: string) {

@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import type { DaemonConnection } from "@concors/daemon-client";
 import { DOWNLOAD_RANGE_BYTES, FILE_RANGE_DOWNLOAD_CAPABILITY } from "@concors/protocol";
-import { downloadProjectFile, FileTooLargeError } from "./download";
+import { downloadProjectFile, FileTooLargeError, projectFileStat } from "./download";
 
 const target = { projectId: "p", epoch: "e", directory: "/d", path: "clip.mp4" };
 
@@ -54,4 +54,17 @@ it("stops asking for pieces once cancelled", async () => {
   });
   await expect(cancelled).rejects.toThrow();
   expect(requestFile.mock.calls.length).toBeLessThan(10);
+});
+
+it("tells a file's size and modified time from one byte, and reports them while reading", async () => {
+  const { connection, requestFile } = machine(DOWNLOAD_RANGE_BYTES * 3);
+  expect(await projectFileStat(connection, target as never)).toEqual({
+    size: DOWNLOAD_RANGE_BYTES * 3,
+    modified: 1,
+  });
+  expect(requestFile).toHaveBeenCalledTimes(1);
+  expect(requestFile.mock.calls[0]?.[0]).toMatchObject({ offset: 0, length: 1 });
+  const onStat = vi.fn();
+  await downloadProjectFile(connection, target as never, undefined, { onStat });
+  expect(onStat).toHaveBeenCalledExactlyOnceWith({ size: DOWNLOAD_RANGE_BYTES * 3, modified: 1 });
 });

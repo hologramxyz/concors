@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  subscriptionEngine,
   AgentAccountSchema,
   type AgentAccount,
   type AgentAccountAction,
@@ -30,8 +31,9 @@ export const accountBackendFactory =
     const refuse = async () => {
       throw new Error("Sign-in cannot approve agent tools");
     };
-    // Antigravity runs on the shared ACP engine, so it is told apart by its preset.
-    const antigravity = config.id === "antigravity";
+    // Antigravity runs on the shared ACP engine, so it is told apart by its preset, and its
+    // Google accounts by being accounts of the ACP engine.
+    const antigravity = subscriptionEngine(config) === "antigravity";
     if (!antigravity && !["claude", "codex", "opencode"].includes(config.engine))
       throw new Error("Sign in through this agent's CLI on the machine.");
     // A chat checks and renews the account it runs under, the machine-wide active subscription

@@ -61,6 +61,8 @@ export interface ProtocolEndpointOptions {
   readonly gitHub?: GitHubSource;
   readonly speechModelsDirectory?: string;
   readonly claudeHome?: string;
+  /** Test-only: whether this machine can hold Google accounts, whatever its platform. */
+  readonly googleAccounts?: boolean;
   readonly state: DaemonState;
   readonly workspace: WorkspaceStore;
   /** How long a freshly-opened socket may stay silent before we drop it. */
@@ -187,6 +189,7 @@ export function registerProtocolEndpoint(
       ? join(dirname(attachments), "providers")
       : attachments + "-providers",
     options.claudeHome,
+    options.googleAccounts === undefined ? {} : { googleAccounts: options.googleAccounts },
   );
   const plugins = new AgentPlugins(providers);
   const themes = new ThemeRegistry(
