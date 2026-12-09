@@ -398,3 +398,81 @@ Clone repository shares the dialog but not the picker, and New workspace uses ne
 - **How a Mac is detected.** No machine reports its OS. A machine counts as a Mac when the home folder it reports is under `/Users/`. Before its first answer, the desktop app treats this computer as a Mac when the app itself runs on one. A phone talking directly to a Mac gets no hint if the very first read times out. A daemon field for the OS would make this exact.
 - **The Open line and the button repeat each other.** Both start with "Open" ("Open ~/…/agent-sandbox" and "Open agent-sandbox"). Should the line show just the path?
 - **Clone's description.** The Clone repository dialog keeps "Bring a repository into your workspace." That is not the picker, so it was left alone, but it is the same kind of helper line.
+
+## Slice 6: open-folder-layout
+
+**PASSED.** The commit is the one that adds this entry ("Give the Open folder dialog places and a breadcrumb"). Took about 50 minutes (00:49 to 01:38).
+
+### What changed
+
+- **Layout:** Open folder now uses the Clone dialog's existing wide frame: a header, a body that takes the height, and a footer bar with Cancel and Open at the bottom right. Inside it:
+  - a breadcrumb of the current folder on top, beside a hidden-folders toggle;
+  - the filter field;
+  - places on the left and the folder list on the right, filling the height.
+- **Places:** Home, then Desktop, Documents and Downloads when home has them, then up to four recent folders. Recent folders are the folders that hold this machine's open and recently closed workspaces, which the app already keeps.
+- **Breadcrumb:** each folder in it goes there. Its empty end, or ⌘L (Ctrl+L elsewhere), turns it into the path field. Enter goes there, and Escape or leaving the field goes back to the breadcrumb without closing the dialog. The Home, Up and Go buttons are gone.
+- **Hidden folders:** the checkbox is replaced by the file tree's eye toggle.
+- **Title:** reads "Open folder on <machine>" when the account has other machines.
+- **Phone:** places become a scrolling row of chips above the list, and every control is at least 44 pt.
+
+- **Files:** `apps/desktop/src/workspace/folder-picker.tsx`, `folder-path.ts` and its test, `project-setup-dialog.tsx`, and `apps/desktop/src/App.tsx`. App.tsx passes the machine name and reads the switcher's machine list from its cache, which adds no new kind of request.
+- **Specs updated on purpose:** `e2e/support/projects.ts`, `e2e/projects.spec.ts`, `corner-style.spec.ts`, `project-dialog-focus.spec.ts` and `apps/mobile/e2e/mobile.spec.ts`. They now open the path field with "Type a path" instead of Go.
+- **New spec:** in `e2e/projects.spec.ts`, for the breadcrumb, ⌘L, Escape and Places.
+- **Conflict-list overlap:** `App.tsx` is changed by both prototype branches. This edit is 6 lines next to the selected machine.
+
+### Gate
+
+- **Format, type-check, unit tests:** clean. Lint has only the 2 PRE-EXISTING warnings. Desktop unit tests: 1093 passed, including breadcrumb, parent, join, recents and typed-path cases.
+- **Desktop specs:** project-dialog-focus, sidebar-nav, projects (also 3 repeats, 9 of 9), dialogs, folder-workspaces, sidebar-polish, terminal-clipboard, corner-style, machine-selection, setup and github.
+  - All passed apart from the known `setup.spec.ts:163` and the flaky `github.spec.ts:228`.
+  - `projects.spec.ts:7` failed once in a long run and passed 3 times in a row on its own.
+- **Mobile suite:** all 80 passed.
+- **Reproduction**, in a fake home "sam" with Documents/Holo Work/Concors/{agent-sandbox, concors}, Desktop, Downloads, Music and .config:
+
+  | Check                                                | Result                                                                                                                                      |
+  | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Mouse clicks to open `~/Documents/Holo Work/Concors` | before: 6 ("+", Open folder, Documents, Holo Work, Concors, Open)                                                                           |
+  |                                                      | after, through the list: still 6                                                                                                            |
+  |                                                      | after, with the recent place: 4 ("+", Open folder, Concors, "Open Concors")                                                                 |
+  | Places' Documents                                    | reaches ~/Documents in one click from any folder                                                                                            |
+  | Breadcrumb                                           | a crumb went up; Type a path, then Escape, came back with the dialog open; ⌘L focused the field                                             |
+  | Hidden folders                                       | toggle showed and hid `.config`                                                                                                             |
+  | Slow read (4 s)                                      | the breadcrumb already showed the folder being loaded, and Open waited                                                                      |
+  | Timed-out read                                       | "Couldn't read this folder." with Retry, as slice 5 left it                                                                                 |
+  | Title                                                | "Open folder on This computer" with a second test machine present; "Open folder on Second machine" after switching. Fake home "robin" there |
+  | Phone demo                                           | places in a row, breadcrumb and chips 44 pt tall, list 208 px, "Open demo"                                                                  |
+
+- **Review:**
+  - **Fixed:** setup progress rendered below the new frame. It now sits in the footer bar.
+  - **Fixed:** leaving the path field kept the abandoned text. It now restores the path.
+  - **Fixed:** focus was lost after Enter.
+  - **Fixed:** Escape was caught during IME composition.
+  - **Fixed:** during an error, places and the breadcrumb highlighted the previous folder. They now follow the folder asked for.
+  - **Fixed:** on the phone, the list was 160 px and the breadcrumb and "Type a path" were under 44 pt.
+  - **Fixed:** there was no spec for Escape, ⌘L or Places.
+  - **Not done:** starting in the parent of the newest workspace (DECISION).
+  - **Logged:** the phone title, the capital "This computer", and recents ordering and labels (DECISIONS).
+  - **Removed:** one screenshot run had shown the real home folder for the second machine. Both files were deleted before anything was committed, and the shots were retaken in a fake home.
+  - The temp-folder path in `after-4-typing-a-path` is the test's own temp folder, not home.
+
+### Screenshots
+
+`screens/open-folder-layout/`:
+
+- `before-` and `after-1-opened-at-home-{light,dark}`
+- `before-` and `after-2-three-levels-down-{light,dark}`
+- `after-3-recent-place-{light,dark}`
+- `after-4-typing-a-path-{light,dark}`
+- `after-5-hidden-folders-shown-{light,dark}`
+- `after-6-slow-read-{light,dark}`
+- `after-7-timed-out-{light,dark}`
+- `before-` and `after-8-second-machine-{light,dark}`
+- `before-` and `after-9-mobile-open-folder-light` (the mobile demo ignores emulated dark mode)
+
+### DECISIONS
+
+- **Start folder.** The dialog still starts at `~`. The app does not record when a workspace was opened, only the order of open workspaces and when closed ones closed. So "the parent of the most recently opened workspace" is not known. Using the newest closed one, or the last open one, would be a guess. The recent places put that folder one click away instead.
+- **Recent places.** These are the folders that hold this machine's workspaces: closed ones newest first, then open ones, at most four. Workspace folders themselves are not listed, because opening one only focuses that workspace. Two recents with the same name are told apart only by their tooltip.
+- **Native Open window.** The macOS Open window was not added; it needs a new Tauri plugin.
+- **Phone title.** On the phone the title stays "Open folder": the mobile shell does not pass a machine name, and the change would be in `mobile/shell.tsx`.
+- **Machine name capitalisation.** The title uses the switcher's own label, so it reads "Open folder on This computer", capitalised.

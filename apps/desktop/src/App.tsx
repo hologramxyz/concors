@@ -96,7 +96,7 @@ import { hasFinishedOrBypassedSetup, useSetupRecord } from "@/setup/store";
 import { APP_VERSION } from "@/version";
 import { dismissWhatsNew, useWhatsNew } from "@/whats-new/store";
 import { UpdatedToast, Walkthrough } from "@/whats-new/walkthrough";
-import { machineListResource, SETTLING_POLL_MS } from "@/machines/use-machines";
+import { machineListResource, SETTLING_POLL_MS, useMachineList } from "@/machines/use-machines";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 
 const subscribeToNothing = () => () => undefined;
@@ -247,6 +247,9 @@ function AppContent() {
     runtimeUser && startupFailure?.user === runtimeUser ? startupFailure.message : null;
   const selectedHost = selectionHost?.scope === hostScope ? selectionHost.host : LOCAL_HOST;
   const selectedMachineId = selectedHost.machineId;
+  // The same list the machine switcher reads, from its cache: whether there is more than one machine.
+  const machineList = useMachineList(organizationId, !!organizationId);
+  const otherMachines = !!machineList.data?.some((machine) => machine.status !== "deleted");
   const endpoint = useMemo(
     () => resolveHostEndpoint(selectedHost, localEndpoint),
     [selectedHost, localEndpoint],
@@ -987,6 +990,8 @@ function AppContent() {
                         // Connecting GitHub belongs to an account; without one, clone by URL.
                         githubEnabled={!!account}
                         machineId={selectedMachineId}
+                        // Named only when there are other machines it could be confused with.
+                        machineName={otherMachines ? selectedHost.label : undefined}
                         mode={addingProject}
                         onClose={cancelProjectDialog}
                         onAdded={() => {

@@ -4,6 +4,7 @@ import { prepareClone } from "@/github/prepare-clone";
 import { api } from "@/auth/api";
 import { GitHubRepositoryPicker } from "@/github/repository-picker";
 import { FolderPicker } from "./folder-picker";
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import type { ProjectSetup } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
@@ -24,9 +25,12 @@ export function ProjectSetupDialog({
   open = true,
   mode,
   machineId = "local",
+  machineName,
   githubEnabled = true,
 }: {
   machineId?: string;
+  /** The browsed machine's name, given when there is more than one to tell apart. */
+  machineName?: string | undefined;
   githubEnabled?: boolean;
   mode: "open" | "clone";
   onClose: () => void;
@@ -72,6 +76,10 @@ export function ProjectSetupDialog({
   }
   const busy = pending || active?.status === "working";
   const choosing = mode === "clone" && step === "repository";
+  // A frame of header, body and footer bar; a phone's sheet brings its own, so Open folder there
+  // keeps the plain layout.
+  const compact = useContext(CompactLayoutContext);
+  const framed = mode === "clone" || !compact;
   const selectRepository = (value: string) => {
     if (value !== repository) setCustomDirectory(null);
     setRepository(value);
@@ -119,17 +127,23 @@ export function ProjectSetupDialog({
       }}
     >
       <DialogContent
-        size={mode === "clone" ? "wide" : "default"}
+        size={framed ? "wide" : "default"}
         // Open folder says what it does in its title and its button, with nothing to add below.
         {...(mode === "open" ? { "aria-describedby": undefined } : {})}
         className={
-          mode === "clone"
+          framed
             ? "h-[min(680px,calc(100dvh-2rem))] max-w-4xl gap-0 overflow-hidden p-0"
             : undefined
         }
       >
-        <DialogHeader className={mode === "clone" ? "border-b px-6 py-5 pr-14" : undefined}>
-          <DialogTitle>{mode === "open" ? "Open folder" : "Clone repository"}</DialogTitle>
+        <DialogHeader className={framed ? "border-b px-6 py-5 pr-14" : undefined}>
+          <DialogTitle>
+            {mode === "clone"
+              ? "Clone repository"
+              : machineName
+                ? `Open folder on ${machineName}`
+                : "Open folder"}
+          </DialogTitle>
           {mode === "clone" && (
             <DialogDescription>Bring a repository into your workspace.</DialogDescription>
           )}
@@ -160,7 +174,7 @@ export function ProjectSetupDialog({
           )}
         </DialogHeader>
         <form
-          className={mode === "clone" ? "flex min-h-0 flex-1 flex-col" : "space-y-4"}
+          className={framed ? "flex min-h-0 flex-1 flex-col" : "space-y-4"}
           onSubmit={(event) => {
             event.preventDefault();
             if (busy) return;
@@ -323,7 +337,9 @@ export function ProjectSetupDialog({
               )}
             </div>
           )}
-          <div className={mode === "clone" ? "shrink-0 border-t bg-muted/50 px-6 py-4" : ""}>
+          <div className={framed ? "shrink-0 border-t bg-muted/50 px-6 py-4" : ""}>
+            {/* Open folder's setup progress, inside the footer bar rather than below the frame. */}
+            {mode === "open" && progress && <div className="mb-3">{progress}</div>}
             {error && (
               <p role="alert" className="mb-3 text-sm text-destructive">
                 {error}
@@ -380,7 +396,6 @@ export function ProjectSetupDialog({
             </div>
           </div>
         </form>
-        {mode === "open" && progress}
       </DialogContent>
     </Dialog>
   );
