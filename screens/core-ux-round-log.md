@@ -1009,3 +1009,12 @@ Commit: "Say what a turn has done in its activity row".
   - **Timeline, composer and pane specs:** `agent-composer`, `chat-primitives`, `chat-to-workspace`, `chat`, `chat-switch-scroll`, `composer-reconnect`, `composer-short-pane`, `composer-one-row`, `composer-autosize`, `composer-drop`, `composer-menus-sidebar`, `supervisor`, `supervisor-overview`, `sub-agent-pane`, `agent-keyboard`, `chat-follow`, `chat-history`, `steer`, `desktop-polish`, `terminal-agents`, `message-navigation`, `pane-resize`, `pane-drag`, `pane-fork` and `small-panes`. 92 passed.
   - **Failures:** `agent-keyboard.spec.ts:28` is PRE-EXISTING. Seven `supervisor.spec.ts` tests failed late in that long run, when the test daemon's Supervisor fixture ended "failed"; run on its own, `supervisor.spec.ts` passed all 17.
   - **Phone:** `e2e-direct/direct.spec.ts` passed.
+
+### Final polish on feat/native-open-folder-clean
+
+- `polish/core-ux-clean` merged in with a merge commit. The only conflict was this log, where both sections were kept.
+- Format and type-check clean; lint only the 2 PRE-EXISTING warnings. Unit tests all pass: desktop 1111, daemon 776, mobile 251, and the packages. `cargo check` passes.
+- **Specs:**
+  - **Timeline, composer and pane specs, plus the Open folder and projects specs** (`projects`, `project-dialog-focus`, `dialogs`, `sidebar-nav`, `corner-style`, `setup`, `folder-workspaces`): 85 passed.
+  - **Failures:** `agent-keyboard.spec.ts:28` and `setup.spec.ts:163` are PRE-EXISTING. `sidebar-nav.spec.ts:75` failed late in the long run and passed when run on its own (3 of 3).
+  - **Supervisor:** `supervisor` and `supervisor-overview`, run on their own, passed 27 of 27.
