@@ -2,9 +2,9 @@ import { memo, type ReactNode, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Collapse } from "./collapse";
 import {
+  actionCount,
   activityFailureLabel,
   isActivityStep,
-  runShownRows,
   stepSummary,
   summedRun,
 } from "./step-groups";
@@ -60,13 +60,10 @@ function TurnActivityGroup({
     if (last?.folded === folded) last.rows.push(row);
     else sections.push({ id: row.id, folded, rows: [row] });
   }
-  // The rows the header opens to, thinking included, across every run of steps in the turn, even
-  // those a reply splits off: a run of two calls or more opens as its one summing line.
-  const steps = sections.reduce(
-    (count, section) => count + (section.folded ? runShownRows(section.rows) : 0),
-    0,
-  );
-  // How long the turn worked once it has ended, else how many rows it opens to: a running turn's
+  // The calls and thoughts the header opens to, across every run of steps in its span, each call
+  // a summing line sums included.
+  const steps = actionCount(rows);
+  // How long the turn worked once it has ended, else how many actions it holds: a running turn's
   // progress shows on the live line above the composer, and "0s" says nothing.
   const label =
     duration && duration !== "0s"
