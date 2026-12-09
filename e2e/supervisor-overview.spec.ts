@@ -74,7 +74,8 @@ test("Overview loads activity before showing its empty state", async ({ page }) 
   const overview = list(page);
   const loading = overview.getByRole("status").filter({ hasText: "Loading Overview…" });
   await expect(loading.locator("svg")).toBeVisible();
-  await expect(overview.getByText("Chats appear here", { exact: false })).toBeHidden();
+  // No groups at 0 while it loads: they would say there is nothing.
+  await expect(overview.getByRole("region", { name: "Done" })).toHaveCount(0);
   release.resolve(undefined);
   await expect(loading).toBeHidden();
 });
@@ -154,17 +155,17 @@ test("Overview shows each session's status, what it needs, and the gist of its o
       animations: "disabled",
     });
 
-    // A row opens its session; seen, it is done, and Done starts folded.
+    // A row opens its session; seen, it is done, and Done starts open like the other groups.
     await ready.getByRole("button", { name: /Game QA/ }).click();
     await expect(page.getByTestId("supervisor-page")).toHaveCount(0);
     await overviewNav(page).click();
     const done = overview.getByRole("region", { name: "Done" });
     // Its header reads its name, then its count.
     const doneToggle = done.locator("h2 button");
-    await expect(doneToggle).toHaveAttribute("aria-expanded", "false");
-    await expect(done.getByRole("button", { name: /Game QA/ })).toBeHidden();
-    await doneToggle.click();
+    await expect(doneToggle).toHaveAttribute("aria-expanded", "true");
     await expect(done.getByRole("button", { name: /Game QA/ })).toBeVisible();
+    await doneToggle.click();
+    await expect(done.getByRole("button", { name: /Game QA/ })).toBeHidden();
   } finally {
     await cleanup();
   }

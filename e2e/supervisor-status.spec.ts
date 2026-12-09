@@ -763,7 +763,7 @@ test("a 90-character chat name: its mention chip stays inside, two mentions shar
   }
 });
 
-test("with no chats at all, Overview says chats appear once they reply, and the Supervisor suggests nothing", async ({
+test("with no chats at all, Overview shows its four groups at 0, and the Supervisor suggests nothing", async ({
   page,
 }) => {
   test.setTimeout(60_000);
@@ -777,13 +777,14 @@ test("with no chats at all, Overview says chats appear once they reply, and the 
     );
     test.skip(chats.length > 0, "Chats from another spec are still on the shared daemon.");
     const popup = await openPopup(page);
-    await expect(
-      page
-        .locator("[data-overview-list]")
-        .getByText("Chats appear here once they reply, grouped by what they need.", {
-          exact: true,
-        }),
-    ).toBeVisible();
+    // Every group keeps its header at 0 with no rows, as the Board keeps its columns.
+    const list = page.locator("[data-overview-list]");
+    for (const group of ["Needs you", "Working", "Ready for review", "Done"]) {
+      const region = list.getByRole("region", { name: group });
+      await expect(region).toBeVisible();
+      await expect(region.locator("h2")).toContainText("0");
+      await expect(region.getByRole("listitem")).toHaveCount(0);
+    }
     await expect(page.locator("[data-overview-list]")).not.toContainText(/sessions/i);
     const reply = replyOf(popup);
     await reply.waitFor();

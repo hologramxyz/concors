@@ -49,7 +49,8 @@ export function GroupCount({ group, count }: { group: string; count: number }) {
 /**
  * Overview's List: every chat at a glance, grouped by what it needs (Needs you, Working, Ready for
  * review, Done), each saying what it needs and what it last said, so chats need not be opened one
- * by one to know where they stand. Done starts folded. It is drawn with the sidebar's own parts
+ * by one to know where they stand. All four always show, empty ones at 0, as the Board's columns
+ * do. It is drawn with the sidebar's own parts
  * (sections, rows, dots, spinner), so the two read as one product. A Needs you row expands in
  * place on a desktop, one at a time, and opens its chat on a phone; any other row opens its chat.
  */
@@ -109,49 +110,51 @@ export function OverviewList({
           Loading Overview…
         </p>
       )}
-      {!loading && !warning && !rows.length && (
-        <SidebarEmpty>Chats appear here once they reply, grouped by what they need.</SidebarEmpty>
-      )}
-      {overviewGroups.map((group) => {
-        const grouped = rows.filter((row) => row.group === group);
-        const { listed: recent, earlier } = earlierFold(grouped);
-        // Done shows its latest few and every unopened finish until it is asked for all; the rest,
-        // Earlier included, wait behind "Show all", which then reads "Show fewer".
-        const folded = group === "Done" ? doneInView(recent, false) : { shown: recent, hidden: 0 };
-        const more = folded.hidden > 0;
-        const inView = more && doneAll ? recent : folded.shown;
-        const item = (row: OverviewRow) => (
-          <OverviewCard
-            key={row.agent.id}
-            row={row}
-            layout="row"
-            workspace={several ? (names.get(row.agent.projectId) ?? "") : ""}
-            now={now}
-            onOpen={() => open(row.agent)}
-            selected={!compact && reviewing === reviewKey(row)}
-            onAsk={(quote) => ask(row.agent, quote)}
-            canAsk={canAsk}
-            expand={
-              !compact && row.group === "Needs you" && canReview(row)
-                ? {
-                    open: expanded === reviewKey(row),
-                    onToggle: () =>
-                      setExpanded(expanded === reviewKey(row) ? null : reviewKey(row)),
-                    short: shortPaths(workspace, row.agent),
-                  }
-                : undefined
-            }
-          />
-        );
-        return (
-          grouped.length > 0 && (
+      {/* Not while it loads, nor when it could not load: four groups at 0 would say there is
+          nothing. With no chats at all, the four headers at 0 say so themselves, as the Board's
+          columns do. */}
+      {!loading &&
+        !(warning && !rows.length) &&
+        overviewGroups.map((group) => {
+          const grouped = rows.filter((row) => row.group === group);
+          const { listed: recent, earlier } = earlierFold(grouped);
+          // Done shows its latest few and every unopened finish until it is asked for all; the rest,
+          // Earlier included, wait behind "Show all", which then reads "Show fewer".
+          const folded =
+            group === "Done" ? doneInView(recent, false) : { shown: recent, hidden: 0 };
+          const more = folded.hidden > 0;
+          const inView = more && doneAll ? recent : folded.shown;
+          const item = (row: OverviewRow) => (
+            <OverviewCard
+              key={row.agent.id}
+              row={row}
+              layout="row"
+              workspace={several ? (names.get(row.agent.projectId) ?? "") : ""}
+              now={now}
+              onOpen={() => open(row.agent)}
+              selected={!compact && reviewing === reviewKey(row)}
+              onAsk={(quote) => ask(row.agent, quote)}
+              canAsk={canAsk}
+              expand={
+                !compact && row.group === "Needs you" && canReview(row)
+                  ? {
+                      open: expanded === reviewKey(row),
+                      onToggle: () =>
+                        setExpanded(expanded === reviewKey(row) ? null : reviewKey(row)),
+                      short: shortPaths(workspace, row.agent),
+                    }
+                  : undefined
+              }
+            />
+          );
+          // Every group keeps its header and count, as the Board keeps every column: an empty one
+          // shows 0 and no rows. All four start open.
+          return (
             <SidebarSection
               key={group}
               title={group}
               group
-              // Done is history, seen already: it starts folded to its header so what needs you,
-              // what runs and what is ready for review lead.
-              defaultExpanded={group !== "Done"}
+              defaultExpanded
               lead={<GroupIcon group={group} empty={grouped.length === 0} />}
               count={<GroupCount group={group} count={grouped.length} />}
               className={compact ? PHONE_BAND : BAND}
@@ -214,9 +217,8 @@ export function OverviewList({
                 )}
               </ul>
             </SidebarSection>
-          )
-        );
-      })}
+          );
+        })}
     </div>
   );
 
