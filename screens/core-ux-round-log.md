@@ -101,3 +101,79 @@ the same answers.
 ### DECISIONS
 
 - **Show a rejected resize at once.** The split cannot see a rejected resize: workspace commands report failure only to the app-wide error. Passing the command's result down to the split would let it fall back immediately instead of after 15 s. That means changing the `onCommand` prop's type through `App.tsx`, `project-workspace.tsx` and `pane-layout.tsx`, all on the conflict list. Worth it?
+
+## Slice 2: typing-not-locked-by-workspace-commands
+
+### Investigation, written before any code change
+
+- **What `pending` protects.** `execute()` in `App.tsx` sets it for every workspace command except `selection.set`, and clears it when the command settles.
+  - Each workspace command carries the project's `expectedVersion`. A second command sent before the first lands would carry a stale version, and the daemon would reject it.
+  - So the flag keeps workspace commands one at a time and in order, and stops double-clicked workspace actions.
+  - It has nothing to do with messages. The composer sends through agent requests, which carry no workspace version and never go through `execute()`. Nothing under `apps/desktop/src/agents/` sends a workspace command.
+  - Sending a message has its own guards: `sendingRef`, `busy`, and the receipt ID used for retries.
+- **What it disables today, through `canEdit`:**
+  - **Sidebar:** the Workspaces "+" menu, project and tab row menus (new tab, rename, close and the rest), row drag-reordering, and selecting a project through `canSelectProject`.
+  - **Tab bar:** new tab, the tab menus, tab drag and the previous, next and move-tab shortcuts.
+  - **Panes:** split, close, profile, fork and rename; the resize handle; pane drag.
+  - **Chat and terminal:**
+    - In chat: choosing a provider and the start buttons; the composer's textarea (`writable`); and its send button and controls (`connected`).
+    - The usage-limit prompt.
+    - Terminal restart, the mobile terminal keys and CLI install.
+  - **Shortcut:** the new-workspace shortcut.
+- **PR #315:** it changes only `composer.tsx`, the textarea's `disabled` line and the deferred-send path. This slice changes one expression in `chat.tsx`: what `writable` is computed from. The two do not share lines.
+- **Conclusion: safe as a UI-only change.**
+  - Typing is local to the draft, so it cannot reorder workspace commands.
+  - Sending stays gated by `connected`, which still includes `canEdit`. Enter or Send while a workspace change is saving does nothing and keeps the draft. Once it lands, sending works as before, and the existing guards still prevent a double send.
+
+### Result
+
+**PASSED.** The commit is the one that adds this entry ("Let people keep typing while a workspace change is saving"). Took about 25 minutes (23:26 to 23:50).
+
+#### What changed
+
+- **Typing no longer waits for workspace changes.** While a workspace change is saving, such as a resize or a new tab, every chat box keeps taking typing. Before, each one was disabled until the machine answered.
+- **Sending still waits.** Enter or Send during the save does nothing and keeps the draft. Once the change lands, sending works and the message goes once.
+- **Wider than a save:** the textarea also stays usable during the other moments the workspace is busy, such as a project launching or a new workspace being created. Sending waits in those cases too.
+
+- **Files:** `apps/desktop/src/agents/chat.tsx` (one expression) and `e2e/composer-reconnect.spec.ts` (one new test).
+- **Conflict-list overlap:** `chat.tsx` is changed by both prototype branches. This is a 3-line edit.
+- **PR #315:** it touches `composer.tsx` only, so the lines do not overlap. Once #315 merges, both changes feed the same textarea's disabled state and should be checked together.
+
+#### Gate
+
+- **Format, type-check, unit tests:** clean. Lint has only the 2 PRE-EXISTING warnings. Desktop unit tests: 1082 passed.
+- **Desktop specs, 46 passed:** agent-composer, composer-autosize, composer-drop, composer-menus-sidebar, composer-one-row, composer-reconnect, composer-short-pane, chat, chat-draft-recovery, steer, slash-commands, dictation, pane-resize, small-panes and session-continuity.
+- **Mobile specs, 10 passed:** the `mobile.spec.ts` composer and draft tests (`apps/mobile/playwright.config.mts`). The mobile shell shares this chat.
+- **New spec:** it fails on the old code and passes now. Each answer is held back for 4 s, and the spec checks that:
+  - both composers stay enabled while the resize saves,
+  - typing goes in,
+  - Enter during the save keeps the draft and sends nothing,
+  - the caret and focus are unchanged when the save lands,
+  - exactly one send goes out after it lands.
+- **Reproduction:** I typed in a split chat, dragged the divider with a 4 s answer, and kept typing.
+  - **Before:** the box was disabled for the whole 4 s.
+  - **After:** the text went in. The caret stayed at 25 with focus kept when the save landed. One send went out, and the message showed once in the log.
+- **Review:** it found no correctness problems.
+  - **Fixed:** the DECISION lines were missing.
+  - **Fixed:** the log now says the change is wider than a save.
+  - **Fixed:** the double-send check now waits a second, then asserts exactly one send with the right text.
+  - **Fixed:** the second composer is now checked too.
+  - **Fixed:** the "before" screenshots had been taken after the save landed, because the click waited for the box to re-enable. They were retaken 0.3 s into the save.
+  - **Logged, not fixed:** the account card hides during a save and moves the composer (DECISION below).
+
+#### Screenshots
+
+`screens/typing-not-locked-by-workspace-commands/`:
+
+- `before-0.3s-into-4s-save-light.png` and `before-0.5s-into-4s-save-dark.png` (the draft greyed out)
+- `after-0.3s-into-4s-save-light.png` and `after-0.5s-into-4s-save-dark.png`
+- `after-typed-during-save-light.png` and `after-typed-during-save-dark.png`
+
+#### DECISIONS
+
+- **Controls that still lock during a save.** The Workspaces "+" menu, tab and pane menus, the resize handle, pane drag and the tab shortcuts still lock while any workspace change saves (also setup item 13). Each workspace command carries the project version, so a second one sent too early would be rejected.
+  - **Suggestion:** queue a second workspace command behind the first, and send it with the new version once the first lands, instead of disabling the controls.
+  - **Smaller option:** keep the "+" menu and tab selection usable, since opening a menu sends nothing. Only the item chosen would wait.
+- **The account card hides during a save.** The usage-limit prompt and the "Connect your ChatGPT account" card hide during a save, because they follow `connected`. Hiding them moves the composer up by about 60 px, and it moves back when the save lands.
+  - **Suggestion:** gate those cards on the machine being ready, not on `pending`.
+- **Terminal keys on mobile.** The terminal's mobile key bar, terminal restart and CLI install also lock during a save. Should terminal input follow the composer?
