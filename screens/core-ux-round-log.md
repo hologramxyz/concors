@@ -831,6 +831,35 @@ Commit: "Don't show Worked for 0s on an empty turn".
 - Unit tests all pass (desktop 1093, daemon 776, mobile 251, and the packages).
 - The whole desktop browser suite (374 tests): 47 failed in the long run, and 40 of them passed when run again. The 7 that failed again are all PRE-EXISTING: `agent-keyboard.spec.ts:28`, `files.spec.ts:267`, `setup.spec.ts:163`, `shortcuts.spec.ts:427`, and `window-controls.spec.ts` (3 tests, which need their own config).
 
+### Fix B1: native-open-folder-progress: PASSED (branch `feat/native-open-folder`)
+
+`polish-core-ux` (with Part A) was merged in first, with a merge commit; the only conflict was this log, where both branches had added a section, and both were kept.
+
+Commit: "Show progress while a picked folder opens, and give up after a limit".
+
+- **What changed:** from the moment the system folder window closes with a folder until the workspace appears, a notice at the top of the window reads "Setting up your project…" with a turning spinner. If the setup has not finished after 20 seconds, or the connection drops, the in-app Open folder dialog opens at that folder with its existing message, "Could not start project setup", as a failed open already did. Picking the same folder again while it is still being set up starts nothing new; the first setup carries on.
+- **The loading pattern reused:** the in-app Open folder dialog's own: its LoaderCircle spinner (the Open button's busy state) and its words for a project being set up ("Setting up your project…", from its progress section), shown in the notice the app already uses at the top of the window for a new workspace's error (same markup and motion). No new component or copy.
+- **Files:** `apps/desktop/src/App.tsx`, `apps/desktop/src/workspace/start-project.ts` (the 20 s limit and the dropped connection), `start-project.test.ts`, `open-folder.ts` (a folder already being set up is not set up again), `open-folder.test.ts`.
+- **Checked in the browser build with the desktop bridge faked** (the app believing it runs in Tauri, the system window returning a temp folder, the local daemon being the e2e one), with daemon messages held back:
+
+  | Case                                      | Before                                        | After                                                                                                  |
+  | ----------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+  | Every message held 4 s                    | nothing shows; the workspace appears at 4.5 s | the notice shows from 0.5 s; the workspace appears at 4.4 s and the notice goes                        |
+  | Setup status never sent                   | nothing shows, ever                           | the notice shows; at 20.7 s the in-app dialog opens at the folder with "Could not start project setup" |
+  | Connection dropped mid-setup              | nothing shows, ever                           | the in-app dialog opens 0.8 s after the drop, with the same message                                    |
+  | Same folder picked twice while it sets up | (not reached)                                 | one notice, one setup, one workspace                                                                   |
+
+  In the never-answers case only the status messages were held back, so the daemon did open the folder behind the dialog; a daemon that really hangs would not.
+
+- **Unit tests (new):** the setup gives up at 20 s with the dialog's message and stops listening; it gives up when the connection drops; a folder still being set up is not set up again, while another folder is.
+- **Gate:** format, type-check clean; lint only the 2 PRE-EXISTING warnings. Desktop unit tests 1106 passed. Specs `projects`, `project-dialog-focus`, `dialogs`, `sidebar-nav`, `setup`: 13 passed, `setup.spec.ts:163` PRE-EXISTING. `cargo check` passes.
+- **Review:** no blockers. Fixed: the 20 s limit now runs from the moment the system window closes, the start request included (it used to start after the request, which has its own 10 s limit); a connection already gone when the wait starts is caught at once; the same-folder check ignores a trailing separator; the notice hides, and the app does not switch view, when another machine was chosen meanwhile; the spinner stops under reduced motion. Logged, not changed:
+  - After the limit or a drop, the daemon may still finish setting the folder up. The folder is then no longer guarded, so Open in the fallback dialog, or another pick, can start a second setup of it.
+  - The same-folder check compares paths as given (after dropping a trailing separator), not by case or through links; the system window gives the same path for the same folder.
+  - The notice copies the new-workspace error notice's classes rather than sharing them, and the two would overlap if both showed at once.
+- **Also changed in this commit:** one line of this log ("It needs a hand test on a Mac.") no longer names the username, so neither branch tip does.
+- **Screenshots:** `screens/native-open-folder-progress/{before,after}-{1-progress,2-workspace-opened,3-fallback-after-limit,4-fallback-after-drop}-{light,dark}.png`. The fallback shots show a temp folder path, with no username.
+
 ### Part C: clean branches for the pull requests
 
 Commit a391c92 put screenshots of a real home folder into the history of `polish-core-ux` and `feat/native-open-folder`, in a public repo. A later commit deleted the files, but the history keeps them. These two new branches were built so their history never held them:

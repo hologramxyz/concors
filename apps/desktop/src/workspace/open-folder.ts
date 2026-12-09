@@ -34,6 +34,7 @@ export async function openFolder({
   pick,
   openPicked,
   showInApp,
+  isOpening = () => false,
 }: {
   /** Running inside the desktop app's own window. */
   desktop: boolean;
@@ -47,6 +48,8 @@ export async function openFolder({
   openPicked: (directory: string) => Promise<void>;
   /** Shows the in-app dialog, at a folder with an error when one is given. */
   showInApp: (at?: InAppStart) => void;
+  /** Whether a folder is still being set up from an earlier pick; it is not set up twice. */
+  isOpening?: (directory: string) => boolean;
 }): Promise<void> {
   if (!desktop || !local) return showInApp();
   let directory: string | null;
@@ -55,7 +58,7 @@ export async function openFolder({
   } catch {
     return showInApp();
   }
-  if (!directory) return;
+  if (!directory || isOpening(directory)) return;
   try {
     await openPicked(directory);
   } catch (cause) {
@@ -65,4 +68,9 @@ export async function openFolder({
         cause instanceof Error && cause.message ? cause.message : "Could not start project setup",
     });
   }
+}
+
+/** A folder's path as the double-open guard compares it: without a trailing separator. */
+export function sameFolder(directory: string): string {
+  return directory.replace(/(.)[\\/]+$/, "$1");
 }
