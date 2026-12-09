@@ -568,10 +568,9 @@ export function registerProtocolEndpoint(
           }
         } else if (message.type === "file.request")
           void files.request(message).then((result) => send(socket, result));
-        else if (message.type === "agent.request") {
-          logDismissal(log, options.workspace, message);
+        else if (message.type === "agent.request")
           void agents.request(message, viewer.id).then((result) => send(socket, result));
-        } else if (message.type === "project.request") {
+        else if (message.type === "project.request") {
           if (message.operation.kind === "browse")
             void projects.browse(message).then((result) => send(socket, result));
           else send(socket, projects.request(message));
@@ -775,38 +774,4 @@ function unsupportedProtocolVersion(value: unknown): string | null {
   return (PROTOCOL_VERSIONS as readonly string[]).includes(protocolVersion)
     ? null
     : protocolVersion;
-}
-
-/**
- * One log line for each question or approval a client dismisses or cancels: which one, what it
- * was, which control sent it and how it was pressed, and from which connection (the connection's
- * own lines name the client). Questions came back "Dismissed" before the person answered, and
- * nothing in the app could be found to send it; this records where the next one comes from.
- */
-export function logDismissal(
-  log: { info: (fields: Record<string, unknown>, message: string) => void },
-  workspace: Pick<WorkspaceStore, "agent">,
-  message: Extract<ClientMessage, { type: "agent.request" }>,
-): void {
-  const op = message.operation;
-  if (op.kind !== "respond" || (op.decision !== "decline" && op.decision !== "cancel")) return;
-  let pending: string | undefined;
-  try {
-    pending = workspace.agent(op.sessionId).pending.find((p) => p.id === op.pendingId)?.kind;
-  } catch {
-    pending = undefined;
-  }
-  log.info(
-    {
-      sessionId: op.sessionId,
-      pendingId: op.pendingId,
-      pending: pending ?? "no longer open",
-      decision: op.decision,
-      source: op.source ?? "not given (an older client)",
-      requestId: message.requestId,
-    },
-    op.decision === "cancel"
-      ? "A client cancelled a pending request"
-      : "A client dismissed a pending request",
-  );
 }

@@ -139,7 +139,7 @@ fn separate_data_dir(debug: bool, home: Option<PathBuf>, configured: bool) -> Op
     if !debug || configured {
         return None;
     }
-    Some(home?.join(".concors-bots"))
+    Some(home?.join(".concors-dev"))
 }
 
 fn launch(
@@ -393,7 +393,7 @@ mod tests {
         let home = || Some(PathBuf::from("/home/person"));
         assert_eq!(
             separate_data_dir(true, home(), false),
-            Some(PathBuf::from("/home/person/.concors-bots"))
+            Some(PathBuf::from("/home/person/.concors-dev"))
         );
         assert_eq!(separate_data_dir(false, home(), false), None);
         assert_eq!(separate_data_dir(true, home(), true), None);

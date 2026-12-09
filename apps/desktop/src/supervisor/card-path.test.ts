@@ -8,7 +8,7 @@ describe("cardPath", () => {
     expect(cardPath("/Users/me/sandbox/docs/CHECKS.md", roots)).toBe("sandbox/docs/CHECKS.md");
   });
   it("keeps only the last two parts of any other path", () => {
-    expect(cardPath("/Users/me/.concors-bots/checker/STYLE.md", roots)).toBe("checker/STYLE.md");
+    expect(cardPath("/Users/me/.concors/checker/STYLE.md", roots)).toBe("checker/STYLE.md");
     expect(cardPath("~/notes/a/b.md", roots)).toBe("a/b.md");
     expect(cardPath("/tmp", roots)).toBe("/tmp");
   });
@@ -18,7 +18,7 @@ describe("shortenPaths", () => {
   it("shortens every path in a sentence and keeps its stop", () => {
     expect(
       shortenPaths(
-        "Create /Users/me/sandbox/STYLE-CHECKS.md from /Users/me/.concors-bots/painter/notes.md.",
+        "Create /Users/me/sandbox/STYLE-CHECKS.md from /Users/me/.concors/painter/notes.md.",
         roots,
       ),
     ).toBe("Create sandbox/STYLE-CHECKS.md from painter/notes.md.");
@@ -56,7 +56,7 @@ describe("fromWorkspace", () => {
 
 describe("insideOwn", () => {
   it("writes a path in a bot's own folder from inside it, never the folder's ID name", () => {
-    const own = "/Users/me/.concors-bots/profiles/1/supervisor-fdc8a414";
+    const own = "/Users/me/.concors/profiles/1/supervisor-fdc8a414";
     expect(insideOwn(`Write ${own}/PLAIN7.md`, own)).toBe("Write PLAIN7.md");
     expect(insideOwn(`Write ${own}/PLAIN7.md`, null)).toBe(`Write ${own}/PLAIN7.md`);
   });

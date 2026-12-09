@@ -564,11 +564,6 @@ export const AgentOperationSchema = z.discriminatedUnion("kind", [
     actionId: z.string().min(1).max(512).optional(),
     decision: z.enum(["accept", "decline", "cancel"]).optional(),
     answers: z.record(z.string(), z.array(z.string().max(16000)).max(128)).optional(),
-    /**
-     * Which control sent a decline or cancel, and how it was pressed ("chat Dismiss button, mouse
-     * click"), for the daemon's log of what dismissed a request. Older clients leave it out.
-     */
-    source: z.string().min(1).max(200).optional(),
   }),
 ]);
 export type AgentOperation = z.infer<typeof AgentOperationSchema>;
