@@ -237,10 +237,16 @@ function TimelineItemRow({
         : null;
     // A turn under a second has no time worth a line; the reply footer drops "0s" the same way.
     if (worked === "0s") return null;
+    // A stopped turn with no activity row to say so says only that: its seconds are not a result.
+    const stopped = item.id === `turn:${item.turnId}` && item.status === "interrupted";
     return (
       <article className="flex items-center gap-2 text-sm text-muted-foreground">
         <span className="min-w-0 break-words whitespace-pre-wrap">
-          {worked ? `Worked for ${worked}` : `${item.title}${item.text ? `: ${item.text}` : ""}`}
+          {worked
+            ? `Worked for ${worked}`
+            : stopped
+              ? item.title
+              : `${item.title}${item.text ? `: ${item.text}` : ""}`}
         </span>
       </article>
     );

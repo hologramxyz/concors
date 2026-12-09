@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { AgentItem } from "@concors/protocol";
 import {
-  actionCount,
   activityFailureLabel,
   activitySteps,
   commandLine,
   groupTurnActivity,
   isActivityStep,
-  summedRun,
   diffStat,
   exitCode,
   firstErrorLine,
@@ -16,7 +14,7 @@ import {
   stepSummary,
   stepTarget,
 } from "./step-groups";
-import { timelineView } from "./thinking";
+import { timelineView, type TimelineEntry } from "./thinking";
 
 let n = 0;
 const item = (extra: Partial<AgentItem>): AgentItem => ({
@@ -460,41 +458,47 @@ describe("stepSummary", () => {
   });
 });
 
-describe("actions an activity row counts", () => {
+describe("what an activity row says", () => {
   const rows = (items: AgentItem[], waiting = new Set<string>()) =>
     groupTurnActivity(activitySteps(timelineView(items), waiting)).flatMap((row) =>
       row.activity ? [row.activity] : [],
     );
+  const said = (activity: TimelineEntry[] | undefined) => stepSummary(activity ?? []);
 
-  it("counts every call a summing line sums", () => {
+  it("says every call a run sums", () => {
     const ten = Array.from({ length: 10 }, (_, i) => command(`ls ${i}`));
-    expect(summedRun(ten)).toBe(true);
-    expect(rows([message("user"), ...ten]).map(actionCount)).toEqual([10]);
+    expect(rows([message("user"), ...ten]).map(said)).toEqual(["Ran 10 commands"]);
   });
 
-  it("counts calls and thoughts in every run the row opens to, and nothing outside it", () => {
+  it("covers every run the row opens to, and nothing outside it", () => {
     const split = [
       message("user"),
       command("rg --files"),
       message("assistant"),
       command("ls"),
-      command("pwd"),
+      read("a.ts"),
     ];
     const next = [
       message("user", "next"),
       { ...thought("Looking"), turnId: "next" },
       command("ls", { turnId: "next" }),
     ];
-    expect(rows([...split, ...next]).map(actionCount)).toEqual([3, 2]);
-    expect(
-      rows([message("user"), thought("Looking"), command("ls"), read("a.ts")]).map(actionCount),
-    ).toEqual([3]);
+    expect(rows([...split, ...next]).map(said)).toEqual([
+      "Ran 2 commands and read 1 file",
+      "Ran 1 command",
+    ]);
   });
 
-  it("only goes up while a turn runs, through a call that waits on an answer", () => {
+  it("shows no row for a turn that has only thought so far", () => {
+    const turn = [message("user"), thought("Looking"), thought("Still looking")];
+    expect(rows(turn)).toEqual([]);
+    expect(rows([...turn, command("ls")]).map((activity) => activity.length)).toEqual([2]);
+  });
+
+  it("only grows while a turn runs, through a call that waits on an answer", () => {
     const turn = [message("user"), thought("Looking"), command("ls")];
-    const counts: number[] = [];
-    const step = (waiting?: Set<string>) => counts.push(actionCount(rows(turn, waiting)[0] ?? []));
+    const labels: string[] = [];
+    const step = (waiting?: Set<string>) => labels.push(said(rows(turn, waiting)[0]));
     step();
     turn.push(command("pwd"));
     step();
@@ -506,16 +510,22 @@ describe("actions an activity row counts", () => {
     step();
     turn.push(message("assistant"), read("a.ts"));
     step();
-    expect(counts).toEqual([2, 3, 4, 4, 4, 5]);
+    expect(labels).toEqual([
+      "Ran 1 command",
+      "Ran 2 commands",
+      "Ran 3 commands",
+      "Ran 3 commands",
+      "Ran 3 commands",
+      "Ran 3 commands and read 1 file",
+    ]);
   });
 
-  it("keeps counting a turn's first call while it waits on an answer", () => {
+  it("keeps a turn's first call while it waits on an answer", () => {
     const first = command("rm -rf build", { status: "running" });
-    const parallel = command("ls");
     const turn = [message("user"), first];
-    expect(actionCount(rows(turn)[0] ?? [])).toBe(1);
-    expect(actionCount(rows(turn, new Set([first.id]))[0] ?? [])).toBe(1);
-    turn.push(parallel);
-    expect(actionCount(rows(turn, new Set([first.id]))[0] ?? [])).toBe(2);
+    expect(said(rows(turn)[0])).toBe("Ran 1 command");
+    expect(said(rows(turn, new Set([first.id]))[0])).toBe("Ran 1 command");
+    turn.push(command("ls"));
+    expect(said(rows(turn, new Set([first.id]))[0])).toBe("Ran 2 commands");
   });
 });

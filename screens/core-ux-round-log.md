@@ -930,3 +930,82 @@ Commit: "Tidy the setup notes".
 - **Check 1, the Home breadcrumb in the fallback Open folder dialog: right as it is; no code change.** The earlier screenshot `after-3-fallback-after-limit` shows the full path because its test folder sat in the system's temp folder, which is not under the home folder at all. Run again with the fixture daemon's home set to a fake home whose path has no symlink in it, and a folder under it picked in the system window, setup never answering: after the limit the dialog opens with "Could not start project setup" and its breadcrumb reads Home › Projects › stuck. Screenshots: `screens/native-open-folder-progress/check-3-fallback-after-limit-home-{light,dark}.png`.
 - **Home behind a symlink:** with the same fake home written through the `/var` link, the breadcrumb shows the full `/private/var/…` path. The daemon lists the folder by its resolved path but reports home as written, so the two differ only by the link. Per the brief, logged and not changed. On a Mac the home folder under `/Users` is not behind a link.
 - **Gate:** format and type-check clean; lint only the 2 PRE-EXISTING warnings. All unit tests pass (desktop 1109, daemon 776, mobile 251, and the packages). Open folder and projects specs (`projects`, `project-dialog-focus`, `dialogs`, `sidebar-nav`, `corner-style`, `setup`, `folder-workspaces`): 17 passed; the PRE-EXISTING `setup.spec.ts:163` passed this run. `cargo check` passes.
+
+## Final polish, 9 Dec
+
+### Fix 1: no-busy-flash-after-resize: SKIPPED
+
+Commit: "Log skipped fix no-busy-flash-after-resize". No app code changed.
+
+- **Reproduced:** with the local test daemon, sampled every frame (about 60 per second). Releasing the divider, moving a tab (Alt+Shift+Arrow) and splitting a pane each dim or hide about 30 controls for one save, about a tenth of a second. A 400 ms daemon delay makes the flash easy to see (`before-1-400ms-delay-150ms-after-release-{light,dark}.png`). With a 4 s delay they stay dimmed for the whole save (`before-2-4s-delay-1s-after-release-{light,dark}.png`).
+- **Every control that reacts to pending.** `pending` in `App.tsx` turns `canEdit` off, and `canEdit` reaches these:
+  - **Sidebar:** the Workspaces "+" (`app-sidebar.tsx`, "Open workspace menu"); each workspace row (`sidebar-item.tsx`, dims to half); each row's "Actions for …" menu (`workspace-tree.tsx`, hidden).
+  - **Tab bar:** "New tab", "New tab options" (`new-tab-menu.tsx`); each tab's close button; tab dragging, renaming, and the next, previous and move-tab shortcuts (`project-workspace.tsx`).
+  - **Panes:** the pane menu (split, move, rename, close, fork), "Close pane", the profile choice, and the divider (`pane-layout.tsx`, drag and arrow keys); the close-pane shortcut.
+  - **Chats:** the composer toolbar (attach, agent and model, thinking effort, permission mode, plan mode, speed, dictation) and Send, through the chat's `connected`; "Fork from here" under replies, hidden with its row of icons when it is the only one (`pane-layout.tsx` `forkable`); the quick-start buttons (Terminal, Claude Code, Codex, OpenCode, Antigravity, in `start-options.tsx`); the chat's automatic start and provider list (`chat.tsx`); the account and limit prompts (`account-prompt.tsx`, `limit-prompt.tsx`, through the chat).
+  - **Elsewhere:** the terminal pane's automatic start and Restart (`terminal-pane.tsx`); "New workspace" and Open folder (`App.tsx`, `project-workspace.tsx`); the project actions menu (`project-actions.tsx`).
+- **Attempt 1:** `canEdit` followed a value that turns busy only after 500 ms, and `execute()` refused a second command while one was pending.
+  - **Result:** no control changed look after a resize or a tab move; controls dimmed at 0.5 s with a 4 s delay; clicks were refused; typing worked.
+  - **Review found it broke more than it fixed:**
+    - a pane drop sends a move and a resize back to back, and the resize was always refused, so the divider snapped back;
+    - deleting a chat showed its notice while the pane stayed open;
+    - closing a workspace closed the dialog without closing the workspace;
+    - resuming a chat and the first-run new chat selected tabs that were never made.
+- **Attempt 2:** the same 500 ms value for the look, and during that half second a window listener refused a person's clicks, a control's Enter and Space, and shortcuts, while `execute()` stayed as it was.
+  - **Result:** the same measurements held ("+" refused at 0.2 s, typing at 0.2 s, controls dimmed at about 0.5 s).
+  - **Review found it both too weak and too strong:**
+    - **Too weak:** a divider drag already under way, arrow keys on a focused divider, tab drag-and-drop, the second key of a two-key shortcut, and the chat's and terminal's automatic starts all still ran during a save.
+    - **Too strong:** typing with Option or AltGr, terminal clicks and selection, window dragging, clicking outside a menu to close it, links and copy buttons were all refused for that half second.
+    - **Specs:** `pane-drag.spec.ts:388` failed with it.
+- **Why skipped:** two attempts failed review, and the hour was up. Keeping every control disabled while changing only its look needs a different shape: each control marked as disabled only by the save, as the existing `data-steady-while-creating` does for six controls when a tab is created, plus the three controls that hide rather than dim ("Actions for …", "Fork from here", the account card). That is a change across about a dozen files.
+- **Also found:** the phone keeps its own `pending` (`mobile/shell.tsx`), so a fix in `App.tsx` alone would not reach it.
+- DECISION: how should the lock work during a quick save? Either mark each control (all disabled, only their look held steady), or let controls stay usable and queue workspace commands until the save ends. The first keeps today's behaviour exactly; the second is smaller, but is a change of behaviour.
+- **Screenshots:** `screens/no-busy-flash-after-resize/before-*` (no after shots, since no code was kept).
+
+### Fix 2: activity-row-says-what-happened: PASSED
+
+Commit: "Say what a turn has done in its activity row".
+
+- **What changed:**
+  - **The label:** the row says what the turn has done so far, in the words the run lines already use (`stepSummary`, unchanged): "Ran 1 command", then "Ran 3 commands, read 1 file and 2 more" as calls arrive, in place of "N steps".
+  - **End of a turn:** a finished turn of a second or more still reads "Worked for 7s". A turn under a second keeps the sentence.
+  - **Interrupted:** an interrupted turn keeps the sentence and adds "Interrupted" in the row's quiet text. The raw "Interrupted: 0s" line under it is gone. A stopped turn with no row shows a line that says only "Interrupted".
+  - **One fold less:** unless a reply splits the turn, opening the row shows the calls themselves. When a reply splits it, each run of two calls or more keeps its own line, as before.
+  - **Failures:** "1 command failed" shows once, in red after the label. The run lines no longer repeat it.
+  - **Thinking only:** a turn that has only thought so far shows its thinking as before, with no row. The row forms with the first call and takes those thoughts in.
+- **Clicks from the closed row to one command's output:** 2 (the row, then the command), down from 3. With a reply splitting the turn and two calls or more in that run, it is still 3.
+- **Files:** `apps/desktop/src/agents/turn-activity.tsx`, `step-groups.ts` (no row before the first call; `actionCount` removed, as nothing shows a count now), `duration.ts` (interrupted turns), `timeline-item.tsx` (the plain "Interrupted" line), `chat.tsx`, `stable-rows.ts`, the unit tests in `step-groups.test.ts` and `duration.test.ts`, and `docs/agent-interface.md`.
+- **Specs that expected "N steps":** `agent-composer`, `chat`, `chat-primitives`, `chat-switch-scroll`, `supervisor`, and the phone's `e2e-direct/direct.spec.ts`. `openStepRuns` (`e2e/support/agents.ts`) now leaves a turn's own row alone, since its label reads like a run line.
+- **Checked in the browser build and the phone preview, with the test daemons and a fake home**, words before → after:
+  - **Several calls, running:** "6 steps" → "Ran 3 commands, read 1 file and 2 more". Opened, it shows the six calls at once.
+  - **Split by a reply:** "2 steps" → "Ran 2 commands".
+  - **Waiting on a permission:** "1 step" → "Ran 1 command".
+  - **Under a second:** "1 step" → "Read 1 file".
+  - **Failed:** "1 step 1 command failed" → "Ran 1 command 1 command failed", and the run line no longer repeats it.
+  - **Interrupted:** "1 step" plus a raw "Interrupted: 0s" line → "Ran 1 command Interrupted", with no raw line.
+  - **Thinking only:** "1 step" → no row.
+  - **Claude Code chat** (the same retry turn): "4 steps" → "Ran 4 commands", then "Worked for 6s".
+  - **The 260-call turn:** "182 steps" → "Ran 182 commands". It still counts only what the chat's 240-item window holds, as the brief asked; logged, not changed.
+- **Gate:** format and type-check clean; lint only the 2 PRE-EXISTING warnings. Desktop unit tests 1098 passed. Specs: see the end-of-round checks below.
+- **Screenshots:** `screens/activity-row-says-what-happened/{before,after}-{desktop,phone}-NN-<state>[-closed|-opened]-{light,dark}.png`, for the states the brief asks to check: before the first call, one call, several calls running, thinking only, waiting on a permission, split by a reply, under a second, a failed command, a failure with a waiting retry, interrupted, and the 240-item window. A Claude Code chat waiting on its retry is shown on desktop.
+- **Review:**
+  - No rule breaks. The chat log is not a live region, so the growing label is not read out again and again.
+  - **Fixed after review:**
+    - run lines now appear only when a reply splits the turn; a waiting approval or a sub-agent card no longer splits it;
+    - four stale comments and one line of the docs;
+    - `openStepRuns` opened other turns' rows.
+  - **Not changed:**
+    - no component test covers the label; the pure helpers are tested, and the specs check the words;
+    - the row's label wraps rather than truncating on a narrow phone screen, so nothing is hidden.
+- DECISION: the label can still get shorter in two cases, both from the existing wording rules, which the brief says to reuse rather than change. When a fourth kind of call arrives, "Ran 3 commands, read 1 file and edited 1 file" becomes "Ran 3 commands, read 1 file and 2 more". A file first counted as edited and later found to be new moves from "edited" to "created". No count ever goes down.
+- DECISION: a turn that only ever thinks never gets a row, so its thoughts stay in view. The brief said "no row yet"; this keeps it that way to the end.
+- DECISION: if a reply arrives while the row is open, the calls already shown fold under a new run line.
+
+### End of the final polish: checks on polish/core-ux-clean
+
+- Format and type-check clean; lint only the 2 PRE-EXISTING warnings.
+- Unit tests all pass: desktop 1098, daemon 776, mobile 251, and the packages.
+- **Specs:**
+  - **Timeline, composer and pane specs:** `agent-composer`, `chat-primitives`, `chat-to-workspace`, `chat`, `chat-switch-scroll`, `composer-reconnect`, `composer-short-pane`, `composer-one-row`, `composer-autosize`, `composer-drop`, `composer-menus-sidebar`, `supervisor`, `supervisor-overview`, `sub-agent-pane`, `agent-keyboard`, `chat-follow`, `chat-history`, `steer`, `desktop-polish`, `terminal-agents`, `message-navigation`, `pane-resize`, `pane-drag`, `pane-fork` and `small-panes`. 92 passed.
+  - **Failures:** `agent-keyboard.spec.ts:28` is PRE-EXISTING. Seven `supervisor.spec.ts` tests failed late in that long run, when the test daemon's Supervisor fixture ended "failed"; run on its own, `supervisor.spec.ts` passed all 17.
+  - **Phone:** `e2e-direct/direct.spec.ts` passed.

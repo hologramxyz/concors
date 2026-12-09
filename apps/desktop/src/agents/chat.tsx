@@ -531,7 +531,10 @@ export function Chat({
         conversation.history,
         "footers",
         completedTurnFooters(conversation.items, activityByTurn),
-        (a, b) => sameMap(a.durations, b.durations) && sameSet(a.hidden, b.hidden),
+        (a, b) =>
+          sameMap(a.durations, b.durations) &&
+          sameSet(a.hidden, b.hidden) &&
+          sameSet(a.interrupted, b.interrupted),
       ),
     [conversation.history, conversation.items, activityByTurn],
   );
@@ -817,6 +820,7 @@ export function Chat({
                       history={conversation.history}
                       rows={item.activity}
                       duration={footers.durations.get(item.id)}
+                      interrupted={footers.interrupted.has(item.id)}
                       renderRow={renderRow}
                     />
                   ) : (

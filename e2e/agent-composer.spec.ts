@@ -114,7 +114,7 @@ test("agent controls, uploads, tool details, plans, sub-agents, dictation and qu
     await expect(liveLine).toContainText("Running echo fixture");
     const activity = page
       .getByRole("article", { name: "Turn activity" })
-      .getByRole("button", { name: /^\d+ steps?/ });
+      .getByRole("button", { name: /^Ran 1 command and edited 1 file/ });
     await expect(activity).toHaveAttribute("aria-expanded", "false");
     await activity.click();
     await openStepRuns(page.getByRole("article", { name: "Turn activity" }));
@@ -333,7 +333,7 @@ test("an edit's path opens its file, and the rest of its row opens the step", as
     await page
       .getByRole("article", { name: "Turn activity" })
       .getByRole("button", {
-        name: /^\d+ steps?/,
+        name: /^Ran 1 command and edited 1 file/,
       })
       .click();
     await openStepRuns(page.getByRole("article", { name: "Turn activity" }));
