@@ -774,3 +774,22 @@ Commit: "Tidy the Open folder dialog after review".
   - The phone counts only machines that are not deleted, as the desktop does.
   - Logged, not changed: two clashing recents whose holders share a name too both show that name; recents that duplicate a place are dropped after the cap of 4, so Recent can show fewer than 4. Phone place buttons measure 44 px already. In shot 3 the keyboard cursor and the pick are on the same row, because the arrow keys pick as they move.
 - **Screenshots:** `screens/open-folder-review-fixes/{before,after}-{1-opened-at-home,2-three-levels-down,4-recent-names-clash,5-typing-a-path,6-slow-read,7-timed-out,8-this-computer,8-second-machine,9-clone-repository}-{light,dark}.png`, `after-3-picked-cursor-hover-{light,dark}.png`, `{before,after}-10-mobile-open-folder-light.png`. The fake home is "sam" with neutral folder names; the before shots of the path field show its temp path, with no username.
+
+---
+
+## Final batch, 9 Dec
+
+### Fix A1: activity-row-count-matches: PASSED
+
+Commit: "Count only the steps an activity row opens to".
+
+- **What changed:** a turn's activity row now counts the rows it opens to, not every step in the turn. A run of steps between two messages opens as one summing line once it holds two calls or more ("Ran 2 commands"), and as its own rows otherwise; the count adds those up across every run in the turn, including runs a reply splits off. The same count stands in for a time on short, failed and interrupted turns. The rule lives in one helper the row and the run both use, so the two cannot drift apart.
+- **Files:** `apps/desktop/src/agents/step-groups.ts` (`summedRun`, `runShownRows`), `step-groups.test.ts`, `turn-activity.tsx`.
+- **Conflict overlaps:** none of the three is on the list.
+- **Reproduced, the "Review the workspace…" fixture held at "2 of 3 tasks":** before, the row read "3 steps" and opened to 2 rows ("Ran rg --files" under the row, "Ran 2 commands" after the reply); after, it reads "2 steps" and opens to the same 2. A turn with its steps together ("primitive-failed-command") reads "1 step" and opens to 1 row, before and after.
+- **Gate:** format and type-check clean; lint only the 2 PRE-EXISTING warnings. Desktop unit tests 1092 passed (1 new). Specs that read the count (`agent-composer`, `chat-primitives`, `chat-to-workspace`, `chat`, `chat-switch-scroll`, `composer-reconnect`, `composer-short-pane`, `composer-one-row`, `supervisor`, `sub-agent-pane`, `agent-keyboard`): 46 passed; `agent-keyboard.spec.ts:28` fails as PRE-EXISTING. Phone `e2e-direct/direct.spec.ts`: passed.
+- **Screenshots:** `screens/activity-row-count-matches/{before,after}-{1-split-running-closed,2-split-running-opened,3-split-running-opened-second-run,4-together-opened}-{light,dark}.png`.
+- **Review:** no rule breaks, no change beyond the fix; the count matched the rows in every case checked (thinking only, one call with thinking, two calls up, runs split by replies or cards, failures, approvals, sub-agent cards). Logged as DECISIONs below: two side effects of the rule.
+- DECISION: while a turn runs, the count can go down: one thought and one call read "2 steps", and when a second call joins that run it becomes one summing line, "1 step".
+- DECISION: ten calls together read "1 step", because they open to one summing line.
+- DECISION: a summing line counts as one row, so "2 steps" can open to "Ran rg --files" and "Ran 2 commands", three calls in all. That follows the rule as written; counting calls instead would bring back the mismatch with the rows.
