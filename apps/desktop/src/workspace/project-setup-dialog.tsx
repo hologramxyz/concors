@@ -12,6 +12,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { defaultCloneDirectory } from "./clone-directory";
+import type { InAppStart } from "./open-folder";
+import { startProject } from "./start-project";
 
 export function ProjectSetupDialog({
   onClose,
@@ -21,11 +23,14 @@ export function ProjectSetupDialog({
   machineId = "local",
   machineName,
   githubEnabled = true,
+  start,
 }: {
   machineId?: string;
   /** The browsed machine's name, given when there is more than one to tell apart. */
   machineName?: string | undefined;
   githubEnabled?: boolean;
+  /** Open folder only: a folder to start in, with the error opening it gave (see `openFolder`). */
+  start?: InAppStart | null | undefined;
   mode: "open" | "clone";
   onClose: () => void;
   onAdded: () => void;
@@ -39,7 +44,7 @@ export function ProjectSetupDialog({
   const defaultDirectory = mode === "open" ? "" : defaultCloneDirectory(repository);
   const [setups, setSetups] = useState<ProjectSetup[]>([]);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(start?.error ?? null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const connected = useSyncExternalStore(
     (notify) => connection?.subscribe(notify) ?? (() => undefined),
@@ -187,21 +192,14 @@ export function ProjectSetupDialog({
                 mode === "clone" && githubEnabled
                   ? await prepareClone(api, machineId, repository)
                   : repository;
-              return connection.requestProject(
-                {
-                  kind: "start",
-                  epoch,
-                  id,
-                  mode,
-                  directory: customDirectory ?? defaultDirectory,
-                  repository: cloneUrl,
-                },
-                crypto.randomUUID(),
-              );
+              return startProject(connection, {
+                epoch,
+                id,
+                mode,
+                directory: customDirectory ?? defaultDirectory,
+                repository: cloneUrl,
+              });
             })()
-              .then((result) => {
-                if (result.outcome.status === "error") throw new Error(result.outcome.message);
-              })
               .catch((cause: unknown) =>
                 setError(cause instanceof Error ? cause.message : "Could not start project setup"),
               )
@@ -210,6 +208,7 @@ export function ProjectSetupDialog({
         >
           {mode === "open" && (
             <FolderPicker
+              start={start?.directory}
               disabled={busy || !connected}
               local={machineId === "local"}
               onChange={setCustomDirectory}

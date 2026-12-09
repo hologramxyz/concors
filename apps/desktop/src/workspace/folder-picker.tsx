@@ -22,10 +22,13 @@ type Listing = Extract<ProjectResult["outcome"], { status: "listed" }>;
 const TIMED_OUT = Symbol("timed out");
 
 export function FolderPicker({
+  start,
   disabled,
   local,
   onChange,
 }: {
+  /** The folder to show first; home when not given. */
+  start?: string | undefined;
   disabled: boolean;
   /** Whether the machine browsed is the one this app runs on. */
   local: boolean;
@@ -33,7 +36,7 @@ export function FolderPicker({
 }) {
   const connection = useContext(TerminalConnectionContext);
   const compact = useContext(CompactLayoutContext);
-  const [directory, setDirectory] = useState("~");
+  const [directory, setDirectory] = useState(start ?? "~");
   const [path, setPath] = useState("~");
   const [listing, setListing] = useState<Listing | null>(null);
   const [error, setError] = useState<string | typeof TIMED_OUT | null>(null);
