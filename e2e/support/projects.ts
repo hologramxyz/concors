@@ -99,6 +99,11 @@ export async function openFolder(page: Page, directory: string) {
   await expect(page.getByRole("button", { name: "Go", exact: true })).toBeEnabled();
   await page.getByRole("textbox", { name: "Folder path", exact: true }).fill(directory);
   await page.getByRole("button", { name: "Go", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Open folder", exact: true }).click();
+  // The dialog's button names the folder it opens.
+  const name = directory.split(/[\\/]/).filter(Boolean).at(-1) ?? directory;
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: `Open ${name}`, exact: true })
+    .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }

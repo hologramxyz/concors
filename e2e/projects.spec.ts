@@ -67,3 +67,65 @@ test("browse and clone folders on the machine, derive names, and focus an existi
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("Open folder names the folder it opens, never the one it left, and says when a read stalls", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "concors-open-folder-")));
+  mkdirSync(join(root, "agent-sandbox"));
+  mkdirSync(join(root, "slow"));
+  // Hold back the machine's answer for one folder, then drop it for another, as a machine waiting
+  // on a permission prompt does.
+  let hold: "slow" | "never" | null = null;
+  await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      const parsed = JSON.parse(String(message));
+      if (hold === "never" && parsed.operation?.kind === "browse") return;
+      server.send(message);
+    });
+    server.onMessage((message) =>
+      hold === "slow" && String(message).includes('"project.result"')
+        ? setTimeout(() => socket.send(message), 4000)
+        : socket.send(message),
+    );
+  });
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Open folder", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Open folder" });
+    const field = dialog.getByRole("textbox", { name: "Folder path", exact: true });
+    await expect(dialog.getByRole("button", { name: "Go", exact: true })).toBeEnabled();
+    await field.fill(join(root, "agent-sandbox"));
+    await field.press("Enter");
+    await expect(
+      dialog.getByRole("button", { name: "Open agent-sandbox", exact: true }),
+    ).toBeEnabled();
+    await expect(dialog.locator("p", { hasText: /^Open .*agent-sandbox$/ })).toBeVisible();
+
+    hold = "slow";
+    await field.fill(join(root, "slow"));
+    await field.press("Enter");
+    await expect(dialog.getByRole("status")).toHaveText("Loading folders…");
+    // While the next folder loads, nothing names the last one as what Open would open.
+    await expect(dialog.getByText(/agent-sandbox$/)).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "Open folder", exact: true })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "Open slow", exact: true })).toBeEnabled({
+      timeout: 10_000,
+    });
+
+    hold = "never";
+    await field.fill(join(root, "agent-sandbox"));
+    await field.press("Enter");
+    await expect(dialog.getByRole("alert")).toHaveText(/^Couldn't read this folder\./, {
+      timeout: 15_000,
+    });
+    await expect(dialog.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+    await expect(dialog.getByText(/check project setup history/)).toHaveCount(0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

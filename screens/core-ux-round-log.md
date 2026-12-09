@@ -308,3 +308,93 @@ These are the slice's defaults, for dekid to confirm:
 - **Task list doubled:** "1 of 2 tasks" shows both in the timeline and pinned above the composer while a turn runs (`before-subagent-running-rows-closed-dark.png`). This is the same kind of duplicate.
 - **Interrupted vs Failed:** an interrupted sub-agent reads "interrupted" on its card but "Failed" in the pinned strip (`after-subagent-card-scrolled-away-light.png`).
 - **"Latest" covers text:** the timeline's "Latest" button sits over the command text (`after-subagent-card-scrolled-back-light.png`).
+
+## Slice 5: open-folder-text-fixes
+
+**PASSED.** The commit is the one that adds this entry ("Make the Open folder dialog's paths and errors read clearly"). Took about 30 minutes (00:29 to 00:58).
+
+### Where the folder picker is used
+
+`FolderPicker` is used in one place: the Open folder mode of `ProjectSetupDialog`. That dialog is opened from:
+
+- the Workspaces "+" menu,
+- the empty-state "Open folder" buttons (for example on Pull requests),
+- the mobile shell's workspace sheet.
+
+Clone repository shares the dialog but not the picker, and New workspace uses neither. All four were checked and screenshotted (desktop "+" menu, empty state, Clone, mobile).
+
+### What changed
+
+- **Open line while loading:** the "Open …" line names a folder only once that folder is listed. While a folder loads, or after it fails, it names nothing instead of the folder left behind.
+- **Paths:** paths under the home folder the machine reports are written with `~`. A path too long for its line drops whole folders from the middle ("~/…/Concors/agent-sandbox") and keeps the last folder whole. The path field scrolls to show the end of the path.
+- **Helper line:** removed. The Open button names the folder it opens ("Open agent-sandbox").
+- **Timeouts:** a folder that times out reads "Couldn't read this folder." with the existing Retry. When the machine is a Mac, it adds "If macOS is asking for permission, allow it, then try again." The shared connection error is unchanged.
+
+- **Files:**
+  - `apps/desktop/src/workspace/folder-picker.tsx`
+  - `project-setup-dialog.tsx`
+  - new `folder-path.ts` with `folder-path.test.ts`
+  - `e2e/projects.spec.ts` (new test)
+  - `e2e/support/projects.ts` and `apps/mobile/e2e/mobile.spec.ts`, updated on purpose for the button's new name
+- **Conflict-list overlap:** none.
+
+### Gate
+
+- **Format, type-check, unit tests:** clean. Lint has only the 2 PRE-EXISTING warnings. Desktop unit tests: 1089 passed, 7 of them new for paths.
+- **Desktop specs:** project-dialog-focus, sidebar-nav, projects, dialogs, folder-workspaces, sidebar-polish, terminal-clipboard, setup, github and corner-style. All passed apart from these:
+  - `setup.spec.ts:163`: PRE-EXISTING.
+  - `shortcuts.spec.ts:427`: PRE-EXISTING.
+  - `github.spec.ts:228`: an avatar size off by 0.52 px against a 0.5 tolerance. It failed once and passed once with this change, and passed on clean code. It is flaky, in the clone repository picker, which this slice does not touch.
+  - `window-controls.spec.ts`: it needs its own `playwright.window.config.ts`, and fails the same way on clean code under the default config. Not counted.
+- **Mobile specs:** the `mobile.spec.ts` folder and workspace tests (3) passed.
+- **New spec:** it fails on the old code and passes now. It checks that:
+  - the Open button names the folder;
+  - during a 4 s read, the old folder is not shown and Open is disabled;
+  - a read that never answers shows "Couldn't read this folder." with Retry.
+- **Reproduction:** in a fake home made in the temp folder, so no real home folder shows. The harness rewrote the daemon's `~` and its reported home.
+
+  | Case                                      | Before                                                           | After                                                                                      |
+  | ----------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+  | Normal folder: Open line                  | full `/private/var/…/agent-sandbox`, wrapping mid-word           | "Open ~/Documents/Holo Work/Concors/agent-sandbox"                                         |
+  | Normal folder: button                     | "Open folder"                                                    | "Open agent-sandbox"                                                                       |
+  | Normal folder: path field                 | showed its start                                                 | shows its end                                                                              |
+  | 110-character folder name                 | wrapped mid-word over 3 lines; button "Open folder"              | "Open ~/…/<name>", wrapping only at the name's hyphens; button truncates inside the dialog |
+  | Slow read (4 s)                           | still "Open <previous folder>"                                   | nothing; Open disabled until the new folder is listed                                      |
+  | Unreadable folder                         | daemon's message, previous folder still named                    | daemon's message, nothing named                                                            |
+  | Timed out, Mac (home under `/Users`)      | "Request timed out; check project setup history before retrying" | "Couldn't read this folder. If macOS is asking for permission, allow it, then try again."  |
+  | Timed out, not a Mac (home under `/home`) | same old message                                                 | "Couldn't read this folder."                                                               |
+  | Mobile demo                               | "Open /home/demo", "Open folder"                                 | "Open ~", "Open demo"; tap targets 44 px                                                   |
+
+  The unreadable-folder message is the daemon's and was left unchanged (DECISION).
+
+- **Review:** no ground-rule breaks.
+  - **Fixed:** the path field did not scroll to the end after a failed read.
+  - **Fixed:** the line's measurement did not allow for the app's font features or a late-loading web font. It now has a margin, refits once fonts load, and falls back to an ellipsis.
+  - **Fixed:** a home of `/` and trailing separators were not handled, and folders were counted two different ways.
+  - **Fixed:** a comment now says where the timeout message comes from.
+  - **Fixed:** the spec's delay is now 4 s, per the ground rules.
+  - **Logged:** a folder name too long for the line on its own still breaks, preferably at a hyphen, because there is no other way to show it whole.
+  - **Logged:** the blank placeholder line is one line tall, so a two-line target still shifts the buttons.
+  - **Logged:** the Open line and the Open button both start with "Open" (DECISION).
+
+### Screenshots
+
+`screens/open-folder-text-fixes/`, before and after, light and dark:
+
+- `1-dialog-opened`
+- `2-normal-folder`
+- `3-long-folder-name`
+- `4-slow-read-loading`
+- `5-unreadable-folder`
+- `6-timed-out-mac`
+- `7-timed-out-not-mac`
+- `8-from-empty-state`
+- `9-clone-repository`
+- `10-mobile-open-folder` (light only: the mobile demo ignores the emulated dark scheme)
+
+### DECISIONS
+
+- **Permission-denied wording (daemon change).** The daemon still says "This machine's user cannot access or create "…". Use the default ~/repos folder…", which is written for creating a project, not browsing. Rewording it needs a daemon change, or an error code the client can word itself.
+- **How a Mac is detected.** No machine reports its OS. A machine counts as a Mac when the home folder it reports is under `/Users/`. Before its first answer, the desktop app treats this computer as a Mac when the app itself runs on one. A phone talking directly to a Mac gets no hint if the very first read times out. A daemon field for the OS would make this exact.
+- **The Open line and the button repeat each other.** Both start with "Open" ("Open ~/…/agent-sandbox" and "Open agent-sandbox"). Should the line show just the path?
+- **Clone's description.** The Clone repository dialog keeps "Bring a repository into your workspace." That is not the picker, so it was left alone, but it is the same kind of helper line.
