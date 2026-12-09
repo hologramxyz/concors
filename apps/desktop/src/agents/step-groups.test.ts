@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { AgentItem } from "@concors/protocol";
 import {
+  actionCount,
   activityFailureLabel,
   activitySteps,
   commandLine,
   groupTurnActivity,
   isActivityStep,
-  runShownRows,
   summedRun,
   diffStat,
   exitCode,
@@ -460,12 +460,62 @@ describe("stepSummary", () => {
   });
 });
 
-describe("rows a run of steps opens to", () => {
-  it("shows one or no call as its rows, and two calls up as one summing line", () => {
-    expect(runShownRows([command("ls")])).toBe(1);
-    expect(runShownRows([thought("Looking"), command("ls")])).toBe(2);
-    expect(runShownRows([thought("Looking"), thought("Still looking")])).toBe(2);
-    expect(summedRun([command("ls"), read("a.ts")])).toBe(true);
-    expect(runShownRows([thought("Looking"), command("ls"), read("a.ts")])).toBe(1);
+describe("actions an activity row counts", () => {
+  const rows = (items: AgentItem[], waiting = new Set<string>()) =>
+    groupTurnActivity(activitySteps(timelineView(items), waiting)).flatMap((row) =>
+      row.activity ? [row.activity] : [],
+    );
+
+  it("counts every call a summing line sums", () => {
+    const ten = Array.from({ length: 10 }, (_, i) => command(`ls ${i}`));
+    expect(summedRun(ten)).toBe(true);
+    expect(rows([message("user"), ...ten]).map(actionCount)).toEqual([10]);
+  });
+
+  it("counts calls and thoughts in every run the row opens to, and nothing outside it", () => {
+    const split = [
+      message("user"),
+      command("rg --files"),
+      message("assistant"),
+      command("ls"),
+      command("pwd"),
+    ];
+    const next = [
+      message("user", "next"),
+      { ...thought("Looking"), turnId: "next" },
+      command("ls", { turnId: "next" }),
+    ];
+    expect(rows([...split, ...next]).map(actionCount)).toEqual([3, 2]);
+    expect(
+      rows([message("user"), thought("Looking"), command("ls"), read("a.ts")]).map(actionCount),
+    ).toEqual([3]);
+  });
+
+  it("only goes up while a turn runs, through a call that waits on an answer", () => {
+    const turn = [message("user"), thought("Looking"), command("ls")];
+    const counts: number[] = [];
+    const step = (waiting?: Set<string>) => counts.push(actionCount(rows(turn, waiting)[0] ?? []));
+    step();
+    turn.push(command("pwd"));
+    step();
+    const asked = command("rm -rf build", { status: "running" });
+    turn.push(asked);
+    step();
+    step(new Set([asked.id]));
+    turn.push(permission());
+    step();
+    turn.push(message("assistant"), read("a.ts"));
+    step();
+    expect(counts).toEqual([2, 3, 4, 4, 4, 5]);
+  });
+
+  it("keeps counting a turn's first call while it waits on an answer", () => {
+    const first = command("rm -rf build", { status: "running" });
+    const parallel = command("ls");
+    const turn = [message("user"), first];
+    expect(actionCount(rows(turn)[0] ?? [])).toBe(1);
+    expect(actionCount(rows(turn, new Set([first.id]))[0] ?? [])).toBe(1);
+    turn.push(parallel);
+    expect(actionCount(rows(turn, new Set([first.id]))[0] ?? [])).toBe(2);
   });
 });

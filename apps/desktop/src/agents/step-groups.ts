@@ -148,9 +148,18 @@ export function summedRun(rows: readonly TimelineEntry[]): boolean {
   return rows.filter((row) => stepKind(row) !== "thinking").length >= 2;
 }
 
-/** How many rows a run of folded steps shows once its activity opens: its one summing line, else each. */
-export function runShownRows(rows: readonly TimelineEntry[]): number {
-  return summedRun(rows) ? 1 : rows.length;
+/** A call or thought, folded or still waiting on an answer: what an activity row counts. */
+function isAction(row: TimelineEntry): boolean {
+  return isActivityStep(row) || stepKind(row) !== undefined;
+}
+
+/**
+ * How many actions an activity row holds: each call and thought in its span, every call a summing
+ * line sums, and a call still waiting on an answer. A running turn only adds actions to its span,
+ * and a call that turns to wait on an answer stays in it, so the number only goes up.
+ */
+export function actionCount(rows: readonly TimelineEntry[]): number {
+  return rows.filter(isAction).length;
 }
 
 /**
@@ -169,7 +178,8 @@ export function groupTurnActivity(rows: readonly TimelineEntry[]): TimelineEntry
     for (let row: TimelineEntry | undefined = head; row; row = rows[end]) {
       // Supervisor watches can post a system notice under their own turn while this turn runs.
       if (row.turnId !== turnId && (first === -1 || row.kind !== "system")) break;
-      if (isActivityStep(row)) {
+      // A call that waits on an answer stays in the span it ran in, so the row keeps counting it.
+      if (isAction(row)) {
         if (!anchor) {
           first = end;
           anchor = row;

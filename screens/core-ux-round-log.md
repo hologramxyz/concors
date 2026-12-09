@@ -896,3 +896,30 @@ The first clean commit keeps its original message, "Add core UX round setup note
 - DECISION (for the project owner and the dev mate): delete the old remote branches `polish-core-ux` and `feat/native-open-folder` once the clean branches are confirmed. This run does not delete remote branches.
 - DECISION (for the project owner and the dev mate): even after those branches are deleted, the old commit `a391c92`, with the home-folder screenshots, may stay reachable on GitHub by its ID until GitHub clears unreferenced commits. Asking GitHub Support to purge it would remove it sooner.
 - DECISION: the 34 screenshots in `open-folder-layout` and `open-folder-select-and-keys` with the real folder names "Holo Work", "Concors" and "agent-sandbox" (no username) are kept on the clean branches too, as the earlier DECISION left them.
+
+## Last fix, 9 Dec
+
+Worked on the clean branches only; `polish-core-ux` and `feat/native-open-folder` are left as they were.
+
+### Fix 1: activity-row-counts-actions: PASSED
+
+Commit: "Count the actions inside an activity row".
+
+- **What changed:** the activity row's number now counts the actions inside it, calls and thoughts, rather than the rows it opens to. A summing line counts as the calls it sums, so ten commands read "10 steps" and a row that opens to "Ran rg --files" and "Ran 2 commands" reads "3 steps". Each turn keeps its own row, so a later turn's actions are never counted in an earlier one. The same number stands in for the time on short, failed and interrupted turns.
+- **Never down:** a running turn only adds actions to its row. A call that stops to wait on a permission answer is not folded away, but it now stays inside the row it ran in and stays counted, so the number holds while it waits. Before, a turn's first call that turned to wait (or an earlier call still waiting while a later one ran) dropped out of the row, and the count fell.
+- **Files:** `apps/desktop/src/agents/step-groups.ts` (`actionCount`, and `groupTurnActivity` keeps a waiting call in its row; `runShownRows` removed), `step-groups.test.ts` (4 new tests: ten commands, a split turn and the next turn, a running turn through a waiting call, a first call that waits), `turn-activity.tsx`.
+- **Checked in the browser build, labels read while the turn ran:**
+  - **Ten commands fed one by one:** before, "1 step" all the way; after, "1 step", "2 steps" … "10 steps". Opened, the row and its summing line hold 10 calls.
+  - **The "Review the workspace…" turn, split by its reply, held at "2 of 3 tasks":** before "2 steps"; after "3 steps". Opened: "Ran rg --files", then after the reply "Ran 2 commands" with 2 calls, 3 in all. Over the whole run the label went "1 step", "2 steps", "3 steps", then "Worked for 7s".
+  - **"primitive-activity-recovery", waiting on Allow once for its last call:** before "2 steps"; after "4 steps", and the row holds 4 calls.
+- **Gate:** format and type-check clean; lint only the 2 PRE-EXISTING warnings. Desktop unit tests 1096 passed. Timeline and approval specs (`agent-composer`, `chat-primitives`, `chat-to-workspace`, `chat`, `chat-switch-scroll`, `composer-reconnect`, `composer-short-pane`, `composer-one-row`, `supervisor`, `supervisor-overview`, `sub-agent-pane`, `agent-keyboard`, `chat-follow`, `chat-history`, `steer`, `agent-accounts`): 73 passed; `agent-keyboard.spec.ts:28` fails as PRE-EXISTING.
+- **Screenshots:** `screens/activity-row-counts-actions/{before,after}-{1-ten-running-closed,2-ten-running-opened,3-split-running-closed,4-split-running-opened,5-split-running-opened-second-run,6-waiting-closed,7-waiting-opened}-{light,dark}.png`. The ten commands were added to a fixture turn by the test harness.
+- **Review:** no rule breaks, no unrelated edits. It found that the count could still fall when a turn's first call, or an earlier parallel call, turned to wait; fixed as above, with a test. Not changed: a turn longer than the chat's 240-item window loses its earliest steps from view, so its count can fall then (PRE-EXISTING window, not this rule).
+- DECISION: a call waiting on a permission answer is counted, though it shows under the row rather than inside what the row opens to. That keeps the number from falling while it waits. A turn whose only call is waiting reads "1 step", and opening the row shows nothing more.
+- DECISION: a summing line that names files ("Read 1 file") counts each call, so three reads of the same file count 3, as the opened line shows 3 rows. A thought inside a summing run also counts, though the line's words leave thoughts out.
+
+### Tidy 1: the setup notes
+
+Commit: "Tidy the setup notes".
+
+- `screens/core-ux-setup/README.md` no longer says an old commit holds the removed screenshots. The line that says they were removed stays. Nothing else changed.
