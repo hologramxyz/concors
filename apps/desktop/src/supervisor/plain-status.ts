@@ -10,6 +10,8 @@ import type { OverviewRow } from "./overview-model";
  */
 export function plainStatus(
   row: Pick<OverviewRow, "group" | "needs" | "update" | "queued" | "agent">,
+  /** What a working chat is doing right now, in its live line's words (see `liveWords`). */
+  live?: string,
 ): string {
   const { needs, agent } = row;
   if (row.group === "Needs you") {
@@ -18,7 +20,12 @@ export function plainStatus(
     if (needs.action === "Queue paused") return pausedWords(row.queued);
     return requestWords(needs);
   }
-  if (row.group === "Working") return firstSentence(row.update) || "Working on it";
+  // What it is doing now, as its chat's live line says it; else its latest whole sentence, never
+  // one still being written ("Hello from").
+  if (row.group === "Working") {
+    const said = firstSentence(row.update);
+    return live || (/[.!?]$/.test(said) ? said : "") || "Working on it";
+  }
   if (agent.status === "failed") return failureWords(agent.error);
   if (agent.status === "interrupted") return "Stopped before it finished";
   return firstSentence(row.update) || "Finished without a reply";
@@ -61,7 +68,8 @@ const lowerFirst = (text: string) =>
   // An acronym or a name keeps its capitals: "PR", "README".
   /^[A-Z][a-z]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
 
-const fileName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+/** A path's last part, the file's own name. */
+export const fileName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
 /** A tool's verb in everyday words: "Write" → "write", "MultiEdit" → "edit", "Bash" → "run". */
 function plainVerb(verb: string): string {

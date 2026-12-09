@@ -11,6 +11,7 @@ import { AskButton } from "./ask-button";
 import { useExplanation } from "./explanation";
 import { reviewKey, type OverviewGroup, type OverviewRow } from "./overview-model";
 import { OverviewReview } from "./overview-review";
+import { useLiveWords } from "./live-words";
 import { plainStatus } from "./plain-status";
 import { QuickApproval } from "./quick-approval";
 import { supervisorAgentName } from "./reference-context";
@@ -53,15 +54,15 @@ export function GroupIcon({
 const SENTENCE_KEPT = 12;
 
 /**
- * One chat on Overview. On a desktop's List, one line: its mark, "Workspace / Chat", where it
- * stands in muted words filling the row, the answers a Needs you item takes, and its age in a slot
- * of its own so ages line up. On the Board, a card: the workspace small and muted with the mark at
- * the top right, the chat's name and where it stands on up to two lines each, then its age and its
- * answers. On a phone, two lines (mark, name and age; where it stands), with a Needs you item's
- * answers and "Ask Supervisor" on a third, every line starting where the name does. Finished work
- * (Ready for review, Done) names how many files it changed just before its age. "Ask Supervisor" shows on a desktop only while the item
- * is hovered, focused or selected; on a phone, on Needs you items. The workspace shows only when
- * several are on screen, and gives way before the chat's name. No model, no command, no path.
+ * One chat on Overview, always in this order: its title, one plain sentence on where it stands
+ * (what it needs, what it is doing now in its live line's words, or what it finished), how many
+ * files it changed whenever it changed any, and the answers a Needs you item takes. On a desktop's
+ * List, one row, the title and sentence each wrapping to a second line before anything is cut, and
+ * its age in a slot of its own so ages line up. On the Board, a card: the workspace small and muted
+ * with the mark at the top right, the chat's name, the sentence (whole from 1280 wide up), then the
+ * files, its age and its answers. On a phone, two lines (mark, name and age; where it stands), with
+ * a Needs you item's answers and "Ask Supervisor" on a third, every line starting where the name
+ * does. The workspace shows only when several are on screen. No model, no command, no path.
  * The whole item is one target: a Needs you item opens the review (on a phone, the chat), any
  * other its chat; its own controls sit above it. A desktop List's Needs you row instead expands in
  * place, like a to-do, into a card: under its line, why it waits and what it asks, shown at once.
@@ -139,16 +140,15 @@ export function OverviewCard({
     agent,
     needs?.action === "Failed" ? "failed" : needs?.action === "Queue paused" ? "paused" : "request",
   );
-  const sentence = plainStatus(row);
+  const sentence = plainStatus(row, useLiveWords(agent.id));
   const approval = agent.pending[0]?.kind === "approval" ? agent.pending[0] : undefined;
   const question = agent.pending[0]?.kind === "questions";
   const paused = needs?.action === "Queue paused";
   const name = agent.supervisor ? "Supervisor" : supervisorAgentName(agent);
   const title = workspace ? `${workspace} / ${name}` : name;
   const age = shortAge(row.updatedAt, now);
-  // Finished work says how many files it changed, quietly, just before its age.
-  const finished = row.group === "Ready for review" || row.group === "Done";
-  const files = finished && row.files ? `${row.files} ${row.files === 1 ? "file" : "files"}` : "";
+  // Whenever it has changed files, how many, quietly, just before its age.
+  const files = row.files ? `${row.files} ${row.files === 1 ? "file" : "files"} changed` : "";
   // The item's own controls take clicks above the button that spans it.
   const control = "pointer-events-auto";
   // A desktop's List row and Board card show asking always, an outline icon button beside the
@@ -223,15 +223,12 @@ export function OverviewCard({
     ) : (
       <span className={className}>{name}</span>
     );
-  // "Workspace / Chat" on one line: the workspace gives way first, the name only once it is gone.
+  // "Workspace / Chat", wrapping to a second line before anything is cut; past two lines, cut at
+  // the end of the second.
   const nameLine = (className: string) => (
-    <h3 className={cn("flex min-w-0", className)} title={title}>
-      {workspace && (
-        <span className="min-w-0 truncate font-normal whitespace-pre text-muted-foreground">
-          {workspace} /{" "}
-        </span>
-      )}
-      {chatName("max-w-full shrink-0 truncate font-medium text-foreground")}
+    <h3 className={cn("line-clamp-2 min-w-0 break-words", className)} title={title}>
+      {workspace && <span className="font-normal text-muted-foreground">{workspace} / </span>}
+      {chatName("inline font-medium break-words text-foreground")}
     </h3>
   );
   const quiet = "text-xs text-muted-foreground tabular-nums";
@@ -261,11 +258,15 @@ export function OverviewCard({
             className="line-clamp-2 min-w-0 flex-1 text-ui font-medium break-words text-foreground"
             title={title}
           >
-            {chatName("")}
+            {chatName("inline")}
           </h3>
           {!workspace && <GroupIcon group={row.group} failed={failed} />}
         </div>
-        <p data-overview-sentence="" className={cn("line-clamp-2 text-xs break-words", stands)}>
+        {/* Whole from 1280 wide up; narrower, two lines at most. */}
+        <p
+          data-overview-sentence=""
+          className={cn("line-clamp-2 text-xs break-words xl:line-clamp-none", stands)}
+        >
           {sentence}
         </p>
         {/* The files it changed, then its age, as the List's rows have them; at the right end the
@@ -291,12 +292,18 @@ export function OverviewCard({
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex min-h-[20px] min-w-0 items-center gap-2">
             {nameLine("flex-1 text-ui")}
-            {changed()}
             <span className={cn("shrink-0", quiet)}>{age}</span>
           </div>
-          <p data-overview-sentence="" className={cn("truncate text-ui", stands)}>
-            {sentence}
-          </p>
+          {/* Where it stands, then how many files it changed: the order every row and card keeps. */}
+          <div className="flex min-w-0 items-baseline gap-2">
+            <p
+              data-overview-sentence=""
+              className={cn("line-clamp-2 min-w-0 flex-1 text-ui break-words", stands)}
+            >
+              {sentence}
+            </p>
+            {changed()}
+          </div>
           {waiting && (
             <div className="mt-1 flex min-w-0 items-center gap-2">
               {answers}
@@ -309,22 +316,23 @@ export function OverviewCard({
   else
     body = (
       // At the List's edges, as its group's header: the mark under the header's, the name under
-      // its label, the age as far from the right edge. 44px tall, so one row's answers stand clear
-      // of the next's.
-      <div className="pointer-events-none relative flex h-[44px] min-w-0 items-center gap-2 px-3.5">
+      // its label, the age as far from the right edge. At least 44px tall, so one row's answers
+      // stand clear of the next's; taller when its title or sentence wraps.
+      <div className="pointer-events-none relative flex min-h-[44px] min-w-0 items-center gap-2 px-3.5">
         <GroupIcon group={row.group} failed={failed} />
         {/* Mark, "Workspace / Chat", then the sentence, in the room the right-hand column leaves.
-            Short of room, the sentence gives way first, down to about twelve characters (it
-            shrinks far faster than the name); then the workspace is cut and goes, then the chat's
-            name, so the sentence never goes while its answers show. */}
+            Short of room, each wraps to a second line before it is cut; the sentence gives way
+            first, down to about twelve characters wide (it shrinks far faster than the name), so
+            it never goes while its answers show. */}
         <div className="@container/line flex min-w-[calc(12ch+var(--spacing)*2)] flex-1 items-center gap-2 text-ui">
-          {/* At most about 40% of the room between the mark and the right-hand group (never less
-              than about twelve characters), so the sentence after it always keeps its own. */}
-          {nameLine("max-w-[max(12ch,40cqw)] min-w-0 text-ui")}
+          {/* Its own width, up to about 40% of the room between the mark and the right-hand group
+              (never less than about twelve characters). From 1280 wide up it never shrinks below
+              that, so the sentence after it wraps first; narrower, both wrap as they must. */}
+          {nameLine("max-w-[max(12ch,40cqw)] min-w-0 text-ui xl:shrink-0")}
           <p
             data-overview-sentence=""
             className={cn(
-              "truncate text-ui",
+              "line-clamp-2 text-ui break-words",
               sentence.length > SENTENCE_KEPT ? "min-w-[12ch] shrink-[1000]" : "min-w-fit",
               stands,
             )}

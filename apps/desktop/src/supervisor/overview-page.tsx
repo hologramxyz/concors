@@ -17,6 +17,7 @@ import { OverviewToolbar } from "./overview-toolbar";
 import { SupervisorButton, SupervisorQuickChat } from "./quick-chat";
 import { useSupervisor, type SupervisorSession } from "./use-supervisor";
 import { useOverviewRows } from "./use-overview";
+import { useFollowLiveWords } from "./live-words";
 
 interface OverviewProps {
   workspace: WorkspaceSnapshot | null;
@@ -62,6 +63,8 @@ export function Overview({
 }) {
   const compact = useContext(CompactLayoutContext);
   const { rows: all, now, warning, loading } = useOverviewRows(workspace);
+  // What each working chat is doing right now, in its own live line's words.
+  useFollowLiveWords();
   const workspaces = (workspace?.projects ?? []).map(({ id, name }) => ({ id, name }));
   const names = new Map(
     [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])].map((project) => [

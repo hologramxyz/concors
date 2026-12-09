@@ -115,8 +115,10 @@ test("Overview shows each session's status, what it needs, and the gist of its o
     await expect(needsYou.getByRole("link", { name: "Game QA", exact: true })).toBeVisible();
     const working = overview.getByRole("region", { name: "Working" });
     await expect(working).toContainText("HUD polish");
-    // A working session shows its latest update as it streams, refreshed while it works.
-    await expect(working).toContainText("Hello from");
+    // A working session says what it is doing in its live line's words, never a sentence still
+    // being written; with no step running, that it is working on it.
+    await expect(working).toContainText("Working on it");
+    await expect(working).not.toContainText("Hello from");
     // A finish nobody has opened yet is ready for review, with the rows' dot, and says what it
     // produced, so it need not be opened to find out.
     const ready = overview.getByRole("region", { name: "Ready for review" });
@@ -1111,7 +1113,7 @@ test("Overview's toolbar holds still between List and Board, which start at one 
     await expect.poll(() => board.evaluate((el) => el.scrollWidth > el.clientWidth + 1)).toBe(true);
     for (const column of await page.locator("[data-board-column]").all())
       expect((await column.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(239);
-    // The List's rows stay one line, their words cut with an ellipsis.
+    // The List's rows stay one line where their words fit; longer ones wrap before any cut.
     await views.getByRole("tab", { name: "List" }).click();
     // Headers 36px tall, rows 44px, each mark under the header's.
     const headers = list(page).locator("section > div:first-child");
@@ -1238,7 +1240,7 @@ test("finished work names the files it changed just before its age, and nothing 
       .locator('[data-overview-card="row"]')
       .filter({ hasText: "Edited notes" });
     const files = row.locator("[data-overview-files]");
-    await expect(files).toHaveText("1 file");
+    await expect(files).toHaveText("1 file changed");
     // Just before the age, which keeps its slot at the row's end.
     const [count, age] = [
       await files.boundingBox(),
@@ -1255,8 +1257,8 @@ test("finished work names the files it changed just before its age, and nothing 
     const card = page
       .locator('[data-board-column="Ready for review"] [data-board-card]')
       .filter({ hasText: "Edited notes" });
-    await expect(card.locator("[data-overview-files]")).toHaveText("1 file");
-    // "1 file", then the age, at the footer's left, as the List has them; asking at its right.
+    await expect(card.locator("[data-overview-files]")).toHaveText("1 file changed");
+    // "1 file changed", then the age, at the footer's left, as the List has them; asking at its right.
     const footer = await card.evaluate((li) => {
       const files = li.querySelector("[data-overview-files]");
       const footer = files?.parentElement;
@@ -1270,7 +1272,7 @@ test("finished work names the files it changed just before its age, and nothing 
         end: Math.round(footer?.getBoundingClientRect().right ?? -1),
       };
     });
-    expect(footer.order[0]).toBe("1 file");
+    expect(footer.order[0]).toBe("1 file changed");
     expect(footer.order[1]).toMatch(/^(?:now|\d+[mhd])$/);
     expect(footer.filesRight).toBeLessThan(footer.ageLeft);
     expect(footer.askRight).toBe(footer.end);
@@ -1659,11 +1661,14 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
       .click({ position: { x: 8, y: 6 } });
     await expect(hud.getByRole("button", { name: "Answer", exact: true })).toBeVisible();
 
-    // Narrow, the sentence is cut short and the answers still fit before the age.
+    // Narrow, the sentence wraps to a second line before anything is cut, and the answers still fit
+    // before the age.
     await page.setViewportSize({ width: 640, height: 800 });
     const qa = row("Game QA");
     const sentence = qa.locator("[data-overview-sentence]");
-    await expect.poll(() => sentence.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    await expect
+      .poll(() => sentence.evaluate((el) => el.getClientRects().length > 0 && el.clientHeight > 24))
+      .toBe(true);
     const lineBox = await qa.getByRole("button", { name: "Review Game QA" }).boundingBox();
     for (const name of ["Allow once", "Decline"]) {
       const box = await qa.getByRole("button", { name, exact: true }).boundingBox();
@@ -1721,12 +1726,10 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
       expect(Math.round(m.ageLeft - m.askRight)).toBe(12);
       expect(m.answersRight).toBeLessThanOrEqual(m.askLeft);
       expect(m.askRight).toBeLessThanOrEqual(m.lineRight + 0.5);
-      // The chat's name is cut only once the workspace has gone.
-      if (m.nameCut && m.workspace !== null) expect(m.workspace).toBeLessThan(1);
-      if (m.workspace !== null && m.workspace >= 1) expect(m.nameCut).toBe(false);
-      nameCut ||= m.nameCut;
+      // "Workspace / Chat" wraps to a second line rather than being cut sideways.
+      nameCut ||= m.nameCut || m.workspaceCut;
     }
-    expect(nameCut).toBe(true);
+    expect(nameCut).toBe(false);
 
     // At any List width, shut or open, asking is its icon alone, named "Ask Supervisor" by its label
     // and tooltip, always shown beside the answers. The whole line fits down to a 560px List:

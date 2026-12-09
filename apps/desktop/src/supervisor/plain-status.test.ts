@@ -71,6 +71,11 @@ describe("plainStatus", () => {
 
   it("says where work stands: the reply's first sentence, how it stopped, or nothing yet", () => {
     expect(plainStatus(row({ group: "Working", update: "" }))).toBe("Working on it");
+    // Its live line's words when it is running a step; never a sentence still being written.
+    expect(plainStatus(row({ group: "Working", update: "Hello from" }))).toBe("Working on it");
+    expect(plainStatus(row({ group: "Working", update: "Hello from" }), "Running a command")).toBe(
+      "Running a command",
+    );
     expect(
       plainStatus(row({ group: "Working", update: "Reading base.css. Then the tests." })),
     ).toBe("Reading base.css.");
