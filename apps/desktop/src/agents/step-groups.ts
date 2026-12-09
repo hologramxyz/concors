@@ -143,6 +143,16 @@ export function isActivityStep(item: TimelineEntry): boolean {
   return !!item.quiet || item.presentation?.type === "thinking";
 }
 
+/** Whether a run of folded steps shows as one line that sums them ("Ran 2 commands"): two calls up. */
+export function summedRun(rows: readonly TimelineEntry[]): boolean {
+  return rows.filter((row) => stepKind(row) !== "thinking").length >= 2;
+}
+
+/** How many rows a run of folded steps shows once its activity opens: its one summing line, else each. */
+export function runShownRows(rows: readonly TimelineEntry[]): number {
+  return summedRun(rows) ? 1 : rows.length;
+}
+
 /**
  * Keep a turn's calls together, including failures and retries. The span keeps
  * intervening messages and cards in order so the renderer can leave them visible.

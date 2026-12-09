@@ -6,6 +6,8 @@ import {
   commandLine,
   groupTurnActivity,
   isActivityStep,
+  runShownRows,
+  summedRun,
   diffStat,
   exitCode,
   firstErrorLine,
@@ -455,5 +457,15 @@ describe("stepSummary", () => {
     expect(stepSummary([edit("a.ts"), edit("a.ts"), thought("**x**"), read("a.ts")])).toBe(
       "Read 1 file and edited 1 file",
     );
+  });
+});
+
+describe("rows a run of steps opens to", () => {
+  it("shows one or no call as its rows, and two calls up as one summing line", () => {
+    expect(runShownRows([command("ls")])).toBe(1);
+    expect(runShownRows([thought("Looking"), command("ls")])).toBe(2);
+    expect(runShownRows([thought("Looking"), thought("Still looking")])).toBe(2);
+    expect(summedRun([command("ls"), read("a.ts")])).toBe(true);
+    expect(runShownRows([thought("Looking"), command("ls"), read("a.ts")])).toBe(1);
   });
 });

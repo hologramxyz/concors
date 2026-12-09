@@ -1,7 +1,13 @@
 import { memo, type ReactNode, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Collapse } from "./collapse";
-import { activityFailureLabel, isActivityStep, stepKind, stepSummary } from "./step-groups";
+import {
+  activityFailureLabel,
+  isActivityStep,
+  runShownRows,
+  stepSummary,
+  summedRun,
+} from "./step-groups";
 import type { TimelineEntry } from "./thinking";
 import type { ConversationHistory } from "./conversation-history";
 import { sameRow, sameRows } from "./stable-rows";
@@ -47,16 +53,6 @@ function TurnActivityGroup({
 }) {
   const [open, toggle] = useDisclosure(history, item.id);
   const failure = activityFailureLabel(rows);
-  // Every row the header folds away, thinking included, so whatever it hides it can also open.
-  const steps = rows.filter(isActivityStep).length;
-  // How long the turn worked once it has ended, else how many steps it has folded away so far:
-  // a running turn's progress shows on the live line above the composer, and "0s" says nothing.
-  const label =
-    duration && duration !== "0s"
-      ? `Worked for ${duration}`
-      : steps
-        ? `${steps} ${steps === 1 ? "step" : "steps"}`
-        : null;
   const sections: { id: string; folded: boolean; rows: TimelineEntry[] }[] = [];
   for (const row of rows) {
     const folded = isActivityStep(row);
@@ -64,6 +60,20 @@ function TurnActivityGroup({
     if (last?.folded === folded) last.rows.push(row);
     else sections.push({ id: row.id, folded, rows: [row] });
   }
+  // The rows the header opens to, thinking included, across every run of steps in the turn, even
+  // those a reply splits off: a run of two calls or more opens as its one summing line.
+  const steps = sections.reduce(
+    (count, section) => count + (section.folded ? runShownRows(section.rows) : 0),
+    0,
+  );
+  // How long the turn worked once it has ended, else how many rows it opens to: a running turn's
+  // progress shows on the live line above the composer, and "0s" says nothing.
+  const label =
+    duration && duration !== "0s"
+      ? `Worked for ${duration}`
+      : steps
+        ? `${steps} ${steps === 1 ? "step" : "steps"}`
+        : null;
   return (
     <article aria-label="Turn activity" className="text-sm">
       <div data-message-id={item.id} data-message-position={item.position}>
@@ -117,13 +127,12 @@ function StepRun({
   renderRow: (row: TimelineEntry) => ReactNode;
 }) {
   const [open, toggle] = useDisclosure(history, `run:${id}`);
-  const calls = rows.filter((row) => stepKind(row) !== "thinking");
   const list = (
     <div data-collapse-rows className="mt-1 ml-[7px] space-y-1 border-l pl-4">
       {rows.map(renderRow)}
     </div>
   );
-  if (calls.length < 2) return list;
+  if (!summedRun(rows)) return list;
   const failure = activityFailureLabel(rows);
   return (
     <div className="mt-1">
