@@ -177,3 +177,68 @@ the same answers.
 - **The account card hides during a save.** The usage-limit prompt and the "Connect your ChatGPT account" card hide during a save, because they follow `connected`. Hiding them moves the composer up by about 60 px, and it moves back when the save lands.
   - **Suggestion:** gate those cards on the machine being ready, not on `pending`.
 - **Terminal keys on mobile.** The terminal's mobile key bar, terminal restart and CLI install also lock during a save. Should terminal input follow the composer?
+
+## Slice 3: activity-row-labels
+
+**PASSED.** The commit is the one that adds this entry ("Label the activity row with its steps while a turn runs"). Took about 30 minutes (23:36 to 00:06).
+
+### What changed
+
+- **While a turn runs:** the folded activity header counts its steps ("1 step", "3 steps") instead of reading "Activity".
+- **Before anything is folded:** it shows nothing.
+- **Once the turn ends:** it reads "Worked for 7s" as before. A turn under a second keeps its step count instead of "Worked for 0s".
+- **Failure label:** "1 command failed" stays red beside the label, separated by spacing only. The same "·" was also removed from the folded step-run line in this file, because the ground rules ban it everywhere.
+
+- **Files:** `apps/desktop/src/agents/turn-activity.tsx`. Specs updated on purpose: `e2e/agent-composer.spec.ts`, `chat-primitives.spec.ts`, `chat-switch-scroll.spec.ts`, `chat.spec.ts`, `supervisor.spec.ts` and `apps/mobile/e2e-direct/direct.spec.ts`. They matched "Activity" or "Worked for" on sub-second turns.
+- **Conflict-list overlap:** none for the source file.
+
+### Gate
+
+- **Format, type-check, unit tests:** clean. Lint has only the 2 PRE-EXISTING warnings. Desktop unit tests: 1082 passed. `whats-new/previews.test.ts` still passes, because its preview turn lasts 3 s.
+- **Desktop specs, 57 passed:** chat-primitives, chat, attachment-errors, dictation, sidebar-rail, slash-commands, small-panes, sub-agent-pane, supervisor, agent-composer, chat-switch-scroll, chat-follow, steer and resume-chat.
+- **Mobile direct suite:** 36 passed (`apps/mobile/playwright.direct.config.mts`).
+- **New PRE-EXISTING flake found:** `e2e/chat-history.spec.ts:10` "chat automatically pages both ways…" failed 2 of 4 runs on the untouched branch too. Its fixture has only user messages, and it was not in the baseline list. Logged here and not counted against the slice.
+  - The first full run also failed 6 supervisor tests from line 430 on. They pass on their own with this change; they were knock-on effects of the label failure at `supervisor.spec.ts:385`.
+- **Reproduction**, with the setup report's turns:
+
+  | Turn                             | Before                             | After                                                  |
+  | -------------------------------- | ---------------------------------- | ------------------------------------------------------ |
+  | Paced review turn, while running | "Activity"                         | "1 step" → "2 steps" → "3 steps", then "Worked for 7s" |
+  | Under 1 s ("rich")               | "Worked for 0s"                    | "3 steps"                                              |
+  | Failed command                   | "Worked for 0s · 1 command failed" | "1 step 1 command failed"                              |
+  - Opening and closing the row mid-turn works as before.
+  - The header's left edge matches the reply text: 400.75 px for both.
+  - On mobile (the demo in `apps/mobile`), the header reads "4 steps" and its tap target is 44 px tall.
+
+- **Review:**
+  - **Fixed:** with only thinking folded, the header disappeared and left those rows unreachable. Thinking now counts as a step, so the header hides only when nothing is folded.
+  - **Fixed:** the button's accessible name ran together as "1 step1 command failed". A space now separates the two parts.
+  - **Fixed:** a wrong code comment.
+  - **Fixed:** two spec matchers were too loose. `chat.spec` searched the whole page, where a sub-agent card's "2 steps" could match. `supervisor.spec` only checked "contains". Both are now scoped to the activity header.
+  - **Fixed:** the finished-turn screenshot did not show the row. It was retaken.
+  - **Logged:** the count counts calls, while the step-run summary inside counts distinct files. So "3 steps" can open onto "Read 1 file".
+  - **Logged:** when the label changes at the end, the chevron and failure text move sideways with the label's width. The row itself does not move up or down.
+  - **Not done:** dark screenshots of the mobile demo. It ignores the emulated colour scheme, so its dark shot came out light and was deleted.
+
+### Screenshots
+
+`screens/activity-row-labels/`:
+
+- `before-` and `after-running-turn-header-closed-{light,dark}`
+- `before-` and `after-running-turn-header-opened-{light,dark}` (crops of the header)
+- `before-` and `after-finished-turn-{light,dark}`
+- `before-` and `after-turn-under-1s-{light,dark}`
+- `before-` and `after-failed-command-{light,dark}`
+- `before-` and `after-mobile-activity-light`
+
+### DECISIONS
+
+These are the slice's defaults, for the team to confirm:
+
+- **Running label:** a step count while running, and nothing before the first folded step.
+- **Under a second:** keep the step count instead of "Worked for 0s".
+- **Failure label:** red text after the label, with no separator.
+- **Thinking counts as a step.** Otherwise a header over thinking-only rows would vanish and leave them unreachable.
+- **Count calls or summary units?** The header counts calls, while the folded summaries count distinct files. Should the header use the same units?
+- **Turns with no time.** Failed or interrupted turns never get a "Worked for" time, because the daemon only reports one for completed turns. They keep the step count.
+- **The reply footer still says "Worked for 0s".** It shows on turns without activity (`timeline-item.tsx`) and was left alone as outside this slice. Should it match?
