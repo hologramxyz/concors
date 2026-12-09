@@ -609,3 +609,23 @@ Clone repository shares the dialog but not the picker, and New workspace uses ne
 
 - **Fewer keys for the keyboard path.** Most of the 19 keys are Tabs through the breadcrumb, toggle, filter and places to reach the list. The list could take focus when the dialog opens, so typing letters and arrows works at once.
 - **Escape with a pick.** Should Escape clear a picked folder before it closes the dialog?
+
+---
+
+## Review fixes, 9 Dec
+
+Run on `polish-core-ux`, started 2026-12-09. `origin/main` had not moved since `fae6f010`, so no merge was needed.
+
+### Fix 0: remove-setup-screenshots: PASSED
+
+Commit: see `git log`; "Remove setup screenshots that show a real home folder".
+
+- **What changed:** all 45 images in `screens/core-ux-setup/` are deleted, because some showed the real home folder and username. The README no longer names real folders or links the images, and it says that commit `a391c92` still holds them. Its numbers and `conflict-files.txt` are unchanged. One mention of the username in this log now reads "the team".
+- **Files touched:** `screens/core-ux-setup/*.png` (deleted), `screens/core-ux-setup/README.md`, `screens/core-ux-round-log.md`.
+- **Conflict overlaps:** none (no source files).
+- **Other screenshot folders:** every image in `open-folder-text-fixes`, `open-folder-layout` and `open-folder-select-and-keys` that shows a path was opened and checked, plus samples from the other four folders. All show the fake homes ("sam", "robin", `/var/folders/…/coreux-…`) or the mobile demo's. None shows the real username or the real home folder's path, so none was retaken. The fake home "sam" does copy real folder names: `Documents/Holo Work/Concors/{agent-sandbox, concors}` is the chain this repo sits in on the dev Mac, taken from the setup brief's example. New screenshots in this run use neutral folder names.
+- **Gate:** format clean on the changed Markdown. No code, so no lint, type-check, unit or e2e change. `grep` finds no username or real path in `screens/`.
+- **Review:** no rule breaks. Fixed: a README line still pointed at a deleted image, and the "counted, not clicked" line had lost its reason. Logged: the fake home "sam" uses real folder names (see the DECISION below).
+- **Screenshots:** none; this fix only removes them.
+- DECISION: history was not rewritten, so commit `a391c92` on `polish-core-ux` still holds the setup images with the real home folder. Removing them for good needs a history rewrite and force-push, which this run may not do. The dev mate should decide whether that is needed before the branch merges.
+- DECISION: 34 screenshots in `open-folder-layout` and `open-folder-select-and-keys`, and some lines of this log, show the fake home "sam" with the real folder names `Holo Work`, `Concors` and `agent-sandbox`, but no username. They were kept. Retake them with neutral names if those folder names should not be public.
