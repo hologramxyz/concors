@@ -753,10 +753,12 @@ export class ApiClient {
     machine: string,
     project: string,
     state: "claimed" | "done" | "failed",
+    /** What a read returned, or why it failed, for the agent to answer from. */
+    result?: string | null,
   ) {
     return (
       await this.#request("POST", "/api/v1/team/actions/" + encodeURIComponent(id), {
-        body: { machine, project, state },
+        body: { machine, project, state, ...(result == null ? {} : { result }) },
         schema: teamReceipt.extend({ operation: teamOperation }),
       })
     ).data;

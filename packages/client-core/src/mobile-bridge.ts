@@ -44,7 +44,14 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
   }),
   z.object({
     method: z.literal("teamAction"),
-    args: z.tuple([z.uuid(), id, z.uuid(), z.enum(["claimed", "done", "failed"])]),
+    args: z.tuple([
+      z.uuid(),
+      id,
+      z.uuid(),
+      z.enum(["claimed", "done", "failed"]),
+      // What a read returned. A missing argument crosses the WebView as JSON null.
+      z.string().max(20000).nullish(),
+    ]),
   }),
   z.object({ method: z.literal("getMachineCatalog"), args: empty }),
   z.object({ method: z.literal("listMachines"), args: scoped }),

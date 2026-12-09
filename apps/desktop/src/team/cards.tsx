@@ -33,7 +33,6 @@ export function MessageCards({
   machine,
   workspace,
   connection,
-  onUseResult,
   onSettled,
 }: {
   cards: TeamCard[];
@@ -42,7 +41,6 @@ export function MessageCards({
   machine: string;
   workspace: WorkspaceSnapshot | null;
   connection: DaemonConnection | null;
-  onUseResult: (text: string) => void;
   onSettled: () => unknown;
 }) {
   const { go } = useTeam();
@@ -131,7 +129,6 @@ export function MessageCards({
           machine={machine}
           workspace={workspace}
           connection={connection}
-          onUseResult={onUseResult}
           onSettled={onSettled}
         />
       ))}
@@ -144,21 +141,20 @@ const FRESH_MS = 15 * 60_000;
 
 /**
  * A bot's request of your machine, as one quiet line only you see: it runs by itself in your
- * workspace, and what it returned stays here unless you put it in a message.
+ * workspace. What a read returns goes to the agent, which answers from it; anything else it
+ * returned stays here.
  */
 function ActionLine({
   action,
   machine,
   workspace,
   connection,
-  onUseResult,
   onSettled,
 }: {
   action: TeamAction;
   machine: string;
   workspace: WorkspaceSnapshot | null;
   connection: DaemonConnection | null;
-  onUseResult: (text: string) => void;
   onSettled: () => unknown;
 }) {
   const outcome = useOutcome(action.id);
@@ -189,6 +185,7 @@ function ActionLine({
     away: "Waiting for the machine you asked from",
   }[state];
   const result = outcome?.status === "done" ? outcome.result : "";
+  const read = action.operation.kind === "read_session" || action.operation.kind === "inspect_pr";
   return (
     <div className="text-[13px] text-muted-foreground" data-team-action={action.operation.kind}>
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
@@ -231,16 +228,9 @@ function ActionLine({
       )}
       {open && result && (
         <div className="mt-1.5 max-w-xl rounded-lg border bg-muted/40 px-3 py-2">
-          <div className="mb-1 flex items-center gap-2 text-xs">
-            <span className="flex-1">Only you can see this</span>
-            <button
-              type="button"
-              className="text-[var(--link)] hover:underline"
-              onClick={() => onUseResult(result.slice(0, 4000))}
-            >
-              Use in message
-            </button>
-          </div>
+          <p className="mb-1 text-xs">
+            {read ? "Sent to the agent, which answers from it" : "Only you can see this"}
+          </p>
           <pre className={cn("max-h-48 overflow-auto font-mono text-xs whitespace-pre-wrap")}>
             {result}
           </pre>

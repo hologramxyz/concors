@@ -58,7 +58,7 @@ it("merges only while a commit the bot named is still the head, with a supported
     expect.any(String),
   );
 });
-it("keeps replies local and rejects session IDs from outside the selected workspace", async () => {
+it("sends what a read returned to the agent, and rejects sessions outside the workspace", async () => {
   const { action, connection, requestAgent } = setup({ kind: "read_session", sessionId: "s" });
   requestAgent.mockResolvedValue({
     outcome: {
@@ -71,8 +71,9 @@ it("keeps replies local and rejects session IDs from outside the selected worksp
       },
     },
   });
+  // Only the agent's replies are read back, never tool output.
   await expect(runPersonalAction(action, "mine", connection)).resolves.toBe("Private preview");
-  expect(api.teamAction).toHaveBeenLastCalledWith("a", "mine", "p", "done");
+  expect(api.teamAction).toHaveBeenLastCalledWith("a", "mine", "p", "done", "Private preview");
   const wrong = setup({
     kind: "follow_up",
     sessionId: "other-project-session",
@@ -98,4 +99,6 @@ it("merges the head the requester's machine reads when the bot names no commit",
     expect.objectContaining({ kind: "merge", expectedHeadSha: head, method: "squash" }),
     expect.any(String),
   );
+  // Only reads go back to the agent.
+  expect(api.teamAction).toHaveBeenLastCalledWith("a", "mine", "p", "done", undefined);
 });

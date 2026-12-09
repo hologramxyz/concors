@@ -17,7 +17,8 @@ export function workspaceContext(project: WorkspaceProject) {
 }
 /**
  * Runs what a bot asked of the requester's own machine, with their accounts. The server hands it
- * only to them and only one of their apps can claim it, so it runs once, on its own.
+ * only to them and only one of their apps can claim it, so it runs once, on its own. What a read
+ * returns goes back to the agent, which answers from it; nothing else that runs is reported.
  */
 export async function runPersonalAction(action: TeamAction, machine: string, c: DaemonConnection) {
   const workspace = c.workspace;
@@ -146,12 +147,14 @@ export async function runPersonalAction(action: TeamAction, machine: string, c: 
       else throw new Error("This session has no running turn.");
     }
   } catch (error) {
-    await api.teamAction(action.id, machine, project.id, "failed");
+    const reason = error instanceof Error ? error.message : "It could not be read.";
+    await api.teamAction(action.id, machine, project.id, "failed", reads(op) ? reason : undefined);
     throw error;
   }
-  await api.teamAction(action.id, machine, project.id, "done");
+  await api.teamAction(action.id, machine, project.id, "done", reads(op) ? detail : undefined);
   return detail || "Completed on " + project.name;
 }
+const reads = (op: TeamOperation) => op.kind === "read_session" || op.kind === "inspect_pr";
 /** What it asked for, in a few words. */
 export function describeOperation(op: TeamOperation) {
   const provider = (p: string) => (p === "claude" ? "Claude" : "Codex");

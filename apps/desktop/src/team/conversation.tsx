@@ -110,7 +110,6 @@ export function TeamConversation({
     machine,
     workspace,
     connection: conn,
-    onUseResult: (text: string) => setDraft((d) => (d ? d + "\n\n" : "") + text),
     onSettled: () => Promise.all([thread.refresh(), data.refresh()]),
   };
   const working = (thread.data?.turns ?? []).filter((t) => t.status === "reserved");
