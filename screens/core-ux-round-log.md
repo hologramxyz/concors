@@ -1,5 +1,81 @@
 # Core UX round log
 
+## Summary
+
+Overnight run on `polish-core-ux`, 2026-12-08 23:09 to 2026-12-09 01:50 AST. All seven slices passed. Every commit is pushed, nothing was force-pushed, `main` was not touched, there is no pull request, and no CI was started.
+
+| Slice                                     | Result | Commit     | What changed                                                                                                                                        |
+| ----------------------------------------- | ------ | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Setup                                     | done   | `63bc428b` | Conflict list in three sections, baseline checks, this log                                                                                          |
+| 1 pane-resize-no-snap-back                | PASSED | `16e63d5c` | A resized split stays where it was dropped until the machine confirms it; it falls back after 15 s, not 3                                           |
+| 2 typing-not-locked-by-workspace-commands | PASSED | `722a887f` | Chat boxes keep taking typing while a workspace change saves; only sending waits                                                                    |
+| 3 activity-row-labels                     | PASSED | `cd3ff782` | The activity row counts its steps while a turn runs, reads "Worked for 7s" after, never "0s", and has no "·"                                        |
+| 4 no-duplicate-step-rows                  | PASSED | `153107e7` | A sub-agent is no longer repeated above the composer while its own card is on screen; command rows are by design                                    |
+| 5 open-folder-text-fixes                  | PASSED | `669c7241` | Open folder: no stale target, `~` paths shortened in the middle, an "Open <folder>" button, plain timeout copy with a Mac-only hint, no helper line |
+| 6 open-folder-layout                      | PASSED | `7a72fe5e` | Open folder: places, recents, a clickable breadcrumb with ⌘L, the hidden-folders eye toggle, "Open folder on <machine>", a phone layout             |
+| 7 open-folder-select-and-keys             | PASSED | `490afeb5` | Click picks and double click goes in; Up, Down, Enter, ⌘↑, ⌘L and Escape; a tap still goes in                                                       |
+
+**Final gate on the whole branch:**
+
+- Format and type-check: clean.
+- Lint: only the 2 PRE-EXISTING warnings.
+- Unit tests: all pass (desktop 1093, daemon 776, mobile 251, and the packages).
+- E2E, 42 spec files: 139 passed and 3 failed, none caused by this round:
+  - `shortcuts.spec.ts:427`: PRE-EXISTING.
+  - `sidebar-nav.spec.ts:75`: PRE-EXISTING, flaky in long runs.
+  - `chat-primitives.spec.ts:8`: an attachment preview timed out in the long run, then passed 4 of 4 on its own. It is flaky, and in code this round did not touch.
+- Also seen during the round, also PRE-EXISTING:
+  - `setup.spec.ts:163`;
+  - `chat-history.spec.ts:10` (flaky on the untouched branch too);
+  - `github.spec.ts:228` (an avatar size flake);
+  - `window-controls.spec.ts`, which needs its own config.
+
+### Every DECISION
+
+1. **Show a rejected resize at once (slice 1).** Pass workspace command results down to the split, so a rejected resize falls back at once instead of after 15 s. That touches `onCommand` across 3 files on the conflict list.
+2. **Controls that still lock during a save (slice 2).** The Workspaces "+" menu, tab and pane menus, the resize handle and pane drag still lock while a workspace change saves. Suggestion: queue a second workspace command behind the first, or keep menus that send nothing open.
+3. **The account card hides during a save (slice 2).** The usage-limit and "Connect your ChatGPT account" cards hide during a save, which moves the composer by about 60 px. Gate them on the machine being ready, not on `pending`?
+4. **Terminal keys on mobile (slice 2).** The mobile terminal keys, terminal restart and CLI install also lock during a save. Should they follow the composer?
+5. **Activity row defaults (slice 3).** These are the slice's defaults, to confirm:
+   - a step count while running;
+   - nothing before the first folded step;
+   - the step count instead of "Worked for 0s";
+   - a red failure label with no separator;
+   - thinking counted as a step.
+6. **Activity row units (slice 3).** The header counts calls, while the folded summaries count distinct files. Use one unit for both?
+7. **Turns with no time (slice 3).** Failed and interrupted turns never get a "Worked for" time from the daemon, so they keep the step count.
+8. **The reply footer's "Worked for 0s" (slice 3).** It still shows on turns without activity (`timeline-item.tsx`). Match the activity row?
+9. **The composer moves while scrolling (slice 4).** The pinned sub-agent row appears and goes as its card scrolls in and out of view, and the composer moves with it. Keep the strip's height while the turn runs instead?
+10. **Short commands repeat when opened (slice 4).** An opened row shows the command in its title and again in its details when it fits. Drop the repeated line?
+11. **Permission-denied wording (slice 5, daemon change).** The daemon's message for an unreadable folder talks about creating a project and `~/repos`.
+12. **How a Mac is detected (slice 5).** A machine counts as a Mac when the home it reports is under `/Users/`. A daemon field for the OS would make this exact.
+13. **The Open line and the button repeat "Open" (slice 5).**
+14. **Clone's description (slice 5).** "Bring a repository into your workspace." is also a helper line.
+15. **Start folder (slice 6).** The dialog still starts at `~`. The app does not record when a workspace was opened, so the brief's "parent of the most recently opened workspace" is not known. The recent places put it one click away.
+16. **Recent places (slice 6).** These are the folders holding the machine's closed workspaces, newest first, then its open ones, at most 4. Two recents with the same name differ only in their tooltip.
+17. **Native Open window (slice 6).** The macOS Open window was not added; it needs a new Tauri plugin.
+18. **Phone title (slice 6).** On the phone the title stays "Open folder", because `mobile/shell.tsx` does not pass the machine name.
+19. **Machine name capitalisation (slice 6).** The title reads "Open folder on This computer", with the switcher's own capital.
+20. **Fewer keys for the keyboard path (slice 7).** The keyboard path takes 19 keys, mostly Tabs. Let the folder list take focus when the dialog opens?
+21. **Escape with a pick (slice 7).** Should Escape clear a picked folder before it closes the dialog?
+
+### Noticed, not touched
+
+- **Task list doubled:** "1 of 2 tasks" shows twice while a turn runs, in the timeline and above the composer (`screens/no-duplicate-step-rows/before-subagent-running-rows-closed-dark.png`).
+- **Interrupted vs Failed:** an interrupted sub-agent reads "interrupted" on its card but "Failed" in the pinned strip (`screens/no-duplicate-step-rows/after-subagent-card-scrolled-away-light.png`).
+- **"Latest" covers text:** the timeline's "Latest" button sits over message text (`screens/no-duplicate-step-rows/after-subagent-card-scrolled-back-light.png`, `screens/activity-row-labels/after-mobile-activity-light.png`).
+- **A focused button looks disabled:** in dark, a focused primary button looks dimmed (`screens/open-folder-select-and-keys/after-3-keyboard-open-focused-dark.png`).
+- **Mobile demo ignores dark mode:** the mobile demo ignores an emulated dark scheme, so phone screenshots are light only (`screens/activity-row-labels/after-mobile-activity-light.png`).
+
+### Notes on how this run worked
+
+- **Baseline order:** the first baseline e2e run started after slice 1's edit was already in the tree. Its 3 failures were rerun on untouched code; see Setup.
+- **No home folder in shots:** screenshots use fake homes made in the temp folder ("sam", "robin") or the mobile demo's `/home/demo`. The harness rewrote each daemon's reported home.
+- **One near miss:** one slice 6 shot of the second machine briefly showed the real home folder. It was deleted before any commit and retaken.
+- **Corrected times:** three slice end times were corrected here; the original entries had them wrong (slices 2, 5 and 6).
+
+---
+
 Overnight run on `polish-core-ux`, started 2026-12-08 23:09 AST.
 
 ## Setup
@@ -127,7 +203,7 @@ the same answers.
 
 ### Result
 
-**PASSED.** The commit is the one that adds this entry ("Let people keep typing while a workspace change is saving"). Took about 25 minutes (23:26 to 23:50).
+**PASSED.** The commit is the one that adds this entry ("Let people keep typing while a workspace change is saving"). Took about 10 minutes (23:26 to 23:36).
 
 #### What changed
 
@@ -311,7 +387,7 @@ These are the slice's defaults, for the team to confirm:
 
 ## Slice 5: open-folder-text-fixes
 
-**PASSED.** The commit is the one that adds this entry ("Make the Open folder dialog's paths and errors read clearly"). Took about 30 minutes (00:29 to 00:58).
+**PASSED.** The commit is the one that adds this entry ("Make the Open folder dialog's paths and errors read clearly"). Took about 20 minutes (00:29 to 00:49).
 
 ### Where the folder picker is used
 
@@ -401,7 +477,7 @@ Clone repository shares the dialog but not the picker, and New workspace uses ne
 
 ## Slice 6: open-folder-layout
 
-**PASSED.** The commit is the one that adds this entry ("Give the Open folder dialog places and a breadcrumb"). Took about 50 minutes (00:49 to 01:38).
+**PASSED.** The commit is the one that adds this entry ("Give the Open folder dialog places and a breadcrumb"). Took about 35 minutes (00:49 to 01:25).
 
 ### What changed
 
