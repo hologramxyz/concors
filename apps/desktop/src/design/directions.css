@@ -654,6 +654,197 @@
 }
 
 /* ------------------------------------------------------------------------------------------------
+ * C. Warm and alive (Concors' own)
+ *
+ * Softer and roomier: 9px controls, 14px cards, 20px dialogs, an 18px composer, a 0.27rem spacing
+ * step, 15.5px chat prose on a 26px line. Surfaces float on warm, soft shadows over the paper sheet
+ * (warm white cards in light, a faint top light in dark) and lift 2px under the pointer. Motion is
+ * gentle and springy (a spring curve with under 2% overshoot): overlays grow from 94% and rise,
+ * rows rise 6px, buttons give a little under a press. Finishing things is rewarded quietly: a card
+ * landing in Done or an answered row settles in with a soft success halo, a finished turn's footer
+ * rises in success green and settles to muted. Empty states welcome: their starts arrive one by
+ * one and their arrows lean toward the pointer.
+ * --------------------------------------------------------------------------------------------- */
+:root[data-design="c"] {
+  --spacing: 0.26rem;
+  --corner-radius: 9px;
+  --card: #fffdf8;
+  --popover: #fffdf9;
+  --border: color-mix(in srgb, var(--foreground) 8%, transparent);
+  --input: color-mix(in srgb, var(--foreground) 12%, transparent);
+  --raised-fill: color-mix(in srgb, var(--foreground) 7%, transparent);
+  --accent: color-mix(in srgb, var(--foreground) 6%, transparent);
+  --sidebar-border: transparent;
+  /* A calm spring: settles with under 2% overshoot. */
+  --dl-spring: linear(
+    0,
+    0.006,
+    0.025 2.8%,
+    0.101 6.1%,
+    0.539 18.9%,
+    0.721 25.3%,
+    0.849 31.5%,
+    0.937 38.1%,
+    0.968 41.8%,
+    0.991 45.7%,
+    1.006 50.1%,
+    1.015 55%,
+    1.017 63.9%,
+    1.001 85.9%,
+    1
+  );
+
+  --dl-dur-hover: 140ms;
+  --dl-dur-enter: 320ms;
+  --dl-dur-exit: 150ms;
+  --dl-dur-list: 360ms;
+  --dl-dur-pane: 220ms;
+  --dl-dur-done: 900ms;
+  --dl-ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --dl-ease-enter: var(--dl-spring);
+  --dl-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --dl-ease-done: var(--dl-spring);
+  --dl-enter-scale: 0.94;
+  --dl-exit-scale: 0.97;
+  --dl-pop-shift: 6px;
+  --dl-dialog-rise: 10px;
+  --dl-list-rise: 6px;
+  --dl-press-scale: 0.97;
+  --dl-press-shift: 0px;
+  --dl-done-scale: 0.96;
+  --dl-done-glow: color-mix(in srgb, var(--success) 80%, transparent);
+  --dl-working-period: 2.6s;
+  --dl-working-dim: 0.5;
+
+  --dl-sheet-border: transparent;
+  --dl-sheet-shadow: 0 0 0 1px rgb(60 50 30 / 0.05), 0 2px 8px -2px rgb(60 50 30 / 0.08);
+  --dl-card-bg: var(--card);
+  --dl-card-border: transparent;
+  --dl-card-shadow:
+    0 0 0 1px rgb(60 50 30 / 0.05), 0 1px 2px rgb(60 50 30 / 0.05),
+    0 4px 14px -6px rgb(60 50 30 / 0.12);
+  --dl-card-shadow-hover:
+    0 0 0 1px rgb(60 50 30 / 0.07), 0 2px 4px rgb(60 50 30 / 0.06),
+    0 10px 24px -8px rgb(60 50 30 / 0.18);
+  --dl-card-radius: 14px;
+  --dl-card-pad: 14px;
+  --dl-card-gap: 6px;
+  --dl-card-lift: 2px;
+  --dl-lane-gap: 12px;
+  --dl-overlay-bg: var(--popover);
+  --dl-overlay-edge: 0 0 0 1px rgb(60 50 30 / 0.07);
+  --dl-overlay-shadow: 0 2px 6px rgb(60 50 30 / 0.06), 0 16px 40px -8px rgb(60 50 30 / 0.2);
+  --dl-overlay-radius: 12px;
+  --dl-dialog-shadow: 0 4px 12px rgb(60 50 30 / 0.06), 0 32px 72px -16px rgb(60 50 30 / 0.3);
+  --dl-dialog-radius: 20px;
+  --dl-scrim: rgb(40 32 20 / 0.14);
+  --dl-scrim-blur: 6px;
+  --dl-composer-radius: 18px;
+  --dl-composer-border: transparent;
+  --dl-composer-shadow:
+    0 0 0 1px rgb(60 50 30 / 0.07), 0 2px 4px rgb(60 50 30 / 0.04),
+    0 8px 24px -10px rgb(60 50 30 / 0.16);
+  --dl-composer-shadow-focus:
+    0 0 0 1px rgb(60 50 30 / 0.16), 0 0 0 4px color-mix(in srgb, var(--foreground) 5%, transparent),
+    0 10px 28px -10px rgb(60 50 30 / 0.2);
+  --dl-control-radius: 9px;
+  --dl-item-radius: 9px;
+
+  --dl-text-tiny: 11px;
+  --dl-text-xs: 12px;
+  --dl-text-ui: 13px;
+  --dl-text-sm: 14px;
+  --dl-text-md: 15px;
+  --dl-text-base: 16px;
+  --dl-text-lg: 18px;
+  --dl-text-xl: 21px;
+  --dl-text-prose: 15.5px;
+  --dl-leading-prose: 26px;
+  --dl-text-composer: 15.5px;
+  --dl-text-title: 18px;
+  --dl-weight-title: 600;
+  --dl-weight-strong: 500;
+}
+:root[data-design="c"].dark {
+  --background: #121211;
+  --sidebar: #0d0d0c;
+  --card: #1c1c1a;
+  --popover: #20201e;
+  --border: rgb(255 255 255 / 0.07);
+  --input: rgb(255 255 255 / 0.11);
+  --raised-fill: rgb(255 255 255 / 0.08);
+  --accent: rgb(255 255 255 / 0.07);
+
+  --dl-sheet-shadow: 0 0 0 1px rgb(255 255 255 / 0.05), 0 2px 10px -2px rgb(0 0 0 / 0.5);
+  --dl-card-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.04), 0 0 0 1px rgb(255 255 255 / 0.06),
+    0 6px 18px -8px rgb(0 0 0 / 0.6);
+  --dl-card-shadow-hover:
+    inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(255 255 255 / 0.1),
+    0 12px 28px -8px rgb(0 0 0 / 0.7);
+  --dl-overlay-edge: 0 0 0 1px rgb(255 255 255 / 0.08);
+  --dl-overlay-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 18px 44px -8px rgb(0 0 0 / 0.7);
+  --dl-dialog-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 32px 80px -16px rgb(0 0 0 / 0.8);
+  --dl-scrim: rgb(0 0 0 / 0.4);
+  --dl-composer-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.04), 0 0 0 1px rgb(255 255 255 / 0.08),
+    0 8px 24px -10px rgb(0 0 0 / 0.6);
+  --dl-composer-shadow-focus:
+    inset 0 1px 0 rgb(255 255 255 / 0.05), 0 0 0 1px rgb(255 255 255 / 0.18),
+    0 0 0 4px rgb(255 255 255 / 0.05), 0 10px 28px -10px rgb(0 0 0 / 0.7);
+}
+:root[data-design="c"] .agent-composer-form {
+  background-color: var(--card);
+}
+/* The Chat/Kanban switch: the selected side is a small raised pill. */
+:root[data-design="c"] [data-supervisor-switch] > [role="tab"][aria-selected="true"] {
+  background-color: var(--card);
+  box-shadow:
+    0 0 0 1px rgb(60 50 30 / 0.06),
+    0 1px 3px rgb(60 50 30 / 0.1);
+}
+:root[data-design="c"].dark [data-supervisor-switch] > [role="tab"][aria-selected="true"] {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 0 0 1px rgb(255 255 255 / 0.08);
+}
+/* Empty states: the start heading rises in, its starts follow one by one, and each start's arrow
+   leans toward the pointer. */
+:root[data-design="c"] .start-heading {
+  animation: dl-arrive var(--dl-dur-list) var(--dl-ease-enter) backwards;
+}
+:root[data-design="c"] [aria-label="Quick actions"] > li {
+  animation: dl-arrive var(--dl-dur-list) var(--dl-ease-enter) backwards;
+}
+:root[data-design="c"] [aria-label="Quick actions"] > li:nth-child(2) {
+  animation-delay: 50ms;
+}
+:root[data-design="c"] [aria-label="Quick actions"] > li:nth-child(3) {
+  animation-delay: 100ms;
+}
+:root[data-design="c"] [aria-label="Quick actions"] > li:nth-child(4) {
+  animation-delay: 150ms;
+}
+:root[data-design="c"] [aria-label="Quick actions"] > li:nth-child(n + 5) {
+  animation-delay: 200ms;
+}
+:root[data-design="c"] [data-quick-action] {
+  padding-block: 8px;
+}
+:root[data-design="c"] [data-quick-action] > svg:last-child {
+  transition: translate var(--dl-dur-hover) var(--dl-ease-enter);
+}
+:root[data-design="c"] [data-quick-action]:is(:hover, :focus-visible) > svg:last-child {
+  translate: 3px 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design="c"] [aria-label="Quick actions"] > li {
+    animation-delay: 0ms;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------
  * Reduced motion: every direction collapses to instant changes. Last, and doubly specific, so it
  * wins over each direction's tokens.
  * --------------------------------------------------------------------------------------------- */
