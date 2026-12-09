@@ -923,3 +923,10 @@ Commit: "Count the actions inside an activity row".
 Commit: "Tidy the setup notes".
 
 - `screens/core-ux-setup/README.md` no longer says an old commit holds the removed screenshots. The line that says they were removed stays. Nothing else changed.
+
+### Feature branch: merge and check 1
+
+- **Merge:** `polish/core-ux-clean` merged into `feat/native-open-folder-clean` with a merge commit; no conflicts (the log merged on its own).
+- **Check 1, the Home breadcrumb in the fallback Open folder dialog: right as it is; no code change.** The earlier screenshot `after-3-fallback-after-limit` shows the full path because its test folder sat in the system's temp folder, which is not under the home folder at all. Run again with the fixture daemon's home set to a fake home whose path has no symlink in it, and a folder under it picked in the system window, setup never answering: after the limit the dialog opens with "Could not start project setup" and its breadcrumb reads Home › Projects › stuck. Screenshots: `screens/native-open-folder-progress/check-3-fallback-after-limit-home-{light,dark}.png`.
+- **Home behind a symlink:** with the same fake home written through the `/var` link, the breadcrumb shows the full `/private/var/…` path. The daemon lists the folder by its resolved path but reports home as written, so the two differ only by the link. Per the brief, logged and not changed. On a Mac the home folder under `/Users` is not behind a link.
+- **Gate:** format and type-check clean; lint only the 2 PRE-EXISTING warnings. All unit tests pass (desktop 1109, daemon 776, mobile 251, and the packages). Open folder and projects specs (`projects`, `project-dialog-focus`, `dialogs`, `sidebar-nav`, `corner-style`, `setup`, `folder-workspaces`): 17 passed; the PRE-EXISTING `setup.spec.ts:163` passed this run. `cargo check` passes.
