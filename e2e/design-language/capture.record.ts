@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { signedIn } from "../signed-in.ts";
@@ -17,6 +17,7 @@ const shotsDir = join(import.meta.dirname, "../../screens/design-language", fold
 const videosDir = join(import.meta.dirname, "../../../design-language-videos");
 const DAEMON = "http://127.0.0.1:7459";
 const START = `/?design=${design}`;
+const checksDir = join(import.meta.dirname, "../../test-results/design-language-checks");
 
 test("design language capture", async ({ page, browser }, info) => {
   test.setTimeout(15 * 60_000);
@@ -92,12 +93,14 @@ function ui(page: Page) {
 
 async function capture(page: Page, browser: Browser, theme: "light" | "dark") {
   const failures: string[] = [];
+  const contrast: Record<string, ContrastMiss[]> = {};
   /** A screenshot once things settle; a step that fails is noted and the take goes on. */
   const shot = async (name: string, step?: () => Promise<unknown>) => {
     try {
       if (step) await step();
       await page.waitForTimeout(700);
       await page.screenshot({ path: join(shotsDir, `${name}-${theme}.png`) });
+      contrast[name] = await page.evaluate(contrastProbe);
     } catch (error) {
       failures.push(`${name}: ${String(error).split("\n")[0]}`);
       await page.keyboard.press("Escape").catch(() => undefined);
@@ -286,6 +289,38 @@ async function capture(page: Page, browser: Browser, theme: "light" | "dark") {
     await expect(page.getByRole("status").filter({ hasText: "Undo" })).toBeVisible();
   });
 
+  // Reduced motion: every motion token of the direction collapses (checked on a dialog and on a
+  // timeline row, whose animations should then take no time).
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("button", { name: "New bot", exact: true }).click();
+  await expect(page.locator('[data-slot="dialog-content"]').first()).toBeVisible();
+  const reduced = await page.evaluate(() => {
+    const read = (selector: string) => {
+      const element = document.querySelector(selector);
+      if (!element) return null;
+      const style = getComputedStyle(element);
+      return {
+        animationDuration: style.animationDuration,
+        transitionDuration: style.transitionDuration,
+      };
+    };
+    const root = getComputedStyle(document.documentElement);
+    return {
+      dialog: read('[data-slot="dialog-content"]'),
+      row: read("[data-message-id]"),
+      button: read('[data-slot="button"]'),
+      tokens: ["--dl-dur-enter", "--dl-dur-list", "--dl-dur-done", "--dl-dur-hover"].map(
+        (name) => `${name}: ${root.getPropertyValue(name).trim() || "(unset)"}`,
+      ),
+    };
+  });
+  await page.keyboard.press("Escape");
+  mkdirSync(checksDir, { recursive: true });
+  writeFileSync(
+    join(checksDir, `${folder}-${theme}.json`),
+    JSON.stringify({ failures, reduced, contrast }, null, 2),
+  );
+
   if (failures.length)
     console.warn(`[${design} ${theme}] steps that failed:\n` + failures.join("\n"));
 }
@@ -401,4 +436,95 @@ function cursorOverlay() {
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", install);
   else install();
+}
+
+interface ContrastMiss {
+  text: string;
+  ratio: number;
+  needs: number;
+  color: string;
+  background: string;
+}
+
+/**
+ * Text on screen below WCAG AA contrast: 4.5:1, or 3:1 for large text. The background is found by
+ * walking up to the first opaque fill, blending any translucent fills on the way. Approximate: it
+ * cannot see images, gradients or shadows, so it is a screen to compare between designs, not a
+ * verdict. Runs in the page.
+ */
+function contrastProbe(): ContrastMiss[] {
+  // One shared 1×1 canvas, sized once: resizing a canvas resets its fill.
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const probe = canvas.getContext("2d", { willReadFrequently: true });
+  const parse = (value: string): [number, number, number, number] | null => {
+    if (!probe || !value) return null;
+    probe.clearRect(0, 0, 1, 1);
+    probe.fillStyle = "rgb(0 0 0 / 0)";
+    probe.fillStyle = value;
+    probe.fillRect(0, 0, 1, 1);
+    const [r = 0, g = 0, b = 0, a = 0] = probe.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
+  };
+  const at = (list: number[], i: number) => list[i] ?? 0;
+  const over = (top: number[], under: number[]) =>
+    [0, 1, 2].map((i) => at(top, i) * at(top, 3) + at(under, i) * (1 - at(top, 3))).concat(1);
+  const luminance = (rgb: number[]) => {
+    const [r = 0, g = 0, b = 0] = rgb.slice(0, 3).map((v) => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const backgroundOf = (element: Element | null): number[] => {
+    const layers: number[][] = [];
+    for (let node = element; node; node = node.parentElement) {
+      const fill = parse(getComputedStyle(node).backgroundColor);
+      if (fill && fill[3] > 0) {
+        layers.push(fill);
+        if (fill[3] >= 1) break;
+      }
+    }
+    let result = parse(getComputedStyle(document.body).backgroundColor) ?? [255, 255, 255, 1];
+    if (result[3] < 1) result = [255, 255, 255, 1];
+    for (const layer of layers.reverse()) result = over(layer, result) as typeof result;
+    return result;
+  };
+  const misses: ContrastMiss[] = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const seen = new Set<Element>();
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const element = node.parentElement;
+    if (!element || seen.has(element) || !node.textContent?.trim()) continue;
+    seen.add(element);
+    const style = getComputedStyle(element);
+    const box = element.getBoundingClientRect();
+    if (box.width === 0 || box.height === 0 || style.visibility === "hidden") continue;
+    if (box.bottom < 0 || box.top > innerHeight || box.right < 0 || box.left > innerWidth) continue;
+    // Disabled controls and placeholder-like hints are exempt in WCAG; skip what is inert.
+    if (element.closest("[disabled], [aria-disabled='true'], [inert], [aria-hidden='true']"))
+      continue;
+    let opacity = 1;
+    for (let up: Element | null = element; up; up = up.parentElement)
+      opacity *= Number(getComputedStyle(up).opacity);
+    if (opacity < 0.95) continue; // mid-animation or deliberately faded; not a resting state
+    const background = backgroundOf(element);
+    const color = parse(style.color);
+    if (!color) continue;
+    const ink = over(color, background);
+    const [hi = 0, lo = 0] = [luminance(ink), luminance(background)].sort((x, y) => y - x);
+    const ratio = (hi + 0.05) / (lo + 0.05);
+    const size = parseFloat(style.fontSize);
+    const bold = Number(style.fontWeight) >= 700;
+    const needs = size >= 24 || (bold && size >= 18.66) ? 3 : 4.5;
+    if (ratio + 0.01 < needs)
+      misses.push({
+        text: node.textContent.trim().slice(0, 40),
+        ratio: Math.round(ratio * 100) / 100,
+        needs,
+        color: style.color,
+        background: `rgb(${background.slice(0, 3).map(Math.round).join(" ")})`,
+      });
+  }
+  return misses;
 }

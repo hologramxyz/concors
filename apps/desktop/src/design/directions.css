@@ -514,8 +514,9 @@
   --popover: #ffffff;
   --border: color-mix(in srgb, var(--foreground) 13%, transparent);
   --input: color-mix(in srgb, var(--foreground) 16%, transparent);
-  --raised-fill: color-mix(in srgb, var(--foreground) 9%, transparent);
-  --accent: color-mix(in srgb, var(--foreground) 8%, transparent);
+  /* Kept light: muted text must still read at 4.5:1 on a fill over the paper sheet. */
+  --raised-fill: color-mix(in srgb, var(--foreground) 6%, transparent);
+  --accent: color-mix(in srgb, var(--foreground) 6%, transparent);
 
   --dl-dur-hover: 60ms;
   --dl-dur-enter: 90ms;
