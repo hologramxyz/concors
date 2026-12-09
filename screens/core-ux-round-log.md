@@ -629,3 +629,18 @@ Commit: see `git log`; "Remove setup screenshots that show a real home folder".
 - **Screenshots:** none; this fix only removes them.
 - DECISION: history was not rewritten, so commit `a391c92` on `polish-core-ux` still holds the setup images with the real home folder. Removing them for good needs a history rewrite and force-push, which this run may not do. The dev mate should decide whether that is needed before the branch merges.
 - DECISION: 34 screenshots in `open-folder-layout` and `open-folder-select-and-keys`, and some lines of this log, show the fake home "sam" with the real folder names `Holo Work`, `Concors` and `agent-sandbox`, but no username. They were kept. Retake them with neutral names if those folder names should not be public.
+
+### Fix 1: activity-row-running-screenshots: PASSED
+
+Commit: "Retake the running-turn activity row screenshots".
+
+- **What changed:** the 8 running-turn shots in `screens/activity-row-labels/` were 13 by 120 px, because last night's crop used the phone width (`390 - x`) at desktop size. They are retaken at the full 1360 by 850 window. Each shows the "Review the workspace…" fixture turn while it runs, with the row closed and opened, before (`origin/main` source) and after, light and dark. No code changed.
+- **How:** both builds were held at the same point: the daemon's messages were held back once the task list read "2 of 3 tasks" (the after build's row then reads "3 steps"), so the turn stayed running while the row was scrolled into view and shot. They were released afterwards and the turn finished normally ("Worked for 7s"). That hold is why the status line's timer reads 10 to 11 s in the shots.
+- **What the retake shows:** before, the row reads "Activity" while the turn runs; after, it reads "3 steps".
+- **A problem the retake shows (not fixed, no code change in this fix):** the row reads "3 steps", but opening it shows only one step, "Ran rg --files". The other two are in a separate "Ran 2 commands" group further down the same turn. The count is for the whole turn, while the opened row lists only the steps before the first reply.
+- **Files touched:** the 8 PNGs and this log.
+- **Conflict overlaps:** none.
+- **Gate:** format clean on this log. No code, so no lint, type-check, unit or e2e change. All 8 files checked at 1360 by 850.
+- **Review:** one finding, fixed: the first before set was held earlier in the turn than the after set. Both were retaken at the same point.
+- **Screenshots:** `screens/activity-row-labels/{before,after}-running-turn-header-{closed,opened}-{light,dark}.png`.
+- DECISION: should the running row count only the steps it opens to, or should opening it show every step in the turn? Today it counts 3 and shows 1 when the turn's steps are split by a reply.
