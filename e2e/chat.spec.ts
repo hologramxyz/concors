@@ -151,11 +151,15 @@ test("shared chat streams, handles approvals and removes detached sidebar entrie
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     await second.getByRole("radio", { name: "Blue Use blue", exact: true }).click();
     await second.getByRole("button", { name: "Submit answer", exact: true }).click();
-    await expect(finished).toHaveCount(2);
     await expect(page.getByLabel("Agent status: Ready").first()).toBeVisible();
+    await expect(page.getByText("Questions: Which color?: Blue")).toBeVisible();
     await page.getByRole("textbox", { name: "Message Codex" }).fill("hello again");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(page.getByRole("log")).toContainText("Hello from Codex");
+    // Once the next turn has replied, the question turn has surely ended: it was under a second,
+    // with no reply or steps, so it shows no time at all, not even "Worked for 0s".
+    await expect(page.getByRole("button", { name: "Copy message", exact: true })).toHaveCount(2);
+    await expect(finished).toHaveCount(1);
     const replyFooter = page.getByRole("article").filter({ hasText: "Hello from Codex" }).last();
     const copy = replyFooter.getByRole("button", { name: "Copy message", exact: true });
     await expect(copy).toBeVisible();

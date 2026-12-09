@@ -788,3 +788,45 @@ Approved feature, on its own branch from `polish-core-ux` at `3de2e5dd`.
 - **Review:** native side and scope clean: only the dialog plugin, only `dialog:allow-open`, the lockfile only adds, and the in-app dialog is untouched for a remote machine, the browser build, the phone and Clone. Fixed: a failure that comes back after the person opened another dialog, or switched to another machine, no longer takes over that dialog or opens on that machine. The fallback error text reuses the existing "Could not start project setup", so no new UI text is added. Logged, not changed: waiting for a setup to finish has no time limit, so if the connection drops after the machine accepted the folder, neither the workspace nor the fallback dialog appears (the daemon marks unfinished setups failed when it restarts). While a picked folder is being set up, nothing shows progress and there is no Cancel; an open folder sets up at once.
 - **Not tested here:** the system window itself. Driving it needs macOS Accessibility permission, which this session does not have, so cancel, pick and the start folder were not tried in the real window. dekid tests it by hand.
 - **Screenshots:** `screens/native-open-folder/in-app-dialog-second-machine-{light,dark}.png` (a second machine still gets the in-app dialog) and `in-app-dialog-browser-build-{light,dark}.png` (the browser build still gets it for this computer). The system window was not captured: it would show the real home folder.
+
+## Final batch, 9 Dec
+
+### Fix A1: activity-row-count-matches: PASSED
+
+Commit: "Count only the steps an activity row opens to".
+
+- **What changed:** a turn's activity row now counts the rows it opens to, not every step in the turn. A run of steps between two messages opens as one summing line once it holds two calls or more ("Ran 2 commands"), and as its own rows otherwise; the count adds those up across every run in the turn, including runs a reply splits off. The same count stands in for a time on short, failed and interrupted turns. The rule lives in one helper the row and the run both use, so the two cannot drift apart.
+- **Files:** `apps/desktop/src/agents/step-groups.ts` (`summedRun`, `runShownRows`), `step-groups.test.ts`, `turn-activity.tsx`.
+- **Conflict overlaps:** none of the three is on the list.
+- **Reproduced, the "Review the workspace…" fixture held at "2 of 3 tasks":** before, the row read "3 steps" and opened to 2 rows ("Ran rg --files" under the row, "Ran 2 commands" after the reply); after, it reads "2 steps" and opens to the same 2. A turn with its steps together ("primitive-failed-command") reads "1 step" and opens to 1 row, before and after.
+- **Gate:** format and type-check clean; lint only the 2 PRE-EXISTING warnings. Desktop unit tests 1092 passed (1 new). Specs that read the count (`agent-composer`, `chat-primitives`, `chat-to-workspace`, `chat`, `chat-switch-scroll`, `composer-reconnect`, `composer-short-pane`, `composer-one-row`, `supervisor`, `sub-agent-pane`, `agent-keyboard`): 46 passed; `agent-keyboard.spec.ts:28` fails as PRE-EXISTING. Phone `e2e-direct/direct.spec.ts`: passed.
+- **Screenshots:** `screens/activity-row-count-matches/{before,after}-{1-split-running-closed,2-split-running-opened,3-split-running-opened-second-run,4-together-opened}-{light,dark}.png`.
+- **Review:** no rule breaks, no change beyond the fix; the count matched the rows in every case checked (thinking only, one call with thinking, two calls up, runs split by replies or cards, failures, approvals, sub-agent cards). Logged as DECISIONs below: two side effects of the rule.
+- DECISION: while a turn runs, the count can go down: one thought and one call read "2 steps", and when a second call joins that run it becomes one summing line, "1 step".
+- DECISION: ten calls together read "1 step", because they open to one summing line.
+- DECISION: a summing line counts as one row, so "2 steps" can open to "Ran rg --files" and "Ran 2 commands", three calls in all. That follows the rule as written; counting calls instead would bring back the mismatch with the rows.
+
+### Fix A2: no-bare-zero-seconds-line: PASSED
+
+Commit: "Don't show Worked for 0s on an empty turn".
+
+- **What changed:** a turn under a second that has no reply and no activity row no longer shows a "Worked for 0s" line of its own; nothing is shown for it. A turn of a second or more still gets its line ("Worked for 4s").
+- **Every place that could print "Worked for 0s", and what each does now:**
+  - The activity row (`turn-activity.tsx`): already showed the step count instead (overnight slice 3).
+  - The reply footer (`timeline-item.tsx`, the assistant row): already dropped it (fix 2 of the review fixes).
+  - The bare turn line in the chat (`completedTurnFooters` in `duration.ts`): now hides the line when it would read "0s", so no empty row is left in the timeline.
+  - The same bare line in the sub-agent panel's timeline, which draws rows through `TimelineItem` directly: `TimelineItem` now draws nothing for it.
+  - Running timers (`activity.tsx`, the sub-agent card and pinned row) count up while working and never say "Worked for"; the card and pinned row already hide 0s.
+- **Files:** `apps/desktop/src/agents/duration.ts`, `duration.test.ts` (1 new test), `timeline-item.tsx`, `e2e/chat.spec.ts`.
+- **Conflict overlaps:** `timeline-item.tsx` (both prototype branches): the system-row branch only.
+- **Reproduced with the "question" fixture, which ends the turn as soon as the question is answered:** before, the timeline read "Questions: Which color?: Blue" then "Worked for 0s"; after, only the answer.
+- **Spec:** `chat.spec.ts` waited for that bare line as the question turn's finish. It no longer does; once the next turn has replied, it checks that the question turn shows no time.
+- **Review:** no rule breaks; every place is covered (the chat, the sub-agent panel, the reply footer, the activity row; the phone loads the same bundle). Fixed: the spec's first version could pass before the question turn had ended. Not changed: the sub-agent panel's path has no unit test of its own; it is the same check in `TimelineItem`.
+- **Gate:** format and type-check clean; lint only the 2 PRE-EXISTING warnings. Desktop unit tests 1093 passed. Specs `agent-composer`, `chat`, `chat-primitives`, `supervisor`, `sub-agent-pane`: all pass.
+- **Screenshots:** `screens/no-bare-zero-seconds-line/{before,after}-empty-turn-{light,dark}.png`.
+
+### End of Part A: checks on the whole branch
+
+- Format and type-check clean; lint only the 2 PRE-EXISTING warnings.
+- Unit tests all pass (desktop 1093, daemon 776, mobile 251, and the packages).
+- The whole desktop browser suite (374 tests): 47 failed in the long run, and 40 of them passed when run again. The 7 that failed again are all PRE-EXISTING: `agent-keyboard.spec.ts:28`, `files.spec.ts:267`, `setup.spec.ts:163`, `shortcuts.spec.ts:427`, and `window-controls.spec.ts` (3 tests, which need their own config).

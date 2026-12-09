@@ -53,3 +53,11 @@ it("formats elapsed time across minute/hour boundaries and clamps clock skew", (
     "1h 0m",
   ]);
 });
+it("hides a turn under a second that has no reply or activity, and keeps a longer one", () => {
+  const result = completedTurnFooters([
+    item("turn:quick", "quick", "system", "0s"),
+    item("turn:slow", "slow", "system", "4s"),
+  ]);
+  expect([...result.durations]).toEqual([]);
+  expect([...result.hidden]).toEqual(["turn:quick"]);
+});
