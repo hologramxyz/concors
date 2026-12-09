@@ -952,3 +952,12 @@ Commit: "Say what a turn has done in its activity row".
 - DECISION: the label can still get shorter in two cases, both from the existing wording rules, which the brief says to reuse rather than change. When a fourth kind of call arrives, "Ran 3 commands, read 1 file and edited 1 file" becomes "Ran 3 commands, read 1 file and 2 more". A file first counted as edited and later found to be new moves from "edited" to "created". No count ever goes down.
 - DECISION: a turn that only ever thinks never gets a row, so its thoughts stay in view. The brief said "no row yet"; this keeps it that way to the end.
 - DECISION: if a reply arrives while the row is open, the calls already shown fold under a new run line.
+
+### End of the final polish: checks on polish/core-ux-clean
+
+- Format and type-check clean; lint only the 2 PRE-EXISTING warnings.
+- Unit tests all pass: desktop 1098, daemon 776, mobile 251, and the packages.
+- **Specs:**
+  - **Timeline, composer and pane specs:** `agent-composer`, `chat-primitives`, `chat-to-workspace`, `chat`, `chat-switch-scroll`, `composer-reconnect`, `composer-short-pane`, `composer-one-row`, `composer-autosize`, `composer-drop`, `composer-menus-sidebar`, `supervisor`, `supervisor-overview`, `sub-agent-pane`, `agent-keyboard`, `chat-follow`, `chat-history`, `steer`, `desktop-polish`, `terminal-agents`, `message-navigation`, `pane-resize`, `pane-drag`, `pane-fork` and `small-panes`. 92 passed.
+  - **Failures:** `agent-keyboard.spec.ts:28` is PRE-EXISTING. Seven `supervisor.spec.ts` tests failed late in that long run, when the test daemon's Supervisor fixture ended "failed"; run on its own, `supervisor.spec.ts` passed all 17.
+  - **Phone:** `e2e-direct/direct.spec.ts` passed.
