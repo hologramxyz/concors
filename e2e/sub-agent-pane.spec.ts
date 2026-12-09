@@ -123,11 +123,10 @@ test("a sub-agent sent to the background stays live after its turn ends, until i
     await expect(marker).toHaveAttribute("data-row-state", "working");
     await expect(agents.getByRole("img", { name: "Agent status: Ready" })).toBeVisible();
 
-    // While its own card is on screen, nothing above the composer repeats it.
+    // While it works it is pinned above the composer, whether or not its own card is on screen,
+    // and it opens from there.
     const pinned = page.getByRole("region", { name: "Sub-agents" });
-    await expect(pinned).toHaveCount(0);
-    // Once the timeline moves on past that card, it is pinned above the composer and opens from
-    // there.
+    await expect(pinned).toBeVisible();
     await composer.fill("long-reply");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(page.getByRole("log")).toContainText("All ten steps pass.");
@@ -146,14 +145,11 @@ test("a sub-agent sent to the background stays live after its turn ends, until i
     await pin.click();
     await expect(panel).toBeVisible();
 
-    // It finishes on its own and reports back, and stays pinned, finished, to be checked from
-    // there rather than by scrolling back to its row.
+    // It finishes on its own and reports back, and leaves the pin; its card shows how it ended.
     await expect(row).toHaveAttribute("data-tool-status", "completed", { timeout: 10_000 });
     await expect(row).toHaveAttribute("aria-busy", "false");
     await expect(marker).toHaveCount(0);
-    await expect(pin).toHaveAttribute("data-sub-agent-state", "done");
-    await expect(pin).toContainText("Done");
-    await expect(pin).not.toContainText("pnpm test --coverage");
+    await expect(pinned).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath("sub-agent-pinned-done.png") });
     await expect(panel.getByRole("status").filter({ hasText: "Working" })).toHaveCount(0);
     await expect(panel.getByRole("log", { name: "Sub-agent progress" })).toContainText(
