@@ -1,0 +1,411 @@
+/*
+ * EXPLORATION ONLY: branch explore/design-language, never merged.
+ *
+ * Three design language directions as token and motion layers, each switched on by
+ * `data-design="a" | "b" | "c"` on the root (see direction.ts; `?design=` in the browser build).
+ * Without the attribute none of this applies and the app looks as it does today.
+ *
+ * Every rule here works at the system level: it retunes the shared tokens in styles.css, or the
+ * shared components by their `data-slot`, shared class names and the data hooks the app already
+ * has (`data-board-card`, `data-message-id`, `data-session-row`, `data-pending-input`, …). No
+ * feature file is restyled on its own. Colours stay the Concors palette: the ink primary, Concors
+ * blue for links, the paper surfaces, Geist, Lucide.
+ *
+ * Layout: first the shared layer, the same rules for every direction, written against `--dl-*`
+ * tokens whose defaults are today's values. Then one block per direction that sets those tokens
+ * (and adds the few rules only that direction has). Reduced motion comes last and wins over all.
+ *
+ * Unlayered on purpose: Tailwind's utilities live in a cascade layer, so these rules win over them
+ * whatever their specificity, without `!important`. Shadows are never `none` here, because they
+ * are combined into lists; an empty shadow is `0 0 #0000`.
+ */
+
+/* ------------------------------------------------------------------------------------------------
+ * Shared layer: token defaults (today's values)
+ * --------------------------------------------------------------------------------------------- */
+:root[data-design] {
+  /* Motion: durations. */
+  --dl-dur-hover: 150ms; /* hover, press, focus, selected fills */
+  --dl-dur-enter: 100ms; /* overlays arriving */
+  --dl-dur-exit: 100ms; /* overlays leaving */
+  --dl-dur-list: 0ms; /* a row, card or message arriving */
+  --dl-dur-pane: 0ms; /* a pane's content arriving after a switch */
+  --dl-dur-done: 0ms; /* a completion moment */
+  /* Motion: easings. */
+  --dl-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --dl-ease-enter: ease;
+  --dl-ease-exit: ease;
+  --dl-ease-done: ease;
+  /* Motion: distances and scales. */
+  --dl-enter-scale: 0.95;
+  --dl-exit-scale: 0.95;
+  --dl-pop-shift: 0.5rem; /* popovers slide in from the side they open on */
+  --dl-dialog-rise: 0px;
+  --dl-list-rise: 0px;
+  --dl-press-scale: 1;
+  --dl-press-shift: 1px;
+  --dl-done-scale: 1;
+  --dl-done-glow: transparent;
+  /* Status: the "Working…" breath. */
+  --dl-working-period: 2s;
+  --dl-working-dim: 0.45;
+
+  /* Surfaces and elevation. */
+  --dl-sheet-border: var(--border);
+  --dl-sheet-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --dl-card-bg: var(--background);
+  --dl-card-border: var(--border);
+  --dl-card-shadow: 0 0 #0000;
+  --dl-card-shadow-hover: var(--dl-card-shadow);
+  --dl-card-radius: var(--radius-lg);
+  --dl-card-pad: 0.75rem;
+  --dl-card-gap: 0.25rem;
+  --dl-card-lift: 0px;
+  --dl-overlay-bg: var(--popover);
+  --dl-overlay-edge: 0 0 0 1px color-mix(in srgb, var(--foreground) 10%, transparent);
+  --dl-overlay-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --dl-overlay-radius: calc(var(--radius-md) + 0.25rem * var(--concentric));
+  --dl-dialog-shadow: 0 0 #0000;
+  --dl-dialog-radius: var(--radius-xl);
+  --dl-scrim: rgb(0 0 0 / 0.1);
+  --dl-scrim-blur: 4px;
+  --dl-composer-radius: var(--radius-2xl);
+  --dl-composer-border: var(--border);
+  --dl-composer-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1);
+  --dl-composer-shadow-focus: var(--dl-composer-shadow);
+  --dl-control-radius: min(var(--radius-md), 12px);
+  --dl-item-radius: var(--radius-md);
+
+  /* Type: the sizes the shared classes resolve to. */
+  --dl-text-tiny: 11px; /* text-[9px] to text-[11px] */
+  --dl-text-xs: 12px;
+  --dl-text-ui: 13px;
+  --dl-text-sm: 14px;
+  --dl-text-md: 15px; /* text-[15px]: dialog bodies, command items */
+  --dl-text-base: 16px;
+  --dl-text-lg: 18px;
+  --dl-text-xl: 20px;
+  --dl-text-prose: 15px;
+  --dl-leading-prose: 24px;
+  --dl-text-composer: 15px;
+  --dl-text-title: 16px;
+  --dl-weight-title: 500;
+  --dl-weight-strong: 500; /* font-medium */
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Shared layer: surfaces
+ * --------------------------------------------------------------------------------------------- */
+
+/* The workspace sheet inset in the window. */
+:root[data-design] .workspace-surface {
+  border-color: var(--dl-sheet-border);
+  box-shadow: var(--dl-sheet-shadow);
+}
+
+/* Cards: Kanban cards and the request card above the composer. */
+:root[data-design] :is([data-board-card], [data-pending-input]) {
+  border-color: var(--dl-card-border);
+  background-color: var(--dl-card-bg);
+  box-shadow: var(--dl-card-shadow);
+  border-radius: var(--dl-card-radius);
+  transition:
+    box-shadow var(--dl-dur-hover) var(--dl-ease-standard),
+    background-color var(--dl-dur-hover) var(--dl-ease-standard),
+    translate var(--dl-dur-hover) var(--dl-ease-standard);
+}
+:root[data-design] [data-board-card] > div {
+  padding: var(--dl-card-pad);
+  gap: var(--dl-card-gap);
+}
+:root[data-design] [data-board-card]:is(:hover, :has(:focus-visible)) {
+  background-color: var(--dl-card-bg);
+  box-shadow: var(--dl-card-shadow-hover);
+  translate: 0 calc(-1 * var(--dl-card-lift));
+}
+
+/* The composer: the box people type into, in every chat. */
+:root[data-design] .agent-composer-form {
+  border-color: var(--dl-composer-border);
+  border-radius: var(--dl-composer-radius);
+  box-shadow: var(--dl-composer-shadow);
+  transition:
+    box-shadow var(--dl-dur-hover) var(--dl-ease-standard),
+    border-color var(--dl-dur-hover) var(--dl-ease-standard);
+}
+:root[data-design] .agent-composer-form:focus-within {
+  box-shadow: var(--dl-composer-shadow-focus);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Shared layer: overlays (dialogs, menus, hover cards, tooltips, popovers, the toast)
+ * --------------------------------------------------------------------------------------------- */
+:root[data-design]
+  :is(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="hover-card-content"],
+    [data-slot="popover-content"],
+    [data-slot="toast"]
+  ) {
+  background-color: var(--dl-overlay-bg);
+  border-color: transparent;
+  box-shadow: var(--dl-overlay-edge), var(--dl-overlay-shadow);
+  border-radius: var(--dl-overlay-radius);
+}
+:root[data-design]
+  [data-slot="dialog-content"]:not([data-mobile-drawer], [data-mobile-fullscreen]) {
+  box-shadow: var(--dl-overlay-edge), var(--dl-dialog-shadow);
+  border-radius: var(--dl-dialog-radius);
+}
+:root[data-design] [data-slot="dialog-footer"] {
+  border-bottom-left-radius: var(--dl-dialog-radius);
+  border-bottom-right-radius: var(--dl-dialog-radius);
+}
+:root[data-design] [data-slot="dialog-overlay"]:not(.mobile-drawer-overlay) {
+  background-color: var(--dl-scrim);
+  backdrop-filter: blur(var(--dl-scrim-blur));
+}
+
+/* Enter and exit, on tw-animate's own variables: arrive on the enter curve, leave faster on the
+   exit curve, from the side they open on. */
+:root[data-design]
+  :is(
+    [data-slot="dialog-content"],
+    [data-slot="dialog-overlay"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="hover-card-content"],
+    [data-slot="tooltip-content"],
+    [data-slot="popover-content"]
+  ):is([data-state="open"], [data-state="delayed-open"], [data-state="instant-open"]) {
+  --tw-animation-duration: var(--dl-dur-enter);
+  --tw-ease: var(--dl-ease-enter);
+  --tw-enter-scale: var(--dl-enter-scale);
+}
+:root[data-design]
+  :is(
+    [data-slot="dialog-content"],
+    [data-slot="dialog-overlay"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="hover-card-content"],
+    [data-slot="tooltip-content"],
+    [data-slot="popover-content"]
+  )[data-state="closed"] {
+  --tw-animation-duration: var(--dl-dur-exit);
+  --tw-ease: var(--dl-ease-exit);
+  --tw-exit-scale: var(--dl-exit-scale);
+}
+:root[data-design] [data-slot="dialog-content"]:not([data-mobile-drawer])[data-state="open"] {
+  --tw-enter-translate-y: var(--dl-dialog-rise);
+}
+:root[data-design] [data-slot="dialog-content"]:not([data-mobile-drawer])[data-state="closed"] {
+  --tw-exit-translate-y: calc(var(--dl-dialog-rise) / 2);
+}
+:root[data-design] [data-side="bottom"][data-slot$="-content"] {
+  --tw-enter-translate-y: calc(-1 * var(--dl-pop-shift));
+}
+:root[data-design] [data-side="top"][data-slot$="-content"] {
+  --tw-enter-translate-y: var(--dl-pop-shift);
+}
+:root[data-design] [data-side="left"][data-slot$="-content"] {
+  --tw-enter-translate-x: var(--dl-pop-shift);
+}
+:root[data-design] [data-side="right"][data-slot$="-content"] {
+  --tw-enter-translate-x: calc(-1 * var(--dl-pop-shift));
+}
+/* The toast arrives from above, on the same clock. It has no exit: it unmounts (see directions.md). */
+:root[data-design] [data-slot="toast"] {
+  --tw-animation-duration: var(--dl-dur-enter);
+  --tw-ease: var(--dl-ease-enter);
+  --tw-enter-scale: var(--dl-enter-scale);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Shared layer: interaction (hover, press, focus) on the shared controls
+ * --------------------------------------------------------------------------------------------- */
+:root[data-design] [data-slot="button"] {
+  border-radius: var(--dl-control-radius);
+  transition-property: color, background-color, border-color, box-shadow, scale, translate;
+  transition-duration: var(--dl-dur-hover);
+  transition-timing-function: var(--dl-ease-standard);
+}
+:root[data-design] [data-slot="button"]:not([data-size="xl"]) {
+  font-size: var(--dl-text-ui);
+}
+:root[data-design] [data-slot="button"]:active:not(:disabled, [aria-haspopup]) {
+  scale: var(--dl-press-scale);
+  translate: 0 var(--dl-press-shift);
+}
+:root[data-design]
+  :is(
+    [data-slot="dropdown-menu-item"],
+    [data-slot="dropdown-menu-checkbox-item"],
+    [data-slot="dropdown-menu-radio-item"],
+    [data-slot="dropdown-menu-sub-trigger"],
+    [data-slot="command-item"],
+    [data-quick-action],
+    [data-session-row]
+  ) {
+  border-radius: var(--dl-item-radius);
+  transition:
+    background-color var(--dl-dur-hover) var(--dl-ease-standard),
+    color var(--dl-dur-hover) var(--dl-ease-standard);
+}
+/* The sidebar's rows and controls, the Chat/Kanban switch's tabs, the composer's controls. */
+:root[data-design] nav[aria-label="Primary"] :is(button, a, [role="button"]):not(.transition-none),
+:root[data-design] [data-supervisor-switch] > [role="tab"],
+:root[data-design] .agent-control {
+  transition:
+    background-color var(--dl-dur-hover) var(--dl-ease-standard),
+    color var(--dl-dur-hover) var(--dl-ease-standard),
+    box-shadow var(--dl-dur-hover) var(--dl-ease-standard);
+}
+:root[data-design] :is([data-slot="input"], [data-slot="input-group"], [data-slot="textarea"]) {
+  border-radius: var(--dl-control-radius);
+  transition:
+    border-color var(--dl-dur-hover) var(--dl-ease-standard),
+    box-shadow var(--dl-dur-hover) var(--dl-ease-standard);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Shared layer: type scale
+ * --------------------------------------------------------------------------------------------- */
+:root[data-design] :is(.text-\[9px\], .text-\[10px\], .text-\[11px\]) {
+  font-size: var(--dl-text-tiny);
+}
+:root[data-design] .text-xs {
+  font-size: var(--dl-text-xs);
+}
+:root[data-design] :is(.text-ui, .text-\[13px\]) {
+  font-size: var(--dl-text-ui);
+}
+:root[data-design] :is(.text-sm, .text-\[14px\]) {
+  font-size: var(--dl-text-sm);
+}
+:root[data-design] .text-\[15px\] {
+  font-size: var(--dl-text-md);
+}
+:root[data-design] :is(.text-base, .text-\[16px\]) {
+  font-size: var(--dl-text-base);
+}
+:root[data-design] .text-lg {
+  font-size: var(--dl-text-lg);
+}
+:root[data-design] .text-xl {
+  font-size: var(--dl-text-xl);
+}
+:root[data-design] .font-medium {
+  font-weight: var(--dl-weight-strong);
+}
+:root[data-design] .chat-markdown {
+  font-size: var(--dl-text-prose);
+  line-height: var(--dl-leading-prose);
+}
+:root[data-design] .agent-composer-input {
+  font-size: var(--dl-text-composer);
+}
+:root[data-design] [data-slot="dialog-title"] {
+  font-size: var(--dl-text-title);
+  font-weight: var(--dl-weight-title);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Shared layer: lists, panes, status and completion
+ * --------------------------------------------------------------------------------------------- */
+@keyframes dl-arrive {
+  from {
+    opacity: 0;
+    translate: 0 var(--dl-list-rise);
+  }
+}
+@keyframes dl-pane {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dl-working {
+  50% {
+    opacity: var(--dl-working-dim);
+  }
+}
+@keyframes dl-done {
+  0% {
+    scale: var(--dl-done-scale);
+    box-shadow:
+      var(--dl-card-shadow),
+      0 0 0 1px var(--dl-done-glow),
+      0 0 0 5px color-mix(in srgb, var(--dl-done-glow) 30%, transparent);
+  }
+}
+@keyframes dl-done-text {
+  0% {
+    opacity: 0;
+    translate: 0 var(--dl-list-rise);
+    color: var(--dl-done-glow);
+  }
+  45% {
+    opacity: 1;
+    translate: 0 0;
+    color: var(--dl-done-glow);
+  }
+}
+
+/* A row, card or message arriving, in a chat, the Supervisor's list or the Kanban. Elements are
+   kept across renders, so this plays once, when each one first appears; switching chats or
+   moving a card to another lane makes new ones, which is what makes those moments move. */
+:root[data-design]
+  :is([data-message-id], [data-board-card], [data-session-row], [data-tool-status]) {
+  animation: dl-arrive var(--dl-dur-list) var(--dl-ease-enter) backwards;
+}
+/* A pane's content after a tab switch. */
+:root[data-design] [data-pane-id] {
+  animation: dl-pane var(--dl-dur-pane) var(--dl-ease-standard) backwards;
+}
+/* "Working…" and running tools breathe on the direction's clock. */
+:root[data-design] .agent-shimmer {
+  animation-name: dl-working;
+  animation-duration: var(--dl-working-period);
+}
+
+/* Completion: a turn's footer arriving when it finishes, a card landing in Done, an answered row. */
+:root[data-design] [data-turn-finished] {
+  animation: dl-done-text var(--dl-dur-done) var(--dl-ease-done) backwards;
+}
+:root[data-design] [data-board-column="Done"] [data-board-card],
+:root[data-design] article[data-answered] {
+  animation:
+    dl-arrive var(--dl-dur-list) var(--dl-ease-enter) backwards,
+    dl-done var(--dl-dur-done) var(--dl-ease-done) backwards;
+}
+
+/* ================================================================================================
+ * The directions. Each sets the tokens above, and adds only what is its own.
+ * ============================================================================================= */
+
+/* ------------------------------------------------------------------------------------------------
+ * Reduced motion: every direction collapses to instant changes. Last, and doubly specific, so it
+ * wins over each direction's tokens.
+ * --------------------------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design][data-design] {
+    --dl-dur-hover: 0ms;
+    --dl-dur-enter: 0ms;
+    --dl-dur-exit: 0ms;
+    --dl-dur-list: 0ms;
+    --dl-dur-pane: 0ms;
+    --dl-dur-done: 0ms;
+    --dl-enter-scale: 1;
+    --dl-exit-scale: 1;
+    --dl-pop-shift: 0px;
+    --dl-dialog-rise: 0px;
+    --dl-list-rise: 0px;
+    --dl-press-scale: 1;
+    --dl-press-shift: 0px;
+    --dl-card-lift: 0px;
+  }
+  :root[data-design] .agent-shimmer {
+    animation: none;
+  }
+}
