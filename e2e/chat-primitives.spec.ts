@@ -73,9 +73,11 @@ test("chat presents native forms, plan review, file content and durable attachme
       mimeType: "text/markdown",
       buffer: Buffer.from("# Durable attachment preview"),
     });
-    const turns = await page.getByText(/^Worked for /).count();
+    const turns = await page.getByRole("button", { name: "Copy message", exact: true }).count();
     await send("Read these notes");
-    await expect(page.getByText(/^Worked for /)).toHaveCount(turns + 1);
+    await expect(page.getByRole("button", { name: "Copy message", exact: true })).toHaveCount(
+      turns + 1,
+    );
     await expect(page.getByLabel("Agent status: Ready").first()).toBeVisible();
     await page.reload();
     await page.getByRole("button", { name: "notes.md", exact: true }).click();

@@ -110,7 +110,7 @@ test("a sub-agent sent to the background stays live after its turn ends, until i
     await page.getByRole("button", { name: "Send message", exact: true }).click();
 
     // The turn that started it is over, yet the sub-agent is still working.
-    await expect(page.getByText(/^Worked for /)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Copy message", exact: true })).toBeVisible();
     const row = page.getByLabel("Sub-agent activity");
     await expect(row).toHaveAttribute("aria-busy", "true");
     await expect(row).toHaveAttribute("data-tool-status", "running");

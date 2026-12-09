@@ -644,3 +644,21 @@ Commit: "Retake the running-turn activity row screenshots".
 - **Review:** one finding, fixed: the first before set was held earlier in the turn than the after set. Both were retaken at the same point.
 - **Screenshots:** `screens/activity-row-labels/{before,after}-running-turn-header-{closed,opened}-{light,dark}.png`.
 - DECISION: should the running row count only the steps it opens to, or should opening it show every step in the turn? Today it counts 3 and shows 1 when the turn's steps are split by a reply.
+
+### Fix 2: reply-footer-no-zero-seconds: PASSED
+
+Commit: "Don't show Worked for 0s under a reply".
+
+- **What changed:** the footer under a turn's last reply no longer says "Worked for 0s". A turn under a second shows only Copy and Fork there; a turn of a second or more still reads "Worked for 3s". The activity row already drops "0s" the same way.
+- **Files touched:** `apps/desktop/src/agents/timeline-item.tsx`; specs `e2e/attachment-errors`, `chat-primitives`, `chat`, `dictation`, `sidebar-rail`, `slash-commands`, `small-panes`, `sub-agent-pane`, `supervisor` (`.spec.ts`).
+- **Specs:** 9 specs used "Worked for" under a fixture reply as their sign that a turn had finished, and those turns take under a second, so all 9 failed on purpose. They now wait for the final reply's "Copy message" button, which shows once per finished turn. `chat.spec.ts` also checks that the quick "hello again" reply shows no time, which covers this fix.
+- **Conflict overlaps:** `timeline-item.tsx` is on the list (`origin/prototype-bot-workflow` and `origin/prototype-overview-first`). The edit is 3 lines inside the reply footer.
+- **Gate:** format, type-check clean; lint has only the 2 PRE-EXISTING warnings. Desktop unit tests 1093 passed. The 10 spec files that touch "Worked for" (with `agent-composer`): 51 passed.
+- **Reproduced:** before, two "hello" replies each read "Worked for 0s"; after, neither shows a time. The 7 s fixture turn still reads "Worked for 7s" (fix 1's run).
+- **Mobile:** the phone demo never records a turn's time, so its footer shows only Copy and Fork in both builds. The phone demo ignores dark mode, so its shots are light only.
+- **Review:** no rule breaks. Logged, not changed:
+  - A turn with no reply and no activity row still shows its own "Worked for 0s" line, because the time has nowhere else to go. That is not under a reply, so it is outside this fix.
+  - The specs now wait on the reply's Copy button, which shows once the agent stops working, not on the turn's own time record. The test daemon reports the turn as started before any reply, so the order holds.
+  - The phone before and after shots are the same image, as noted above.
+- **Screenshots:** `screens/reply-footer-no-zero-seconds/{before,after}-reply-under-1s-{light,dark}.png`, `{before,after}-mobile-reply-light.png`.
+- DECISION: a turn with no reply and no activity row still shows a bare "Worked for 0s" line in the timeline. Hide it too?
