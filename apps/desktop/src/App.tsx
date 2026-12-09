@@ -7,7 +7,7 @@ import { allPullRequests, type PullRequestsView } from "@/pull-requests/view";
 import { StartupScreen } from "@/startup/startup-screen";
 import { WindowControls, StandaloneWindowBar } from "@/window/controls";
 import { useWindowChrome } from "@/window/context";
-import { isTauri } from "@/tauri";
+import { isTauri, pickFolder } from "@/tauri";
 import { Button } from "@/components/ui/button";
 import { ColorThemeProvider } from "@/theme/color-theme-provider";
 import { useColorThemePreference } from "@/theme/use-color-theme";
@@ -80,6 +80,8 @@ import {
 } from "@/startup/desktop-chunks";
 import { useNewWorkspace } from "@/workspace/use-new-workspace";
 import { ProjectSetupDialog } from "@/workspace/project-setup-dialog";
+import { openFolder, systemWindowStart, type InAppStart } from "@/workspace/open-folder";
+import { projectSetupDone, startProject } from "@/workspace/start-project";
 import {
   LOCAL_HOST,
   loadHosts,
@@ -185,10 +187,6 @@ function AppContent() {
   const [selectionHost, setSelectionHost] = useState<{ scope: string; host: Host } | null>(null);
   const [addingProject, setAddingProject] = useState<"open" | "clone" | null>(null);
   const projectDialogTrigger = useRef<HTMLElement | null>(null);
-  const openProjectDialog = (mode: "open" | "clone", trigger?: HTMLElement | null) => {
-    projectDialogTrigger.current = trigger ?? null;
-    setAddingProject(mode);
-  };
   const cancelProjectDialog = () => {
     setAddingProject(null);
     const trigger = projectDialogTrigger.current;
@@ -387,6 +385,47 @@ function AppContent() {
 
   const transport = connection.transport;
   const newWorkspace = useNewWorkspace(transport);
+  // Where the in-app Open folder dialog starts, when a folder from the system window failed to open.
+  const localSelected = useRef(selectedHost.machineId === "local");
+  const openDialog = useRef(addingProject);
+  useEffect(() => {
+    localSelected.current = selectedHost.machineId === "local";
+    openDialog.current = addingProject;
+  });
+  const [folderStart, setFolderStart] = useState<InAppStart | null>(null);
+  const openProjectDialog = (mode: "open" | "clone", trigger?: HTMLElement | null) => {
+    projectDialogTrigger.current = trigger ?? null;
+    if (mode === "clone") return setAddingProject(mode);
+    // On this computer in the desktop app, the system's own folder window; elsewhere, the in-app one.
+    void openFolder({
+      desktop: isTauri(),
+      local: selectedHost.machineId === "local",
+      start: systemWindowStart(transport?.workspace),
+      pick: pickFolder,
+      // The same request the in-app dialog's Open button sends, and done when its setup is.
+      openPicked: async (directory) => {
+        const current = transport?.workspace;
+        if (!transport || !current) throw new Error("Could not start project setup");
+        const id = crypto.randomUUID();
+        await startProject(transport, {
+          epoch: current.epoch,
+          id,
+          mode: "open",
+          directory,
+          repository: "",
+        });
+        await projectSetupDone(transport, id);
+        setView("projects");
+      },
+      showInApp: (at) => {
+        // A failure that comes back later does not take over a dialog opened meanwhile, nor open
+        // on another machine chosen meanwhile.
+        if (at && (!localSelected.current || openDialog.current)) return;
+        setFolderStart(at ?? null);
+        setAddingProject("open");
+      },
+    });
+  };
   const startWorkspace = () => {
     setView("projects");
     newWorkspace.start();
@@ -1000,6 +1039,7 @@ function AppContent() {
                             : undefined
                         }
                         mode={addingProject}
+                        start={addingProject === "open" ? folderStart : null}
                         onClose={cancelProjectDialog}
                         onAdded={() => {
                           setAddingProject(null);
