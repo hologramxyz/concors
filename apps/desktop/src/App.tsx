@@ -98,6 +98,7 @@ import { dismissWhatsNew, useWhatsNew } from "@/whats-new/store";
 import { UpdatedToast, Walkthrough } from "@/whats-new/walkthrough";
 import { machineListResource, SETTLING_POLL_MS, useMachineList } from "@/machines/use-machines";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
+import { holdLookForSave, useSteadyLook } from "@/workspace/steady-save";
 
 const subscribeToNothing = () => () => undefined;
 const noPendingChunk = () => true;
@@ -207,6 +208,8 @@ function AppContent() {
     readonly message: string;
   } | null>(null);
   const [pending, setPending] = useState(false);
+  // Only the look waits: what `pending` disables is disabled at once, as it always was.
+  const busyLook = useSteadyLook(pending);
   const theme = useTheme();
   const colorTheme = useColorThemePreference();
   const corners = useCornerStyle();
@@ -575,6 +578,8 @@ function AppContent() {
     // A selection shows at once and is not version-checked, so it never holds up the next action.
     if (operation.kind === "selection.set") return connection.execute(operation);
     const closing = background.closing(operation);
+    // The controls this save disables keep their look while it is quick (see `steady-save.ts`).
+    holdLookForSave(busyLook);
     setPending(true);
     // Only the look: what `pending` disables stays disabled, see `data-steady-while-creating`.
     if (operation.kind === "tab.create") document.documentElement.dataset["creatingTab"] = "";

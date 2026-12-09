@@ -19,6 +19,7 @@ export function RowMenuSheet({
   children,
   icon,
   opened,
+  disabled = false,
 }: {
   /** The trigger's accessible name. */
   label: string;
@@ -33,6 +34,8 @@ export function RowMenuSheet({
    * long-press); focus goes back to what `returnFocus` names.
    */
   opened?: { returnFocus(): HTMLElement | null } | undefined;
+  /** The trigger stays in place but can't be used, as during a quick workspace save. */
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(!!opened);
   const next = useRef<(() => void) | null>(null);
@@ -52,6 +55,7 @@ export function RowMenuSheet({
           aria-label={label}
           aria-haspopup="dialog"
           aria-expanded={open}
+          disabled={disabled}
           className={className}
           onClick={() => setOpen(true)}
         >

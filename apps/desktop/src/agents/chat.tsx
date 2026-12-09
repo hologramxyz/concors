@@ -5,6 +5,7 @@ import { AgentAccountPrompt } from "./account-prompt";
 import { AgentLimitPrompt } from "./limit-prompt";
 import { completedTurnFooters } from "./duration";
 import { canFork, forkReplies, useForkChat } from "./fork";
+import { useShownThroughQuickSave } from "@/workspace/steady-save";
 import { AgentComposer } from "./composer";
 import { TimelineItem } from "./timeline-item";
 import { TurnActivity } from "./turn-activity";
@@ -727,6 +728,9 @@ export function Chat({
       compact={compact}
     />
   );
+  const forkReady = connected && !busy && !!agent && canFork(agent);
+  // A quick workspace save leaves the fork button in place, unusable, rather than hiding it.
+  const forkShown = useShownThroughQuickSave(forkReady);
   // Stable while its inputs are, so a turn whose rows did not change skips rendering.
   const renderRow = useCallback(
     (item: TimelineEntry) => {
@@ -748,19 +752,19 @@ export function Chat({
             // A turn still running has not said its last word yet.
             final={replies.has(item.id) && !(active && item.turnId === agent.turnId)}
             onFork={
-              connected &&
-              !busy &&
-              canFork(agent) &&
+              forkShown &&
+              agent &&
               replies.has(item.id) &&
               (agent.controls?.forkFromTurn || item.id === latestReply)
                 ? forkFrom
                 : undefined
             }
+            forkDisabled={!forkReady}
           />
         </div>
       );
     },
-    [footers, active, agent, connected, busy, replies, latestReply, forkFrom],
+    [footers, active, agent, forkShown, forkReady, replies, latestReply, forkFrom],
   );
   return (
     <SubAgentViewContext value={agent?.controls?.childHistory ? setSubAgent : null}>

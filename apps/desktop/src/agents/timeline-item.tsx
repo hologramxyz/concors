@@ -104,7 +104,8 @@ export const TimelineItem = memo(
     before.live === next.live &&
     before.animate === next.animate &&
     before.final === next.final &&
-    before.onFork === next.onFork,
+    before.onFork === next.onFork &&
+    before.forkDisabled === next.forkDisabled,
 );
 function TimelineItemRow({
   item,
@@ -113,6 +114,7 @@ function TimelineItemRow({
   animate = true,
   final = true,
   onFork,
+  forkDisabled = false,
 }: {
   item: TimelineEntry;
   workedFor?: string | undefined;
@@ -127,6 +129,8 @@ function TimelineItemRow({
   final?: boolean;
   /** Set on a turn's last reply when the chat can be forked from there. */
   onFork?: ((turnId: string) => void) | undefined;
+  /** The fork button stays in place but can't be used, as during a quick workspace save. */
+  forkDisabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   // A tool card's summary line, to tell when its command is cut off (set only for a tool card).
@@ -195,6 +199,7 @@ function TimelineItemRow({
                 <button
                   type="button"
                   aria-label="Fork from here"
+                  disabled={forkDisabled}
                   className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                   onClick={() => onFork(item.turnId)}
                 >
