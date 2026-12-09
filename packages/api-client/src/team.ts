@@ -109,6 +109,18 @@ export const teamView = z.object({
   ),
   // This person's recent requests still waiting for their machine, from any conversation.
   actions: z.array(teamAction).default([]),
+  // Pending invitations. A code is shown only to whoever made it and to the owner.
+  invites: z
+    .array(
+      z.object({
+        id,
+        email: z.string().nullable(),
+        code: z.string().nullable(),
+        canRevoke: z.boolean(),
+        createdAt: z.string(),
+      }),
+    )
+    .default([]),
 });
 export const roomView = z.object({
   messages: z.array(
@@ -132,7 +144,8 @@ const people = z.array(z.string().min(1).max(256)).max(64);
 const bots = z.array(z.uuid()).max(16);
 const label = z.string().min(1).max(80);
 export const teamCommandSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("invite"), email: z.email().max(254) }),
+  z.object({ kind: z.literal("invite"), email: z.email().max(254).optional() }),
+  z.object({ kind: z.literal("revoke_invite"), id: z.uuid() }),
   z.object({
     kind: z.literal("bot"),
     name: z.string().regex(/^[a-z][a-z0-9_-]{0,30}$/i),
@@ -163,3 +176,4 @@ export interface TeamBinding {
   layout: string;
 }
 export const teamReceipt = z.object({ id });
+export const teamInvite = teamReceipt.extend({ code: z.string() });

@@ -2,6 +2,7 @@ import {
   teamHome,
   teamView,
   roomView,
+  teamInvite,
   teamReceipt,
   teamOperation,
   type TeamCommand,
@@ -720,6 +721,21 @@ export class ApiClient {
   async joinTeam(id: string) {
     return (await this.#request("POST", "/api/v1/team/join", { body: { id }, schema: teamReceipt }))
       .data;
+  }
+  /** Joins the team an invite code was made for; the code works once. */
+  async redeemTeamInvite(code: string) {
+    return (
+      await this.#request("POST", "/api/v1/team/redeem", { body: { code }, schema: teamReceipt })
+    ).data;
+  }
+  /** A single-use invite code for the team, optionally also offered to whoever has `email`. */
+  async inviteToTeam(id: string, email?: string | null) {
+    return (
+      await this.#request("POST", "/api/v1/team/" + encodeURIComponent(id) + "/commands", {
+        body: { kind: "invite", ...(email ? { email } : {}) },
+        schema: teamInvite,
+      })
+    ).data;
   }
   async buyTeamCredits() {
     return (await this.#request("POST", "/api/v1/team/credits", { schema: RedirectSchema })).data;

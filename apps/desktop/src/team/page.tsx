@@ -37,7 +37,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { openExternal } from "@/tauri";
 import { TeamConversation } from "./conversation";
 import { RunningPreviews } from "@/host/running-previews";
-import { ConversationDialog } from "./forms";
+import { ConversationDialog, JoinWithCode } from "./forms";
 import { AuthorAvatar, StageIcon, TeamHeader } from "./parts";
 import { STAGES, authorOf, useTeam } from "./state";
 
@@ -78,12 +78,18 @@ function TeamPageBody({
           {home.data.invitations.length ? "You’re invited to a team" : "Start a team"}
         </h2>
         <p className="text-ui text-muted-foreground">
-          A team shares a task board, artifacts, channels and bots. Everyone keeps their own
+          A team shares a task board, artifacts, channels and agents. Everyone keeps their own
           machines and chats.
         </p>
         <Button onClick={openSettings}>
           {home.data.invitations.length ? "See invitation" : "Create a team"}
         </Button>
+        <div className="mt-4 w-full border-t pt-4">
+          <p className="mb-2 text-left text-ui text-muted-foreground">
+            Someone sent you an invite code?
+          </p>
+          <JoinWithCode />
+        </div>
       </div>
     );
   const section = place.section;

@@ -25,6 +25,12 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("teamHome"), args: empty }),
   z.object({ method: z.literal("createTeam"), args: z.tuple([z.string().min(1).max(80)]) }),
   z.object({ method: z.literal("joinTeam"), args: z.tuple([z.uuid()]) }),
+  z.object({ method: z.literal("redeemTeamInvite"), args: z.tuple([z.string().min(1).max(64)]) }),
+  // Optional arguments cross the WebView as JSON, where a missing one arrives as null.
+  z.object({
+    method: z.literal("inviteToTeam"),
+    args: z.tuple([z.uuid(), z.email().max(254).nullish()]),
+  }),
   z.object({ method: z.literal("teamView"), args: z.tuple([z.uuid()]) }),
   z.object({ method: z.literal("teamCommand"), args: z.tuple([z.uuid(), teamCommandSchema]) }),
   z.object({ method: z.literal("teamRoom"), args: z.tuple([z.uuid(), z.uuid()]) }),

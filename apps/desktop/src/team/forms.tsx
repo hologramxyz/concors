@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Check, ChevronDown, CreditCard, Plus, UserPlus, Users } from "lucide-react";
+import { Check, ChevronDown, CreditCard, Mail, Plus, Ticket, UserPlus, Users } from "lucide-react";
 import type { TeamCommand, TeamView } from "@concors/api-client";
 import { cn } from "cn";
 import { api } from "@/auth/api";
@@ -20,9 +20,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { copyText } from "@/lib/clipboard";
 import { openExternal } from "@/tauri";
 import { Row, Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
 import { BotAvatar, PersonAvatar } from "./avatars";
+import { formatCode, inviteMessage } from "./invites";
 import { useTeam } from "./state";
 
 const value = (f: FormData, key: string) => String(f.get(key) ?? "").trim();
@@ -311,9 +313,44 @@ export function ConversationDialog({
 
 const box = "divide-y";
 
+/** Where someone given an invite code joins its team, whether or not they have one yet. */
+export function JoinWithCode({ className }: { className?: string }) {
+  const { home, switchTeam } = useTeam();
+  const join = useSubmit(async (f) => {
+    const r = await api.redeemTeamInvite(value(f, "code"));
+    await home.refresh();
+    switchTeam(r.id);
+  });
+  return (
+    <form onSubmit={join.onSubmit} className={cn("flex flex-wrap items-end gap-2", className)}>
+      <label className={cn(field, "min-w-48 flex-1 text-left")}>
+        Invite code
+        <Input
+          required
+          name="code"
+          maxLength={64}
+          placeholder="XXXX-XXXX-XXXX"
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          className="font-mono"
+        />
+      </label>
+      <Button type="submit" variant="outline" disabled={join.busy}>
+        Join team
+      </Button>
+      {join.error && (
+        <p role="alert" className="w-full text-left text-ui text-destructive">
+          {join.error}
+        </p>
+      )}
+    </form>
+  );
+}
+
 /**
- * Settings → Team: which team, who is in it, its bots and this person's credits. Joining a team
- * someone invited you to happens here too.
+ * Settings → Team: which team, who is in it, its agents and this person's credits. Inviting people
+ * and joining with a code happen here too.
  */
 export function TeamSettings() {
   const { user, home, data, team, switchTeam, allowCheckout } = useTeam();
@@ -329,12 +366,22 @@ export function TeamSettings() {
     setCreating(false);
     switchTeam(r.id);
   });
+  // Anyone on the team can invite, account or not: the invite is a message with a code.
+  const copyInvite = async (code: string) => {
+    if (!team) return;
+    try {
+      await copyText(inviteMessage(team.name, code));
+      setNotice("Invite copied. Send it to them; the code works once, within 30 days.");
+    } catch {
+      setNotice("Send them invite code " + formatCode(code) + "; it works once, within 30 days.");
+    }
+  };
   const invite = useSubmit(async (f) => {
     if (!team) return;
-    await api.teamCommand(team.id, { kind: "invite", email: value(f, "email") });
-    setNotice(
-      "Invitation is ready for " + value(f, "email") + ". They’ll see it when they sign in.",
-    );
+    const email = value(f, "email");
+    const r = await api.inviteToTeam(team.id, email || undefined);
+    await data.refresh();
+    await copyInvite(r.code);
   });
   if (!info) return <p className="text-muted-foreground">Loading your team…</p>;
   const createForm = (
@@ -392,7 +439,7 @@ export function TeamSettings() {
           </SettingsCard>
         )}
         {team ? (
-          <SettingsCard>
+          <SettingsCard className="mb-3">
             <Row
               label="Current team"
               {...(info.teams.length > 1 ? { hint: "Switch to another" } : {})}
@@ -420,17 +467,16 @@ export function TeamSettings() {
             </Row>
           </SettingsCard>
         ) : (
-          <SettingsCard>{createForm}</SettingsCard>
+          <SettingsCard className="mb-3">{createForm}</SettingsCard>
         )}
+        <SettingsCard>
+          <JoinWithCode className="px-4 py-3.5" />
+        </SettingsCard>
       </SettingsSection>
       {team && view && (
         <SettingsSection
           title="Members"
-          description={
-            team.owner === user
-              ? "Invite people by the email they sign in to Concors with."
-              : "Only the team’s owner can invite people."
-          }
+          description="Anyone on the team can invite. They get Concors, sign in with any email, and enter the code."
         >
           <SettingsCard>
             <div className={box}>
@@ -446,31 +492,61 @@ export function TeamSettings() {
                   )}
                 </div>
               ))}
-              {team.owner === user && (
-                <form
-                  onSubmit={invite.onSubmit}
-                  className="flex flex-wrap items-end gap-2 px-4 py-3"
+              {view.invites.map(({ code, ...i }) => (
+                <div
+                  key={i.id}
+                  data-team-invite
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5"
                 >
-                  <label className={cn(field, "min-w-48 flex-1")}>
-                    <span className="sr-only">Teammate’s sign-in email</span>
-                    <Input name="email" type="email" required placeholder="name@company.com" />
-                  </label>
-                  <Button type="submit" disabled={invite.busy}>
-                    <UserPlus />
-                    Invite
-                  </Button>
-                  {invite.error && (
-                    <p role="alert" className="w-full text-ui text-destructive">
-                      {invite.error}
-                    </p>
+                  {i.email ? (
+                    <Mail className="size-4 shrink-0 text-muted-foreground" />
+                  ) : (
+                    <Ticket className="size-4 shrink-0 text-muted-foreground" />
                   )}
-                  {notice && (
-                    <p role="status" className="w-full text-xs text-muted-foreground">
-                      {notice}
-                    </p>
+                  <span className="min-w-0 flex-1 truncate text-ui text-muted-foreground">
+                    {i.email ?? "Invite"}
+                    {code && <span className="font-mono"> · {formatCode(code)}</span>}
+                  </span>
+                  <span className="text-xs text-muted-foreground">Invited</span>
+                  {code && (
+                    <Button size="sm" variant="ghost" onClick={() => void copyInvite(code)}>
+                      Copy invite
+                    </Button>
                   )}
-                </form>
-              )}
+                  {i.canRevoke && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={async () => {
+                        await api.teamCommand(team.id, { kind: "revoke_invite", id: i.id });
+                        await data.refresh();
+                      }}
+                    >
+                      Revoke
+                    </Button>
+                  )}
+                </div>
+              ))}
+              <form onSubmit={invite.onSubmit} className="flex flex-wrap items-end gap-2 px-4 py-3">
+                <label className={cn(field, "min-w-48 flex-1")}>
+                  <span className="sr-only">Their email, optional</span>
+                  <Input name="email" type="email" placeholder="Their email (optional)" />
+                </label>
+                <Button type="submit" disabled={invite.busy}>
+                  <UserPlus />
+                  Invite
+                </Button>
+                {invite.error && (
+                  <p role="alert" className="w-full text-ui text-destructive">
+                    {invite.error}
+                  </p>
+                )}
+                {notice && (
+                  <p role="status" className="w-full text-xs text-muted-foreground">
+                    {notice}
+                  </p>
+                )}
+              </form>
             </div>
           </SettingsCard>
         </SettingsSection>

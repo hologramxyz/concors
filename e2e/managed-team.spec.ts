@@ -90,9 +90,13 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await page.getByRole("menuitem", { name: "Create a team" }).click();
     await page.getByLabel("Team name").fill("Hologram");
     await button(page, "Create team").click();
-    await page.getByLabel("Teammate’s sign-in email").fill(caller.email);
+    // An invite is a code, so it works for someone with no account yet; no email is needed.
     await button(page, "Invite").click();
-    await expect(page.getByRole("status").filter({ hasText: "Invitation is ready" })).toBeVisible();
+    await expect(page.getByRole("status")).toContainText(/Invite copied|Send them invite code/);
+    const invite = page.locator("[data-team-invite]");
+    const pattern = /[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}/;
+    await expect(invite).toContainText(pattern);
+    const code = pattern.exec(await invite.innerText())?.[0] ?? "";
     const other = await peer.newPage();
     // The two clients each have their own local daemon and independent provider settings.
     await other.addInitScript(() => {
@@ -106,9 +110,12 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await connect(other, fixture, caller);
     await mkdir(join(dir, "qa"));
     await seedProject(other, "Personal QA", join(dir, "qa"), { url: "ws://127.0.0.1:7430/ws" });
-    await button(other, "Join Hologram").click();
-    await button(other, "Join Hologram").click();
-    await button(other, "Back to app").click();
+    // Signed in with no team, Teams asks for the code; they type it loosely.
+    await button(other, "Tasks").click();
+    await other.getByLabel("Invite code").fill(code.toLowerCase());
+    await button(other, "Join team").click();
+    await expect(other.getByRole("navigation", { name: "Primary" })).toContainText("Channels");
+    await expect(page.locator("[data-team-invite]")).toHaveCount(0, { timeout: 20000 });
     await button(page, "New agent").click();
     await page.getByLabel("Agent name").fill("chief");
     await page.getByLabel("Job", { exact: true }).fill("Coordinate QA");
