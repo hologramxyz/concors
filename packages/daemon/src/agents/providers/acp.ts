@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Readable, Writable } from "node:stream";
 import { readFile, writeFile, stat } from "node:fs/promises";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import spawn from "cross-spawn";
 import { killTree } from "../../host/kill-tree.ts";
 import {
@@ -15,7 +15,13 @@ import {
   type Client,
   type RequestPermissionRequest,
 } from "@agentclientprotocol/sdk";
-import type { ProviderConfig } from "@concors/protocol";
+import {
+  subscriptionEngine,
+  unsupportedPlanUsage,
+  type AgentPlanUsage,
+  type ProviderConfig,
+} from "@concors/protocol";
+import { antigravityPlanUsage } from "../usage/antigravity-usage.ts";
 import {
   EventProvider,
   array,
@@ -47,11 +53,11 @@ const BYPASS_MODE = {
   description: "Runs every tool without asking",
 };
 /**
- * The agent's own modes a bypassing chat can run in, least asking first, so it asks as little as
- * it can. Antigravity offers Auto only where it can sandbox the terminal (on Linux, with
- * Bubblewrap allowed), so elsewhere the chat runs in Accept edits, or Default.
+ * The agent's own modes a bypassing chat can run in, least asking first; bypass approves whatever
+ * they still ask. Never Antigravity's Auto: it runs commands in a sandbox, where headless Chrome,
+ * for one, dies with SIGTRAP, and a bypassing chat should run commands as they are.
  */
-const BYPASS_BASES = ["auto", "accept-edits", "default"];
+const BYPASS_BASES = ["accept-edits", "default"];
 
 /** Shared ACP transport for Copilot and configured agents. Controls come from the handshake. */
 export class AcpProvider extends EventProvider {
@@ -70,6 +76,8 @@ export class AcpProvider extends EventProvider {
   private thoughtText = "";
   private tools = new Map<string, Record<string, unknown>>();
   private activePrompt: Promise<void> | undefined;
+  /** Counts the prompts sent; one a steer has superseded ends without ending the turn. */
+  private promptCount = 0;
   private loading = false;
   private history: NativeTurn[] = [];
   private turnIndex = 0;
@@ -104,11 +112,49 @@ export class AcpProvider extends EventProvider {
   private cwd: string;
   private config: ProviderConfig;
   private launcher: typeof launch;
-  constructor(cwd: string, onInput: InputHandler, config: ProviderConfig, launcher: typeof launch) {
+  /** Starts the agent's own CLI for its other commands, where it has any (Antigravity's `agy`). */
+  private cli: typeof launch | undefined;
+  /** Antigravity's folder (`--gemini_dir`), whose `config/mcp_config.json` names its own servers. */
+  private geminiHome: string | undefined;
+  /** The servers of `agy`'s own config when this session started: the ones it loaded. */
+  private ownServersAtStart = new Set<string>();
+  constructor(
+    cwd: string,
+    onInput: InputHandler,
+    config: ProviderConfig,
+    launcher: typeof launch,
+    cli?: typeof launch,
+    geminiHome?: string,
+  ) {
     super(onInput);
     this.cwd = cwd;
     this.config = config;
     this.launcher = launcher;
+    this.cli = cli;
+    this.geminiHome = geminiHome;
+  }
+  /** `agy`'s own MCP servers (added with `agy mcp add`), by name, and whether each is turned on. */
+  private async ownServers(): Promise<{ name: string; enabled: boolean }[]> {
+    if (!this.geminiHome) return [];
+    try {
+      const config = object(
+        JSON.parse(await readFile(join(this.geminiHome, "config", "mcp_config.json"), "utf8")),
+      );
+      return Object.entries(object(config["mcpServers"]))
+        .slice(0, 100)
+        .map(([name, server]) => ({ name, enabled: object(server)["disabled"] !== true }));
+    } catch {
+      return [];
+    }
+  }
+  /** Antigravity, or one of the Google accounts added for it. */
+  private get antigravity() {
+    return subscriptionEngine(this.config) === "antigravity";
+  }
+  async planUsage(): Promise<AgentPlanUsage> {
+    if (!this.antigravity || !this.cli)
+      return unsupportedPlanUsage(this.config.engine, "This provider does not report plan limits.");
+    return antigravityPlanUsage(this.cli, this.cwd);
   }
   async initialize() {
     const child = this.launcher(this.config.id, [], this.cwd);
@@ -254,6 +300,12 @@ export class AcpProvider extends EventProvider {
     this.controls.importSessions = !!this.capabilities.sessionCapabilities?.list;
     this.controls.fork = !!this.capabilities.sessionCapabilities?.fork;
     this.controls.mcp = this.config.params?.supportsMcpServers !== false;
+    // agy reports no server's state, so Antigravity lists the servers it was started with, and
+    // which were added since, to reload.
+    this.controls.mcpStatus = this.antigravity && !!this.geminiHome;
+    // agy takes a prompt sent mid-turn into the work it is doing: the running prompt ends and the
+    // new one carries on from there. ACP does not promise this, so other agents queue instead.
+    this.controls.steer = this.controls.steerAttachments = this.antigravity;
   }
   private mcpServers() {
     // The built-in scheduling endpoint uses HTTP. Older ACP agents get the shell tool
@@ -410,7 +462,7 @@ export class AcpProvider extends EventProvider {
     this.controlsChanged();
   }
   private get offersBypass() {
-    return this.config.id === "antigravity";
+    return this.antigravity;
   }
   private get bypassBase() {
     return BYPASS_BASES.find((id) => this.controls.modes.some((m) => m.id === id));
@@ -609,6 +661,23 @@ export class AcpProvider extends EventProvider {
       return { thread: { id: response.sessionId, turns: [] } };
     }
     if (method === "session/controls") return this.controls;
+    if (method === "mcp/status" && this.controls.mcpStatus) {
+      const passed = this.mcpServers().map((server) => server.name);
+      const own = (await this.ownServers()).filter((server) => !passed.includes(server.name));
+      return {
+        servers: [
+          ...passed.map((name) => ({ name, status: "configured" })),
+          ...own.map(({ name, enabled }) => ({
+            name,
+            status: !enabled
+              ? "disabled"
+              : this.ownServersAtStart.has(name)
+                ? "configured"
+                : "reload",
+          })),
+        ],
+      };
+    }
     if (method === "collaborationMode/list") return { data: [] };
     if (method === "model/list") {
       const effort = this.configOptions.find((c) => c.category === "thought_level");
@@ -627,19 +696,30 @@ export class AcpProvider extends EventProvider {
       };
       if (this.currentModel) this.modelEfforts.set(this.currentModel, thinking());
       const modelOption = this.configOptions.find((c) => c.category === "model");
-      if (this.config.id === "acp-kimi" && modelOption && effort && !this.turnId) {
+      // Kimi and Antigravity report the efforts of the session's current model only, so each
+      // other model is chosen once to learn its own; otherwise a chat on any model but the one
+      // the agent started on had no effort to pick.
+      const perModel = this.config.id === "acp-kimi" || this.antigravity;
+      if (perModel && modelOption && effort && !this.turnId) {
         const original = this.currentModel;
         try {
           for (const m of this.models)
             if (!this.modelEfforts.has(m.id)) {
-              this.state(
-                await connection.setSessionConfigOption({
-                  sessionId: this.threadId,
-                  configId: modelOption.id,
-                  value: m.id,
-                }),
-              );
-              this.modelEfforts.set(m.id, thinking());
+              try {
+                this.state(
+                  await connection.setSessionConfigOption({
+                    sessionId: this.threadId,
+                    configId: modelOption.id,
+                    value: m.id,
+                  }),
+                );
+                this.modelEfforts.set(m.id, thinking());
+              } catch (error) {
+                // A model this account cannot use refuses to be chosen; it is listed without
+                // efforts. Kimi's errors stay the model list's, as before.
+                if (!this.antigravity) throw error;
+                this.modelEfforts.set(m.id, { efforts: [], defaultEffort: null });
+              }
             }
         } finally {
           if (original && this.currentModel !== original)
@@ -668,6 +748,10 @@ export class AcpProvider extends EventProvider {
       this.resetText();
       this.interrupted = false;
       const args = { cwd: this.cwd, mcpServers: this.mcpServers() };
+      if (this.controls.mcpStatus)
+        this.ownServersAtStart = new Set(
+          (await this.ownServers()).filter((s) => s.enabled).map((s) => s.name),
+        );
       try {
         if (this.loading) {
           if (!this.capabilities.loadSession)
@@ -680,12 +764,13 @@ export class AcpProvider extends EventProvider {
           const response = await connection.newSession(args);
           this.threadId = response.sessionId;
           this.state(response);
+          await this.switchMode(connection, await this.startingMode());
         }
       } catch (error) {
         // The SDK rejects with the bare JSON-RPC error object, not an Error instance.
         if (typeof error === "object" && error !== null && "code" in error && error.code === -32000)
           throw new Error(
-            this.config.id === "antigravity"
+            this.antigravity
               ? `${this.config.label} requires authentication. Connect your Google account, or run \`agy acp --login\` once on this machine.`
               : `${this.config.label} requires authentication. Sign in with its CLI on this machine.`,
             { cause: error },
@@ -742,6 +827,19 @@ export class AcpProvider extends EventProvider {
       }
       return {};
     }
+    if (method === "session/steer") {
+      if (!this.controls.steer || !this.turnId || p["turnId"] !== this.turnId)
+        throw new Error("Steering is only available during an active turn.");
+      const prompt = await this.promptBlocks(p);
+      // The steered prompt continues the turn, but agy saves it as a turn of its own, which a
+      // replay lists separately: number it as agy will, under the same turn, and start new
+      // message items for it. Tools keep their state, as a running one finishes under it.
+      this.flushText();
+      this.turnIndex++;
+      this.emit("turn/nativeIdentity", { nativeTurnId: `acp:${this.threadId}:${this.turnIndex}` });
+      this.send(connection, prompt);
+      return {};
+    }
     if (method !== "turn/start" && method !== "command/execute")
       throw new Error(`Unsupported ACP operation: ${method}`);
     if (method === "command/execute") {
@@ -778,14 +876,7 @@ export class AcpProvider extends EventProvider {
       : requested === BYPASS_MODE.id
         ? ""
         : requested;
-    if (mode && mode !== this.agentMode) {
-      const option = this.configOptions.find((c) => c.category === "mode");
-      if (option) await writeConfig(option, mode);
-      else {
-        await connection.setSessionMode({ sessionId: this.threadId, modeId: mode });
-        this.agentMode = mode;
-      }
-    }
+    await this.switchMode(connection, mode);
     this.showModes();
     const effort = this.configOptions.find((c) => c.category === "thought_level");
     if (effort && p["effort"] && p["effort"] !== effort.currentValue)
@@ -797,6 +888,78 @@ export class AcpProvider extends EventProvider {
       const c = this.configOptions.find((o) => o.id === id);
       if (c && c.currentValue !== value) await writeConfig(c, value as string | boolean);
     }
+    const prompt = await this.promptBlocks(p);
+    this.resetText();
+    this.turnIndex++;
+    const result = this.begin(),
+      turnId = this.turnId;
+    this.emit("turn/nativeIdentity", { nativeTurnId: `acp:${this.threadId}:${this.turnIndex}` });
+    this.send(connection, prompt, turnId);
+    return result;
+  }
+  private async switchMode(connection: ClientSideConnection, mode: string | undefined) {
+    if (!mode || mode === this.agentMode) return;
+    const option = this.configOptions.find((c) => c.category === "mode");
+    if (option)
+      this.state(
+        await connection.setSessionConfigOption({
+          sessionId: this.threadId,
+          configId: option.id,
+          value: mode,
+        }),
+      );
+    else {
+      await connection.setSessionMode({ sessionId: this.threadId, modeId: mode });
+      this.agentMode = mode;
+    }
+  }
+  /**
+   * The mode agy's own app starts a session in, which its ACP server does not apply: the Agent Mode
+   * saved in /config (an empty one is Default), else Auto where it is offered.
+   */
+  private async startingMode(): Promise<string | undefined> {
+    if (!this.antigravity || !this.geminiHome) return undefined;
+    let saved: unknown;
+    try {
+      const settings = await readFile(
+        join(this.geminiHome, "antigravity-cli", "settings.json"),
+        "utf8",
+      );
+      saved = object(JSON.parse(settings))["agentMode"];
+    } catch {
+      // No settings saved yet: agy's own default applies.
+    }
+    const mode = typeof saved === "string" ? saved || "default" : "auto";
+    return this.controls.modes.some((m) => m.id === mode && m.id !== BYPASS_MODE.id)
+      ? mode
+      : undefined;
+  }
+  /** Sends a prompt; the turn ends with the last one sent, not with one a steer superseded. */
+  private send(connection: ClientSideConnection, prompt: ContentBlock[], turnId = this.turnId) {
+    const count = ++this.promptCount;
+    const current = () => turnId === this.turnId && count === this.promptCount;
+    this.activePrompt = connection
+      .prompt({ sessionId: this.threadId, prompt })
+      .then((response) => {
+        if (!current()) return;
+        if (response.stopReason === "cancelled") this.interrupted = true;
+        this.flushText();
+        this.finish();
+      })
+      .catch((error: Error) => {
+        if (current()) this.finish(error.message);
+      });
+  }
+  /** Completes the message and thought being written, so what follows starts new ones. */
+  private flushText() {
+    if (this.responseId)
+      this.item({ id: this.responseId, type: "agentMessage", text: this.responseText });
+    if (this.thoughtId)
+      this.item({ id: this.thoughtId, type: "reasoning", summary: [this.thoughtText] });
+    this.responseId = this.responseText = this.thoughtId = this.thoughtText = "";
+    this.messageIndex = this.thoughtIndex = 0;
+  }
+  private async promptBlocks(p: Record<string, unknown>): Promise<ContentBlock[]> {
     const prompt: ContentBlock[] = [];
     for (const input of array(p["input"]).map(object)) {
       if (input["type"] === "text") prompt.push({ type: "text", text: string(input["text"]) });
@@ -823,26 +986,7 @@ export class AcpProvider extends EventProvider {
         });
       }
     }
-    this.resetText();
-    this.turnIndex++;
-    const result = this.begin(),
-      turnId = this.turnId;
-    this.emit("turn/nativeIdentity", { nativeTurnId: `acp:${this.threadId}:${this.turnIndex}` });
-    this.activePrompt = connection
-      .prompt({ sessionId: this.threadId, prompt })
-      .then((response) => {
-        if (turnId !== this.turnId) return;
-        if (response.stopReason === "cancelled") this.interrupted = true;
-        if (this.responseId)
-          this.item({ id: this.responseId, type: "agentMessage", text: this.responseText });
-        if (this.thoughtId)
-          this.item({ id: this.thoughtId, type: "reasoning", summary: [this.thoughtText] });
-        this.finish();
-      })
-      .catch((error: Error) => {
-        if (turnId === this.turnId) this.finish(error.message);
-      });
-    return result;
+    return prompt;
   }
   async close() {
     this.closed = true;

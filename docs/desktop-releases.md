@@ -33,8 +33,9 @@ Releasing in AGENTS.md). It commits the bumped version to `main`, tags that comm
 before updating, so write them for the person who will read them there.
 
 For the post-update walkthrough, the workflow looks for optional **Release highlight** sections
-on PRs merged since the last desktop tag. It selects up to three: new capabilities before
-improvements before fixes. If the repository has a `RELEASE_HIGHLIGHTS_OPENAI_API_KEY` Actions
+on PRs merged since the last desktop tag. Each `Type:` line in the section starts a card, so one
+PR (a batch of fixes, say) can offer several. It selects up to three: new capabilities before
+improvements before fixes. A release with no cards shows no walkthrough at all. If the repository has a `RELEASE_HIGHLIGHTS_OPENAI_API_KEY` Actions
 secret, the script sends the eligible highlight copy (not full PR bodies) to OpenAI to rank
 within each category; otherwise it uses the newest PR numbers first.
 

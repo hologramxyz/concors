@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
-  parseHighlight,
+  parseHighlights,
   rankHighlights,
   releaseHighlights,
   writeHighlights,
@@ -28,31 +28,36 @@ Change description
 
 describe("release highlights", () => {
   it("parses release copy only from the labelled section", () => {
-    expect(parseHighlight(pr(42, "capability", "Split panes"))).toEqual({
-      number: 42,
-      kind: "capability",
-      highlight: {
-        title: "Split panes",
-        body: "A short explanation.",
-        demo: "split-panes",
+    expect(parseHighlights(pr(42, "capability", "Split panes"))).toEqual([
+      {
+        number: 42,
+        index: 0,
+        kind: "capability",
+        highlight: {
+          title: "Split panes",
+          body: "A short explanation.",
+          demo: "split-panes",
+        },
       },
-    });
+    ]);
     expect(
-      parseHighlight({
+      parseHighlights({
         number: 43,
         body: "## Release highlight\r\nType: fix\r\nTitle: Faster startup\r\nSummary: Open the app faster.",
-      })?.highlight,
+      })[0]?.highlight,
     ).toEqual({ title: "Faster startup", body: "Open the app faster." });
-    expect(parseHighlight(pr(42, "internal", "Refactor"))).toBeNull();
-    expect(parseHighlight(pr(42, "fix", ""))).toBeNull();
-    expect(parseHighlight({ number: 42, body: "Title: No release highlight section" })).toBeNull();
+    expect(parseHighlights(pr(42, "internal", "Refactor"))).toEqual([]);
+    expect(parseHighlights(pr(42, "fix", ""))).toEqual([]);
+    expect(parseHighlights({ number: 42, body: "Title: No release highlight section" })).toEqual(
+      [],
+    );
   });
 
   it.each(["- Summary: Open a chat", "- Summary:\n  Open a chat"])(
     "joins wrapped release copy after %s without taking other fields or comments",
     (summary) => {
       expect(
-        parseHighlight({
+        parseHighlights({
           number: 44,
           body: `## Release highlight
 - Type: capability
@@ -66,7 +71,7 @@ ${summary}
 - Demo: split-panes
 ## Test plan
 Also not part of the summary.`,
-        })?.highlight,
+        })[0]?.highlight,
       ).toEqual({
         title: "Split panes",
         body: "Open a chat alongside a terminal.",
@@ -77,7 +82,7 @@ Also not part of the summary.`,
 
   it("stops the summary at a blank line even when the PR omits the demo", () => {
     expect(
-      parseHighlight({
+      parseHighlights({
         number: 44,
         body: `## Release highlight
 - Type: capability
@@ -89,13 +94,13 @@ This unrelated paragraph is not release copy.
 
 ## Test plan
 - Summary: Neither is the test plan.`,
-      })?.highlight,
+      })[0]?.highlight,
     ).toEqual({ title: "Split panes", body: "Open a chat alongside a terminal." });
   });
 
   it.each(["###", "##"])("ends the highlight section at the next %s heading", (heading) => {
     expect(
-      parseHighlight({
+      parseHighlights({
         number: 45,
         body: `### Release highlight
 - Type: improvement
@@ -104,8 +109,45 @@ This unrelated paragraph is not release copy.
 
 ${heading} Test results
 Summary: This must not overwrite the release copy.`,
-      })?.highlight,
+      })[0]?.highlight,
     ).toEqual({ title: "Split panes", body: "Open a chat alongside a terminal." });
+  });
+
+  it("reads several cards from one batch PR, in their order, skipping blank ones", () => {
+    const cards = parseHighlights({
+      number: 50,
+      body: `## Release highlight
+- Type: fix
+- Title: Screenshots in Antigravity
+- Summary: Bypass permissions runs commands outside the sandbox.
+
+- Type: capability
+- Title: Google accounts
+- Summary: Switch Antigravity between Google accounts.
+- Demo:
+
+- Type:
+- Title:
+- Summary:
+
+- Type: improvement
+- Title: Effort on every model
+- Summary: Pick the effort for any Antigravity model.
+
+## Test plan
+- Type: fix`,
+    });
+    expect(cards.map(({ kind }) => kind)).toEqual(["fix", "capability", "improvement"]);
+    expect(rankHighlights(cards).map(({ title }) => title)).toEqual([
+      "Google accounts",
+      "Effort on every model",
+      "Screenshots in Antigravity",
+    ]);
+    const twoFixes = parseHighlights({
+      number: 51,
+      body: "## Release highlight\n- Type: fix\n- Title: B\n- Summary: b.\n- Type: fix\n- Title: A\n- Summary: a.",
+    });
+    expect(rankHighlights(twoFixes).map(({ title }) => title)).toEqual(["B", "A"]);
   });
 
   it("ranks by type, breaks ties by PR number, deduplicates and caps at three", () => {
@@ -115,7 +157,7 @@ Summary: This must not overwrite the release copy.`,
       pr(18, "improvement", "Quiet steps"),
       pr(24, "fix", "Faster startup"),
       pr(25, "improvement", "quiet steps"),
-    ].flatMap((source) => parseHighlight(source) ?? []);
+    ].flatMap(parseHighlights);
     expect(rankHighlights(candidates).map(({ title }) => title)).toEqual([
       "Supervisor",
       "Split panes",

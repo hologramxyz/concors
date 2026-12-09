@@ -35,6 +35,8 @@ export interface DaemonServerOptions {
   readonly speechModelsDirectory?: string;
   /** Test-only stand-in for the machine's Claude directory, which subscriptions link into. */
   readonly claudeHome?: string;
+  /** Test-only: whether this machine can hold Google accounts, whatever its platform. */
+  readonly googleAccounts?: boolean;
 }
 
 export interface DaemonServer {
@@ -60,7 +62,10 @@ export function createDaemonServer(
     throw new Error(
       "Terminal-enabled daemons must bind to loopback until authenticated remote access is configured. Use an SSH tunnel for remote development.",
     );
-  const state = new DaemonState({ dictation: options.speechModelsDirectory !== undefined });
+  const state = new DaemonState({
+    dictation: options.speechModelsDirectory !== undefined,
+    ...(options.googleAccounts === undefined ? {} : { googleAccounts: options.googleAccounts }),
+  });
   const workspace = new WorkspaceStore(options.workspacePath);
 
   const app = Fastify({
@@ -104,6 +109,7 @@ export function createDaemonServer(
         ? { speechModelsDirectory: options.speechModelsDirectory }
         : {}),
       ...(options.claudeHome ? { claudeHome: options.claudeHome } : {}),
+      ...(options.googleAccounts === undefined ? {} : { googleAccounts: options.googleAccounts }),
       ...(options.handshakeTimeoutMs === undefined
         ? {}
         : { handshakeTimeoutMs: options.handshakeTimeoutMs }),

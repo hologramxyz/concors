@@ -23,6 +23,7 @@ import {
   AGENT_USAGE_CAPABILITY,
   PROVIDER_SUBSCRIPTIONS_CAPABILITY,
   PROVIDER_USAGE_CAPABILITY,
+  ANTIGRAVITY_SUBSCRIPTIONS_CAPABILITY,
   RECENT_AGENT_FOLDERS_CAPABILITY,
   PROTOCOL_VERSION,
   DICTATION_CAPABILITY,
@@ -41,6 +42,7 @@ import {
 } from "@concors/protocol";
 
 import { DAEMON_VERSION } from "./version.ts";
+import { holdsGoogleAccounts } from "./agents/providers/registry.ts";
 
 /**
  * Process-wide daemon state. Deliberately tiny: it is the single source of truth for what the
@@ -49,10 +51,12 @@ import { DAEMON_VERSION } from "./version.ts";
 export class DaemonState {
   #status: DaemonStatus = "starting";
   readonly #dictation: boolean;
+  readonly #googleAccounts: boolean;
 
   /** Dictation is advertised only where the daemon has somewhere durable to keep its model. */
-  constructor(options: { dictation?: boolean } = {}) {
+  constructor(options: { dictation?: boolean; googleAccounts?: boolean } = {}) {
     this.#dictation = options.dictation ?? false;
+    this.#googleAccounts = options.googleAccounts ?? holdsGoogleAccounts();
   }
 
   get status(): DaemonStatus {
@@ -111,6 +115,7 @@ export class DaemonState {
         "provider-settings",
         PROVIDER_SUBSCRIPTIONS_CAPABILITY,
         PROVIDER_USAGE_CAPABILITY,
+        ...(this.#googleAccounts ? [ANTIGRAVITY_SUBSCRIPTIONS_CAPABILITY] : []),
         "agent-native-controls",
         "agent-plan-implementation",
         "pane-rearrangement",

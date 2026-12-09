@@ -35,7 +35,16 @@ export async function downloadProjectFile(
   connection: DaemonConnection,
   target: FileLinkTarget,
   onProgress?: (fraction: number) => void,
-  { signal, maxBytes = Infinity }: { signal?: AbortSignal; maxBytes?: number } = {},
+  {
+    signal,
+    maxBytes = Infinity,
+    onStat,
+  }: {
+    signal?: AbortSignal;
+    maxBytes?: number;
+    /** The file's size and modified time, from a machine that reads files in pieces. */
+    onStat?: (stat: { size: number; modified: number }) => void;
+  } = {},
 ): Promise<Uint8Array> {
   const capabilities =
     connection.state.status === "ready" ? (connection.state.daemon.capabilities ?? []) : null;
@@ -71,6 +80,7 @@ export async function downloadProjectFile(
   // Refused before the buffer below claims the room.
   if (first.size > maxBytes) throw new FileTooLargeError(first.size);
   const expected = { size: first.size, modified: first.modified };
+  onStat?.(expected);
   const file = new Uint8Array(first.size);
   let received = 0;
   const write = (range: FileRange) => {
@@ -91,4 +101,26 @@ export async function downloadProjectFile(
   };
   await Promise.all(Array.from({ length: WINDOW }, worker));
   return file;
+}
+
+/**
+ * A file's size and modified time, read with its first byte, to tell whether a copy read before is
+ * still the file. Null where the machine cannot read files in pieces, and so cannot tell.
+ */
+export async function projectFileStat(
+  connection: DaemonConnection,
+  target: FileLinkTarget,
+): Promise<{ size: number; modified: number } | null> {
+  if (
+    connection.state.status !== "ready" ||
+    !connection.state.daemon.capabilities?.includes(FILE_RANGE_DOWNLOAD_CAPABILITY)
+  )
+    return null;
+  const { outcome } = await connection.requestFile(
+    { kind: "download-range", ...target, offset: 0, length: 1 },
+    crypto.randomUUID(),
+  );
+  if (outcome.status !== "range")
+    throw new Error("message" in outcome ? outcome.message : "Could not read this file.");
+  return { size: outcome.range.size, modified: outcome.range.modified };
 }

@@ -332,7 +332,8 @@ export const SshKeyListSchema = z.object({ sshKeys: z.array(SshKeySchema) });
 export const ProviderSubscriptionSchema = z.object({
   /** The daemon's provider configuration id. */
   id: z.string(),
-  engine: z.enum(["claude", "codex"]),
+  /** Claude, ChatGPT (Codex) or Google (Antigravity). */
+  engine: z.enum(["claude", "codex", "antigravity"]),
   /** The name given when it was added; the daemon's `subscription.nickname`. */
   nickname: z.string(),
   /** A display name chosen instead of the account's email. */
@@ -351,7 +352,13 @@ export const ProviderSubscriptionResponseSchema = z.object({
 
 /** `GET /api/v1/subscriptions`, `POST /api/v1/subscriptions/import` */
 export const ProviderSubscriptionListSchema = z.object({
-  subscriptions: z.array(ProviderSubscriptionSchema),
+  // An account of a kind this client does not know yet is left out, not a failed list.
+  subscriptions: z.array(z.unknown()).transform((rows) =>
+    rows.flatMap((row) => {
+      const parsed = ProviderSubscriptionSchema.safeParse(row);
+      return parsed.success ? [parsed.data] : [];
+    }),
+  ),
 });
 
 // --- billing ----------------------------------------------------------------

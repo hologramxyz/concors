@@ -1,4 +1,5 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -61,10 +62,9 @@ export class AntigravityAccount implements AccountBackend {
   }
   async read() {
     await mkdir(this.checkDirectory, { recursive: true });
-    const child = this.child(
-      ["--log-file", join(this.checkDirectory, "check.log")],
-      this.checkDirectory,
-    );
+    // Each check has its own log: Settings checks every Google account on the machine at once.
+    const log = `check-${randomUUID()}.log`;
+    const child = this.child(["--log-file", join(this.checkDirectory, log)], this.checkDirectory);
     child.stderr.resume();
     const ended = new Promise<void>((resolve) => child.once("close", () => resolve()));
     const connection = new ClientSideConnection(
@@ -121,7 +121,7 @@ export class AntigravityAccount implements AccountBackend {
     await Promise.race([ended, new Promise((resolve) => setTimeout(resolve, 5000))]);
     if (session)
       await this.run(["conversations", "clean", "--yes", session]).catch(() => undefined);
-    const label = await this.signedInAs();
+    const label = await this.signedInAs(log);
     return { connected: session !== null, ...(label ? { label } : {}), methods: METHODS };
   }
   /** Runs one of `agy`'s own commands to its end. */
@@ -147,10 +147,10 @@ export class AntigravityAccount implements AccountBackend {
     });
   }
   /** Reads the check's logs (each worker writes its own beside the first) and removes them. */
-  private async signedInAs() {
+  private async signedInAs(log: string) {
     let label: string | undefined;
     const logs = (await readdir(this.checkDirectory).catch(() => [])).filter((name) =>
-      name.startsWith("check.log"),
+      name.startsWith(log),
     );
     for (const name of logs) {
       const path = join(this.checkDirectory, name);
