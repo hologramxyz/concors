@@ -1,4 +1,4 @@
-// How the Open folder dialog writes a folder's path: under home as ~, and shortened in the middle.
+// How the Open folder dialog writes a folder's path: under home as ~.
 
 /** `directory` under `home` as `~/…`; elsewhere, or with no home known yet, as it is. */
 export function homeRelative(directory: string, home: string | null): string {
@@ -9,18 +9,6 @@ export function homeRelative(directory: string, home: string | null): string {
   for (const separator of ["/", "\\"])
     if (directory.startsWith(base + separator)) return `~${directory.slice(base.length)}`;
   return directory;
-}
-
-/**
- * `path` with `drop` folders after its first taken out of the middle: `~/a/…/d/e`. The first and
- * the last are always kept whole, so the folder it names is never cut.
- */
-export function shortenPath(path: string, drop: number): string {
-  const parts = pathParts(path);
-  const separator = path.includes("/") ? "/" : "\\";
-  if (drop <= 0 || parts.length < 3) return path;
-  const kept = Math.min(drop, parts.length - 2);
-  return [parts[0], "…", ...parts.slice(1 + kept)].join(separator);
 }
 
 /** The folders of `path`, split on the separator it uses, without a trailing empty one. */

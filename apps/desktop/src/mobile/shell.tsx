@@ -1145,6 +1145,12 @@ function MobileWorkspaceContent({
                   <ProjectSetupDialog
                     key={host.machineId}
                     machineId={host.direct ? "local" : (host.machineId ?? "local")}
+                    machineName={
+                      !host.direct &&
+                      host.machines.filter((machine) => machine.status !== "deleted").length > 1
+                        ? host.machines.find((machine) => machine.id === host.machineId)?.name
+                        : undefined
+                    }
                     githubEnabled={!host.direct}
                     mode={addingProject}
                     onClose={() => setAddingProject(null)}

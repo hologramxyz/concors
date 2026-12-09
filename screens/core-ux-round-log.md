@@ -709,3 +709,34 @@ Commit: "Keep the account cards in place while a workspace change saves".
   - On the phone, the same gate applies the same way.
 - **Mobile:** not shot. The phone demo shows no account card and has no slow save to hold back; the phone uses the same `Chat` and the same gate.
 - **Screenshots:** `screens/cards-stay-during-save/{before,after}-0.5s-into-4s-save-{light,dark}.png`, `{before,after}-after-save-{light,dark}.png`.
+
+### Fix 5: open-folder-review-fixes: PASSED
+
+Commit: "Tidy the Open folder dialog after review".
+
+- **What changed in Open folder:**
+  - The "Open ~/…" line is gone; the button names the folder ("Open acme"), and the breadcrumb shows where it is. At home the button keeps the folder's own name ("Open sam").
+  - The breadcrumb starts with the Home icon and the word Home, not the account's folder name.
+  - The path field opens with the `~` form of the folder shown ("~/Documents/Projects/acme"), not the full path.
+  - Highlights: one place at most is current (a recent folder that is already a place, such as Documents, is no longer listed twice). Hover is `hover:bg-muted/50`, lighter than the current or picked `bg-muted`, the same pair as the setup step's choices. The keyboard cursor is the focus ring, now also on places and crumbs, where focus used to look the same as current. With nothing picked, no row has a fill.
+  - The folder list takes focus when the dialog opens, so the arrow keys work at once.
+  - The filter field sits over the folder list only.
+  - Two recent places with the same name show the folder that holds each as quiet text ("acme Projects", "acme archive"), only when the names clash.
+  - The title reads "Open folder on this computer" in lower case inside the sentence. The phone gets the machine name in its title when its account has more than one machine.
+  - After a read fails, the breadcrumb and places show the folder that was asked for, which Retry reads again. Before, they showed the folder left behind (found while checking timed-out reads).
+  - Phone rows were 35.75 px tall (`min-h-11` is 2.75 × the app's 13 px rem); they now use the existing `mobile-tap-target` and are 44 px, like the other controls (found while checking touch targets).
+- **Clone repository:** "Bring a repository into your workspace." is gone. The title, the "1 Repository, 2 Destination" steps and the source switch say what it does; the steps stay.
+- **Keyboard only, from the sidebar's "+" to opening a folder three levels down (`~/Documents/Projects/acme`):** 13 keys, was 19. Enter on "+", Down to Open folder, Enter; Down to Documents, Enter; Down to Projects, Enter; Down twice to acme; Tab twice to "Open acme", Enter.
+- **Files touched:** `apps/desktop/src/workspace/folder-picker.tsx`, `folder-path.ts` and `folder-path.test.ts` (the path-shortening helper, used only by the removed line, is gone with its tests), `project-setup-dialog.tsx`, `apps/desktop/src/App.tsx`, `apps/desktop/src/mobile/shell.tsx`; specs `e2e/dialogs.spec.ts` (Clone has no description now) and `e2e/projects.spec.ts` (no "Open …" line).
+- **Conflict overlaps:** `App.tsx` (both prototype branches): the `machineName` value only. `mobile/shell.tsx` (one branch): one `machineName` prop.
+- **Where the picker is used:** Open folder from the Workspaces "+" menu, the empty state and the command palette (all one dialog), on desktop and phone. Clone repository shares the dialog, not the picker; the new-project flow doesn't use it. All were opened.
+- **Gate:** format and type-check clean; lint has only the 2 PRE-EXISTING warnings. Desktop unit tests 1091 passed (2 fewer: the removed helper's). Specs `dialogs`, `corner-style`, `github`, `project-dialog-focus`, `projects`, `sidebar-nav`: 22 passed; `shortcuts.spec.ts:427` fails as PRE-EXISTING. Phone `mobile.spec.ts` 52 passed; `e2e-direct` `clone` and `direct` 2 passed.
+- **Checked by hand in the harness:** mouse (double click in, click to pick), keyboard (arrows, Enter, ⌘L, Escape, the count above), touch (phone demo, a tap goes in), a 4 s read (loading, then listed) and a dropped read (timed out, Retry). Light and dark on desktop; light on the phone (the demo ignores dark mode). The phone demo has one machine, so its title stays "Open folder"; the title with a machine name there was not seen.
+- **Review:** no rule breaks; all bullets done. Fixed after review:
+  - The first listing took focus even when the person had already clicked or typed in the dialog during a slow read, which closed a path field being typed in. It now takes focus only if nothing was touched meanwhile. A listing no longer overwrites the path being typed. Checked with a 4 s first read: ⌘L, typing, and the field kept focus and text.
+  - After a failed read, ⌘↑ and ⌘L now act on the folder asked for, matching the breadcrumb.
+  - A clashing recent folder that sits in home is labelled "Home", not the account's folder name.
+  - A failed first read puts focus on Retry.
+  - The phone counts only machines that are not deleted, as the desktop does.
+  - Logged, not changed: two clashing recents whose holders share a name too both show that name; recents that duplicate a place are dropped after the cap of 4, so Recent can show fewer than 4. Phone place buttons measure 44 px already. In shot 3 the keyboard cursor and the pick are on the same row, because the arrow keys pick as they move.
+- **Screenshots:** `screens/open-folder-review-fixes/{before,after}-{1-opened-at-home,2-three-levels-down,4-recent-names-clash,5-typing-a-path,6-slow-read,7-timed-out,8-this-computer,8-second-machine,9-clone-repository}-{light,dark}.png`, `after-3-picked-cursor-hover-{light,dark}.png`, `{before,after}-10-mobile-open-folder-light.png`. The fake home is "sam" with neutral folder names; the before shots of the path field show its temp path, with no username.
