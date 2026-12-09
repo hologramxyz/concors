@@ -876,3 +876,9 @@ Commit: "Count the actions inside an activity row".
 - **Review:** no rule breaks, no unrelated edits. It found that the count could still fall when a turn's first call, or an earlier parallel call, turned to wait; fixed as above, with a test. Not changed: a turn longer than the chat's 240-item window loses its earliest steps from view, so its count can fall then (PRE-EXISTING window, not this rule).
 - DECISION: a call waiting on a permission answer is counted, though it shows under the row rather than inside what the row opens to. That keeps the number from falling while it waits. A turn whose only call is waiting reads "1 step", and opening the row shows nothing more.
 - DECISION: a summing line that names files ("Read 1 file") counts each call, so three reads of the same file count 3, as the opened line shows 3 rows. A thought inside a summing run also counts, though the line's words leave thoughts out.
+
+### Tidy 1: the setup notes
+
+Commit: "Tidy the setup notes".
+
+- `screens/core-ux-setup/README.md` no longer says an old commit holds the removed screenshots. The line that says they were removed stays. Nothing else changed.

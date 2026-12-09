@@ -4,7 +4,6 @@ Verification pass on `origin/main` at `fae6f010` (desktop 0.20.13, daemon 0.20.1
 Nothing here is a fix; each item was reproduced and measured.
 
 The screenshots from this pass were removed on 9 Dec because some showed a real home folder.
-Commit `a391c92` still holds them.
 
 **How it was run.** Items 1–4, 10, 11, 13 and 14 ran in the web build against the repo's e2e fixture
 daemons (`e2e/support/daemon.ts`, the same setup as `playwright.config.ts`), driven by Playwright
