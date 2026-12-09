@@ -2,6 +2,40 @@
 
 ## Summary
 
+### Review fixes, 9 Dec
+
+All six review fixes passed, each committed and pushed on `polish-core-ux`. Nothing was force-pushed, `main` was not touched, there is no pull request, and no CI was started.
+
+| Fix                                | Result | Commit     | What changed                                                                                                                                                                |
+| ---------------------------------- | ------ | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0 remove-setup-screenshots         | PASSED | `b41b93c4` | The 45 setup images, some showing the real home folder, are deleted; the README keeps its numbers                                                                           |
+| 1 activity-row-running-screenshots | PASSED | `cfd4525b` | The 8 thin running-turn shots are retaken at 1360 by 850, before and after held at the same point                                                                           |
+| 2 reply-footer-no-zero-seconds     | PASSED | `20fb1ddc` | No "Worked for 0s" under a reply; 9 specs now wait for the reply's Copy button instead                                                                                      |
+| 3 sub-agent-pinned-row-steady      | PASSED | `b725b469` | The strip above the composer lists only working sub-agents, whatever the scroll; it never comes and goes while scrolling                                                    |
+| 4 cards-stay-during-save           | PASSED | `86b92a72` | The account and usage-limit cards stay during a save; with a 4 s save the composer no longer drops 62 px                                                                    |
+| 5 open-folder-review-fixes         | PASSED | `b44ef7ee` | Open folder: no "Open ~/…" line, Home crumb, `~` path field, one current place, list focused on open (13 keys, was 19), filter over the list, clash labels, "this computer" |
+
+**Gate on the whole branch:**
+
+- Format and type-check: clean. Lint: only the 2 PRE-EXISTING warnings.
+- Unit tests: all pass (desktop 1091, daemon 776, mobile 251, and the packages).
+- E2E, the whole desktop suite (374 tests): 46 failed in the long run; 37 of them passed when run again on their own. The 9 that failed again are all PRE-EXISTING:
+  - `shortcuts.spec.ts:427`, `chat-history.spec.ts:10` (both widths) and `window-controls.spec.ts` (3 tests, which need their own config), as logged before;
+  - newly seen, and failing on `origin/main` too: `agent-keyboard.spec.ts:28`, `files.spec.ts:267` and `mcp-servers.spec.ts:8`.
+- The phone suite `mobile.spec.ts` (52) and `e2e-direct` `clone` and `direct` (2) passed during fix 5.
+
+**Last night's DECISIONs these settle:** 3 (account card during a save), 8 (the reply footer's "0s"), 9 (the composer moving while scrolling), 13 (the Open line and button), 14 (Clone's description), 18 (phone title, now named when there is more than one machine), 19 ("this computer"), 20 (the list takes focus).
+
+**New DECISIONs:**
+
+1. **Setup images still in history (fix 0).** Commit `a391c92` on `polish-core-ux` still holds the setup images with the real home folder. Removing them for good needs a history rewrite and a force-push, which this run may not do.
+2. **Real folder names in last night's shots (fix 0).** 34 screenshots in `open-folder-layout` and `open-folder-select-and-keys`, and some lines of this log, show the fake home "sam" with the real folder names `Holo Work`, `Concors` and `agent-sandbox`, but no username. Retake them with neutral names?
+3. **Running row count vs what it opens to (fix 1).** The running row counts 3 steps but opens to 1 when the turn's steps are split by a reply. Count only what it opens to, or open to every step?
+4. **A bare "Worked for 0s" line (fix 2).** A turn with no reply and no activity row still shows a "Worked for 0s" line in the timeline. Hide it too?
+5. **Finished sub-agents leave the strip (fix 3).** A finished sub-agent's result is now opened from its card in the timeline only; last night's "latest batch stays pinned, finished" is gone by the new rule.
+
+### Overnight run, 8 to 9 Dec
+
 Overnight run on `polish-core-ux`, 2026-12-08 23:09 to 2026-12-09 01:50 AST. All seven slices passed. Every commit is pushed, nothing was force-pushed, `main` was not touched, there is no pull request, and no CI was started.
 
 | Slice                                     | Result | Commit     | What changed                                                                                                                                        |
