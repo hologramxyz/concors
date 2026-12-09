@@ -172,7 +172,7 @@ export function TeamComposer({
           type="button"
           variant="ghost"
           size="icon-sm"
-          aria-label="Mention a bot or person"
+          aria-label="Mention an agent or person"
           onClick={() => {
             const next = draft + (draft && !draft.endsWith(" ") ? " @" : "@");
             onDraft(next);

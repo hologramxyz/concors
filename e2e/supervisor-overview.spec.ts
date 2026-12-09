@@ -494,7 +494,8 @@ test("a Needs you row with a review card opens it from anywhere but its chat's n
     await expect(supervisor).toHaveCount(0);
 
     // The chat's name opens the chat, without the card.
-    await page.getByRole("button", { name: "Supervisor", exact: true }).click();
+    await page.goto("/");
+    await page.getByRole("button", { name: /^Overview/ }).click();
     await name.click();
     await expect(supervisor).toHaveCount(0);
     await expect(card).toHaveCount(0);

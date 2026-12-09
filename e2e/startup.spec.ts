@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { managedHost } from "./support/managed-host.ts";
 import { seedProject } from "./support/projects.ts";
+import { openSettingsPage } from "./support/settings-pages.ts";
 
 /** The first shape of the logo mark, which index.html's startup screen is built with. */
 const MARK_PATH = /\sd="([^"]+)"/.exec(
@@ -468,7 +469,9 @@ for (const [name, message] of [
       disconnect = () => client.close({ code: 1001, reason: "Test reconnect" });
     });
     await page.goto("/");
-    await page.getByRole("button", { name, exact: true }).click();
+    // Schedules is listed in Settings; Pull requests in the sidebar.
+    if (name === "Schedules") await openSettingsPage(page, name);
+    else await page.getByRole("button", { name, exact: true }).click();
     await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible();
     hold = true;
     disconnect();

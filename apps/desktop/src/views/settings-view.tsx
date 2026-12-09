@@ -142,10 +142,15 @@ export function SettingsView({
         ) : (
           <SignInRequired
             title="Team"
-            description="A team shares a task board, channels and bots. Sign in to start one or join one."
+            description="A team shares a task board, channels and agents. Sign in to start one or join one."
             onSignIn={onSignIn}
           />
         );
+      break;
+    case "schedules":
+    case "webhooks":
+      // The app draws these two full width beside the settings list; this is never reached there.
+      content = null;
       break;
     case "ssh-keys":
       content = (

@@ -13,7 +13,7 @@ test("the phone shows Overview in a drawer and mentions an agent with @", async 
     work: true,
   });
   try {
-    await page.goto("/");
+    await page.goto("/?view=supervisor");
     await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
     const ui = page.frameLocator('iframe[title="Concors workspace"]');
     const dismissAccount = ui.getByRole("button", { name: "Dismiss account connection" });
@@ -72,7 +72,7 @@ test("the phone expands a long command and answers directly in Overview", async 
     await expect
       .poll(() => control.agents.find((a) => a.id === cleanup.notes)?.status)
       .toBe("needs_input");
-    await page.goto("/");
+    await page.goto("/?view=supervisor");
     await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
     const ui = page.frameLocator('iframe[title="Concors workspace"]');
     const dismissAccount = ui.getByRole("button", { name: "Dismiss account connection" });

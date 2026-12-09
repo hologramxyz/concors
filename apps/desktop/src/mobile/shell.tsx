@@ -3,11 +3,8 @@ import { TeamConversations, TeamNav, TeamTitle } from "@/team/sidebar";
 import { TeamActionRunner } from "@/team/runner";
 import { TeamPage } from "@/team/page";
 import { SupervisorOverviewButton } from "@/supervisor/overview";
-import { SupervisorNav } from "@/supervisor/nav";
 import { SupervisorPage } from "@/supervisor/page";
-import { SchedulesNav } from "@/schedules/nav";
 import { SchedulesPage } from "@/schedules/page";
-import { WebhooksNav } from "@/webhooks/nav";
 import { WebhooksPage } from "@/webhooks/page";
 import { PullRequestsNav } from "@/pull-requests/nav";
 import { PullRequestsPage } from "@/pull-requests/page";
@@ -81,7 +78,6 @@ import { useHostCollapsedWorkspaces } from "./collapsed-workspaces";
 import { FollowUpPreferencesContext } from "@/agents/follow-ups";
 import { ResourceStatus } from "@/host/resource-status";
 import { ResourcesView } from "@/host/resources-view";
-import { PreviewsSidebar } from "@/host/previews-sidebar";
 import {
   Dialog,
   DialogContent,
@@ -173,13 +169,18 @@ function MobileWorkspaceContent({
     | { kind: "pull-requests"; view: PullRequestsView }
     | null
   >(() =>
-    host.target.view === "workspaces" ||
-    host.target.projectId ||
-    host.target.tabId ||
-    host.target.paneId ||
-    host.target.sessionId
-      ? null
-      : { kind: "supervisor" },
+    host.target.view === "supervisor"
+      ? { kind: "supervisor" }
+      : host.target.view === "workspaces" ||
+          host.target.projectId ||
+          host.target.tabId ||
+          host.target.paneId ||
+          host.target.sessionId ||
+          host.direct ||
+          !host.me
+        ? null
+        : // Signed in, the team's board is the front page; agents took over from Supervisor.
+          { kind: "teams" },
   );
   const [resourcesOpen, setResourcesOpen] = useState(false);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>("account");
@@ -570,6 +571,12 @@ function MobileWorkspaceContent({
   };
   const openSettings = (page: SettingsPage = host.direct ? "appearance" : "account") => {
     setSidebarOpen(false);
+    // Schedules and Webhooks are listed in Settings but open as pages of their own.
+    if (page === "schedules" || page === "webhooks") {
+      setSettingsOpen(false);
+      setPage({ kind: page });
+      return;
+    }
     setSettingsPage(page);
     setSettingsOpen(true);
   };
@@ -731,14 +738,6 @@ function MobileWorkspaceContent({
                       </div>
                       <nav aria-label="Primary" className="mobile-sidebar-content">
                         <div className="space-y-0.5">
-                          <SupervisorNav
-                            workspace={workspace}
-                            selected={page?.kind === "supervisor"}
-                            onClick={() => {
-                              setPage({ kind: "supervisor" });
-                              setSidebarOpen(false);
-                            }}
-                          />
                           <TeamNav section="tasks" active={page?.kind === "teams"} />
                           <PullRequestsNav
                             workspace={workspace}
@@ -746,20 +745,6 @@ function MobileWorkspaceContent({
                             onClick={() => openPullRequests()}
                           />
                           <TeamNav section="artifacts" active={page?.kind === "teams"} />
-                          <SchedulesNav
-                            selected={page?.kind === "schedules"}
-                            onClick={() => {
-                              setPage({ kind: "schedules" });
-                              setSidebarOpen(false);
-                            }}
-                          />
-                          <WebhooksNav
-                            selected={page?.kind === "webhooks"}
-                            onClick={() => {
-                              setPage({ kind: "webhooks" });
-                              setSidebarOpen(false);
-                            }}
-                          />
                         </div>
                         <TeamConversations active={page?.kind === "teams"} />
                         <SidebarSection
@@ -804,7 +789,6 @@ function MobileWorkspaceContent({
                             <SidebarEmpty>No workspaces yet.</SidebarEmpty>
                           )}
                         </SidebarSection>
-                        <PreviewsSidebar />
                       </nav>
                       <div className="mobile-sidebar-footer">
                         <MobileAccountMenu
@@ -1172,7 +1156,7 @@ function MobileWorkspaceContent({
                     host={host}
                     connectionState={connection?.state ?? { status: "disconnected" }}
                     page={settingsPage}
-                    onPageChange={setSettingsPage}
+                    onPageChange={openSettings}
                   />
                   {addingProject && (
                     <ProjectSetupDialog

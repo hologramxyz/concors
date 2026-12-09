@@ -108,8 +108,9 @@ const noPendingChunk = () => true;
 function initialView(): View {
   if (window.location.pathname === "/settings/billing") return "settings";
   const view = new URLSearchParams(window.location.search).get("view");
-  if (view === "teams") return "teams";
-  return view === "workspaces" ? "projects" : "supervisor";
+  if (view === "supervisor") return "supervisor";
+  // The team's board is the front page, as the agents that work for the team replaced Supervisor.
+  return view === "workspaces" ? "projects" : "teams";
 }
 
 export function App() {
@@ -178,7 +179,12 @@ function AppContent() {
   const [settingsPage, setSettingsPage] = useState<SettingsPage>(() =>
     window.location.pathname === "/settings/billing" ? "billing" : "account",
   );
-  const settingsReturnView = useRef<Exclude<View, "settings">>("supervisor");
+  const settingsReturnView = useRef<Exclude<View, "settings">>("teams");
+  // Someone using this computer without an account has no team, so the default front page is
+  // their workspaces instead; they can still open Artifacts for this machine's previews.
+  const [teamsByDefault, setTeamsByDefault] = useState(
+    () => new URLSearchParams(window.location.search).get("view") === null,
+  );
   const [searchOpen, setSearchOpen] = useState(false);
   const [startedEndpoint, setLocalEndpoint] = useState<{
     readonly user: string;
@@ -460,6 +466,19 @@ function AppContent() {
   };
 
   const signedIn = auth.state.status === "signed-in";
+  if (guest && view === "teams" && teamsByDefault) {
+    setTeamsByDefault(false);
+    setActiveView("projects");
+  }
+  // Schedules and Webhooks are Settings pages, drawn full width beside the settings list.
+  const mainView =
+    view === "settings" && (settingsPage === "schedules" || settingsPage === "webhooks")
+      ? settingsPage
+      : view;
+  const navigate = (destination: View) =>
+    destination === "schedules" || destination === "webhooks"
+      ? openSettings(destination)
+      : setView(destination);
   const usable = signedIn || guest;
   const [signingIn, setSigningIn] = useState(false);
   if (signingIn && signedIn) setSigningIn(false);
@@ -686,11 +705,6 @@ function AppContent() {
                             onSelectTab={selectTab}
                             view={view}
                             onOpenSettings={() => openSettings("account")}
-                            onOpenSupervisor={() => setView("supervisor")}
-                            onOpenSchedules={() => {
-                              setView("schedules");
-                            }}
-                            onOpenWebhooks={() => setView("webhooks")}
                             onOpenPullRequests={(projectId, repository) => {
                               setPullRequestsView({
                                 projectId: projectId ?? null,
@@ -850,7 +864,7 @@ function AppContent() {
                             </div>
                           )}
                           <main ref={mainScroll} className="min-h-0 flex-1 overflow-auto">
-                            {view === "settings" ? (
+                            {mainView === "settings" ? (
                               <settings.Component
                                 key={workspace?.machineId ?? endpoint?.url}
                                 page={settingsPage}
@@ -878,9 +892,11 @@ function AppContent() {
                                     .catch((cause: unknown) => setError(describeAuthError(cause)));
                                 }}
                               />
-                            ) : view === "teams" && auth.state.status === "signed-in" ? (
+                            ) : view === "teams" && (signedIn || guest) ? (
                               <teamPage.Component
-                                key={auth.state.user.id}
+                                key={
+                                  auth.state.status === "signed-in" ? auth.state.user.id : "guest"
+                                }
                                 machine={selectedMachineId}
                                 workspace={workspace}
                               />
@@ -896,7 +912,7 @@ function AppContent() {
                                 onCloseOverview={() => setSupervisorOverview(false)}
                                 onOpenProject={selectProject}
                               />
-                            ) : view === "schedules" ? (
+                            ) : mainView === "schedules" ? (
                               <schedules.Component
                                 key={workspace?.machineId ?? endpoint?.url}
                                 workspace={workspace}
@@ -906,7 +922,7 @@ function AppContent() {
                                 connectionFailed={connection.failed}
                                 onOpenAgent={openAgent}
                               />
-                            ) : view === "webhooks" ? (
+                            ) : mainView === "webhooks" ? (
                               <webhooks.Component
                                 key={selectedMachineId}
                                 workspace={workspace}
@@ -1078,7 +1094,7 @@ function AppContent() {
                         onSelectPane={openPane}
                         open={searchOpen}
                         onOpenChange={setSearchOpen}
-                        onNavigate={setView}
+                        onNavigate={navigate}
                         onManageMachines={manageMachines}
                         onReconnect={connection.reconnectNow}
                         canReconnect={

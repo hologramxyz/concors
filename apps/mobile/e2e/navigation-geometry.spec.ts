@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { MobileRendererMessage } from "@concors/client-core";
+import { openMobileSettingsPage } from "../../../e2e/support/mobile-settings.ts";
 
 type Snapshot = Extract<MobileRendererMessage, { type: "native-surfaces" }>;
 type TestWindow = Window & { nativeSnapshot?: Snapshot };
@@ -177,12 +178,7 @@ for (const native of [false, true]) {
     expect(await header.evaluate((el) => getComputedStyle(el, "::before").height)).toBe("183px");
     if (native) return;
     // Pages keep their content below the header, so nothing scrolls under for a fade to soften.
-    await ui.locator("#mobile-sidebar-toggle").click();
-    await ui
-      .getByRole("dialog", { name: "Workspace sidebar" })
-      .getByRole("button", { name: "Schedules" })
-      .first()
-      .click();
+    await openMobileSettingsPage(ui, "Schedules");
     await expect(ui.getByText("Morning review")).toBeVisible();
     expect(await fade()).toBe("none");
   });

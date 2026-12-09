@@ -95,6 +95,8 @@ export function SettingsDrawer({
                       "subscriptions",
                       "machines",
                       "account",
+                      "schedules",
+                      "webhooks",
                     ].includes(item.page),
                 )
                 .map(({ page, label, icon: Icon }) => ({

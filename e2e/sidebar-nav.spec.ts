@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
+import { openSettingsPage } from "./support/settings-pages.ts";
 
 test("the sidebar highlights only the open page, and its + leaves that page alone", async ({
   page,
@@ -16,16 +17,16 @@ test("the sidebar highlights only the open page, and its + leaves that page alon
       page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name, exact: true });
     const background = (name: string) =>
       row(name).evaluate((element) => getComputedStyle(element).backgroundColor);
-    const open = async (name: "Schedules" | "Pull requests") => {
+    const open = async (name: "Artifacts" | "Pull requests") => {
       await row(name).click();
       await page.mouse.move(800, 500);
       await expect(page.getByRole("heading", { name, level: 2, exact: true })).toBeVisible();
     };
-    const plain = await background("Schedules");
+    const plain = await background("Artifacts");
 
     await open("Pull requests");
     await expect(row("Pull requests")).toHaveAttribute("aria-current", "page");
-    await expect(row("Schedules")).not.toHaveAttribute("aria-current", "page");
+    await expect(row("Artifacts")).not.toHaveAttribute("aria-current", "page");
     expect(await background("Pull requests")).not.toBe(plain);
 
     await page.getByRole("button", { name: "Open resources", exact: true }).click();
@@ -34,12 +35,12 @@ test("the sidebar highlights only the open page, and its + leaves that page alon
     await expect(page.locator('#app-sidebar [aria-current="page"]')).toHaveCount(0);
     expect(await background("Pull requests")).toBe(plain);
 
-    await open("Schedules");
+    await open("Artifacts");
     await expect(row("Pull requests")).not.toHaveAttribute("aria-current", "page");
 
     // Opening and dismissing the menu, from each page, is not a way to navigate.
     const heading = page.locator("main h2").first();
-    for (const name of ["Schedules", "Pull requests"] as const) {
+    for (const name of ["Artifacts", "Pull requests"] as const) {
       await open(name);
       const add = page.getByRole("button", { name: "Open workspace menu", exact: true });
       await add.click();
@@ -72,14 +73,16 @@ test("without GitHub repositories, Pull requests is only its empty state", async
   await expect(page.getByRole("dialog", { name: "Clone repository" })).toBeVisible();
 });
 
-test("the sidebar shows no count of active schedules", async ({ page }) => {
+test("Settings lists Schedules with no count of active schedules", async ({ page }) => {
   const directory = await mkdtemp(join(tmpdir(), "concors-schedule-count-"));
   try {
     await signedIn(page);
     await page.goto("/");
     await seedProject(page, "Count project", directory);
-    const nav = page.getByRole("button", { name: "Schedules", exact: true });
-    await nav.click();
+    await openSettingsPage(page, "Schedules");
+    const nav = page
+      .getByRole("navigation", { name: "Settings" })
+      .getByRole("button", { name: "Schedules", exact: true });
     await page.getByRole("button", { name: "New schedule", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Name", { exact: true }).fill("Counted");

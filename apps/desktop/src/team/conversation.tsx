@@ -130,7 +130,11 @@ export function TeamConversation({
       }
       title={name}
       detail={
-        bot ? (bot.owner === user ? "Your bot" : ownerName(view, bot.owner) + "’s bot") : undefined
+        bot
+          ? bot.owner === user
+            ? "Your agent"
+            : ownerName(view, bot.owner) + "’s agent"
+          : undefined
       }
     >
       {bot ? (
@@ -171,7 +175,7 @@ export function TeamConversation({
               {bots.map((b) => (
                 <DropdownMenuItem key={b.id}>
                   <BotAvatar name={b.name} size={20} />@{b.name}
-                  <span className="ml-auto text-xs text-muted-foreground">Bot</span>
+                  <span className="ml-auto text-xs text-muted-foreground">Agent</span>
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
@@ -180,7 +184,7 @@ export function TeamConversation({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Add people or bots"
+              aria-label="Add people or agents"
               onClick={() => setAdding(true)}
             >
               <UserPlus />
@@ -224,7 +228,9 @@ export function TeamConversation({
             {!messages.length && !bot && (
               <p className="py-10 text-center text-ui text-muted-foreground">
                 {room.kind === "channel"
-                  ? "This is the start of #" + name + ". Mention a bot with @ to ask it something."
+                  ? "This is the start of #" +
+                    name +
+                    ". Mention an agent with @ to ask it something."
                   : "This is the start of your conversation with " + name + "."}
               </p>
             )}
@@ -285,7 +291,7 @@ export function TeamConversation({
                         </span>
                         {author?.kind === "bot" && (
                           <span className="rounded bg-muted px-1 py-px text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-                            Bot
+                            Agent
                           </span>
                         )}
                         <time className="text-xs text-muted-foreground">
@@ -331,7 +337,7 @@ export function TeamConversation({
               bot
                 ? "Message @" + bot.name
                 : room.kind === "channel"
-                  ? "Message #" + name + " · @ a bot to ask it"
+                  ? "Message #" + name + " · @ an agent to ask it"
                   : "Message " + name
             }
           />
@@ -343,7 +349,7 @@ export function TeamConversation({
             <BotAvatar name={bot.name} size={48} />
             <div className="mt-1 font-semibold">@{bot.name}</div>
             <div className="text-xs text-muted-foreground">
-              {bot.owner === user ? "Your bot" : ownerName(view, bot.owner) + "’s bot"}
+              {bot.owner === user ? "Your agent" : ownerName(view, bot.owner) + "’s agent"}
             </div>
           </div>
           <Detail label="Job">{bot.instructions}</Detail>
@@ -351,7 +357,8 @@ export function TeamConversation({
             <span className="font-mono text-xs">{bot.model}</span>
           </Detail>
           <Detail label="Who can message it">
-            {[bot.owner, ...bot.sharedWith]
+            {/* Only its owner is sent the full list; anyone else knows the owner and themself. */}
+            {[...new Set([bot.owner, ...bot.sharedWith, ...(bot.canDm && user ? [user] : [])])]
               .map((p) => (p === user ? "You" : ownerName(view, p)))
               .join(", ")}
           </Detail>

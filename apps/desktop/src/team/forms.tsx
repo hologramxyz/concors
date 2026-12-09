@@ -143,7 +143,7 @@ export function ConversationDialog({
       };
     else if (mode === "dm") {
       const [kind, id] = value(f, "recipient").split(":");
-      if (!id) throw new Error("Choose a person or a bot");
+      if (!id) throw new Error("Choose a person or an agent");
       op = {
         kind: "room",
         type: "dm",
@@ -173,19 +173,19 @@ export function ConversationDialog({
   const title = {
     dm: "New direct message",
     channel: "New channel",
-    bot: "New bot",
+    bot: "New agent",
     add: "Add to #" + (room?.name ?? "channel"),
   }[mode];
   const description = {
-    dm: "Message a teammate, or a bot you can use.",
-    channel: "People and bots together. Anyone here can ask the channel’s bots for help.",
+    dm: "Message a teammate, or an agent you can use.",
+    channel: "People and agents together. Anyone here can ask the channel’s agents for help.",
     bot: "Say its job in plain words, as you would to a new teammate. Its replies use the credits of whoever asks.",
-    add: "Everyone in the channel can mention the bots you add.",
+    add: "Everyone in the channel can mention the agents you add.",
   }[mode];
   const submit = {
     dm: "Open direct message",
     channel: "Create channel",
-    bot: "Create bot",
+    bot: "Create agent",
     add: "Add participants",
   }[mode];
   return (
@@ -206,7 +206,13 @@ export function ConversationDialog({
                 </Choice>
               ))}
               {usable.map((b) => (
-                <Choice key={b.id} type="radio" name="recipient" value={"bot:" + b.id} aside="Bot">
+                <Choice
+                  key={b.id}
+                  type="radio"
+                  name="recipient"
+                  value={"bot:" + b.id}
+                  aside="Agent"
+                >
                   <BotAvatar name={b.name} size={20} />@{b.name}
                 </Choice>
               ))}
@@ -219,7 +225,7 @@ export function ConversationDialog({
           )}
           {(mode === "channel" || mode === "bot") && (
             <label className={field}>
-              {mode === "bot" ? "Bot name" : "Channel name"}
+              {mode === "bot" ? "Agent name" : "Channel name"}
               <Input
                 required
                 name="name"
@@ -260,14 +266,14 @@ export function ConversationDialog({
           {mode === "channel" && (
             <div className="grid gap-3">
               <Picker title="People" people={peers} />
-              <Picker title="Bots" people={[]} bots={usable} />
+              <Picker title="Agents" people={[]} bots={usable} />
             </div>
           )}
           {mode === "add" && room && (
             <div className="grid gap-3">
               <Picker title="People" people={peers.filter((p) => !room.people.includes(p.id))} />
               <Picker
-                title="Bots"
+                title="Agents"
                 people={[]}
                 bots={usable.filter((b) => !room.bots.includes(b.id))}
               />
@@ -287,7 +293,7 @@ export function ConversationDialog({
                 onClick={() => go("bot")}
               >
                 <Plus />
-                New bot
+                New agent
               </Button>
             )}
             <Button type="button" variant="ghost" onClick={onClose}>
@@ -351,7 +357,7 @@ export function TeamSettings() {
     <>
       <SettingsSection
         title="Team"
-        description="Your team shares a task board, artifacts, channels and bots. Everyone keeps their own machines and chats."
+        description="Your team shares a task board, artifacts, channels and agents. Everyone keeps their own machines and chats."
         actions={
           info.teams.length > 0 && (
             <Button variant="outline" size="sm" onClick={() => setCreating(true)}>
@@ -471,12 +477,12 @@ export function TeamSettings() {
       )}
       {team && view && (
         <SettingsSection
-          title="Bots"
-          description="Bots keep the board current and ask coding agents to work, always on the machine of whoever asks them."
+          title="Agents"
+          description="Agents keep the board current and get coding sessions going, always on the machine of whoever asks them."
           actions={
             <Button size="sm" variant="outline" onClick={() => setNewBot(true)}>
               <Plus />
-              New bot
+              New agent
             </Button>
           }
         >
@@ -519,7 +525,7 @@ export function TeamSettings() {
               ))}
               {!view.bots.length && (
                 <p className="px-4 py-3.5 text-ui text-muted-foreground">
-                  No bots yet. Make one, give it a job, then mention it in a channel.
+                  No agents yet. Make one, give it a job, then mention it in a channel.
                 </p>
               )}
             </div>
@@ -527,8 +533,8 @@ export function TeamSettings() {
         </SettingsSection>
       )}
       <SettingsSection
-        title="Bot credits"
-        description="Your bots’ replies cost what the model charges plus 10%. Coding sessions use the accounts on your own machine."
+        title="Agent credits"
+        description="Your agents’ replies cost what the model charges plus 10%. Coding sessions use the accounts on your own machine."
       >
         <SettingsCard>
           <div className="flex flex-wrap items-center gap-3 px-4 py-3.5">

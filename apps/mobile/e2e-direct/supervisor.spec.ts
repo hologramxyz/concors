@@ -4,7 +4,8 @@ import { test, expect } from "./fixtures";
 test("mobile Supervisor uses the shared chat and composer through the native relay", async ({
   page,
 }) => {
-  await page.goto("/");
+  // Supervisor is no longer listed in the app; its link still opens it.
+  await page.goto("/?view=supervisor");
   await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
   const ui = page.frameLocator('iframe[title="Concors workspace"]');
   await expect(ui.getByTestId("supervisor-page")).toBeVisible();
@@ -23,11 +24,6 @@ test("mobile Supervisor uses the shared chat and composer through the native rel
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: test.info().outputPath("supervisor-mobile.png") });
-  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await page.screenshot({ path: test.info().outputPath("supervisor-mobile-sidebar.png") });
-  await ui.getByRole("button", { name: "Schedules", exact: true }).click();
-  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await ui.getByRole("button", { name: "Supervisor", exact: true }).click();
   await expect(ui.getByRole("log")).toContainText("Find the chat about our mobile release");
   await expect(composer).toBeVisible();
 });
@@ -45,7 +41,8 @@ test("Supervisor exposes its composer to the native mobile host", async ({ page 
       }
     });
   });
-  await page.goto("/");
+  // Supervisor is no longer listed in the app; its link still opens it.
+  await page.goto("/?view=supervisor");
   await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
   const ui = page.frameLocator('iframe[title="Concors workspace"]');
   const snapshot = () =>
@@ -64,26 +61,6 @@ test("Supervisor exposes its composer to the native mobile host", async ({ page 
       ),
     )
     .toBe(true);
-  const menuState = await snapshot();
-  const menu = menuState?.surfaces.find(
-    (s) => s.content.kind === "button" && s.content.label === "Open sidebar",
-  );
-  const menuFrame = page.frames().find((f) => f !== page.mainFrame());
-  if (!menuState || !menu || !menuFrame) throw new Error("Missing native sidebar button");
-  await menuFrame.evaluate(
-    (message) =>
-      (
-        window as Window & { concorsMobileReceive?(value: MobileHostMessage): void }
-      ).concorsMobileReceive?.(message),
-    {
-      type: "native-event",
-      scope: menuState.scope,
-      connectionId: menuState.connectionId,
-      surfaceId: menu.id,
-      event: { kind: "press", control: "activate" },
-    } satisfies MobileHostMessage,
-  );
-  await ui.getByRole("button", { name: "Supervisor", exact: true }).click();
   await expect
     .poll(async () =>
       (await snapshot())?.surfaces.some((s) => s.content.kind === "composer" && s.content.editable),

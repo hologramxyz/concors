@@ -36,6 +36,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { openExternal } from "@/tauri";
 import { TeamConversation } from "./conversation";
+import { RunningPreviews } from "@/host/running-previews";
 import { ConversationDialog } from "./forms";
 import { AuthorAvatar, StageIcon, TeamHeader } from "./parts";
 import { STAGES, authorOf, useTeam } from "./state";
@@ -43,14 +44,25 @@ import { STAGES, authorOf, useTeam } from "./state";
 type Task = TeamView["tasks"][number];
 
 /** The team's part of the app: its board, artifacts and conversations. */
-export function TeamPage({
+export function TeamPage(props: { machine: string; workspace: WorkspaceSnapshot | null }) {
+  return (
+    <div data-team-page className="h-full">
+      <TeamPageBody {...props} />
+    </div>
+  );
+}
+
+function TeamPageBody({
   machine,
   workspace,
 }: {
   machine: string;
   workspace: WorkspaceSnapshot | null;
 }) {
-  const { home, team, data, place, go, openSettings } = useTeam();
+  const { user, home, team, data, place, go, openSettings } = useTeam();
+  // Without an account there is no team, but this machine's previews still have a place.
+  if (!user || (place.section === "artifacts" && !team))
+    return <ArtifactsPage view={null} open={undefined} />;
   if (home.error || data.error)
     return (
       <p role="alert" className="p-6">
@@ -357,7 +369,7 @@ function TaskPanel({
           </dd>
         </dl>
         <p className="mt-6 text-xs text-muted-foreground">
-          Bots in your channels can move this task as work goes on. Ask one with @ and the task’s
+          Agents in your channels can move this task as work goes on. Ask one with @ and the task’s
           name.
         </p>
       </div>
@@ -438,7 +450,7 @@ function NewTask({
   );
 }
 
-function ArtifactsPage({ view, open }: { view: TeamView; open: string | undefined }) {
+function ArtifactsPage({ view, open }: { view: TeamView | null; open: string | undefined }) {
   // A note opened from a conversation is already open here.
   const [reading, setReading] = useState<string | null>(open ?? null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -448,74 +460,83 @@ function ArtifactsPage({ view, open }: { view: TeamView; open: string | undefine
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-4xl px-3 py-4 sm:px-6 sm:py-6">
           <p className="mb-5 text-ui text-muted-foreground">
-            Previews, pages and notes from the team’s chats. A link opens with the access its own
-            host requires.
+            What chats make: previews running on this machine, and the links and notes your team’s
+            agents share. A link opens with the access its own host requires.
           </p>
-          <div className="divide-y overflow-hidden rounded-xl border">
-            {view.artifacts.map((a) => {
-              const url = a.url;
-              return (
-                <article key={a.id} className="px-4 py-3">
-                  <div className="flex items-center gap-3">
-                    {a.url ? (
-                      <Box className="size-4 shrink-0 text-muted-foreground" />
-                    ) : (
-                      <FileText className="size-4 shrink-0 text-muted-foreground" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <h3 className="font-medium">{a.title}</h3>
-                      <p
-                        className={cn(
-                          "truncate text-xs text-muted-foreground",
-                          a.url && "font-mono",
-                        )}
-                      >
-                        {a.url ?? a.body?.split("\n")[0]}
-                      </p>
-                    </div>
-                    {url ? (
-                      <>
+          <h2 className="mb-2 text-ui font-semibold">Yours</h2>
+          <RunningPreviews />
+          {view && <h2 className="mt-7 mb-2 text-ui font-semibold">From the team</h2>}
+          {view && (
+            <div className="divide-y overflow-hidden rounded-xl border">
+              {view.artifacts.map((a) => {
+                const url = a.url;
+                return (
+                  <article key={a.id} className="px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      {a.url ? (
+                        <Box className="size-4 shrink-0 text-muted-foreground" />
+                      ) : (
+                        <FileText className="size-4 shrink-0 text-muted-foreground" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-medium">{a.title}</h3>
+                        <p
+                          className={cn(
+                            "truncate text-xs text-muted-foreground",
+                            a.url && "font-mono",
+                          )}
+                        >
+                          {a.url ?? a.body?.split("\n")[0]}
+                        </p>
+                      </div>
+                      {url ? (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={async () => {
+                              await navigator.clipboard.writeText(url);
+                              setCopied(a.id);
+                              setTimeout(() => setCopied(null), 1500);
+                            }}
+                          >
+                            {copied === a.id ? <Check /> : <Copy />}
+                            {copied === a.id ? "Copied" : "Copy link"}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void openExternal(url)}
+                          >
+                            <ExternalLink />
+                            Open
+                          </Button>
+                        </>
+                      ) : (
                         <Button
                           size="sm"
-                          variant="ghost"
-                          onClick={async () => {
-                            await navigator.clipboard.writeText(url);
-                            setCopied(a.id);
-                            setTimeout(() => setCopied(null), 1500);
-                          }}
+                          variant="outline"
+                          onClick={() => setReading(reading === a.id ? null : a.id)}
                         >
-                          {copied === a.id ? <Check /> : <Copy />}
-                          {copied === a.id ? "Copied" : "Copy link"}
+                          {reading === a.id ? "Close" : "Read"}
                         </Button>
-                        <Button size="sm" variant="outline" onClick={() => void openExternal(url)}>
-                          <ExternalLink />
-                          Open
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setReading(reading === a.id ? null : a.id)}
-                      >
-                        {reading === a.id ? "Close" : "Read"}
-                      </Button>
+                      )}
+                    </div>
+                    {reading === a.id && a.body && (
+                      <p className="mt-3 rounded-lg bg-muted/50 px-3 py-2 text-ui whitespace-pre-wrap">
+                        {a.body}
+                      </p>
                     )}
-                  </div>
-                  {reading === a.id && a.body && (
-                    <p className="mt-3 rounded-lg bg-muted/50 px-3 py-2 text-ui whitespace-pre-wrap">
-                      {a.body}
-                    </p>
-                  )}
-                </article>
-              );
-            })}
-            {!view.artifacts.length && (
-              <p className="px-4 py-3 text-ui text-muted-foreground">
-                Nothing shared yet. Ask a bot to share a preview link or publish a note.
-              </p>
-            )}
-          </div>
+                  </article>
+                );
+              })}
+              {!view.artifacts.length && (
+                <p className="px-4 py-3 text-ui text-muted-foreground">
+                  Nothing shared yet. Ask an agent to share a preview link or publish a note.
+                </p>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>
