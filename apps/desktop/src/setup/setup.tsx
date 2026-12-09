@@ -113,6 +113,7 @@ function Steps(props: FirstRunSetupProps & { record: Open }) {
         <WhereStep
           record={record}
           organization={organization}
+          selectedHost={selectedHost}
           onSignIn={props.onSignIn}
           onChoose={(where, size) =>
             saveSetup({ ...rest(record), where, ...(size ? { size } : {}) })

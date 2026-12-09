@@ -26,9 +26,9 @@ export function QuickApproval({
 }) {
   const connection = useContext(TerminalConnectionContext);
   // The Supervisor's pick for this request, which its answer shows with the subtle emphasis.
-  const explanation = useExplanation(agent);
+  const explanation = useExplanation(agent, "request");
   const pick =
-    emphasis && supervisorExplainKey(agent) === `${agent.id}:${pending.id}`
+    emphasis && supervisorExplainKey(agent, "request") === `${agent.id}:${pending.id}`
       ? pickOf(explanation)
       : undefined;
   const variant = (choice: "allow" | "decline", plain: "default" | "outline") =>

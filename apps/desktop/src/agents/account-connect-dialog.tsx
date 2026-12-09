@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Copy, ExternalLink, LoaderCircle } from "lucide-react";
 import type { DaemonConnection } from "@concors/daemon-client";
-import type { AgentAccount, AgentAccountAction, ProviderStatus } from "@concors/protocol";
+import {
+  subscriptionEngine,
+  type AgentAccount,
+  type AgentAccountAction,
+  type ProviderStatus,
+} from "@concors/protocol";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -132,7 +137,12 @@ export function AccountConnectDialog({
   const methods = account?.methods ?? [];
   const selected = methods.find((m) => m.id === method) ?? methods[0];
   const challenge = account?.challenge;
-  const signsInto = accountName(provider.engine, provider.label);
+  // A Google account added for Antigravity signs into Google, as Antigravity itself does.
+  const signsInto =
+    provider.engine === "acp" &&
+    subscriptionEngine({ ...provider, engine: provider.engine }) === "antigravity"
+      ? "Google"
+      : accountName(provider.engine, provider.label, provider.id);
   // Several subscriptions can share an account name, so a named one is told apart by its label.
   const nickname = provider.subscription?.nickname;
   const title =

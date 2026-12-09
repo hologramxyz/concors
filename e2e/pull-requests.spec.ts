@@ -360,3 +360,110 @@ test("rows merge and close in place, and tabs show merged and closed pull reques
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("merged and closed history loads in pages on demand", async ({ page }) => {
+  const root = await mkdtemp(join(tmpdir(), "concors-pull-request-history-"));
+  try {
+    repository(join(root, "history"), "https://github.com/hologram/history.git");
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "History", root);
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: "Pull requests", exact: true })
+      .click();
+
+    const merged = page.getByRole("tab", { name: /^Merged/ });
+    const closed = page.getByRole("tab", { name: /^Closed/ });
+    const repositoryCard = page.getByRole("article", { name: "hologram/history" });
+    const rows = repositoryCard.locator("[data-pull-request]");
+    const more = repositoryCard.getByRole("button", { name: "Load more" });
+
+    await merged.click();
+    await expect(rows).toHaveCount(10);
+    await expect(repositoryCard).toContainText("Showing 10 of 23 merged.");
+    await expect(rows.first()).toHaveAttribute("data-pull-request", "35");
+    await expect(rows.last()).toHaveAttribute("data-pull-request", "26");
+    await more.click();
+    await expect(rows).toHaveCount(20);
+    await expect(rows.last()).toHaveAttribute("data-pull-request", "16");
+    await more.click();
+    await expect(rows).toHaveCount(23);
+    await expect(rows.first()).toHaveAttribute("data-pull-request", "35");
+    await expect(rows.last()).toHaveAttribute("data-pull-request", "13");
+    await expect(more).toHaveCount(0);
+
+    await closed.click();
+    await expect(rows).toHaveCount(10);
+    await expect(rows.first()).toHaveAttribute("data-pull-request", "12");
+    await more.click();
+    await expect(rows).toHaveCount(12);
+    await expect(more).toHaveCount(0);
+
+    await merged.click();
+    await expect(rows).toHaveCount(23);
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await expect(rows).toHaveCount(10);
+    await expect(more).toBeEnabled();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("back returns to the filtered pull request list at the same scroll position", async ({
+  page,
+}) => {
+  const root = await mkdtemp(join(tmpdir(), "concors-pull-request-back-"));
+  try {
+    const history = join(root, "history");
+    const other = join(root, "other");
+    repository(history, "https://github.com/hologram/history.git");
+    repository(other, "https://github.com/hologram/app.git");
+    await page.setViewportSize({ width: 1200, height: 650 });
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "History", history);
+    await seedProject(page, "Other", other);
+
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: "Pull requests", exact: true })
+      .click();
+    const main = page.getByRole("main");
+    const merged = main.getByRole("tab", { name: /^Merged/ });
+    const filter = main.getByRole("button", { name: /^History/ });
+    await merged.click();
+    await filter.click();
+
+    const card = main.getByRole("article", { name: "hologram/history" });
+    const rows = card.locator("[data-pull-request]");
+    const more = card.getByRole("button", { name: "Load more" });
+    await expect(rows).toHaveCount(10);
+    await more.click();
+    await expect(rows).toHaveCount(20);
+
+    const older = card.locator('[data-pull-request="19"]');
+    const scrollTop = () => main.evaluate((element) => element.scrollTop);
+    await older.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    await expect(older).toBeInViewport();
+    const before = await scrollTop();
+    expect(before).toBeGreaterThan(0);
+    await older.click();
+
+    await expect(main.getByRole("article", { name: "Pull request #19" })).toBeVisible();
+    const back = main.getByRole("button", { name: "Pull requests", exact: true });
+    await expect(back).toBeInViewport();
+    await back.click();
+    await expect(merged).toHaveAttribute("aria-selected", "true");
+    await expect(filter).toHaveAttribute("aria-pressed", "true");
+    await expect(main.getByRole("article", { name: "hologram/app" })).toHaveCount(0);
+    await expect(rows).toHaveCount(20);
+    await expect.poll(scrollTop).toBe(before);
+
+    await more.click();
+    await expect(rows).toHaveCount(23);
+    await expect(more).toHaveCount(0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

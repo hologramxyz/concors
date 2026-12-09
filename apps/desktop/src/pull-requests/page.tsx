@@ -1,4 +1,12 @@
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import {
   ChevronDown,
   CircleCheck,
@@ -84,6 +92,7 @@ export function PullRequestsPage({
   canOpenFolder,
   onOpenFolder,
   view,
+  scrollContainer,
   onNavigate,
 }: {
   workspace: WorkspaceSnapshot | null;
@@ -92,6 +101,7 @@ export function PullRequestsPage({
   canOpenFolder: boolean;
   onOpenFolder: (mode: "open" | "clone", trigger?: HTMLElement | null) => void;
   view: PullRequestsView;
+  scrollContainer: RefObject<HTMLElement | null>;
   onNavigate: (view: PullRequestsView) => void;
 }) {
   const connection = useContext(TerminalConnectionContext);
@@ -104,6 +114,17 @@ export function PullRequestsPage({
     action: "merge" | "close";
   } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const listScrollTop = useRef(0);
+  const restoreListScroll = useRef(false);
+  const target = view.pullRequest;
+  useLayoutEffect(() => {
+    const container = scrollContainer.current;
+    if (!container) return;
+    // Detail replaces the list in the same scroll container, which can clamp the offset.
+    if (target || restoreListScroll.current)
+      container.scrollTo({ top: target ? 0 : listScrollTop.current, behavior: "instant" });
+    restoreListScroll.current = false;
+  }, [scrollContainer, target]);
   const capabilities =
     connection?.state.status === "ready" ? connection.state.daemon.capabilities : undefined;
   /** A daemon that only lists pull requests cannot merge or close them. */
@@ -134,13 +155,16 @@ export function PullRequestsPage({
   );
   const filter = (projectId: string | null, repository: string | null = null) =>
     onNavigate({ ...view, projectId, repository, pullRequest: null });
-  if (view.pullRequest)
+  if (target)
     return (
       <PullRequestView
-        key={JSON.stringify(view.pullRequest)}
+        key={JSON.stringify(target)}
         workspace={workspace}
-        target={view.pullRequest}
-        onBack={() => onNavigate({ ...view, pullRequest: null })}
+        target={target}
+        onBack={() => {
+          restoreListScroll.current = true;
+          onNavigate({ ...view, pullRequest: null });
+        }}
         onChanged={changed}
       />
     );
@@ -159,6 +183,8 @@ export function PullRequestsPage({
     connected && !!capabilities?.includes(PULL_REQUESTS_CAPABILITY) && !noRepositories;
   const showChips = listed && (listings.length > 0 || !!filtered);
   const showMine = showChips && !!state.viewer;
+  const loadingMore = state.pagination !== null && state.pagination.error === null;
+  const paginationBusy = state.refreshing || loadingMore;
   return (
     <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-4 py-6 sm:px-8 sm:py-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -171,7 +197,7 @@ export function PullRequestsPage({
           </p>
         </div>
         {listed && !noRepositories && (
-          <Button variant="outline" onClick={state.refresh} disabled={state.refreshing}>
+          <Button variant="outline" onClick={state.refresh} disabled={paginationBusy}>
             <RefreshCw className={cn("size-4", state.refreshing && "animate-spin")} />
             Refresh
           </Button>
@@ -373,12 +399,20 @@ export function PullRequestsPage({
                       actions={actions}
                       pullRequests={visible(item)}
                       mine={mine}
-                      onOpen={(number) =>
+                      onLoadMore={() => state.loadMore(project, item.name)}
+                      pagination={
+                        state.pagination?.repository === item.name.toLowerCase()
+                          ? state.pagination
+                          : null
+                      }
+                      paginationBusy={paginationBusy}
+                      onOpen={(number) => {
+                        listScrollTop.current = scrollContainer.current?.scrollTop ?? 0;
                         onNavigate({
                           ...view,
                           pullRequest: { projectId: project.id, repository: item.name, number },
-                        })
-                      }
+                        });
+                      }}
                       onAction={(number, action) => {
                         setNotice(null);
                         setQuick({
@@ -418,6 +452,9 @@ function Repository({
   actions,
   pullRequests,
   mine,
+  onLoadMore,
+  pagination,
+  paginationBusy,
   onOpen,
   onAction,
 }: {
@@ -426,6 +463,9 @@ function Repository({
   actions: boolean;
   pullRequests: PullRequest[];
   mine: boolean;
+  onLoadMore: () => void;
+  pagination: { error: string | null } | null;
+  paginationBusy: boolean;
   onOpen: (number: number) => void;
   onAction: (number: number, action: "merge" | "close") => void;
 }) {
@@ -449,7 +489,9 @@ function Repository({
           {repository.error
             ? "Unavailable"
             : mine && repository.openCount && !pullRequests.length
-              ? "None opened by you"
+              ? repository.nextCursor
+                ? "None by you on loaded pages"
+                : "None opened by you"
               : `${repository.openCount} ${state}`}
         </span>
       </header>
@@ -472,12 +514,24 @@ function Repository({
           </ul>
         )
       )}
-      {!repository.error && repository.openCount > repository.pullRequests.length && (
-        <p className="border-t px-4 py-2 text-xs text-muted-foreground">
-          Showing the {repository.pullRequests.length} most recently updated of{" "}
-          {repository.openCount} {state}.
-        </p>
-      )}
+      {!repository.error &&
+        (repository.nextCursor || repository.openCount > repository.pullRequests.length) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2">
+            <p className="text-xs text-muted-foreground">
+              Showing {repository.pullRequests.length} of {repository.openCount} {state}.
+            </p>
+            {repository.nextCursor && (
+              <Button size="sm" variant="outline" onClick={onLoadMore} disabled={paginationBusy}>
+                {pagination && pagination.error === null ? "Loading more…" : "Load more"}
+              </Button>
+            )}
+            {pagination?.error && (
+              <p role="status" className="w-full text-xs text-destructive">
+                {pagination.error}
+              </p>
+            )}
+          </div>
+        )}
     </article>
   );
 }

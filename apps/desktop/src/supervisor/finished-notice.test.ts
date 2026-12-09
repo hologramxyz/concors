@@ -10,8 +10,8 @@ import type { SupervisorReference } from "./reference-text";
 import { SessionLinkContext } from "./session-link";
 import {
   FINISHED_TITLE,
-  finishedNotice,
   earlierChats,
+  finishedNotice,
   finishedFolds,
   finishedRuns,
   finishedWord,

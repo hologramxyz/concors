@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { useContext } from "react";
 import { ProjectRootsContext } from "@/files/context";
 import { tildePath, useHomePath } from "@/workspace/home-path";
 
@@ -23,19 +23,12 @@ export function shortPath(path: string, roots: readonly string[], home: string |
   return best ? path.slice(best.length + 1) : tildePath(path, home);
 }
 
-/**
- * A bot's own working folder, in that bot's own chat: a path inside it shows from inside it
- * ("PLAIN7D.md"), since the folder's name is only the bot's ID. Null in every other chat.
- */
-export const OwnFolderContext = createContext<string | null>(null);
-
-/** `shortPath` for the chat's own workspaces and machine, and a bot's own folder in its chat. */
+/** `shortPath` for the chat's own workspaces and machine. */
 export function useShortPath(): (path: string) => string {
   const roots = useContext(ProjectRootsContext);
-  const own = useContext(OwnFolderContext);
   const home = useHomePath();
   return (path) => {
-    const relative = shortPath(path, own ? [...roots, own] : roots, null);
+    const relative = shortPath(path, roots, null);
     return relative === path ? home(path) : relative;
   };
 }

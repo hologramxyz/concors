@@ -76,3 +76,16 @@ workspace is unavailable are recorded as failed. A same-chat trigger stays attac
 specific conversation: after switching providers, deliveries to the hidden conversation fail
 instead of silently moving to the other provider or blocking later events. Switch back to that
 conversation or edit the trigger's target before sending more events.
+
+## Agents making their own webhooks
+
+Asked for one ("set up a webhook so ChatGPT can reach you"), an agent creates it with the
+`concors_webhooks` tool, which sits beside `concors_schedules` in the built-in Concors MCP server
+(shell-based agents POST to the same endpoint at `/webhooks`). It can only list, create, disable,
+enable and delete webhooks that deliver to its own chat (same-chat mode, at most 10 per chat), and
+never in a chat that runs without approvals, whose events would be refused.
+
+The agent never sees a secret: a webhook it creates is marked `secretPending`, and the Webhooks
+page offers **Get secret** on it, which shows a fresh secret once (a rotation; nothing used the
+first). The agent tells the person to take the URL and secret there, so the secret stays out of
+the conversation and of the model provider's logs. An agent cannot rotate a secret.

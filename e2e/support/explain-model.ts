@@ -50,14 +50,50 @@ export const fixtureExplainModel: ExplainModel = async ({ prompt, signal }) => {
       model: "test-small",
     };
   }
-  if (signal.aborted || prompt.includes("EXPLAIN-FAIL")) throw new Error("No explanation");
-  if (prompt.includes("EXPLAIN-SKIP")) return { text: "NONE", model: "test-small" };
   const line = (label: string) =>
     prompt
       .split("\n")
       .find((entry) => entry.startsWith(label))
       ?.slice(label.length)
       .trim() ?? "";
+  // The pick and the judgement, as the prompt asks for them on two last lines: a push is risky
+  // and declined, a question gets its first choice, anything else is a safe check to allow.
+  const choice = /\(options: ([^,)]+)/.exec(prompt)?.[1]?.trim();
+  const judgedFor = (waiting: string) =>
+    !prompt.includes("PICK:")
+      ? ""
+      : prompt.includes("git push")
+        ? "\nPICK: decline\nRISK: risky - it pushes to the remote"
+        : waiting.startsWith("Question for the person:")
+          ? `\nPICK: ${choice ?? "none"}\nRISK: safe - one of the choices it offered`
+          : "\nPICK: allow\nRISK: safe - it only runs a check in its workspace";
+  // A trigger that says EXPLAIN-OK, EXPLAIN-FAIL or EXPLAIN-SKIP asks for the Needs you card's own
+  // cases: one written a moment late from the chat's name, none, or a question's that would only
+  // restate it.
+  const trigger = line("Trigger:");
+  if (trigger.includes("EXPLAIN-")) {
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    if (signal.aborted || trigger.includes("EXPLAIN-FAIL")) throw new Error("No explanation");
+    if (trigger.includes("EXPLAIN-SKIP")) return { text: "NONE", model: "test-small" };
+    const waiting = line("Waiting:");
+    const what = waiting.startsWith("Approval")
+      ? "your approval"
+      : waiting.startsWith("Question")
+        ? "your answer"
+        : waiting.startsWith("The turn failed")
+          ? "a look at its failure"
+          : "its paused queue resumed";
+    const who = trigger.startsWith("The instruction Supervisor") ? "Supervisor" : "you";
+    // Markdown, which the daemon takes out: the card shows plain text. A chat with no name of its
+    // own is "This chat".
+    const chat = line("Chat:").startsWith("no name") ? "This chat" : line("Chat:");
+    return {
+      text: `**${chat}** needs ${what}, as ${who} asked.${judgedFor(waiting)}`,
+      model: "test-small",
+    };
+  }
+  if (signal.aborted || prompt.includes("EXPLAIN-FAIL")) throw new Error("No explanation");
+  if (prompt.includes("EXPLAIN-SKIP")) return { text: "NONE", model: "test-small" };
   // One or two plain sentences, as the prompt asks the real model for: what it wants or what
   // went wrong, then what happens next. No chat name in front and none of the request's labels.
   const waiting = line("Waiting:");
@@ -66,15 +102,5 @@ export const fixtureExplainModel: ExplainModel = async ({ prompt, signal }) => {
     : waiting.startsWith("Question for the person:")
       ? "It has a question for you. Once you answer, it carries on."
       : "Its last turn stopped with an error. Try again when you're ready.";
-  // The pick and the judgement, as the prompt asks for them on two last lines: a push is risky
-  // and declined, a question gets its first choice, anything else is a safe check to allow.
-  const choice = /\(options: ([^,)]+)/.exec(prompt)?.[1]?.trim();
-  const judged = !prompt.includes("PICK:")
-    ? ""
-    : prompt.includes("git push")
-      ? "\nPICK: decline\nRISK: risky - it pushes to the remote"
-      : waiting.startsWith("Question for the person:")
-        ? `\nPICK: ${choice ?? "none"}\nRISK: safe - one of the choices it offered`
-        : "\nPICK: allow\nRISK: safe - it only runs a check in its workspace";
-  return { text: text + judged, model: "test-small" };
+  return { text: text + judgedFor(waiting), model: "test-small" };
 };

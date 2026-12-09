@@ -2,7 +2,11 @@ import type { Page, WebSocketRoute } from "@playwright/test";
 import type { AgentInfo, AgentItem } from "../../packages/protocol/src/index.ts";
 
 /** History-only transport fixture; workspace setup, provider selection and chat rendering are real. */
-export async function mockChatHistory(page: Page, url = "ws://127.0.0.1:7429/ws") {
+export async function mockChatHistory(
+  page: Page,
+  url = "ws://127.0.0.1:7429/ws",
+  present: (item: AgentItem) => AgentItem = (item) => item,
+) {
   let count = 640;
   let revision = 0;
   let agent: AgentInfo | undefined;
@@ -10,19 +14,20 @@ export async function mockChatHistory(page: Page, url = "ws://127.0.0.1:7429/ws"
   let paused: { direction: string; promise: Promise<void>; release: () => void } | undefined;
   let failure: string | undefined;
   const requests: { before?: number; after?: number }[] = [];
-  const item = (position: number): AgentItem => ({
-    id: `history-${revision}-${position}`,
-    sessionId: agent?.id ?? "00000000-0000-4000-8000-000000000001",
-    turnId: `history-${position}`,
-    position,
-    revision: 0,
-    kind: "user",
-    title: "You",
-    text: `History ${revision} message ${position}`,
-    detail: "",
-    status: "completed",
-    createdAt: "2026-09-11T00:00:00.000Z",
-  });
+  const item = (position: number): AgentItem =>
+    present({
+      id: `history-${revision}-${position}`,
+      sessionId: agent?.id ?? "00000000-0000-4000-8000-000000000001",
+      turnId: `history-${position}`,
+      position,
+      revision: 0,
+      kind: "user",
+      title: "You",
+      text: `History ${revision} message ${position}`,
+      detail: "",
+      status: "completed",
+      createdAt: "2026-09-11T00:00:00.000Z",
+    });
   await page.routeWebSocket(url, (socket) => {
     client = socket;
     const server = socket.connectToServer();
@@ -52,10 +57,13 @@ export async function mockChatHistory(page: Page, url = "ws://127.0.0.1:7429/ws"
         const end = Math.min(before, count);
         const start = Math.max(0, end - 200);
         message.outcome.messageIndex = {
-          messages: Array.from({ length: end - start }, (_, offset) => {
-            const message = item(start + offset);
-            return { id: message.id, position: message.position, preview: message.text };
-          }),
+          messages: Array.from({ length: end - start }, (_, offset) => item(start + offset))
+            .filter((message) => message.kind === "user")
+            .map((message) => ({
+              id: message.id,
+              position: message.position,
+              preview: message.text,
+            })),
           hasMore: start > 0,
         };
         message.outcome.conversation.agent.historyRevision = revision;

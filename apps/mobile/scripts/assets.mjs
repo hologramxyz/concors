@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import sharp from "sharp";
 import { build } from "../../desktop/node_modules/vite/dist/node/index.js";
-import { providerSvg } from "./provider-assets.mjs";
+import { providerIconPath, providerSvg } from "./provider-assets.mjs";
 import { sourceRevision } from "./source-revision.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -13,9 +13,9 @@ await mkdir(assets, { recursive: true });
 // one from brand/incoming/mobile/ survives builds. `pnpm brand:apply` makes them (app-icons.mjs).
 
 // Reuse the licensed desktop marks in the native composer; no duplicated logo geometry.
-for (const provider of ["codex", "claude", "opencode"]) {
+for (const provider of ["codex", "claude", "opencode", "antigravity"]) {
   const source = await readFile(
-    new URL(`../../desktop/src/agents/paseo/${provider}-icon.tsx`, import.meta.url),
+    new URL(`../../desktop/src/agents/${providerIconPath(provider)}`, import.meta.url),
     "utf8",
   );
   await sharp(Buffer.from(providerSvg(source)))

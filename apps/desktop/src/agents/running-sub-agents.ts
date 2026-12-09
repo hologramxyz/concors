@@ -12,6 +12,8 @@ export interface RunningSubAgent extends SubAgentTarget {
   /** What it was asked to do, from the call that started it. */
   task: string;
   steps: AgentActivityStep[];
+  /** How it ended, once it has; absent while it works. */
+  finished?: "done" | "failed" | undefined;
 }
 
 type ChatTurn = Pick<AgentInfo, "status" | "backgroundAgents"> & { turnId: string | null };
@@ -25,18 +27,28 @@ export function knownSubAgentRows(items: readonly AgentItem[], tracked: readonly
   ].sort((a, b) => a.position - b.position);
 }
 
+/** A child that ended badly, by however its CLI words it ("failed", "errored", "interrupted"). */
+const FAILED = /fail|error|interrupt|cancel|abort|kill/i;
+
 /**
- * Which sub-agents are working now, in the order they started. A row alone cannot say: a finished
- * turn leaves nothing running except what was sent to the background, and Codex reports one child
- * across several calls (spawn, then wait), so the latest call speaks for it.
+ * The sub-agents a chat pins above its composer, in the order they started: those working now, and
+ * those of its latest batch that have finished, so they can be found and checked without
+ * scrolling back to the rows that started them. A newer batch takes over from an older one's
+ * finished sub-agents, so the pin holds one batch's worth, not the whole chat's.
+ *
+ * A row alone cannot say what is working: a finished turn leaves nothing running except what was
+ * sent to the background, and Codex reports one child across several calls (spawn, then wait), so
+ * the latest call speaks for it.
  */
-export function runningSubAgents(rows: readonly AgentItem[], chat: ChatTurn): RunningSubAgent[] {
+export function pinnedSubAgents(rows: readonly AgentItem[], chat: ChatTurn): RunningSubAgent[] {
   const turnActive = chat.status === "working" || chat.status === "needs_input";
-  const found = new Map<string, { task: string; running: RunningSubAgent | null }>();
+  const found = new Map<string, { task: string; turnId: string; agent: RunningSubAgent }>();
+  let latestTurn: string | null = null;
   for (const row of rows) {
     const data = row.presentation;
     // Progress notes about a child, whose status is an event name rather than its state.
     if (data?.type !== "sub_agent" || row.title === "Sub-agent activity") continue;
+    latestTurn = row.turnId;
     const live =
       row.status !== "failed" &&
       row.status !== "interrupted" &&
@@ -45,35 +57,50 @@ export function runningSubAgents(rows: readonly AgentItem[], chat: ChatTurn): Ru
     const children = data.children ?? [];
     const steps = data.activity ?? [];
     const task = (key: string) => found.get(key)?.task ?? row.text;
+    const ended = (working: boolean, status: string): RunningSubAgent["finished"] =>
+      working
+        ? undefined
+        : row.status === "failed" || row.status === "interrupted" || FAILED.test(status)
+          ? "failed"
+          : "done";
     if (!children.length) {
       found.set(row.id, {
         task: task(row.id),
-        running:
-          live && row.status === "running"
-            ? { key: row.id, item: row, task: task(row.id), steps }
-            : null,
+        turnId: row.turnId,
+        agent: {
+          key: row.id,
+          item: row,
+          task: task(row.id),
+          steps,
+          finished: ended(live && row.status === "running", row.status),
+        },
       });
       continue;
     }
     children.forEach((child, index) => {
       found.set(child.id, {
         task: task(child.id),
-        running:
-          live && LIVE_SUB_AGENT.includes(child.status)
-            ? {
-                key: child.id,
-                item: row,
-                childId: child.id,
-                index: children.length > 1 ? index : undefined,
-                task: task(child.id),
-                steps:
-                  children.length > 1 ? steps.filter((step) => step.childId === child.id) : steps,
-              }
-            : null,
+        turnId: row.turnId,
+        agent: {
+          key: child.id,
+          item: row,
+          childId: child.id,
+          index: children.length > 1 ? index : undefined,
+          task: task(child.id),
+          steps: children.length > 1 ? steps.filter((step) => step.childId === child.id) : steps,
+          finished: ended(live && LIVE_SUB_AGENT.includes(child.status), child.status),
+        },
       });
     });
   }
-  return [...found.values()].flatMap(({ running }) => (running ? [running] : []));
+  return [...found.values()].flatMap(({ agent, turnId }) =>
+    !agent.finished || turnId === latestTurn ? [agent] : [],
+  );
+}
+
+/** Which sub-agents are working now, in the order they started. */
+export function runningSubAgents(rows: readonly AgentItem[], chat: ChatTurn): RunningSubAgent[] {
+  return pinnedSubAgents(rows, chat).filter((agent) => !agent.finished);
 }
 
 /**

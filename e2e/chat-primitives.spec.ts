@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
-import { chooseProvider } from "./support/agents.ts";
+import { chooseProvider, openStepRuns } from "./support/agents.ts";
 
 test("chat presents native forms, plan review, file content and durable attachment previews", async ({
   page,
@@ -40,7 +40,13 @@ test("chat presents native forms, plan review, file content and durable attachme
     await page.getByRole("button", { name: "Request changes", exact: true }).click();
     await expect(page.getByLabel("Agent status: Ready").first()).toBeVisible();
     await send("primitive-read");
-    await page
+    const activity = page.getByRole("article", { name: "Turn activity", exact: true });
+    await activity
+      .last()
+      .getByRole("button", { name: /^Worked for/ })
+      .click();
+    await activity
+      .last()
       .getByRole("article", { name: "Tool call", exact: true })
       .getByRole("button")
       .first()
@@ -49,11 +55,10 @@ test("chat presents native forms, plan review, file content and durable attachme
       page.getByText("export const previewWorks = true;", { exact: true }),
     ).toBeVisible();
     await send("primitive-tool-run");
-    // A finished turn's calls fold into one summary line that opens to a row per call.
-    const run = page.getByRole("article", { name: "Tool calls", exact: true });
-    await expect(run).toHaveCount(1);
-    await expect(run).toContainText("Used 4 tools");
-    await run.getByRole("button").first().click();
+    const run = activity.last();
+    await expect(activity).toHaveCount(2);
+    await run.getByRole("button", { name: /^Worked for/ }).click();
+    await openStepRuns(run);
     await expect(run.getByRole("article", { name: "Tool call", exact: true })).toHaveCount(4);
     await expect(run).toContainText("Tool search");
     // Supervisor's own calls say what they did, not the tool's name and its operation. The verb
@@ -77,6 +82,82 @@ test("chat presents native forms, plan review, file content and durable attachme
     await expect(page.getByRole("dialog")).toContainText("# Durable attachment preview");
     await page.getByRole("button", { name: "Close attachment" }).click();
     await page.screenshot({ path: test.info().outputPath("chat-primitives.png") });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("a command failure and its retry stay in one timed activity group", async ({ page }) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-activity-ui-"));
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Turn activity", directory);
+    await page.getByRole("button", { name: "New tab options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill("primitive-activity-recovery");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+
+    const timeline = page.getByRole("log");
+    const activity = timeline.getByRole("article", { name: "Turn activity", exact: true });
+    await expect(activity).toHaveCount(1);
+    const activityButton = activity.getByRole("button", { name: /Activity.*1 command failed/ });
+    await expect(activityButton).toHaveAttribute("aria-expanded", "false");
+    const waiting = page.locator("[data-chat-footer] [data-live-line]");
+    await expect(waiting).toHaveText("Waiting for your approval");
+    await expect(waiting.getByLabel("Elapsed time")).toHaveCount(0);
+    await expect(timeline.getByText("I found the issue and will retry the command.")).toBeVisible();
+    const copies = timeline.getByRole("button", { name: "Copy message", exact: true });
+    // A turn still running has no last word yet, so its progress line has nothing to copy.
+    await expect(copies).toHaveCount(0);
+    const allow = page.getByRole("button", { name: "Allow once", exact: true });
+    await expect(allow).toBeVisible();
+    await activityButton.click();
+    await openStepRuns(activity);
+
+    const calls = activity.getByRole("article", { name: "Tool call", exact: true });
+    // The retry is already visible while it waits for approval.
+    await expect(calls).toHaveCount(4);
+    await expect(calls.nth(0)).toContainText("git status --short");
+    await expect(calls.nth(1)).toContainText(/pnpm test.*Exit code 103/);
+    await expect(calls.nth(1)).toContainText("Error: fixture could not load");
+    await expect(calls.nth(2)).toContainText("git diff --stat");
+    await expect(calls.nth(3)).toContainText("pnpm test --run");
+    await calls
+      .nth(1)
+      .getByRole("button", { name: /pnpm test.*Exit code 103/ })
+      .click();
+    await expect(calls.nth(1).getByText("Tests: 1 failed", { exact: false })).toBeVisible();
+
+    await allow.click();
+    await expect(timeline.getByText("The retry passed.")).toBeVisible();
+    // Only the reply the turn ended with can be copied, not the progress line before it.
+    await expect(copies).toHaveCount(1);
+    await expect(
+      timeline
+        .getByRole("article")
+        .filter({ hasText: "I found the issue and will retry the command." })
+        .getByRole("button", { name: "Copy message", exact: true }),
+    ).toHaveCount(0);
+    const worked = activity.getByRole("button", { name: /^Worked for .*1 command failed/ });
+    await expect(worked).toHaveAttribute("aria-expanded", "true");
+    await expect(timeline.getByText(/^Worked for /)).toHaveCount(1);
+    await expect(activity).toHaveCount(1);
+    await expect(calls).toHaveCount(4);
+    await expect(calls.nth(1).getByText("Tests: 1 failed", { exact: false })).toBeVisible();
+    await expect(calls.nth(3)).toContainText("pnpm test --run");
+    await worked.click();
+    await expect(timeline.getByText("The retry passed.")).toBeVisible();
+    await expect(worked).toHaveAttribute("aria-expanded", "false");
+
+    await page.reload();
+    await expect(worked).toBeVisible();
+    await expect(activity).toHaveCount(1);
+    await worked.click();
+    await openStepRuns(activity);
+    await expect(calls).toHaveCount(4);
+    await expect(calls.nth(1)).toContainText(/pnpm test.*Exit code 103/);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

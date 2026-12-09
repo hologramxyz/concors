@@ -1,11 +1,21 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, expect, it, vi } from "vitest";
 import { providerPresets, ProviderRequestSchema } from "@concors/protocol";
-import { ProviderRegistry } from "./registry.ts";
+import { GEMINI_DIR_KEY, ProviderRegistry, scriptInstall } from "./registry.ts";
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -13,9 +23,9 @@ afterEach(async () => {
   directories.length = 0;
   vi.unstubAllEnvs();
 });
-it("includes the audited six native providers and 38 opt-in ACP presets", () => {
-  expect(providerPresets).toHaveLength(44);
-  expect(new Set(providerPresets.map((p) => p.id)).size).toBe(44);
+it("includes the audited six native providers, Antigravity and 38 opt-in ACP presets", () => {
+  expect(providerPresets).toHaveLength(45);
+  expect(new Set(providerPresets.map((p) => p.id)).size).toBe(45);
   expect(providerPresets.filter((p) => p.id.startsWith("acp-")).every((p) => !p.enabled)).toBe(
     true,
   );
@@ -167,6 +177,128 @@ it("installs an agent CLI's newest release and an npx adapter's audited version"
     { allowScripts: { "@google/gemini-cli": true } },
   );
 });
+it.skipIf(process.platform === "win32")(
+  "keeps each Google account in its own agy folder on Linux, sharing the machine's chats",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "concors-subscriptions-google-"));
+    directories.push(root);
+    // A stand-in `agy` that reports how it was started.
+    const bin = join(root, "bin");
+    await mkdir(bin);
+    await writeFile(
+      join(bin, "report.mjs"),
+      `console.log(JSON.stringify({ args: process.argv.slice(2), env: process.env.${GEMINI_DIR_KEY} ?? null }));`,
+    );
+    await writeFile(
+      join(bin, "agy"),
+      `#!/bin/sh\nexec "${process.execPath}" "${join(bin, "report.mjs")}" "$@"\n`,
+    );
+    await chmod(join(bin, "agy"), 0o755);
+    vi.stubEnv("PATH", `${bin}${delimiter}${process.env["PATH"] ?? ""}`);
+    const gemini = join(root, "gemini");
+    const registryOn = (googleAccounts: boolean) =>
+      new ProviderRegistry(join(root, "providers"), join(root, "claude-home"), {
+        geminiHome: gemini,
+        googleAccounts,
+      });
+    const request = (registry: ProviderRegistry, operation: object) =>
+      registry.request(
+        ProviderRequestSchema.parse({
+          type: "provider.request",
+          requestId: randomUUID(),
+          operation,
+        }),
+      );
+    const work = {
+      id: "antigravity-work",
+      label: "Antigravity — Work",
+      engine: "acp",
+      enabled: true,
+      command: ["agy", "acp", "--process-per-session"],
+      subscription: { nickname: "Work" },
+    };
+    // On macOS and Windows `agy` keeps one Google sign-in for the whole computer.
+    const refused = request(registryOn(false), { kind: "save", config: work, expectedRevision: 0 });
+    expect(refused.outcome.status === "error" && refused.outcome.message).toMatch(/Linux machine/);
+    const registry = registryOn(true);
+    // Only Antigravity's own CLI can be an Antigravity account.
+    const other = request(registry, {
+      kind: "save",
+      config: { ...work, id: "acp-work", command: ["gemini", "--acp"] },
+      expectedRevision: 0,
+    });
+    expect(other.outcome.status).toBe("error");
+    const saved = request(registry, { kind: "save", config: work, expectedRevision: 0 });
+    if (saved.outcome.status !== "ok") throw new Error(saved.outcome.message);
+    const home = join(root, "accounts", "antigravity", "antigravity-work");
+    expect(registry.config("antigravity-work").env?.[GEMINI_DIR_KEY]).toBe(home);
+    expect(
+      Object.fromEntries(
+        saved.outcome.providers
+          .filter((p) => p.id.startsWith("antigravity"))
+          .map((p) => [p.id, p.active]),
+      ),
+    ).toEqual({ antigravity: true, "antigravity-work": false });
+    // Its chats are the machine's: the account's folder links to them.
+    // So are agy's own MCP servers and plugins: `agy mcp add` on any account adds for all.
+    for (const name of ["antigravity-cli/conversations", "antigravity-cli/brain", "config"])
+      expect((await lstat(join(home, name))).isSymbolicLink()).toBe(true);
+
+    const run = async (launch: ReturnType<ProviderRegistry["launcher"]>, args: string[]) => {
+      const child = launch("antigravity", args, root);
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += String(chunk)));
+      await new Promise((done) => child.once("close", done));
+      return JSON.parse(output) as { args: string[]; env: string | null };
+    };
+    const base = registry.config("antigravity");
+    // The default account runs `agy` as it is; signing in an account addresses its own folder.
+    expect(await run(registry.launcher(base), [])).toEqual({
+      args: ["acp", "--process-per-session"],
+      env: null,
+    });
+    expect(
+      await run(registry.launcher(registry.config("antigravity-work"), false), ["--login"]),
+    ).toEqual({
+      args: [`--gemini_dir=${home}`, "acp", "--process-per-session", "--login"],
+      env: null,
+    });
+    const activated = request(registry, {
+      kind: "activate",
+      engine: "antigravity",
+      id: "antigravity-work",
+      expectedRevision: 1,
+    });
+    expect(activated.outcome.status).toBe("ok");
+    // Chats, and plain `agy` commands beside them, now run under the chosen account.
+    expect(await run(registry.launcher(base), [])).toEqual({
+      args: [`--gemini_dir=${home}`, "acp", "--process-per-session"],
+      env: null,
+    });
+    expect(
+      await run(registry.launcher({ ...base, command: ["agy"] }), ["usage", "--json"]),
+    ).toEqual({ args: [`--gemini_dir=${home}`, "usage", "--json"], env: null });
+    // Settings checks the default account itself, never the active one.
+    expect(await run(registry.launcher(base, false), [])).toEqual({
+      args: ["acp", "--process-per-session"],
+      env: null,
+    });
+
+    // Removing the account signs it out; the chats it had stay the machine's.
+    await writeFile(join(home, "antigravity-cli", "conversations", "chat.db"), "chat");
+    const removed = request(registry, {
+      kind: "remove",
+      id: "antigravity-work",
+      expectedRevision: 2,
+    });
+    if (removed.outcome.status !== "ok") throw new Error(removed.outcome.message);
+    expect(removed.outcome.providers.find((p) => p.id === "antigravity")?.active).toBe(true);
+    await expect(stat(home)).rejects.toThrow();
+    expect(
+      await readFile(join(gemini, "antigravity-cli", "conversations", "chat.db"), "utf8"),
+    ).toBe("chat");
+  },
+);
 it("preserves argv boundaries and credentials for a configured executable", async () => {
   const root = await mkdtemp(join(tmpdir(), "concors-provider-argv-"));
   directories.push(root);
@@ -715,3 +847,64 @@ it("loads machine MCP servers only where the agent can: no Pi, no opted-out prov
   expect(usesMcpServer(config("pi"), http)).toBe(false);
   expect(usesMcpServer(config("acp", { supportsMcpServers: false }), http)).toBe(false);
 });
+it("offers Antigravity like the main agents, over its own ACP server", () => {
+  const preset = providerPresets.find((p) => p.id === "antigravity");
+  expect(preset).toMatchObject({
+    engine: "acp",
+    enabled: true,
+    command: ["agy", "acp", "--process-per-session"],
+  });
+  expect(
+    scriptInstall({ unix: "https://u/install.sh", windows: "https://w/install.ps1" }, "darwin"),
+  ).toEqual({
+    command: "/bin/bash",
+    args: ["-c", 'set -o pipefail; curl -fsSL "$1" | bash', "install", "https://u/install.sh"],
+  });
+  const windows = scriptInstall(
+    { unix: "https://u/install.sh", windows: "https://w/install.ps1" },
+    "win32",
+  );
+  expect(windows.command).toBe("powershell.exe");
+  expect(windows.args.at(-1)).toBe("irm 'https://w/install.ps1' | iex");
+});
+it.skipIf(process.platform === "win32")(
+  "installs Antigravity with its own installer, and fails when the CLI is still not found",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "concors-provider-script-"));
+    directories.push(root);
+    const bin = join(root, "bin");
+    await mkdir(bin);
+    // A stand-in curl whose "installer" puts `agy` on the PATH, unless told to put it elsewhere.
+    await writeFile(
+      join(bin, "curl"),
+      `#!/bin/sh\necho 'mkdir -p "$AGY_TARGET" && printf "#!/bin/sh\\n" > "$AGY_TARGET/agy" && chmod +x "$AGY_TARGET/agy"'\n`,
+      { mode: 0o755 },
+    );
+    vi.stubEnv("PATH", `${bin}${delimiter}/usr/bin${delimiter}/bin`);
+    const install = async (registry: ProviderRegistry) => {
+      const result = registry.request(
+        ProviderRequestSchema.parse({
+          type: "provider.request",
+          requestId: randomUUID(),
+          operation: { kind: "install", id: "antigravity" },
+        }),
+      );
+      if (result.outcome.status !== "ok") throw new Error(result.outcome.message);
+      await vi.waitFor(
+        () =>
+          expect(registry.statuses().find((p) => p.id === "antigravity")?.installStatus).not.toBe(
+            "installing",
+          ),
+        { timeout: 10_000 },
+      );
+      return registry.statuses().find((p) => p.id === "antigravity");
+    };
+    vi.stubEnv("AGY_TARGET", join(root, "elsewhere"));
+    const lost = await install(new ProviderRegistry(join(root, "lost"), join(root, "claude")));
+    expect(lost).toMatchObject({ installed: false, installStatus: "failed" });
+    expect(lost?.error).toMatch(/cannot find it/);
+    vi.stubEnv("AGY_TARGET", bin);
+    const found = await install(new ProviderRegistry(join(root, "found"), join(root, "claude")));
+    expect(found).toMatchObject({ installed: true, installStatus: "installed", canInstall: true });
+  },
+);

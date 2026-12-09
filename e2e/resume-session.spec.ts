@@ -52,6 +52,7 @@ test("one list holds closed chats and older CLI sessions, and takes one over in 
       "Claude Code",
       "Codex",
       "OpenCode",
+      "Antigravity",
     ]);
     await page.getByRole("menuitemradio", { name: "Claude Code", exact: true }).click();
     await expect(row(dialog, "codex")).toHaveCount(0);

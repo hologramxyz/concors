@@ -134,9 +134,12 @@ export function OverviewCard({
   const waiting = row.group === "Needs you";
   // The written explanation is the Needs you dialog's alone; asked for here still, as before, so the
   // dialog has it at once. Rows and cards say what each needs in the same short words everywhere.
-  useExplanation(agent);
-  const sentence = plainStatus(row);
   const failed = needs?.action === "Failed" || (row.group === "Done" && agent.status === "failed");
+  useExplanation(
+    agent,
+    needs?.action === "Failed" ? "failed" : needs?.action === "Queue paused" ? "paused" : "request",
+  );
+  const sentence = plainStatus(row);
   const approval = agent.pending[0]?.kind === "approval" ? agent.pending[0] : undefined;
   const question = agent.pending[0]?.kind === "questions";
   const paused = needs?.action === "Queue paused";

@@ -215,6 +215,7 @@ function MobileWorkspaceContent({
   const newWorkspace = useNewWorkspace(connection, onWorkspaceCreated);
   const [width, setWidth] = useState(() => Math.min(320, window.innerWidth * 0.84));
   const sidebar = useRef<HTMLElement>(null);
+  const pullRequestsScroll = useRef<HTMLDivElement>(null);
   const workspace = replica?.machineId === host.machineId ? replica.workspace : null;
   const ready = host.phase === "ready" && connection?.state.status === "ready" && !!workspace;
   // The Supervisor's one conversation: Overview asks it about a chat, its page shows it.
@@ -1049,7 +1050,7 @@ function MobileWorkspaceContent({
                                 />
                               </div>
                             ) : page?.kind === "pull-requests" ? (
-                              <div className="h-full overflow-y-auto">
+                              <div ref={pullRequestsScroll} className="h-full overflow-y-auto">
                                 <PullRequestsPage
                                   key={host.machineId}
                                   workspace={workspace}
@@ -1058,6 +1059,7 @@ function MobileWorkspaceContent({
                                   canOpenFolder={canEdit}
                                   onOpenFolder={setAddingProject}
                                   view={page.view}
+                                  scrollContainer={pullRequestsScroll}
                                   onNavigate={(view) => setPage({ kind: "pull-requests", view })}
                                 />
                               </div>

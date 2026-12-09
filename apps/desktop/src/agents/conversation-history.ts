@@ -1,5 +1,6 @@
 import type { AgentConversation, AgentInfo, AgentItem } from "@concors/protocol";
-import { mergeItems } from "@concors/client-core";
+import { mergeItem, mergeItems } from "@concors/client-core";
+import { mergeTurnStatus } from "./turn-status";
 
 export const HISTORY_WINDOW = 240;
 /** Sub-agent rows remembered outside the window, so one that just finished still reads as done. */
@@ -11,6 +12,7 @@ export interface HistoryCursor {
 }
 export interface HistorySnapshot {
   items: AgentItem[];
+  turnStatus: AgentItem[];
   /**
    * Sub-agent rows kept current whether or not they are in `items`: the window moves with the
    * reader, and what is still running stays on show wherever that is.
@@ -28,6 +30,7 @@ export interface HistorySnapshot {
 export class ConversationHistory {
   private snapshot: HistorySnapshot = {
     items: [],
+    turnStatus: [],
     subAgents: [],
     hasEarlier: false,
     hasNewer: false,
@@ -72,6 +75,7 @@ export class ConversationHistory {
     this.newest = -1;
     this.update({
       items: [],
+      turnStatus: [],
       subAgents: [],
       ready: false,
       hasEarlier: false,
@@ -84,23 +88,30 @@ export class ConversationHistory {
     this.newest = Math.max(this.newest, item.position);
     this.trackSubAgent(item);
     const current = this.snapshot;
+    const turnStatus = mergeTurnStatus(current.turnStatus, [item]);
     // Until the latest page arrives it includes everything saved so far. Older daemons replay a
     // chat's whole history as items before answering its first read, which drew it from the top.
-    if (!current.ready) return;
-    const existing = current.items.some((entry) => entry.id === item.id);
-    if (!existing && (current.hasNewer || item.position < (current.items[0]?.position ?? 0)))
+    const items = current.ready ? mergeItem(current.items, item) : current.items;
+    // A merge that kept the length replaced a row it already had.
+    const existing = items.length === current.items.length;
+    if (
+      !current.ready ||
+      (!existing && (current.hasNewer || item.position < (current.items[0]?.position ?? 0)))
+    ) {
+      if (turnStatus !== current.turnStatus) this.update({ turnStatus });
       return;
-    const items = mergeItems(current.items, [item]);
+    }
     if (this.bidirectional && items.length > HISTORY_WINDOW) {
-      if (this.following) this.update({ items: items.slice(-HISTORY_WINDOW), hasEarlier: true });
-      else this.update({ items: items.slice(0, HISTORY_WINDOW), hasNewer: true });
-    } else this.update({ items });
+      if (this.following)
+        this.update({ items: items.slice(-HISTORY_WINDOW), hasEarlier: true, turnStatus });
+      else this.update({ items: items.slice(0, HISTORY_WINDOW), hasNewer: true, turnStatus });
+    } else this.update({ items, turnStatus });
   };
   private trackSubAgent(item: AgentItem) {
     if (item.presentation?.type !== "sub_agent") return;
     const known = this.snapshot.subAgents;
     if (item.status !== "running" && !known.some((entry) => entry.id === item.id)) return;
-    this.update({ subAgents: mergeItems(known, [item]).slice(-KEPT_SUB_AGENTS) });
+    this.update({ subAgents: mergeItem(known, item).slice(-KEPT_SUB_AGENTS) });
   }
   /** Jump through the message index without retaining every intervening tool result. */
   reveal = async (position: number): Promise<void> => {
@@ -177,12 +188,12 @@ export class ConversationHistory {
    */
   resume = async (): Promise<void> => {
     const current = this.snapshot;
-    if (!this.bidirectional || !current.ready || !current.items.length) return this.load("latest");
+    if (!current.ready || !current.items.length) return this.load("latest");
     // A reader paged away from the tail keeps paging forward from where they are.
-    if (current.hasNewer) return;
-    return this.fetch("newer");
+    if (this.bidirectional && current.hasNewer) return;
+    return this.fetch(this.bidirectional ? "newer" : "latest", true);
   };
-  private fetch = async (direction: HistoryDirection): Promise<void> => {
+  private fetch = async (direction: HistoryDirection, resuming = false): Promise<void> => {
     const current = this.snapshot;
     const generation = ++this.generation;
     const first = current.items[0],
@@ -212,22 +223,25 @@ export class ConversationHistory {
       if (reset) this.newest = -1;
       this.newest = Math.max(this.newest, page.items.at(-1)?.position ?? -1);
       const live = this.snapshot;
+      const preserveReading = resuming && !this.following && !reset;
+      // A backward-only daemon returns a whole tail. Keep the old pages only if the tail overlaps.
+      const overlaps = (page.items[0]?.position ?? Infinity) <= (live.items.at(-1)?.position ?? -1);
+      const replace = direction === "latest" && !(preserveReading && overlaps);
       let items = mergeItems(
-        direction === "latest"
+        replace
           ? reset
             ? []
             : live.items.filter((item) => item.position >= (page.items[0]?.position ?? Infinity))
           : live.items,
         page.items,
       );
-      let hasEarlier =
-        direction === "earlier" || direction === "latest" ? page.hasMore : live.hasEarlier;
+      let hasEarlier = direction === "earlier" || replace ? page.hasMore : live.hasEarlier;
       let hasNewer =
         direction === "earlier"
           ? live.hasNewer
           : !!page.hasNewer || (items.at(-1)?.position ?? -1) < this.newest;
       if (this.bidirectional && items.length > HISTORY_WINDOW) {
-        if (direction === "earlier") {
+        if (direction === "earlier" || preserveReading) {
           items = items.slice(0, HISTORY_WINDOW);
           hasNewer = true;
         } else {
@@ -237,6 +251,10 @@ export class ConversationHistory {
       }
       this.update({
         items,
+        turnStatus: mergeTurnStatus(
+          reset ? [] : live.turnStatus,
+          page.activePlan ? [...page.items, page.activePlan] : page.items,
+        ),
         // A read says what runs now; rows already seen to finish stay until they are replaced.
         subAgents: page.liveSubAgents
           ? mergeItems(
@@ -249,7 +267,7 @@ export class ConversationHistory {
         ready: true,
         loading: null,
         error: null,
-        reset: live.reset + (direction === "latest" ? 1 : 0),
+        reset: live.reset + (replace ? 1 : 0),
       });
     } catch (cause) {
       if (generation === this.generation)

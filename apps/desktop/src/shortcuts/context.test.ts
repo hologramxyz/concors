@@ -36,7 +36,19 @@ it("resolves commands in the focused pane without waiting for a render", () => {
   offLeft();
   expect(commands.snapshot()).toContain("start-dictation");
   focused = "right";
-  expect(commands.getAction("start-dictation")).toBe(right);
+  commands.getAction("start-dictation")?.();
+  expect(right).toHaveBeenCalledTimes(2);
   offRight();
   expect(commands.snapshot()).not.toContain("start-dictation");
+});
+
+it("only forwards an origin to explicitly run commands", () => {
+  const commands = createCommands();
+  const split = vi.fn();
+  commands.register("split-horizontal", split);
+  const action = commands.getAction("split-horizontal");
+  if (action) [42].forEach(action);
+  expect(split).toHaveBeenLastCalledWith();
+  commands.run("split-horizontal", "origin");
+  expect(split).toHaveBeenLastCalledWith("origin");
 });

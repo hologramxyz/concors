@@ -1,10 +1,11 @@
 # Concors
 
-**Concors is a desktop app for running Claude Code, Codex and OpenCode side by side, with your
-terminals and dev servers, on a machine that stays on.** Close your laptop and your agents, tests and
+**Concors is a desktop app for running Claude Code, Codex, OpenCode and Antigravity side by side,
+with your terminals and dev servers, on a machine that stays on.** Close your laptop and your agents, tests and
 dev servers keep running. Open the app tomorrow and every session is where you left it.
 
-- **Your own agents and accounts.** Claude Code, Codex and OpenCode run as their real CLIs, signed in
+- **Your own agents and accounts.** Claude Code, Codex, OpenCode and Antigravity run as their real
+  CLIs, signed in
   with your own subscriptions. Usage stays with each provider.
 - **One window.** Agent chats, terminals and dev-server previews for a project sit together. The
   sidebar shows which agents are working, need your input, are done or hit an error.
@@ -52,7 +53,8 @@ Node/TypeScript daemon  (concors-daemon)
        │
        ├── Claude Code
        ├── Codex
-       └── OpenCode
+       ├── OpenCode
+       └── Antigravity
 ```
 
 - **Desktop client** (`apps/desktop`) — Tauri 2 + React. Pure UI. It contains no agent
@@ -175,10 +177,11 @@ See [Color themes](docs/themes.md) for the format, examples, and live reload beh
 
 ### Accounts
 
-The app requires a Concors account: signed out, you only see the sign-in screen; the workspace
-appears once the control plane confirms the session. Signing in continues in your browser with
-GitHub, Google or an emailed code. The flow, token handling and what the server provides are
-described in [docs/auth.md](docs/auth.md).
+The desktop app works without an account: signed out, it runs as a guest on your own computer and
+asks you to sign in only for what needs an account, such as buying a machine, connecting a server,
+billing, SSH keys and GitHub. The phone app requires an account. Signing in continues in your
+browser with GitHub, Google or an emailed code. Guest mode, the sign-in flow, token handling and
+what the server provides are described in [docs/auth.md](docs/auth.md).
 
 ## How the client talks to the daemon
 

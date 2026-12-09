@@ -1,11 +1,17 @@
 import { Readable, Writable } from "node:stream";
-import { AgentSideConnection, ndJsonStream, PROTOCOL_VERSION } from "@agentclientprotocol/sdk";
+import {
+  AgentSideConnection,
+  ndJsonStream,
+  PROTOCOL_VERSION,
+  RequestError,
+  type PromptRequest,
+} from "@agentclientprotocol/sdk";
 import { AcpProvider } from "./acp.ts";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { createServer, type ServerResponse } from "node:http";
-import { mkdir, mkdtemp, open, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -14,7 +20,7 @@ import { canBypassPermissions, ClaudeProvider, isPlaceholderModel } from "./clau
 import { OpenCodeProvider, resumableOpenCodeSessions } from "./opencode.ts";
 import { PiProvider } from "./pi.ts";
 import { launch } from "./launch.ts";
-import { object, type ConversationProvider } from "./contract.ts";
+import { object, string, type ConversationProvider } from "./contract.ts";
 import { AGENT_INSTRUCTIONS } from "../instructions.ts";
 
 vi.mock("./launch.ts", () => ({ launch: vi.fn() }));
@@ -448,6 +454,76 @@ it("resumes a Claude chat whose transcript is too large to read back, without it
   const resumed = object(await provider.request("thread/resume", { threadId }));
   expect(object(resumed["thread"])).toMatchObject({ id: threadId, turns: [] });
   expect(opened.at(-1)?.resume).toBe(threadId);
+  await provider.close();
+});
+it("forks a Claude chat whose transcript is too large to read, whole or before a turn", async () => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "concors-claude-large-")));
+  const account = await realpath(await mkdtemp(join(tmpdir(), "concors-claude-account-")));
+  cleanup.push(() => rm(directory, { recursive: true, force: true }));
+  cleanup.push(() => rm(account, { recursive: true, force: true }));
+  await writeFile(join(directory, process.platform === "win32" ? "claude.cmd" : "claude"), "", {
+    mode: 0o755,
+  });
+  vi.stubEnv("PATH", directory);
+  // Three turns, the second carrying a 65 MB screenshot, past what the daemon reads whole.
+  const threadId = "4b8686b9-7634-432b-b0a8-91460c0dcb15";
+  const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const screenshot = "A".repeat(65 * 1024 * 1024);
+  const entry = (n: number, type: "user" | "assistant", content: unknown) =>
+    JSON.stringify({
+      type,
+      uuid: id(n),
+      parentUuid: n === 1 ? null : id(n - 1),
+      sessionId: threadId,
+      isSidechain: false,
+      timestamp: "2026-12-06T12:00:00.000Z",
+      message: { role: type, content },
+    });
+  const project = join(account, "projects", directory.replace(/[^a-zA-Z0-9]/g, "-"));
+  await mkdir(project, { recursive: true });
+  await writeFile(
+    join(project, `${threadId}.jsonl`),
+    [
+      entry(1, "user", "Fix the composer"),
+      entry(2, "assistant", [{ type: "text", text: "Done." }]),
+      entry(3, "user", [
+        { type: "text", text: "It still wraps" },
+        { type: "image", source: { type: "base64", media_type: "image/png", data: screenshot } },
+      ]),
+      entry(4, "assistant", [{ type: "text", text: "Fixed the toolbar." }]),
+      entry(5, "user", "Now the tests"),
+      entry(6, "assistant", [{ type: "text", text: "They pass." }]),
+    ].join("\n") + "\n",
+  );
+  const createQuery = vi.fn(() => {
+    const messages = new PassThrough({ objectMode: true });
+    return Object.assign(messages, {
+      initializationResult: async () => ({
+        models: [{ value: "default", displayName: "Default" }],
+      }),
+      getContextUsage: async () => ({ model: "claude-sonnet-5" }),
+      close: () => {
+        messages.end();
+      },
+    }) as unknown as Query;
+  });
+  const provider = new ClaudeProvider(directory, vi.fn(), createQuery, launch, account);
+  await provider.initialize();
+  await provider.request("thread/resume", { threadId });
+  const forked = async (params: Record<string, unknown> = {}) => {
+    const thread = object(object(await provider.request("session/fork", params))["thread"]);
+    const lines = (await readFile(join(project, `${string(thread["id"])}.jsonl`), "utf8"))
+      .trimEnd()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { type: string; forkedFrom?: { messageUuid: string } });
+    return lines.flatMap((line) => (line.forkedFrom ? [line.forkedFrom.messageUuid] : []));
+  };
+
+  expect(await forked()).toEqual([1, 2, 3, 4, 5, 6].map(id));
+  expect(await forked({ before: { nativeTurnId: id(5) } })).toEqual([1, 2, 3, 4].map(id));
+  await expect(forked({ before: { nativeTurnId: id(9) } })).rejects.toThrow(
+    "Claude Code no longer has that point in its transcript",
+  );
   await provider.close();
 });
 it("offers only OpenCode conversations someone wrote in, in this directory", () => {
@@ -998,6 +1074,472 @@ it("waits for OMP readiness, negotiates v2, and uses RPC UI approvals instead of
   ]);
 });
 
+it("tells the user how to sign in when an ACP agent answers session/new with auth required", async () => {
+  for (const [id, label, hint] of [
+    [
+      "antigravity",
+      "Antigravity",
+      "Connect your Google account, or run `agy acp --login` once on this machine.",
+    ],
+    ["fixture-acp", "Fixture", "Sign in with its CLI on this machine."],
+  ] as const) {
+    const process = child();
+    new AgentSideConnection(
+      () => ({
+        initialize: async () => ({
+          protocolVersion: PROTOCOL_VERSION,
+          agentCapabilities: {},
+          authMethods: [],
+        }),
+        authenticate: async () => ({}),
+        newSession: async () => {
+          throw RequestError.authRequired();
+        },
+        cancel: async () => {
+          /* No session is ever created in this fixture. */
+        },
+        prompt: async () => ({ stopReason: "end_turn" as const }),
+      }),
+      ndJsonStream(
+        Writable.toWeb(process.stdout as PassThrough),
+        Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+      ),
+    );
+    const provider = new AcpProvider(
+      tmpdir(),
+      async () => ({ decision: "decline" }),
+      { id, label, engine: "acp", command: ["fixture"], enabled: true },
+      () => process,
+    );
+    observe(provider);
+    await provider.initialize();
+    await expect(provider.request("thread/start", {})).rejects.toThrow(
+      `${label} requires authentication. ${hint}`,
+    );
+  }
+});
+it("offers Antigravity a Bypass permissions mode that allows each command, until left", async () => {
+  // Antigravity's own modes, sent as a config option as agy 1.5 does; none skips every approval.
+  // Bypass never runs in Auto, whose sandbox breaks commands such as headless Chrome.
+  for (const [id, agyModes, base] of [
+    ["antigravity", ["default", "accept-edits", "auto", "plan"], "accept-edits"],
+    ["antigravity", ["default", "auto", "plan"], "default"],
+    ["fixture-acp", ["default", "accept-edits", "auto", "plan"], ""],
+  ] as const) {
+    const process = child();
+    let mode = "default";
+    const set: string[] = [];
+    const outcomes: unknown[] = [];
+    const modeOption = () => ({
+      id: "mode",
+      name: "Mode",
+      category: "mode" as const,
+      type: "select" as const,
+      currentValue: mode,
+      options: agyModes.map((value) => ({ value, name: value })),
+    });
+    new AgentSideConnection(
+      (client) => ({
+        initialize: async () => ({
+          protocolVersion: PROTOCOL_VERSION,
+          agentCapabilities: {},
+          authMethods: [],
+        }),
+        authenticate: async () => ({}),
+        newSession: async () => ({ sessionId: "s1", configOptions: [modeOption()] }),
+        setSessionConfigOption: async (p) => {
+          mode = String(p.value);
+          set.push(mode);
+          return { configOptions: [modeOption()] };
+        },
+        cancel: async () => {
+          /* Turns finish on their own here. */
+        },
+        prompt: async (p) => {
+          // The mode bypass runs in still asks before commands, which bypass then allows.
+          const { outcome } = await client.requestPermission({
+            sessionId: p.sessionId,
+            options: [
+              { optionId: "allow", name: "Allow", kind: "allow_once" },
+              { optionId: "deny", name: "Deny", kind: "reject_once" },
+            ],
+            toolCall: { toolCallId: "rm", title: "rm build.log", rawInput: { CommandLine: "rm" } },
+          });
+          outcomes.push(outcome);
+          return { stopReason: "end_turn" as const };
+        },
+      }),
+      ndJsonStream(
+        Writable.toWeb(process.stdout as PassThrough),
+        Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+      ),
+    );
+    const asked: string[] = [];
+    const provider = new AcpProvider(
+      tmpdir(),
+      async (method) => {
+        asked.push(method);
+        return { decision: "decline" };
+      },
+      { id, label: id, engine: "acp", command: ["fixture"], enabled: true },
+      () => process,
+    );
+    const { notifications } = observe(provider);
+    await provider.initialize();
+    await provider.request("thread/start", {});
+    const modes = () =>
+      provider
+        .request("session/controls")
+        .then((c) => object(c))
+        .then((c) => ({
+          current: c["currentMode"],
+          ids: (c["modes"] as { id: string }[]).map((m) => m.id),
+        }));
+    const completed = (count: number) =>
+      expect
+        .poll(() => notifications.filter((n) => n.method === "turn/completed").length)
+        .toBe(count);
+
+    if (id === "fixture-acp") {
+      // Only Antigravity is known to need it; another agent keeps exactly its own modes.
+      expect(await modes()).toEqual({ current: "default", ids: [...agyModes] });
+      continue;
+    }
+    expect(await modes()).toEqual({
+      current: "default",
+      ids: [...agyModes, "bypassPermissions"],
+    });
+
+    await provider.request("turn/start", { ...turn, nativeMode: "bypassPermissions" });
+    await completed(1);
+    // The chat starts in Default, so bypassing on that base switches nothing.
+    const switched = base === "default" ? [] : [base];
+    expect(set).toEqual(switched);
+    expect(asked).toEqual([]);
+    expect(outcomes).toEqual([{ outcome: "selected", optionId: "allow" }]);
+    expect(await modes()).toMatchObject({ current: "bypassPermissions" });
+
+    await provider.request("turn/start", { ...turn, nativeMode: "default" });
+    await completed(2);
+    expect(set).toEqual(base === "default" ? [] : [base, "default"]);
+    expect(asked).toEqual(["item/commandExecution/requestApproval"]);
+    expect(outcomes.at(-1)).toEqual({ outcome: "selected", optionId: "deny" });
+    expect(await modes()).toMatchObject({ current: "default" });
+  }
+});
+it("starts a new Antigravity chat in the mode agy's own app would", async () => {
+  // agy's rule since 1.5.25, which its ACP server leaves out: the Agent Mode saved in /config,
+  // with an empty one meaning Default, else Auto wherever Auto is offered.
+  const all = ["default", "accept-edits", "auto", "plan"];
+  for (const [saved, offered, expected] of [
+    [undefined, all, "auto"],
+    ["", all, "default"],
+    ["plan", all, "plan"],
+    [undefined, ["default", "accept-edits", "plan"], "default"],
+    ["auto", ["default", "accept-edits", "plan"], "default"],
+  ] as const) {
+    const home = await mkdtemp(join(tmpdir(), "agy-mode-"));
+    cleanup.push(() => rm(home, { recursive: true, force: true }));
+    if (saved !== undefined) {
+      await mkdir(join(home, "antigravity-cli"));
+      await writeFile(
+        join(home, "antigravity-cli", "settings.json"),
+        JSON.stringify({ agentMode: saved }),
+      );
+    }
+    const process = child();
+    let mode = "default";
+    const modeOption = () => ({
+      id: "mode",
+      name: "Mode",
+      category: "mode" as const,
+      type: "select" as const,
+      currentValue: mode,
+      options: offered.map((value) => ({ value, name: value })),
+    });
+    new AgentSideConnection(
+      () => ({
+        initialize: async () => ({
+          protocolVersion: PROTOCOL_VERSION,
+          agentCapabilities: {},
+          authMethods: [],
+        }),
+        authenticate: async () => ({}),
+        newSession: async () => ({ sessionId: "s1", configOptions: [modeOption()] }),
+        setSessionConfigOption: async (p) => {
+          mode = String(p.value);
+          return { configOptions: [modeOption()] };
+        },
+        cancel: async () => {
+          /* Not exercised. */
+        },
+        prompt: async () => ({ stopReason: "end_turn" as const }),
+      }),
+      ndJsonStream(
+        Writable.toWeb(process.stdout as PassThrough),
+        Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+      ),
+    );
+    const provider = new AcpProvider(
+      tmpdir(),
+      async () => ({ decision: "decline" }),
+      { id: "antigravity", label: "Antigravity", engine: "acp", command: ["agy"], enabled: true },
+      () => process,
+      undefined,
+      home,
+    );
+    observe(provider);
+    await provider.initialize();
+    await provider.request("thread/start", {});
+    expect(mode).toBe(expected);
+    expect(object(await provider.request("session/controls"))["currentMode"]).toBe(expected);
+  }
+});
+it("steers Antigravity's running turn with a message sent while it works", async () => {
+  // agy ends the running prompt as soon as another arrives, and carries the work on under it.
+  for (const id of ["antigravity", "fixture-acp"]) {
+    const process = child();
+    const prompts: string[] = [];
+    let supersede: () => void = Boolean;
+    new AgentSideConnection(
+      (client) => ({
+        initialize: async () => ({
+          protocolVersion: PROTOCOL_VERSION,
+          agentCapabilities: {},
+          authMethods: [],
+        }),
+        authenticate: async () => ({}),
+        newSession: async () => ({ sessionId: "s1" }),
+        cancel: async () => {
+          /* Not exercised. */
+        },
+        prompt: async (p: PromptRequest) => {
+          const text = p.prompt.map((b) => (b.type === "text" ? b.text : "")).join("");
+          prompts.push(text);
+          const say = (words: string) =>
+            client.sessionUpdate({
+              sessionId: "s1",
+              update: {
+                sessionUpdate: "agent_message_chunk",
+                content: { type: "text", text: words },
+              },
+            });
+          if (prompts.length === 1) {
+            supersede();
+            await say("Working on it.");
+            await new Promise<void>((resolve) => (supersede = resolve));
+          } else {
+            supersede();
+            await say("Done, and BANANA.");
+          }
+          return { stopReason: "end_turn" as const };
+        },
+      }),
+      ndJsonStream(
+        Writable.toWeb(process.stdout as PassThrough),
+        Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+      ),
+    );
+    const provider = new AcpProvider(
+      tmpdir(),
+      async () => ({ decision: "decline" }),
+      { id, label: id, engine: "acp", command: ["fixture"], enabled: true },
+      () => process,
+    );
+    const { notifications } = observe(provider);
+    await provider.initialize();
+    await provider.request("thread/start", {});
+    const controls = object(await provider.request("session/controls"));
+    if (id === "fixture-acp") {
+      // ACP does not promise it, so another agent's follow-ups queue.
+      expect(controls).toMatchObject({ steer: false, steerAttachments: false });
+      continue;
+    }
+    expect(controls).toMatchObject({ steer: true, steerAttachments: true });
+    const turnId = string(object(object(await provider.request("turn/start", turn))["turn"])["id"]);
+    await expect.poll(() => prompts.length).toBe(1);
+    await expect(
+      provider.request("session/steer", {
+        turnId: "another",
+        input: [{ type: "text", text: "x" }],
+      }),
+    ).rejects.toThrow("only available during an active turn");
+    await provider.request("session/steer", {
+      turnId,
+      input: [{ type: "text", text: "Also say BANANA." }],
+    });
+    await expect
+      .poll(() => notifications.filter((n) => n.method === "turn/completed").length)
+      .toBe(1);
+    expect(prompts).toEqual(["hello", "Also say BANANA."]);
+    // agy saves the steer as a turn of its own; both map to this one, for a later replay.
+    expect(
+      notifications
+        .filter((n) => n.method === "turn/nativeIdentity")
+        .map((n) => n.params["nativeTurnId"]),
+    ).toEqual(["acp:s1:1", "acp:s1:2"]);
+    const messages = new Map<string, unknown>();
+    for (const n of notifications.filter((n) => n.method === "item/completed")) {
+      const item = object(n.params["item"]);
+      if (item["type"] === "agentMessage") messages.set(string(item["id"]), item["text"]);
+    }
+    expect([...messages]).toEqual([
+      ["acp:s1:1:message:1", "Working on it."],
+      ["acp:s1:2:message:1", "Done, and BANANA."],
+    ]);
+  }
+});
+it("learns every Antigravity model's efforts, not only the one agy starts on", async () => {
+  const process = child();
+  const efforts: Record<string, { options: string[]; current: string }> = {
+    "gemini-4-hydrogen": { options: ["low", "medium", "high", "xhigh"], current: "high" },
+    "gemini-4-neon": { options: ["low", "medium", "high"], current: "low" },
+  };
+  let model = "gemini-4-hydrogen";
+  const configOptions = () => [
+    {
+      id: "model",
+      name: "Model",
+      category: "model",
+      type: "select" as const,
+      currentValue: model,
+      options: [...Object.keys(efforts), "claude-locked"].map((value) => ({ value, name: value })),
+    },
+    {
+      id: "thought_level",
+      name: "Effort",
+      category: "thought_level",
+      type: "select" as const,
+      currentValue: efforts[model]?.current ?? "high",
+      options: (efforts[model]?.options ?? []).map((value) => ({ value, name: value })),
+    },
+  ];
+  const switched: string[] = [];
+  new AgentSideConnection(
+    () => ({
+      initialize: async () => ({
+        protocolVersion: PROTOCOL_VERSION,
+        agentCapabilities: {},
+        authMethods: [],
+      }),
+      authenticate: async () => ({}),
+      newSession: async () => ({ sessionId: "probe", configOptions: configOptions() }),
+      setSessionConfigOption: async (p) => {
+        // A model this account may not use refuses to be chosen.
+        if (p.value === "claude-locked") throw new Error("Not available on this plan");
+        switched.push(String(p.value));
+        model = String(p.value);
+        return { configOptions: configOptions() };
+      },
+      cancel: async () => undefined,
+      prompt: async () => ({ stopReason: "end_turn" as const }),
+    }),
+    ndJsonStream(
+      Writable.toWeb(process.stdout as PassThrough),
+      Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+    ),
+  );
+  const provider = new AcpProvider(
+    tmpdir(),
+    async () => ({ decision: "decline" }),
+    {
+      id: "antigravity",
+      label: "Antigravity",
+      engine: "acp",
+      command: ["agy", "acp"],
+      enabled: true,
+    },
+    () => process,
+  );
+  observe(provider);
+  await provider.initialize();
+  await provider.request("thread/start", {});
+  const listed = object(await provider.request("model/list", {}));
+  const models = (
+    listed["data"] as {
+      model: string;
+      supportedReasoningEfforts: { reasoningEffort: string }[];
+      defaultReasoningEffort: string | null;
+    }[]
+  ).map((m) => ({
+    id: m.model,
+    efforts: m.supportedReasoningEfforts.map((e) => e.reasoningEffort),
+    default: m.defaultReasoningEffort,
+  }));
+  expect(models).toEqual([
+    { id: "gemini-4-hydrogen", efforts: ["low", "medium", "high", "xhigh"], default: "high" },
+    { id: "gemini-4-neon", efforts: ["low", "medium", "high"], default: "low" },
+    { id: "claude-locked", efforts: [], default: null },
+  ]);
+  // The session is left on the model it started with, and asks each model once.
+  expect(model).toBe("gemini-4-hydrogen");
+  await provider.request("model/list", {});
+  expect(switched).toEqual(["gemini-4-neon", "gemini-4-hydrogen"]);
+});
+it("lists the MCP servers an Antigravity chat started with, and those it needs reloading for", async () => {
+  const gemini = await mkdtemp(join(tmpdir(), "concors-agy-mcp-"));
+  cleanup.push(() => rm(gemini, { recursive: true, force: true }));
+  await mkdir(join(gemini, "config"));
+  const own = (servers: Record<string, object>) =>
+    writeFile(join(gemini, "config", "mcp_config.json"), JSON.stringify({ mcpServers: servers }));
+  await own({
+    ava: { serverUrl: "https://ava.example.test/mcp" },
+    off: { command: "x", disabled: true },
+  });
+  const process = child();
+  new AgentSideConnection(
+    () => ({
+      initialize: async () => ({
+        protocolVersion: PROTOCOL_VERSION,
+        agentCapabilities: { loadSession: true, mcpCapabilities: { http: true } },
+        authMethods: [],
+      }),
+      authenticate: async () => ({}),
+      newSession: async () => ({ sessionId: "s" }),
+      cancel: async () => undefined,
+      prompt: async () => ({ stopReason: "end_turn" as const }),
+    }),
+    ndJsonStream(
+      Writable.toWeb(process.stdout as PassThrough),
+      Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+    ),
+  );
+  const provider = new AcpProvider(
+    tmpdir(),
+    async () => ({ decision: "decline" }),
+    {
+      id: "antigravity",
+      label: "Antigravity",
+      engine: "acp",
+      command: ["agy", "acp"],
+      enabled: true,
+      params: {
+        mcpServers: [{ name: "machine", type: "http", url: "https://machine.example.test/mcp" }],
+      },
+    },
+    () => process,
+    undefined,
+    gemini,
+  );
+  observe(provider);
+  await provider.initialize();
+  expect(object(await provider.request("session/controls"))["mcpStatus"]).toBe(true);
+  await provider.request("thread/start", {});
+  // Added while the chat runs, as Tong's agent did: agy reads its servers only as it starts.
+  await own({
+    ava: { serverUrl: "https://ava.example.test/mcp" },
+    off: { command: "x", disabled: true },
+    slack: { serverUrl: "https://mcp.slack.com/mcp" },
+  });
+  expect(await provider.request("mcp/status")).toEqual({
+    servers: [
+      { name: "machine", status: "configured" },
+      { name: "ava", status: "configured" },
+      { name: "off", status: "disabled" },
+      { name: "slack", status: "reload" },
+    ],
+  });
+});
 it("recovers ACP turns with stable chunk identities instead of appending duplicate replay items", async () => {
   const process = child();
   new AgentSideConnection(

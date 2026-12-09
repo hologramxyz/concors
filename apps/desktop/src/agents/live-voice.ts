@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import type { AgentItem } from "@concors/protocol";
-import { stepKind } from "./step-groups";
 
 /**
  * What the live line says while the turn is on nothing it can name: Concors' own voice, calm and
@@ -88,15 +86,6 @@ export function advanceVoice(voice: Voice, now: number, random: Random): Voice {
 export function nextChange(voice: Voice): number | undefined {
   if (voice.line === STILL_WORKING) return undefined;
   return Math.min(voice.since + HOLD_MS, voice.waitStart + STILL_AFTER_MS);
-}
-
-/**
- * Whether the live line has nothing specific to say: no request it waits on, and no step, or only
- * reasoning, which it can name no better than "Thinking". Anything else is a fact and wins.
- */
-export function genericLive(step: AgentItem | undefined, waiting: string | undefined): boolean {
-  if (waiting) return false;
-  return !step || stepKind(step) === "thinking";
 }
 
 interface VoiceState {

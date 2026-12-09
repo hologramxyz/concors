@@ -3,20 +3,19 @@ import { toolGroupKey } from "./tool-label";
 
 /**
  * A timeline row: one item, or a run of similar tool calls folded under the first one's id.
- * `steps` is a run of quiet steps shown as one summary line, `quiet` a step shown as a plain row,
- * `approval` the permission granted for a step, `live` the run the turn in progress is on now
- * (see `stepGroups`), and `answered` a run of Supervisor's answered-request notices folded into
+ * `quiet` is a tool with an individual row inside the activity, `approval` the permission
+ * granted for a step, and `answered` a run of Supervisor's answered-request notices folded into
  * one line (see `answeredRuns`). `pausedLater` marks a paused-queue notice that the same chat
  * posted another after (see `pausedRuns`), and `finishedLater` a turn-ended notice likewise (see
- * `finishedRuns`). `earlierResults` holds the "Finished" rows a run from one chat folds away
- * above its latest (see `finishedFolds`).
+ * `finishedRuns`). `earlierResults` holds the result rows a run folds away above its latest
+ * (see `finishedFolds`).
  */
 export type TimelineEntry = AgentItem & {
   group?: AgentItem[];
-  steps?: TimelineEntry[];
+  /** A turn's activity and any intervening rows that need to stay visible. */
+  activity?: TimelineEntry[];
   quiet?: true;
   approval?: string;
-  live?: true;
   answered?: TimelineEntry[];
   pausedLater?: true;
   finishedLater?: true;
@@ -92,11 +91,13 @@ function groupStatus(group: readonly AgentItem[]): AgentItem["status"] {
  * steps folded into one row, since Codex reports a separate item per short heading, and each run
  * of the same tool called back to back (Supervisor polling its chats, a dozen file reads) folded
  * into one row that opens to the calls. The row keeps its first call's id, so it does not remount
- * as the run grows.
+ * as the run grows. In Supervisor's chat, a reply that says nothing (see `emptyReply`) is left
+ * out, and its copy button with it.
  */
 export function timelineView(
   items: readonly AgentItem[],
   hidden: ReadonlySet<string> = new Set(),
+  supervisor = false,
 ): TimelineEntry[] {
   const skip = new Set(hidden);
   redundantThinking(items, skip);
@@ -104,8 +105,8 @@ export function timelineView(
   const view: TimelineEntry[] = [];
   for (const item of items) {
     if (skip.has(item.id)) continue;
-    // A reply that says nothing ("No response requested.") is not shown, nor its copy button.
     if (
+      supervisor &&
       item.kind === "assistant" &&
       item.presentation?.type !== "thinking" &&
       emptyReply(item.text)

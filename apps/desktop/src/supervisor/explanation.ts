@@ -3,11 +3,16 @@ import {
   SUPERVISOR_EXPLAIN_CAPABILITY,
   supervisorExplainKey,
   type AgentInfo,
+  type SupervisorExplainItem,
 } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { stripMarkdown } from "./brief";
 
-/** How long the review waits for an explanation before showing what it shows without one. */
-export const EXPLANATION_WAIT_MS = 20_000;
+/**
+ * How long the review waits for an explanation before showing what it shows without one. A little
+ * past the daemon's own limit, so the daemon's answer, even a late failure, normally decides.
+ */
+export const EXPLANATION_WAIT_MS = 25_000;
 
 /**
  * The Supervisor's pick for the item ("allow", "decline" or a question's choice), never "allow"
@@ -36,12 +41,12 @@ const asking = new Map<string, Promise<Explanation>>();
  * pending while it is written, then its text, or failed when there is none to show. Asked for once
  * per item; the daemon never asks its model twice either.
  */
-export function useExplanation(agent: AgentInfo): Explanation {
+export function useExplanation(agent: AgentInfo, item: SupervisorExplainItem): Explanation {
   const connection = useContext(TerminalConnectionContext);
   const supported =
     connection?.state.status === "ready" &&
     !!connection.state.daemon.capabilities?.includes(SUPERVISOR_EXPLAIN_CAPABILITY);
-  const key = supervisorExplainKey(agent);
+  const key = supervisorExplainKey(agent, item);
   const [shown, setShown] = useState<{ key: string | null; value: Explanation } | null>(null);
   useEffect(() => {
     if (!connection || !supported || !key || answered.has(key)) return;
@@ -93,4 +98,29 @@ export function useExplanation(agent: AgentInfo): Explanation {
 /** The Supervisor's pick for a chat's waiting request, when it has one ("allow", "Blue"). */
 export function pickOf(explanation: Explanation): string | undefined {
   return explanation.status === "pending" ? undefined : explanation.pick;
+}
+
+/**
+ * Text as plain paragraphs: Markdown's headings, list markers, quotes, emphasis, links and code
+ * marks dropped, each paragraph's lines run together. A line that ends without a stop, such as a
+ * list item, gets one where the next joins it, so items still read apart. What a card shows is a
+ * few lines to read, never formatting.
+ */
+export function plainParagraphs(text: string): string[] {
+  return text
+    .split(/\n\s*\n/)
+    .map((block) =>
+      block
+        .split("\n")
+        .filter((line) => !/^\s*(```|~~~|\|?\s*:?-{3,})/.test(line))
+        .map((line) => stripMarkdown(line.trim()))
+        .filter(Boolean)
+        .map((line, index, lines) =>
+          index < lines.length - 1 && !/[.!?:;,…]["'”’)]*$/.test(line) ? `${line}.` : line,
+        )
+        .join(" ")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
+    .filter(Boolean);
 }

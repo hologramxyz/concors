@@ -22,9 +22,11 @@ export function installerDirectories(
 ): string[] {
   if (platform === "win32") {
     const appData = env["APPDATA"] ?? win32.join(home, "AppData", "Roaming");
+    const localAppData = env["LOCALAPPDATA"] ?? win32.join(home, "AppData", "Local");
     return [
       win32.join(home, ".local", "bin"),
       win32.join(appData, "npm"),
+      win32.join(localAppData, "agy", "bin"),
       win32.join(home, ".opencode", "bin"),
       win32.join(home, "scoop", "shims"),
       win32.join(home, ".bun", "bin"),

@@ -12,7 +12,8 @@ nothing in setup works differently from Settings or the menus.
    window). Buying or connecting needs an account: a guest gets **Sign in to continue**, and setup
    comes back where it was after signing in. A machine bought or connected here is followed: until
    Concors can reach it, the next steps show how it is getting on, and it is selected as soon as it
-   can be reached.
+   can be reached. Someone already on a cloud machine or their own server finds it chosen
+   ("You're on build-agent") and carries on with it, rather than being offered another.
 2. **Your agents.** Claude Code, Codex and OpenCode on that machine, each Ready, or with **Install**
    or **Sign in** (the same sign-in as the model menu and Settings). One ready agent is enough;
    without one the button reads "Continue without an agent".

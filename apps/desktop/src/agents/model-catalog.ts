@@ -45,7 +45,10 @@ export class ModelCatalog {
     const connection = this.connection;
     if (
       connection.state.status !== "ready" ||
-      !agent.threadId ||
+      // A chat being started has nothing to ask yet. One that never started (its CLI was missing,
+      // or it waits for its first message after an install) still lists the machine's providers,
+      // so it can switch to one that works and say why its own has no models.
+      agent.status === "starting" ||
       !connection.state.daemon.capabilities?.includes("agent-providers")
     )
       return Promise.resolve();

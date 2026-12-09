@@ -1,18 +1,23 @@
 import {
+  SUPERVISOR_REFERENCES_MARKER,
+  AgentApprovalModeSchema,
   SupervisorControlSchema,
   SupervisorDeliverySchema,
   SupervisorHandoffSchema,
   SupervisorStatusSchema,
   SUPERVISOR_RESULT_TITLE,
-  SUPERVISOR_REFERENCES_MARKER,
   SUPERVISOR_STATUS_TITLE,
   allowAllItems,
   quickChoices,
   BOT_DELETED,
   emptyReply,
+  supervisorExplainKey,
+  agentProviderName,
+  hasChosenChatName,
   type AgentInfo,
   type AgentItem,
   type AgentRequest,
+  type AgentSettings,
   type AgentEvent,
   type SupervisorBrief,
   type SupervisorControl,
@@ -30,22 +35,24 @@ import {
 } from "@concors/protocol";
 import type { WorkspaceStore } from "../workspace/store.ts";
 import type { AgentManager } from "../agents/manager.ts";
+import { defaultSettings } from "../agents/controls.ts";
 import {
   SupervisorWatches,
   busy,
   latestReply,
   permissionMode,
   sessionReport,
+  thinkingSettings,
   type Mirror,
 } from "./watch.ts";
 import type { ProviderRegistry } from "../agents/providers/registry.ts";
 import { randomUUID } from "node:crypto";
 import {
   Explanations,
-  explainKey,
   explainKind,
   explainTrigger,
   waitingText,
+  type ExplainContext,
   type ExplainModel,
 } from "./explain.ts";
 import { judge, requestPhrase, requestRisk, type Judgement, type ModelJudgement } from "./risk.ts";
@@ -71,6 +78,7 @@ const CHANGES: readonly SupervisorControl["operation"]["kind"][] = [
   "send",
   "ask-bot",
   "start",
+  "configure",
   "workspace",
   "interrupt",
   "queue-remove",
@@ -132,6 +140,29 @@ const handoffStatus = (status: SupervisorDelivery["status"]): SupervisorHandoff[
       : status === "needs_input"
         ? "needs you"
         : "in progress";
+const approvalModes = AgentApprovalModeSchema.options;
+function approvalLevel(agent: AgentInfo) {
+  if ((agent.engine ?? agent.provider) !== "codex" || agent.settings?.planMode) return 0;
+  return approvalModes.indexOf(agent.settings?.mode ?? "default");
+}
+function delegatedApprovalLevel(source: AgentInfo) {
+  return source.settings?.delegateApprovals ? approvalLevel(source) : 0;
+}
+
+function checkApprovalMode(
+  source: AgentInfo,
+  engine: string,
+  mode: AgentSettings["mode"],
+  target?: AgentInfo,
+) {
+  if (engine !== "codex") throw new Error("This provider uses its own approval modes.");
+  const requested = approvalModes.indexOf(mode);
+  if (requested <= (target ? approvalLevel(target) : 0)) return;
+  if (!source.settings?.delegateApprovals)
+    throw new Error("Enable approval delegation in Supervisor's Permission mode menu first.");
+  if (requested > delegatedApprovalLevel(source))
+    throw new Error("Supervisor cannot grant a higher approval mode than its own.");
+}
 interface Receipt {
   sessionId: string;
   request: SupervisorControl;
@@ -155,13 +186,15 @@ export class SupervisorManager {
   private readonly workspace: (command: WorkspaceCommand) => unknown;
   /** Each waiting item's written explanation (see `Explanations`). */
   private readonly explanations: Explanations;
+  /** Each chat's status as last seen, so a failure is explained as it happens, not on restart. */
+  private readonly statuses = new Map<string, string>();
   constructor(
     store: WorkspaceStore,
     agents: AgentManager,
     providers: ProviderRegistry,
     changed: () => void,
     workspace: (command: WorkspaceCommand) => unknown,
-    /** Writes explanations; without one, items have none and the review shows what it did. */
+    /** Writes explanations; without one, items have none and Needs you shows what it did. */
     explain: ExplainModel | null = null,
     explainTimeoutMs?: number,
   ) {
@@ -1147,6 +1180,7 @@ export class SupervisorManager {
           pending: a.pending.length,
           pendingRequests: sessionReport(this.store, a, false).pending,
           permissions: permissionMode(a),
+          ...thinkingSettings(a),
           queued: a.queue?.length ?? 0,
           updatedAt: a.updatedAt,
           historyRevision: a.historyRevision ?? 0,
@@ -1203,8 +1237,9 @@ export class SupervisorManager {
       return {
         machineId: snapshot.machineId,
         permissions: permissionMode(source),
+        codexApprovalModes: approvalModes.slice(0, delegatedApprovalLevel(source) + 1),
         providers: this.providers.statuses(),
-        note: "Your existing chat permission picker controls Supervisor. Targets retain their own permissions. Approval and question requests are reported here with links; only the user can answer them in the target chat.",
+        note: "Set Codex approval modes when starting or configuring a chat. Increases require the user's approval delegation opt-in and cannot exceed Supervisor's own mode. Only the user can answer approval and question requests.",
       };
     if (op.kind === "watch") {
       if (!op.enabled) {
@@ -1241,12 +1276,27 @@ export class SupervisorManager {
     }
     if (op.kind === "start") {
       this.recipient(source, op.provider);
+      if (op.mode !== undefined)
+        checkApprovalMode(source, this.providers.config(op.provider).engine, op.mode);
+      const controls = {
+        ...(op.effort === undefined ? {} : { effort: op.effort }),
+        ...(op.mode === undefined ? {} : { mode: op.mode }),
+      };
       const agent = await this.agents.startScheduled(
         receipt.id,
         op.projectId,
         op.provider,
         op.model ?? null,
         op.name,
+        Object.keys(controls).length
+          ? () => {
+              const current = this.source(source.id);
+              this.recipient(current, op.provider);
+              if (op.mode !== undefined)
+                checkApprovalMode(current, this.providers.config(op.provider).engine, op.mode);
+              return controls;
+            }
+          : undefined,
       );
       if (op.open) {
         const opened = await this.agents.request(
@@ -1262,7 +1312,13 @@ export class SupervisorManager {
       this.watches.track(source.id, agent.id, receipt.id);
       this.own(agent.id, source);
       this.delegatedBy(source);
-      return { sessionId: agent.id, projectId: agent.projectId, status: agent.status };
+      return {
+        sessionId: agent.id,
+        projectId: agent.projectId,
+        status: agent.status,
+        permissions: permissionMode(agent),
+        ...thinkingSettings(agent),
+      };
     }
     if (op.kind === "ask-bot") {
       const result = await this.askBot(source, op, receipt);
@@ -1315,6 +1371,24 @@ export class SupervisorManager {
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         });
+      } else if (op.kind === "configure") {
+        if (["starting", "working", "needs_input"].includes(target.status) || target.pending.length)
+          throw new Error("Wait until the chat is idle before changing its settings.");
+        if (op.mode !== undefined)
+          checkApprovalMode(source, target.engine ?? target.provider, op.mode, target);
+        const settings = { ...(target.settings ?? defaultSettings) };
+        if (op.effort !== undefined) settings.effort = op.effort;
+        if (op.mode !== undefined) settings.mode = op.mode;
+        receipt.agentRequest = {
+          type: "agent.request",
+          requestId: receipt.id,
+          operation: {
+            kind: "configure",
+            sessionId: target.id,
+            expectedRevision: target.revision,
+            settings,
+          },
+        };
       } else
         receipt.agentRequest = {
           type: "agent.request",
@@ -1330,7 +1404,8 @@ export class SupervisorManager {
         this.saveDelivery({ ...delivery, status: "failed", error: result.outcome.message });
       throw new Error(result.outcome.message);
     }
-    this.observe({ type: "agent.state", agent: this.store.agent(target.id) });
+    const updated = this.store.agent(target.id);
+    this.observe({ type: "agent.state", agent: updated });
     const kind = receipt.agentRequest.operation.kind;
     return {
       sessionId: target.id,
@@ -1339,6 +1414,12 @@ export class SupervisorManager {
       status: result.outcome.conversation?.agent.status,
       ...(op.kind === "send"
         ? { delivered: kind === "steer" ? "steered" : kind === "queue-add" ? "queued" : "sent" }
+        : {}),
+      ...(op.kind === "configure"
+        ? {
+            ...thinkingSettings(updated),
+            permissions: permissionMode(updated),
+          }
         : {}),
     };
   }
@@ -1359,74 +1440,69 @@ export class SupervisorManager {
     }
   }
 
-  /** All adapters already normalize their native turn hooks into these events. */
   /**
-   * The explanation of what waits on the person, asked for as an item starts waiting: in a
-   * Supervisor's own conversation or any chat in a workspace, since Overview lists every chat. A
-   * chat no Supervisor owns is explained as the original Supervisor's.
+   * The explanation of what a chat waits on the person for, asked for as the item starts waiting:
+   * a request as it opens, a failure as the turn fails, a queue as it pauses. Supervisor's own
+   * conversation is never in Needs you, so it has none.
    */
-  private explainWaiting(agent: AgentInfo, key = explainKey(agent)): boolean {
-    if (!key || this.explanations.known(key)) return !!key;
-    const owner = agent.supervisor
-      ? agent.projectId
-      : (this.owners().find((item) => item.sessionId === agent.id)?.projectId ??
-        this.store.snapshot().supervisor?.id);
-    if (!owner) return false;
-    this.explanations.start(key, agent.provider, () => this.explainContext(agent));
-    return true;
+  private explainWaiting(agent: AgentInfo): void {
+    const was = this.statuses.get(agent.id);
+    this.statuses.set(agent.id, agent.status);
+    if (agent.supervisor) return;
+    const key =
+      supervisorExplainKey(agent, "request") ??
+      // A chat that was already failed when the daemon started is not news.
+      (was !== undefined && was !== "failed" ? supervisorExplainKey(agent, "failed") : null) ??
+      (agent.status === "failed" ? null : supervisorExplainKey(agent, "paused"));
+    if (key) this.startExplanation(agent, key);
+  }
+
+  private startExplanation(agent: AgentInfo, key: string): void {
+    if (this.explanations.known(key)) return;
+    this.explanations.start(key, agent.engine ?? agent.provider, () =>
+      this.explainContext(agent, key),
+    );
   }
 
   /**
    * Only what the explanation is written from: what waits, the exact message that started the
-   * turn labelled by who wrote it, and what was last said.
+   * turn labelled by who wrote it, and what the chat last said. Nothing else of the chat's history.
    */
-  private explainContext(agent: AgentInfo) {
+  private explainContext(agent: AgentInfo, key: string): ExplainContext {
     const items = agent.turnId ? this.store.agentTurnItems(agent.id, agent.turnId) : [];
     const first = items.find((item) => item.kind === "user");
     const prompt = first?.text.split(SUPERVISOR_REFERENCES_MARKER)[0]?.trim() ?? "";
-    const handoff = this.handoffRecords().find(
-      (h) =>
-        h.askedSessionId === agent.id && (h.status === "in progress" || h.status === "needs you"),
-    );
-    // The hand-off's whole request as it was sent, not only its first line.
-    const request = handoff
-      ? (this.allDeliveries()
-          .find((d) => d.id === (handoff.deliveryId ?? handoff.id))
-          ?.text.split(SUPERVISOR_REFERENCES_MARKER)[0]
-          ?.trim() ?? handoff.title)
-      : "";
-    const sender = (() => {
-      const from = first?.origin?.supervisorId;
-      if (!from) return null;
-      try {
-        return this.botName(this.store.agent(from).projectId);
-      } catch {
-        return "A bot";
-      }
-    })();
-    const workspace = agent.supervisor
-      ? ""
-      : (this.store.snapshot().projects.find((project) => project.id === agent.projectId)?.name ??
-        "");
+    const kind = explainKind(agent, key);
     return {
-      // The app shows one Supervisor: a chat is named by its own name, as its row is, and a
-      // Supervisor's own conversation as "Supervisor", never a bot the app no longer shows.
-      bot: agent.supervisor ? "Supervisor" : agent.paneName || agent.tabName || agent.name,
-      place: agent.supervisor
-        ? "its own conversation"
-        : `a chat named "${agent.paneName || agent.tabName || agent.name}"${workspace ? ` in the ${workspace} workspace` : ""}`,
-      waiting: waitingText(agent),
-      kind: explainKind(agent),
-      trigger: handoff
-        ? explainTrigger({ kind: "handoff", from: this.botName(handoff.askerId) }, request)
-        : explainTrigger(
-            sender ? { kind: "instruction", from: sender } : { kind: "person" },
-            prompt,
-          ),
+      // A chat known only by its first message has no name to call it by: "This chat".
+      chat: hasChosenChatName(agent) ? agent.paneName || agent.tabName || agent.name : "",
+      providers: [
+        ...new Set(
+          [
+            agent.providerLabel,
+            agentProviderName(agent.provider),
+            agent.engine && agentProviderName(agent.engine),
+            "Claude Code",
+            "Claude",
+            "Codex",
+          ].filter((name): name is string => !!name),
+        ),
+      ],
+      workspace:
+        [...this.store.snapshot().projects, ...(this.store.snapshot().closedProjects ?? [])].find(
+          (project) => project.id === agent.projectId,
+        )?.name ?? "",
+      waiting: waitingText(agent, kind),
+      kind,
+      trigger: explainTrigger(
+        first?.origin?.supervisorId ? { kind: "supervisor" } : { kind: "person" },
+        prompt,
+      ),
       said: latestReply(this.store, agent, items)?.text.trim() ?? "",
     };
   }
 
+  /** All adapters already normalize their native turn hooks into these events. */
   /**
    * Runs a failed turn again, as "Try again" in Needs you asks. The app has no retry of its own
    * for a failed turn, so the message the turn was working on is sent again: a hand-off's request
@@ -1515,14 +1591,18 @@ export class SupervisorManager {
     }
   }
 
-  /** A waiting item's explanation, once written, failed or out of time. */
+  /** A waiting item's explanation, once written, skipped, failed or out of time. */
   async explain(request: SupervisorRequest): Promise<SupervisorResult> {
     const op = request.operation;
     if (op.kind !== "explain") return this.request(request);
     try {
-      // Asked for now if it never was: an item that waited before the daemon started, say.
+      // Asked for now if it never was: an item that waited before the daemon started, or a
+      // paused queue behind a failure the person has already seen.
       const agent = this.store.agent(op.sessionId);
-      if (explainKey(agent) === op.key) this.explainWaiting(agent, op.key);
+      const current = (["request", "failed", "paused"] as const).some(
+        (item) => supervisorExplainKey(agent, item) === op.key,
+      );
+      if (current && !agent.supervisor) this.startExplanation(agent, op.key);
     } catch {
       // A session since retired has nothing more to explain.
     }
@@ -1536,7 +1616,7 @@ export class SupervisorManager {
     let judged: Judgement | null = null;
     try {
       const agent = this.store.agent(op.sessionId);
-      if (explainKey(agent) === op.key && agent.pending[0]) judged = await this.judged(agent);
+      if (supervisorExplainKey(agent, "request") === op.key) judged = await this.judged(agent);
     } catch {
       // A session since retired has nothing to pick for.
     }
@@ -1579,9 +1659,11 @@ export class SupervisorManager {
   private async judged(agent: AgentInfo, patience?: number): Promise<Judgement | null> {
     const pending = agent.pending[0];
     if (!pending) return null;
-    const key = explainKey(agent);
+    const key = supervisorExplainKey(agent, "request");
     let model: ModelJudgement | null = null;
-    if (key && this.explainWaiting(agent, key)) {
+    // Supervisor's own conversation has no explanation, so no model judgement: risky, no pick.
+    if (key && !agent.supervisor) {
+      this.startExplanation(agent, key);
       // With patience, an answer not ready by then counts as none: risky, with no pick.
       const read = await (patience === undefined
         ? this.explanations.read(key)

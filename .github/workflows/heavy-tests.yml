@@ -248,7 +248,7 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 7
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 12 || 7 }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

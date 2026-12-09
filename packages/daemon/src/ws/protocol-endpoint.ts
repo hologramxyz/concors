@@ -61,6 +61,8 @@ export interface ProtocolEndpointOptions {
   readonly gitHub?: GitHubSource;
   readonly speechModelsDirectory?: string;
   readonly claudeHome?: string;
+  /** Test-only: whether this machine can hold Google accounts, whatever its platform. */
+  readonly googleAccounts?: boolean;
   readonly state: DaemonState;
   readonly workspace: WorkspaceStore;
   /** How long a freshly-opened socket may stay silent before we drop it. */
@@ -190,6 +192,7 @@ export function registerProtocolEndpoint(
       ? join(dirname(attachments), "providers")
       : attachments + "-providers",
     options.claudeHome,
+    options.googleAccounts === undefined ? {} : { googleAccounts: options.googleAccounts },
   );
   const plugins = new AgentPlugins(providers);
   const themes = new ThemeRegistry(
@@ -317,7 +320,10 @@ export function registerProtocolEndpoint(
       );
     dictation?.start();
     uploads.start();
-    await scheduleTools.start(schedules);
+    await scheduleTools.start(schedules, {
+      manager: triggers,
+      agent: (id) => options.workspace.agent(id),
+    });
     if (supervisor) {
       await supervisorTools.start(supervisor);
       // Once: the original Supervisor starts a fresh conversation, the old one kept to resume.
@@ -505,6 +511,8 @@ export function registerProtocolEndpoint(
             .then((result) => send(socket, result));
         else if (message.type === "supervisor.request") {
           if (supervisor && supervisorClients.has(socket)) {
+            // An explanation and the Supervisor's other model calls take a while; everything
+            // else answers at once.
             if (message.operation.kind === "explain")
               void supervisor.explain(message).then((result) => send(socket, result));
             else if (message.operation.kind === "retry")

@@ -6,8 +6,10 @@ import { ConnectServerDialog } from "@/machines/connect-server-dialog";
 import { CreateMachineDialog } from "@/machines/create-machine-dialog";
 import { formatMonthly, isSoldOut, sizeName } from "@/machines/format";
 import { describeMachinesError, useMachines } from "@/machines/use-machines";
+import type { Host } from "@/workspace/machines";
 import { cn } from "cn";
 import { StepFrame } from "./frame";
+import { currentMachine } from "./model";
 import type { SetupRecord, SetupWhere } from "./store";
 
 type Open = Extract<SetupRecord, { status: "open" }>;
@@ -16,6 +18,8 @@ export interface WhereStepProps {
   record: Open;
   /** Signed in, with the organization a machine is bought for; null for a guest. */
   organization: { id: string; name: string } | null;
+  /** The machine Concors is on now, which setup carries on with when it is not this computer. */
+  selectedHost: Host;
   onSignIn: () => void;
   /** Chooses this computer and moves on. */
   onLocal: () => void;
@@ -59,20 +63,23 @@ export function WhereStep(props: WhereStepProps) {
         </Choices>
       </StepFrame>
     );
-  return <SignedInWhere {...props} organization={organization} where={where} />;
+  return <SignedInWhere {...props} organization={organization} />;
 }
 
 function SignedInWhere({
   record,
   organization,
-  where,
+  selectedHost,
   onLocal,
   onMachine,
   onChoose,
   onNext,
   onSkip,
-}: WhereStepProps & { organization: { id: string; name: string }; where: SetupWhere }) {
+}: WhereStepProps & { organization: { id: string; name: string } }) {
   const machines = useMachines(organization.id);
+  // A machine bought or connected in this setup, or else the one Concors is already on.
+  const current = record.machineId ? null : currentMachine(selectedHost, machines.machines);
+  const where = record.where ?? current?.where ?? "cloud";
   const billing = useBillingStatus(organization.id).data;
   const [buying, setBuying] = useState(false);
   const [connecting, setConnecting] = useState<{ machineId: string; command: string } | null>(null);
@@ -86,8 +93,8 @@ function SignedInWhere({
     billing?.prices.find((candidate) => candidate.size === id)?.monthlyPrice ??
     catalog?.sizes.find((candidate) => candidate.id === id)?.monthlyPrice ??
     null;
-  // A machine from this setup already: carry on with it rather than buy another.
-  const chosen = record.machineId && record.where === where;
+  // A machine already: carry on with it rather than buy another.
+  const chosen = record.machineId ? record.where === where : current?.where === where;
   const primary = chosen
     ? { label: "Continue", onClick: onNext }
     : where === "local"
@@ -156,8 +163,9 @@ function SignedInWhere({
         )}
         {chosen && (
           <p className="mt-3 text-sm text-muted-foreground">
-            {where === "cloud" ? "Your cloud machine is" : "Your server is"} set. Setup follows it
-            from here.
+            {current
+              ? `You're on ${current.name}. Setup carries on with it.`
+              : `${where === "cloud" ? "Your cloud machine is" : "Your server is"} set. Setup follows it from here.`}
           </p>
         )}
       </Choices>

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { DaemonConnection, describeDaemonEndpoint } from "../packages/daemon-client/src/index.ts";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { needsYouCount, overviewNav } from "./support/overview.ts";
-import { chooseProvider } from "./support/agents.ts";
+import { chooseProvider, openStepRuns } from "./support/agents.ts";
 import { mockDictation } from "./support/dictation.ts";
 import { reportNonMac } from "./support/platform.ts";
 import { seedProject } from "./support/projects.ts";
@@ -85,6 +85,28 @@ test("Supervisor uses the unified chat and retains its selected harness after na
   await expect(page.getByRole("log")).toContainText("Continue the original conversation");
   await expect(hello).toHaveCount(replies + 1);
   await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("the user can opt in to approval delegation and revoke it after reload", async ({ page }) => {
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  await chooseProvider(page);
+  const permissions = page.getByLabel("Permission mode", { exact: true });
+  const allow = page.getByRole("option", { name: /Allow Supervisor to set approvals/ });
+  const revoke = page.getByRole("option", { name: /Stop delegating approvals/ });
+  await permissions.click();
+  await allow.click();
+  try {
+    await expect(permissions).toBeEnabled();
+    await page.reload();
+    await permissions.click();
+    await expect(revoke).toBeVisible();
+  } finally {
+    if (!(await revoke.isVisible())) await permissions.click();
+    await revoke.click();
+  }
+  await permissions.click();
+  await expect(allow).toBeVisible();
 });
 
 test("Escape stops the Supervisor's running turn and the dictation shortcut works in its composer", async ({
@@ -374,11 +396,12 @@ test("the Supervisor's own tool calls say what they did to which chat, never its
       .fill("primitive-control-run");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(supervisor.getByRole("log")).toContainText("Both chats are on it.");
-    const run = supervisor.getByRole("article", { name: "Tool calls", exact: true }).last();
-    await expect(run).toContainText("Used 7 tools");
+    const run = supervisor.getByRole("article", { name: "Turn activity", exact: true }).last();
+    await expect(run).toContainText("Worked for");
     const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-/;
     await expect(run).not.toContainText(uuid);
     await run.getByRole("button").first().click();
+    await openStepRuns(run);
     // The chats are named from the Supervisor's mention list.
     for (const line of [
       /Searched chats for\s*touch targets/,
@@ -573,7 +596,7 @@ test("the Supervisor's chat column never overflows, whatever the live line says"
     const column = supervisor.locator(".agent-conversation");
     const overflow = () => column.evaluate((el) => el.scrollHeight - el.clientHeight);
     expect(await overflow()).toBe(0);
-    const liveLine = log.locator("[data-live-line]");
+    const liveLine = supervisor.locator("[data-chat-footer] [data-live-line]");
     // The voice line: the chat's own words while the turn has no step to name.
     await composer.fill("hold the voice line");
     await composer.press("Enter");
@@ -582,10 +605,10 @@ test("the Supervisor's chat column never overflows, whatever the live line says"
     expect(await overflow()).toBe(0);
     await interrupt.click();
     await expect(liveLine).toHaveCount(0);
-    // The step line: a command running.
+    // The dock names the running tool once it has one.
     await composer.fill("rich hold");
     await composer.press("Enter");
-    await expect(liveLine).toContainText("Running a command");
+    await expect(liveLine).toContainText("Running echo fixture");
     expect(await overflow()).toBe(0);
   } finally {
     // The Supervisor outlives each spec's cleanup; a turn left holding would refuse the next one.
@@ -854,6 +877,86 @@ test("the Supervisor's popup reads as Overview: plain updates, even edges and it
       page.getByRole("button", { name: /How are the chats doing/ }).first(),
     ).toBeVisible();
     await page.keyboard.press("Escape");
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
+});
+
+test("a chat Supervisor asked for an approval explains it as Supervisor's instruction", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", { delegate: false });
+  try {
+    await signedIn(page, "Simone", undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const supervisor = page.getByTestId("supervisor-page");
+    await expect(supervisor).toBeVisible();
+    await chooseProvider(page);
+    await supervisor
+      .getByRole("textbox", { name: "Message Codex", exact: true })
+      .fill("Send the explained approval");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(supervisor.getByRole("log")).toContainText("I asked Game QA to run the tests.");
+    // Overview's Board opens a Needs you item's review in its dialog.
+    await page.getByRole("navigation", { name: "Primary" }).locator("[data-overview-nav]").click();
+    await page
+      .getByRole("tablist", { name: "Overview view" })
+      .getByRole("tab", { name: "Board" })
+      .click();
+    await page
+      .locator('[data-board-column="Needs you"]')
+      .getByRole("button", { name: "Review Game QA" })
+      .click({ position: { x: 8, y: 6 } });
+    const card = page.getByRole("dialog", { name: "Review Needs you item" });
+    // The trigger the model was given is Supervisor's instruction, labelled as such.
+    await expect(card.locator("[data-overview-review-explanation]")).toHaveText(
+      "Game QA needs your approval, as Supervisor asked.",
+    );
+    await expect(card.locator("[data-overview-review-message]")).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "Allow once" })).toBeVisible();
+  } finally {
+    await cleanup();
+  }
+});
+
+// From main: the Supervisor chat's empty replies.
+test("an empty reply is not shown in the Supervisor's chat, nor its copy button", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", { delegate: false });
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint("ws://127.0.0.1:7429/ws"),
+    client: { kind: "test", name: "empty reply", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const log = page.getByTestId("supervisor-page").getByRole("log");
+    const send = async (text: string) => {
+      const sent = await control.requestAgent(
+        { kind: "send", sessionId: cleanup.supervisor, text },
+        crypto.randomUUID(),
+      );
+      expect(sent.outcome.status).toBe("ok");
+      await expect
+        .poll(() => control.agents.find((a) => a.id === cleanup.supervisor)?.status)
+        .toBe("done");
+    };
+    await send("primitive-empty-reply");
+    // The reply after it shows, so the empty one had its chance to.
+    await send("long-reply after");
+    await expect(log.locator("[data-message-id]").last()).toContainText("All ten steps pass.");
+    const rows = log.locator("[data-message-id]");
+    await expect(rows.nth(-3)).toContainText("primitive-empty-reply");
+    await expect(rows.nth(-2)).toContainText("long-reply after");
+    await expect(log).not.toContainText(/no response requested/i);
   } finally {
     off();
     control.disconnect();

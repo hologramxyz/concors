@@ -118,9 +118,11 @@ export class WorkspaceStore {
         CREATE TABLE IF NOT EXISTS project_setups (id TEXT PRIMARY KEY, request TEXT NOT NULL, setup TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agents (id TEXT PRIMARY KEY, info TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agent_items (position INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, item_id TEXT NOT NULL, item TEXT NOT NULL, UNIQUE(session_id, item_id));
+        CREATE INDEX IF NOT EXISTS agent_conversation_index ON agent_items (session_id, position);
         CREATE INDEX IF NOT EXISTS agent_message_index ON agent_items (session_id, position) WHERE json_extract(item, '$.kind') = 'user';
         CREATE INDEX IF NOT EXISTS agent_background_index ON agent_items (session_id) WHERE json_extract(item, '$.presentation.background') = 1;
         CREATE INDEX IF NOT EXISTS agent_sub_agent_index ON agent_items (session_id) WHERE json_extract(item, '$.presentation.type') = 'sub_agent';
+        CREATE INDEX IF NOT EXISTS agent_checklist_index ON agent_items (session_id, json_extract(item, '$.turnId'), position) WHERE json_extract(item, '$.kind') = 'plan' AND json_type(item, '$.presentation.steps') = 'array';
         CREATE TABLE IF NOT EXISTS agent_native_turns (session_id TEXT NOT NULL, native_id TEXT NOT NULL, turn_id TEXT NOT NULL, PRIMARY KEY (session_id, native_id));
         CREATE TABLE IF NOT EXISTS agent_request_errors (id TEXT PRIMARY KEY, message TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agent_queue (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, request TEXT NOT NULL);
@@ -1108,10 +1110,14 @@ export class WorkspaceStore {
       .run(provider, JSON.stringify(AgentSettingsSchema.parse(settings)), Date.now());
   }
 
-  createBackgroundAgent(info: AgentInfo): void {
+  createBackgroundAgent(info: AgentInfo, { retire = true } = {}): void {
     if (!sessionProjects(this.snapshot()).some((p) => p.id === info.projectId))
       throw new Error("Project no longer exists");
-    this.makeRoomForAgent();
+    if (retire) this.makeRoomForAgent();
+    else if (this.agents().length >= AGENT_SESSION_LIMIT)
+      throw new Error(
+        `The machine already has ${AGENT_SESSION_LIMIT} chats. Free a slot before starting a chat with custom settings.`,
+      );
     this.#db
       .prepare("INSERT INTO agents (id,info) VALUES (?,?)")
       .run(info.id, JSON.stringify(AgentInfoSchema.parse(info)));
@@ -1598,19 +1604,23 @@ export class WorkspaceStore {
       text.length > limit ? text.slice(0, limit) + "\n[Display truncated]" : text;
     const value = AgentItemSchema.parse({
       ...item,
-      revision: (this.agentItem(item.sessionId, item.id)?.revision ?? -1) + 1,
+      revision: 0,
       text: bound(item.text, item.trigger ? 100000 : 16000),
       detail: bound(item.detail, 16000),
       title: bound(item.title, 240),
     });
-    this.#db
+    // Drain RETURNING to SQLITE_DONE so an autocommit failure surfaces before the item is emitted.
+    const [saved] = this.#db
       .prepare(
-        "INSERT INTO agent_items (session_id, item_id, item) VALUES (?, ?, ?) ON CONFLICT(session_id, item_id) DO UPDATE SET item=excluded.item",
+        `INSERT INTO agent_items (session_id, item_id, item) VALUES (?, ?, ?)
+         ON CONFLICT(session_id, item_id) DO UPDATE SET item = json_replace(
+           excluded.item, '$.revision', COALESCE(json_extract(agent_items.item, '$.revision'), 0) + 1
+         ) WHERE COALESCE(json_extract(agent_items.item, '$.revision'), 0) < ${Number.MAX_SAFE_INTEGER}
+         RETURNING position, json_extract(item, '$.revision') AS revision`,
       )
-      .run(item.sessionId, item.id, JSON.stringify(value));
-    const saved = this.agentItem(item.sessionId, item.id);
+      .all(value.sessionId, value.id, JSON.stringify(value));
     if (!saved) throw new Error("Agent item was not saved");
-    return saved;
+    return { ...value, position: Number(saved["position"]), revision: Number(saved["revision"]) };
   }
   agentTurnItems(sessionId: string, turnId: string): AgentItem[] {
     return this.#db
@@ -1727,13 +1737,35 @@ export class WorkspaceStore {
       !!this.#db
         .prepare("SELECT 1 FROM agent_items WHERE session_id = ? AND position > ? LIMIT 1")
         .get(id, last);
+    const agent = this.agent(id);
+    const activePlan =
+      agent.turnId && (agent.status === "working" || agent.status === "needs_input")
+        ? this.activeAgentPlan(id, agent.turnId)
+        : undefined;
     return {
-      agent: this.agent(id),
+      agent,
       items,
       hasMore,
       hasNewer,
+      ...(activePlan ? { activePlan } : {}),
       liveSubAgents: this.liveSubAgents(id),
     };
+  }
+  private activeAgentPlan(id: string, turnId: string): AgentItem | undefined {
+    const row = this.#db
+      .prepare(
+        `SELECT position, item FROM agent_items
+         WHERE session_id = ? AND json_extract(item, '$.turnId') = ?
+         AND json_extract(item, '$.kind') = 'plan' AND json_type(item, '$.presentation.steps') = 'array'
+         ORDER BY position DESC LIMIT 1`,
+      )
+      .get(id, turnId);
+    return row
+      ? AgentItemSchema.parse({
+          ...JSON.parse(String(row["item"])),
+          position: Number(row["position"]),
+        })
+      : undefined;
   }
   /** A chat's running sub-agents, oldest first, however far back in its history they started. */
   private liveSubAgents(id: string): AgentItem[] {

@@ -1,6 +1,16 @@
 import { ApiError } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
-import type { AgentInfo, TerminalInfo, WorkspaceSnapshot } from "@concors/protocol";
+import {
+  HEARTBEAT_INTERVAL_MS,
+  type AgentInfo,
+  type TerminalInfo,
+  type WorkspaceSnapshot,
+} from "@concors/protocol";
+/**
+ * How long a socket the app came back to has to answer before it is replaced. One that survived
+ * the suspension answers at once; one iOS dropped without closing never does.
+ */
+export const WAKE_PROBE_MS = 4_000;
 /** A user action is required; repeating the same access request must not loop indefinitely. */
 export class ConnectionAccessError extends Error {}
 export interface ConnectionSnapshot {
@@ -34,6 +44,7 @@ export class ConnectionController {
   private abort: AbortController | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private deadline: ReturnType<typeof setTimeout> | undefined;
+  private probe: ReturnType<typeof setTimeout> | undefined;
   private connection: DaemonConnection | null = null;
   private cleanup: (() => void)[] = [];
   constructor(
@@ -72,9 +83,38 @@ export class ConnectionController {
   /**
    * The app is back in front. A socket that survived is kept; one that died while the app was
    * away is replaced now instead of after its backoff.
+   *
+   * A socket can also die without closing while the app is suspended. It still looks ready, and
+   * the heartbeat watchdog would take up to 45 s to give up on it, with the chat stuck meanwhile.
+   * So one that has missed a heartbeat is asked something: anything back within a few seconds
+   * keeps it, and silence replaces it straight away.
    */
   wake = (): void => {
-    if (!this.available || this.disposed || this.blocked || this.value.phase !== "error") return;
+    if (!this.available || this.disposed || this.blocked) return;
+    const connection = this.connection;
+    if (this.value.phase === "ready" && connection) {
+      const since = connection.lastMessageAt;
+      if (this.probe || Date.now() - since <= HEARTBEAT_INTERVAL_MS) return;
+      const generation = this.generation;
+      void connection.requestTerminal({ kind: "list" }, newRequestId()).catch(() => {
+        /* Only whether anything arrives matters. */
+      });
+      this.probe = setTimeout(() => {
+        this.probe = undefined;
+        if (
+          generation !== this.generation ||
+          !this.available ||
+          this.disposed ||
+          connection.lastMessageAt !== since
+        )
+          return;
+        this.stopAttempt();
+        this.failures = 0;
+        void this.attempt();
+      }, WAKE_PROBE_MS);
+      return;
+    }
+    if (this.value.phase !== "error") return;
     this.stopAttempt();
     this.failures = 0;
     void this.attempt();
@@ -99,6 +139,8 @@ export class ConnectionController {
     this.abort?.abort();
     clearTimeout(this.timer);
     clearTimeout(this.deadline);
+    clearTimeout(this.probe);
+    this.probe = undefined;
     for (const off of this.cleanup) off();
     this.cleanup = [];
     this.connection?.disconnect();

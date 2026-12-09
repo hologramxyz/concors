@@ -25,6 +25,7 @@ import { SidebarNotice } from "@/notifications/provider";
 import { UpdateBadge } from "@/update/update-badge";
 import { MachineSwitcher } from "@/workspace/machine-switcher";
 import type { Host } from "@/workspace/machines";
+import { settings, schedules, webhooks, pullRequests } from "@/startup/desktop-chunks";
 
 interface AppSidebarProps {
   collapsed: boolean;
@@ -56,6 +57,7 @@ interface AppSidebarProps {
   guest: boolean;
   /** The workspace is loaded, so Set up Concors has something to work on. */
   canSetup: boolean;
+  whatsNew: React.ComponentProps<typeof AccountMenu>["whatsNew"];
   onSignIn: () => void;
   onSignOut: () => void;
   execute: (operation: WorkspaceOperation) => Promise<void>;
@@ -126,13 +128,19 @@ export function AppSidebar(props: AppSidebarProps) {
               selected={props.view === "schedules"}
               compact={false}
               onClick={props.onOpenSchedules}
+              onIntent={schedules.preload}
             />
-            <WebhooksNav selected={props.view === "webhooks"} onClick={props.onOpenWebhooks} />
+            <WebhooksNav
+              selected={props.view === "webhooks"}
+              onClick={props.onOpenWebhooks}
+              onIntent={webhooks.preload}
+            />
             <PullRequestsNav
               workspace={props.workspace}
               selected={props.view === "pull-requests"}
               compact={false}
               onClick={() => props.onOpenPullRequests()}
+              onIntent={pullRequests.preload}
             />
           </div>
           <>
@@ -188,9 +196,11 @@ export function AppSidebar(props: AppSidebarProps) {
             collapsed={false}
             auth={props.auth}
             canSetup={props.canSetup}
+            whatsNew={props.whatsNew}
             onSignOut={props.onSignOut}
             onSignIn={props.onSignIn}
             onOpenSettings={props.onOpenSettings}
+            onSettingsIntent={settings.preload}
           />
         </div>
       </nav>

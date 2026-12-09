@@ -1,30 +1,10 @@
 import { z } from "zod";
 import { WorkspaceCommandSchema, WorkspaceProjectSchema } from "./workspace.ts";
+import { AgentApprovalModeSchema, AgentThinkingEffortSchema } from "./agent-controls.ts";
 
 const Id = z.string().uuid();
 /** Daemons that keep bots: extra Supervisors made with "create-bot" and opened by ID. */
 export const SUPERVISOR_BOTS_CAPABILITY = "supervisor-bots-v1";
-/**
- * Daemons that answer "explain": one or two plain sentences on what an item waiting on the person
- * is, why, and what happens next, written once by a small model of the chat's provider.
- */
-export const SUPERVISOR_EXPLAIN_CAPABILITY = "supervisor-explain-v1";
-/**
- * The item a session waits on the person for, as "explain" names it: the session's ID, then its
- * open request's, or "failed:" and its failed turn's. Null when nothing waits.
- */
-export function supervisorExplainKey(agent: {
-  id: string;
-  status: string;
-  turnId: string | null;
-  pending: readonly { id: string; kind: string }[];
-}): string | null {
-  const pending = agent.pending[0];
-  if (pending && (pending.kind === "approval" || pending.kind === "questions"))
-    return `${agent.id}:${pending.id}`;
-  if (agent.status === "failed") return `${agent.id}:failed:${agent.turnId ?? "none"}`;
-  return null;
-}
 /**
  * Daemons that post a status message when the person opens the Supervisor ("opened") or asks what
  * is going on, give each waiting item a pick and a safe or risky judgement with its explanation,
@@ -148,8 +128,49 @@ export function allowAllLine(result: NonNullable<SupervisorStatus["allowAll"]>):
 }
 /** What a status message with nothing in it says. */
 export const SUPERVISOR_STATUS_EMPTY = "Nothing needs you right now, and nothing new has finished.";
+const supervisorAgentSettings = {
+  effort: AgentThinkingEffortSchema.optional(),
+  mode: AgentApprovalModeSchema.optional(),
+};
 /** Daemons that answer "briefs": each session's latest reply, which Overview summarizes. */
 export const SUPERVISOR_BRIEFS_CAPABILITY = "supervisor-briefs-v1";
+export const SUPERVISOR_AGENT_SETTINGS_CAPABILITY = "supervisor-agent-settings-v1";
+/**
+ * Daemons that answer "explain": one or two plain sentences on what an item waiting on the person
+ * is, written once by a small model of the chat's own provider.
+ */
+export const SUPERVISOR_EXPLAIN_CAPABILITY = "supervisor-explain-v1";
+/**
+ * What a chat can wait on the person for, as Needs you lists it: an open request (an approval or
+ * a question), a failed turn, or a paused queue with instructions in it.
+ */
+export type SupervisorExplainItem = "request" | "failed" | "paused";
+/**
+ * The key "explain" names one waiting item by: the session's ID, then its open request's ID,
+ * "failed:" and the failed turn's ID, or "paused:" and the first queued instruction's ID. Null when
+ * the session is not waiting on that item.
+ */
+export function supervisorExplainKey(
+  agent: {
+    id: string;
+    status: string;
+    turnId: string | null;
+    pending: readonly { id: string; kind: string }[];
+    queue?: readonly { id: string }[] | undefined;
+    queuePaused?: boolean | undefined;
+  },
+  item: SupervisorExplainItem,
+): string | null {
+  const pending = agent.pending[0];
+  if (item === "request")
+    return pending && (pending.kind === "approval" || pending.kind === "questions")
+      ? `${agent.id}:${pending.id}`
+      : null;
+  if (item === "failed")
+    return agent.status === "failed" ? `${agent.id}:failed:${agent.turnId ?? "none"}` : null;
+  const head = agent.queuePaused ? agent.queue?.[0] : undefined;
+  return head ? `${agent.id}:paused:${head.id}` : null;
+}
 /**
  * The start of a session's latest turn: what it was asked and the last thing it replied, enough
  * for a line each, never the transcript.
@@ -164,20 +185,20 @@ export const SupervisorBriefSchema = z.object({
 });
 export type SupervisorBrief = z.infer<typeof SupervisorBriefSchema>;
 /**
- * Where a message to Supervisor ends and the agents and workspaces it @-mentions begin, one JSON
- * line each. What follows is for the model to resolve, so previews of the message stop here.
- */
-/**
  * A reply that says nothing: "No response requested.", in any case, with or without its stop.
- * Claude gives one to a message that asked for nothing; the app never shows it.
+ * Claude gives one to a message that asked for nothing; the Supervisor chat never shows it.
  */
-/** Why a hand-off to or from a deleted bot ended. */
-export const BOT_DELETED = "Bot deleted";
-
 export function emptyReply(text: string): boolean {
   return /^no response requested\.?$/i.test(text.trim());
 }
 
+/** Why a hand-off to or from a deleted bot ended. */
+export const BOT_DELETED = "Bot deleted";
+
+/**
+ * Where a message to Supervisor ends and the agents and workspaces it @-mentions begin, one JSON
+ * line each. What follows is for the model to resolve, so previews of the message stop here.
+ */
 export const SUPERVISOR_REFERENCES_MARKER = "\n\nConcors references (resolve by ID):\n";
 /** The native iOS host supplies the recipients it actually disclosed, never the model. */
 export const SupervisorSharingSchema = z.object({
@@ -266,8 +287,8 @@ export const SupervisorRequestSchema = z.object({
     z.object({ kind: z.literal("status") }),
     z.object({ kind: z.literal("briefs"), sessionIds: z.array(Id).max(64) }),
     /**
-     * A waiting item's explanation: answered once it is written, has failed or took too long.
-     * `key` names the item: the session's ID, then its request's ID, or "failed:" and its turn's.
+     * A waiting item's written explanation, answered once it is written, skipped, has failed or
+     * took too long. `key` names the item (see `supervisorExplainKey`).
      */
     z.object({ kind: z.literal("explain"), sessionId: Id, key: z.string().min(1).max(300) }),
     /**
@@ -412,9 +433,19 @@ export const SupervisorControlSchema = z.object({
       projectId: Id,
       provider: z.string().min(1).max(128),
       model: z.string().max(1024).optional(),
+      ...supervisorAgentSettings,
       name: z.string().trim().min(1).max(120).optional(),
       open: z.boolean().default(true),
     }),
+    z
+      .object({
+        kind: z.literal("configure"),
+        sessionId: Id,
+        ...supervisorAgentSettings,
+      })
+      .refine((op) => op.effort !== undefined || op.mode !== undefined, {
+        message: "Choose a thinking effort or approval mode to change.",
+      }),
     z.object({ kind: z.literal("workspace"), command: WorkspaceCommandSchema }),
     z.object({ kind: z.literal("open-session"), sessionId: Id }),
     z.object({

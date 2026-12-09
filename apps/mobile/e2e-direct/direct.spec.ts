@@ -7,7 +7,7 @@ import { DaemonConnection, describeDaemonEndpoint } from "@concors/daemon-client
 import type { WorkspaceOperation } from "@concors/protocol";
 import { demoMe } from "../src/demo/fixtures";
 import { scrollTimelineUp } from "../e2e/support/swipe";
-import { chooseProvider } from "../../../e2e/support/agents.ts";
+import { chooseProvider, openStepRuns } from "../../../e2e/support/agents.ts";
 
 test("mobile connects without cloud login and shares real daemon chat, panes and terminal sessions", async ({
   page,
@@ -188,7 +188,10 @@ test("mobile connects without cloud login and shares real daemon chat, panes and
     await expect.poll(() => agents()[0]?.status).toBe("done");
     await input.fill("primitive-read");
     await ui.getByRole("button", { name: "Send message", exact: true }).click();
-    await ui
+    const activity = ui.getByRole("article", { name: "Turn activity", exact: true }).last();
+    await activity.getByRole("button", { name: /^Worked for/ }).click();
+    await openStepRuns(activity);
+    await activity
       .getByRole("article", { name: "Tool call", exact: true })
       .filter({ hasText: "src/app.ts" })
       .getByRole("button")

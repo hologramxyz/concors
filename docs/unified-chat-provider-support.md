@@ -11,6 +11,26 @@ Concors has six built-in integrations:
 Codex, Claude Code, OpenCode, Pi, GitHub Copilot, and Oh My Pi (OMP). OMP remains
 disabled by default.
 
+Antigravity is offered beside Codex, Claude Code and OpenCode (setup, the model
+picker before it is installed, and a terminal profile running `agy`), but it has
+no adapter of its own: its CLI serves ACP (`agy acp`), so chats use the shared ACP
+transport. Its terminal profile keeps a fixed UUID id and opens a `shell` pane,
+because a new name in `PaneProfileSchema` or `TerminalProfileIdSchema` would make
+older clients reject the workspace. Closed Antigravity chats resume like the
+others: lists keyed by engine know it by its provider id.
+
+Antigravity signs in with Google from Concors, the way its own ACP terminal sign-in
+does: `agy acp --login` prints a Google link, then waits on stdin for the code that
+page shows, and that process holds the link's PKCE verifier, so it runs until the
+code arrives. `agy` has no status command and keeps its credentials where Concors
+cannot read them, so the account check opens an ACP session and reads "signed out"
+from its `-32000` refusal. The check runs in a folder of its own
+(`~/.concors/antigravity-check`), because Resume a chat lists an agent's sessions by
+folder, and `agy` keeps every session it opens, so the check deletes its own
+(`agy conversations clean --yes <id>`). No ACP answer names the Google account, so
+the label is read from the check's own `agy` log (`applyAuthResult: email=…`), which
+is then removed; without that line no account is shown.
+
 There are also 38 opt-in ACP presets and configurable profiles with their own
 label, executable arguments, environment, and model filter. The
 [preset metadata](../packages/protocol/src/provider-presets.ts) and
@@ -45,6 +65,11 @@ version that was installed. The `npx` ACP adapters install the exact version the
 catalog command names, since nothing offers updates for them afterwards.
 They do not replace a system installation. The CLI uses the user's existing
 account and credentials; Concors does not resell inference.
+
+Antigravity is not on npm: Install runs Google's own installer
+(`install.sh` through bash, or `install.ps1` through PowerShell on Windows), which
+puts `agy` in `~/.local/bin` or `%LOCALAPPDATA%\agy\bin`, both on the agents'
+PATH. An install that finishes without `agy` being found is reported as failed.
 
 Provider configuration is written atomically with private file permissions on
 POSIX systems. Clients can see saved environment keys and MCP server names, but

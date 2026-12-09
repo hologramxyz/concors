@@ -3,6 +3,7 @@ import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import type { Highlight, Highlights } from "../src/whats-new/model.ts";
 import { desktopVersion, repoRoot } from "./release-version.ts";
 
 // Writes the `release.json` published alongside the builds. The control plane reads only this
@@ -39,6 +40,7 @@ export interface ReleaseManifest {
   version: string;
   publishedAt: string;
   notes: string;
+  highlights: Highlight[];
   artifacts: ReleaseArtifact[];
 }
 
@@ -104,6 +106,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const notes =
     option("--notes") ??
     (notesFile ? (await readFile(notesFile, "utf8")).trim() : `Concors ${version}.`);
+  const highlights = JSON.parse(
+    await readFile(join(repoRoot, "apps/desktop/src/whats-new/highlights.json"), "utf8"),
+  ) as Highlights;
 
   const artifacts = await collectArtifacts(directory, version);
   if (artifacts.length === 0)
@@ -113,6 +118,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     version,
     publishedAt: new Date().toISOString(),
     notes,
+    highlights: highlights[version] ?? [],
     artifacts,
   };
   const path = join(directory, "release.json");

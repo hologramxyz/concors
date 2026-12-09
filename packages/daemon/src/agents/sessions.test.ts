@@ -7,6 +7,7 @@ import { DaemonConnection, describeDaemonEndpoint } from "@concors/daemon-client
 import {
   WS_PATH,
   type AgentInfo,
+  type AgentItem,
   type AgentOperation,
   type AgentUpload,
   type DaemonMessage,
@@ -122,6 +123,52 @@ async function setup(resumeError?: string) {
   expect(providers).toHaveLength(1);
   return { a, b, id, url };
 }
+it("reloads a chat's MCP servers by restarting its agent, keeping the conversation", async () => {
+  const { a, id } = await setup();
+  expect((await action(a, { kind: "send", sessionId: id, text: "hello" })).outcome.status).toBe(
+    "ok",
+  );
+  await expect.poll(() => a.agents.find((agent) => agent.id === id)?.status).toBe("done");
+  const threadId = a.agents.find((agent) => agent.id === id)?.threadId;
+  const names = (outcome: { servers?: { name: string }[] }) =>
+    outcome.servers?.map((server) => server.name);
+  // A server added with the CLI's own command while the chat runs: its agent does not see it.
+  TestAgentProvider.addedMcpServers = ["paper"];
+  try {
+    const before = (await action(a, { kind: "mcp-status", sessionId: id })).outcome;
+    expect(names(before as { servers?: { name: string }[] })).not.toContain("paper");
+    const reloaded = await action(a, { kind: "mcp-reload", sessionId: id });
+    expect(reloaded.outcome.status).toBe("ok");
+    expect(names(reloaded.outcome as { servers?: { name: string }[] })).toContain("paper");
+    // A fresh agent, resuming the same conversation rather than starting another.
+    expect(providers).toHaveLength(2);
+    expect(providers[0]!.closed).toBe(true);
+    expect(providers[1]!.requests.find((r) => r.method === "thread/resume")?.params).toMatchObject({
+      threadId,
+    });
+    const read = await action(a, { kind: "read", sessionId: id });
+    if (read.outcome.status !== "ok") throw new Error(read.outcome.message);
+    expect(read.outcome.conversation.items.some((item) => item.text === "hello")).toBe(true);
+  } finally {
+    TestAgentProvider.addedMcpServers = [];
+  }
+});
+
+it("does not reload a chat's servers while it is working", async () => {
+  const { a, id } = await setup();
+  expect(
+    (await action(a, { kind: "send", sessionId: id, text: "Please approve the test command" }))
+      .outcome.status,
+  ).toBe("ok");
+  await expect.poll(() => a.agents.find((agent) => agent.id === id)?.status).toBe("needs_input");
+  const refused = await action(a, { kind: "mcp-reload", sessionId: id });
+  expect(refused.outcome).toMatchObject({
+    status: "error",
+    message: expect.stringMatching(/finish/),
+  });
+  expect(providers).toHaveLength(1);
+});
+
 it("starting a chat in its pane leaves a layout edit made from the snapshot before it valid", async () => {
   const { a } = await setup();
   const project = a.workspace!.projects[0]!;
@@ -210,6 +257,51 @@ it("streams one shared turn, reconnects without replay, persists history and res
   expect(providers).toHaveLength(2);
   expect(TestAgentProvider.turns).toBe(count + 1);
 });
+it("persists each interleaved delta with a stable position and a new revision", async () => {
+  const { a, b, id } = await setup();
+  await action(a, { kind: "send", sessionId: id, text: "hold the stream" });
+  await expect.poll(() => b.agents[0]?.turnId?.startsWith("turn-")).toBe(true);
+  const provider = providers[0]!;
+  const ids = ["streamed-message", "streamed-command"];
+  const received: AgentItem[] = [];
+  b.onAgent((event) => {
+    if (event.type === "agent.item" && ids.includes(event.item.id)) received.push(event.item);
+  });
+
+  provider.emit("item/agentMessage/delta", { itemId: ids[0], delta: "first" });
+  await expect.poll(() => received.length).toBe(1);
+  const first = received[0]!;
+  expect(first).toMatchObject({ text: "first", revision: 0, status: "running" });
+  expect(first.position).toBeGreaterThan(0);
+
+  provider.emit("item/commandExecution/outputDelta", { itemId: ids[1], delta: "stdout" });
+  provider.emit("item/agentMessage/delta", { itemId: ids[0], delta: " repeated" });
+  provider.emit("item/agentMessage/delta", { itemId: ids[0], delta: " repeated" });
+  provider.emit("item/commandExecution/outputDelta", { itemId: ids[1], delta: "x".repeat(16000) });
+  await expect.poll(() => received.length).toBe(5);
+  const [, command, second, third, output] = received;
+  expect(second).toEqual({ ...first, text: "first repeated", revision: 1 });
+  expect(third).toEqual({ ...first, text: "first repeated repeated", revision: 2 });
+  expect(command).toMatchObject({ detail: "stdout", revision: 0 });
+  expect(command!.position).toBeGreaterThan(first.position);
+  expect(output).toEqual({
+    ...command,
+    detail: "stdout" + "x".repeat(15994) + "\n[Display truncated]",
+    revision: 1,
+  });
+  a.disconnect();
+  b.disconnect();
+  await server!.close();
+  const reconnected = await open(await boot());
+  const { outcome } = await action(reconnected, { kind: "read", sessionId: id });
+  expect(outcome.status).toBe("ok");
+  if (outcome.status !== "ok") throw new Error(outcome.message);
+  expect(outcome.conversation.items.filter((item) => ids.includes(item.id))).toEqual([
+    third,
+    output,
+  ]);
+});
+
 it("answers approvals once across clients, tracks input/failure and ignores late completion", async () => {
   const { a, b, id } = await setup();
   await action(a, { kind: "send", sessionId: id, text: "approve command" });

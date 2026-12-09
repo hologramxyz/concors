@@ -20,6 +20,9 @@ export function mcpStatusLabel(status: string): {
       return { label: "Starting", tone: "muted" };
     case "disabled":
       return { label: "Turned off", tone: "muted" };
+    // Added since the chat's agent started (Antigravity), so it loads only once reloaded.
+    case "reload":
+      return { label: "Reload to load", tone: "warning" };
     case "bearerToken":
     case "oAuth":
       return { label: "Signed in", tone: "ok" };

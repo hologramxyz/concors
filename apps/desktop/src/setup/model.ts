@@ -1,4 +1,6 @@
+import type { Machine } from "@concors/api-client";
 import type { AgentAccount, AgentInfo, ProviderStatus, WorkspaceSnapshot } from "@concors/protocol";
+import { LOCAL_HOST, type Host } from "@/workspace/machines";
 import { mainPane } from "@/workspace/tab-title";
 
 /** The steps, in order, as the rail lists them. */
@@ -49,4 +51,24 @@ export function firstChatTarget(workspace: WorkspaceSnapshot | null | undefined)
     project.tabs[0];
   const pane = tab && mainPane(tab);
   return { project, tab, sessionId: pane?.profile === "chat" ? pane.sessionId : null };
+}
+
+/**
+ * The machine Concors is already on, when it is not this computer. Someone who opens setup again
+ * from the menu while on a cloud machine or their own server carries on with it rather than being
+ * offered another. Until the machine list loads it counts as a cloud machine, so the step does not
+ * jump from the size picker to the machine; a machine no longer in the list is not followed.
+ */
+export function currentMachine(
+  selected: Pick<Host, "machineId" | "label">,
+  machines: readonly Pick<Machine, "id" | "name" | "provider">[] | null,
+): { where: "cloud" | "server"; machineId: string; name: string } | null {
+  if (selected.machineId === LOCAL_HOST.machineId) return null;
+  const machine = machines?.find((candidate) => candidate.id === selected.machineId);
+  if (machines && !machine) return null;
+  return {
+    where: machine?.provider === "external" ? "server" : "cloud",
+    machineId: selected.machineId,
+    name: machine?.name ?? selected.label,
+  };
 }

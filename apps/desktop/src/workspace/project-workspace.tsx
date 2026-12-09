@@ -1,7 +1,7 @@
 import { WindowControls } from "@/window/controls";
 import { useWindowChrome } from "@/window/context";
 import { FilesToggle } from "@/files/sidebar";
-import { FileTab, FileTabLabel } from "@/files/file-tab";
+import { fileTab, fileTabLabel } from "@/startup/desktop-chunks";
 import { useFiles, fileScope } from "@/files/context";
 import { ProjectFileLinks } from "@/files/provider";
 import { useCommand } from "@/shortcuts/context";
@@ -132,6 +132,7 @@ export function ProjectWorkspace({
   // mirrors the state so blur after Enter/Escape cannot commit twice or resurrect a cancelled edit.
   const [renaming, setRenaming] = useState<{ tabId: string; value: string } | null>(null);
   const renameRef = useRef<{ tabId: string; value: string } | null>(null);
+  const menuRenameTabId = useRef<string | null>(null);
   const setRename = (next: { tabId: string; value: string } | null) => {
     renameRef.current = next;
     setRenaming(next);
@@ -509,13 +510,18 @@ export function ProjectWorkspace({
                     <ContextMenu.Content
                       className="z-50 min-w-40 rounded-[calc(var(--radius)+(0.25rem+1px)*var(--concentric))] border bg-popover p-1 text-ui text-popover-foreground shadow-md"
                       onCloseAutoFocus={(event) => {
-                        // Keep focus on the rename input instead of returning it to the tab.
-                        if (renameRef.current?.tabId === tab.id) event.preventDefault();
+                        if (menuRenameTabId.current !== tab.id) return;
+                        menuRenameTabId.current = null;
+                        event.preventDefault();
+                        // Mount the editor after the menu releases its focus trap.
+                        startRename(tab);
                       }}
                     >
                       <ContextMenu.Item
                         disabled={!connected}
-                        onSelect={() => startRename(tab)}
+                        onSelect={() => {
+                          menuRenameTabId.current = tab.id;
+                        }}
                         className="flex items-center gap-2 rounded px-2 py-1.5 outline-none focus:bg-accent data-disabled:opacity-40"
                       >
                         <Pencil className="size-4" /> Rename tab
@@ -533,7 +539,7 @@ export function ProjectWorkspace({
                 </ContextMenu.Root>
               ))}
               {projectFiles.map((file) => (
-                <FileTabLabel key={file.id} file={file} />
+                <fileTabLabel.Component key={file.id} file={file} />
               ))}
             </TabStrip>
             <NewTabMenu
@@ -562,7 +568,7 @@ export function ProjectWorkspace({
           <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
             {activeFile && (
               <ProjectFileLinks project={{ ...project, directory: activeFile.directory }}>
-                <FileTab key={activeFile.id} file={activeFile} />
+                <fileTab.Component key={activeFile.id} file={activeFile} />
               </ProjectFileLinks>
             )}
             {/* Recent projects' visited tabs stay mounted, so switching back to one is instant. */}

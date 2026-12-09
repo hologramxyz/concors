@@ -85,9 +85,10 @@ test("Overview counts what needs you, and its board's card opens the review", as
   await expect(card.getByRole("heading")).toHaveText("Wants to write haiku.txt");
   await expect(card.getByRole("link")).toHaveCount(0);
   await card.getByRole("button", { name: "Details" }).click();
-  const file = card.locator("[data-overview-review-details] p[title]");
+  const file = card.locator("[data-overview-review-details] p", { hasText: /^haiku\.txt$/ });
   await expect(file).toHaveText("haiku.txt");
-  await expect(file).toHaveAttribute("title", /^\/.*\/haiku\.txt$/);
+  await file.hover();
+  await expect(page.getByRole("tooltip")).toHaveText(/^\/.*\/haiku\.txt$/);
   expect(await card.evaluate((el) => el.innerText)).not.toMatch(/\/(Users|tmp|var|private)\//);
   // The order: title, the request, then the answers.
   const tops = await card.evaluate((el) =>
@@ -283,30 +284,6 @@ test("needs you is yellow everywhere, with readable counts, and red only for fai
   await expect.poll(count).toBeLessThanOrEqual(before);
 });
 
-test("a failed step in the Supervisor's chat says what happened in plain words, its output behind the chevron", async ({
-  page,
-}) => {
-  await signedIn(page, undefined, undefined, { supervisorLanding: true });
-  await page.goto("/");
-  const start = page.getByTestId("supervisor-page");
-  await expect(start).toBeVisible();
-  await chooseProvider(start);
-  await start
-    .getByRole("textbox", { name: "Message Codex", exact: true })
-    .fill("primitive-failed-command");
-  await start.getByRole("button", { name: "Send message", exact: true }).click();
-  const step = page.locator('article[data-tool-status="failed"]');
-  await expect(step).toBeVisible({ timeout: 20000 });
-  await expect(step.locator("[data-step-failure]")).toHaveText("Something went wrong");
-  // Never the raw output on the row: no error text, no JSON.
-  await expect(step).not.toContainText("Error: expected");
-  await expect(step).not.toContainText("{");
-  // The raw detail stays behind the row's chevron.
-  await step.getByRole("button").first().click();
-  await expect(step).toContainText("Error: expected 'Ran a command' to be 'Ran pnpm test'");
-  await expect(step.locator("[data-step-failure]")).toHaveCount(0);
-});
-
 test("an empty reply shows neither in the chat nor in the sidebar", async ({ page }) => {
   await signedIn(page, undefined, undefined, { supervisorLanding: true });
   await page.goto("/");
@@ -330,98 +307,6 @@ test("an empty reply shows neither in the chat nor in the sidebar", async ({ pag
   await expect(page.getByRole("navigation", { name: "Primary" })).not.toContainText(
     /no response requested/i,
   );
-});
-
-test("the chat timeline fades out above the composer and ends with its last message whole", async ({
-  page,
-}) => {
-  test.setTimeout(60000);
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await signedIn(page, undefined, undefined, { supervisorLanding: true });
-  await page.goto("/");
-  const start = page.getByTestId("supervisor-page");
-  await expect(start).toBeVisible();
-  await chooseProvider(start);
-  const box = start.getByRole("textbox", { name: "Message Codex", exact: true });
-  for (const text of [
-    "First",
-    "Second",
-    "Third",
-    "Fourth",
-    "Fifth",
-    "Sixth",
-    "Seventh",
-    "Eighth",
-  ].map((word) => `${word} note`)) {
-    await box.fill(text);
-    await start.getByRole("button", { name: "Send message", exact: true }).click();
-    await expect(start.getByRole("log").getByText(text, { exact: true })).toBeVisible({
-      timeout: 20000,
-    });
-    await expect(start.getByRole("button", { name: "Send message", exact: true })).toBeVisible({
-      timeout: 20000,
-    });
-  }
-  const log = start.getByRole("log", { name: "Chat timeline" });
-  const fade = start.locator("[data-chat-bottom-fade]");
-  // The page's colour over the timeline's last 24px, down to where the timeline ends.
-  await expect(fade).toHaveCSS("background-image", /linear-gradient/);
-  const [fadeBox, logBox] = [await fade.boundingBox(), await log.boundingBox()];
-  expect(fadeBox && Math.abs(fadeBox.height - 24)).toBeLessThan(1);
-  expect(
-    fadeBox && logBox && Math.abs(fadeBox.y + fadeBox.height - (logBox.y + logBox.height)),
-  ).toBeLessThan(1);
-  // At the end, the last message sits whole above the fade.
-  await expect(start.locator("[data-chat-latest]")).toHaveCount(0);
-  const last = log.locator("[data-message-id]").last();
-  await expect
-    .poll(async () => {
-      const [lastBox, edge] = [await last.boundingBox(), await fade.boundingBox()];
-      return lastBox && edge ? lastBox.y + lastBox.height - edge.y : 999;
-    })
-    .toBeLessThanOrEqual(0.5);
-  // Scrolled up, Latest floats over the fade and takes no room from the timeline.
-  await log.hover();
-  await page.mouse.wheel(0, -600);
-  const latest = start.locator("[data-chat-latest]");
-  await expect(latest.getByRole("button", { name: "Latest" })).toBeVisible();
-  const [latestBox, after, edge] = [
-    await latest.getByRole("button").boundingBox(),
-    await log.boundingBox(),
-    await fade.boundingBox(),
-  ];
-  expect(after && logBox && Math.abs(after.height - logBox.height)).toBeLessThan(1);
-  expect(latestBox && edge && latestBox.y + latestBox.height > edge.y).toBe(true);
-  // Text behind it is blurred, as behind the Supervisor's name card.
-  await expect(latest.getByRole("button", { name: "Latest" })).toHaveCSS(
-    "backdrop-filter",
-    /blur\(/,
-  );
-  expect(latestBox && after && latestBox.y + latestBox.height <= after.y + after.height + 0.5).toBe(
-    true,
-  );
-});
-
-test("a dismissed question reads as dismissed, not as a failure", async ({ page }) => {
-  await signedIn(page, undefined, undefined, { supervisorLanding: true });
-  await page.goto("/");
-  const start = page.getByTestId("supervisor-page");
-  await expect(start).toBeVisible();
-  await chooseProvider(start);
-  await start
-    .getByRole("textbox", { name: "Message Codex", exact: true })
-    .fill("primitive-dismissed-question");
-  await start.getByRole("button", { name: "Send message", exact: true }).click();
-  const row = start
-    .getByRole("log")
-    .getByRole("article", { name: "Tool call" })
-    .filter({ hasText: "Which heading style?" })
-    .last();
-  await expect(row).toBeVisible({ timeout: 20000 });
-  await expect(row.getByText("Dismissed", { exact: true })).toHaveClass(/text-muted-foreground/);
-  await expect(row.locator(".text-destructive")).toHaveCount(0);
-  await expect(row).not.toContainText("Failed");
-  await expect(row.locator("[data-step-failure]")).toHaveCount(0);
 });
 
 /** Sends a message in the open chat and waits for its turn to end or stop on a request. */

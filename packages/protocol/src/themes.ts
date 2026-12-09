@@ -8,6 +8,15 @@ export const BUILTIN_THEME_IDS = [
   "rose",
   "sand",
   "ocean",
+  // Popular editor themes (see EDITOR_THEMES in theme-presets.ts).
+  "tokyo-night",
+  "catppuccin",
+  "solarized",
+  "github",
+  "gruvbox",
+  "one",
+  "rose-pine",
+  "nord",
 ] as const;
 export const ThemeIdSchema = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
 export const ThemeColorSchema = z

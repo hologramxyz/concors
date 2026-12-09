@@ -124,7 +124,7 @@ test("a sub-agent sent to the background stays live after its turn ends, until i
     await expect(agents.getByRole("img", { name: "Agent status: Ready" })).toBeVisible();
 
     // Pinned above the composer however far the timeline moves on, and it opens from there.
-    const pinned = page.getByRole("region", { name: "Running sub-agents" });
+    const pinned = page.getByRole("region", { name: "Sub-agents" });
     const pin = pinned.getByRole("button", { name: /Explore/ });
     await expect(pin).toContainText("Check the test coverage");
     await expect(pin).toContainText("pnpm test --coverage");
@@ -140,11 +140,15 @@ test("a sub-agent sent to the background stays live after its turn ends, until i
     await pin.click();
     await expect(panel).toBeVisible();
 
-    // It finishes on its own and reports back, and leaves the pinned list.
+    // It finishes on its own and reports back, and stays pinned, finished, to be checked from
+    // there rather than by scrolling back to its row.
     await expect(row).toHaveAttribute("data-tool-status", "completed", { timeout: 10_000 });
     await expect(row).toHaveAttribute("aria-busy", "false");
     await expect(marker).toHaveCount(0);
-    await expect(pinned).toHaveCount(0);
+    await expect(pin).toHaveAttribute("data-sub-agent-state", "done");
+    await expect(pin).toContainText("Done");
+    await expect(pin).not.toContainText("pnpm test --coverage");
+    await page.screenshot({ path: test.info().outputPath("sub-agent-pinned-done.png") });
     await expect(panel.getByRole("status").filter({ hasText: "Working" })).toHaveCount(0);
     await expect(panel.getByRole("log", { name: "Sub-agent progress" })).toContainText(
       "Coverage is 82%.",

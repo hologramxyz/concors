@@ -9,8 +9,20 @@ export const PROVIDER_SUBSCRIPTIONS_CAPABILITY = "provider-subscriptions";
 export const PROVIDER_USAGE_CAPABILITY = "provider-plan-usage";
 /** The daemon lists the folders its agent CLIs were recently used in (`recent-folders`). */
 export const RECENT_AGENT_FOLDERS_CAPABILITY = "recent-agent-folders";
-/** Engines whose CLIs support an isolated credential home per provider configuration. */
-export const SUBSCRIPTION_ENGINES = ["claude", "codex"] as const;
+/**
+ * The daemon can hold several Google accounts for Antigravity, each signed in to its own `agy`
+ * folder, and switch the machine between them. Only Linux daemons offer it: on macOS and Windows
+ * `agy` keeps its Google sign-in in the system's credential store under one fixed name, so a
+ * computer there has exactly one Google account for Antigravity.
+ */
+export const ANTIGRAVITY_SUBSCRIPTIONS_CAPABILITY = "antigravity-subscriptions";
+/**
+ * Kinds of account a machine can hold several of, each in an isolated credential home: Claude,
+ * ChatGPT (Codex) and Google (Antigravity). Antigravity runs on the shared `acp` engine, so a
+ * configuration's kind is `subscriptionEngine`, not always its `engine`.
+ */
+export const SUBSCRIPTION_ENGINES = ["claude", "codex", "antigravity"] as const;
+export type SubscriptionEngine = (typeof SUBSCRIPTION_ENGINES)[number];
 
 export const ProviderIdSchema = z
   .string()
@@ -131,14 +143,31 @@ export const ProviderConfigSchema = z.object({
   subscription: z.object({ nickname: z.string().trim().min(1).max(100) }).optional(),
 });
 export type ProviderConfig = z.infer<typeof ProviderConfigSchema>;
+/**
+ * Which kind of account a configuration signs in with, when a machine can hold several of that
+ * kind: Claude and Codex by their engine; Antigravity, which runs on the shared ACP engine, by its
+ * preset and by the account configurations added for it (only Antigravity's are ACP ones).
+ */
+export function subscriptionEngine(
+  config: Pick<ProviderConfig, "id" | "engine" | "subscription">,
+): SubscriptionEngine | undefined {
+  if (config.engine === "claude" || config.engine === "codex") return config.engine;
+  if (config.engine === "acp" && (config.id === "antigravity" || config.subscription))
+    return "antigravity";
+  return undefined;
+}
 export type ProviderPreset = ProviderConfig & {
   /**
    * How Install puts the CLI in the daemon's private provider directory. An `npm` agent CLI names
    * its bare package and is installed at its newest release: vendors gate new models on the CLI
    * version, and the daemon offers updates for it anyway. An `npx` ACP adapter names the exact
-   * version its `command` was audited with, because nothing updates it afterwards.
+   * version its `command` was audited with, because nothing updates it afterwards. A `script` CLI
+   * is not on npm: Install runs its vendor's own installer (macOS/Linux shell script or Windows
+   * PowerShell script), which puts it where that vendor's guide does and keeps it updated itself.
    */
-  install?: { kind: "npm" | "npx"; package: string; bin?: string };
+  install?:
+    | { kind: "npm" | "npx"; package: string; bin?: string }
+    | { kind: "script"; unix: string; windows: string };
   installLink: string;
 };
 /**

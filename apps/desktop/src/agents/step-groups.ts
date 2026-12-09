@@ -1,21 +1,8 @@
 import type { AgentItem } from "@concors/protocol";
 import type { TimelineEntry } from "./thinking";
 import { parseToolTitle, toolDisplayName } from "./tool-label";
-import { failureWords } from "./failure-words";
 
-/**
- * A finished turn's quiet steps, folded into one summary line each run. A quiet step is a call
- * the reader needs nothing from: a command, a read, an edit, a search, an MCP call, or the
- * reasoning between them. A run ends at whatever must stay in view on its own: a message, a
- * sub-agent, a plan, a failed step, a call an open request is about, a system line. A granted
- * permission is not a line of its own: it shows on the step it was for.
- *
- * The turn in progress folds the same way, so nothing snaps into place when it ends. Its open run
- * (the one at its end, or one with calls still running) has no ✓ yet, and the step it is on now
- * leaves the run for the live line under it (see `liveStep`).
- *
- * This only rearranges what `timelineView` returns; items reach the screen unchanged.
- */
+/** Tool rows and the activity disclosure are derived from the timeline without changing history. */
 
 export type StepKind =
   "tool" | "command" | "read" | "create" | "edit" | "search" | "web" | "thinking";
@@ -134,92 +121,73 @@ function approvals(items: readonly AgentItem[], waiting: ReadonlySet<string>) {
   return { marks, used };
 }
 
-/**
- * The step the turn in progress is on: its latest call still running. A call an open request
- * names keeps its own card, so it is never this step.
- */
-export function liveStep(
+/** Keep approval cards in the timeline while annotating the calls whose requests settled. */
+export function activitySteps(
   view: readonly TimelineEntry[],
-  liveTurn: string | null,
-  waiting: ReadonlySet<string> = new Set(),
-): AgentItem | undefined {
-  if (liveTurn === null) return undefined;
-  return view
-    .flatMap((entry) => (entry.turnId === liveTurn ? (entry.group ?? [entry]) : []))
-    .findLast((item) => item.status === "running" && stepKind(item) && !waiting.has(item.id));
-}
-
-/**
- * The row the turn in progress's live line follows, or undefined when it follows the whole
- * timeline. Only the timeline's last row can hold it: a run that a Supervisor notice cut off is
- * marked live as well, and the line is shown once, after everything.
- */
-export function liveLineRow(view: readonly TimelineEntry[]): string | undefined {
-  const last = view.at(-1);
-  return last?.live ? last.id : undefined;
-}
-
-/**
- * `liveTurn` is the turn still in progress, if any. `waiting` holds the calls an open request
- * names (its `sourceItemId`), which never fold out of sight.
- */
-export function stepGroups(
-  view: readonly TimelineEntry[],
-  liveTurn: string | null,
-  waiting: ReadonlySet<string> = new Set(),
+  waiting: ReadonlySet<string>,
 ): TimelineEntry[] {
-  // Today's same-tool folds open into their calls, one row each.
   const flat = view.flatMap((entry) => entry.group ?? [entry]);
   const { marks, used } = approvals(flat, waiting);
-  const current = liveStep(view, liveTurn, waiting)?.id;
-  const out: TimelineEntry[] = [];
-  let run: TimelineEntry[] = [];
-  /** `last`: nothing in the run's turn comes after it, so in the live turn it is still open. */
-  const flush = (last: boolean) => {
-    const live =
-      run[0]?.turnId === liveTurn && (last || run.some((item) => item.status === "running"));
-    // The step in progress is the live line's, not the run's.
-    const steps = live ? run.filter((item) => item.id !== current) : run;
-    const counted = steps.filter((item) => stepKind(item) !== "thinking").length;
-    const first = run[0];
-    // One step needs no summary: it and any reasoning beside it are shown as they are.
-    if (first && counted > 1)
-      out.push({
-        ...first,
-        steps,
-        ...(live
-          ? { status: "running" as const, ...(last ? { live: true as const } : {}) }
-          : { status: runStatus(steps) }),
-      });
-    else
-      for (const item of steps)
-        out.push(stepKind(item) === "thinking" ? item : { ...item, quiet: true });
-    run = [];
-  };
-  for (const entry of flat) {
-    // A granted permission shows on the step it was for, not as a line between steps.
-    if (used.has(entry.id)) continue;
-    const approval = marks.get(entry.id);
-    const item: TimelineEntry = approval ? { ...entry, approval } : entry;
-    const kind = stepKind(item);
-    const quiet = kind && item.status !== "failed" && !waiting.has(item.id);
-    if (run[0] && run[0].turnId !== item.turnId) flush(true);
-    if (quiet) run.push(item);
-    else {
-      flush(false);
-      // A failed step reads as a plain row too, with its error; a call an open request names
-      // keeps its card, where the request is answered.
-      if (kind && kind !== "thinking" && item.status === "failed")
-        out.push({ ...item, quiet: true });
-      else out.push(item);
-    }
-  }
-  flush(true);
-  return out;
+  return flat
+    .filter((item) => !used.has(item.id))
+    .map((item) => {
+      const approval = marks.get(item.id);
+      const kind = stepKind(item);
+      const quiet = kind && kind !== "thinking" && !waiting.has(item.id);
+      if (!approval && !quiet) return item;
+      return { ...item, ...(approval ? { approval } : {}), ...(quiet ? { quiet: true } : {}) };
+    });
 }
 
-function runStatus(run: readonly AgentItem[]): AgentItem["status"] {
-  return run.some((item) => item.status === "interrupted") ? "interrupted" : "completed";
+export function isActivityStep(item: TimelineEntry): boolean {
+  return !!item.quiet || item.presentation?.type === "thinking";
+}
+
+/**
+ * Keep a turn's calls together, including failures and retries. The span keeps
+ * intervening messages and cards in order so the renderer can leave them visible.
+ */
+export function groupTurnActivity(rows: readonly TimelineEntry[]): TimelineEntry[] {
+  const view: TimelineEntry[] = [];
+  let start = 0;
+  for (let head = rows[start]; head; head = rows[start]) {
+    const turnId = head.turnId;
+    let end = start;
+    let first = -1;
+    let anchor: TimelineEntry | undefined;
+    let last = -1;
+    for (let row: TimelineEntry | undefined = head; row; row = rows[end]) {
+      // Supervisor watches can post a system notice under their own turn while this turn runs.
+      if (row.turnId !== turnId && (first === -1 || row.kind !== "system")) break;
+      if (isActivityStep(row)) {
+        if (!anchor) {
+          first = end;
+          anchor = row;
+        }
+        last = end;
+      }
+      end += 1;
+    }
+    if (!anchor) view.push(...rows.slice(start, end));
+    else {
+      view.push(
+        ...rows.slice(start, first),
+        { ...anchor, id: `activity:${anchor.id}`, activity: rows.slice(first, last + 1) },
+        ...rows.slice(last + 1, end),
+      );
+    }
+    start = end;
+  }
+  return view;
+}
+
+export function activityFailureLabel(rows: readonly TimelineEntry[]): string | undefined {
+  const failures = rows.filter(
+    (item) => item.quiet && item.status === "failed" && item.approval !== DECLINED,
+  );
+  if (!failures.length) return undefined;
+  const noun = failures.every((item) => stepKind(item) === "command") ? "command" : "step";
+  return `${failures.length} ${noun}${failures.length === 1 ? "" : "s"} failed`;
 }
 
 /**
@@ -329,20 +297,6 @@ const COMPLAINT = /^[\w.-]+: .+: \S/;
 const LISTING = /^total \d+$|^[bcdlps-][rwxsStT-]{9}[@+.]?\s/;
 
 /**
- * A failed step in plain words, as cards and notices word a failure (see `failureWords`): never
- * its raw output, which stays behind the step's chevron. Its "Exit code N" line is the row's own
- * and says nothing about why, so a command that exited non-zero did not stop unexpectedly.
- */
-export function stepFailure(item: AgentItem): string {
-  return failureWords(
-    item.detail
-      .split("\n")
-      .filter((line) => !EXIT_LINE.test(line.trim()))
-      .join("\n"),
-  );
-}
-
-/**
  * The line of a failed call's output that says what went wrong. A program's complaint on stderr
  * comes first; then a test's assertion (what it expected and got); then the first line that names
  * an error or failure; then the first line of output. The folder a command ran in, its exit code,
@@ -388,45 +342,19 @@ export function commandLine(command: string): string {
   return rest.length ? `${first.trimEnd()} …` : first;
 }
 
-/** A command step's words beside its verb: "Ran a command", "Running a command". */
-const COMMAND_TARGET = "a command";
-
-/** A search step's words beside its verb: "Searched the project", "Searching the project". */
-const SEARCH_TARGET = "the project";
-
-/** A path's last part, the file's own name: "src/cart.js" → "cart.js". */
-export function fileName(path: string): string {
-  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
-}
-
-/**
- * What the agent said a command step is for, in its own words ("Run test suite before the fix"),
- * which its row reads in place of its verb and "a command". Nothing for any other step, or a
- * command it gave no words to.
- */
-export function stepDescription(item: AgentItem, kind: StepKind): string | undefined {
-  if (kind !== "command") return undefined;
-  return item.presentation?.description?.trim() || undefined;
-}
-
-/**
- * What a step acted on: the file, "the project" for a search, or the tool's name. A command reads
- * "a command" and a search "the project": someone scanning the chat needs to know one ran and how
- * it ended, not its text or its pattern, which the row shows once opened. A file is written as
- * `short` writes it; a step row passes `fileName`, so a row reads "Edited cart.js".
- */
+/** The command preview, file, query or tool name displayed next to the verb. */
 export function stepTarget(
   item: AgentItem,
   kind: StepKind,
   short: (path: string) => string = (path) => path,
 ): string {
-  if (kind === "command") return COMMAND_TARGET;
+  if (kind === "command")
+    return commandLine(item.presentation?.command ?? item.text) || "a command";
   if (kind === "read" || kind === "edit" || kind === "create") {
     const files = item.presentation?.files ?? [];
     if (files.length > 1) return `${short(files[0]?.path ?? "")} and ${files.length - 1} more`;
     return short(files[0]?.path ?? item.text);
   }
   if (kind === "tool") return toolDisplayName(item.title);
-  if (kind === "search") return SEARCH_TARGET;
   return item.text;
 }

@@ -120,6 +120,9 @@ test("shared chat streams, handles approvals and removes detached sidebar entrie
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     const approval = second.getByRole("region", { name: "Allow command execution?" });
     await expect(approval).toBeVisible();
+    const waiting = second.locator("[data-chat-footer] [data-live-line]");
+    await expect(waiting).toHaveText("Waiting for your approval");
+    await expect(waiting.locator(".agent-shimmer, .braille-frames")).toHaveCount(0);
     // What an agent asks can be selected and copied, like the messages above it.
     const asked = approval.getByRole("heading", { name: "Allow command execution?" });
     await asked.click({ clickCount: 3 });
@@ -230,77 +233,6 @@ test("a quoted prompt in a reply copies as the Markdown the agent wrote", async 
           "> A note inside the prompt.",
         ].join("\n"),
       );
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
-test("a chat's tool steps read in plain words, with what ran behind each chevron", async ({
-  page,
-}) => {
-  test.setTimeout(60_000);
-  const directory = await mkdtemp(join(tmpdir(), "concors-plain-steps-"));
-  try {
-    await signedIn(page);
-    await page.goto("/");
-    await seedProject(page, "Plain steps", directory);
-    await page.getByRole("button", { name: "New tab options", exact: true }).click();
-    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
-    await chooseProvider(page);
-    const composer = page.getByRole("textbox", { name: "Message Codex" });
-    await composer.fill("primitive-plain-steps");
-    await page.getByRole("button", { name: "Send message", exact: true }).click();
-    const log = page.getByRole("log");
-    await expect(log).toContainText("Fixed the cart total");
-    // The finished turn's steps are one line; opened, each reads as what it did, in plain words.
-    await log.getByRole("button", { name: /^Ran 2 commands/ }).click();
-    const steps = log.getByRole("article", { name: "Tool call", exact: true });
-    await expect(steps).toHaveCount(5);
-    // A command the agent described reads as its description; one it did not, as a command.
-    const line = (index: number) => steps.nth(index).getByRole("button").first();
-    await expect(line(0)).toHaveAccessibleName("Run test suite before the fix");
-    await expect(line(1)).toHaveAccessibleName("Ran a command");
-    // A file by its own name, never its folder; a search as searching the project.
-    await expect(line(2)).toHaveAccessibleName("Read README.md");
-    await expect(line(3)).toHaveAccessibleName(/^Edited cart\.js/);
-    await expect(line(4)).toHaveAccessibleName("Searched the project");
-    // One space's width between the verb and what it acted on, not the row's wider gap.
-    for (const index of [1, 2, 4]) {
-      const gap = await steps.nth(index).evaluate((row) => {
-        const words = [...row.querySelectorAll("span")].filter(
-          (span) => span.children.length === 0 && span.textContent?.trim(),
-        );
-        const [verb, target] = words;
-        if (!verb || !target) return -1;
-        return target.getBoundingClientRect().left - verb.getBoundingClientRect().right;
-      });
-      expect(gap).toBeGreaterThan(1);
-      expect(gap).toBeLessThan(6);
-    }
-    expect(await log.innerText()).not.toContain(directory);
-    await page.screenshot({
-      path: test.info().outputPath("chat-tool-steps.png"),
-      animations: "disabled",
-    });
-    // The command itself, its output and the search's pattern stay behind the chevron.
-    await line(0).click();
-    await expect(steps.nth(0)).toContainText("pnpm test --filter cart");
-    await expect(steps.nth(0)).toContainText("Tests 12 passed");
-    await line(4).click();
-    await expect(steps.nth(4)).toContainText("calculateTotal");
-
-    // An approval leads with the same plain words; its command is behind "Review request details".
-    await composer.fill("Please approve the described command");
-    await page.getByRole("button", { name: "Send message", exact: true }).click();
-    const card = page.locator("[data-pending-input]");
-    await expect(card.locator("[data-pending-plain]")).toHaveText("Run the test suite");
-    await expect(card).not.toContainText("pnpm test");
-    const details = card.getByRole("button", { name: "Review request details" });
-    await expect(details).toHaveAttribute("aria-expanded", "false");
-    await details.click();
-    await expect(card).toContainText("pnpm test");
-    await card.getByRole("button", { name: "Decline", exact: true }).click();
-    await expect(card).toHaveCount(0);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

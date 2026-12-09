@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { AgentItem } from "@concors/protocol";
 import {
   advanceVoice,
   CALM_LINES,
-  genericLive,
   HOLD_MS,
   nextChange,
   pickLine,
@@ -28,21 +26,6 @@ function seeded(seed: number): Random {
 
 const playful = new Set<string>(PLAYFUL_LINES);
 const calm = new Set<string>(CALM_LINES);
-
-const item = (extra: Partial<AgentItem>): AgentItem => ({
-  id: "item",
-  sessionId: "session",
-  turnId: "turn",
-  position: 0,
-  revision: 0,
-  kind: "tool",
-  title: "Tool",
-  text: "",
-  detail: "",
-  status: "running",
-  createdAt: "2026-11-26T00:00:00.000Z",
-  ...extra,
-});
 
 describe("pickLine", () => {
   it("is playful about one pick in five", () => {
@@ -138,26 +121,5 @@ describe("a wait's voice", () => {
     const voice = { ...startVoice(undefined, 0, random), since: 25_000 };
     expect(nextChange(voice)).toBe(STILL_AFTER_MS);
     expect(advanceVoice(voice, STILL_AFTER_MS, random).line).toBe(STILL_WORKING);
-  });
-});
-
-describe("genericLive", () => {
-  it("is generic with no step, or only reasoning", () => {
-    expect(genericLive(undefined, undefined)).toBe(true);
-    expect(genericLive(item({ presentation: { type: "thinking" } }), undefined)).toBe(true);
-  });
-
-  it("lets facts win: a step it can name, or a request it waits on", () => {
-    const shell = item({ title: "Run command", presentation: { type: "shell", command: "ls" } });
-    const read = item({
-      title: "Read file",
-      presentation: { type: "files", fileOperation: "read", files: [{ path: "a.ts", diff: "" }] },
-    });
-    const tool = item({ title: "concors_control", presentation: { type: "mcp", input: "{}" } });
-    for (const step of [shell, read, tool]) expect(genericLive(step, undefined)).toBe(false);
-    expect(genericLive(undefined, "Waiting for your approval")).toBe(false);
-    expect(
-      genericLive(item({ presentation: { type: "thinking" } }), "Waiting for your input"),
-    ).toBe(false);
   });
 });

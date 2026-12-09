@@ -221,9 +221,31 @@ export function WebhooksPage({
                     {trigger.prompt}
                   </p>
                 )}
-                <p className="font-mono text-xs text-muted-foreground">
-                  Secret ending in ••••{trigger.secretHint}
-                </p>
+                {trigger.secretPending ? (
+                  // Made by an agent, which never sees the secret: no one has it yet, so taking it
+                  // stops nothing that already works.
+                  <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed p-3">
+                    <p className="min-w-0 flex-1 text-muted-foreground">
+                      An agent made this webhook. Get its secret to connect a service to it; it is
+                      shown once.
+                    </p>
+                    <Button
+                      size="sm"
+                      disabled={pending || !available}
+                      aria-label={`Get secret for ${trigger.name}`}
+                      onClick={() =>
+                        run({ kind: "rotate", id: trigger.id, expectedRevision: trigger.revision })
+                      }
+                    >
+                      <KeyRound />
+                      Get secret
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="font-mono text-xs text-muted-foreground">
+                    Secret ending in ••••{trigger.secretHint}
+                  </p>
+                )}
               </div>
               <details className="border-t">
                 <summary className="cursor-pointer px-4 py-3 text-muted-foreground hover:bg-muted/50 sm:px-5">

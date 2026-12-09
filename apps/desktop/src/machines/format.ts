@@ -59,6 +59,16 @@ export function isSettingUp(
   return isExternal(machine) ? !machine.agentInstalledAt : machine.agentInstalledAt === null;
 }
 
+/**
+ * Why Concors is not installing on a server that is setting up: the install's own error, or else
+ * the certificate's, since the install cannot start without one (a DNS outage stops it there).
+ */
+export function setupProblem(
+  machine: Pick<Machine, "agentError" | "certificateError">,
+): string | null {
+  return machine.agentError ?? machine.certificateError ?? null;
+}
+
 export type StatusTone = "neutral" | "pending" | "success" | "danger";
 
 export const STATUS_TONE: Record<MachineStatus, StatusTone> = {

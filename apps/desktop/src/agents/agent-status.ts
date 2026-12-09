@@ -1,3 +1,4 @@
+import { agentCli } from "./account-name";
 import {
   agentProviderName,
   type AgentInfo,
@@ -65,7 +66,7 @@ export function chatAgentStatus(agent: AgentInfo): AgentStatus {
   const status = agentDisplayStatus(agent);
   return {
     id: agent.id,
-    provider: agent.engine ?? agent.provider,
+    provider: agentCli(agent),
     providerName: agent.providerLabel ?? agentProviderName(agent.provider),
     running: status === "starting" || status === "working",
     status: AGENT_STATUS[status],

@@ -11,9 +11,6 @@ import {
 } from "@/supervisor/reference-text";
 import { SupervisorReferencePicker } from "@/supervisor/references";
 import { MentionMenu } from "@/supervisor/mention-menu";
-import { mentionedBot } from "@/supervisor/reference-text";
-import { BotIcon } from "@/supervisor/bot-icon";
-import { BotShapeContext } from "@/supervisor/bot-shape-context";
 import { useMentionBackdrop } from "./use-mention-backdrop";
 import { SupervisorClosedReferences, SupervisorReferences } from "@/supervisor/reference-context";
 import { AgentDraftScopeContext, useAgentDraft, type InputDraft as Draft } from "./draft";
@@ -45,6 +42,7 @@ import {
   MAX_AGENT_IMAGE_BYTES,
   MAX_MESSAGE_ATTACHMENTS,
   MAX_UPLOAD_BYTES,
+  SUPERVISOR_AGENT_SETTINGS_CAPABILITY,
   type AgentInfo,
   type AgentSettings,
   type AgentAttachment,
@@ -74,7 +72,12 @@ import { useClippedControls } from "./use-clipped-controls";
 import { useComposerWheel } from "./composer-wheel";
 import { useTextareaAutosize } from "./use-textarea-autosize";
 import { FastModeToggle } from "./fast-mode-toggle";
-import { codexPermissionModes, effortName, hasComposerOptions } from "./composer-options";
+import {
+  codexPermissionModes,
+  effortName,
+  hasComposerOptions,
+  supervisorApprovalOption,
+} from "./composer-options";
 import { isNewChatStarting, useAgents } from "./context";
 import { findAgentModel } from "@concors/protocol";
 import { useAgentModelSelection } from "./use-model-selection";
@@ -88,6 +91,7 @@ import { useComposerMotion } from "./composer-motion";
 import { NativeSurfaceContext, useNativeSurface } from "@/components/native-surface";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { matchCommands, needsArguments, slashQuery } from "./slash-commands";
+import { McpStatusDialog } from "./mcp-status-dialog";
 import { SlashCommandMenu } from "./slash-menu";
 import { clipboardHasImage, readClipboardImage } from "@/tauri";
 import { carriesFiles } from "@/window/file-drops";
@@ -101,6 +105,9 @@ import {
   type ComposerSuggestion,
 } from "./composer-extras";
 import { Kbd } from "@/components/ui/kbd";
+import { mentionedBot } from "@/supervisor/reference-text";
+import { BotIcon } from "@/supervisor/bot-icon";
+import { BotShapeContext } from "@/supervisor/bot-shape-context";
 import { useCommand } from "@/shortcuts/context";
 import { useShortcutLabels } from "@/shortcuts/preferences-context";
 import { rememberSentAttachments } from "./attachment-cache";
@@ -129,6 +136,7 @@ export function AgentComposer({
   agent,
   connected,
   reachable = connected,
+  writable = connected,
   onInterrupt,
   onSend,
   placeholder,
@@ -141,6 +149,12 @@ export function AgentComposer({
    * must not end dictation or blame the connection.
    */
   reachable?: boolean;
+  /**
+   * The person may write here: false in a read-only chat or while a chat action runs. Losing the
+   * connection does not take it away; typing goes on while the machine reconnects, and only
+   * sending waits for it.
+   */
+  writable?: boolean;
   onInterrupt: () => void;
   /** The user sent or queued a message: show the bottom of the chat. */
   onSend?: () => void;
@@ -325,10 +339,10 @@ export function AgentComposer({
   const tinting = !native && (references.length > 0 || !!selectedReferences?.length);
   useMentionBackdrop(textarea, mentionBackdrop, tinting);
   const tinted = tinting ? mentionRanges(draft, selectedReferences ?? []) : [];
-  // A bot mention's "@", where its avatar is drawn over the box (see `mentionMarks`).
+  // The Supervisor's mention's "@", where its avatar is drawn over the box (see `mentionMarks`).
   const botShapes = useContext(BotShapeContext);
   const allAgents = useAgents();
-  // A bot, or a bot's own conversation ("Ask <bot>" names it so), by the bot's avatar.
+  // The Supervisor's own conversation ("Ask Supervisor" names it so), by its avatar.
   const botMarks = tinted.flatMap((range) => {
     const ref = selectedReferences?.find(
       (item) => `@${item.label}` === draft.slice(range.start, range.end),
@@ -466,12 +480,26 @@ export function AgentComposer({
       throw e;
     }
   };
+  // Claude Code's /mcp is an interactive menu, which a chat cannot show: sent, it only printed
+  // "Use /mcp in the terminal", and nothing could be picked or signed in to. Here it opens the
+  // chat's MCP servers instead, where each server's status and sign-in are.
+  const [mcpOpen, setMcpOpen] = useState(false);
   const submit = async (
     input: Draft = { message: draft, attachments },
     queued = false,
     steering = false,
   ) => {
     if (sendingRef.current) return;
+    if (
+      !queued &&
+      input.message.trim() === "/mcp" &&
+      !input.attachments.length &&
+      agent.controls?.mcpStatus
+    ) {
+      setDraft("");
+      setMcpOpen(true);
+      return;
+    }
     if (unsent(input.attachments)) {
       setError(
         input.attachments.some((file) => isUpload(file) && file.error)
@@ -514,17 +542,17 @@ export function AgentComposer({
       sendingRef.current = false;
     }
   };
-  // A message whose delivery was unknown when the connection dropped goes again once it is back.
-  // The machine keeps a receipt for its request ID, so a message that did arrive is not sent twice.
-  const wasConnected = useRef(connected);
+  // Retry with the original receipt ID after the machine reconnects. Changing tabs also changes
+  // whether the composer can submit, but the reader should still be able to choose how to recover.
+  const wasReachable = useRef(reachable);
   useEffect(() => {
-    const reconnected = connected && !wasConnected.current;
-    wasConnected.current = connected;
+    const reconnected = reachable && !wasReachable.current;
+    wasReachable.current = reachable;
     const attempt = attemptRef.current;
-    if (reconnected && uncertain && attempt)
+    if (reconnected && connected && uncertain && attempt)
       void submit(attempt.draft, queue.includes(attempt.draft));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected]);
+  }, [connected, reachable]);
   /**
    * Sends a message the way the Follow-ups setting says, or the other way when `alternate`
    * (⌘/Ctrl+Enter): into the running turn, or onto the queue. Messages that cannot steer queue.
@@ -853,6 +881,13 @@ export function AgentComposer({
     : undefined;
   const effortModel = findAgentModel(nativeModels.currentModels, nativeModels.selection.value);
   const controlsDisabled = !advanced || !connected || busy || configuring;
+  const canDelegateApprovals =
+    !!agent.supervisor &&
+    (agent.engine ?? agent.provider) === "codex" &&
+    connection?.state.status === "ready" &&
+    !!connection.state.daemon.capabilities?.includes(SUPERVISOR_AGENT_SETTINGS_CAPABILITY);
+  const toggleApprovalDelegation = () =>
+    void configure({ ...settings, delegateApprovals: !settings.delegateApprovals });
   // Same conditions as the attach button; while they fail, the window refuses the drop.
   const canDrop =
     !!advanced &&
@@ -891,7 +926,7 @@ export function AgentComposer({
       draft,
       editAck,
       expanded,
-      editable: connected && !busy && !uncertain && !deferred && !!agent.threadId,
+      editable: writable && !busy && !uncertain && !deferred && !!agent.threadId,
       placeholder: prompt,
       active: looksActive,
       canSend:
@@ -913,6 +948,7 @@ export function AgentComposer({
         settings,
         effortModel,
         disabled: controlsDisabled,
+        canDelegateApprovals,
         modelDisabled: controlsDisabled || agent.status === "starting" || nativeModels.switching,
         providers: nativeModels.providers,
         page: nativeProvider,
@@ -924,7 +960,11 @@ export function AgentComposer({
               error: nativeUpdate.error,
               guide: nativeGuide,
               account: nativeMenu.accounts[nativeProvider.id],
-              accountName: accountName(nativeMenu.engineOf(nativeProvider.id), nativeProviderLabel),
+              accountName: accountName(
+                nativeMenu.engineOf(nativeProvider.id),
+                nativeProviderLabel,
+                nativeProvider.id,
+              ),
             })
           : [],
       }),
@@ -1026,6 +1066,12 @@ export function AgentComposer({
             (!value || effortModel?.efforts?.includes(value))
           )
             void configure({ ...settings, effort: value || null });
+          else if (
+            event.control === "mode" &&
+            value === "delegate-approvals" &&
+            canDelegateApprovals
+          )
+            toggleApprovalDelegation();
           else if (
             event.control === "mode" &&
             (agent.engine ?? agent.provider) === "codex" &&
@@ -1198,18 +1244,24 @@ export function AgentComposer({
             )
           }
           disabled={!advanced || !connected || busy || configuring}
-          options={codexPermissionModes.map((mode) => ({
-            ...mode,
-            icon:
-              mode.id === "auto-review" ? (
-                <ShieldCheck className="size-4" />
-              ) : mode.id === "full-access" ? (
-                <ShieldOff className="size-4 text-amber-500" />
-              ) : (
-                <Shield className="size-4" />
-              ),
-          }))}
-          onSelect={(mode) => void configure({ ...settings, mode: mode as AgentSettings["mode"] })}
+          options={[
+            ...codexPermissionModes.map((mode) => ({
+              ...mode,
+              icon:
+                mode.id === "auto-review" ? (
+                  <ShieldCheck className="size-4" />
+                ) : mode.id === "full-access" ? (
+                  <ShieldOff className="size-4 text-amber-500" />
+                ) : (
+                  <Shield className="size-4" />
+                ),
+            })),
+            ...(canDelegateApprovals ? [supervisorApprovalOption(settings.delegateApprovals)] : []),
+          ]}
+          onSelect={(mode) => {
+            if (mode === "delegate-approvals" && canDelegateApprovals) toggleApprovalDelegation();
+            else void configure({ ...settings, mode: mode as AgentSettings["mode"] });
+          }}
         />
       )}
     </>
@@ -1569,7 +1621,7 @@ export function AgentComposer({
                 }
                 enterKeyHint={compact ? "enter" : "send"}
                 maxLength={16000}
-                disabled={!connected || busy || uncertain || !agent.threadId}
+                disabled={!writable || busy || uncertain || !agent.threadId}
                 // Read-only, not disabled, so focus stays here for Escape and for typing after.
                 readOnly={!!deferred}
                 onChange={(e) => {
@@ -1967,6 +2019,7 @@ export function AgentComposer({
           </p>
         )}
       </div>
+      {mcpOpen && <McpStatusDialog agent={agent} open={mcpOpen} onOpenChange={setMcpOpen} />}
     </ComposerSurfaceContext>
   );
 }

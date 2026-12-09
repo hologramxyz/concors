@@ -82,6 +82,12 @@ export class TestAgentProvider implements AgentProvider {
   static steerAttachments = true;
   /** Per provider id, the folders `session/folders` reports, as a CLI's own history would. */
   static recentFolders: Record<string, { directory: string; updatedAt: string }[]> = {};
+  /**
+   * Servers configured outside Concors (as \`claude mcp add\` does). Read when the fixture starts,
+   * as a CLI reads its configuration, so a running one does not see servers added later.
+   */
+  static addedMcpServers: string[] = [];
+  private readonly addedMcpServers = [...TestAgentProvider.addedMcpServers];
   readonly listeners = new Set<(method: string, params: unknown) => void>();
   readonly onRequest: Parameters<AgentProviderFactory>[1];
   readonly requests: { method: string; params: unknown }[] = [];
@@ -96,6 +102,7 @@ export class TestAgentProvider implements AgentProvider {
    */
   static failedOnce = new Set<string>();
   private mcpSignedIn = false;
+  private reviewTurn: string | undefined;
   readonly provider: AgentProviderId;
   private readonly tools?: Parameters<AgentProviderFactory>[3] | undefined;
   constructor(
@@ -136,6 +143,21 @@ export class TestAgentProvider implements AgentProvider {
     if (!response.ok) throw new Error("Fixture Supervisor control failed");
     return response.json();
   }
+  private async makeWebhook(turnId: string) {
+    const url = this.tools?.env?.CONCORS_SCHEDULE_URL?.replace(/\/schedules$/, "/webhooks");
+    const token = this.tools?.env?.CONCORS_SCHEDULE_TOKEN;
+    if (!url || !token) throw new Error("Fixture webhook tools unavailable");
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "create", name: "ChatGPT inbound", prompt: "Act on it." }),
+    });
+    if (!response.ok) throw new Error("Fixture webhook creation failed");
+    this.reply(
+      turnId,
+      "Your webhook is ready. In Concors, open Webhooks and get its URL and secret there.",
+    );
+  }
   async request(method: string, params: unknown = {}): Promise<unknown> {
     this.requests.push({ method, params });
     if (method === "session/controls")
@@ -171,6 +193,7 @@ export class TestAgentProvider implements AgentProvider {
         servers: [
           { name: "concors-schedules", status: "connected" },
           { name: "github", status: this.mcpSignedIn ? "connected" : "needs-auth" },
+          ...this.addedMcpServers.map((name) => ({ name, status: "connected" })),
         ],
       };
     if (method === "session/child-history") {
@@ -307,6 +330,7 @@ export class TestAgentProvider implements AgentProvider {
         model: this.provider === "codex" ? "fixture" : `fixture-${this.provider}`,
       };
     if (method === "turn/interrupt") {
+      this.reviewTurn = undefined;
       this.finish("interrupted");
       return {};
     }
@@ -339,6 +363,12 @@ export class TestAgentProvider implements AgentProvider {
           ),
         5,
       );
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
+    if (text === "Review the workspace and recommend what to do next") {
+      const turnId = this.turnId;
+      this.reviewTurn = turnId;
+      void this.reviewWorkspace(turnId).catch(() => this.finish("failed", turnId));
       return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
     if (
@@ -435,9 +465,20 @@ export class TestAgentProvider implements AgentProvider {
         .catch(() => this.finish("failed", turnId));
       return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
+    if (this.tools?.env?.CONCORS_SCHEDULE_URL && text.startsWith("Make me a webhook")) {
+      // As an agent asked for one would: through its Concors tools, for its own chat.
+      const turnId = this.turnId;
+      void this.makeWebhook(turnId).catch(() => this.finish("failed", turnId));
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
     if (this.tools?.env?.CONCORS_CONTROL_URL && text === "Send the approval samples") {
       const turnId = this.turnId;
       void this.supervisorApprovalSamples(turnId).catch(() => this.finish("failed", turnId));
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
+    if (this.tools?.env?.CONCORS_CONTROL_URL && text === "Send the explained approval") {
+      const turnId = this.turnId;
+      void this.supervisorExplainedApproval(turnId).catch(() => this.finish("failed", turnId));
       return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
     if (this.tools?.env?.CONCORS_CONTROL_URL && text === "primitive-control-run") {
@@ -603,6 +644,49 @@ export class TestAgentProvider implements AgentProvider {
         }),
       );
       this.reply(this.turnId, "Fixed the cart total; the tests pass.");
+    } else if (text === "primitive-activity-recovery") {
+      const turnId = this.turnId;
+      const shell = (id: string, command: string) => ({
+        id: `${id}-${turnId}`,
+        type: "commandExecution",
+        cwd: this.cwd,
+        command,
+      });
+      this.emit("item/completed", {
+        item: { ...shell("before", "git status --short"), status: "completed", exitCode: 0 },
+      });
+      this.emit("item/completed", {
+        item: {
+          ...shell("failed", "pnpm test"),
+          aggregatedOutput: "Error: fixture could not load\nTests: 1 failed",
+          status: "failed",
+          exitCode: 103,
+        },
+      });
+      this.emit("item/completed", {
+        item: {
+          id: `progress-${turnId}`,
+          type: "agentMessage",
+          text: "I found the issue and will retry the command.",
+        },
+      });
+      this.emit("item/completed", {
+        item: { ...shell("after", "git diff --stat"), status: "completed", exitCode: 0 },
+      });
+      const retry = shell("retry", "pnpm test --run");
+      this.emit("item/started", { item: { ...retry, status: "inProgress" } });
+      void this.onRequest(
+        "item/commandExecution/requestApproval",
+        { threadId: this.threadId, turnId, itemId: retry.id, command: retry.command },
+        "activity-retry-approval",
+      )
+        .then(() => {
+          this.emit("item/completed", {
+            item: { ...retry, status: "completed", exitCode: 0, aggregatedOutput: "Tests passed" },
+          });
+          this.reply(turnId, "The retry passed.");
+        })
+        .catch(() => undefined);
     } else if (text === "primitive-failed-command") {
       // A command that exits non-zero with an error line, as a failed test run reports one.
       this.emit("item/completed", {
@@ -907,6 +991,97 @@ export class TestAgentProvider implements AgentProvider {
     }
     return { turn: { id: this.turnId, status: "inProgress", items: [] } };
   }
+  private async reviewWorkspace(turnId: string) {
+    const itemId = `review-${turnId}`;
+    const commands = ["rg --files", "pnpm test", "pnpm lint"];
+    const steps = [
+      "Inspect the workspace",
+      "Check the regression coverage",
+      "Review release notes",
+    ];
+    const sections = [
+      [
+        "Workspace layout",
+        "The project has a shared chat surface, a daemon that handles provider events, and a browser acceptance suite that exercises the whole flow.",
+      ],
+      [
+        "Where the work starts",
+        "The composer sends a prompt to the local daemon. The daemon updates the turn and then streams tool calls and assistant messages back to the chat.",
+      ],
+      [
+        "What I looked for",
+        "I traced updates that might arrive while someone is reading a long response. The chat history and the current turn can move independently, even in the same pane.",
+      ],
+      [
+        "Scroll behavior",
+        "Following the newest output is helpful until the reader scrolls back. Taking them back to the bottom after every tool update would make the transcript hard to read.",
+      ],
+      [
+        "Coverage gaps",
+        "The existing scenarios exercise tool disclosure and interrupting a running turn. Tests should also cover what stays visible when the first activity row scrolls out of view.",
+      ],
+      [
+        "Keyboard paths",
+        "The composer and its buttons need to remain usable while a turn is running. Reduced motion should preserve the working label and the elapsed time.",
+      ],
+      [
+        "Release notes",
+        "The notes should explain that the plan and live status now follow the composer instead of getting pushed offscreen by the response.",
+      ],
+      [
+        "Recommendation",
+        "Start with regression coverage for the live status, then document how to follow a plan from a long conversation.",
+      ],
+    ];
+    const delay = process.env["CONCORS_RECORD_PINNED_PLAN"] === "1" ? 4050 : 900;
+    const plan = (active: number) =>
+      this.emit("turn/plan/updated", {
+        plan: steps.map((step, index) => ({
+          step,
+          status: index < active ? "completed" : index === active ? "inProgress" : "pending",
+        })),
+      });
+    const command = (index: number, done = false) =>
+      this.emit(done ? "item/completed" : "item/started", {
+        item: {
+          id: `review-tool-${index}-${turnId}`,
+          type: "commandExecution",
+          command: commands[index],
+          status: done ? "completed" : "inProgress",
+        },
+      });
+    plan(0);
+    command(0);
+    this.emit("item/started", { item: { id: itemId, type: "agentMessage", text: "" } });
+    let message = "";
+    for (const [index, [title, detail]] of sections.entries()) {
+      if (this.closed || this.turnId !== turnId || this.reviewTurn !== turnId) return;
+      if (index === 3 || index === 6) {
+        const next = index / 3;
+        command(next - 1, true);
+        plan(next);
+        command(next);
+      }
+      const delta = `## ${title}\n\n${detail}\n\n> Review checkpoint ${index + 1} of ${sections.length}: ${steps[Math.floor(index / 3)]}.\n\n`;
+      message += delta;
+      this.emit("item/agentMessage/delta", { itemId, delta });
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+    if (this.closed || this.turnId !== turnId || this.reviewTurn !== turnId) return;
+    command(2, true);
+    plan(steps.length);
+    this.emit("item/completed", {
+      item: {
+        id: itemId,
+        type: "agentMessage",
+        text:
+          message +
+          "The workspace review is complete. I found one gap in scroll coverage and a small update for the release notes.\n\nWhat would you like me to do next?\n\n- Add regression tests\n- Update the release notes",
+      },
+    });
+    this.reviewTurn = undefined;
+    this.finish("completed", turnId);
+  }
   private async supervisorDelegationFixture(turnId: string) {
     const { sessions } = (await this.supervisorControl({ kind: "sessions" })) as {
       sessions: { id: string; name: string }[];
@@ -950,6 +1125,20 @@ export class TestAgentProvider implements AgentProvider {
       await this.supervisorControl({ kind: "send", sessionId: target.id, text });
     }
     this.reply(turnId, "I asked **Game QA**, **HUD polish** and the **Release editor** to start.");
+  }
+  /** Supervisor asks Game QA for an approval whose Needs you card has a written explanation. */
+  private async supervisorExplainedApproval(turnId: string) {
+    const { sessions } = (await this.supervisorControl({ kind: "sessions" })) as {
+      sessions: { id: string; name: string }[];
+    };
+    const target = sessions.find((session) => session.name === "Game QA");
+    if (!target) throw new Error("Fixture worker not found");
+    await this.supervisorControl({
+      kind: "send",
+      sessionId: target.id,
+      text: "Please approve the test command EXPLAIN-OK",
+    });
+    this.reply(turnId, "I asked **Game QA** to run the tests.");
   }
   /**
    * Supervisor's calls as Claude Code reports them, on the fixture's real chats: shown, not run,

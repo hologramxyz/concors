@@ -12,6 +12,7 @@ import {
   earlierFold,
   needsYou,
   overviewRows,
+  reviewTitle,
   unseenDone,
   workspaceAgents,
   type OverviewRow,
@@ -334,6 +335,34 @@ it("names a file approval by its verb and the file inside the workspace, a comma
     verb: "WebFetch",
     text: "https://example.com",
   });
+});
+
+it("titles an approval's review card by the short form of what it asks", () => {
+  const roots = ["/work/shop"];
+  const title = (patch: Partial<AgentPending>) =>
+    reviewTitle(
+      overviewRows(
+        [agent("Chat", { status: "needs_input", pending: [{ ...approval, ...patch }] })],
+        [],
+      )[0]!,
+      roots,
+    );
+  // A file by its name alone, a command as it would run: never "Approve:" or a full path.
+  expect(title({ summary: '{"file_path":"/work/shop/CHECKLIST.md"}\nWrite' })).toBe(
+    "Write CHECKLIST.md",
+  );
+  expect(title({})).toBe("Run pnpm test");
+  expect(title({ summary: "cat /work/shop/README.md" })).toBe("Run cat shop/README.md");
+  // The request's own words when it has them, but not a tool's name standing in for them.
+  expect(title({ detail: JSON.stringify({ reason: "Verify the release" }) })).toBe(
+    "Verify the release",
+  );
+  // Anything else keeps the row's own title.
+  const question = agent("Ask", {
+    status: "needs_input",
+    pending: [{ ...approval, kind: "questions", questions: [] }],
+  });
+  expect(reviewTitle(overviewRows([question], [])[0]!, roots)).toBeNull();
 });
 
 it("says what the current turn was asked, not an instruction from an earlier one", () => {

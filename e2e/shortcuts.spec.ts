@@ -108,6 +108,7 @@ test("workspace shortcuts create, search, split and close the active pane withou
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await panes.first().locator("textarea").focus();
     await page.keyboard.press("Control+Shift+p");
+    await expect(page.locator("[data-shortcut-dialog]")).toBeVisible();
     await page.keyboard.press("ArrowRight");
     await expect(panes).toHaveCount(2);
     await expect(page.getByRole("separator", { name: /Resize/ })).toHaveAttribute(
@@ -117,7 +118,24 @@ test("workspace shortcuts create, search, split and close the active pane withou
     const newPane = panes.last();
     await expect(newPane.locator("textarea")).toBeFocused();
     await page.keyboard.press("Control+Shift+p");
+    const paneShortcuts = page.locator("[data-shortcut-dialog]");
+    await expect(paneShortcuts).toBeVisible();
+    // Emulate another terminal taking focus as the shortcut dialog releases its trap.
+    await paneShortcuts.evaluate((dialog) => {
+      const otherPane = document.querySelector<HTMLTextAreaElement>(
+        '[data-pane-id][aria-label="Codex pane"] textarea',
+      );
+      const observer = new MutationObserver(() => {
+        if (dialog.getAttribute("data-state") !== "closed") return;
+        observer.disconnect();
+        otherPane?.focus();
+        if (otherPane && document.activeElement === otherPane)
+          document.body.dataset.testFocusMoved = "";
+      });
+      observer.observe(dialog, { attributes: true, attributeFilter: ["data-state"] });
+    });
     await page.keyboard.press("ArrowDown");
+    await expect(page.locator("body")).toHaveAttribute("data-test-focus-moved", "");
     await expect(panes).toHaveCount(3);
     await expect(page.getByRole("separator", { name: /Resize/ })).toHaveCount(2);
     await expect(page.locator('[role="separator"][aria-orientation="horizontal"]')).toHaveCount(1);
@@ -158,11 +176,15 @@ test("workspace shortcuts create, search, split and close the active pane withou
         .getByRole("navigation", { name: "Primary" })
         .getByRole("button", { name: /Open in terminal.*Codex/ }),
     ).toHaveCount(1); // Three panes, one split tab: the sidebar lists the tab once.
+    await expect(
+      panes.getByLabel("Terminal output").filter({ hasText: "CODEX_TERMINAL_READY" }),
+    ).toHaveCount(3);
     // The daemon is shared by acceptance tests; stop our fixture before detaching its pane.
     for (const pane of await panes.all()) {
-      await pane.locator("textarea").focus();
+      const input = pane.locator("textarea");
+      await input.focus();
       await page.keyboard.type("exit");
-      await page.keyboard.press("Enter");
+      await input.press("Enter");
       await expect(pane.getByRole("button", { name: "Start new session" })).toBeVisible();
     }
     await expect(
@@ -395,6 +417,11 @@ test("menus, Search and the sequence panel draw shortcuts as key chips", async (
   await page.waitForTimeout(800);
   await expect(page.getByRole("tooltip")).toHaveCount(0);
   await expect(tab(page, 0)).not.toHaveAttribute("title");
+
+  await page.keyboard.press("Control+Shift+k");
+  await page.getByPlaceholder("Search workspaces and tabs…").fill("New pane to the right");
+  await page.getByRole("option", { name: /^New pane to the right/ }).click();
+  await expect(page.locator(".concors-terminal .xterm").filter({ visible: true })).toHaveCount(2);
 });
 
 test("each app teaches its own main shortcut, and Settings lists the rest beside it", async ({

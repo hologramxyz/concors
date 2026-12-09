@@ -11,6 +11,7 @@ import { approvalParts, approvalSummary, field } from "@/agents/approval-summary
 import { closedChatIds } from "@/agents/closed-chats";
 import { chatState } from "@/workspace/sidebar-rows";
 import { briefLine } from "./brief";
+import { shortenPaths } from "./card-path";
 import { waitingWords } from "./paused-notice";
 
 /**
@@ -78,6 +79,25 @@ export interface OverviewRow {
 
 export function reviewKey(row: OverviewRow) {
   return row.agent.pending[0]?.id ?? `${row.agent.id}:${row.agent.turnId ?? ""}`;
+}
+
+/**
+ * An approval's review card title: the short form of what it asks. The request's own words when it
+ * has them, else its tool and the file's name alone ("Write CHECKLIST.md") or the command it would
+ * run ("Run pnpm test"). Never the row's "Approve:" or a full path: the request box under it shows
+ * where. Null for anything but an approval, whose title stays the row's.
+ */
+export function reviewTitle(row: OverviewRow, roots: readonly string[]): string | null {
+  const { needs } = row;
+  if (!needs || row.agent.pending[0]?.kind !== "approval") return null;
+  // Codex can give the tool's name as the reason, which is no words of its own.
+  if (needs.description && needs.description !== needs.verb)
+    return shortenPaths(needs.description, roots);
+  const name = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+  if (needs.verb)
+    return `${needs.verb} ${needs.path ? name(needs.text) : shortenPaths(needs.text, roots)}`;
+  if (needs.code) return `Run ${shortenPaths(needs.text, roots)}`;
+  return shortenPaths(needs.text, roots) || null;
 }
 
 /**

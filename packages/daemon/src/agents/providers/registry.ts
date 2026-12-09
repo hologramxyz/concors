@@ -1,10 +1,12 @@
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
   type Dirent,
 } from "node:fs";
@@ -22,7 +24,8 @@ import {
   type McpServer,
   type McpServerInput,
   type McpServerSummary,
-  SUBSCRIPTION_ENGINES,
+  subscriptionEngine,
+  terminalProfileCli,
   type ProviderConfig,
   type ProviderRequest,
   type ProviderResult,
@@ -52,6 +55,57 @@ const Saved = z.object({
   /** MCP servers every agent on this machine loads, whichever provider runs it. */
   mcpServers: z.array(McpServerSchema).max(32).default([]),
 });
+/**
+ * The command that runs a vendor's own installer: its shell script piped to bash, failing if the
+ * download does, or its PowerShell script on Windows.
+ */
+export function scriptInstall(
+  install: { unix: string; windows: string },
+  platform: NodeJS.Platform,
+): { command: string; args: string[] } {
+  if (platform === "win32")
+    return {
+      command: "powershell.exe",
+      args: [
+        "-NoLogo",
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        `irm '${install.windows}' | iex`,
+      ],
+    };
+  return {
+    command: "/bin/bash",
+    args: ["-c", 'set -o pipefail; curl -fsSL "$1" | bash', "install", install.unix],
+  };
+}
+
+/**
+ * Where an Antigravity account keeps its sign-in. `agy` reads no environment variable for it, only
+ * its `--gemini_dir` flag; the launcher turns this variable into that flag.
+ */
+export const GEMINI_DIR_KEY = "CONCORS_GEMINI_DIR";
+/**
+ * What an Antigravity account's folder shares with the machine's own: the conversations and what
+ * each one wrote, so a chat carries on when the machine switches account, as Claude's do, and
+ * `agy`'s setup (its MCP servers and plugins), so every account has the same tools.
+ */
+const SHARED_GEMINI_ENTRIES = [
+  join("antigravity-cli", "conversations"),
+  join("antigravity-cli", "brain"),
+  "config",
+];
+
+/**
+ * Whether this machine can hold several Google accounts for Antigravity. `agy` keeps its sign-in
+ * inside `--gemini_dir` on Linux, but in the system's credential store, under one fixed name,
+ * on macOS and Windows: a second account there would sign the first one out.
+ */
+export function holdsGoogleAccounts(platform: NodeJS.Platform = process.platform): boolean {
+  return platform === "linux";
+}
+
 /** Machine-local configuration. Credential values never leave this service. */
 export class ProviderRegistry {
   private saved: z.infer<typeof Saved>;
@@ -69,12 +123,19 @@ export class ProviderRegistry {
   readonly directory: string;
   /** The machine's own Claude directory: the default account's, and every account's history. */
   readonly claudeHome: string;
+  /** The machine's own `agy` folder: the default Google account's, and every account's chats. */
+  readonly geminiHome: string;
+  /** See `holdsGoogleAccounts`. */
+  readonly googleAccounts: boolean;
   constructor(
     directory = join(process.env["CONCORS_DATA_DIR"] ?? join(homedir(), ".concors"), "providers"),
     claudeHome = process.env["CLAUDE_CONFIG_DIR"] || join(homedir(), ".claude"),
+    { geminiHome = join(homedir(), ".gemini"), googleAccounts = holdsGoogleAccounts() } = {},
   ) {
     this.directory = directory;
     this.claudeHome = claudeHome;
+    this.geminiHome = geminiHome;
+    this.googleAccounts = googleAccounts;
     const path = join(directory, "config.json");
     this.saved = existsSync(path)
       ? Saved.parse(JSON.parse(readFileSync(path, "utf8")))
@@ -176,7 +237,7 @@ export class ProviderRegistry {
       .filter((path) => existsSync(path));
     // `claude` or `codex` typed into a terminal is the regular CLI, so it signs in with the
     // machine's active subscription exactly as chats do instead of looking in ~/.claude.
-    const credentials = SUBSCRIPTION_ENGINES.flatMap((engine) => {
+    const credentials = (["claude", "codex"] as const).flatMap((engine) => {
       const base = this.configs().find((c) => c.id === engine && c.engine === engine);
       return base ? Object.entries(this.credentialOverlay(base)) : [];
     });
@@ -188,7 +249,7 @@ export class ProviderRegistry {
   }
   /** A subscription runs its engine's regular CLI; resolve binaries from the base configuration. */
   baseId(config: ProviderConfig): string {
-    return config.subscription ? config.engine : config.id;
+    return config.subscription ? (subscriptionEngine(config) ?? config.engine) : config.id;
   }
   /**
    * Starts periodic version checks of the npm-published CLIs. Only the serving daemon opts in, so
@@ -250,13 +311,24 @@ export class ProviderRegistry {
       ];
     });
   }
-  static credentialEnvKey(engine: string): "CLAUDE_CONFIG_DIR" | "CODEX_HOME" | undefined {
-    if (!(SUBSCRIPTION_ENGINES as readonly string[]).includes(engine)) return undefined;
-    return engine === "claude" ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME";
+  /** The variable naming where a configuration's CLI keeps its sign-in, for kinds of account a
+   * machine can hold several of. */
+  static credentialEnvKey(
+    config: Pick<ProviderConfig, "id" | "engine" | "subscription">,
+  ): "CLAUDE_CONFIG_DIR" | "CODEX_HOME" | typeof GEMINI_DIR_KEY | undefined {
+    const kind = subscriptionEngine(config);
+    if (kind === "claude") return "CLAUDE_CONFIG_DIR";
+    if (kind === "codex") return "CODEX_HOME";
+    return kind === "antigravity" ? GEMINI_DIR_KEY : undefined;
   }
   /** Where this subscription's CLI keeps its sign-in, isolated from every other subscription. */
   credentialHome(config: ProviderConfig): string {
-    return join(dirname(this.directory), "accounts", config.engine, config.id);
+    return join(
+      dirname(this.directory),
+      "accounts",
+      subscriptionEngine(config) ?? config.engine,
+      config.id,
+    );
   }
   /**
    * The machine-wide active subscription redirects its engine's regular configurations to the
@@ -264,12 +336,13 @@ export class ProviderRegistry {
    * and the subscription configurations themselves, are never redirected.
    */
   private credentialOverlay(config: ProviderConfig): Record<string, string> {
-    const key = ProviderRegistry.credentialEnvKey(config.engine);
-    if (!key || config.subscription || config.env?.[key]) return {};
-    const activeId = this.saved.active[config.engine];
+    const kind = subscriptionEngine(config);
+    const key = ProviderRegistry.credentialEnvKey(config);
+    if (!kind || !key || config.subscription || config.env?.[key]) return {};
+    const activeId = this.saved.active[kind];
     const active = activeId
       ? this.saved.providers.find(
-          (p) => p.id === activeId && p.subscription && p.engine === config.engine,
+          (p) => p.id === activeId && p.subscription && subscriptionEngine(p) === kind,
         )
       : undefined;
     return active ? { [key]: active.env?.[key] ?? this.credentialHome(active) } : {};
@@ -282,6 +355,32 @@ export class ProviderRegistry {
   private shareClaudeHome(home: string | undefined) {
     if (home && dirname(home) === join(dirname(this.directory), "accounts", "claude"))
       shareClaudeHome(home, this.claudeHome);
+  }
+  /**
+   * Links an Antigravity account's conversations to the machine's own, so every account and the
+   * default one see the same chats. Anything the account wrote before it was linked moves over
+   * first. Only folders Concors created are touched.
+   */
+  private shareGeminiHome(home: string | undefined) {
+    if (!home || dirname(home) !== join(dirname(this.directory), "accounts", "antigravity")) return;
+    for (const name of SHARED_GEMINI_ENTRIES) {
+      const shared = join(this.geminiHome, name);
+      const own = join(home, name);
+      try {
+        mkdirSync(shared, { recursive: true });
+        mkdirSync(dirname(own), { recursive: true, mode: 0o700 });
+        const entry = lstatSync(own, { throwIfNoEntry: false });
+        if (entry?.isSymbolicLink()) continue;
+        if (entry?.isDirectory()) {
+          for (const item of readdirSync(own))
+            if (!existsSync(join(shared, item))) renameSync(join(own, item), join(shared, item));
+          rmSync(own, { recursive: true, force: true });
+        } else if (entry) continue;
+        symlinkSync(shared, own, "dir");
+      } catch {
+        // Best effort: a chat that is not shared starts over under the other account.
+      }
+    }
   }
   /**
    * Brings a Claude conversation into the directory its chat runs under when it is only in
@@ -317,7 +416,7 @@ export class ProviderRegistry {
   }
   /** The credential home this configuration's conversations effectively run under. */
   credentialDir(config: ProviderConfig): string | undefined {
-    const key = ProviderRegistry.credentialEnvKey(config.engine);
+    const key = ProviderRegistry.credentialEnvKey(config);
     if (!key) return undefined;
     return this.credentialOverlay(config)[key] ?? config.env?.[key];
   }
@@ -457,6 +556,11 @@ export class ProviderRegistry {
       this.shareClaudeHome(
         activeCredentials ? this.credentialDir(config) : config.env?.["CLAUDE_CONFIG_DIR"],
       );
+    const antigravity = subscriptionEngine(config) === "antigravity";
+    if (antigravity)
+      this.shareGeminiHome(
+        activeCredentials ? this.credentialDir(config) : config.env?.[GEMINI_DIR_KEY],
+      );
     return (_provider, args, cwd, env) => {
       const [command, ...prefix] = this.argv(config);
       const merged = { ...env, ...this.env(config) };
@@ -476,11 +580,17 @@ export class ProviderRegistry {
       // The machine-wide subscription choice is authoritative for conversations; account
       // sign-in flows address a specific credential home and skip it.
       if (activeCredentials) Object.assign(merged, this.credentialOverlay(config));
+      // An Antigravity account's folder goes before `agy`'s subcommand, which every one reads.
+      const { [GEMINI_DIR_KEY]: gemini, ...rest } = merged;
+      const account =
+        antigravity && gemini && terminalProfileCli(command ?? "") === "antigravity"
+          ? [`--gemini_dir=${gemini}`]
+          : [];
       const resolved = resolveTerminalCommand(command ?? "", [], process.platform, merged, cwd);
       return spawn(
         process.platform === "win32" ? (command ?? "") : resolved.command,
-        [...prefix, ...args],
-        { cwd, env: merged, stdio: "pipe", windowsHide: true },
+        [...account, ...prefix, ...args],
+        { cwd, env: rest, stdio: "pipe", windowsHide: true },
       ) as ReturnType<typeof launch>;
     };
   }
@@ -490,14 +600,14 @@ export class ProviderRegistry {
       const preset = providerPresets.find((p) => p.id === config.id),
         job = this.jobs.get(config.id),
         version = this.version(config);
-      const subscribable = ProviderRegistry.credentialEnvKey(config.engine) !== undefined;
+      const kind = subscriptionEngine(config);
       return {
         ...publicConfig,
-        ...(subscribable
+        ...(kind
           ? {
               active: config.subscription
-                ? this.saved.active[config.engine] === config.id
-                : !this.saved.active[config.engine],
+                ? this.saved.active[kind] === config.id
+                : !this.saved.active[kind],
             }
           : {}),
         ...(params?.supportsMcpServers === undefined
@@ -541,7 +651,7 @@ export class ProviderRegistry {
         else if (op.kind === "activate") {
           if (op.id) {
             const target = this.saved.providers.find((p) => p.id === op.id);
-            if (!target?.subscription || target.engine !== op.engine)
+            if (!target?.subscription || subscriptionEngine(target) !== op.engine)
               throw new Error("Choose one of this engine's subscriptions.");
             this.saved.active = { ...this.saved.active, [op.engine]: op.id };
           } else {
@@ -564,15 +674,25 @@ export class ProviderRegistry {
             Object.entries(config.env).filter(([key]) => !op.removeEnv?.includes(key)),
           );
           if (config.subscription) {
-            const key = ProviderRegistry.credentialEnvKey(config.engine);
-            if (!key) throw new Error("Subscriptions are available for Claude and Codex.");
+            const key = ProviderRegistry.credentialEnvKey(config);
+            if (!key)
+              throw new Error("Subscriptions are available for Claude, ChatGPT and Antigravity.");
             if (providerPresets.some((p) => p.id === config.id))
               throw new Error("A built-in provider cannot become a subscription. Add a new one.");
+            if (key === GEMINI_DIR_KEY) {
+              if (!this.googleAccounts && !previous)
+                throw new Error(
+                  "This computer keeps one Google account for Antigravity, in its own credential store. Extra Google accounts need a Linux machine.",
+                );
+              if (terminalProfileCli(config.command[0] ?? "") !== "antigravity")
+                throw new Error("An Antigravity account runs Antigravity's own CLI, agy.");
+            }
             if (!config.env[key]) {
               const home = this.credentialHome(config);
               mkdirSync(home, { recursive: true, mode: 0o700 });
               config.env[key] = home;
               if (config.engine === "claude") this.shareClaudeHome(home);
+              if (key === GEMINI_DIR_KEY) this.shareGeminiHome(home);
             }
           }
           if (!previous && this.configs().length >= 128) throw new Error("Provider limit reached");
@@ -586,12 +706,13 @@ export class ProviderRegistry {
         } else {
           const removed = this.saved.providers.find((p) => p.id === op.id);
           this.saved.providers = this.saved.providers.filter((p) => p.id !== op.id);
-          if (removed?.subscription && this.saved.active[removed.engine] === removed.id) {
-            const { [removed.engine]: _, ...rest } = this.saved.active;
+          const kind = removed?.subscription ? subscriptionEngine(removed) : undefined;
+          if (kind && this.saved.active[kind] === removed?.id) {
+            const { [kind]: _, ...rest } = this.saved.active;
             this.saved.active = rest;
           }
           const key = removed?.subscription
-            ? ProviderRegistry.credentialEnvKey(removed.engine)
+            ? ProviderRegistry.credentialEnvKey(removed)
             : undefined;
           if (removed && key && removed.env?.[key] === this.credentialHome(removed))
             cleanup = {
@@ -606,7 +727,10 @@ export class ProviderRegistry {
         // Removing a subscription is its sign-out: saved credentials must not linger on disk.
         // Its conversations are the person's, so they move to the shared history first; the
         // removal then deletes the links, never what they point to.
-        if (cleanup && !cleanup.authOnly) this.shareClaudeHome(cleanup.path);
+        if (cleanup && !cleanup.authOnly) {
+          this.shareClaudeHome(cleanup.path);
+          this.shareGeminiHome(cleanup.path);
+        }
         if (cleanup)
           rmSync(cleanup.authOnly ? join(cleanup.path, "auth.json") : cleanup.path, {
             recursive: !cleanup.authOnly,
@@ -657,29 +781,37 @@ export class ProviderRegistry {
     if (!preset?.install)
       throw new Error("Use the provider's installation guide, then configure its executable here.");
     const env = withPath(process.env, withRuntime(process.env["PATH"]));
-    const npm = resolveTerminalCommand("npm", [], process.platform, env);
-    const prefix = join(this.directory, id);
-    mkdirSync(prefix, { recursive: true, mode: 0o700 });
-    // An agent CLI starts at its newest release rather than the one current when its preset was
-    // written, which would be reported as outdated straight away and could hide new models.
-    // `--save-exact` records the version that was actually installed.
-    const spec =
-      preset.install.kind === "npm" ? `${preset.install.package}@latest` : preset.install.package;
-    allowInstallScripts(prefix, preset.install.package);
-    const child = spawn(
-      process.platform === "win32" ? "npm" : npm.command,
-      [
-        "install",
-        "--prefix",
-        prefix,
-        "--no-audit",
-        "--no-fund",
-        "--save-exact",
-        "--ignore-scripts=false",
-        spec,
-      ],
-      { env, cwd: prefix, stdio: "pipe", windowsHide: true },
-    );
+    let child: ReturnType<typeof spawn>;
+    if (preset.install.kind === "script") {
+      // The vendor's own installer puts the CLI where its guide says (a directory
+      // login-path.ts keeps on the agents' PATH).
+      const { command, args } = scriptInstall(preset.install, process.platform);
+      child = spawn(command, args, { env, cwd: homedir(), stdio: "pipe", windowsHide: true });
+    } else {
+      const npm = resolveTerminalCommand("npm", [], process.platform, env);
+      const prefix = join(this.directory, id);
+      mkdirSync(prefix, { recursive: true, mode: 0o700 });
+      // An agent CLI starts at its newest release rather than the one current when its preset was
+      // written, which would be reported as outdated straight away and could hide new models.
+      // `--save-exact` records the version that was actually installed.
+      const spec =
+        preset.install.kind === "npm" ? `${preset.install.package}@latest` : preset.install.package;
+      allowInstallScripts(prefix, preset.install.package);
+      child = spawn(
+        process.platform === "win32" ? "npm" : npm.command,
+        [
+          "install",
+          "--prefix",
+          prefix,
+          "--no-audit",
+          "--no-fund",
+          "--save-exact",
+          "--ignore-scripts=false",
+          spec,
+        ],
+        { env, cwd: prefix, stdio: "pipe", windowsHide: true },
+      );
+    }
     const job = {
       status: "installing" as "installing" | "installed" | "failed",
       child,
@@ -695,11 +827,23 @@ export class ProviderRegistry {
     child.once("error", () => {
       clearTimeout(timer);
       job.status = "failed";
-      job.error = "Could not start npm on this machine.";
+      job.error =
+        preset.install?.kind === "script"
+          ? "Could not start the installer on this machine."
+          : "Could not start npm on this machine.";
     });
     child.once("close", (code) => {
       clearTimeout(timer);
       job.status = code === 0 && !job.error ? "installed" : "failed";
+      // A vendor's installer can succeed and still leave the CLI somewhere the agents do not look.
+      if (
+        job.status === "installed" &&
+        preset.install?.kind === "script" &&
+        !this.installed(this.config(id))
+      ) {
+        job.status = "failed";
+        job.error = "Installed, but Concors cannot find it. Restart Concors, then try again.";
+      }
       if (job.status === "failed")
         job.error ??= `Installation failed (exit ${code ?? "unknown"}). Check the provider's installation guide.`;
       else {

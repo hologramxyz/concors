@@ -8,8 +8,8 @@ import { OverlayScroll } from "./overlay-scrollbar";
 import type { AgentItem, AgentPending } from "@concors/protocol";
 import { AgentMarkdown } from "./markdown";
 import { Button } from "@/components/ui/button";
+import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { useShortPath } from "./short-path";
-import { pressSource } from "./press-source";
 export function PendingInput({
   pending,
   item,
@@ -19,12 +19,10 @@ export function PendingInput({
   embeddedTitle,
   embeddedActions,
   frameless = false,
-  bot,
+  asker,
   onRespond,
 }: {
   pending: AgentPending;
-  /** In a bot's own chat, the bot's name: its question reads "Builder needs your input". */
-  bot?: string | null | undefined;
   /** The timeline item the request is about, which holds a Codex file change's diff. */
   item?: AgentItem | undefined;
   disabled: boolean;
@@ -46,28 +44,30 @@ export function PendingInput({
    * its own: an open Overview row's.
    */
   frameless?: boolean;
+  /**
+   * Who asks, in the Supervisor's own chat: its question reads "Supervisor needs your input", never
+   * the name of the provider it runs on.
+   */
+  asker?: string | undefined;
   onRespond: (value: {
     decision?: "accept" | "decline" | "cancel";
     actionId?: string;
     answers?: Record<string, string[]>;
-    /** Which control sent a decline or cancel, and how (see `pressSource`), for the daemon's log. */
-    source?: string;
   }) => Promise<void>;
 }) {
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const [other, setOther] = useState<Record<string, string>>(() =>
     Object.fromEntries(pending.questions.map((q) => [q.id, q.defaultValue ?? ""])),
   );
+  const heading =
+    asker && pending.kind === "questions" ? `${asker} needs your input` : pending.title;
   const label = (decision: "accept" | "decline" | "cancel") =>
     pending.decisionLabels?.[decision] ??
     (decision === "accept" ? "Allow once" : decision === "decline" ? "Dismiss" : "Cancel turn");
   const Icon = pending.kind === "approval" ? ShieldAlert : MessageCircleQuestionMark;
-  const place = embeddedQuestion ? "Needs you dialog" : "chat";
   // A lone question needs no "Question 1" label; several are numbered so answers can be matched.
   const numbered = pending.questions.length > 1;
   const { lead, grants, tool, target, path } = approvalParts(pending);
-  // A bot asks in its own name, where a worker chat's question names its agent.
-  const heading = bot && pending.kind === "questions" ? `${bot} needs your input` : pending.title;
   const short = useShortPath();
   const review = useMemo(() => approvalDetails(pending, item), [pending, item]);
   // Whether the header had to cut its text short, measured again as the card or the text changes.
@@ -84,11 +84,9 @@ export function PendingInput({
     return () => observer.disconnect();
   }, []);
   // What the header shows whole, the details leave out; with nothing else to add there are none.
-  const command = review?.view.kind === "command" ? review.view.command?.trim() : undefined;
-  // A command leads in plain words (what Claude Code says it is for, or "Run a command"), so its
-  // details always hold it in full.
-  const view = reviewView(review, !command && !!review?.repeats && !clipped);
+  const view = reviewView(review, !!review?.repeats && !clipped);
   const reviewable = !!view;
+  const command = review?.view.kind === "command" ? review.view.command?.trim() : undefined;
   // With neither a plan nor details, the header sits straight on the answers, as evenly spaced.
   const body = pending.plan !== undefined || reviewable;
   const section = useRef<HTMLElement>(null);
@@ -111,12 +109,7 @@ export function PendingInput({
         form={formId}
         variant="ghost"
         disabled={disabled}
-        onClick={(event) =>
-          void onRespond({
-            decision,
-            source: pressSource(event, `${place} ${label(decision)} button`),
-          })
-        }
+        onClick={() => void onRespond({ decision })}
       >
         {label(decision)}
       </Button>
@@ -176,23 +169,20 @@ export function PendingInput({
           ) : (
             lead && (
               <>
-                {/* A command in plain words; the command itself is in "Review request details". */}
-                {pending.kind === "approval" && command ? (
-                  <p data-pending-plain="" className="text-xs break-words text-foreground">
-                    {review?.description || "Run a command"}
-                  </p>
-                ) : (
-                  <p
-                    ref={pending.kind === "approval" ? measure : undefined}
-                    className={`text-xs break-words whitespace-pre-wrap text-muted-foreground ${pending.kind === "approval" ? "line-clamp-3" : ""}`}
-                  >
-                    {pending.kind === "approval" ? (
-                      <LeadText text={leadPreview(lead)} command={command} />
-                    ) : (
-                      lead
-                    )}
-                  </p>
+                {/* What Claude Code says a command is for, in words above it. */}
+                {review?.description && (
+                  <p className="text-xs break-words text-muted-foreground">{review.description}</p>
                 )}
+                <p
+                  ref={pending.kind === "approval" ? measure : undefined}
+                  className={`text-xs break-words whitespace-pre-wrap text-muted-foreground ${pending.kind === "approval" ? "line-clamp-3" : ""}`}
+                >
+                  {pending.kind === "approval" ? (
+                    <LeadText text={leadPreview(lead)} command={command} />
+                  ) : (
+                    lead
+                  )}
+                </p>
               </>
             )
           )}
@@ -238,13 +228,10 @@ export function PendingInput({
                     : "outline"
                 }
                 disabled={disabled}
-                onClick={(event) =>
+                onClick={() =>
                   void onRespond({
                     decision: choice.decision,
                     ...(choice.actionId ? { actionId: choice.actionId } : {}),
-                    ...(choice.decision === "accept"
-                      ? {}
-                      : { source: pressSource(event, `${place} ${choice.label} button`) }),
                   })
                 }
               >
@@ -545,33 +532,42 @@ export function ApprovalReview({
 export function ApprovalDetailsView({
   view,
   prose = false,
-  short = (path) => path,
+  short,
 }: {
   view: ApprovalView;
   /** Plain text that is sentences, not code: the same box, in the text's own font. */
   prose?: boolean;
-  /** A path as shown; the full one stays in its tooltip when they differ. */
-  short?: (path: string) => string;
+  /** A path as shown, when shorter than in full; the full one is then the line's tooltip. */
+  short?: ((path: string) => string) | undefined;
 }) {
-  const path = (full: string) => {
-    const shown = short(full);
-    return { children: shown, title: shown === full ? undefined : full };
+  const pathLine = (full: string, className: string, before = "") => {
+    const shown = short?.(full) ?? full;
+    const line = (
+      <p className={className}>
+        {before}
+        {shown}
+      </p>
+    );
+    return shown === full ? (
+      line
+    ) : (
+      <SidebarTooltip place="above" content={full}>
+        {line}
+      </SidebarTooltip>
+    );
   };
   return (
     <OverlayScroll className="chat-scroll max-h-40 min-h-0 overflow-auto rounded-lg border bg-background px-3 py-2 text-xs">
       {view.kind === "write" ? (
         <>
-          <p className="mb-2 font-mono break-words text-muted-foreground" {...path(view.path)} />
+          {pathLine(view.path, "mb-2 font-mono break-words text-muted-foreground")}
           <DiffLines diff={view.diff} />
         </>
       ) : view.kind === "edit" ? (
         <div className="space-y-3">
           {view.files.map((file) => (
             <div key={file.path}>
-              <p
-                className="mb-2 font-mono break-words text-muted-foreground"
-                {...path(file.path)}
-              />
+              {pathLine(file.path, "mb-2 font-mono break-words text-muted-foreground")}
               <DiffLines diff={file.diff} />
             </div>
           ))}
@@ -581,11 +577,7 @@ export function ApprovalDetailsView({
           {view.command && (
             <pre className="font-mono break-words whitespace-pre-wrap">{view.command}</pre>
           )}
-          {view.folder && (
-            <p className="break-words text-muted-foreground" title={path(view.folder).title}>
-              Runs in {path(view.folder).children}
-            </p>
-          )}
+          {view.folder && pathLine(view.folder, "break-words text-muted-foreground", "Runs in ")}
           {[view.timeout, view.network && `Connects to ${view.network}`]
             .filter(Boolean)
             .map((line) => (

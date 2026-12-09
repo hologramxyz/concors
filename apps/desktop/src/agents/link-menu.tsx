@@ -16,8 +16,11 @@ export function LinkMenu({
   copy,
   copyLabel,
   download,
+  disabled = false,
 }: {
   children: ReactElement;
+  /** Leaves right-clicks to the webview's own menu, as on a terminal away from any link. */
+  disabled?: boolean;
   open: () => void;
   openLabel: string;
   copy: string;
@@ -46,7 +49,9 @@ export function LinkMenu({
           if (next) setSelection(window.getSelection()?.toString().trim() ?? "");
         }}
       >
-        <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
+        <ContextMenu.Trigger asChild disabled={disabled}>
+          {children}
+        </ContextMenu.Trigger>
         <ContextMenu.Portal>
           <ContextMenu.Content className="z-50 min-w-44 rounded-[calc(var(--radius)+(0.25rem+1px)*var(--concentric))] border bg-popover p-1 text-ui text-popover-foreground shadow-md">
             {selection && (

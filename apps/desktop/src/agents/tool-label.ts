@@ -217,49 +217,11 @@ export function controlSummary(item: AgentItem, nameOf?: NameOf, live = false): 
 }
 
 /** The line beside a tool's name: what it ran on, never its own name again. */
-/** The questions an AskUserQuestion call asks, from its input as the agent wrote it. */
-function askedQuestions(input: string | undefined): string[] {
-  try {
-    const parsed: unknown = JSON.parse(input ?? "");
-    const questions =
-      parsed && typeof parsed === "object" && "questions" in parsed ? parsed.questions : null;
-    return Array.isArray(questions)
-      ? questions.flatMap((q: unknown) =>
-          q && typeof q === "object" && "question" in q && typeof q.question === "string"
-            ? [q.question.trim()]
-            : [],
-        )
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-/**
- * A question the person dismissed: its call (Claude's AskUserQuestion, OpenCode's question) ended
- * because they declined it, which the harness reports as a failed call it was told not to run.
- * Nothing went wrong, so its row says "Dismissed" in quiet ink.
- */
-export function dismissedQuestion(item: AgentItem): boolean {
-  if (item.kind !== "tool" || item.status !== "failed") return false;
-  const { tool } = parseToolTitle(item.title);
-  if (tool !== "AskUserQuestion" && tool !== "question") return false;
-  return /doesn't want to proceed|does not want to proceed|tool use was rejected|declined|dismissed/i.test(
-    item.detail,
-  );
-}
-
 export function toolSummary(item: AgentItem, nameOf?: NameOf): string {
   const { tool, server } = parseToolTitle(item.title);
   if (isConcorsControl(item) && item.presentation?.input?.trim())
     // Its arguments are IDs: a summary in words, or none.
     return controlSummary(item, nameOf) ?? "";
-  // A question reads as what it asks, never its options' flags ("Order, false").
-  if (tool === "AskUserQuestion") {
-    const asked = askedQuestions(item.presentation?.input);
-    if (asked.length)
-      return asked.length > 1 ? `${asked[0]} and ${asked.length - 1} more` : (asked[0] ?? "");
-  }
   if (item.presentation?.type === "mcp") {
     const args = argumentsSummary(item.presentation.input);
     if (args) return args;

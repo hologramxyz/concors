@@ -5,7 +5,6 @@ import {
   commandSummary,
   controlStep,
   controlSummary,
-  dismissedQuestion,
   parseToolTitle,
   toolDisplayName,
   toolSummary,
@@ -164,25 +163,6 @@ describe("Concors control rows", () => {
   });
 });
 
-describe("a dismissed question", () => {
-  const asked = (detail: string, status: AgentItem["status"] = "failed") =>
-    item("ask", { title: " · AskUserQuestion", text: "AskUserQuestion", detail, status });
-  it("is one the person declined, never one that broke or finished", () => {
-    expect(
-      dismissedQuestion(
-        asked('{"output":{"content":"The user doesn\'t want to proceed with this tool use."}}'),
-      ),
-    ).toBe(true);
-    expect(dismissedQuestion(asked("Claude Code process exited with code 143"))).toBe(false);
-    expect(dismissedQuestion(asked("The user doesn't want to proceed", "completed"))).toBe(false);
-    expect(
-      dismissedQuestion(
-        item("edit", { title: " · Write", detail: "The tool use was rejected", status: "failed" }),
-      ),
-    ).toBe(false);
-  });
-});
-
 describe("rows from Claude Code's own tools", () => {
   // As 0.18.2 showed them: "· listagents  ListAgents", "· sendmessage  SendMessage".
   it("say each name once", () => {
@@ -251,25 +231,5 @@ describe("quietSubAgentStep", () => {
   it("leaves other steps, and Claude Code's described Bash, to their own words", () => {
     expect(quietSubAgentStep({ title: "Bash", status: "running" })).toBeUndefined();
     expect(quietSubAgentStep({ title: "Read file", status: "running" })).toBeUndefined();
-  });
-});
-
-describe("a question call's row", () => {
-  const asked = (questions: { question: string; header: string; multiSelect: boolean }[]) =>
-    item("q", {
-      title: " · AskUserQuestion",
-      text: "AskUserQuestion",
-      presentation: { type: "mcp", input: JSON.stringify({ questions }) },
-    });
-  it("reads as what it asks, never its options' flags", () => {
-    const one = asked([
-      { question: "Fixes or features first?", header: "Order", multiSelect: false },
-    ]);
-    expect(toolSummary(one)).toBe("Fixes or features first?");
-    const two = asked([
-      { question: "Fixes or features first?", header: "Order", multiSelect: false },
-      { question: "Past or present tense?", header: "Tense", multiSelect: false },
-    ]);
-    expect(toolSummary(two)).toBe("Fixes or features first? and 1 more");
   });
 });

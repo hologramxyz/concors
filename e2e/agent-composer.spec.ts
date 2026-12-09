@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, expect, signedIn } from "./signed-in.ts";
-import { chooseProvider } from "./support/agents.ts";
+import { chooseProvider, openStepRuns } from "./support/agents.ts";
 test("agent controls, uploads, tool details, plans, sub-agents, dictation and queued prompts work together", async ({
   page,
 }) => {
@@ -108,17 +108,17 @@ test("agent controls, uploads, tool details, plans, sub-agents, dictation and qu
     await expect(page.getByRole("dialog")).toContainText("A project note");
     await page.getByRole("button", { name: "Close attachment", exact: true }).click();
     await expect(page.getByTestId("pane-agent-loading")).toBeVisible();
-    await expect(page.getByRole("log").locator(".agent-shimmer").first()).toHaveCSS(
-      "animation-name",
-      "agent-working-fade",
-    );
-    // One live line says what the turn is on now, with the turn's time.
-    const liveLine = page.getByRole("log").locator("[data-live-line]");
+    // The dock carries the live timer; the timeline still has its activity disclosure.
+    const liveLine = page.locator("[data-chat-footer] [data-live-line]");
     await expect(liveLine).toHaveCount(1);
-    // It says a command is running, not which: the command waits in its opened details.
-    await expect(liveLine).toContainText("Running a command");
-    await expect(liveLine).not.toContainText("echo fixture");
-    // The edit it made is done, so it reads as a quiet row, as it will once the turn ends.
+    await expect(liveLine).toContainText("Running echo fixture");
+    const activity = page
+      .getByRole("article", { name: "Turn activity" })
+      .getByRole("button", { name: /^Activity/ });
+    await expect(activity).toHaveAttribute("aria-expanded", "false");
+    await activity.click();
+    await openStepRuns(page.getByRole("article", { name: "Turn activity" }));
+    // The finished edit and the running command are both in that activity.
     const edited = page
       .getByRole("article", { name: "Tool call", exact: true })
       .filter({ hasText: "example.ts" });
@@ -177,19 +177,23 @@ test("agent controls, uploads, tool details, plans, sub-agents, dictation and qu
       .poll(() => page.evaluate(() => navigator.clipboard.readText()))
       .toBe("const ready = true;");
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await expect(page.getByRole("log").locator(".agent-shimmer").first()).toHaveCSS(
-      "animation-name",
-      "none",
-    );
+    await expect(liveLine.locator(".agent-shimmer")).toHaveCSS("animation-name", "none");
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    // The live line opens to the running command's output as it streams.
-    await liveLine.getByRole("button", { name: /^Running a command/ }).click();
-    await expect(liveLine).toContainText("echo fixture");
+    // The command is visible in the activity and opens to its streaming output.
+    const command = page
+      .getByRole("article", { name: "Turn activity" })
+      .getByRole("article", { name: "Tool call", exact: true })
+      .filter({ hasText: "echo fixture" });
+    await command.getByRole("button", { name: /^Running echo fixture/ }).click();
+    await expect(
+      command.locator('[data-shell-command] [data-syntax="function"]').first(),
+    ).toHaveText("echo");
+    await command.screenshot({ path: test.info().outputPath("command-colored.png") });
     await expect(liveLine.locator(".agent-shimmer").first()).toHaveCSS(
       "animation-name",
       "agent-working-fade",
     );
-    await expect(liveLine).toContainText("fixture output");
+    await expect(command).toContainText("fixture output");
     await edited.getByRole("button", { name: /^Edited example\.ts/ }).click();
     await expect(page.getByText("+new line", { exact: true })).toBeVisible();
     await page.getByRole("textbox", { name: "Message Codex" }).fill("queued follow-up");
@@ -323,10 +327,16 @@ test("an edit's path opens its file, and the rest of its row opens the step", as
     await page.getByRole("button", { name: "New tab options", exact: true }).click();
     await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
     await chooseProvider(page);
-    // Held, the turn keeps its finished edit as a row of its own (see the journey above).
+    // Open the turn's activity while its command is still running.
     await page.getByRole("textbox", { name: "Message Codex" }).fill("rich hold");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
-    await expect(page.getByRole("log").locator("[data-live-line]")).toContainText("Running");
+    await page
+      .getByRole("article", { name: "Turn activity" })
+      .getByRole("button", {
+        name: /^Activity/,
+      })
+      .click();
+    await openStepRuns(page.getByRole("article", { name: "Turn activity" }));
     const edited = page
       .getByRole("log")
       .getByRole("article", { name: "Tool call", exact: true })
@@ -354,4 +364,100 @@ test("an edit's path opens its file, and the rest of its row opens the step", as
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test.describe("pinned turn status", () => {
+  const record = process.env["CONCORS_RECORD_PINNED_PLAN"] === "1";
+  const viewport = { width: 1440, height: 900 };
+
+  test("keeps the running plan and timer in view without a finished-turn card", async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(75_000);
+    const directory = await mkdtemp(join(tmpdir(), "concors-pinned-plan-"));
+    const demoPage = record
+      ? await browser.newPage({
+          baseURL,
+          viewport,
+          recordVideo: { dir: test.info().outputDir, size: viewport },
+        })
+      : null;
+    page = demoPage ?? page;
+    try {
+      if (!demoPage) await page.setViewportSize(viewport);
+      await signedIn(page);
+      await page.goto("/");
+      await seedProject(page, "Workspace review", directory);
+      await page.getByRole("button", { name: "New tab options", exact: true }).click();
+      await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+      await chooseProvider(page);
+      const composer = page.getByRole("textbox", { name: "Message Codex" });
+      const timeline = page.getByRole("log", { name: "Chat timeline" });
+      const footer = page.locator("[data-chat-footer]");
+      const line = page.locator("[data-live-line]");
+      const plan = footer.getByLabel("Agent tasks");
+      const summary = plan.locator("summary");
+      if (record)
+        await composer.pressSequentially("Review the workspace and recommend what to do next", {
+          delay: 35,
+        });
+      else await composer.fill("Review the workspace and recommend what to do next");
+      await composer.press("Enter");
+      await expect(line).toHaveCount(1);
+      await expect(timeline.locator("[data-live-line]")).toHaveCount(0);
+      await expect(line).toContainText("Running rg --files");
+      await expect(summary).toContainText("0 of 3 tasks");
+      await expect(plan.locator('[data-step-status="inProgress"]')).toContainText(
+        "Inspect the workspace",
+      );
+      await expect(plan.locator('[data-step-status="pending"]')).toHaveCount(2);
+      await summary.click();
+      await expect(plan).not.toHaveAttribute("open");
+      await expect(summary.getByText("Inspect the workspace")).toBeVisible();
+      await summary.click();
+      await expect(plan).toHaveAttribute("open", "");
+      await expect(plan.locator('[data-step-status="inProgress"]')).toContainText(
+        "Check the regression coverage",
+        { timeout: 19_000 },
+      );
+      await expect(summary).toContainText("1 of 3 tasks");
+      await expect(line).toContainText("Running pnpm test");
+      await expect(
+        timeline.getByRole("heading", { name: "Keyboard paths", exact: true }),
+      ).toBeAttached({ timeout: 12_000 });
+      await timeline.hover();
+      await page.mouse.wheel(0, -450);
+      await expect(page.getByRole("button", { name: "Latest", exact: true })).toBeVisible();
+      await expect(line).toBeInViewport();
+      await expect(plan).toBeInViewport();
+      await expect(line.locator(".agent-shimmer")).toHaveCSS(
+        "animation-name",
+        "agent-working-fade",
+      );
+      await expect(line.getByLabel("Elapsed time")).toBeVisible();
+      if (record)
+        await page.screenshot({ path: test.info().outputPath("pinned-while-scrolled.png") });
+      await expect(plan.locator('[data-step-status="inProgress"]')).toContainText(
+        "Review release notes",
+        { timeout: 8000 },
+      );
+      await expect(summary).toContainText("2 of 3 tasks");
+      await expect(line).toContainText("Running pnpm lint");
+      if (record) await page.screenshot({ path: test.info().outputPath("plan-progress.png") });
+      await expect(timeline.getByText(/^The workspace review is complete\./)).toBeAttached({
+        timeout: 15_000,
+      });
+      await expect(timeline.getByText(/^Worked for /)).toBeAttached();
+      await expect(line).toHaveCount(0);
+      await expect(
+        footer.getByRole("region", { name: "Turn summary", includeHidden: true }),
+      ).toHaveCount(0);
+      if (record) await page.screenshot({ path: test.info().outputPath("finished-turn.png") });
+    } finally {
+      await demoPage?.close();
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
 });

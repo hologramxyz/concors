@@ -1,3 +1,8 @@
+/** Where each desktop provider mark lives: Paseo's adapted marks, and Antigravity's own. */
+export function providerIconPath(provider) {
+  return provider === "antigravity" ? "antigravity-icon.tsx" : `paseo/${provider}-icon.tsx`;
+}
+
 /** Convert only the checked-in, path-only desktop provider marks to native image assets. */
 export function providerSvg(source) {
   const viewBox = source.match(/viewBox="([\d.\s-]+)"/)?.[1];

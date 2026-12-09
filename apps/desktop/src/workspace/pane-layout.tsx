@@ -25,7 +25,7 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ChatPane } from "@/agents/chat";
-import { TerminalPane } from "@/terminal/terminal-pane";
+import { terminalPane } from "@/startup/desktop-chunks";
 import {
   Fragment,
   useContext,
@@ -139,8 +139,11 @@ export function PaneLayout(props: Props) {
     publishFocusedPane(props.tab.id, focusedPaneId);
     return () => forgetFocusedPane(props.tab.id);
   }, [props.tab.id, focusedPaneId]);
-  const split = (axis: "horizontal" | "vertical", before = false) => {
-    if (!activePane || activePane.kind !== "pane") return;
+  const split = (axis: "horizontal" | "vertical", before: boolean, originPaneId?: string) => {
+    const pane = originPaneId
+      ? props.tab.nodes.find((node) => node.id === originPaneId)
+      : activePane;
+    if (pane?.kind !== "pane") return;
     const newPaneId = crypto.randomUUID();
     pendingFocus.current = newPaneId;
     props.onCommand({
@@ -148,12 +151,12 @@ export function PaneLayout(props: Props) {
       projectId: props.project.id,
       expectedVersion: props.project.version,
       tabId: props.tab.id,
-      paneId: activePane.id,
+      paneId: pane.id,
       splitId: crypto.randomUUID(),
       newPaneId,
       axis,
       before,
-      profile: activePane.profile,
+      profile: pane.profile,
     });
   };
   useEffect(() => {
@@ -273,11 +276,13 @@ export function PaneLayout(props: Props) {
   useCommand("focus-up", visible && !!activePane, () => focusNeighbor("up"));
   useCommand("focus-down", visible && !!activePane, () => focusNeighbor("down"));
   const canSplit = props.canEdit && !!activePane && props.tab.nodes.length < 63;
-  useCommand("split-left", canSplit && canSplitBefore, () => split("horizontal", true));
-  useCommand("split-up", canSplit && canSplitBefore, () => split("vertical", true));
-  useCommand("new-pane", canSplit, () => split("horizontal"));
-  useCommand("split-horizontal", canSplit, () => split("horizontal"));
-  useCommand("split-vertical", canSplit, () => split("vertical"));
+  useCommand("split-left", canSplit && canSplitBefore, (paneId) =>
+    split("horizontal", true, paneId),
+  );
+  useCommand("split-up", canSplit && canSplitBefore, (paneId) => split("vertical", true, paneId));
+  useCommand("new-pane", canSplit, (paneId) => split("horizontal", false, paneId));
+  useCommand("split-horizontal", canSplit, (paneId) => split("horizontal", false, paneId));
+  useCommand("split-vertical", canSplit, (paneId) => split("vertical", false, paneId));
   useCommand("close-pane", props.canEdit && !!activePane, () => {
     if (activePane)
       props.onCommand({
@@ -719,13 +724,14 @@ function Pane({
             className="min-w-0 flex-1 rounded bg-background px-1.5 py-0.5 text-ui text-foreground ring-1 ring-ring outline-none"
           />
         ) : (
-          <span
-            className="min-w-0 flex-1 truncate text-ui"
-            title={canRename ? `${title}. Double-click to rename.` : title}
-            onDoubleClick={startRename}
-          >
-            {title}
-          </span>
+          <div className="min-w-0 flex-1" onDoubleClick={startRename}>
+            <SidebarTooltip
+              place="title-bar"
+              content={canRename ? `${title}. Double-click to rename.` : title}
+            >
+              <span className="block w-fit max-w-full truncate text-ui">{title}</span>
+            </SidebarTooltip>
+          </div>
         )}
         <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <SidebarTooltip place="title-bar" hidden={menuOpen} content="Pane options">
@@ -918,7 +924,7 @@ function Pane({
         </SidebarTooltip>
       </header>
       {node.profile !== "chat" ? (
-        <TerminalPane
+        <terminalPane.Component
           key={`${node.profile}:${node.terminalProfile?.id ?? ""}:${node.terminalProfile?.version ?? ""}`}
           project={project}
           tab={tab}

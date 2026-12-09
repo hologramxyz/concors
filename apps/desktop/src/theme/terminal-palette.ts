@@ -68,11 +68,13 @@ export function terminalPalette(
   if (theme.id !== "concors") {
     const canvas = opaqueColor(background, mode === "light" ? "#ffffff" : "#000000");
     const accent = opaqueColor(palette.accent, canvas);
+    // An editor theme's own colors, else a restrained accent tint that keeps red/green/etc.
+    // recognizable to terminal applications. Hues stay; lightness moves only to stay readable.
+    const preset = theme.terminal?.[mode];
     for (const name of Object.keys(ANSI_COLORS[mode]) as AnsiColor[]) {
-      // A restrained accent tint keeps red/green/etc. recognizable to terminal applications.
-      const tinted = mixColor(ANSI_COLORS[mode][name], accent, 0.15);
+      const color = preset?.[name] ?? mixColor(ANSI_COLORS[mode][name], accent, 0.15);
       colors[name] =
-        name.includes("black") || name.includes("white") ? tinted : readableColor(tinted, canvas);
+        name.includes("black") || name.includes("white") ? color : readableColor(color, canvas);
     }
   }
   // Explicit colors (including alpha and all bright variants) always win.

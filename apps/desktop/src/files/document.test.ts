@@ -93,6 +93,30 @@ describe("editor drafts", () => {
     });
     expect(doc.dirty).toBe(true);
   });
+  it("shows an agent's edit at once while nothing is typed, and keeps a draft once something is", async () => {
+    const doc = new FileDocument(target);
+    await doc.load(read);
+    const agent = { ...initial, content: "agent", revision: "2" };
+    await doc.check(async () => ({ status: "read", file: agent }));
+    // No notice and no old text: the tab shows the file as it is now.
+    expect(doc.getSnapshot()).toMatchObject({
+      content: "agent",
+      base: { revision: "2" },
+      changed: false,
+      disk: null,
+    });
+    expect(doc.dirty).toBe(false);
+    doc.edit("mine");
+    await doc.check(async () => ({
+      status: "read",
+      file: { ...initial, content: "agent again", revision: "3" },
+    }));
+    expect(doc.getSnapshot()).toMatchObject({
+      content: "mine",
+      changed: true,
+      disk: { revision: "3" },
+    });
+  });
   it("preserves typing that arrives while a reload is in flight", async () => {
     const doc = new FileDocument(target);
     await doc.load(read);

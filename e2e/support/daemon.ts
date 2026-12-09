@@ -21,7 +21,9 @@ if (!directory) throw new Error("Set an isolated acceptance-test directory");
 await mkdir(directory, { recursive: true });
 process.env["PATH"] = installTestCodexProfile(directory) + delimiter + (process.env["PATH"] ?? "");
 installTestClaudeProfile(directory);
-for (const provider of ["opencode", "pi"]) {
+// The second machine stands in for a Linux one with Antigravity, which holds Google accounts.
+const google = process.env["CONCORS_E2E_GOOGLE_ACCOUNTS"] === "1";
+for (const provider of ["opencode", "pi", ...(google ? ["agy"] : [])]) {
   const suffix = process.platform === "win32" ? ".cmd" : "";
   copyFileSync(
     join(directory, "test-bin", "codex" + suffix),
@@ -36,6 +38,7 @@ if (![7429, 7430].includes(port)) throw new Error("Invalid fixture daemon port")
 const server = createDaemonServer(loadDaemonConfig({ port, logLevel: "warn" }, {}), {
   workspacePath: join(directory, "workspace.sqlite"),
   claudeHome: join(directory, "claude-home"),
+  googleAccounts: google,
   accountBackendFactory: (info) => new TestAccountBackend(info),
   gitHub: fixtureGitHub,
   explainModel: fixtureExplainModel,

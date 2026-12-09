@@ -23,11 +23,13 @@ import {
   AGENT_USAGE_CAPABILITY,
   PROVIDER_SUBSCRIPTIONS_CAPABILITY,
   PROVIDER_USAGE_CAPABILITY,
+  ANTIGRAVITY_SUBSCRIPTIONS_CAPABILITY,
   RECENT_AGENT_FOLDERS_CAPABILITY,
   PROTOCOL_VERSION,
   DICTATION_CAPABILITY,
   PANE_RENAME_CAPABILITY,
   AGENT_PIN_DELETE_CAPABILITY,
+  MCP_RELOAD_CAPABILITY,
   PROJECT_RENAME_CAPABILITY,
   PROJECT_CLOSE_CAPABILITY,
   TERMINAL_IMAGE_PASTE_CAPABILITY,
@@ -39,9 +41,11 @@ import {
   SUPERVISOR_STATUS_CAPABILITY,
   SUPERVISOR_QUICK_CAPABILITY,
   SUPERVISOR_BOTS_CAPABILITY,
+  SUPERVISOR_AGENT_SETTINGS_CAPABILITY,
 } from "@concors/protocol";
 
 import { DAEMON_VERSION } from "./version.ts";
+import { holdsGoogleAccounts } from "./agents/providers/registry.ts";
 
 /**
  * Process-wide daemon state. Deliberately tiny: it is the single source of truth for what the
@@ -50,10 +54,12 @@ import { DAEMON_VERSION } from "./version.ts";
 export class DaemonState {
   #status: DaemonStatus = "starting";
   readonly #dictation: boolean;
+  readonly #googleAccounts: boolean;
 
   /** Dictation is advertised only where the daemon has somewhere durable to keep its model. */
-  constructor(options: { dictation?: boolean } = {}) {
+  constructor(options: { dictation?: boolean; googleAccounts?: boolean } = {}) {
     this.#dictation = options.dictation ?? false;
+    this.#googleAccounts = options.googleAccounts ?? holdsGoogleAccounts();
   }
 
   get status(): DaemonStatus {
@@ -80,6 +86,7 @@ export class DaemonState {
         SUPERVISOR_STATUS_CAPABILITY,
         SUPERVISOR_QUICK_CAPABILITY,
         SUPERVISOR_BOTS_CAPABILITY,
+        SUPERVISOR_AGENT_SETTINGS_CAPABILITY,
         HOST_USAGE_CAPABILITY,
         RESOURCES_CAPABILITY,
         PREVIEW_NAMES_CAPABILITY,
@@ -114,6 +121,7 @@ export class DaemonState {
         "provider-settings",
         PROVIDER_SUBSCRIPTIONS_CAPABILITY,
         PROVIDER_USAGE_CAPABILITY,
+        ...(this.#googleAccounts ? [ANTIGRAVITY_SUBSCRIPTIONS_CAPABILITY] : []),
         "agent-native-controls",
         "agent-plan-implementation",
         "pane-rearrangement",
@@ -127,6 +135,7 @@ export class DaemonState {
         PROJECT_RENAME_CAPABILITY,
         PROJECT_CLOSE_CAPABILITY,
         AGENT_PIN_DELETE_CAPABILITY,
+        MCP_RELOAD_CAPABILITY,
         "terminal-recovery",
         TERMINAL_IMAGE_PASTE_CAPABILITY,
         TERMINAL_BIND_NEW_TAB_CAPABILITY,

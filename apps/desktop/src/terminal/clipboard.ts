@@ -98,3 +98,27 @@ export function terminalClipboardHandler({
     return false;
   };
 }
+
+/** A copy larger than this is not taken from a program; real ones (a URL, a snippet) are far smaller. */
+const OSC52_LIMIT = 1024 * 1024;
+
+/**
+ * The text a program asks the terminal to copy with OSC 52 (`ESC ] 52 ; <targets> ; <base64> BEL`),
+ * as Claude Code does for a sign-in URL ("Sent via OSC 52") and for text selected inside it, or
+ * null when there is nothing to copy. A query (`?`) would hand the program the clipboard, which may
+ * hold anything; it is never answered.
+ */
+export function osc52Text(data: string): string | null {
+  const separator = data.indexOf(";");
+  if (separator < 0) return null;
+  const payload = data.slice(separator + 1).replace(/\s/g, "");
+  // Empty clears the clipboard in some terminals; a program has no reason to make us do that.
+  if (!payload || payload === "?" || payload.length > (OSC52_LIMIT * 4) / 3 + 4) return null;
+  try {
+    const bytes = Uint8Array.from(atob(payload), (char) => char.charCodeAt(0));
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return text || null;
+  } catch {
+    return null;
+  }
+}

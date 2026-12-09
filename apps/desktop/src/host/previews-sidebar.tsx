@@ -183,10 +183,7 @@ export function PreviewsSidebar({ compact = false }: { compact?: boolean }) {
       process={stopping}
       supported={supported}
       onClose={() => setStopping(null)}
-      onStopped={() => {
-        setStopping(null);
-        void refresh();
-      }}
+      onStopped={() => setStopping(null)}
     />
   );
   if (compact) return items.length ? <section aria-label="Previews">{list}</section> : null;

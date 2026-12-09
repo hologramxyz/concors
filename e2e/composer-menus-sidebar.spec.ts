@@ -209,6 +209,11 @@ test("every tooltip is the same box, waits as long and sits as close", async ({ 
       ["Composer chip", page.getByRole("button", { name: "Attach files", exact: true }), "top"],
       ["Title bar", page.getByRole("button", { name: "Search", exact: true }).first(), "bottom"],
       ["Tab bar", page.getByRole("button", { name: "New tab", exact: true }), "bottom"],
+      [
+        "Pane title",
+        page.getByRole("region", { name: "Agent pane", exact: true }).locator("header .truncate"),
+        "bottom",
+      ],
     ] as const;
     for (const [name, control, side] of controls) {
       await page.mouse.move(700, 300);
@@ -225,6 +230,10 @@ test("every tooltip is the same box, waits as long and sits as close", async ({ 
       const tip = await box.boundingBox();
       const target = await control.boundingBox();
       if (!tip || !target) throw new Error(`${name} has no box`);
+      if (name === "Pane title") {
+        expect(Math.abs(tip.x + tip.width / 2 - (target.x + target.width / 2))).toBeLessThan(1);
+        expect(target.width).toBeLessThan(tip.width);
+      }
       const gap =
         side === "top" ? target.y - (tip.y + tip.height) : tip.y - (target.y + target.height);
       const look = await box.evaluate((node) => {

@@ -1,4 +1,4 @@
-import { isSupervisorProject, sessionProjects } from "@concors/protocol";
+import { isSupervisorProject, sessionProjects, subscriptionEngine } from "@concors/protocol";
 import { runsUnattended, UNATTENDED_REFUSAL } from "../triggers/manager.ts";
 import { questionAnswers } from "./questions.ts";
 import { NativeSessions } from "./native-sessions.ts";
@@ -96,9 +96,12 @@ const messageFiles = (files: MessageFiles): (AgentAttachment | AgentUpload)[] =>
  * Concors runs `/clear` itself for these agents, whatever the CLI offers: the pane starts a new
  * conversation and the old one is kept to resume, as Codex and Claude Code keep a cleared session.
  */
-const CLEARABLE_ENGINES = ["codex", "claude", "opencode"];
+const CLEARABLE_ENGINES = ["codex", "claude", "opencode", "antigravity"];
+/** Antigravity runs on the shared ACP engine but is offered like the main agents, by its own id. */
+const clearKey = (info: Pick<AgentInfo, "engine" | "provider">) =>
+  info.provider === "antigravity" ? info.provider : (info.engine ?? info.provider);
 /** Providers the model picker lists while not installed; a chat's install card can install them. */
-const OFFERED_UNINSTALLED = ["codex", "claude", "opencode"];
+const OFFERED_UNINSTALLED = ["codex", "claude", "opencode", "antigravity"];
 function withClear(controls: AgentControls, engine: string): AgentControls {
   if (!CLEARABLE_ENGINES.includes(engine)) return controls;
   return {
@@ -444,8 +447,8 @@ export class AgentManager {
       | "origin"
       | "trigger"
     >,
+    previous = this.#store.agentItem(id, value.id),
   ): void {
-    const previous = this.#store.agentItem(id, value.id);
     const item = this.#store.saveAgentItem({
       ...value,
       sessionId: id,
@@ -681,7 +684,7 @@ export class AgentManager {
                 ? { fork: false, forkFromTurn: false, importSessions: false }
                 : {}),
             },
-            info.engine ?? info.provider,
+            clearKey(info),
           ),
         });
       } catch {
@@ -806,7 +809,7 @@ export class AgentManager {
     const switched = (current: AgentInfo) => {
       try {
         const config = this.registry.config(current.provider);
-        return config.engine === op.engine && !config.subscription;
+        return subscriptionEngine(config) === op.engine && !config.subscription;
       } catch {
         return false;
       }
@@ -981,13 +984,14 @@ export class AgentManager {
     providerId: string,
     model: string | null,
     name?: string,
+    controls?: () => Partial<Pick<AgentSettings, "mode" | "effort">>,
   ): Promise<AgentInfo> {
     let info = this.#store.agents().find((agent) => agent.id === id);
+    const created = !info;
     if (!info) {
       const project = this.#store.snapshot().projects.find((project) => project.id === projectId);
       if (!project?.directory || !(await stat(project.directory)).isDirectory())
         throw new Error("Project folder is unavailable");
-      this.#store.makeRoomForAgent();
       if (this.#closed) throw new Error("Daemon is shutting down");
       const config = this.registry.config(providerId),
         now = new Date().toISOString();
@@ -1014,18 +1018,51 @@ export class AgentManager {
         turnStartedAt: null,
         revision: 0,
       };
-      this.#store.createBackgroundAgent(info);
+      // A start that still has settings to validate must not evict saved conversations.
+      this.#store.createBackgroundAgent(info, { retire: !controls });
       this.#emit({ type: "agent.state", agent: info });
     }
     try {
       await this.provider(info.id);
-      if (this.#store.agent(info.id).status === "starting")
-        this.update(info.id, { status: "idle" });
-      return this.#store.agent(info.id);
     } catch (error) {
       this.fail(info.id, error);
       throw error;
     }
+    const current = this.#store.agent(info.id);
+    if (current.status !== "starting") return current;
+    let settings: AgentSettings | undefined;
+    try {
+      if (controls) {
+        // The caller's permission can change while the provider is loading its catalog.
+        const requested = controls();
+        settings = { ...(current.settings ?? defaultSettings), ...requested };
+        const selected = findAgentModel(current.models ?? [], settings.model ?? current.model);
+        if (requested.effort && selected && !selected.efforts.includes(requested.effort))
+          throw new Error("That thinking effort is not supported by this model.");
+      }
+    } catch (error) {
+      // A user can open or queue work for the provisional chat while the provider loads.
+      if (
+        created &&
+        !current.queue?.length &&
+        !current.pending.length &&
+        !this.#store.hasAgentProviderHistory(info.id)
+      ) {
+        try {
+          this.#store.deleteAgent(info.id);
+        } catch {
+          this.fail(info.id, error);
+          throw error;
+        }
+        this.#stop(info.id);
+        this.#emit({ type: "agent.list", agents: this.#store.agents() });
+        throw error;
+      }
+      this.fail(info.id, error);
+      throw error;
+    }
+    this.update(info.id, { status: "idle", ...(settings ? { settings } : {}) });
+    return this.#store.agent(info.id);
   }
 
   /** Only daemon-owned event receipts can label a user prompt, including queued deliveries. */
@@ -1257,6 +1294,34 @@ export class AgentManager {
           provider = await this.provider(info.id);
         if (!this.#store.agent(info.id).controls?.mcpStatus)
           throw new Error("This agent does not expose MCP server status.");
+        const response = z
+          .object({ servers: z.array(z.object({ name: z.string(), status: z.string() })).max(100) })
+          .parse(await provider.request("mcp/status"));
+        return {
+          type: "agent.result",
+          requestId: request.requestId,
+          outcome: {
+            status: "ok",
+            conversation: this.#store.agentConversation(info.id),
+            servers: response.servers,
+          },
+        };
+      }
+      if (op.kind === "mcp-reload") {
+        const info = this.#store.agent(op.sessionId);
+        if (!info.controls?.mcpStatus)
+          throw new Error("This agent does not expose MCP server status.");
+        if (
+          ["starting", "working", "needs_input"].includes(info.status) ||
+          this.#runtimes.get(info.id)?.background.size
+        )
+          throw new Error(
+            "Wait for this chat to finish what it is doing, then reload its servers.",
+          );
+        // As a change to the machine's servers restarts idle chats: the next session resumes the
+        // same conversation in a fresh CLI, which reads its servers anew.
+        this.refreshSessions((current) => current.id === info.id, false);
+        const provider = await this.provider(info.id);
         const response = z
           .object({ servers: z.array(z.object({ name: z.string(), status: z.string() })).max(100) })
           .parse(await provider.request("mcp/status"));
@@ -1764,6 +1829,13 @@ export class AgentManager {
       }
       if (op.kind === "configure") {
         if (
+          op.settings.delegateApprovals &&
+          (!info.supervisor ||
+            (info.engine ?? info.provider) !== "codex" ||
+            owner.startsWith("supervisor:"))
+        )
+          throw new Error("Only the user can allow a Codex Supervisor to set approval modes.");
+        if (
           (info.engine ?? info.provider) !== "codex" &&
           (op.settings.mode !== "default" || op.settings.planMode || op.settings.serviceTier)
         )
@@ -1810,7 +1882,9 @@ export class AgentManager {
         });
         // The user's choice wins over remembered settings still waiting for the provider.
         this.#remembered.delete(info.id);
-        this.#store.saveAgentDefaults(info.provider, rememberable(op.settings));
+        // Supervisor is setting one chat, rather than choosing defaults for future chats.
+        if (!owner.startsWith("supervisor:"))
+          this.#store.saveAgentDefaults(info.provider, rememberable(op.settings));
         this.#emit({ type: "agent.state", agent: this.#store.agent(info.id) });
         return this.result(request, info.id);
       }
@@ -1838,7 +1912,7 @@ export class AgentManager {
             );
           if (messageFiles(op).length)
             throw new Error("Send attachments in a message, separately from a command.");
-          if (command.name === "clear" && CLEARABLE_ENGINES.includes(info.engine ?? info.provider))
+          if (command.name === "clear" && CLEARABLE_ENGINES.includes(clearKey(info)))
             return this.clear(request, info);
         }
         const turnId = `pending:${request.requestId}`;
@@ -2470,10 +2544,7 @@ export class AgentManager {
       return;
     }
     if (method === "session/controls/updated") {
-      const controls = withClear(
-        AgentControlsSchema.parse(params["controls"]),
-        info.engine ?? info.provider,
-      );
+      const controls = withClear(AgentControlsSchema.parse(params["controls"]), clearKey(info));
       this.updateQuietly(id, {
         controls,
         ...(controls.currentMode
@@ -2642,33 +2713,41 @@ export class AgentManager {
         .parse(params);
       const prior = this.#store.agentItem(id, event.itemId);
       const tool = method === "item/commandExecution/outputDelta";
-      this.item(id, event.turnId, {
-        id: event.itemId,
-        kind:
-          tool || method === "item/reasoning/summaryTextDelta"
-            ? "tool"
-            : method === "item/plan/delta"
-              ? "plan"
-              : "assistant",
-        presentation:
-          method === "item/reasoning/summaryTextDelta" ? { type: "thinking" } : prior?.presentation,
-        title:
-          prior?.title ??
-          (tool
-            ? "Run command"
-            : method === "item/reasoning/summaryTextDelta"
-              ? "Thinking"
-              : agentProviderName(info.provider)),
-        text: tool ? (prior?.text ?? "") : (prior?.text ?? "") + event.delta,
-        detail: tool ? (prior?.detail ?? "") + event.delta : (prior?.detail ?? ""),
-        // A server left running keeps writing after its turn settled it; output must not revive it.
-        status: prior?.status ?? "running",
-      });
+      this.item(
+        id,
+        event.turnId,
+        {
+          id: event.itemId,
+          kind:
+            tool || method === "item/reasoning/summaryTextDelta"
+              ? "tool"
+              : method === "item/plan/delta"
+                ? "plan"
+                : "assistant",
+          presentation:
+            method === "item/reasoning/summaryTextDelta"
+              ? { type: "thinking" }
+              : prior?.presentation,
+          title:
+            prior?.title ??
+            (tool
+              ? "Run command"
+              : method === "item/reasoning/summaryTextDelta"
+                ? "Thinking"
+                : agentProviderName(info.provider)),
+          text: tool ? (prior?.text ?? "") : (prior?.text ?? "") + event.delta,
+          detail: tool ? (prior?.detail ?? "") + event.delta : (prior?.detail ?? ""),
+          // A server left running keeps writing after its turn settled it; output must not revive it.
+          status: prior?.status ?? "running",
+        },
+        prior,
+      );
     } else if (method === "item/reasoning/summaryPartAdded") {
       // Each summary part opens with its own bold heading; without a break it runs into the last.
       const event = z.object({ itemId: z.string(), turnId: z.string() }).parse(params);
       const prior = this.#store.agentItem(id, event.itemId);
-      if (prior?.text.trim()) this.item(id, event.turnId, { ...prior, text: `${prior.text}\n\n` });
+      if (prior?.text.trim())
+        this.item(id, event.turnId, { ...prior, text: `${prior.text}\n\n` }, prior);
     } else if (method === "turn/plan/updated") {
       const plan = z
         .array(z.object({ step: z.string(), status: z.string() }))

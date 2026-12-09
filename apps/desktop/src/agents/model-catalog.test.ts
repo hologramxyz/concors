@@ -96,3 +96,18 @@ it("warms provider lists and models without duplicate work", async () => {
   expect(requestAgent).toHaveBeenCalledTimes(2);
   expect(cache.getSnapshot().providers[1]?.loaded).toBe(true);
 });
+it("lists the machine's providers for a chat that never started, so it can switch away", async () => {
+  const { cache, requestAgent } = setup();
+  // A chat still starting has nothing to ask yet.
+  await cache.load({ ...agent, threadId: null, status: "starting" } as AgentInfo);
+  expect(requestAgent).not.toHaveBeenCalled();
+  // Its CLI was missing: it failed, or, installed since, waits for its first message to start.
+  await cache.load({
+    ...agent,
+    threadId: null,
+    status: "idle",
+    provider: "antigravity",
+  } as AgentInfo);
+  expect(requestAgent).toHaveBeenCalledTimes(1);
+  expect(cache.getSnapshot().providers.map((p) => p.id)).toEqual(["codex", "claude"]);
+});

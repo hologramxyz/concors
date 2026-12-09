@@ -1,18 +1,17 @@
 import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, MessageCircle, X } from "lucide-react";
 import type { AgentPending } from "@concors/protocol";
+import { cn } from "cn";
 import { approvalDetails } from "@/agents/approval-details";
 import { approvalParts, approvalSummary } from "@/agents/approval-summary";
-import { AgentMarkdown } from "@/agents/markdown";
 import { ApprovalDetailsView, ApprovalReview, PendingInput } from "@/agents/pending-input";
 import { Button } from "@/components/ui/button";
-import { cn } from "cn";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { pickOf, plainParagraphs, useExplanation } from "./explanation";
 import { trimClampEnd } from "./finished-notice";
 import type { OverviewRow } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
 import { TryAgain } from "./try-again";
-import { pickOf, useExplanation } from "./explanation";
 import { supervisorAgentName } from "./reference-context";
 
 /**
@@ -64,8 +63,6 @@ export function OverviewReview({
   askLabel?: string;
 }) {
   const { agent } = row;
-  const explanation = useExplanation(agent);
-  const pick = showPick ? pickOf(explanation) : undefined;
   const pending = agent.pending[0];
   const approval = pending?.kind === "approval" ? pending : undefined;
   const details = approval ? approvalDetails(approval)?.view : null;
@@ -80,6 +77,9 @@ export function OverviewReview({
   const paused = row.needs?.action === "Queue paused";
   const failed = row.needs?.action === "Failed";
   const error = failed ? (agent.error?.trim() ?? "") : "";
+  // A small model's plain words on what this item is (see "explain").
+  const explanation = useExplanation(agent, failed ? "failed" : paused ? "paused" : "request");
+  const pick = showPick ? pickOf(explanation) : undefined;
   // Instructions still queued, in full as they were queued; one sent with only files is named by
   // them. A paused queue is about them, and a failed turn leaves them waiting behind it.
   const waiting =
@@ -238,7 +238,7 @@ export function OverviewReview({
           {explanation.text}
         </p>
       ) : explanation.status === "skipped" ? null : (
-        message && <AgentMessage key={agent.id} text={message} />
+        message && <PlainMessage key={agent.id} text={message} />
       )}
       {/* The Supervisor's pick, one muted line; nothing is answered for the person. */}
       {pick && (
@@ -290,6 +290,12 @@ export function OverviewReview({
             !inline && "-mx-5 border-t px-5 pt-4",
           )}
         >
+          {/* A paused queue is resumed in its chat, which this opens, as its row's button does. */}
+          {paused && (
+            <Button size="xs" variant="outline" onClick={onOpen}>
+              Review queue
+            </Button>
+          )}
           {approval && <QuickApproval key={approval.id} agent={agent} pending={approval} />}
           {failed && <TryAgain key={agent.turnId ?? agent.id} agent={agent} />}
           {pending?.kind === "questions" && (
@@ -306,10 +312,21 @@ export function OverviewReview({
 const REPLY_LIMIT = 1200;
 
 /**
- * The agent's own words, as its chat renders them. At most four lines of it as rendered, cut after
- * a word; the rest is in the chat, which its name opens. Selectable, to quote from.
+ * The item's explanation, or the agent's own words in its place, as plain text: its paragraphs
+ * without headings, lists, emphasis or links. At most four lines of it as rendered, cut after a
+ * word; the rest is in the chat, which its name opens. Selectable, to quote from.
  */
-function AgentMessage({ text }: { text: string }) {
+function PlainMessage({
+  text,
+  explanation = false,
+  fade = false,
+}: {
+  text: string;
+  /** The written explanation, rather than the agent's message. */
+  explanation?: boolean;
+  /** It took the loading line's place, so it fades in. */
+  fade?: boolean;
+}) {
   const body = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = body.current;
@@ -330,10 +347,16 @@ function AgentMessage({ text }: { text: string }) {
   return (
     <div
       ref={body}
-      data-overview-review-message=""
-      className="selectable line-clamp-4 min-w-0 shrink-0 text-sm break-words text-foreground"
+      {...(explanation
+        ? { "data-overview-review-explanation": "" }
+        : { "data-overview-review-message": "" })}
+      className={`selectable line-clamp-4 min-w-0 shrink-0 text-sm break-words text-foreground${fade ? "duration-200 motion-safe:animate-in motion-safe:fade-in-0" : ""}`}
     >
-      <AgentMarkdown>{text}</AgentMarkdown>
+      <div className="chat-markdown min-w-0 break-words">
+        {plainParagraphs(text).map((paragraph, index) => (
+          <p key={index}>{paragraph}</p>
+        ))}
+      </div>
     </div>
   );
 }

@@ -7,7 +7,11 @@ export function formatDuration(seconds: number): string {
   return `${Math.floor(total / 3600)}h ${Math.floor((total % 3600) / 60)}m`;
 }
 
-export function completedTurnFooters(items: AgentItem[]) {
+/** A completed turn's elapsed time belongs to its activity header, or to its last reply. */
+export function completedTurnFooters(
+  items: AgentItem[],
+  activityByTurn: ReadonlyMap<string, string> = new Map(),
+) {
   const replies = new Map<string, string>();
   for (const item of items) if (item.kind === "assistant") replies.set(item.turnId, item.id);
   const durations = new Map<string, string>();
@@ -16,9 +20,9 @@ export function completedTurnFooters(items: AgentItem[]) {
     if (item.kind !== "system" || item.id !== `turn:${item.turnId}` || item.status !== "completed")
       continue;
     const match = /^(\d+)s$/.exec(item.text);
-    const reply = replies.get(item.turnId);
-    if (match && reply) {
-      durations.set(reply, formatDuration(Number(match[1])));
+    const target = activityByTurn.get(item.turnId) ?? replies.get(item.turnId);
+    if (match && target) {
+      durations.set(target, formatDuration(Number(match[1])));
       hidden.add(item.id);
     }
   }

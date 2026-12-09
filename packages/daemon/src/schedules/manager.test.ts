@@ -18,6 +18,8 @@ import { TestAgentProvider } from "../agents/testing/provider.ts";
 import { ScheduleStore } from "./store.ts";
 import { ScheduleManager } from "./manager.ts";
 import { ScheduleTools } from "./tools.ts";
+import { TriggerManager } from "../triggers/manager.ts";
+import { TriggerStore } from "../triggers/store.ts";
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -503,4 +505,107 @@ it("agent scheduling tools share the registry, remain scoped, and reject browser
   expect(
     (await fetch(url, { method: "POST", headers, body: JSON.stringify(wrongScope) })).status,
   ).toBe(400);
+});
+
+it("an agent makes webhooks for its own chat, never seeing their secrets", async () => {
+  const f = await setup();
+  const triggers = new TriggerManager(
+    new TriggerStore(":memory:"),
+    f.workspace,
+    f.agents,
+    f.registry,
+    () => undefined,
+  );
+  cleanups.push(() => triggers.close());
+  const bridge = new ScheduleTools();
+  await bridge.start(f.manager, { manager: triggers, agent: (id) => f.workspace.agent(id) });
+  cleanups.push(() => bridge.close());
+  const agent = await f.agents.startScheduled(
+    randomUUID(),
+    f.definition.projectId,
+    "codex",
+    "fixture",
+  );
+  const other = await f.agents.startScheduled(
+    randomUUID(),
+    f.definition.projectId,
+    "codex",
+    "fixture",
+  );
+  const context = bridge.context(agent);
+  expect(context.instructions).toContain("concors_webhooks");
+  const url = context.env?.CONCORS_SCHEDULE_URL?.replace("/schedules", "/webhooks");
+  if (!url) throw new Error("Missing webhook endpoint");
+  const headers = {
+    Authorization: `Bearer ${context.env?.CONCORS_SCHEDULE_TOKEN}`,
+    "Content-Type": "application/json",
+  };
+  const call = async (body: unknown) => {
+    const response = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+    return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+  };
+  const created = await call({ action: "create", name: "ChatGPT inbound", prompt: "Act on it." });
+  expect(created.status).toBe(200);
+  // No secret anywhere in what the agent gets back.
+  expect(JSON.stringify(created.body)).not.toMatch(/cwh_/);
+  expect(created.body["next"]).toMatch(/Webhooks/);
+  const [trigger] = triggers.list();
+  expect(trigger).toMatchObject({
+    name: "ChatGPT inbound",
+    target: { kind: "session", sessionId: agent.id },
+    mode: "same",
+    secretPending: true,
+  });
+  // The person takes the secret, once, and the webhook then works with it.
+  const taken = triggers.request({
+    type: "trigger.request",
+    requestId: randomUUID(),
+    operation: { kind: "rotate", id: trigger!.id, expectedRevision: trigger!.revision },
+  });
+  const secret = taken.outcome.status === "ok" ? taken.outcome.secret : undefined;
+  if (!secret) throw new Error("No secret");
+  expect(triggers.list()[0]!.secretPending).toBeUndefined();
+  expect(() => triggers.authenticate(trigger!.id, secret)).not.toThrow();
+  // An agent can never take one, not even by asking the manager to rotate.
+  expect(
+    triggers.request(
+      {
+        type: "trigger.request",
+        requestId: randomUUID(),
+        operation: { kind: "rotate", id: trigger!.id, expectedRevision: 0 },
+      },
+      "agent",
+    ).outcome,
+  ).toMatchObject({ status: "error" });
+  // It sees and changes only its own chat's webhooks.
+  const theirs = bridge.context(other);
+  const theirCall = await fetch(url, {
+    method: "POST",
+    headers: { ...headers, Authorization: `Bearer ${theirs.env?.CONCORS_SCHEDULE_TOKEN}` },
+    body: JSON.stringify({ action: "delete", id: trigger!.id }),
+  });
+  expect(theirCall.status).toBe(400);
+  expect(((await call({ action: "list" })).body["webhooks"] as unknown[]).length).toBe(1);
+  await call({ action: "disable", id: trigger!.id });
+  expect(triggers.list()[0]!.enabled).toBe(false);
+  await call({ action: "delete", id: trigger!.id });
+  expect(triggers.list()).toHaveLength(0);
+  // A chat that runs without approvals would only have its events refused.
+  f.workspace.saveAgent({
+    ...f.workspace.agent(agent.id),
+    settings: { model: null, effort: null, mode: "full-access" },
+  });
+  const refused = await call({ action: "create", name: "Nope" });
+  expect(refused.status).toBe(400);
+  expect(String(refused.body["error"])).toMatch(/without approvals/);
+  // MCP clients see it beside the schedules tool.
+  const mcp = await fetch(url.replace("/webhooks", "/mcp"), {
+    method: "POST",
+    headers: { ...headers, Accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+  });
+  const names = ((await mcp.json()) as { result: { tools: { name: string }[] } }).result.tools.map(
+    (tool) => tool.name,
+  );
+  expect(names).toEqual(["concors_schedules", "concors_webhooks"]);
 });

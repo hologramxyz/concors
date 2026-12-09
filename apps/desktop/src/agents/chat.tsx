@@ -1,5 +1,4 @@
 import { sessionProjects } from "@concors/protocol";
-import { ChatError } from "./chat-error";
 import { PendingInput } from "./pending-input";
 import { approvalItemId } from "./approval-details";
 import { AgentAccountPrompt } from "./account-prompt";
@@ -7,27 +6,23 @@ import { AgentLimitPrompt } from "./limit-prompt";
 import { completedTurnFooters } from "./duration";
 import { canFork, forkReplies, useForkChat } from "./fork";
 import { AgentComposer } from "./composer";
-import { LiveLine, TimelineItem } from "./timeline-item";
-import { genericLive, useLiveVoice } from "./live-voice";
+import { TimelineItem } from "./timeline-item";
+import { TurnActivity } from "./turn-activity";
+import { activeTurnPlan, currentToolLabel } from "./turn-status";
+import { TurnStatusDock } from "./turn-status-dock";
 import { HIDE_NATIVE_SCROLLBAR, OverlayScrollbar } from "./overlay-scrollbar";
-import { liveLineRow, liveStep, stepGroups } from "./step-groups";
+import { activitySteps, groupTurnActivity } from "./step-groups";
 import { answeredRuns } from "@/supervisor/answered-notice";
-import {
-  finishedFolds,
-  noticeFolds,
-  finishedRuns,
-  isHandoff,
-  noticeSession,
-} from "@/supervisor/finished-notice";
+import { finishedFolds, finishedRuns, noticeFolds } from "@/supervisor/finished-notice";
 import { pausedRuns, queueNeedsReview } from "@/supervisor/paused-notice";
 import { SupervisorReferences, type SupervisorReference } from "@/supervisor/reference-context";
 import { useViewedAgent } from "@/notifications/context";
 import { CompactLayoutContext, PaneVisibilityContext } from "@/components/compact-layout";
+import { latestAnswer, LatestAnswerContext } from "@/supervisor/chat-cards";
+import { ChatFrameContext } from "./chat-frame";
+import { ChatItemsListener } from "./composer-extras";
 import { ChatStartContext } from "./start-note";
 import { ChatTopInsetContext } from "./top-inset";
-import { OwnFolderContext } from "./short-path";
-import { botName } from "@/supervisor/pane";
-import { latestAnswer, LatestAnswerContext } from "@/supervisor/chat-cards";
 import {
   type ReactNode,
   useCallback,
@@ -53,7 +48,6 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { PlanProgress } from "./plan-progress";
 import { useAgents } from "./context";
 import { useConversation } from "./conversation";
-import { ChatItemsListener } from "./composer-extras";
 import { ProviderSwitchNotice } from "./provider-switch-notice";
 import { useConversationScroll } from "./conversation-scroll";
 import { useTabVisible } from "@/workspace/tab-visibility";
@@ -70,11 +64,10 @@ import { AgentModelPicker } from "./model-picker";
 import { ContextMeter } from "./context-meter";
 import { useAgentModelSelection } from "./use-model-selection";
 import { hasConversation } from "./provider-switch";
-import { timelineView } from "./thinking";
+import { timelineView, type TimelineEntry } from "./thinking";
+import { keep, sameList, sameMap, sameSet } from "./stable-rows";
 import { PinnedSubAgents } from "./pinned-sub-agents";
-import { ChatFrameContext } from "./chat-frame";
-import type { TimelineEntry } from "./thinking";
-import { knownSubAgentRows, runningSubAgents } from "./running-sub-agents";
+import { knownSubAgentRows, pinnedSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
 import { SubAgentPanel } from "./sub-agent-view";
 
@@ -337,8 +330,8 @@ const START_PLACEHOLDER = "Ask anything…";
 /** Above the start screen's prompt box: the mark of the provider its chip has selected. */
 function StartHeading({ provider, listing }: { provider: string | null; listing?: boolean }) {
   const welcome = useContext(ChatStartContext);
-  // A welcome (the Supervisor's, a bot's) fills the room above the composer, which stays at the
-  // foot of the pane, and sits in the middle of it: no band left under the composer.
+  // The Supervisor's welcome fills the room above the composer, which stays at the foot of the
+  // pane, and sits in the middle of it: no band left under the composer.
   if (welcome)
     return (
       <div className="start-heading flex min-h-0 flex-1 flex-col justify-center overflow-y-auto px-[24px] py-2">
@@ -522,7 +515,7 @@ export function Chat({
   const connection = useContext(TerminalConnectionContext);
   const agent = useAgents().find((a) => a.id === sessionId);
   const conversation = useConversation(sessionId);
-  // The Supervisor works out its quick action pills from what this chat has loaded.
+  // The Supervisor works out its reply suggestion from what this chat has loaded.
   const hearItems = useContext(ChatItemsListener);
   useEffect(() => hearItems?.(conversation.items), [hearItems, conversation.items]);
   const [busy, setBusy] = useState(false);
@@ -540,35 +533,51 @@ export function Chat({
     conversation.ready,
     conversation.items,
   );
-  const footers = useMemo(() => completedTurnFooters(conversation.items), [conversation.items]);
-  const replies = useMemo(() => forkReplies(conversation.items), [conversation.items]);
-  const sent = useMemo(() => sentPrompts(conversation.items), [conversation.items]);
+  const replies = useMemo(
+    () => keep(conversation.history, "replies", forkReplies(conversation.items), sameSet),
+    [conversation.history, conversation.items],
+  );
+  const sent = useMemo(
+    () => keep(conversation.history, "sent", sentPrompts(conversation.items), sameList),
+    [conversation.history, conversation.items],
+  );
   const latestReply = conversation.hasNewer
     ? undefined
     : conversation.items.findLast((item) => item.kind === "assistant")?.id;
   const forkChat = useForkChat();
   const references = useContext(SupervisorReferences);
-  // Every Supervisor conversation: a hidden bot's, which the daemon may still report on, shows no
-  // notice here.
-  const supervisorIds = useAgents()
-    .filter((a) => a.supervisor)
-    .map((a) => a.id)
-    .join(" ");
-  const supervisors = useMemo(() => new Set(supervisorIds.split(" ")), [supervisorIds]);
-  const { view, step } = useTimelineRows(
-    conversation.items,
-    footers.hidden,
-    agent,
-    references,
-    supervisors,
-  );
+  const view = useTimelineRows(conversation.items, agent, references);
   // The Supervisor's newest answer, the only one that keeps its chat cards.
   const answer = useMemo(() => latestAnswer(view), [view]);
+  // Supervisor's updates sit closer to each other than to messages, as rows do.
+  const tight = useMemo(
+    () =>
+      new Set(
+        view.flatMap((item, index) =>
+          isNotice(item) && isNotice(view[index + 1]) ? [item.id] : [],
+        ),
+      ),
+    [view],
+  );
+  const activityByTurn = useMemo(
+    () => new Map(view.flatMap((row) => (row.activity ? [[row.turnId, row.id] as const] : []))),
+    [view],
+  );
+  const footers = useMemo(
+    () =>
+      keep(
+        conversation.history,
+        "footers",
+        completedTurnFooters(conversation.items, activityByTurn),
+        (a, b) => sameMap(a.durations, b.durations) && sameSet(a.hidden, b.hidden),
+      ),
+    [conversation.history, conversation.items, activityByTurn],
+  );
   const subAgentRows = useMemo(
     () => knownSubAgentRows(conversation.items, conversation.subAgents),
     [conversation.items, conversation.subAgents],
   );
-  const runningAgents = agent ? runningSubAgents(subAgentRows, agent) : [];
+  const pinnedAgents = agent ? pinnedSubAgents(subAgentRows, agent) : [];
   const latestPlan = conversation.items.findLast((item) => item.kind === "plan");
   const proposal = conversation.items.findLast(
     (item) => item.kind === "plan" && item.text.trim() && !item.presentation?.steps?.length,
@@ -663,12 +672,11 @@ export function Chat({
     window.addEventListener("keydown", keydown, true);
     return () => window.removeEventListener("keydown", keydown, true);
   });
-  const bot = agent?.supervisor ? botName(connection?.workspace ?? null, agent.projectId) : null;
   const pendingInputs = agent?.pending.map((pending) => (
     <PendingInput
       key={pending.id}
       pending={pending}
-      bot={bot}
+      asker={agent?.supervisor ? "Supervisor" : undefined}
       item={conversation.items.find((item) => item.id === approvalItemId(pending))}
       disabled={!connected || busy}
       reveal={atBottom}
@@ -682,19 +690,23 @@ export function Chat({
   const feedback = (
     <>
       {pendingInputs}
-      {problem && <ChatError key={problem} error={problem} />}
+      {problem && (
+        <p role="alert" className="text-xs text-destructive">
+          {problem}
+        </p>
+      )}
     </>
   );
   const prompts = (
     <>
       {!compact && feedback}
       <PinnedSubAgents
-        agents={runningAgents}
+        agents={pinnedAgents}
         open={subAgent}
         onOpen={(target) => setSubAgent(target)}
         onClose={() => setSubAgent(null)}
       />
-      {latestPlan && <PlanProgress compact item={latestPlan} />}
+      {!active && latestPlan && <PlanProgress compact item={latestPlan} />}
       {canImplement && (
         <Button
           variant="outline"
@@ -729,6 +741,9 @@ export function Chat({
       agent={agent}
       connected={!!connected && !busy}
       reachable={connection?.state.status === "ready"}
+      // `canEdit` is also false whenever the machine is not ready. The draft is kept on this
+      // device, so typing goes on while it reconnects; sending still waits for it.
+      writable={(canEdit || connection?.state.status !== "ready") && !busy}
       onSend={latest}
       onInterrupt={interrupt}
       // The phone has no start screen, only the composer to say what a new chat is for.
@@ -736,9 +751,6 @@ export function Chat({
       history={sent}
     />
   );
-  const showLive = !!active && !conversation.hasNewer;
-  // One live line, after the last row: notices that cut the turn's runs do not add more.
-  const liveRow = liveLineRow(view);
   const waitingFor = !active
     ? undefined
     : agent.status !== "needs_input"
@@ -746,202 +758,220 @@ export function Chat({
       : agent.pending.some((pending) => pending.kind === "approval")
         ? "Waiting for your approval"
         : "Waiting for your input";
-  // Kept by the chat, not the line, so the line moving between runs keeps its words.
-  const voice = useLiveVoice(showLive && genericLive(step, waitingFor));
-  const liveLine = showLive && (
-    <LiveLine step={step} waiting={waitingFor} voice={voice} startedAt={agent.turnStartedAt} />
+  const statusDock = active && (
+    <TurnStatusDock
+      key={agent.turnId}
+      plan={activeTurnPlan(conversation.turnStatus, agent.turnId)}
+      tool={currentToolLabel(conversation.turnStatus, agent.turnId)}
+      waiting={waitingFor}
+      startedAt={agent.turnStartedAt}
+      compact={compact}
+    />
+  );
+  // Stable while its inputs are, so a turn whose rows did not change skips rendering.
+  const renderRow = useCallback(
+    (item: TimelineEntry) => {
+      if (footers.hidden.has(item.id)) return null;
+      return (
+        <div
+          key={item.id}
+          data-message-id={item.id}
+          data-message-position={item.position}
+          data-user-message={item.kind === "user" ? item.id : undefined}
+          tabIndex={item.kind === "user" ? -1 : undefined}
+          className={`outline-none ${tight.has(item.id) ? "mb-3.5" : ""}`}
+        >
+          <TimelineItem
+            item={item}
+            workedFor={footers.durations.get(item.id)}
+            live={!!active && item.turnId === agent.turnId}
+            animate={false}
+            // A turn still running has not said its last word yet.
+            final={replies.has(item.id) && !(active && item.turnId === agent.turnId)}
+            onFork={
+              connected &&
+              !busy &&
+              canFork(agent) &&
+              replies.has(item.id) &&
+              (agent.controls?.forkFromTurn || item.id === latestReply)
+                ? forkFrom
+                : undefined
+            }
+          />
+        </div>
+      );
+    },
+    [footers, active, agent, connected, busy, replies, latestReply, forkFrom, tight],
   );
   return (
     <SubAgentViewContext value={agent?.controls?.childHistory ? setSubAgent : null}>
-      {/* A bot's own conversation shows paths in its own folder from inside it. */}
-      <OwnFolderContext value={agent?.supervisor ? agent.directory : null}>
-        <div ref={root} className="chat-with-sub-agent relative flex min-h-0 min-w-0 flex-1">
+      <div ref={root} className="chat-with-sub-agent relative flex min-h-0 min-w-0 flex-1">
+        <div
+          // A size container, so the composer can size its text box to the pane, not the window.
+          className={`flex min-h-0 min-w-0 flex-1 flex-col ${compact ? "" : "agent-conversation"}`}
+          aria-label="Agent conversation"
+          data-chat-frame={popup ? "popup" : undefined}
+        >
           <div
-            // A size container, so the composer can size its text box to the pane, not the window.
-            className={`flex min-h-0 min-w-0 flex-1 flex-col ${compact ? "" : "agent-conversation"}`}
-            aria-label="Agent conversation"
-            data-chat-frame={popup ? "popup" : undefined}
+            // Beside a composer that fills a very short pane, the messages keep a window to scroll.
+            className={`chat-timeline-shell relative flex ${welcomed ? "flex-none" : "flex-1"} ${compact || fresh ? "min-h-0" : "min-h-12"}`}
           >
             <div
-              // Beside a composer that fills a very short pane, the messages keep a window to scroll.
-              className={`chat-timeline-shell relative flex ${welcomed ? "flex-none" : "flex-1"} ${compact || fresh ? "min-h-0" : "min-h-12"}`}
+              ref={scroll}
+              role="log"
+              aria-label="Chat timeline"
+              aria-live="off"
+              className={`chat-scroll selectable relative min-h-0 min-w-0 flex-1 overflow-y-auto ${side} pt-4 pb-6 [overflow-anchor:none] ${HIDE_NATIVE_SCROLLBAR}`}
+              style={topInset ? { paddingTop: topInset } : undefined}
+              onScroll={onScroll}
             >
-              <div
-                ref={scroll}
-                role="log"
-                aria-label="Chat timeline"
-                aria-live="off"
-                // Positioned, so it clips what is placed absolutely inside it (the live line's
-                // screen-reader copy); out past the column's foot, that gave the column a scrollbar.
-                // Its foot leaves room for the fade over it (see `data-chat-bottom-fade`) and the
-                // usual gap, so at the end the last message sits whole above it.
-                className={`chat-scroll selectable relative min-h-0 min-w-0 flex-1 overflow-y-auto ${side} pt-4 pb-[calc(24px+var(--spacing)*4)] [overflow-anchor:none] ${HIDE_NATIVE_SCROLLBAR}`}
-                style={topInset ? { paddingTop: topInset } : undefined}
-                onScroll={onScroll}
-              >
-                <div className="mx-auto max-w-chat space-y-5">
-                  {canResume && agent && (
-                    <ProviderSwitchNotice agent={agent} disabled={!connected || busy} />
+              <div className="mx-auto max-w-chat space-y-5">
+                {canResume && agent && (
+                  <ProviderSwitchNotice agent={agent} disabled={!connected || busy} />
+                )}
+                {agent?.nativeImport &&
+                  agent.status === "starting" &&
+                  !conversation.items.length &&
+                  !conversation.loading && (
+                    // A resumed session's history arrives once its CLI has loaded it, as one page.
+                    <p className="py-6 text-center text-xs text-muted-foreground" role="status">
+                      Loading conversation…
+                    </p>
                   )}
-                  {agent?.nativeImport &&
-                    agent.status === "starting" &&
-                    !conversation.items.length &&
-                    !conversation.loading && (
-                      // A resumed session's history arrives once its CLI has loaded it, as one page.
-                      <p className="py-6 text-center text-xs text-muted-foreground" role="status">
-                        Loading conversation…
-                      </p>
-                    )}
-                  {(conversation.hasEarlier || slowLoad) && (
-                    <div className="h-5 text-center text-xs text-muted-foreground" role="status">
-                      {conversation.loading === "earlier"
-                        ? "Loading earlier messages…"
-                        : slowLoad
-                          ? "Loading messages…"
-                          : ""}
-                    </div>
-                  )}
-                  {conversation.error && conversation.error.direction !== "newer" && (
-                    <HistoryError
-                      message={conversation.error.message}
-                      onRetry={() =>
-                        void conversation.load(conversation.error?.direction ?? "latest")
-                      }
-                    />
-                  )}
-                  <LatestAnswerContext value={answer}>
-                    {view.map((item, index) => (
-                      <div
+                {(conversation.hasEarlier || slowLoad) && (
+                  <div className="h-5 text-center text-xs text-muted-foreground" role="status">
+                    {conversation.loading === "earlier"
+                      ? "Loading earlier messages…"
+                      : slowLoad
+                        ? "Loading messages…"
+                        : ""}
+                  </div>
+                )}
+                {conversation.error && conversation.error.direction !== "newer" && (
+                  <HistoryError
+                    message={conversation.error.message}
+                    onRetry={() =>
+                      void conversation.load(conversation.error?.direction ?? "latest")
+                    }
+                  />
+                )}
+                <LatestAnswerContext value={answer}>
+                  {view.map((item) =>
+                    item.activity ? (
+                      <TurnActivity
                         key={item.id}
-                        data-message-id={item.id}
-                        data-message-position={item.position}
-                        data-user-message={item.kind === "user" ? item.id : undefined}
-                        tabIndex={item.kind === "user" ? -1 : undefined}
-                        // Supervisor's updates sit closer to each other than to messages, as rows do.
-                        className={`outline-none ${isNotice(item) && isNotice(view[index + 1]) ? "mb-3.5" : ""}`}
-                      >
-                        <TimelineItem
-                          item={item}
-                          workedFor={footers.durations.get(item.id)}
-                          live={!!active && item.turnId === agent.turnId}
-                          onFork={
-                            connected &&
-                            !busy &&
-                            canFork(agent) &&
-                            replies.has(item.id) &&
-                            (agent.controls?.forkFromTurn || item.id === latestReply)
-                              ? forkFrom
-                              : undefined
-                          }
-                        />
-                        {/* The run the turn is on ends in its live line, which becomes its ✓ in place. */}
-                        {showLive && item.id === liveRow && <div className="mt-1">{liveLine}</div>}
-                      </div>
-                    ))}
-                  </LatestAnswerContext>
-                  {showLive && liveRow === undefined && liveLine}
-                  {conversation.hasNewer && (
-                    <div className="h-5 text-center text-xs text-muted-foreground" role="status">
-                      {conversation.loading === "newer" ? "Loading newer messages…" : ""}
-                    </div>
+                        item={item}
+                        history={conversation.history}
+                        rows={item.activity}
+                        duration={footers.durations.get(item.id)}
+                        renderRow={renderRow}
+                      />
+                    ) : (
+                      renderRow(item)
+                    ),
                   )}
-                  {conversation.error?.direction === "newer" && (
-                    <HistoryError
-                      message={conversation.error.message}
-                      onRetry={() => void conversation.load("newer")}
-                    />
-                  )}
-                  {compact && feedback}
-                </div>
+                </LatestAnswerContext>
+                {conversation.hasNewer && (
+                  <div className="h-5 text-center text-xs text-muted-foreground" role="status">
+                    {conversation.loading === "newer" ? "Loading newer messages…" : ""}
+                  </div>
+                )}
+                {conversation.error?.direction === "newer" && (
+                  <HistoryError
+                    message={conversation.error.message}
+                    onRetry={() => void conversation.load("newer")}
+                  />
+                )}
+                {compact && feedback}
               </div>
-              {/* The timeline runs down to the prompts or the composer and fades out into the page
-                  over its last 24px, so no line is cut by a hard edge. */}
-              <div
-                aria-hidden="true"
-                data-chat-bottom-fade=""
-                className={`pointer-events-none absolute inset-x-0 bottom-0 h-[24px] bg-linear-to-t to-transparent ${popup ? "from-popover" : "from-background"}`}
-              />
-              {/* Over that fade, once the reader has left the bottom: it takes no room, so it never
-                  moves what they are reading. */}
-              {!atBottom && (
-                <div
-                  data-chat-latest
-                  className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center ${side}`}
-                >
-                  <Button
-                    variant="outline"
-                    className="pointer-events-auto bg-popover/60 text-popover-foreground shadow-md backdrop-blur-md hover:bg-raised-opaque dark:bg-popover/60 dark:hover:bg-none"
-                    onClick={latest}
-                  >
-                    <ArrowDown className="size-3" />
-                    Latest
-                  </Button>
-                </div>
-              )}
-              {/* Its thumb floats over the edge, so the chat never moves when it starts to scroll. */}
-              <OverlayScrollbar target={scroll} />
-              <MessageNavigation
-                entries={messageIndex.entries}
-                viewport={scroll}
-                onJump={jumpToMessage}
-                loading={messageIndex.loading}
-                error={messageIndex.error}
-                onRetry={messageIndex.retry}
-                hasEarlier={
-                  !(
-                    connection?.state.status === "ready" &&
-                    connection.state.daemon.capabilities?.includes("agent-message-navigation")
-                  ) && conversation.hasEarlier
-                }
-                hasNewer={conversation.hasNewer}
-              />
             </div>
-            {(start || welcomed) && fresh && <StartHeading provider={agent.provider} />}
-            {compact ? (
-              <div data-chat-footer className="shrink-0 px-3 pt-2 pb-3">
-                <div className="mx-auto flex min-h-0 w-full max-w-chat flex-col gap-3">
-                  <div className="min-h-0 space-y-3 overflow-y-auto empty:hidden">{prompts}</div>
+            {/* Its thumb floats over the edge, so the chat never moves when it starts to scroll. */}
+            <OverlayScrollbar target={scroll} />
+            <MessageNavigation
+              entries={messageIndex.entries}
+              viewport={scroll}
+              onJump={jumpToMessage}
+              loading={messageIndex.loading}
+              error={messageIndex.error}
+              onRetry={messageIndex.retry}
+              hasEarlier={
+                !(
+                  connection?.state.status === "ready" &&
+                  connection.state.daemon.capabilities?.includes("agent-message-navigation")
+                ) && conversation.hasEarlier
+              }
+              hasNewer={conversation.hasNewer}
+            />
+            {/*
+             * Floats over the timeline's faded foot, just above the prompts and composer, so
+             * showing it never takes room from the timeline or moves what the reader is on.
+             */}
+            {!atBottom && (
+              <div
+                data-chat-latest
+                className={`pointer-events-none absolute inset-x-0 bottom-2 z-10 flex justify-center ${side}`}
+              >
+                {/* The tooltip's glass: translucent, so the blur behind the label shows. */}
+                <Button
+                  variant="outline"
+                  className="pointer-events-auto bg-popover/60 text-popover-foreground shadow-md backdrop-blur-md hover:bg-raised-opaque dark:bg-popover/60 dark:hover:bg-none"
+                  onClick={latest}
+                >
+                  <ArrowDown className="size-3" />
+                  Latest
+                </Button>
+              </div>
+            )}
+          </div>
+          {(start || welcomed) && fresh && <StartHeading provider={agent.provider} />}
+          {compact ? (
+            <div data-chat-footer className="shrink-0 px-3 pb-3">
+              <div className="mx-auto flex min-h-0 w-full max-w-chat flex-col gap-3">
+                <div className="min-h-0 space-y-3 overflow-y-auto empty:hidden">{prompts}</div>
+                {statusDock}
+                {composer}
+              </div>
+            </div>
+          ) : (
+            <>
+              {/*
+               * In a short pane the timeline gives up its room first, then the prompts and notices
+               * above the composer scroll, and the composer stays whole and pinned. When there is
+               * not even room for those, the conversation itself scrolls behind the composer. An
+               * approval may take the timeline's room down to its least, so it shows whole.
+               */}
+              {/* In the popup, the notices and the composer sit as far from its sides as the
+                  composer from its foot, on the popup's own surface. */}
+              <div
+                className={`chat-prompts flex max-h-[max(calc(55cqh-8.5rem),3rem)] min-h-12 shrink overflow-y-auto pb-2 has-[[data-pending-input]]:max-h-[max(calc(100cqh-11.5rem),3rem)] has-[>div:empty]:hidden ${popup ? "px-3.5" : "px-[24px]"}`}
+              >
+                <div className="mx-auto h-fit w-full max-w-chat space-y-3">{prompts}</div>
+              </div>
+              <div
+                data-chat-footer
+                className={`agent-composer-dock sticky bottom-0 z-10 shrink-0 ${popup ? "bg-popover px-3.5 pb-3.5" : "bg-background px-[24px] pb-3"}`}
+              >
+                <div className="mx-auto w-full max-w-chat space-y-2">
+                  {statusDock}
                   {composer}
                 </div>
               </div>
-            ) : (
-              <>
-                {/*
-                 * In a short pane the timeline gives up its room first, then the prompts and notices
-                 * above the composer scroll, and the composer stays whole and pinned. When there is
-                 * not even room for those, the conversation itself scrolls behind the composer. An
-                 * approval may take the timeline's room down to its least, so it shows whole.
-                 */}
-                {/* In the popup, the notices and the composer sit as far from its sides as the
-                    composer from its foot, on the popup's own surface. */}
-                <div
-                  className={`chat-prompts flex max-h-[max(calc(55cqh-8.5rem),3rem)] min-h-12 shrink overflow-y-auto pt-2 has-[[data-pending-input]]:max-h-[max(calc(100cqh-11.5rem),3rem)] has-[>div:empty]:hidden ${popup ? "px-3.5" : "px-[24px]"}`}
-                >
-                  <div className="mx-auto h-fit w-full max-w-chat space-y-3">{prompts}</div>
-                </div>
-                <div
-                  data-chat-footer
-                  className={`agent-composer-dock sticky bottom-0 z-10 shrink-0 pt-2 ${popup ? "bg-popover px-3.5 pb-3.5" : "bg-background px-[24px] pb-3"}`}
-                >
-                  <div className="mx-auto w-full max-w-chat">{composer}</div>
-                </div>
-              </>
-            )}
-            {start && !welcomed && <StartSpace open={fresh}>{fresh && start}</StartSpace>}
-          </div>
-          {subAgent && (
-            <SubAgentPanel
-              key={`${subAgent.item.id}:${subAgent.childId}`}
-              sessionId={sessionId}
-              target={subAgent}
-              item={subAgentRows.find((item) => item.id === subAgent.item.id)}
-              turnActive={!!active}
-              hasConversation={!!agent?.controls?.childHistory}
-              onClose={() => setSubAgent(null)}
-            />
+            </>
           )}
+          {start && !welcomed && <StartSpace open={fresh}>{fresh && start}</StartSpace>}
         </div>
-      </OwnFolderContext>
+        {subAgent && (
+          <SubAgentPanel
+            key={`${subAgent.item.id}:${subAgent.childId}`}
+            sessionId={sessionId}
+            target={subAgent}
+            item={subAgentRows.find((item) => item.id === subAgent.item.id)}
+            turnActive={!!active}
+            hasConversation={!!agent?.controls?.childHistory}
+            onClose={() => setSubAgent(null)}
+          />
+        )}
+      </div>
     </SubAgentViewContext>
   );
 }
@@ -973,55 +1003,42 @@ function HistoryError({ message, onRetry }: { message: string; onRetry: () => vo
 }
 
 /**
- * What the timeline shows: `timelineView`, with each run of quiet steps folded into a summary
- * line, and the step the turn in progress is on, which its live line shows. A call an open request
- * names keeps its own card. In Supervisor, runs of answered-request notices fold the same way,
- * and so do runs of one chat's "Finished" rows, down to the latest.
+ * What the timeline shows: `timelineView`, with each turn's activity grouped and approvals attached
+ * first, so outstanding requests stay reachable. In Supervisor, runs of answered-request notices
+ * fold, and so do runs of its chats' result rows, down to the latest.
  */
 function useTimelineRows(
   items: AgentItem[],
-  hidden: ReadonlySet<string>,
   agent: AgentInfo | undefined,
-  /** Supervisor's chats, by which its answered-request notices name theirs (none elsewhere). */
   references: readonly SupervisorReference[],
-  /** Supervisor conversations, whose notices (a hidden bot's) are left out. */
-  supervisors: ReadonlySet<string> = new Set(),
 ) {
-  const status = agent?.status;
-  const turnId = agent?.turnId ?? null;
   const pending = agent?.pending;
+  const supervisor = !!agent?.supervisor;
   // The chats whose paused queue waits on the person, as text: agents change far more often.
   const agents = useAgents();
   const review = references.length
     ? agents.flatMap((a) => (queueNeedsReview(a) ? [a.id] : [])).join(" ")
     : "";
   return useMemo(() => {
-    // There is one Supervisor: hand-offs between bots and notices about a bot's own conversation
-    // are left out.
-    const view = timelineView(items, hidden).filter((item) => {
-      if (isHandoff(item)) return false;
-      const about = noticeSession(item);
-      return !about || !supervisors.has(about);
-    });
-    const live = status === "working" || status === "needs_input" ? turnId : null;
-    const waiting = new Set(pending?.flatMap((p) => (p.sourceItemId ? [p.sourceItemId] : [])));
+    const waiting = new Set(
+      pending?.flatMap((request) => (request.sourceItemId ? [request.sourceItemId] : [])),
+    );
     const chats = new Set(references.flatMap((ref) => (ref.kind === "Agent" ? [ref.id] : [])));
-    const known = (id: string) => chats.has(id);
     const reviews = new Set(review.split(" "));
-    // Results from any chats fold together, answered requests among them; a run of nothing but
-    // answered requests is left to its own fold, counted by kind.
-    const marked = finishedRuns(pausedRuns(stepGroups(view, live, waiting)));
-    return {
-      // The Supervisor's own conversation folds every run of its update rows (see `noticeFolds`).
-      view: agent?.supervisor
+    const known = (id: string) => chats.has(id);
+    const rows = activitySteps(timelineView(items, undefined, supervisor), waiting);
+    const marked = finishedRuns(pausedRuns(rows));
+    return groupTurnActivity(
+      // The Supervisor gives answers, not a raw feed: its own conversation folds every run of its
+      // update rows (see `noticeFolds`).
+      supervisor
         ? noticeFolds(marked)
         : answeredRuns(
             finishedFolds(marked, known, (id) => reviews.has(id)),
             known,
           ),
-      step: liveStep(view, live, waiting),
-    };
-  }, [items, hidden, status, turnId, pending, references, supervisors, review, agent?.supervisor]);
+    );
+  }, [items, pending, supervisor, references, review]);
 }
 
 /** One of Supervisor's updates about a chat it watches, or a fold of them. */

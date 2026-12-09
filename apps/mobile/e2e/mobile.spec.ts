@@ -2,6 +2,7 @@ import { expect, test, type Page, type FrameLocator, type Locator } from "@playw
 import { ids, SIDEBAR_TREE_FLAG, TERMINAL_PROFILE_FLAG, treeIds } from "../src/demo/fixtures";
 import { hold, swipe as touchSwipe, scrollTimelineUp } from "./support/swipe";
 import { reportNonMac } from "../../../e2e/support/platform.ts";
+import { openStepRuns } from "../../../e2e/support/agents.ts";
 import { BINDINGS, isCompactCommand } from "../../desktop/src/shortcuts/bindings";
 import { defaultKeymap, mainBinding, strokeLabel } from "../../desktop/src/shortcuts/keymap";
 const workspace = (page: Page) => page.frameLocator('iframe[title="Concors workspace"]');
@@ -612,12 +613,13 @@ test("desktop tool cards, diffs, MCP results, subagents and markdown fit a phone
 }) => {
   const ui = await enter(page);
   // The command, edit and MCP call fold into one summary line, which opens to a row each.
-  const run = ui.getByRole("article", { name: "Tool calls", exact: true });
+  const run = ui.getByRole("article", { name: "Turn activity", exact: true });
   await expect(run).toHaveCount(1);
   // The demo turn is still live, so the chat stays pinned until the reader scrolls up to them.
   await scrollTimelineUp(page, ui.getByRole("log", { name: "Chat timeline" }), 400);
   await expect(ui.getByRole("button", { name: "Latest", exact: true })).toBeVisible();
   await run.getByRole("button").first().click();
+  await openStepRuns(run);
   const tools = run.getByRole("article", { name: "Tool call", exact: true });
   await expect(tools).toHaveCount(3);
   for (let i = 0; i < 3; i++) {
@@ -964,7 +966,7 @@ test("tapping a strip tab shows it, and + opens the New tab sheet", async ({ pag
   await choose(ui, "Tabs", activeChat);
   await newTab(ui);
   const drawer = ui.getByRole("dialog", { name: "New tab", exact: true });
-  await expectNewTabGroups(drawer, ["Terminal", "Claude Code", "Codex", "OpenCode"]);
+  await expectNewTabGroups(drawer, ["Terminal", "Claude Code", "Codex", "OpenCode", "Antigravity"]);
   await expect(drawer.getByRole("button", { name: /Add pane/ })).toHaveCount(0);
   await drawer.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
@@ -2096,7 +2098,14 @@ test("the New tab sheet lists a saved terminal profile after the built-in ones",
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeVisible();
   await newTab(ui);
   const sheet = ui.getByRole("dialog", { name: "New tab", exact: true });
-  await expectNewTabGroups(sheet, ["Terminal", "Claude Code", "Codex", "OpenCode", "Dev server"]);
+  await expectNewTabGroups(sheet, [
+    "Terminal",
+    "Claude Code",
+    "Codex",
+    "OpenCode",
+    "Antigravity",
+    "Dev server",
+  ]);
   await sheet.getByRole("button", { name: "Dev server", exact: true }).click();
   await expect(ui.getByLabel("Terminal output", { exact: true })).toBeVisible();
 });

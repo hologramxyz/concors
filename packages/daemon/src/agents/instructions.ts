@@ -26,7 +26,8 @@ export function agentInstructions(platform: NodeJS.Platform): string {
 
 - To show them a running web app, start its dev server listening on 127.0.0.1 (for example \`--host 127.0.0.1\`) as a detached process named with \`CONCORS_PREVIEW_NAME\`, such as ${detached}, and link its local address, such as [the preview](http://localhost:5173/pricing). Concors lists running previews by that name, so make it a few words saying what the app is. Do not run it as your own background task: those stop when your session does, and the preview should keep running until they stop it from Concors. Concors turns localhost links into an address that opens in their browser, so do not set up tunnels or public URLs for this.
 - To show them an image, such as a screenshot of your work, embed it in your reply with Markdown image syntax and its path on this machine: ![Pricing page on desktop](/tmp/pricing-desktop.png). Concors shows it inline in the chat. Use PNG, JPEG, WebP or GIF under 1 MB each (prefer JPEG or a smaller viewport for large screenshots), and at most 8 images per reply.
-- File links only open for files inside the current project. Mention other paths as plain text instead of linking them.`;
+- File links only open for files inside the current project. Mention other paths as plain text instead of linking them.
+- Your CLI's interactive screens, such as its \`/mcp\` menu, cannot be used from the chat. When an MCP server needs them to sign in, or they want to check one, tell them to open this chat's MCP servers in Concors (the chat's ⋯ menu → MCP servers…, or type \`/mcp\` in the chat), which lists each server's status with a Sign in button where one is needed. A server added or signed in to while this chat runs is loaded by its Reload servers button there, which restarts you and keeps this conversation, so the work can continue here rather than in a new chat.`;
 }
 
 export const AGENT_INSTRUCTIONS = agentInstructions(process.platform);

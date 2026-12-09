@@ -61,3 +61,43 @@ describe("insideOwn", () => {
     expect(insideOwn(`Write ${own}/PLAIN7.md`, null)).toBe(`Write ${own}/PLAIN7.md`);
   });
 });
+
+const spacedRoots = ["/Users/me/Holo Work/agent-sandbox", "/Users/me/app"];
+
+describe("cardPath with several workspaces", () => {
+  it("writes a path inside a workspace from the workspace's folder down", () => {
+    expect(cardPath("/Users/me/Holo Work/agent-sandbox/CHECKLIST.md", spacedRoots)).toBe(
+      "agent-sandbox/CHECKLIST.md",
+    );
+    expect(cardPath("/Users/me/app/src/index.ts", spacedRoots)).toBe("app/src/index.ts");
+    expect(cardPath("/Users/me/app/", spacedRoots)).toBe("app");
+  });
+
+  it("takes the deepest workspace that holds it", () => {
+    expect(cardPath("/Users/me/app/web/a.ts", [...spacedRoots, "/Users/me/app/web"])).toBe(
+      "web/a.ts",
+    );
+  });
+
+  it("does not mistake a folder that only starts like a workspace for one", () => {
+    expect(cardPath("/Users/me/application/a.ts", spacedRoots)).toBe("application/a.ts");
+    expect(cardPath("/tmp/x.txt", spacedRoots)).toBe("/tmp/x.txt");
+  });
+});
+
+describe("shortenPaths with several workspaces", () => {
+  it("shortens workspace paths in a line, spaces in the folder included, and keeps its stop", () => {
+    expect(
+      shortenPaths(
+        'cd "/Users/me/Holo Work/agent-sandbox" && cat /Users/me/app/README.md.',
+        spacedRoots,
+      ),
+    ).toBe('cd "agent-sandbox" && cat app/README.md.');
+  });
+
+  it("leaves other paths and words alone", () => {
+    expect(shortenPaths("Check and/or fix /tmp/x.txt", spacedRoots)).toBe(
+      "Check and/or fix /tmp/x.txt",
+    );
+  });
+});

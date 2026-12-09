@@ -90,7 +90,7 @@ it("a chat that failed for a missing CLI starts once Concors installs it", async
     if (result.outcome.status !== "ok") throw new Error(result.outcome.message);
     return result.outcome.providers.find((p) => p.id === "codex")!;
   };
-  for (const engine of ["codex", "claude", "opencode"]) {
+  for (const engine of ["codex", "claude", "opencode", "antigravity"]) {
     const result = await client.requestProvider({ kind: "list" }, randomUUID());
     if (result.outcome.status !== "ok") throw new Error(result.outcome.message);
     expect(result.outcome.providers.find((p) => p.id === engine)).toMatchObject({

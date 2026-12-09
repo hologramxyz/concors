@@ -43,3 +43,23 @@ it("honors custom terminal colors without changing their alpha or contrast", () 
   expect(contrastRatio(colors.green, colors.background)).toBeGreaterThanOrEqual(4.5);
   expect(terminalPalette(theme, "light").red).not.toBe(terminal.red);
 });
+
+it("gives an editor theme its own terminal colors, and its code those too", () => {
+  const tokyo = COLOR_THEMES.find((theme) => theme.id === "tokyo-night")!;
+  const colors = terminalPalette(tokyo, "dark");
+  // Tokyo Night's own, readable as they are on its background.
+  expect(colors).toMatchObject({ red: "#f7768e", blue: "#7aa2f7", magenta: "#bb9af7" });
+  // A light background keeps each hue, darkened only as far as reading needs.
+  const solarized = COLOR_THEMES.find((theme) => theme.id === "solarized")!;
+  const light = terminalPalette(solarized, "light");
+  expect(contrastRatio(light.yellow, light.background)).toBeGreaterThanOrEqual(4.5);
+  // A custom theme built on it keeps its colors under its own.
+  const custom = customColorTheme({
+    version: 1,
+    id: "my-tokyo",
+    name: "Mine",
+    extends: "tokyo-night",
+    dark: { terminal: { red: "#ff0000" } },
+  });
+  expect(terminalPalette(custom, "dark")).toMatchObject({ red: "#ff0000", blue: "#7aa2f7" });
+});

@@ -2,7 +2,12 @@ import { SupervisorSharingSchema } from "./supervisor.ts";
 import { AgentAccountActionSchema, AgentAccountSchema } from "./agent-accounts.ts";
 import { z } from "zod";
 import { AgentPlanUsageSchema } from "./agent-usage.ts";
-import { AgentControlsSchema, AgentFeatureValueSchema } from "./agent-controls.ts";
+import {
+  AgentApprovalModeSchema,
+  AgentControlsSchema,
+  AgentFeatureValueSchema,
+  AgentThinkingEffortSchema,
+} from "./agent-controls.ts";
 import { ProviderIdSchema, ProviderEngineSchema, ProviderVersionSchema } from "./providers.ts";
 import { providerPresets } from "./provider-presets.ts";
 import { NativeSessionSchema } from "./native-sessions.ts";
@@ -20,6 +25,7 @@ export const builtinAgentProviders = [
   "codex",
   "claude",
   "opencode",
+  "antigravity",
   "pi",
   "copilot",
   "omp",
@@ -42,6 +48,16 @@ export function isUntitledChat(chat: {
     chat.name === UNTITLED_CHAT_NAME ||
     chat.name === (chat.providerLabel ?? agentProviderName(chat.provider))
   );
+}
+/**
+ * Whether a chat has a name someone chose: its pane's or its tab's. Without one it goes by an
+ * automatic name, its first message (or "New chat" before it has one).
+ */
+export function hasChosenChatName(chat: {
+  paneName?: string | undefined;
+  tabName?: string | undefined;
+}): boolean {
+  return !!(chat.paneName?.trim() || chat.tabName?.trim());
 }
 export const AgentModelSchema = z.object({
   id: AgentModelIdSchema,
@@ -125,8 +141,10 @@ export const AgentPendingSchema = z.object({
 export type AgentPending = z.infer<typeof AgentPendingSchema>;
 export const AgentSettingsSchema = z.object({
   model: AgentModelIdSchema.nullable().default(null),
-  effort: z.string().min(1).max(100).nullable().default(null),
-  mode: z.enum(["default", "auto-review", "full-access"]).default("default"),
+  effort: AgentThinkingEffortSchema.default(null),
+  mode: AgentApprovalModeSchema.default("default"),
+  /** User opt-in on a Supervisor chat. Never copied to ordinary chat defaults. */
+  delegateApprovals: z.boolean().optional(),
   planMode: z.boolean().optional(),
   serviceTier: z.string().max(100).nullable().optional(),
   nativeMode: z.string().min(1).max(512).nullable().optional(),
@@ -343,6 +361,8 @@ export const AgentConversationSchema = z.object({
   hasMore: z.boolean(),
   // Optional for compatibility with daemons that only support backward paging.
   hasNewer: z.boolean().optional(),
+  /** Latest checklist for the active turn, even when its transcript row is outside this page. */
+  activePlan: AgentItemSchema.optional(),
   /**
    * The sub-agents still running, wherever they sit in the history: one that started long ago is
    * outside the page in `items`, yet the chat keeps showing it. Absent from older daemons.
@@ -398,6 +418,12 @@ export const AgentOperationSchema = z.discriminatedUnion("kind", [
     childId: z.string().min(1).max(4096),
   }),
   z.object({ kind: z.literal("mcp-status"), sessionId: Id }),
+  /**
+   * Restarts the chat's agent and resumes its conversation, so it loads the MCP servers configured
+   * now: a CLI reads them only when it starts, and a server added with the CLI's own command, or
+   * signed in to elsewhere, never told the daemon. Refused while the chat is working.
+   */
+  z.object({ kind: z.literal("mcp-reload"), sessionId: Id }),
   /**
    * Signing in to an MCP server: `start` returns the page to sign in on; `callback` hands over the
    * address the browser ended on, for a server that returns to the machine itself (which a browser
@@ -589,6 +615,8 @@ export const AGENT_SESSION_LIMIT = 128;
 export const AGENT_SESSION_WARNING = 110;
 /** The daemon accepts `pin` and `delete`, and skips pinned chats when it makes room. */
 export const AGENT_PIN_DELETE_CAPABILITY = "agent-pin-delete";
+/** The daemon accepts `mcp-reload`. */
+export const MCP_RELOAD_CAPABILITY = "mcp-reload";
 export const RetiredAgentSchema = z.object({
   id: Id,
   projectId: Id,

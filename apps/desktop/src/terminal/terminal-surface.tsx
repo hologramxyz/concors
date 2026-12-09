@@ -1,5 +1,7 @@
-import { terminalClipboardHandler } from "./clipboard";
-import { readClipboardImage, readClipboardText, writeClipboardText } from "@/tauri";
+import { osc52Text, terminalClipboardHandler } from "./clipboard";
+import { openExternal, readClipboardImage, readClipboardText, writeClipboardText } from "@/tauri";
+import { LinkMenu } from "@/agents/link-menu";
+import { openableLink } from "./links";
 import { ATTACHMENT_LIMIT_BYTES, fileBase64, fitImage } from "@/agents/image-attachment";
 import { carriesFiles } from "@/window/file-drops";
 import { terminalTheme } from "./theme";
@@ -7,6 +9,7 @@ import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { useTabVisible } from "@/workspace/tab-visibility";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
+import { WebLinksAddon } from "@xterm/addon-web-links";
 import {
   TERMINAL_IMAGE_PASTE_CAPABILITY,
   type TerminalInfo,
@@ -47,6 +50,9 @@ export function TerminalSurface({
   const [error, setError] = useState<string | null>(null);
   const [reconnecting, setReconnecting] = useState(false);
   const [dropping, setDropping] = useState(false);
+  /** The link under the pointer, and the one a right-click menu was opened on. */
+  const [link, setLink] = useState<string | null>(null);
+  const [menuLink, setMenuLink] = useState("");
   const isRecovering = recovering || session?.status === "interrupted";
 
   useLayoutEffect(() => {
@@ -64,7 +70,20 @@ export function TerminalSurface({
     // The terminal takes focus before its first snapshot says whether the session runs; keys typed
     // in that moment are kept and sent once it does, rather than lost, and dropped if it does not.
     let earlyInput = "";
+    // A click opens a link in the browser: xterm's own handler asks with confirm() and opens a
+    // window, neither of which the app's webview does. Only the left button opens one, since
+    // xterm reports every button, and a right-click shows the menu to open or copy it.
+    // Hyperlinks (OSC 8, as agy and Claude Code print) carry their whole address, so copying
+    // one is whole even where the program drew it across two lines.
+    const openLink = (event: MouseEvent, uri: string) => {
+      if (event.button === 0 && openableLink(uri)) void openExternal(uri).catch(report);
+    };
+    const linkHover = {
+      hover: (_event: MouseEvent, uri: string) => setLink(openableLink(uri) ? uri : null),
+      leave: () => setLink(null),
+    };
     const terminal = new Terminal({
+      linkHandler: { activate: openLink, ...linkHover },
       cursorBlink: true,
       cursorStyle: "block",
       cursorInactiveStyle: "outline",
@@ -81,9 +100,15 @@ export function TerminalSurface({
       theme: terminalTheme(),
       // Takes keys from the start: those typed before the first snapshot are held (`earlyInput`).
       disableStdin: false,
+      // A program that captures the mouse (Claude Code's sign-in screen, vim, htop) takes plain
+      // drags for itself; on macOS, Option-drag still selects the screen's text to copy, as
+      // Shift-drag does elsewhere.
+      macOptionClickForcesSelection: true,
     });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
+    // Addresses printed as plain text, which a shell's programs mostly do.
+    terminal.loadAddon(new WebLinksAddon(openLink, linkHover));
     const element = host.current;
     const isVisible = () => element.getClientRects().length > 0 && !element.closest("[inert]");
     terminal.open(element);
@@ -194,6 +219,17 @@ export function TerminalSurface({
     element.addEventListener("dragover", dragOver);
     element.addEventListener("dragleave", dragLeave);
     element.addEventListener("drop", drop);
+    // Programs copy through the terminal with OSC 52: Claude Code sends a sign-in URL that way
+    // (press "c"), and the text selected inside it, which a drag selects when it has the mouse.
+    // Running on the machine, they cannot reach this computer's clipboard otherwise. Only the
+    // terminal someone is using may copy, so a program left running elsewhere cannot overwrite
+    // the clipboard behind their back.
+    const osc52 = terminal.parser.registerOscHandler(52, (data) => {
+      const text = osc52Text(data);
+      if (text && !disposed && isVisible() && document.activeElement === terminal.textarea)
+        void writeClipboardText(text).catch(report);
+      return true;
+    });
     terminal.attachCustomKeyEventHandler(
       terminalClipboardHandler({
         terminal,
@@ -257,16 +293,23 @@ export function TerminalSurface({
           const focused = document.activeElement;
           const focusedPane = focused?.closest("[data-pane-id]");
           const ownPane = element.closest("[data-pane-id]");
+          const editingInOwnPane =
+            ownPane !== null &&
+            focusedPane === ownPane &&
+            focused instanceof HTMLElement &&
+            (focused.matches("input, textarea") || focused.isContentEditable);
           // A pane that was just split off is still waiting for its input (pane-layout.tsx).
           const pending = document.querySelector("[data-focus-pending]");
           if (
             document.visibilityState === "visible" &&
             isVisible() &&
-            // A menu still closing after its item was chosen no longer holds focus.
+            // A shortcut dialog dispatches its command after it closes; don't take focus in
+            // that interval. Other closing menus no longer hold focus.
             !focused?.closest(
-              '[role="dialog"]:not([data-state="closed"]), [role="alertdialog"], [role="menu"]:not([data-state="closed"])',
+              '[data-shortcut-dialog], [role="dialog"]:not([data-state="closed"]), [role="alertdialog"], [role="menu"]:not([data-state="closed"])',
             ) &&
             (!focusedPane || focusedPane === ownPane) &&
+            !editingInOwnPane &&
             !typingOutsidePanes(focused) &&
             (!pending || pending === ownPane)
           )
@@ -421,6 +464,7 @@ export function TerminalSurface({
       element.removeEventListener("dragleave", dragLeave);
       element.removeEventListener("drop", drop);
       input.dispose();
+      osc52.dispose();
       unsubscribe();
       unsubscribeWorkspace();
       unsubscribeState();
@@ -428,6 +472,7 @@ export function TerminalSurface({
         void request({ kind: "detach", sessionId }).catch(() => undefined);
       terminal.dispose();
       controls.current = null;
+      setLink(null);
     };
   }, [connection, sessionId, rendererVersion]);
   useLayoutEffect(() => {
@@ -484,12 +529,21 @@ export function TerminalSurface({
             Drop images to paste their paths
           </div>
         )}
-        <div
-          ref={host}
-          aria-label="Terminal output"
-          aria-busy={!session || isRecovering || reconnecting}
-          className="concors-terminal h-full w-full overflow-hidden"
-        />
+        <LinkMenu
+          disabled={!link}
+          open={() => void openExternal(menuLink).catch(() => setError("Could not open the link"))}
+          openLabel="Open link"
+          copy={menuLink}
+          copyLabel="Copy link"
+        >
+          <div
+            ref={host}
+            aria-label="Terminal output"
+            aria-busy={!session || isRecovering || reconnecting}
+            className="concors-terminal h-full w-full overflow-hidden"
+            onContextMenuCapture={() => setMenuLink(link ?? "")}
+          />
+        </LinkMenu>
       </div>
       {compact && (
         <MobileTerminalControls

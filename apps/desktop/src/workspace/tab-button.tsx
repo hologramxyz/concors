@@ -1,5 +1,10 @@
 import { useEffect, type ComponentProps, type ReactElement, type RefObject } from "react";
-import type { AgentInfo, PaneProfile, WorkspaceTab } from "@concors/protocol";
+import {
+  terminalProfileCli,
+  type AgentInfo,
+  type LayoutNode,
+  type WorkspaceTab,
+} from "@concors/protocol";
 import { Terminal } from "lucide-react";
 import { AgentStatusIcon, StartingChatIcon } from "@/agents/activity";
 import { ProviderIcon } from "@/agents/provider-icon";
@@ -79,7 +84,7 @@ export function TabButton({
             surface={selected ? "tab-badge-surface" : "bg-sidebar ring-sidebar"}
           />
         ) : (
-          <PaneMark profile={pane?.profile} />
+          <PaneMark pane={pane} />
         )}
       </span>
       <span className="max-w-44 truncate">{label ?? tabTitle(tab, sessions, terminals)}</span>
@@ -92,10 +97,15 @@ export function TabButton({
   );
 }
 
-function PaneMark({ profile }: { profile: PaneProfile | undefined }) {
-  if (profile === "chat") return <StartingChatIcon />;
-  if (profile === "codex" || profile === "claude" || profile === "opencode")
-    return <ProviderIcon provider={profile} />;
+type Pane = Extract<LayoutNode, { kind: "pane" }>;
+
+function PaneMark({ pane }: { pane: Pane | undefined }) {
+  if (pane?.profile === "chat") return <StartingChatIcon />;
+  if (pane?.profile === "codex" || pane?.profile === "claude" || pane?.profile === "opencode")
+    return <ProviderIcon provider={pane.profile} />;
+  // Antigravity opens in a terminal pane (see ANTIGRAVITY_TERMINAL_PROFILE_ID); its command says.
+  const cli = pane?.terminalProfile && terminalProfileCli(pane.terminalProfile.command);
+  if (cli) return <ProviderIcon provider={cli} />;
   return <Terminal className="size-4 text-muted-foreground" />;
 }
 

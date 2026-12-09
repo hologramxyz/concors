@@ -1,13 +1,13 @@
 import { readFile } from "node:fs/promises";
 import sharp from "sharp";
 import { expect, it } from "vitest";
-import { providerSvg } from "./provider-assets.mjs";
+import { providerIconPath, providerSvg } from "./provider-assets.mjs";
 
-it.each(["codex", "claude", "opencode"])(
+it.each(["codex", "claude", "opencode", "antigravity"])(
   "converts the actual %s desktop mark to a native asset",
   async (provider) => {
     const source = await readFile(
-      new URL(`../../desktop/src/agents/paseo/${provider}-icon.tsx`, import.meta.url),
+      new URL(`../../desktop/src/agents/${providerIconPath(provider)}`, import.meta.url),
       "utf8",
     );
     const svg = providerSvg(source);

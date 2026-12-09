@@ -25,8 +25,17 @@ OpenCode or other configured harness and sign-in; Supervisor does not create ano
 5. Choose Supervisor's permissions with the existing composer picker. "Always ask", the default,
    is enough: Supervisor's own `concors_control` calls need no approval, because the daemon enforces
    their limits, while its shell and file tools still ask. Bypass permissions also lets those run
-   unchecked while Supervisor reads other chats' untrusted text. New targets keep normal
-   permissions; Supervisor cannot expand another chat's permissions or answer its approval prompts.
+   unchecked while Supervisor reads other chats' untrusted text. New targets use normal permissions
+   unless you ask for a different one. To let a Codex Supervisor raise another chat's approval
+   mode, choose **Allow Supervisor to set approvals** once in Supervisor's **Permission mode**
+   menu. This lets Supervisor change approval modes without asking for confirmation for each chat.
+   With Supervisor set to **Full access**, you can ask it to start several Codex chats with Extra
+   High thinking and Full access. You can
+   also ask it to change the thinking or approval mode of an idle chat for its next turn.
+   Supervisor can only raise Codex approval modes up to its own. Choose **Stop delegating
+   approvals** in the same menu to prevent further increases. These choices apply to the
+   selected chats and do not change your defaults for other chats. Supervisor cannot answer
+   another chat's approval prompts.
    Ask “Which agents need my approval?” to inspect pending actions. While a target is busy, send
    another instruction. It queues by default. Explicitly ask to steer
    or stop a turn when that is what you want; steering right after sending waits for the turn to
@@ -81,7 +90,8 @@ conversation into an orphaned user workspace. Machines that have not opened Supe
 
 Only a selected Supervisor runtime receives the `concors-supervisor` MCP server. Its single
 `concors_control` tool exposes a typed operation union: list workspaces/layout/sessions, search
-saved message text, read bounded saved transcripts, create sessions, send/queue/steer, open chats,
+saved message text, read bounded saved transcripts, create sessions, configure chat settings,
+send/queue/steer, open chats,
 change workspace layouts, remove queued instructions, explicitly interrupt turns, and read delivery
 status, inspect capabilities/permissions, watch/unwatch saved sessions, and wait up to 25 seconds for
 a lifecycle change. Wait returns current pending actions and replies without prompting workers;
@@ -92,13 +102,17 @@ token, Host, Origin, input schema and request size. The scope is the existing da
 boundary, not a new multi-user authorization system.
 
 Read/search calls query local saved history without waking providers. Transcript text is labeled
-untrusted context. Operations do not answer other agents' approvals, change their accounts or
-permissions, execute terminal keystrokes, remove workspace folders, or change selection directly.
+untrusted context. Operations do not answer other agents' approvals, change their accounts,
+execute terminal keystrokes, remove workspace folders, or change selection directly.
+Both `start` and `configure` accept `effort` (a provider-supported value such as `xhigh`, or
+`null` for the model default) and `mode` (Codex only: `default`, `auto-review`, or `full-access`).
+`capabilities` lists the Codex modes Supervisor can grant after the one-time opt-in. Native approval modes for other
+harnesses stay in the chat's permission picker.
 Creating a chat opens its named tab without taking focus by default (`open:false` keeps it saved only). Sending work is a separate operation. Workspace edits use the existing epoch
 and version checks and preserve the user's selection when it still exists.
 
 Prompt provenance is durable. The daemon chooses the IDs of everything it creates; a model's
-`requestId` is optional and only names a change (send, start, workspace, open-session,
+`requestId` is optional and only names a change (send, start, configure, workspace, open-session,
 queue-remove, interrupt) so that retrying it returns the original result. Its receipt belongs to
 the calling conversation and is kept for a week; different payloads cannot reuse an ID. Reads
 always answer from current state. After restart, uncertain deliveries are marked
