@@ -686,3 +686,26 @@ Commit: "Keep the pinned sub-agent row steady while scrolling".
 - **Mobile:** the phone demo's only sub-agent has finished, so neither build pins anything there, and the timeline held still while scrolling. Light only (the demo ignores dark mode).
 - **Screenshots:** `screens/sub-agent-pinned-row-steady/{before,after}-{running-at-bottom,running-card-in-view,ended-card-in-view,ended-at-bottom}-{light,dark}.png`, `{before,after}-mobile-light.png`.
 - DECISION: a finished sub-agent's result can no longer be opened from the strip; it is opened from its card in the timeline. Last night's "latest batch stays pinned, finished" behaviour is gone by this rule.
+
+### Fix 4: cards-stay-during-save: PASSED
+
+Commit: "Keep the account cards in place while a workspace change saves".
+
+- **What changed:** the account card ("Connect your ChatGPT account", and the install card) and the usage-limit card above the composer now hide only while the machine is not ready. A workspace change saving no longer hides them, so the composer stays put. Their buttons stay usable during a save: they ask the machine about accounts, installs and plan usage, which a layout save does not touch, so there was nothing to disable.
+- **Files touched:** `apps/desktop/src/agents/chat.tsx`.
+- **Conflict overlaps:** `chat.tsx` is on the list (both prototype branches). The edit is 3 lines where the two cards are placed, plus one `reachable` line.
+- **Reproduced, with two chat panes, a 4 s delay on every daemon message, and the split dragged 200 px:**
+
+  | Build  | Account cards during the save | Composer top in each pane          |
+  | ------ | ----------------------------- | ---------------------------------- |
+  | Before | both gone for 4.0 s           | 469 px, then 407 px, back at 4.0 s |
+  | After  | both stay                     | 469 px throughout                  |
+
+- **Not reproduced:** the usage-limit card needs a chat that has hit a plan limit, which this check did not set up. It uses the same gate, so it follows the account card; `usage-limit.spec.ts` passes.
+- **Gate:** format and type-check clean; lint has only the 2 PRE-EXISTING warnings. Desktop unit tests 1093 passed. Specs `agent-accounts`, `chat-chrome`, `attachment-uploads`, `image-paste`, `small-panes`, `subscriptions`, `supervisor-overview`, `terminal-cli-install`, `supervisor-mentions`, `usage-limit`, `composer-reconnect`, `pane-resize`, `chat`: 48 passed.
+- **Review:** no rule breaks; the buttons are confirmed safe during a save (account and provider requests only, none a workspace command). Logged, not changed, as side effects of the same gate:
+  - The cards also stay while a new workspace is being created, and in the short window after a reconnect before the first workspace snapshot arrives. In that window the account card may send its read-only account check.
+  - The cards now keep their state across a save. Before, every save unmounted them: a dismissed usage-limit card came back, the account card checked the account again, and the chat's start error flickered back for the length of the save.
+  - On the phone, the same gate applies the same way.
+- **Mobile:** not shot. The phone demo shows no account card and has no slow save to hold back; the phone uses the same `Chat` and the same gate.
+- **Screenshots:** `screens/cards-stay-during-save/{before,after}-0.5s-into-4s-save-{light,dark}.png`, `{before,after}-after-save-{light,dark}.png`.
