@@ -127,22 +127,19 @@ export function FolderPicker({
   if (listing && listing.directory === listing.home && homeEntries === null)
     setHomeEntries(listing.entries.map((entry) => entry.name));
   const [editing, setEditing] = useState(false);
+  // The folder a click or the arrow keys picked in the list; Open opens it, else the current one.
+  const [selected, setSelected] = useState<string | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  // Going into a folder from the list keeps the keyboard there: its first folder takes focus.
+  const keepFocus = useRef(false);
+  useEffect(() => {
+    if (loading || !keepFocus.current) return;
+    keepFocus.current = false;
+    // An empty folder has no row to take it; the path field's button keeps it in the dialog.
+    (list.current?.querySelector<HTMLElement>('[role="option"]') ?? typeButton.current)?.focus();
+  }, [loading]);
   const root = useRef<HTMLDivElement>(null);
   const typeButton = useRef<HTMLButtonElement>(null);
-  // ⌘L (Ctrl+L elsewhere) types a path, as in a Mac's Open window and a browser: from anywhere in
-  // this dialog, including when nothing in it has focus.
-  useEffect(() => {
-    const type = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "l") return;
-      const dialog = root.current?.closest('[role="dialog"]');
-      const target = event.target instanceof Node ? event.target : null;
-      if (!dialog || (target !== document.body && !dialog.contains(target))) return;
-      event.preventDefault();
-      setEditing(true);
-    };
-    window.addEventListener("keydown", type);
-    return () => window.removeEventListener("keydown", type);
-  }, []);
   // Escape closes the path field before it closes the dialog. The dialog listens for Escape on the
   // document as the key goes down the tree, so the field has to hear it earlier, on the window.
   const shown = listing?.directory;
@@ -166,9 +163,34 @@ export function FolderPicker({
     setError(null);
     setFilter("");
     setEditing(false);
+    setSelected(null);
     setDirectory(next);
     setGeneration((value) => value + 1);
   };
+  // ⌘L (Ctrl+L elsewhere) types a path, as in a Mac's Open window and a browser, and ⌘↑ goes up:
+  // from anywhere in this dialog but its text fields, including when nothing in it has focus.
+  const up = listing?.parent ?? null;
+  // Added again each render, so it always acts on the folder shown now.
+  useEffect(() => {
+    const type = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey)) return;
+      const key = event.key.toLowerCase();
+      if (key !== "l" && key !== "arrowup") return;
+      const dialog = root.current?.closest('[role="dialog"]');
+      const target = event.target instanceof Node ? event.target : null;
+      if (!dialog || (target !== document.body && !dialog.contains(target))) return;
+      // Text fields keep their own keys: ⌘↑ and ⌘L move within what is typed there.
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      event.preventDefault();
+      if (key === "l") setEditing(true);
+      else if (up && !disabled && !loading) {
+        keepFocus.current = !!list.current?.contains(document.activeElement);
+        browse(up);
+      }
+    };
+    window.addEventListener("keydown", type);
+    return () => window.removeEventListener("keydown", type);
+  });
   // Where macOS asks before a folder is read: a home under /Users, as the machine reports it; or,
   // before it has answered at all, this Mac itself when the desktop app is browsing it.
   const mac = listing ? /^\/Users\//.test(listing.home) : local && !compact && PLATFORM === "macos";
@@ -205,6 +227,28 @@ export function FolderPicker({
   // While a folder loads, the breadcrumb already shows where it is going, not where it was.
   const location = (loading && requestedPath(directory, home)) || listing?.directory;
   const crumbs = location ? breadcrumb(location, home) : [];
+  const visible =
+    listing?.entries.filter(
+      (entry) =>
+        (showHidden || !entry.name.startsWith(".")) &&
+        entry.name.toLowerCase().includes(filter.toLowerCase()),
+    ) ?? [];
+  const showsList = !loading && !error && visible.length > 0;
+  /** No folder picked: Open opens the folder shown, as when a filter hides the one picked. */
+  const unpick = () => {
+    if (selected === null) return;
+    setSelected(null);
+    if (listing) onChange(listing.directory);
+  };
+  /** Picks `folder` for Open, and moves the keyboard to it when the arrow keys did. */
+  const choose = (folder: string, focus = false) => {
+    setSelected(folder);
+    onChange(folder);
+    if (focus)
+      list.current
+        ?.querySelector<HTMLElement>(`[data-folder="${CSS.escape(folder)}"]`)
+        ?.focus({ preventScroll: false });
+  };
   return (
     <div
       className={`flex min-h-0 min-w-0 flex-1 flex-col gap-3 ${compact ? "" : "px-6 py-4"}`}
@@ -284,7 +328,10 @@ export function FolderPicker({
           aria-label={showHidden ? "Hide hidden folders" : "Show hidden folders"}
           aria-pressed={showHidden}
           className={`mobile-tap-target ${showHidden ? "bg-muted text-foreground" : ""}`}
-          onClick={() => setShowHidden((value) => !value)}
+          onClick={() => {
+            setShowHidden((value) => !value);
+            unpick();
+          }}
         >
           {showHidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
         </Button>
@@ -296,7 +343,10 @@ export function FolderPicker({
           placeholder="Filter folders"
           value={filter}
           disabled={disabled || loading}
-          onChange={(event) => setFilter(event.target.value)}
+          onChange={(event) => {
+            setFilter(event.target.value);
+            unpick();
+          }}
           className="pl-9"
         />
       </div>
@@ -321,9 +371,31 @@ export function FolderPicker({
           )}
         </nav>
         <div
+          ref={list}
+          role={showsList ? "listbox" : undefined}
           className={`overflow-auto rounded-md border ${compact ? "h-52" : "min-h-40 flex-1"}`}
           aria-label="Folders on this machine"
           aria-busy={loading}
+          onKeyDown={(event) => {
+            // Only the list's own rows: the filter field above keeps its arrow keys and Enter.
+            if (!(event.target instanceof HTMLElement) || !event.target.dataset["folder"]) return;
+            if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || disabled)
+              return;
+            const at = visible.findIndex((entry) => entry.directory === selected);
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              const step = event.key === "ArrowDown" ? 1 : -1;
+              const next = visible[Math.min(visible.length - 1, Math.max(0, at + step))];
+              if (next) choose(next.directory, true);
+            } else if (event.key === "Enter") {
+              event.preventDefault();
+              const target = selected ?? event.target.dataset["folder"];
+              if (target && !disabled) {
+                keepFocus.current = true;
+                browse(target);
+              }
+            }
+          }}
         >
           {loading ? (
             <p role="status" className="p-3 text-ui text-muted-foreground">
@@ -344,24 +416,36 @@ export function FolderPicker({
             </div>
           ) : (
             <>
-              {listing?.entries
-                .filter(
-                  (entry) =>
-                    (showHidden || !entry.name.startsWith(".")) &&
-                    entry.name.toLowerCase().includes(filter.toLowerCase()),
-                )
-                .map((entry) => (
-                  <button
+              {visible.map((entry) => {
+                const chosen = selected === entry.directory;
+                return (
+                  <div
                     key={entry.directory}
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => browse(entry.directory)}
-                    className={`flex w-full min-w-0 items-center gap-2 px-3 text-left text-ui hover:bg-muted/70 focus-visible:bg-muted focus-visible:outline-none ${compact ? "min-h-11" : "py-2"}`}
+                    role="option"
+                    aria-selected={chosen}
+                    aria-disabled={disabled || undefined}
+                    data-folder={entry.directory}
+                    // One stop in the tab order: the selected folder, else the first.
+                    tabIndex={entry.directory === (selected ?? visible[0]?.directory) ? 0 : -1}
+                    onClick={(event) => {
+                      if (disabled) return;
+                      // A tap goes in, as it always has; a click picks, and a second goes in.
+                      const touch = (event.nativeEvent as PointerEvent).pointerType === "touch";
+                      if (touch || compact) browse(entry.directory);
+                      else choose(entry.directory);
+                    }}
+                    onDoubleClick={() => {
+                      if (disabled || compact) return;
+                      keepFocus.current = true;
+                      browse(entry.directory);
+                    }}
+                    className={`flex w-full min-w-0 cursor-default items-center gap-2 px-3 text-left text-ui select-none hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset ${chosen ? "bg-muted text-foreground" : ""} ${compact ? "min-h-11" : "py-2"}`}
                   >
                     <Folder className="size-4 shrink-0 text-muted-foreground" />
                     <span className="truncate">{entry.name}</span>
-                  </button>
-                ))}
+                  </div>
+                );
+              })}
               {!listing?.entries.some(
                 (entry) =>
                   (showHidden || !entry.name.startsWith(".")) &&
@@ -382,7 +466,7 @@ export function FolderPicker({
       </div>
       {/* The folder Open would open: only once it is listed, never the one left behind. */}
       {listing && !loading && !error ? (
-        <TargetLine directory={listing.directory} home={listing.home} />
+        <TargetLine directory={selected ?? listing.directory} home={listing.home} />
       ) : (
         <p aria-hidden="true" className="text-ui">
           &nbsp;

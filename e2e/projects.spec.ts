@@ -50,11 +50,11 @@ test("browse and clone folders on the machine, derive names, and focus an existi
     await page.getByRole("button", { name: "Type a path", exact: true }).click();
     await page.getByLabel("Folder path", { exact: true }).fill(root);
     await page.getByLabel("Folder path", { exact: true }).press("Enter");
+    // A double click goes into a folder; a single one only picks it.
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "my-project", exact: true })
-      .last()
-      .click();
+      .getByRole("option", { name: "my-project", exact: true })
+      .dblclick();
     // The breadcrumb ends at the folder now shown.
     await expect(
       page
@@ -167,4 +167,61 @@ test("Open folder's breadcrumb types a path on a click or ⌘L, and Escape leave
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+});
+
+test("Open folder picks a folder with a click, goes in with a double click or Enter, and moves with the arrows", async ({
+  page,
+}) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "concors-folder-keys-")));
+  for (const name of ["alpha", "beta", "gamma"])
+    mkdirSync(join(root, name, "inner"), { recursive: true });
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Open folder", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: /^Open folder/ });
+    await dialog.getByRole("button", { name: "Type a path", exact: true }).click();
+    await dialog.getByRole("textbox", { name: "Folder path", exact: true }).fill(root);
+    await page.keyboard.press("Enter");
+    const list = dialog.getByRole("listbox", { name: "Folders on this machine" });
+    const option = (name: string) => list.getByRole("option", { name, exact: true });
+    // A click picks a folder for Open; nothing else moves.
+    await option("beta").click();
+    await expect(option("beta")).toHaveAttribute("aria-selected", "true");
+    await expect(dialog.getByRole("button", { name: "Open beta", exact: true })).toBeEnabled();
+    // The arrows move the pick, and stop at the ends.
+    await page.keyboard.press("ArrowDown");
+    await expect(option("gamma")).toHaveAttribute("aria-selected", "true");
+    await expect(option("gamma")).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(option("gamma")).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await expect(option("alpha")).toHaveAttribute("aria-selected", "true");
+    // Enter goes in, and the pick starts over there.
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByRole("button", { name: "Open alpha", exact: true })).toBeEnabled();
+    await expect(option("inner")).toHaveAttribute("aria-selected", "false");
+    // ⌘↑ goes back up; a double click goes in.
+    await page.keyboard.press("ControlOrMeta+ArrowUp");
+    await expect(option("gamma")).toBeVisible();
+    await option("gamma").dblclick();
+    await expect(dialog.getByRole("button", { name: "Open gamma", exact: true })).toBeEnabled();
+    // A pick the filter hides is dropped, and typing in the filter keeps its own keys.
+    await option("inner").click();
+    await expect(dialog.getByRole("button", { name: "Open inner", exact: true })).toBeEnabled();
+    const filter = dialog.getByRole("textbox", { name: "Filter folders", exact: true });
+    await filter.fill("zzz");
+    await expect(dialog.getByRole("button", { name: "Open gamma", exact: true })).toBeEnabled();
+    await filter.fill("inn");
+    await filter.press("ControlOrMeta+ArrowUp");
+    await filter.press("ArrowDown");
+    // Read once, after the keys had time to act: still in gamma, nothing picked.
+    await page.waitForTimeout(500);
+    expect(await option("inner").getAttribute("aria-selected")).toBe("false");
+    expect(await dialog.getByRole("button", { name: "Open gamma", exact: true }).count()).toBe(1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
