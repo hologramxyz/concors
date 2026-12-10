@@ -266,6 +266,22 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
 - Spec: supervisor-overview checks the button in the row's answers column; 15 of 15. Screenshots
   in `screens/list-ready-rows-open-chat/`.
 
+### F3 supervisor-page-avatar: done
+
+- The page's avatar is twice its size (`size-24`, 78px here, was 39px), with the name and the
+  "Needs you N" label centred under it: measured centres 785, 785, 785. Screenshots in
+  `screens/supervisor-page-avatar/`.
+- The off-centre welcome (about 10 minutes of the 20): it does not reproduce on this branch. With
+  3 waiting and the label at 11px, at 12px (`text-xs`) and set in place at 13px and 14px, the
+  welcome's gap above and below is equal (108.97px each); the "empty Supervisor's welcome" test
+  passes alone at 11px and 12px and in the whole supervisor-status file (12 of 12) at 12px with
+  both the 39px and the 78px avatar. The label's height is set by `leading-5`, so its font size
+  never changes the header's height. The failure in Step 2 happened while B3 was in progress,
+  with code that is no longer the same; the likely cause then was the Supervisor's own answer
+  arriving during the measurement and replacing the welcome (the same thing happened to the
+  13px check here, where the welcome had gone by the time it was measured), not the label. The
+  label stays 11px, the size of the other Needs you pill.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the

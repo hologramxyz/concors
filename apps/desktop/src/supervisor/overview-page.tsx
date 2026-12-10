@@ -286,7 +286,7 @@ function SupervisorMain({
           shape="supervisor"
           animate
           working={session.working}
-          className="size-12 text-foreground"
+          className="size-24 text-foreground"
           aria-hidden="true"
         />
         <h1 className="text-ui font-medium">Supervisor</h1>
