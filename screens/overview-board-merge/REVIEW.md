@@ -117,3 +117,49 @@ Supervisor" shows its words on wide Lists; Board cards have a quiet edge and a f
 - Not tested: real Claude Code or Codex models (the specs use fixture providers), the iOS and
   Android apps on devices, Windows and Linux, the Board at widths between 768px and about 1000px
   by screenshot, and a List row whose words wrap by e2e (unit-tested wording only).
+
+## Step 2 (to the target) and ship/ux-dec-10: read before merging
+
+Ten app-only items on feat/overview-board (023adef4 to 980d2052), then ship/ux-dec-10, which adds
+origin/feat/native-open-folder-clean (it already holds origin/polish/steady-controls). The full log
+is screens/ship-ux-dec-10/README.md. No daemon or protocol change in Step 2.
+
+- **The Supervisor is now a page, not a floating popup, on a desktop.** A new "supervisor" view
+  in `navigation.ts`, a sidebar row under Overview with a "Needs you N" label, and the page
+  inside `OverviewPage`. The page stays mounted (hidden) while Overview shows, as the popup did:
+  remounting it reloads its chat from history, and then some answered-request rows come back in
+  the daemon's raw wording rather than one line. That difference predates this step and is worth
+  its own look. The phone keeps its round button and sheet.
+- **The spec helper changed meaning.** `e2e/signed-in.ts` used to open the popup on landing; it
+  now clicks the sidebar's Supervisor row after load unless a spec stores "closed". Specs that
+  need Overview store "closed" first.
+- **One Needs you dialog for List and Board.** The List no longer expands a row in place;
+  `OverviewReview`'s `inline` mode now serves only the Supervisor's update rows. The dialog's reply
+  box sends a message to the Supervisor directly (`session.send`) when it is idle; while it is
+  busy, it fills the composer as "Ask Supervisor" does. That is a new way a message reaches the
+  Supervisor without the composer.
+- **A new dependency: `@concors/supervisor-character` 0.1.0**, vendored as a tgz under
+  `apps/desktop/vendor/` (as on origin/prototype-bot-customize), bringing three 0.187.0 and
+  friends (sizes in the log). It loads lazily: nothing from it runs until someone chooses a
+  character. The chosen name and look are kept per device in localStorage
+  (`concors.supervisor-identity`), not in the daemon: they do not reach other machines or the
+  phone. "Look only": nothing in it reaches a prompt, permission or model.
+- **The Supervisor's name is now a display setting.** "Ask <name>", "Message <name>", "<name>
+  needs your input", the sidebar row and its page all follow it; specs pass with the default
+  "Supervisor".
+- **Wording changes the specs pin:** a question with several parts says "and N more question(s)";
+  "Wants to run a command" becomes "Wants to <purpose>" when the written explanation opens by
+  saying what it is for; cards show a shared name's workspace after it, with no "Workspace / ".
+- **Known flaky specs:** supervisor.spec's dictation-shortcut test and sidebar-nav's schedules
+  test fail sometimes in long runs and pass alone; supervisor-status's "empty Supervisor's
+  welcome" failed every time when the page header's label was 12px instead of 11px. The label
+  stays 11px, but the start screen's centring seems sensitive to the header's height and deserves
+  a look.
+- **Merge of feat/native-open-folder-clean:** three conflicts, settled by the rules: App.tsx
+  imports (both: this branch's Overview page, the Open folder side's LoaderCircle), agents/chat.tsx
+  (the Supervisor's answer wrapper kept, with the Activity row's new `interrupted` and the fork
+  dependencies), mobile/shell.tsx imports (both). It adds `@tauri-apps/plugin-dialog` 2.7.3 and
+  Rust changes for the system folder picker (cargo fmt and clippy pass).
+- **Trial merge into origin/main (09790982, not pushed):** no conflicts; type-check, lint and the
+  desktop and daemon unit tests pass on it. main's two newer commits touch the composer and the
+  daemon's Claude provider, which this branch also changed: worth a second look at those files.

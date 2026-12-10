@@ -185,6 +185,61 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
 - Checks: format, lint, type-check, unit tests (1143); supervisor-customize, supervisor-overview,
   supervisor-status, supervisor-bots, supervisor: 52 pass; mobile direct Supervisor specs 7.
 
+## Part E: one version (ship/ux-dec-10)
+
+1. feat/overview-board pushed at 980d2052.
+2. ship/ux-dec-10 created from it.
+3. Merged origin/feat/native-open-folder-clean with a merge commit (3a741d68). Merging
+   origin/polish/steady-controls after it said "Already up to date": the Open folder branch
+   already holds it (its f70fbb10 merges it). No rebase.
+   Conflicts, each settled by the rules:
+   - `apps/desktop/src/App.tsx` (imports, one file holding both): this branch's Overview page and
+     no Supervisor popup imports; the Open folder side's `LoaderCircle`, which its progress uses.
+   - `apps/desktop/src/agents/chat.tsx` (one file holding both): the timeline keeps this branch's
+     `LatestAnswerContext` around it and takes the Activity row's new `interrupted` prop; the row
+     renderer's dependencies take the polish side's fork flags and keep this branch's `tight`.
+   - `apps/desktop/src/mobile/shell.tsx` (imports): both sides' imports, `steady-save` and
+     `ChevronDown`.
+   Everything else merged on its own. The merge brings `@tauri-apps/plugin-dialog` 2.7.3 (the Open
+   folder branch's dependency, fetched from the registry with the merged lockfile) and Rust
+   changes for the system folder window.
+4. Checks on the merged version: format, lint (0 errors), type-check, all unit tests (desktop
+   1178, daemon 887, mobile 251, client-core 93, protocol 78, daemon-client 56, api-client 76),
+   cargo fmt and clippy (-D warnings): pass. Desktop specs (supervisor, supervisor-status,
+   supervisor-bots, supervisor-overview, supervisor-customize, supervisor-mentions, setup, chat and
+   every chat-* spec, workspace and every workspace-* spec, pane-drag, pane-resize, pane-fork,
+   agent-composer and every composer-* spec, folder-workspaces, projects, project-dialog-focus,
+   sidebar-nav, corner-style): 134 of 136; the two failures (sidebar-nav's schedules test, the
+   dictation-shortcut test) pass alone. Mobile direct 39 of 39.
+   Mobile e2e 80 of 80.
+5. Hand check on the merged build with the test daemons, light and dark (screenshots
+   `screens/ship-ux-dec-10/NN-*-light.png` and `-dark.png`, local):
+   - Cold launch lands on Overview, first in the sidebar, with the Supervisor row under it.
+   - List and Board render with work in every group.
+   - The dialog from a Board card ("Needs you 2 of 3"): Allow once answered it and the dialog
+     moved on ("Needs you 2 of 2", "Which color?"). From a List row: answered, and it moved on
+     to the question.
+   - The Supervisor row read "Supervisor" with "Needs you 1"; its label opened "Needs you 1 of
+     1"; the row opened its page (avatar, name, label, conversation, composer).
+   - Customize from the page's avatar: named "Ada" with another body and colour, saved; the row
+     read "Ada" with its character, the page its character and name, and the List "Ask Ada" on
+     every row.
+   - A chat turn (Game QA, after its approval): its Activity row reads "Worked for 11s"; opened,
+     it lists the command it ran and "Allowed once". That is the polish side's design for a
+     finished turn; while running it counts what it does ("Ran 1 command").
+   - A split's divider dragged and released held one value for the next 900ms: nothing flashed.
+   - Open folder: the dialog opened, a typed sandbox path listed its one folder, and the button
+     named it. Only a temp path shows, no real folders or username.
+   What did not work: nothing in these steps. Not checked: the system folder window itself
+   (Tauri only; the web build uses the in-app dialog), and real models.
+6. Trial merge into origin/main in a scratch checkout (09790982, not pushed): no conflicts; its
+   type-check, lint and the desktop (1181) and daemon (892) unit tests pass. Scratch checkout
+   removed.
+
+7. ship/ux-dec-10 pushed. Everything started was stopped: test daemons, dev servers, browsers;
+   the scratch checkout removed. Temporary spec files lived in the scratchpad and were copied in
+   only while running.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the
@@ -228,6 +283,11 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
 - DECISION: The view switch fades the new view in rather than cross-fading both: keeping the old
   view mounted while it fades out would keep two copies of Overview live at once. The old view
   goes at once and the new one fades in over 150ms.
+- DECISION: Merging polish/steady-controls after the Open folder branch was a no-op ("Already
+  up to date"), so ship/ux-dec-10 has one merge commit, not two.
+- DECISION: The merge fetched `@tauri-apps/plugin-dialog` 2.7.3 from the public registry: it is the
+  Open folder branch's own dependency, pinned by its lockfile, and the merged app does not build
+  without it.
 - DECISION: Below a 720px List the workspace shows under the chat's name rather than in its own
   column; a separate column does not fit beside two answers and asking at that width.
 - DECISION: The supervisor.spec "Escape stops the Supervisor's running turn and the dictation
