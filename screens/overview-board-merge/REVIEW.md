@@ -163,3 +163,57 @@ is screens/ship-ux-dec-10/README.md. No daemon or protocol change in Step 2.
 - **Trial merge into origin/main (09790982, not pushed):** no conflicts; type-check, lint and the
   desktop and daemon unit tests pass on it. main's two newer commits touch the composer and the
   daemon's Claude provider, which this branch also changed: worth a second look at those files.
+
+## feat/supervisor-customize: read before merging
+
+The prototype's customization for the single Supervisor, on its own branch from ship/ux-dec-10.
+Full log, side-by-side pictures and decisions: `screens/supervisor-customize/README.md`.
+
+### Every change outside apps/desktop/src
+
+- `packages/protocol/src/workspace.ts`: `BotAppearanceSchema` (the prototype's, unchanged),
+  `SupervisorNameSchema`, and two optional fields on `WorkspaceSnapshotSchema`:
+  `supervisorAppearance` and `supervisorName`, each `.optional().catch(undefined)`, so a value a
+  client cannot read is dropped rather than failing the workspace.
+- `packages/protocol/src/supervisor.ts`: `SUPERVISOR_LOOK_CAPABILITY = "supervisor-look-v1"` and
+  the `update-supervisor` operation (`appearance`, and an optional `name`).
+- `packages/protocol/src/supervisor-look.test.ts`: new.
+- `packages/daemon/src/workspace/store.ts`: `updateSupervisorLook(appearance, name?)`, which
+  writes both fields into the workspace snapshot row and bumps its revision.
+- `packages/daemon/src/supervisor/manager.ts`: handles `update-supervisor`.
+- `packages/daemon/src/state.ts`: advertises `supervisor-look-v1`.
+- `packages/daemon/src/server.test.ts`, `packages/daemon/src/workspace/store.test.ts`: the
+  capability list and two store tests.
+- `apps/desktop/package.json`, `pnpm-lock.yaml`, `apps/desktop/vendor/concors-supervisor-character-0.1.0.tgz`:
+  the character package.
+- `playwright.character-states.config.ts`, `e2e/character-states.gpu.ts`,
+  `e2e/harness/character-states.tsx`, `e2e/harness/task-adapter.ts`: the GPU-only spec setup,
+  opt-in (`pnpm exec playwright test --config playwright.character-states.config.ts`); the default
+  config does not pick it up.
+- `e2e/supervisor-customize.spec.ts`, `e2e/supervisor-customize-phone.spec.ts`,
+  `e2e/harness/supervisor-dialog-phone.tsx`, `e2e/support/supervisor-fixture.ts`
+  (`setSupervisorLook`, `sendToChat`).
+
+### The new dependency
+
+`@concors/supervisor-character` 0.1.0, vendored from the prototype branch as a tarball
+(`file:vendor/...`, 288,153 bytes packed, 1.1 MB installed). It brings `three` 0.187.0 (23 MB
+installed) and `@types/three` 0.187.0; it needs React 18 or 19 as a peer. No other package. In the
+web build the package and three.js are a lazy chunk (661 KB, 180 KB gzipped) loaded the first time
+a character is drawn or the dialog opens; the first-load bundle grows by about 5 KB. The package
+draws every character through one WebGL context per page.
+
+### The stored-data change
+
+The daemon's workspace snapshot (the `workspace` row of its SQLite store) gains two optional
+fields, written only when the person saves in the dialog: `supervisorAppearance` (the
+character package's appearance JSON: `schemaVersion`, `body`, `palette`, `material`, `face`,
+`accessories`) and `supervisorName` (1 to 60 characters). No migration: a workspace without them
+reads as before, and an unreadable value is dropped on read.
+
+Older apps and daemons: an app that predates the fields ignores them (the snapshot schema is not
+strict), and keeps calling the Supervisor "Supervisor". An app offers Customize only when the
+daemon advertises `supervisor-look-v1`; against an older daemon there is no menu item and no
+avatar button, and the app draws the default look and name. `supervisorName` and the `name` on
+`update-supervisor` are additions to the prototype's pieces, for the brief's Name field (the
+prototype's Supervisor could not be renamed).
