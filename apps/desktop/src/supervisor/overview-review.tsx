@@ -215,7 +215,8 @@ export function OverviewReview({
         )}
       >
         {!inline && (
-          <div className="shrink-0 space-y-1.5">
+          // The title and its line underneath read as one block: the smallest step between them.
+          <div className="flex shrink-0 flex-col gap-1">
             {/* The most prominent words in the popup: the dialog title's size, semibold. */}
             {title && (
               <h3 className="font-heading line-clamp-2 text-base leading-snug font-semibold break-words text-foreground">
@@ -282,7 +283,7 @@ export function OverviewReview({
               <p
                 key={agent.id}
                 data-overview-review-explanation=""
-                className="selectable min-h-10 shrink-0 text-ui break-words text-foreground duration-200 motion-safe:animate-in motion-safe:fade-in-0"
+                className="selectable shrink-0 text-ui break-words text-foreground duration-200 motion-safe:animate-in motion-safe:fade-in-0"
               >
                 {explanation.text}
                 {pickLine && (
@@ -437,7 +438,8 @@ function PlainMessage({
         : { "data-overview-review-message": "" })}
       className={`selectable line-clamp-4 min-w-0 shrink-0 text-ui break-words text-foreground${fade ? "duration-200 motion-safe:animate-in motion-safe:fade-in-0" : ""}`}
     >
-      <div className="chat-markdown min-w-0 break-words">
+      {/* Its paragraphs a small step apart, as the body's are. */}
+      <div className="min-w-0 space-y-2 break-words">
         {plainParagraphs(text).map((paragraph, index) => (
           <p key={index}>{paragraph}</p>
         ))}

@@ -317,7 +317,9 @@ export function PendingInput({
             });
           }}
         >
-          <div className={frameless || plain ? "space-y-5" : "space-y-5 px-4 pt-3 pb-4"}>
+          <div
+            className={plain ? "space-y-4" : frameless ? "space-y-5" : "space-y-5 px-4 pt-3 pb-4"}
+          >
             {pending.elicitation?.url && (
               <a
                 href={pending.elicitation.url}
@@ -351,7 +353,12 @@ export function PendingInput({
                     ? `Question ${questionIndex + 1} of ${pending.questions.length}`
                     : undefined;
               return (
-                <fieldset key={q.id} className="min-w-0 space-y-2.5">
+                <fieldset
+                  key={q.id}
+                  // As plain rows the first question is the title already: its choices start the
+                  // block, with no space for its unseen legend.
+                  className={`min-w-0 ${plain ? (questionIndex === 0 ? "" : "space-y-2") : "space-y-2.5"}`}
+                >
                   <legend className="w-full">
                     {header && !plain && (
                       <span
@@ -595,11 +602,11 @@ function PlainChoices({
 }) {
   const options = q.options ?? [];
   const row =
-    "flex w-full min-w-0 items-start gap-3 rounded-lg px-3 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50";
+    "flex w-full min-w-0 items-start gap-2 rounded-lg p-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50";
   const key = (index: number, selected: boolean) => (
     <span
       aria-hidden
-      className={`mt-px flex size-[18px] shrink-0 items-center justify-center rounded text-xs text-muted-foreground tabular-nums transition-colors ${selected ? "bg-background" : "bg-muted"}`}
+      className={`flex size-[18px] shrink-0 items-center justify-center rounded text-xs text-muted-foreground tabular-nums transition-colors ${selected ? "bg-background" : "bg-muted"}`}
     >
       {letterOf(index)}
     </span>
@@ -609,7 +616,7 @@ function PlainChoices({
       role={q.multiSelect ? "group" : "radiogroup"}
       aria-label={q.question}
       data-plain-choices=""
-      className="space-y-0.5"
+      className="flex flex-col gap-2"
       onKeyDown={(event) => {
         const target = event.target as HTMLElement;
         if (event.key === "Enter" && target.matches('[role="radio"], [role="checkbox"]')) {
@@ -658,7 +665,7 @@ function PlainChoices({
                 )}
               </span>
               {option.description && (
-                <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                <span className="block truncate text-xs text-muted-foreground">
                   {option.description}
                 </span>
               )}

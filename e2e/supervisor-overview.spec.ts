@@ -742,6 +742,46 @@ test("the review card says what the agent last said, and nothing twice", async (
     expect(type.title).toBe("16px 600");
     expect(type.label).toBe("13px 500");
     expect(type.sizes).toEqual(["12px", "13px", "16px"]);
+    // One spacing rhythm: equal padding on all four sides, the buttons' right edge under the close
+    // button's with the side padding under them, and the composer as wide as the popup, its avatar
+    // on the popup's text edge.
+    const space = await card.evaluate((root) => {
+      const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();
+      const popup = box("[data-needs-you-popup]");
+      const style = getComputedStyle(root.querySelector("[data-needs-you-popup]")!);
+      const buttons = [...root.querySelectorAll("[data-overview-review-actions] button")].map(
+        (button) => button.getBoundingClientRect(),
+      );
+      const rows = [...root.querySelectorAll("[data-choice-row]")].map((row) =>
+        row.getBoundingClientRect(),
+      );
+      return {
+        padding: new Set([
+          style.paddingTop,
+          style.paddingRight,
+          style.paddingBottom,
+          style.paddingLeft,
+        ]).size,
+        // Within a pixel: the rem-based steps land between whole pixels.
+        under: Math.abs(
+          popup.bottom -
+            Math.max(...buttons.map((button) => button.bottom)) -
+            parseFloat(style.paddingLeft),
+        ),
+        buttonsRight: Math.round(Math.max(...buttons.map((button) => button.right))),
+        closeRight: Math.round(box('[aria-label="Close review"]').right),
+        rowEdges: rows.map((row) => Math.round(row.left - popup.left + row.right - popup.right)),
+        widths: Math.round(popup.width - box("[data-needs-you-reply]").width),
+        markLeft: Math.round(box("[data-needs-you-reply] [data-bot-mark]").left - popup.left),
+        textLeft: Math.round(box('[role="status"]').left - popup.left),
+      };
+    });
+    expect(space.padding).toBe(1);
+    expect(space.under).toBeLessThanOrEqual(1);
+    expect(space.buttonsRight).toBe(space.closeRight);
+    expect(space.rowEdges.every((edge) => edge === 0)).toBe(true);
+    expect(space.widths).toBe(0);
+    expect(space.markLeft).toBe(space.textLeft);
 
     // Every card can ask about its item: the reply box under it sends the words to the
     // Supervisor with the chat mentioned, and the Supervisor opens on them.
