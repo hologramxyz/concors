@@ -205,4 +205,50 @@ raised pill), and the friendliness the team asked for in empty states.
 
 ## Audit of each direction
 
-Not written yet: paused part-way through. See [STATUS.md](STATUS.md) for what was checked.
+Each look was captured on the same story, window (1440 x 900) and data as today's look, in light
+and dark, plus the phone screen. Every screen was reviewed by eye. Two automatic checks ran in the
+same pass (`e2e/design-language/capture.record.ts`):
+
+- **Contrast.** Every visible text node on every key screen, measured against the colour actually
+  painted behind it, against 4.5:1 (3:1 for large text). A "miss" is a text below that.
+- **Reduced motion.** With `prefers-reduced-motion: reduce`, the computed duration of an opening
+  dialog, an arriving row, a button's transition and the four `--dl-dur-*` tokens.
+
+| Look  | Contrast misses, light / dark | New misses over today | Reduced motion                                        |
+| ----- | ----------------------------- | --------------------- | ----------------------------------------------------- |
+| Today | 247 / 13                      |                       | Dialog still animates 100ms, buttons transition 150ms |
+| A     | 203 / 13                      | None                  | All 0s                                                |
+| B     | 31 / 13                       | None                  | All 0s                                                |
+| C     | 203 / 13                      | None                  | All 0s                                                |
+
+The 13 dark misses are the same text in every look (status colours on dark), so they belong to the
+palette, not to a direction. Light misses are almost all muted text on grey fills, so the lighter a
+look's fills, the fewer it has; B's are the lightest.
+
+### A. Quiet precision
+
+- Layout: no breakage on any screen, light or dark; the phone screen is unchanged in layout.
+- Contrast: no new miss. The "now" age on a selected sidebar row goes from 3.52 to 3.84:1, still a
+  miss but better than today.
+- Nothing needed fixing.
+
+### B. Focused workbench
+
+- Layout: no breakage. Two things were fixed in the audit:
+  1. The Concors-blue selected edge doubled on a workspace row (the row and its button both matched).
+     The edge now skips `[data-workspace-row] [aria-current]`.
+  2. The light raised fill (hover, selected option, `--accent`) went 9% → 6% → 4% of ink: at 9% a
+     selected option's description fell to 4.17:1 and at 6% to 4.43:1, both below today. At 4% it
+     reads, and B has the fewest misses of the three.
+- Contrast: no new miss; the warning "High usage" in the sidebar goes from 3.34 to 3.52:1.
+- The tighter spacing step leaves every line intact at the capture size: no wrapped actions, no
+  clipped labels.
+
+### C. Warm and alive
+
+- Layout: one fix. Kanban card actions ("Allow once", "Decline", "Open chat", "Ask …") wrapped to a
+  second line with 16px card padding and a 0.27rem step; 14px and 0.26rem keep them on one line.
+- Contrast: no new miss. One existing miss moves a little: the red "Delete" menu item, 4.38:1 on
+  today's white menu, is 4.31:1 on C's warm menu surface (`#fffdf8`). Fixing it means a darker
+  destructive red, which is a palette change for every look, so it is left as it is.
+- The lift on hover and the springy dialog both stay inside their boxes; nothing jumps neighbours.
