@@ -1263,7 +1263,7 @@ html[data-pane-resizing="row"] * {
   }
 }
 
-/* Team agent working state: smooth shimmer sweep on "Working" and animated orbiting bot avatar. */
+/* Team bot working state: smooth shimmer sweep on "Working" and expressive character animation. */
 .team-shimmer {
   background-image: linear-gradient(
     90deg,
@@ -1285,44 +1285,59 @@ html[data-pane-resizing="row"] * {
     background-position: -120% 0;
   }
 }
-@keyframes team-bot-bob {
+@keyframes team-bot-move {
   0%,
   100% {
-    transform: translateY(0) scale(1);
+    transform: translateY(0) rotate(0deg) scale(1, 1);
+  }
+  14% {
+    transform: translateY(1.5px) rotate(-3deg) scale(1.06, 0.94);
+  }
+  32% {
+    transform: translateY(-4px) rotate(5deg) scale(0.95, 1.06);
   }
   50% {
-    transform: translateY(-1.5px) scale(1.04);
+    transform: translateY(0.5px) rotate(1deg) scale(1.03, 0.97);
+  }
+  68% {
+    transform: translateY(-3px) rotate(-6deg) scale(0.96, 1.04);
+  }
+  84% {
+    transform: translateY(1px) rotate(2deg) scale(1.04, 0.96);
   }
 }
-@keyframes team-bot-orbit {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-@keyframes team-bot-blink {
+@keyframes team-bot-eyes-look {
   0%,
-  42%,
-  50%,
   100% {
-    transform: scaleY(1);
+    transform: translate(0px, 0px) scaleY(1);
   }
-  46% {
-    transform: scaleY(0.18);
+  20% {
+    transform: translate(4px, -1px) scaleY(1);
+  }
+  36% {
+    transform: translate(4px, -1px) scaleY(0.14);
+  }
+  42% {
+    transform: translate(4px, -1px) scaleY(1);
+  }
+  62% {
+    transform: translate(-4px, -0.5px) scaleY(1);
+  }
+  78% {
+    transform: translate(-4px, -0.5px) scaleY(0.14);
+  }
+  84% {
+    transform: translate(-4px, -0.5px) scaleY(1);
   }
 }
 .team-bot-working-body {
-  animation: team-bot-bob 1.6s ease-in-out infinite;
-}
-.team-bot-working-orbit {
-  animation: team-bot-orbit 2.2s linear infinite;
+  transform-origin: center 85%;
+  animation: team-bot-move 1.8s cubic-bezier(0.42, 0, 0.25, 1) infinite;
 }
 .team-bot-working-eyes {
   transform-box: fill-box;
   transform-origin: center;
-  animation: team-bot-blink 2.4s ease-in-out infinite;
+  animation: team-bot-eyes-look 2.6s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .team-shimmer {
@@ -1331,7 +1346,6 @@ html[data-pane-resizing="row"] * {
     animation: none;
   }
   .team-bot-working-body,
-  .team-bot-working-orbit,
   .team-bot-working-eyes {
     animation: none;
   }

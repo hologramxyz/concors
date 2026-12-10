@@ -1,4 +1,4 @@
-import { useContext, useState, type DragEvent } from "react";
+import { useContext, useState, type DragEvent, type ReactNode } from "react";
 import type { TaskStage, TeamView } from "@concors/api-client";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import {
@@ -39,16 +39,26 @@ import { TeamConversation } from "./conversation";
 import { RunningPreviews } from "@/host/running-previews";
 import { ConversationDialog, JoinWithCode } from "./forms";
 import { AuthorAvatar, StageIcon, TeamHeader } from "./parts";
-import { STAGES, authorOf, useTeam } from "./state";
+import { STAGES, TeamHeaderLeadingContext, authorOf, useTeam } from "./state";
 
 type Task = TeamView["tasks"][number];
 
 /** The team's part of the app: its board, artifacts and conversations. */
-export function TeamPage(props: { machine: string; workspace: WorkspaceSnapshot | null }) {
+export function TeamPage({
+  machine,
+  workspace,
+  sidebarToggle,
+}: {
+  machine: string;
+  workspace: WorkspaceSnapshot | null;
+  sidebarToggle?: ReactNode;
+}) {
   return (
-    <div data-team-page className="h-full">
-      <TeamPageBody {...props} />
-    </div>
+    <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
+      <div data-team-page className="h-full">
+        <TeamPageBody machine={machine} workspace={workspace} />
+      </div>
+    </TeamHeaderLeadingContext.Provider>
   );
 }
 
@@ -65,36 +75,54 @@ function TeamPageBody({
     return <ArtifactsPage view={null} open={undefined} />;
   if (home.error || data.error)
     return (
-      <p role="alert" className="p-6">
-        {describeAuthError(home.error ?? data.error)}
-      </p>
+      <div className="flex h-full min-h-0 flex-col">
+        <TeamHeader title="Teams" />
+        <p role="alert" className="p-6">
+          {describeAuthError(home.error ?? data.error)}
+        </p>
+      </div>
     );
-  if (!home.data) return <p className="p-6 text-muted-foreground">Loading your team…</p>;
+  if (!home.data)
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <TeamHeader title="Teams" />
+        <p className="p-6 text-muted-foreground">Loading your team…</p>
+      </div>
+    );
   if (!team)
     return (
-      <div className="mx-auto flex h-full max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
-        <Users className="size-6 text-muted-foreground" />
-        <h2 className="text-lg font-semibold">
-          {home.data.invitations.length ? "You’re invited to a team" : "Start a team"}
-        </h2>
-        <p className="text-ui text-muted-foreground">
-          A team shares a task board, artifacts, channels and agents. Everyone keeps their own
-          machines and chats.
-        </p>
-        <Button onClick={openSettings}>
-          {home.data.invitations.length ? "See invitation" : "Create a team"}
-        </Button>
-        <div className="mt-4 w-full border-t pt-4">
-          <p className="mb-2 text-left text-ui text-muted-foreground">
-            Someone sent you an invite code?
+      <div className="flex h-full min-h-0 flex-col">
+        <TeamHeader title="Teams" />
+        <div className="mx-auto flex min-h-0 max-w-md flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+          <Users className="size-6 text-muted-foreground" />
+          <h2 className="text-lg font-semibold">
+            {home.data.invitations.length ? "You’re invited to a team" : "Start a team"}
+          </h2>
+          <p className="text-ui text-muted-foreground">
+            A team shares a task board, artifacts, channels and bots. Everyone keeps their own
+            machines and chats.
           </p>
-          <JoinWithCode />
+          <Button onClick={openSettings}>
+            {home.data.invitations.length ? "See invitation" : "Create a team"}
+          </Button>
+          <div className="mt-4 w-full border-t pt-4">
+            <p className="mb-2 text-left text-ui text-muted-foreground">
+              Someone sent you an invite code?
+            </p>
+            <JoinWithCode />
+          </div>
         </div>
       </div>
     );
   const section = place.section;
   const view = data.data;
-  if (!view) return <p className="p-6 text-muted-foreground">Loading {team.name}…</p>;
+  if (!view)
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <TeamHeader title={team.name} />
+        <p className="p-6 text-muted-foreground">Loading {team.name}…</p>
+      </div>
+    );
   if (section === "room" && place.room)
     return (
       <TeamConversation
@@ -328,8 +356,8 @@ function TaskPanel({
       aria-label="Task"
       className="flex w-96 shrink-0 flex-col border-l bg-card max-sm:absolute max-sm:inset-0 max-sm:z-10 max-sm:w-auto"
     >
-      <div className="flex h-11 items-center gap-2 border-b px-4">
-        <span className="flex-1 text-xs text-muted-foreground">Task</span>
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+        <span className="flex-1 text-xs font-medium text-muted-foreground">Task</span>
         <Button variant="ghost" size="icon-sm" aria-label="Close task" onClick={() => go("tasks")}>
           <X />
         </Button>
@@ -375,7 +403,7 @@ function TaskPanel({
           </dd>
         </dl>
         <p className="mt-6 text-xs text-muted-foreground">
-          Agents in your channels can move this task as work goes on. Ask one with @ and the task’s
+          Bots in your channels can move this task as work goes on. Ask one with @ and the task’s
           name.
         </p>
       </div>
@@ -467,7 +495,7 @@ function ArtifactsPage({ view, open }: { view: TeamView | null; open: string | u
         <div className="mx-auto max-w-4xl px-3 py-4 sm:px-6 sm:py-6">
           <p className="mb-5 text-ui text-muted-foreground">
             What chats make: previews running on this machine, and the links and notes your team’s
-            agents share. A link opens with the access its own host requires.
+            bots share. A link opens with the access its own host requires.
           </p>
           <h2 className="mb-2 text-ui font-semibold">Yours</h2>
           <RunningPreviews />
@@ -538,7 +566,7 @@ function ArtifactsPage({ view, open }: { view: TeamView | null; open: string | u
               })}
               {!view.artifacts.length && (
                 <p className="px-4 py-3 text-ui text-muted-foreground">
-                  Nothing shared yet. Ask an agent to share a preview link or publish a note.
+                  Nothing shared yet. Ask a bot to share a preview link or publish a note.
                 </p>
               )}
             </div>

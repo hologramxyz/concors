@@ -64,6 +64,9 @@ export const teamView = z.object({
   rooms: z.array(
     entry.extend({
       kind: z.enum(["dm", "channel"]),
+      topic: z.string().default(""),
+      description: z.string().default(""),
+      visibility: z.enum(["public", "private"]).default("public"),
       people: id.array(),
       bots: id.array(),
       // When its latest message arrived; older servers leave it out.
@@ -169,7 +172,24 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
     model: z.string().min(1).max(256),
   }),
   z.object({ kind: z.literal("share"), botId: z.uuid(), people }),
-  z.object({ kind: z.literal("room"), type: z.enum(["dm", "channel"]), name: label, people, bots }),
+  z.object({
+    kind: z.literal("room"),
+    type: z.enum(["dm", "channel"]),
+    name: label,
+    topic: z.string().max(250).optional(),
+    description: z.string().max(1000).optional(),
+    visibility: z.enum(["public", "private"]).optional(),
+    people,
+    bots,
+  }),
+  z.object({
+    kind: z.literal("update_room"),
+    roomId: z.uuid(),
+    name: label.optional(),
+    topic: z.string().max(250).optional(),
+    description: z.string().max(1000).optional(),
+    visibility: z.enum(["public", "private"]).optional(),
+  }),
   z.object({ kind: z.literal("add"), roomId: z.uuid(), people, bots }),
   z.object({
     kind: z.literal("task"),

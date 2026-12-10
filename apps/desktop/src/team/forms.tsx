@@ -1,5 +1,16 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Check, ChevronDown, CreditCard, Mail, Plus, Ticket, UserPlus, Users } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  CreditCard,
+  Globe,
+  Lock,
+  Mail,
+  Plus,
+  Ticket,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import type { TeamCommand, TeamView } from "@concors/api-client";
 import { cn } from "cn";
 import { api } from "@/auth/api";
@@ -25,13 +36,12 @@ import { openExternal } from "@/tauri";
 import { Row, Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
 import { BotAvatar, PersonAvatar } from "./avatars";
 import { formatCode, inviteMessage } from "./invites";
-import { useTeam } from "./state";
+import { ModelLogo } from "./model-logo";
+import { shortModelName, useTeam } from "./state";
 
 const value = (f: FormData, key: string) => String(f.get(key) ?? "").trim();
 const values = (f: FormData, key: string) => f.getAll(key).map(String);
 const field = "grid gap-1.5 text-ui";
-const select =
-  "h-9 w-full rounded-md border bg-transparent px-2.5 text-ui outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /** A form that shows its own errors and stays put while it works. */
 function useSubmit(run: (form: FormData) => Promise<void>) {
@@ -108,7 +118,17 @@ function Picker({
         </Choice>
       ))}
       {bots?.map((b) => (
-        <Choice key={b.id} name="bots" value={b.id} aside={b.model}>
+        <Choice
+          key={b.id}
+          name="bots"
+          value={b.id}
+          aside={
+            <span className="inline-flex items-center gap-1 font-mono">
+              <ModelLogo model={b.model} size={12} />
+              {shortModelName(b.model)}
+            </span>
+          }
+        >
           <BotAvatar name={b.name} size={20} />@{b.name}
         </Choice>
       ))}
@@ -129,6 +149,9 @@ export function ConversationDialog({
   const { user, team, data, home, go } = useTeam();
   const view = data.data;
   const models = home.data?.models ?? [];
+  const [selectedModel, setSelectedModel] = useState(models[0] ?? "");
+  const [visibility, setVisibility] = useState<"public" | "private">("public");
+  const effectiveModel = models.includes(selectedModel) ? selectedModel : (models[0] ?? "");
   const room = view?.rooms.find((r) => r.id === roomId);
   const { busy, error, onSubmit } = useSubmit(async (f) => {
     if (!team || !view) return;
@@ -138,14 +161,14 @@ export function ConversationDialog({
     if (mode === "bot")
       op = {
         kind: "bot",
-        model: value(f, "model"),
+        model: effectiveModel,
         name: value(f, "name"),
         instructions: value(f, "instructions"),
         people,
       };
     else if (mode === "dm") {
       const [kind, id] = value(f, "recipient").split(":");
-      if (!id) throw new Error("Choose a person or an agent");
+      if (!id) throw new Error("Choose a person or a bot");
       op = {
         kind: "room",
         type: "dm",
@@ -154,7 +177,20 @@ export function ConversationDialog({
         bots: kind === "bot" ? [id] : [],
       };
     } else if (mode === "add" && roomId) op = { kind: "add", roomId, people, bots };
-    else op = { kind: "room", type: "channel", name: value(f, "name"), people, bots };
+    else {
+      const topic = value(f, "topic");
+      const description = value(f, "description");
+      op = {
+        kind: "room",
+        type: "channel",
+        name: value(f, "name"),
+        ...(topic ? { topic } : {}),
+        ...(description ? { description } : {}),
+        visibility,
+        people,
+        bots,
+      };
+    }
     let result = await api.teamCommand(team.id, op);
     // A new bot opens straight into a direct message with it.
     if (mode === "bot")
@@ -175,19 +211,19 @@ export function ConversationDialog({
   const title = {
     dm: "New direct message",
     channel: "New channel",
-    bot: "New agent",
+    bot: "New bot",
     add: "Add to #" + (room?.name ?? "channel"),
   }[mode];
   const description = {
-    dm: "Message a teammate, or an agent you can use.",
-    channel: "People and agents together. Anyone here can ask the channel’s agents for help.",
+    dm: "Message a teammate, or a bot you can use.",
+    channel: "People and bots together. Anyone here can ask the channel’s bots for help.",
     bot: "Say its job in plain words, as you would to a new teammate. Its replies use the credits of whoever asks.",
-    add: "Everyone in the channel can mention the agents you add.",
+    add: "Everyone in the channel can mention the bots you add.",
   }[mode];
   const submit = {
     dm: "Open direct message",
     channel: "Create channel",
-    bot: "Create agent",
+    bot: "Create bot",
     add: "Add participants",
   }[mode];
   return (
@@ -208,13 +244,7 @@ export function ConversationDialog({
                 </Choice>
               ))}
               {usable.map((b) => (
-                <Choice
-                  key={b.id}
-                  type="radio"
-                  name="recipient"
-                  value={"bot:" + b.id}
-                  aside="Agent"
-                >
+                <Choice key={b.id} type="radio" name="recipient" value={"bot:" + b.id} aside="Bot">
                   <BotAvatar name={b.name} size={20} />@{b.name}
                 </Choice>
               ))}
@@ -227,7 +257,7 @@ export function ConversationDialog({
           )}
           {(mode === "channel" || mode === "bot") && (
             <label className={field}>
-              {mode === "bot" ? "Agent name" : "Channel name"}
+              {mode === "bot" ? "Bot name" : "Channel name"}
               <Input
                 required
                 name="name"
@@ -249,33 +279,99 @@ export function ConversationDialog({
                   placeholder="Keep the release board current and ask a coding agent to review each PR."
                 />
               </label>
-              <label className={field}>
-                Model
-                <select name="model" required className={select}>
-                  {models.map((m) => (
-                    <option key={m}>{m}</option>
-                  ))}
-                </select>
-              </label>
-              {!models.length && (
-                <p role="status" className="text-xs text-muted-foreground">
-                  Managed models are not configured on this server yet.
-                </p>
-              )}
+              <div className={field}>
+                <span className="text-ui">Model</span>
+                {models.length > 0 ? (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        aria-label="Model"
+                        className="h-9 w-full justify-between px-2.5 font-normal"
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <ModelLogo model={effectiveModel} size={15} />
+                          <span className="truncate font-mono text-xs">
+                            {shortModelName(effectiveModel)}
+                          </span>
+                        </span>
+                        <ChevronDown className="size-3.5 shrink-0 opacity-60" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="w-72">
+                      {models.map((m) => (
+                        <DropdownMenuItem
+                          key={m}
+                          onSelect={() => setSelectedModel(m)}
+                          className="gap-2"
+                        >
+                          <ModelLogo model={m} size={14} />
+                          <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                            {shortModelName(m)}
+                          </span>
+                          <Check
+                            className={cn("size-3.5 shrink-0", m !== effectiveModel && "invisible")}
+                          />
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                ) : (
+                  <p role="status" className="text-xs text-muted-foreground">
+                    Managed models are not configured on this server yet.
+                  </p>
+                )}
+              </div>
               <Picker title="Who else can message it" people={peers} />
             </>
           )}
           {mode === "channel" && (
             <div className="grid gap-3">
+              <label className={field}>
+                Topic <span className="text-xs text-muted-foreground">(optional)</span>
+                <Input
+                  name="topic"
+                  maxLength={250}
+                  placeholder="What is this channel working on?"
+                />
+              </label>
+              <fieldset className="grid gap-1.5">
+                <legend className="text-ui">Visibility</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { id: "public", label: "Public", Icon: Globe },
+                      { id: "private", label: "Private", Icon: Lock },
+                    ] as const
+                  ).map(({ id, label, Icon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={visibility === id}
+                      onClick={() => setVisibility(id)}
+                      className={cn(
+                        "flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-ui transition-colors",
+                        visibility === id
+                          ? "border-foreground/50 bg-muted/60 font-medium"
+                          : "border-border text-muted-foreground hover:bg-muted/30",
+                      )}
+                    >
+                      <Icon className="size-3.5" />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
               <Picker title="People" people={peers} />
-              <Picker title="Agents" people={[]} bots={usable} />
+              <Picker title="Bots" people={[]} bots={usable} />
             </div>
           )}
           {mode === "add" && room && (
             <div className="grid gap-3">
               <Picker title="People" people={peers.filter((p) => !room.people.includes(p.id))} />
               <Picker
-                title="Agents"
+                title="Bots"
                 people={[]}
                 bots={usable.filter((b) => !room.bots.includes(b.id))}
               />
@@ -295,7 +391,7 @@ export function ConversationDialog({
                 onClick={() => go("bot")}
               >
                 <Plus />
-                New agent
+                New bot
               </Button>
             )}
             <Button type="button" variant="ghost" onClick={onClose}>
@@ -404,7 +500,7 @@ export function TeamSettings() {
     <>
       <SettingsSection
         title="Team"
-        description="Your team shares a task board, artifacts, channels and agents. Everyone keeps their own machines and chats."
+        description="Your team shares a task board, artifacts, channels and bots. Everyone keeps their own machines and chats."
         actions={
           info.teams.length > 0 && (
             <Button variant="outline" size="sm" onClick={() => setCreating(true)}>
@@ -553,12 +649,12 @@ export function TeamSettings() {
       )}
       {team && view && (
         <SettingsSection
-          title="Agents"
-          description="Agents keep the board current and get coding sessions going, always on the machine of whoever asks them."
+          title="Bots"
+          description="Bots keep the board current and get coding sessions going, always on the machine of whoever asks them."
           actions={
             <Button size="sm" variant="outline" onClick={() => setNewBot(true)}>
               <Plus />
-              New agent
+              New bot
             </Button>
           }
         >
@@ -572,25 +668,53 @@ export function TeamSettings() {
                     <div className="truncate text-xs text-muted-foreground">{b.instructions}</div>
                   </div>
                   {b.owner === user && info.models.length > 0 ? (
-                    <select
-                      aria-label={"Model for @" + b.name}
-                      className={cn(select, "h-8 w-auto max-w-48 text-xs")}
-                      defaultValue={b.model}
-                      onChange={async (e) => {
-                        await api.teamCommand(team.id, {
-                          kind: "configure_bot",
-                          botId: b.id,
-                          model: e.target.value,
-                        });
-                        await data.refresh();
-                      }}
-                    >
-                      {info.models.map((m) => (
-                        <option key={m}>{m}</option>
-                      ))}
-                    </select>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={"Model for @" + b.name}
+                          className="h-8 max-w-52 gap-1.5 font-normal"
+                        >
+                          <ModelLogo model={b.model} size={14} />
+                          <span className="truncate font-mono text-xs">
+                            {shortModelName(b.model)}
+                          </span>
+                          <ChevronDown className="size-3 shrink-0 opacity-60" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-68">
+                        {info.models.map((m) => (
+                          <DropdownMenuItem
+                            key={m}
+                            className="gap-2"
+                            onSelect={async () => {
+                              if (m === b.model) return;
+                              await api.teamCommand(team.id, {
+                                kind: "configure_bot",
+                                botId: b.id,
+                                model: m,
+                              });
+                              await data.refresh();
+                            }}
+                          >
+                            <ModelLogo model={m} size={14} />
+                            <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                              {shortModelName(m)}
+                            </span>
+                            <Check
+                              className={cn("size-3.5 shrink-0", m !== b.model && "invisible")}
+                            />
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   ) : (
-                    <span className="font-mono text-xs text-muted-foreground">{b.model}</span>
+                    <span className="inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
+                      <ModelLogo model={b.model} size={14} />
+                      {shortModelName(b.model)}
+                    </span>
                   )}
                   {b.owner === user && (
                     <Button size="sm" variant="ghost" onClick={() => setSharing(b)}>
@@ -601,7 +725,7 @@ export function TeamSettings() {
               ))}
               {!view.bots.length && (
                 <p className="px-4 py-3.5 text-ui text-muted-foreground">
-                  No agents yet. Make one, give it a job, then mention it in a channel.
+                  No bots yet. Make one, give it a job, then mention it in a channel.
                 </p>
               )}
             </div>
@@ -609,8 +733,8 @@ export function TeamSettings() {
         </SettingsSection>
       )}
       <SettingsSection
-        title="Agent credits"
-        description="Your agents’ replies cost what the model charges plus 10%. Coding sessions use the accounts on your own machine."
+        title="Bot credits"
+        description="Your bots’ replies cost what the model charges plus 10%. Coding sessions use the accounts on your own machine."
       >
         <SettingsCard>
           <div className="flex flex-wrap items-center gap-3 px-4 py-3.5">

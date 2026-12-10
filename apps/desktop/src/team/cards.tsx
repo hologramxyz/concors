@@ -229,7 +229,7 @@ function ActionLine({
       {open && result && (
         <div className="mt-1.5 max-w-xl rounded-lg border bg-muted/40 px-3 py-2">
           <p className="mb-1 text-xs">
-            {read ? "Sent to the agent, which answers from it" : "Only you can see this"}
+            {read ? "Sent to the bot, which answers from it" : "Only you can see this"}
           </p>
           <pre className={cn("max-h-48 overflow-auto font-mono text-xs whitespace-pre-wrap")}>
             {result}

@@ -99,14 +99,15 @@ export function BotAvatar({
   const n = hash(name.toLowerCase());
   const shape = SHAPES[n % SHAPES.length] ?? SHAPES_FALLBACK;
   const color = BOT_COLORS[Math.floor(n / SHAPES.length) % BOT_COLORS.length] ?? "#8b8ef5";
-  const svg = (
+  return (
     <svg
       aria-hidden="true"
       viewBox="0 0 100 100"
       width={size}
       height={size}
-      className={cn("shrink-0", working && "team-bot-working-body", !working && className)}
+      className={cn("shrink-0 overflow-visible", working && "team-bot-working-body", className)}
       data-bot-avatar=""
+      data-bot-working={working ? "" : undefined}
     >
       {shape.draw(color)}
       <g className={working ? "team-bot-working-eyes" : undefined}>
@@ -114,41 +115,6 @@ export function BotAvatar({
         <rect x="56" y={shape.eyes - 11} width="11" height="22" rx="5.5" fill="#111114" />
       </g>
     </svg>
-  );
-  if (!working) return svg;
-  const ring = size + 8;
-  return (
-    <span
-      className={cn("relative inline-flex shrink-0 items-center justify-center", className)}
-      style={{ width: ring, height: ring }}
-      data-bot-working=""
-    >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 40 40"
-        width={ring}
-        height={ring}
-        className="team-bot-working-orbit pointer-events-none absolute inset-0"
-      >
-        <circle
-          cx="20"
-          cy="20"
-          r="18"
-          fill="none"
-          stroke={color}
-          strokeOpacity="0.22"
-          strokeWidth="2"
-        />
-        <path
-          d="M20 2 A18 18 0 0 1 36.2 12.2"
-          fill="none"
-          stroke={color}
-          strokeWidth="2.4"
-          strokeLinecap="round"
-        />
-      </svg>
-      {svg}
-    </span>
   );
 }
 

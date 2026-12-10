@@ -2,7 +2,10 @@ import { useContext, type ReactNode } from "react";
 import type { TaskStage, TeamView } from "@concors/api-client";
 import { cn } from "cn";
 import { CompactLayoutContext } from "@/components/compact-layout";
+import { useWindowChrome } from "@/window/context";
+import { WindowControls } from "@/window/controls";
 import { BotAvatar, PersonAvatar } from "./avatars";
+import { TeamHeaderLeadingContext } from "./state";
 
 /** A task's stage as Linear draws it: a dashed ring, a ring, a ring filling up, a check. */
 export function StageIcon({ stage, className }: { stage: TaskStage; className?: string }) {
@@ -46,7 +49,7 @@ export function StageIcon({ stage, className }: { stage: TaskStage; className?: 
   );
 }
 
-/** The bar across the top of every team page. */
+/** The bar across the top of every team page, locked to 48px so side-panel headers align. */
 export function TeamHeader({
   icon,
   title,
@@ -63,16 +66,27 @@ export function TeamHeader({
 }) {
   // The phone's own header already names the page; here only the page's controls remain.
   const compact = useContext(CompactLayoutContext);
+  const leading = useContext(TeamHeaderLeadingContext);
+  const windowChrome = useWindowChrome();
   if (compact && (!children || phone === "hidden")) return <h2 className="sr-only">{title}</h2>;
   return (
-    <header className="flex min-h-11 shrink-0 items-center gap-2 border-b px-3 py-1.5 sm:px-4">
+    <header
+      data-tauri-drag-region={
+        !compact && (windowChrome.enabled || windowChrome.inset) ? "deep" : undefined
+      }
+      className="flex h-12 shrink-0 items-center gap-2 border-b px-3 select-none sm:px-4"
+    >
+      {!compact && leading}
       {!compact && icon}
       <h2 className={compact ? "sr-only" : "min-w-0 truncate text-ui font-medium"}>{title}</h2>
       {detail && !compact && (
-        <span className="min-w-0 truncate text-ui text-muted-foreground">{detail}</span>
+        <span className="min-w-0 truncate text-xs text-muted-foreground">{detail}</span>
       )}
       <span className="flex-1" />
-      {children}
+      <div className="flex shrink-0 items-center gap-1" data-tauri-drag-region="false">
+        {children}
+      </div>
+      {!compact && <WindowControls />}
     </header>
   );
 }

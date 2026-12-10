@@ -7,7 +7,6 @@ import {
   Check,
   ChevronDown,
   Code,
-  Cpu,
   Italic,
   Link2,
   List,
@@ -30,6 +29,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { BotAvatar, PersonAvatar } from "./avatars";
 import { QUICK_EMOJIS } from "./emojis";
+import { ModelLogo } from "./model-logo";
+import { shortModelName } from "./state";
 
 interface Candidate {
   kind: "bot" | "person";
@@ -380,25 +381,26 @@ export function TeamComposer({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  aria-label="Agent model"
-                  className="h-7 max-w-52 rounded-full px-2.5 text-muted-foreground hover:text-foreground"
+                  aria-label="Bot model"
+                  className="h-7 max-w-56 gap-1.5 rounded-full px-2.5 text-muted-foreground hover:text-foreground"
                 >
-                  <Cpu className="size-3.5 shrink-0" />
-                  <span className="truncate font-mono text-xs">
-                    {model.includes("/") ? model.slice(model.indexOf("/") + 1) : model}
-                  </span>
+                  <ModelLogo model={model} size={14} />
+                  <span className="truncate font-mono text-xs">{shortModelName(model)}</span>
                   <ChevronDown className="size-3 shrink-0 opacity-70" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-64">
+              <DropdownMenuContent align="start" className="w-72">
                 <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-                  Model for this agent
+                  Model for this bot
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 {models.map((m) => (
-                  <DropdownMenuItem key={m} onSelect={() => onModel(m)}>
-                    <Check className={cn("size-4", m !== model && "invisible")} />
-                    <span className="truncate font-mono text-xs">{m}</span>
+                  <DropdownMenuItem key={m} onSelect={() => onModel(m)} className="gap-2">
+                    <ModelLogo model={m} size={14} />
+                    <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                      {shortModelName(m)}
+                    </span>
+                    <Check className={cn("size-3.5 shrink-0", m !== model && "invisible")} />
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>

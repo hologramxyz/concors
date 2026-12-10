@@ -1,7 +1,21 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { TeamMessage, TeamView } from "@concors/api-client";
 import type { WorkspaceSnapshot } from "@concors/protocol";
-import { ChevronRight, Hash, Info, MessageSquare, SmilePlus, UserPlus, X } from "lucide-react";
+import {
+  BellOff,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Hash,
+  Info,
+  Lock,
+  MessageSquare,
+  Search,
+  Settings2,
+  SmilePlus,
+  UserPlus,
+  X,
+} from "lucide-react";
 import { cn } from "cn";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
@@ -13,17 +27,29 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { useApiResource } from "@/data/api-resource";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { AvatarStack, BotAvatar, PersonAvatar } from "./avatars";
 import { MessageCards } from "./cards";
+import { ChannelSettingsDialog } from "./channel-settings";
 import { TeamComposer } from "./composer";
 import { QUICK_EMOJIS } from "./emojis";
 import { ConversationDialog } from "./forms";
 import { workspaceContext } from "./machine";
+import { ModelLogo } from "./model-logo";
 import { runOnce, runsHere } from "./actions";
 import { AuthorAvatar, MentionText, TeamHeader } from "./parts";
-import { authorOf, roomName, shortTime, useTeam } from "./state";
+import {
+  authorOf,
+  readChannelNotif,
+  roomName,
+  shortModelName,
+  shortTime,
+  useTeam,
+  writeChannelNotif,
+  type ChannelNotif,
+} from "./state";
 
 const QUICK_REACTIONS = ["👍", "🔥", "👀", "✅"] as const;
 
@@ -162,7 +188,7 @@ export function TeamConversation({
   machine: string;
   workspace: WorkspaceSnapshot | null;
 }) {
-  const { user, data, home, markSeen, openSettings } = useTeam();
+  const { user, data, home, go, markSeen, openSettings } = useTeam();
   const room = view.rooms.find((r) => r.id === id);
   const thread = useApiResource("team-room:" + teamId + ":" + id, () => api.teamRoom(teamId, id));
   const conn = useContext(TerminalConnectionContext);
@@ -173,16 +199,30 @@ export function TeamConversation({
     [threadPending, setThreadPending] = useState(false),
     [error, setError] = useState(""),
     [adding, setAdding] = useState(false),
+    [channelSettings, setChannelSettings] = useState<"about" | "members" | null>(null),
+    [notif, setNotif] = useState<ChannelNotif>(() => readChannelNotif(id)),
+    [searchOpen, setSearchOpen] = useState(false),
+    [searchQuery, setSearchQuery] = useState(""),
+    [highlightedId, setHighlightedId] = useState<string | null>(null),
     [details, setDetails] = useState(true);
   const retry = useRef({ id: crypto.randomUUID(), key: "" });
   const threadRetry = useRef({ id: crypto.randomUUID(), key: "" });
+  const searchInput = useRef<HTMLInputElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const threadEnd = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setActiveThreadId(null);
     setThreadDraft("");
+    setSearchOpen(false);
+    setSearchQuery("");
+    setChannelSettings(null);
+    setNotif(readChannelNotif(id));
   }, [id]);
+
+  useEffect(() => {
+    if (searchOpen) requestAnimationFrame(() => searchInput.current?.focus());
+  }, [searchOpen]);
 
   useEffect(() => {
     const i = setInterval(() => {
@@ -250,6 +290,27 @@ export function TeamConversation({
       if (runsHere(action, machine, workspace, conn))
         runOnce(action, machine, conn, () => thread.refresh());
   }, [roomActions, conn, machine, workspace, thread]);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const searchMatches = useMemo(() => {
+    if (!normalizedQuery) return [];
+    return allMessages
+      .filter((m) => m.text.toLowerCase().includes(normalizedQuery))
+      .slice()
+      .reverse();
+  }, [allMessages, normalizedQuery]);
+
+  const jumpToMessage = (m: TeamMessage) => {
+    if (m.threadId) setActiveThreadId(m.threadId);
+    setHighlightedId(m.id);
+    requestAnimationFrame(() => {
+      const el = document.querySelector(`[data-team-message="${CSS.escape(m.id)}"]`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    window.setTimeout(() => {
+      setHighlightedId((cur) => (cur === m.id ? null : cur));
+    }, 1800);
+  };
 
   if (!room) return <p className="p-6 text-muted-foreground">This conversation is unavailable.</p>;
 
@@ -320,6 +381,15 @@ export function TeamConversation({
   const activeParent = activeThreadId ? messageById.get(activeThreadId) : undefined;
   const activeReplies = activeThreadId ? (repliesByThread.get(activeThreadId) ?? []) : [];
 
+  const updateBotModel = (botId: string, currentModel: string, next: string) => {
+    if (next === currentModel) return;
+    setError("");
+    void api
+      .teamCommand(teamId, { kind: "configure_bot", botId, model: next })
+      .then(() => data.refresh())
+      .catch((e) => setError(describeAuthError(e)));
+  };
+
   const renderChannelMessage = (
     m: TeamMessage,
     previous: TeamMessage | undefined,
@@ -350,6 +420,7 @@ export function TeamConversation({
         className={cn(
           "group/msg relative flex gap-3 rounded-lg px-2.5 transition-colors hover:bg-muted/35",
           grouped ? "py-0.5" : "mt-2 py-1.5",
+          highlightedId === m.id && "bg-[color-mix(in_srgb,var(--link)_14%,transparent)]",
         )}
       >
         <MessageHoverBar
@@ -371,7 +442,7 @@ export function TeamConversation({
               </span>
               {author?.kind === "bot" && (
                 <span className="rounded bg-muted px-1.5 py-px text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-                  Agent
+                  Bot
                 </span>
               )}
               <time className="text-xs text-muted-foreground">{shortTime(m.createdAt)}</time>
@@ -420,22 +491,63 @@ export function TeamConversation({
       phone="hidden"
       icon={
         room.kind === "channel" ? (
-          <Hash className="size-4 text-muted-foreground" />
+          room.visibility === "private" ? (
+            <Lock className="size-4 shrink-0 text-muted-foreground" />
+          ) : (
+            <Hash className="size-4 shrink-0 text-muted-foreground" />
+          )
         ) : bot ? (
           <BotAvatar name={bot.name} size={20} />
         ) : (
           <PersonAvatar id={people.find((p) => p.id !== user)?.id ?? id} name={name} size={20} />
         )
       }
-      title={name}
+      title={
+        room.kind === "channel" ? (
+          <button
+            type="button"
+            onClick={() => setChannelSettings("about")}
+            className="inline-flex max-w-full items-center gap-1 rounded-md px-1 py-0.5 text-left hover:bg-muted"
+            aria-label={`Channel settings for ${name}`}
+          >
+            <span className="truncate">{name}</span>
+            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+            {notif === "muted" && (
+              <BellOff
+                className="size-3.5 shrink-0 text-muted-foreground"
+                aria-label="Notifications muted"
+              />
+            )}
+          </button>
+        ) : (
+          name
+        )
+      }
       detail={
         bot
           ? bot.owner === user
-            ? "Your agent"
-            : ownerName(view, bot.owner) + "’s agent"
-          : undefined
+            ? "Your bot"
+            : ownerName(view, bot.owner) + "’s bot"
+          : room.kind === "channel" && room.topic
+            ? room.topic
+            : undefined
       }
     >
+      <Button
+        variant={searchOpen ? "secondary" : "ghost"}
+        size="icon-sm"
+        aria-label="Search conversation"
+        aria-pressed={searchOpen}
+        title="Search messages"
+        onClick={() => {
+          setSearchOpen((v) => {
+            if (v) setSearchQuery("");
+            return !v;
+          });
+        }}
+      >
+        <Search className="size-4" />
+      </Button>
       {bot ? (
         <Button
           variant="ghost"
@@ -448,9 +560,14 @@ export function TeamConversation({
         </Button>
       ) : (
         <>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" aria-label="Members">
+          {room.kind === "channel" ? (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="Members"
+                onClick={() => setChannelSettings("members")}
+              >
                 <AvatarStack>
                   {people.slice(0, 4).map((p) => (
                     <PersonAvatar key={p.id} id={p.id} name={p.name} size={20} />
@@ -461,33 +578,48 @@ export function TeamConversation({
                 </AvatarStack>
                 <span className="tabular-nums">{people.length + bots.length}</span>
               </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
-              <DropdownMenuLabel>In this conversation</DropdownMenuLabel>
-              {people.map((p) => (
-                <DropdownMenuItem key={p.id}>
-                  <PersonAvatar id={p.id} name={p.name} size={20} />
-                  {p.name}
-                  {p.id === user && <span className="text-muted-foreground">(you)</span>}
-                </DropdownMenuItem>
-              ))}
-              {bots.map((b) => (
-                <DropdownMenuItem key={b.id}>
-                  <BotAvatar name={b.name} size={20} />@{b.name}
-                  <span className="ml-auto text-xs text-muted-foreground">Agent</span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          {room.kind === "channel" && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Add people or agents"
-              onClick={() => setAdding(true)}
-            >
-              <UserPlus />
-            </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Add people or bots"
+                title="Add people or bots"
+                onClick={() => setAdding(true)}
+              >
+                <UserPlus className="size-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Channel settings"
+                title="Channel settings"
+                onClick={() => setChannelSettings("about")}
+              >
+                <Settings2 className="size-4" />
+              </Button>
+            </>
+          ) : (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" aria-label="Members">
+                  <AvatarStack>
+                    {people.slice(0, 4).map((p) => (
+                      <PersonAvatar key={p.id} id={p.id} name={p.name} size={20} />
+                    ))}
+                  </AvatarStack>
+                  <span className="tabular-nums">{people.length}</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-60">
+                <DropdownMenuLabel>In this conversation</DropdownMenuLabel>
+                {people.map((p) => (
+                  <DropdownMenuItem key={p.id}>
+                    <PersonAvatar id={p.id} name={p.name} size={20} />
+                    {p.name}
+                    {p.id === user && <span className="text-muted-foreground">(you)</span>}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </>
       )}
@@ -498,6 +630,94 @@ export function TeamConversation({
     <section className="flex h-full min-h-0">
       <div className="flex min-w-0 flex-1 flex-col">
         {header}
+        {searchOpen && (
+          <div className="border-b bg-muted/25 px-3 py-2 sm:px-4" data-team-search="">
+            <div className="mx-auto max-w-3xl">
+              <div className="flex items-center gap-2">
+                <Search className="size-3.5 shrink-0 text-muted-foreground" />
+                <Input
+                  ref={searchInput}
+                  type="search"
+                  aria-label="Search messages"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      setSearchOpen(false);
+                      setSearchQuery("");
+                    }
+                  }}
+                  placeholder={
+                    room.kind === "channel" ? `Search in #${name}…` : `Search in ${name}…`
+                  }
+                  className="h-8 border-0 bg-transparent px-0 text-ui shadow-none focus-visible:ring-0"
+                />
+                {normalizedQuery && (
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                    {searchMatches.length} {searchMatches.length === 1 ? "match" : "matches"}
+                  </span>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Close search"
+                  onClick={() => {
+                    setSearchOpen(false);
+                    setSearchQuery("");
+                  }}
+                >
+                  <X className="size-3.5" />
+                </Button>
+              </div>
+              {normalizedQuery && (
+                <div className="mt-1.5 max-h-52 divide-y overflow-y-auto rounded-lg border bg-background">
+                  {searchMatches.length > 0 ? (
+                    searchMatches.map((m) => {
+                      const author = authorOf(view, m);
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => jumpToMessage(m)}
+                          className="flex w-full items-start gap-2.5 px-3 py-2 text-left transition-colors hover:bg-muted/50"
+                        >
+                          <AuthorAvatar author={author} size={20} />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 text-xs">
+                              <span className="font-medium">
+                                {author
+                                  ? author.kind === "bot"
+                                    ? "@" + author.name
+                                    : author.name
+                                  : "Former member"}
+                              </span>
+                              {m.threadId && (
+                                <span className="rounded bg-muted px-1 py-px text-[10px] text-muted-foreground">
+                                  in thread
+                                </span>
+                              )}
+                              <span className="text-muted-foreground">
+                                {shortTime(m.createdAt)}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+                              {m.text}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })
+                  ) : (
+                    <p className="px-3 py-2.5 text-xs text-muted-foreground">
+                      No messages match “{searchQuery.trim()}”.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
         <div role="log" aria-label="Conversation" className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto max-w-3xl px-3 py-4 sm:px-6 sm:py-5">
             {bot && (
@@ -508,11 +728,18 @@ export function TeamConversation({
               </div>
             )}
             {!topMessages.length && !bot && (
-              <p className="py-10 text-center text-ui text-muted-foreground">
-                {room.kind === "channel"
-                  ? "This is the start of #" + name + ". Type @ to mention teammates or agents."
-                  : "This is the start of your conversation with " + name + "."}
-              </p>
+              <div className="py-10 text-center">
+                <p className="text-ui text-muted-foreground">
+                  {room.kind === "channel"
+                    ? "This is the start of #" + name + ". Type @ to mention teammates or bots."
+                    : "This is the start of your conversation with " + name + "."}
+                </p>
+                {room.kind === "channel" && room.description && (
+                  <p className="mx-auto mt-1.5 max-w-md text-xs text-muted-foreground/80">
+                    {room.description}
+                  </p>
+                )}
+              </div>
             )}
             {topMessages.map((m, i) => {
               if (bot) {
@@ -521,7 +748,13 @@ export function TeamConversation({
                 return (
                   <div
                     key={m.id}
-                    className={cn("my-2.5 flex items-end gap-2.5", mine && "justify-end")}
+                    data-team-message={m.id}
+                    className={cn(
+                      "my-2.5 flex items-end gap-2.5 rounded-xl px-1.5 py-0.5 transition-colors",
+                      mine && "justify-end",
+                      highlightedId === m.id &&
+                        "bg-[color-mix(in_srgb,var(--link)_14%,transparent)]",
+                    )}
                   >
                     {!mine && <BotAvatar name={bot.name} size={26} />}
                     <div
@@ -546,7 +779,7 @@ export function TeamConversation({
             })}
             {mainWorking.map((t) => {
               const b = view.bots.find((x) => x.id === t.botId);
-              return <WorkingRow key={t.id} name={b?.name ?? "agent"} size={bot ? 24 : 28} />;
+              return <WorkingRow key={t.id} name={b?.name ?? "bot"} size={bot ? 24 : 28} />;
             })}
             <div ref={end} />
           </div>
@@ -566,14 +799,7 @@ export function TeamConversation({
             models={bot && bot.owner === user ? home.data?.models : undefined}
             onModel={
               bot && bot.owner === user
-                ? (next) => {
-                    if (next === bot.model) return;
-                    setError("");
-                    void api
-                      .teamCommand(teamId, { kind: "configure_bot", botId: bot.id, model: next })
-                      .then(() => data.refresh())
-                      .catch((e) => setError(describeAuthError(e)));
-                  }
+                ? (next) => updateBotModel(bot.id, bot.model, next)
                 : undefined
             }
             draft={draft}
@@ -597,7 +823,7 @@ export function TeamConversation({
           data-team-thread-panel=""
           className="flex w-full max-w-md shrink-0 flex-col border-l bg-background max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:shadow-xl lg:w-[400px]"
         >
-          <header className="flex min-h-11 shrink-0 items-center gap-2 border-b px-4 py-1.5">
+          <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
             <h3 className="text-ui font-semibold">Thread</h3>
             <span className="truncate text-xs text-muted-foreground">
               {room.kind === "channel" ? "#" + name : name}
@@ -625,7 +851,7 @@ export function TeamConversation({
             )}
             {threadWorking.map((t) => {
               const b = view.bots.find((x) => x.id === t.botId);
-              return <WorkingRow key={t.id} name={b?.name ?? "agent"} size={24} />;
+              return <WorkingRow key={t.id} name={b?.name ?? "bot"} size={24} />;
             })}
             <div ref={threadEnd} />
           </div>
@@ -647,42 +873,166 @@ export function TeamConversation({
       )}
 
       {bot && details && (
-        <aside className="hidden w-72 shrink-0 overflow-y-auto border-l px-5 py-5 lg:block">
-          <div className="flex flex-col items-center gap-1 pb-3 text-center">
-            <BotAvatar name={bot.name} size={48} working={mainWorking.length > 0} />
-            <div className="mt-1 font-semibold">@{bot.name}</div>
-            <div className="text-xs text-muted-foreground">
-              {bot.owner === user ? "Your agent" : ownerName(view, bot.owner) + "’s agent"}
-            </div>
-          </div>
-          <Detail label="Job">{bot.instructions}</Detail>
-          <Detail label="Model">
-            <span className="font-mono text-xs">{bot.model}</span>
-          </Detail>
-          <Detail label="Who can message it">
-            {/* Only its owner is sent the full list; anyone else knows the owner and themself. */}
-            {[...new Set([bot.owner, ...bot.sharedWith, ...(bot.canDm && user ? [user] : [])])]
-              .map((p) => (p === user ? "You" : ownerName(view, p)))
-              .join(", ")}
-          </Detail>
-          <Detail label="Channels">
-            {view.rooms
-              .filter((r) => r.kind === "channel" && r.bots.includes(bot.id))
-              .map((r) => "#" + r.name)
-              .join(", ") || "None yet"}
-          </Detail>
-          <Detail label="Where it works">
-            On the machine of whoever asks it, with their own accounts. Its replies are paid from
-            the asker’s credits.
-          </Detail>
-          {bot.owner === user && (
-            <Button variant="outline" size="sm" className="mt-3" onClick={openSettings}>
-              Edit in team settings
+        <aside
+          aria-label="Bot details"
+          data-team-bot-details=""
+          className="hidden w-80 shrink-0 flex-col border-l bg-background lg:flex"
+        >
+          <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+            <h3 className="text-ui font-semibold">Bot details</h3>
+            <span className="flex-1" />
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Close bot details"
+              onClick={() => setDetails(false)}
+            >
+              <X className="size-4" />
             </Button>
-          )}
+          </header>
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+            <div className="flex flex-col items-center gap-1.5 rounded-xl border bg-card/60 px-4 py-5 text-center">
+              <BotAvatar name={bot.name} size={52} working={mainWorking.length > 0} />
+              <div className="mt-1 flex items-center gap-1.5 font-semibold">
+                <span>@{bot.name}</span>
+                <span className="rounded bg-muted px-1.5 py-px text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                  Bot
+                </span>
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {bot.owner === user ? "Your bot" : ownerName(view, bot.owner) + "’s bot"}
+              </div>
+            </div>
+
+            <DetailCard label="Model">
+              {bot.owner === user && (home.data?.models.length ?? 0) > 0 ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-label="Change bot model"
+                      className="h-9 w-full justify-between px-2.5 font-normal"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <ModelLogo model={bot.model} size={15} />
+                        <span className="truncate font-mono text-xs">
+                          {shortModelName(bot.model)}
+                        </span>
+                      </span>
+                      <ChevronDown className="size-3.5 shrink-0 opacity-60" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-72">
+                    {(home.data?.models ?? []).map((m) => (
+                      <DropdownMenuItem
+                        key={m}
+                        className="gap-2"
+                        onSelect={() => updateBotModel(bot.id, bot.model, m)}
+                      >
+                        <ModelLogo model={m} size={14} />
+                        <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                          {shortModelName(m)}
+                        </span>
+                        <Check
+                          className={cn("size-3.5 shrink-0", m !== bot.model && "invisible")}
+                        />
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : (
+                <div className="flex items-center gap-2 rounded-lg border bg-muted/30 px-2.5 py-2">
+                  <ModelLogo model={bot.model} size={15} />
+                  <span className="truncate font-mono text-xs">{shortModelName(bot.model)}</span>
+                </div>
+              )}
+            </DetailCard>
+
+            <DetailCard label="Job">
+              <p className="text-ui leading-relaxed text-foreground/90">{bot.instructions}</p>
+            </DetailCard>
+
+            <DetailCard label="Access">
+              <ul className="space-y-1.5">
+                {[
+                  ...new Set([bot.owner, ...bot.sharedWith, ...(bot.canDm && user ? [user] : [])]),
+                ].map((pid) => {
+                  const memberName = ownerName(view, pid);
+                  return (
+                    <li key={pid} className="flex items-center gap-2 text-ui">
+                      <PersonAvatar id={pid} name={memberName} size={20} />
+                      <span className="min-w-0 flex-1 truncate">
+                        {pid === user ? "You" : memberName}
+                      </span>
+                      {pid === bot.owner && (
+                        <span className="text-xs text-muted-foreground">Owner</span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </DetailCard>
+
+            <DetailCard label="Channels">
+              {(() => {
+                const botChannels = view.rooms.filter(
+                  (r) => r.kind === "channel" && r.bots.includes(bot.id),
+                );
+                if (!botChannels.length) {
+                  return <p className="text-xs text-muted-foreground">Not in any channels yet.</p>;
+                }
+                return (
+                  <div className="flex flex-wrap gap-1.5">
+                    {botChannels.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => go("room", c.id)}
+                        className="inline-flex items-center gap-1 rounded-md border bg-muted/40 px-2 py-1 text-xs font-medium transition-colors hover:bg-muted"
+                      >
+                        {c.visibility === "private" ? (
+                          <Lock className="size-3 text-muted-foreground" />
+                        ) : (
+                          <Hash className="size-3 text-muted-foreground" />
+                        )}
+                        {c.name}
+                      </button>
+                    ))}
+                  </div>
+                );
+              })()}
+            </DetailCard>
+
+            <p className="px-1 text-xs leading-relaxed text-muted-foreground">
+              Runs on the requester’s machine with their own accounts. Replies use the asker’s
+              credits.
+            </p>
+            {bot.owner === user && (
+              <Button variant="outline" size="sm" className="w-full" onClick={openSettings}>
+                Manage in team settings
+              </Button>
+            )}
+          </div>
         </aside>
       )}
       {adding && <ConversationDialog mode="add" roomId={id} onClose={() => setAdding(false)} />}
+      {channelSettings && room.kind === "channel" && (
+        <ChannelSettingsDialog
+          teamId={teamId}
+          room={room}
+          view={view}
+          initialTab={channelSettings}
+          notif={notif}
+          onNotif={(next) => {
+            setNotif(next);
+            writeChannelNotif(room.id, next);
+          }}
+          onAddMembers={() => setAdding(true)}
+          onClose={() => setChannelSettings(null)}
+        />
+      )}
     </section>
   );
 }
@@ -690,13 +1040,13 @@ export function TeamConversation({
 function ownerName(view: TeamView, id: string) {
   return view.members.find((m) => m.id === id)?.name ?? "a teammate";
 }
-function Detail({ label, children }: { label: string; children: React.ReactNode }) {
+function DetailCard({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="border-t py-3">
-      <div className="mb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+    <div className="space-y-1.5">
+      <div className="px-0.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
         {label}
       </div>
-      <div className="text-ui leading-relaxed">{children}</div>
+      <div>{children}</div>
     </div>
   );
 }

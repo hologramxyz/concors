@@ -116,22 +116,24 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await button(other, "Join team").click();
     await expect(other.getByRole("navigation", { name: "Primary" })).toContainText("Channels");
     await expect(page.locator("[data-team-invite]")).toHaveCount(0, { timeout: 20000 });
-    await button(page, "New agent").click();
-    await page.getByLabel("Agent name").fill("chief");
+    await button(page, "New bot").click();
+    await page.getByLabel("Bot name").fill("chief");
     await page.getByLabel("Job", { exact: true }).fill("Coordinate QA");
     await page.getByLabel(caller.name, { exact: true }).check();
-    await button(page, "Create agent").click();
+    await button(page, "Create bot").click();
     await expect(page.getByRole("heading", { name: "chief", exact: true })).toBeVisible();
     await button(page, "New channel").click();
     await page.getByLabel("Channel name").fill("shipping");
     await page.getByLabel(caller.name, { exact: true }).check();
     await page.getByLabel("@chief", { exact: true }).check();
     await button(page, "Create channel").click();
-    // The agreed layout: the team's Tasks, Pull requests and Artifacts, then its agents and
-    // channels, then this person's workspaces. Nothing else is listed.
+    // The agreed layout: the team's Tasks, Pull requests and Artifacts, then Bots, Channels,
+    // Direct messages, and this person's workspaces.
     const primary = other.getByRole("navigation", { name: "Primary" });
-    for (const gone of ["Supervisor", "Schedules", "Webhooks", "Previews", "Direct messages"])
+    for (const gone of ["Supervisor", "Schedules", "Webhooks", "Previews"])
       await expect(primary.getByRole("button", { name: gone, exact: true })).toHaveCount(0);
+    await expect(primary).toContainText("Bots");
+    await expect(primary).toContainText("Direct messages");
     await expect(primary.getByRole("button", { name: "chief", exact: true })).toBeVisible();
     await button(other, "shipping").click();
     // Channels stay Slack-clean (no workspace picker); the sender's own active workspace is bound automatically.
@@ -168,6 +170,20 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await expect(other.locator("[data-team-thread-summary]").first()).toContainText("1 reply", {
       timeout: 20000,
     });
+    // Channel settings (topic) and in-chat search.
+    await page.getByRole("button", { name: "Channel settings", exact: true }).click();
+    const settingsDialog = page.locator("[data-team-channel-settings]");
+    await expect(settingsDialog).toBeVisible();
+    await settingsDialog.getByLabel("Topic").fill("Shipping v1 checklist");
+    await settingsDialog.getByRole("button", { name: "Save changes" }).click();
+    await expect(settingsDialog.getByRole("status")).toContainText("Saved");
+    await settingsDialog.getByRole("button", { name: "Close", exact: true }).first().click();
+    await expect(page.locator("header").first()).toContainText("Shipping v1 checklist");
+    await page.getByRole("button", { name: "Search conversation", exact: true }).click();
+    await page.getByLabel("Search messages").fill("Looks good");
+    await expect(page.locator("[data-team-search]")).toContainText("1 match");
+    await expect(page.locator("[data-team-search]")).toContainText("in thread");
+    await page.getByRole("button", { name: "Close search", exact: true }).click();
     await other.getByLabel("Message", { exact: true }).fill("@chief ready for review");
     await button(other, "Send message").click();
     // What the agent did arrives as small links: the task, now in review, and the shared PR.
@@ -188,7 +204,7 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await expect(other.getByText("QA notes", { exact: true })).toBeVisible();
     await other.getByRole("button", { name: "Account: " + caller.name }).click();
     await other.getByRole("menuitem", { name: "Invite people" }).click();
-    await expect(other.getByRole("region", { name: "Agent credits" })).toContainText("$9.98 left");
+    await expect(other.getByRole("region", { name: "Bot credits" })).toContainText("$9.98 left");
   } finally {
     // Both apps keep polling; stop forwarding before the control plane goes away.
     await page.unrouteAll({ behavior: "ignoreErrors" });

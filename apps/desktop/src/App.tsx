@@ -741,31 +741,35 @@ function AppContent() {
                           </div>
                         )}
                         <div className="workspace-surface my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background shadow-xs">
-                          {!(view === "projects" && activeProject) && (
-                            <header
-                              data-tauri-drag-region={
-                                windowChrome.enabled || windowChrome.inset ? "deep" : undefined
-                              }
-                              className={cn(
-                                "title-bar-row flex shrink-0 items-center gap-2 border-b select-none",
-                                "border-transparent pr-2 pl-4",
-                                windowChrome.inset ? "h-11" : "min-h-9 py-1",
-                              )}
-                            >
-                              {titleBarToggle}
-                              {/* Match the tab bar's height on pages that title themselves. */}
-                              <span aria-hidden="true" className="invisible border py-0.5 text-ui">
-                                &nbsp;
-                              </span>
-                              <h1 className="sr-only">
-                                {view === "settings"
-                                  ? settingsNavItemFor(settingsPage).label
-                                  : navItemFor(view).label}
-                              </h1>
-                              <span className="flex-1" aria-hidden="true" />
-                              <WindowControls />
-                            </header>
-                          )}
+                          {!(view === "projects" && activeProject) &&
+                            !(view === "teams" && (signedIn || guest)) && (
+                              <header
+                                data-tauri-drag-region={
+                                  windowChrome.enabled || windowChrome.inset ? "deep" : undefined
+                                }
+                                className={cn(
+                                  "title-bar-row flex shrink-0 items-center gap-2 border-b select-none",
+                                  "border-transparent pr-2 pl-4",
+                                  windowChrome.inset ? "h-11" : "min-h-9 py-1",
+                                )}
+                              >
+                                {titleBarToggle}
+                                {/* Match the tab bar's height on pages that title themselves. */}
+                                <span
+                                  aria-hidden="true"
+                                  className="invisible border py-0.5 text-ui"
+                                >
+                                  &nbsp;
+                                </span>
+                                <h1 className="sr-only">
+                                  {view === "settings"
+                                    ? settingsNavItemFor(settingsPage).label
+                                    : navItemFor(view).label}
+                                </h1>
+                                <span className="flex-1" aria-hidden="true" />
+                                <WindowControls />
+                              </header>
+                            )}
                           {(error || localStartupError) && (
                             <div
                               role="alert"
@@ -872,6 +876,7 @@ function AppContent() {
                                 }
                                 machine={selectedMachineId}
                                 workspace={workspace}
+                                sidebarToggle={titleBarToggle}
                               />
                             ) : mainView === "schedules" ? (
                               <schedules.Component

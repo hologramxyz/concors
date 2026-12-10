@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { Box, Hash, Plus, SquareKanban, Users } from "lucide-react";
+import { Box, Hash, Lock, Plus, SquareKanban, Users } from "lucide-react";
 import { cn } from "cn";
 import { api } from "@/auth/api";
 import { SidebarSection } from "@/components/sidebar-section";
 import { useRunningPreviewCount } from "@/host/use-running-previews";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
-import { BotAvatar } from "./avatars";
-import { isUnread, placeTitle, useTeam, type TeamSection } from "./state";
+import { BotAvatar, PersonAvatar } from "./avatars";
+import { isUnread, placeTitle, roomName, useTeam, type TeamSection } from "./state";
 
 const row =
   "flex w-full items-center gap-2 rounded-md px-2 py-2 text-ui hover:bg-sidebar-accent/70 text-left";
@@ -88,8 +88,8 @@ export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; a
 }
 
 /**
- * The team's agents, each opening a direct message with it, then channels of people and agents.
- * Something new is in bold with a dot. Someone invited to a team sees the invitation first.
+ * The team's bots (each opening a direct message with it), channels, and direct messages with
+ * teammates. Something new is in bold with a dot. Someone invited to a team sees the invitation first.
  */
 export function TeamConversations({ active }: { active: boolean }) {
   const { user, team, data, go, home, place, seen, openSettings } = useTeam();
@@ -117,8 +117,8 @@ export function TeamConversations({ active }: { active: boolean }) {
       {text}
     </button>
   );
-  // An agent's direct message is made the first time someone opens it.
-  const openAgent = async (bot: string) => {
+  // A bot's direct message is made the first time someone opens it.
+  const openBot = async (bot: string) => {
     if (!team || !view || opening) return;
     const room = view.rooms.find(
       (r) => r.kind === "dm" && r.bots.includes(bot) && r.people.includes(user),
@@ -126,7 +126,7 @@ export function TeamConversations({ active }: { active: boolean }) {
     if (room) return go("room", room.id);
     setOpening(bot);
     try {
-      const name = view.bots.find((b) => b.id === bot)?.name ?? "Agent";
+      const name = view.bots.find((b) => b.id === bot)?.name ?? "Bot";
       const created = await api.teamCommand(team.id, {
         kind: "room",
         type: "dm",
@@ -140,8 +140,9 @@ export function TeamConversations({ active }: { active: boolean }) {
       setOpening(null);
     }
   };
-  const agents = view?.bots.filter((b) => b.canDm) ?? [];
+  const bots = view?.bots.filter((b) => b.canDm) ?? [];
   const channels = view?.rooms.filter((r) => r.kind === "channel") ?? [];
+  const directMessages = view?.rooms.filter((r) => r.kind === "dm" && r.bots.length === 0) ?? [];
   return (
     <>
       {invitations.length > 0 && (
@@ -158,9 +159,9 @@ export function TeamConversations({ active }: { active: boolean }) {
         </button>
       )}
       {team && (
-        <SidebarSection title="Agents" action={add("bot", "New agent")}>
+        <SidebarSection title="Bots" action={add("bot", "New bot")}>
           <div className="space-y-0.5">
-            {agents.map((bot) => {
+            {bots.map((bot) => {
               const room = view?.rooms.find(
                 (r) => r.kind === "dm" && r.bots.includes(bot.id) && r.people.includes(user),
               );
@@ -171,11 +172,11 @@ export function TeamConversations({ active }: { active: boolean }) {
                   icon={<BotAvatar name={bot.name} size={18} />}
                   current={!!room && on(room.id)}
                   unread={!!room && !on(room.id) && isUnread(room, seen)}
-                  onClick={() => void openAgent(bot.id)}
+                  onClick={() => void openBot(bot.id)}
                 />
               );
             })}
-            {!agents.length && hint("Make an agent", "bot")}
+            {!bots.length && hint("Make a bot", "bot")}
           </div>
         </SidebarSection>
       )}
@@ -186,13 +187,40 @@ export function TeamConversations({ active }: { active: boolean }) {
               <Row
                 key={room.id}
                 label={room.name}
-                icon={<Hash className="size-4" />}
+                icon={
+                  room.visibility === "private" ? (
+                    <Lock className="size-3.5" />
+                  ) : (
+                    <Hash className="size-4" />
+                  )
+                }
                 current={on(room.id)}
                 unread={!on(room.id) && isUnread(room, seen)}
                 onClick={() => go("room", room.id)}
               />
             ))}
             {!channels.length && hint("Start a channel", "channel")}
+          </div>
+        </SidebarSection>
+      )}
+      {team && view && (
+        <SidebarSection title="Direct messages" action={add("dm", "New direct message")}>
+          <div className="space-y-0.5">
+            {directMessages.map((room) => {
+              const peerId = room.people.find((p) => p !== user) ?? room.id;
+              const label = roomName(room, view, user);
+              return (
+                <Row
+                  key={room.id}
+                  label={label}
+                  icon={<PersonAvatar id={peerId} name={label} size={18} />}
+                  current={on(room.id)}
+                  unread={!on(room.id) && isUnread(room, seen)}
+                  onClick={() => go("room", room.id)}
+                />
+              );
+            })}
+            {!directMessages.length && hint("Message a teammate", "dm")}
           </div>
         </SidebarSection>
       )}

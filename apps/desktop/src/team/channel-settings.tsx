@@ -1,0 +1,338 @@
+import { useState, type FormEvent } from "react";
+import type { TeamView } from "@concors/api-client";
+import { Bell, BellOff, Globe, Hash, Lock, UserPlus } from "lucide-react";
+import { cn } from "cn";
+import { api } from "@/auth/api";
+import { describeAuthError } from "@/auth/auth-state";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { BotAvatar, PersonAvatar } from "./avatars";
+import { ModelLogo } from "./model-logo";
+import { shortModelName, useTeam, type ChannelNotif } from "./state";
+
+const NOTIF_OPTIONS: { id: ChannelNotif; label: string; hint: string }[] = [
+  { id: "all", label: "All messages", hint: "Notify on every new message" },
+  { id: "mentions", label: "Mentions only", hint: "Only when @mentioned or replied to" },
+  { id: "muted", label: "Muted", hint: "Mute notifications for this channel" },
+];
+
+/** Slack-style channel settings modal: About (name, topic, description, visibility, notifications) & Members. */
+export function ChannelSettingsDialog({
+  teamId,
+  room,
+  view,
+  initialTab = "about",
+  notif,
+  onNotif,
+  onAddMembers,
+  onClose,
+}: {
+  teamId: string;
+  room: TeamView["rooms"][number];
+  view: TeamView;
+  initialTab?: "about" | "members";
+  notif: ChannelNotif;
+  onNotif: (next: ChannelNotif) => void;
+  onAddMembers: () => void;
+  onClose: () => void;
+}) {
+  const { user, data } = useTeam();
+  const [tab, setTab] = useState<"about" | "members">(initialTab);
+  const [name, setName] = useState(room.name);
+  const [topic, setTopic] = useState(room.topic);
+  const [description, setDescription] = useState(room.description);
+  const [visibility, setVisibility] = useState<"public" | "private">(room.visibility);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
+
+  const people = view.members.filter((m) => room.people.includes(m.id));
+  const bots = view.bots.filter((b) => room.bots.includes(b.id));
+  const dirty =
+    name.trim() !== room.name ||
+    topic.trim() !== room.topic ||
+    description.trim() !== room.description ||
+    visibility !== room.visibility;
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || saving) return;
+    setSaving(true);
+    setError("");
+    setSaved(false);
+    try {
+      await api.teamCommand(teamId, {
+        kind: "update_room",
+        roomId: room.id,
+        name: name.trim(),
+        topic: topic.trim(),
+        description: description.trim(),
+        visibility,
+      });
+      await data.refresh();
+      setSaved(true);
+    } catch (err) {
+      setError(describeAuthError(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        className="gap-0 overflow-hidden p-0 sm:max-w-lg"
+        data-team-channel-settings=""
+      >
+        <DialogHeader className="border-b px-5 pt-5 pb-0">
+          <DialogTitle className="flex items-center gap-1.5 text-base">
+            {visibility === "private" ? (
+              <Lock className="size-4 text-muted-foreground" />
+            ) : (
+              <Hash className="size-4 text-muted-foreground" />
+            )}
+            <span className="truncate">{room.name}</span>
+          </DialogTitle>
+          <DialogDescription className="sr-only">
+            Channel details, notifications, and members
+          </DialogDescription>
+          <div role="tablist" aria-label="Channel settings" className="mt-3 flex gap-5">
+            {(
+              [
+                ["about", "About"],
+                ["members", `Members (${people.length + bots.length})`],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                onClick={() => setTab(id)}
+                className={cn(
+                  "border-b-2 pb-2.5 text-ui font-medium transition-colors",
+                  tab === id
+                    ? "border-foreground text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </DialogHeader>
+
+        {tab === "about" ? (
+          <form
+            onSubmit={(e) => void save(e)}
+            className="grid max-h-[70vh] gap-4 overflow-y-auto p-5"
+          >
+            <label className="grid gap-1.5 text-ui">
+              <span className="text-xs font-medium text-muted-foreground">Channel name</span>
+              <Input
+                required
+                name="name"
+                maxLength={80}
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setSaved(false);
+                }}
+              />
+            </label>
+            <label className="grid gap-1.5 text-ui">
+              <span className="text-xs font-medium text-muted-foreground">Topic</span>
+              <Input
+                name="topic"
+                maxLength={250}
+                placeholder="What are people working on right now?"
+                value={topic}
+                onChange={(e) => {
+                  setTopic(e.target.value);
+                  setSaved(false);
+                }}
+              />
+            </label>
+            <label className="grid gap-1.5 text-ui">
+              <span className="text-xs font-medium text-muted-foreground">Description</span>
+              <Textarea
+                name="description"
+                rows={2}
+                maxLength={1000}
+                placeholder="What is this channel for?"
+                value={description}
+                onChange={(e) => {
+                  setDescription(e.target.value);
+                  setSaved(false);
+                }}
+              />
+            </label>
+
+            <fieldset className="grid gap-1.5">
+              <legend className="text-xs font-medium text-muted-foreground">Visibility</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    {
+                      id: "public",
+                      label: "Public",
+                      hint: "Anyone on the team can view",
+                      Icon: Globe,
+                    },
+                    {
+                      id: "private",
+                      label: "Private",
+                      hint: "Only invited members",
+                      Icon: Lock,
+                    },
+                  ] as const
+                ).map(({ id, label, hint, Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={visibility === id}
+                    onClick={() => {
+                      setVisibility(id);
+                      setSaved(false);
+                    }}
+                    className={cn(
+                      "flex flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors",
+                      visibility === id
+                        ? "border-foreground/50 bg-muted/60"
+                        : "border-border hover:bg-muted/30",
+                    )}
+                  >
+                    <span className="flex items-center gap-1.5 text-ui font-medium">
+                      <Icon className="size-3.5" />
+                      {label}
+                    </span>
+                    <span className="text-xs text-muted-foreground">{hint}</span>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset className="grid gap-1.5">
+              <legend className="text-xs font-medium text-muted-foreground">Notifications</legend>
+              <div className="divide-y overflow-hidden rounded-lg border">
+                {NOTIF_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={notif === opt.id}
+                    onClick={() => onNotif(opt.id)}
+                    className={cn(
+                      "flex w-full items-center gap-3 px-3 py-2 text-left transition-colors",
+                      notif === opt.id ? "bg-muted/60" : "hover:bg-muted/30",
+                    )}
+                  >
+                    {opt.id === "muted" ? (
+                      <BellOff className="size-4 shrink-0 text-muted-foreground" />
+                    ) : (
+                      <Bell className="size-4 shrink-0 text-muted-foreground" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="text-ui font-medium">{opt.label}</div>
+                      <div className="text-xs text-muted-foreground">{opt.hint}</div>
+                    </div>
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "size-2 rounded-full",
+                        notif === opt.id ? "bg-foreground" : "bg-transparent",
+                      )}
+                    />
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+
+            {error && (
+              <p role="alert" className="text-ui text-destructive">
+                {error}
+              </p>
+            )}
+            <DialogFooter className="items-center pt-1">
+              {saved && (
+                <span role="status" className="mr-auto text-xs text-muted-foreground">
+                  Saved
+                </span>
+              )}
+              <Button type="button" variant="ghost" onClick={onClose}>
+                Close
+              </Button>
+              <Button type="submit" disabled={!dirty || !name.trim() || saving}>
+                {saving ? "Saving…" : "Save changes"}
+              </Button>
+            </DialogFooter>
+          </form>
+        ) : (
+          <div className="grid max-h-[70vh] gap-3 overflow-y-auto p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-muted-foreground">
+                {people.length} {people.length === 1 ? "person" : "people"}
+                {bots.length > 0 && ` · ${bots.length} ${bots.length === 1 ? "bot" : "bots"}`}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  onClose();
+                  onAddMembers();
+                }}
+              >
+                <UserPlus className="size-3.5" />
+                Add people or bots
+              </Button>
+            </div>
+            <div className="divide-y overflow-hidden rounded-lg border">
+              {people.map((p) => (
+                <div key={p.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                  <PersonAvatar id={p.id} name={p.name} size={24} />
+                  <span className="min-w-0 flex-1 truncate text-ui font-medium">
+                    {p.name}
+                    {p.id === user && (
+                      <span className="font-normal text-muted-foreground"> (you)</span>
+                    )}
+                  </span>
+                </div>
+              ))}
+              {bots.map((b) => (
+                <div key={b.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                  <BotAvatar name={b.name} size={24} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 text-ui font-medium">
+                      <span>@{b.name}</span>
+                      <span className="rounded bg-muted px-1.5 py-px text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                        Bot
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <ModelLogo model={b.model} size={12} />
+                      <span className="truncate font-mono">{shortModelName(b.model)}</span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={onClose}>
+                Close
+              </Button>
+            </DialogFooter>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api } from "@/auth/api";
 import { useApiResource } from "@/data/api-resource";
 import type { TeamView } from "@concors/api-client";
@@ -134,6 +134,31 @@ export const STAGES = [
 export function shortTime(at: string) {
   return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
+export const TeamHeaderLeadingContext = createContext<ReactNode>(null);
+
+export type ChannelNotif = "all" | "mentions" | "muted";
+const notifKey = (roomId: string) => "concors:team-notif:" + roomId;
+export function readChannelNotif(roomId: string): ChannelNotif {
+  try {
+    const raw = localStorage.getItem(notifKey(roomId));
+    if (raw === "mentions" || raw === "muted") return raw;
+    return "all";
+  } catch {
+    return "all";
+  }
+}
+export function writeChannelNotif(roomId: string, pref: ChannelNotif) {
+  try {
+    localStorage.setItem(notifKey(roomId), pref);
+  } catch {
+    // Best-effort local preference.
+  }
+}
+
+export function shortModelName(model: string) {
+  return model.includes("/") ? model.slice(model.indexOf("/") + 1) : model;
+}
+
 /** The name of where Teams is, for a header that has room for one line. */
 export function placeTitle(place: Place, view: TeamView | null | undefined, user: string | null) {
   if (place.section === "artifacts") return "Artifacts";
