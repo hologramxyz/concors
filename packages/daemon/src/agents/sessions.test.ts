@@ -1474,6 +1474,54 @@ it.each(["turn", "session"])(
   },
 );
 
+it("starts a new chat that failed signed out as soon as the account signs in", async () => {
+  // As Antigravity does before its Google sign-in: the CLI refuses to start a session, which
+  // leaves the chat without a running agent, or a thread its composer could send to.
+  const { a, id } = await setup();
+  const request = TestAgentProvider.prototype.request;
+  providers[0]!.emit("session/disconnected", {});
+  const spy = vi.spyOn(TestAgentProvider.prototype, "request").mockImplementation(async function (
+    this: TestAgentProvider,
+    method,
+    params,
+  ) {
+    if (method === "thread/start" || method === "thread/resume")
+      throw new Error("Antigravity requires authentication.");
+    return request.call(this, method, params);
+  });
+  try {
+    await action(a, { kind: "read", sessionId: id });
+    await expect.poll(() => a.agents[0]?.status).toBe("failed");
+  } finally {
+    spy.mockRestore();
+  }
+  const flow = await action(a, {
+    kind: "account",
+    sessionId: id,
+    action: { type: "start", methodId: "fixture" },
+  });
+  if (flow.outcome.status !== "ok" || !flow.outcome.account?.challenge)
+    throw new Error("Missing challenge");
+  await action(a, {
+    kind: "account",
+    sessionId: id,
+    action: {
+      type: "complete",
+      flowId: flow.outcome.account.challenge.flowId,
+      value: "test-credential",
+    },
+  });
+  // Without reopening or sending: the chat starts with the new account and can take a prompt.
+  await expect
+    .poll(() => providers.at(-1)?.requests.some((r) => r.method === "thread/start"))
+    .toBe(true);
+  await expect.poll(() => a.agents[0]?.status).toBe("idle");
+  expect(a.agents[0]?.threadId).toBeTruthy();
+  expect(a.agents[0]?.error).toBeNull();
+  await action(a, { kind: "send", sessionId: id, text: "after signing in" });
+  await expect.poll(() => a.agents[0]?.status).toBe("done");
+});
+
 it("preserves a signed-in conversation that already has provider history", async () => {
   const { a, id } = await setup();
   await action(a, { kind: "send", sessionId: id, text: "first message" });
