@@ -1018,3 +1018,66 @@ Commit: "Say what a turn has done in its activity row".
   - **Timeline, composer and pane specs, plus the Open folder and projects specs** (`projects`, `project-dialog-focus`, `dialogs`, `sidebar-nav`, `corner-style`, `setup`, `folder-workspaces`): 85 passed.
   - **Failures:** `agent-keyboard.spec.ts:28` and `setup.spec.ts:163` are PRE-EXISTING. `sidebar-nav.spec.ts:75` failed late in the long run and passed when run on its own (3 of 3).
   - **Supervisor:** `supervisor` and `supervisor-overview`, run on their own, passed 27 of 27.
+
+## Steady controls, 9 Dec (branch `polish/steady-controls`)
+
+### Fix A: steady-controls-during-quick-save: PASSED
+
+Commit: "Hold controls steady during a quick workspace save".
+
+- **What changed:** when a workspace save takes under half a second (releasing a divider, moving a tab, splitting a pane), no control changes how it looks. A save that takes longer dims them at half a second, as before. What is disabled and what is refused do not change: `execute()`'s command, `pending` and `canEdit` work as before, nothing is queued, and no listener blocks input.
+- **How, in one place** (`apps/desktop/src/workspace/steady-save.ts`):
+  - **The delayed value:** `App.tsx` gets one delayed value, `useSteadyLook(pending)`, which turns busy only after 500 ms.
+  - **Marking:** as a save starts, `holdLookForSave` marks every control that is enabled and fully shown at that moment (`data-steady-while-saving`).
+  - **The look:** while the save is quick, the root carries `data-quick-save`. A rule in `styles.css`, built like the existing `data-steady-while-creating` one, keeps a marked control's opacity and pointer while it is disabled; the pane divider keeps its hover and focus line and its resize cursor.
+  - **What is never marked:** a control already disabled for its own reason (an empty Send, say), or one that shows only on hover, so neither brightens.
+  - **Clearing:** the marks are cleared when the save ends or starts to look busy.
+- **Controls that hide during a save stay in place, disabled, for that half second:** "Fork from here" under replies (`chat.tsx`, `timeline-item.tsx`) and each tab row's "Actions for …" menu on desktop and phone (`sidebar-tabs.tsx`, `row-menu-sheet.tsx` gained a `disabled` prop). They hide once the save looks busy, as before.
+- **Covered** (every control the last report listed):
+  - **Sidebar:** the Workspaces "+", the workspace rows, and the tab rows' "Actions for …".
+  - **Tab bar:** "New tab", "New tab options", and the tab close buttons (these show only on hover, so they keep their own rule).
+  - **Panes:** the pane menu, "Close pane", the profile choices, and the divider.
+  - **Chats:** the composer toolbar, Send, "Fork from here", and the quick-start buttons.
+  - **Elsewhere:** terminal Restart, "New workspace", Open folder, and the project actions menu.
+  - The account and limit prompts follow the connection, not the save (`reachable`), so a save never touched them.
+- **Phone:** covered with the same two lines in `mobile/shell.tsx` (`useSteadyLook`, `holdLookForSave`); it loads the same `styles.css`. Not covered: the phone's native composer (drawn by the phone itself, which CSS cannot reach).
+- **Proof:**
+  - **Frame capture, every frame, with each save delayed 400 ms:**
+    - **Releasing the divider and moving a tab:** 0 of 66 controls changed look. Before, about 30 dimmed or vanished.
+    - **Splitting a pane:** the pane redraws into the split, as before. No existing control dimmed.
+  - **With a save delayed 4 s:** controls take the busy look about half a second after release (before: at once). The "+" refused a click at 0.4 s and was disabled at 1 s. Typing went on, including Option and Ctrl+Alt (AltGr) keys, none prevented. A press on the title bar (where the desktop app's window is dragged) reached the window unprevented. A click into a terminal during a save focused it.
+- **Behaviour checks:** these specs all pass:
+  - `pane-drag` (dropping a pane into a split keeps its resize);
+  - `chat-pin-delete` (deleting a chat closes its pane);
+  - `workspace-close` (closing a workspace closes it);
+  - `pane-resize`, `pane-fork`, `small-panes`, `workspace`, the tab and sidebar specs, the composer and timeline specs, `terminal`, `shortcuts`, `agent-keyboard`, `mobile-app`.
+
+  PRE-EXISTING: `agent-keyboard.spec.ts:28`, `shortcuts.spec.ts:427`. The phone's `e2e-direct/direct.spec.ts` passed.
+
+- **Gate:** format and type-check clean; lint only the 2 PRE-EXISTING warnings. Desktop unit tests 1102 passed (`steady-save.test.ts`: the delay, marking, and leaving hover-only controls alone).
+- **Screenshots:** `screens/steady-controls-during-quick-save/{before,after}-1-400ms-save-250ms-after-release-{light,dark}.png` (before: the sidebar, "+", composer toolbars and quick-start buttons dimmed and the fork icons gone; after: unchanged), `{before,after}-2-4s-save-1s-after-release-{light,dark}.png` (both busy).
+- **Review fixes:**
+  - the divider's hover line and cursor are now held steady;
+  - the phone's "…" was tappable during a save and is now disabled;
+  - extending `data-steady-while-creating` to every save brightened a "+" dimmed at the 32-tab limit, so that extension was dropped;
+  - stale marks are cleared before each save.
+- **Known gaps, not changed:**
+  - A control that first appears during a save, such as a split's new pane, takes the save's look at once: the same as before.
+  - The queued "Steer" button and the workspace search's "Reconnect…" line still follow `canEdit` directly.
+  - A shadcn `Button` loses its hover background while disabled (`disabled:pointer-events-none`).
+- **Cost:** each save starts with one pass over the page's enabled controls, reading each one's opacity, and clearing the marks is a second pass.
+- DECISION: during that half second, the fork button and the "…" menus are disabled rather than gone, so a screen reader can find them, dimmed, where before there was nothing.
+
+### Fix B: activity-row-failure-not-twice: PASSED
+
+Commit: "Don't say a failed command twice in the activity row".
+
+- **What changed:** when every call in a turn's row is a command and each one failed, the closed row shows only the red part, "1 command failed" (or "2 commands failed"), not "Ran 1 command" followed by it. Every other case is as it was:
+  - a turn with other calls, or with a command that passed, keeps its sentence ("Ran 4 commands 1 command failed");
+  - a finished turn of a second or more still reads "Worked for 7s" with the failure beside it.
+- **Files:** `apps/desktop/src/agents/step-groups.ts` (`onlyFailedCommands`), `turn-activity.tsx` (the header shows when there is a label or a failure), `step-groups.test.ts` (2 new tests), `e2e/chat-primitives.spec.ts` (a new spec: the failed-command turn's row is named exactly "1 command failed" and opens to the command with "Exit code 1").
+- **Checked:** with the test daemon and a fake home. The failed-command turn read "Ran 1 command 1 command failed" before and "1 command failed" after. The retry turn (4 commands, 1 failed) read "Ran 4 commands 1 command failed" both times.
+- **Gate:** format and type-check clean; lint only the 2 PRE-EXISTING warnings. All unit tests pass: desktop 1104, daemon 776, mobile 251, and the packages. Specs `chat-primitives` (with the new one), `chat`, `agent-composer`, `chat-switch-scroll`, `chat-follow`, `chat-history`, `steer`, `composer-reconnect`, `composer-short-pane`, `composer-one-row`, `sub-agent-pane`, `pane-drag`, `pane-resize`, `pane-fork`, `small-panes` and `supervisor`: 60 passed.
+- **Screenshots:** `screens/activity-row-failure-not-twice/{before,after}-{1-only-failed-command-closed,2-only-failed-command-opened,3-one-of-four-failed-closed}-{light,dark}.png`.
+- **Self-review:** only the label changes; what the row opens to, and when it shows, are as before, apart from a row whose only content is the failure.
+- DECISION: an interrupted turn whose only calls were failed commands reads "Interrupted 1 command failed".

@@ -168,3 +168,28 @@ test("a command failure and its retry stay in one timed activity group", async (
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("a turn whose only command failed says so once", async ({ page }) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-failed-ui-"));
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Failed command", directory);
+    await page.getByRole("button", { name: "New tab options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill("primitive-failed-command");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    const activity = page.getByRole("log").getByRole("article", { name: "Turn activity" });
+    // The turn ends within a second, so the row keeps what it says rather than a time.
+    const header = activity.getByRole("button", { name: "1 command failed", exact: true });
+    await expect(header).toBeVisible();
+    await expect(activity).not.toContainText("Ran 1 command");
+    await header.click();
+    await expect(activity.getByRole("article", { name: "Tool call", exact: true })).toContainText(
+      "Exit code 1",
+    );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

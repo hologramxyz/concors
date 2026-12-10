@@ -1,7 +1,13 @@
 import { memo, type ReactNode, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Collapse } from "./collapse";
-import { activityFailureLabel, isActivityStep, stepSummary, summedRun } from "./step-groups";
+import {
+  activityFailureLabel,
+  isActivityStep,
+  onlyFailedCommands,
+  stepSummary,
+  summedRun,
+} from "./step-groups";
 import type { TimelineEntry } from "./thinking";
 import type { ConversationHistory } from "./conversation-history";
 import { sameRow, sameRows } from "./stable-rows";
@@ -61,7 +67,8 @@ function TurnActivityGroup({
   // What the turn has done, in the words a run's line uses, across every run in the row: it grows
   // as calls arrive. Once the turn has ended, how long it worked; a turn under a second, or one
   // that was stopped, keeps the sentence.
-  const said = stepSummary(rows);
+  // When every call was a command and each one failed, "1 command failed" says it all.
+  const said = onlyFailedCommands(rows) ? null : stepSummary(rows);
   const label = duration && duration !== "0s" ? `Worked for ${duration}` : said || null;
   // Unless a reply splits the turn, the row's label already says what a run's line would: the row
   // opens to its steps. A reply leaves each run between messages its own line.
@@ -72,18 +79,18 @@ function TurnActivityGroup({
     <article aria-label="Turn activity" className="text-sm">
       <div data-message-id={item.id} data-message-position={item.position}>
         {/* Nothing done yet, so nothing to open: the header waits for the first call. */}
-        {label && (
+        {(label || failure) && (
           <button
             type="button"
             aria-expanded={open}
             onClick={toggle}
             className="mobile-tap-target flex max-w-full items-center gap-2 py-0.5 pr-2 text-left text-muted-foreground hover:text-foreground"
           >
-            <span>{label}</span>
+            {label && <span>{label}</span>}
             {/* The spaces keep the words apart in the button's name; the gap does it on screen. */}
-            {interrupted && " "}
+            {label && interrupted && " "}
             {interrupted && <span className="text-xs">Interrupted</span>}
-            {failure && " "}
+            {(label || interrupted) && failure && " "}
             {failure && <span className="text-xs text-destructive">{failure}</span>}
             <ChevronRight
               className={`size-3 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}

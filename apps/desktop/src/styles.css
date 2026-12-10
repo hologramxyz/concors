@@ -559,14 +559,20 @@
   top: calc(50% - 0.5px);
   height: 1px;
 }
-.pane-resize-handle[aria-disabled="false"]:hover::after {
+.pane-resize-handle:is(
+    [aria-disabled="false"],
+    :root[data-quick-save] [data-steady-while-saving]
+  ):hover::after {
   opacity: 0.35;
 }
-.pane-resize-handle[aria-disabled="false"]:is(:focus-visible, [data-resizing="true"])::after {
+.pane-resize-handle:is(
+    [aria-disabled="false"],
+    :root[data-quick-save] [data-steady-while-saving]
+  ):is(:focus-visible, [data-resizing="true"])::after {
   background: var(--primary);
   opacity: 0.7;
 }
-.pane-resize-handle[aria-disabled="true"] {
+.pane-resize-handle[aria-disabled="true"]:not(:root[data-quick-save] [data-steady-while-saving]) {
   cursor: default;
 }
 /* The workspace a dragged chat would move to if dropped now. */
@@ -822,6 +828,14 @@ html[data-pane-resizing="row"] * {
 /* These are disabled only for the moment a new tab takes to be confirmed: too short to dim. */
 :root[data-creating-tab] [data-steady-while-creating]:disabled {
   opacity: 1;
+}
+/* A control a workspace save disables keeps its look until the save has taken half a second
+   (see `markSteadyControls`). It is disabled all the same. */
+:root[data-quick-save] [data-steady-while-saving]:is(:disabled, [aria-disabled="true"]) {
+  opacity: 1;
+}
+:root[data-quick-save] button[data-steady-while-saving]:disabled {
+  cursor: pointer;
 }
 .agent-control:focus-visible:not([data-pointer-focus]) {
   outline: 2px solid var(--ring);
