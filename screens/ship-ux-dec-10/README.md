@@ -536,6 +536,22 @@ behaviour; rows and Supervisor updates keep theirs. Before and after, light and 
   file (no raw lines in the main view; the menu holds "Show changes" and "Open chat"; shown, the
   diff opens under the body; reopened, it is closed), an approval to run a command and a failure.
 
+### Needs you popup on feat/supervisor-customize (merge 83d05f0f, then 1a3d7a7c)
+
+- ship/ux-dec-10 merged with a merge commit; the only conflict was this README (both kept). The
+  four changes came in unchanged.
+- 1a3d7a7c: the popup's avatar on its top edge is the character's still mark (40px), and the
+  composer's is the still mark at 16px, the size it has on Ask; the placeholder uses the saved
+  name ("Ask Ada about this"), as the send button's name does. supervisor-customize checks both
+  marks and the placeholder with a saved name.
+- Checks at 1a3d7a7c: format, type-check pass; lint 0 errors (the same 2 warnings). Unit tests:
+  desktop 1198, daemon 894, protocol 82, mobile 251, client-core 93, daemon-client 56,
+  api-client 76. Specs: supervisor-overview 15 of 15; supervisor-status and supervisor-bots 20 of
+  20; supervisor and supervisor-mentions 18 of 18; supervisor-customize and its phone spec 6 of 6.
+- Hand check, light and dark, the same four items and keys as on ship: all as there, with the
+  character on the popup and in the composer. Screenshots in
+  `screens/needs-you-popup-lighter/feat/`.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the
