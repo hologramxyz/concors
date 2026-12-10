@@ -631,7 +631,12 @@ test("the app opens on Overview, first in the sidebar, with the Supervisor's row
   const sidebar = page.getByRole("navigation", { name: "Primary" });
   await expect(overviewNav(page)).toHaveAttribute("aria-current", "page");
   // First, then the Supervisor's row, above Schedules.
-  const rows = await sidebar.getByRole("button").allTextContents();
+  // Each row by its words, or by its name where its words are not in it (the Supervisor's row).
+  const rows = await sidebar
+    .getByRole("button")
+    .evaluateAll((all) =>
+      all.map((b) => b.textContent?.trim() || b.getAttribute("aria-label") || ""),
+    );
   const overview = rows.findIndex((text) => text.startsWith("Overview"));
   const supervisor = rows.findIndex((text) => text.startsWith("Supervisor"));
   expect(supervisor).toBe(overview + 1);
@@ -687,7 +692,9 @@ test("the Supervisor's sidebar row opens its page, and its Needs you label opens
     await supervisorNav(page).click();
     await expect(supervisorNav(page)).toHaveAttribute("aria-current", "page");
     const main = page.locator("[data-supervisor-main]");
-    await expect(main.locator("[data-supervisor-header] svg[data-bot-mark]")).toBeVisible();
+    await expect(
+      main.locator('[data-supervisor-header] [data-bot-character="supervisor"]'),
+    ).toBeVisible();
     await expect(main.getByRole("heading", { name: "Supervisor" })).toBeVisible();
     await expect(main.locator("[data-supervisor-header] [data-needs-you-label]")).toHaveText(
       (await label.textContent()) ?? "",

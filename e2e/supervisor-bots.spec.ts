@@ -12,36 +12,38 @@ test.beforeEach(async ({ page }) => {
 import { chooseProvider } from "./support/agents.ts";
 import { seedSupervisorWorkspaces } from "./support/supervisor-fixture.ts";
 
-test("the Supervisor's avatar blinks, glances while it works, and keeps still with Reduce Motion", async ({
+test("the Supervisor's character is alive on its page, still in the sidebar, and keeps still with Reduce Motion", async ({
   page,
 }) => {
   test.setTimeout(60000);
   await signedIn(page, undefined, undefined, { supervisorLanding: true });
   await page.goto("/");
-  const eyes = page.locator("[data-supervisor-header] [data-bot-eyes]");
-  // Idle, it only blinks: once within three to six seconds, a 150ms close and open.
-  await expect(eyes).not.toHaveAttribute("data-glance");
-  await expect(eyes.locator("[data-blink]")).toHaveCount(1, { timeout: 8000 });
-  await expect(eyes.locator("[data-blink] rect").first()).toHaveCSS("animation-name", "bot-blink");
-  await expect(eyes.locator("[data-blink] rect").first()).toHaveCSS("animation-duration", "0.15s");
-  // The avatars in the sidebar never move.
+  const character = page.locator('[data-supervisor-header] [data-bot-character="supervisor"]');
+  // Idle on its page, it blinks and glances; the marks in the sidebar never move.
+  await expect(character).toHaveAttribute("data-motion", "idle");
+  await expect(character.locator(".supervisor-character")).toHaveAttribute(
+    "data-material-status",
+    "ready",
+    { timeout: 15000 },
+  );
   await expect(
-    page.getByRole("navigation", { name: "Primary" }).locator("[data-blink]"),
-  ).toHaveCount(0);
-  // While it works, its eyes also glance from side to side.
+    page.getByRole("navigation", { name: "Primary" }).locator('[data-bot-character="supervisor"]'),
+  ).toHaveAttribute("data-motion", "still");
+  // While its turn runs, it acts it.
   await chooseProvider(page);
   const bot = page.getByTestId("supervisor-page");
   await bot.getByRole("textbox", { name: "Message Codex", exact: true }).fill("Please hold");
   await bot.getByRole("button", { name: "Send message", exact: true }).click();
-  await expect(eyes).toHaveAttribute("data-glance", "");
-  await expect(eyes).toHaveCSS("animation-name", "bot-glance");
-  // With Reduce Motion on, nothing moves.
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(eyes).not.toHaveAttribute("data-glance");
-  await expect(eyes.locator("[data-blink]")).toHaveCount(0);
-  await page.waitForTimeout(6500);
-  await expect(eyes.locator("[data-blink]")).toHaveCount(0);
+  await expect(character).not.toHaveAttribute("data-character-state", "idle");
   await bot.getByRole("button", { name: "Interrupt agent", exact: true }).click();
+  await expect(character).toHaveAttribute("data-character-state", "idle", { timeout: 10000 });
+  // With Reduce Motion on, nothing moves: two pictures four seconds apart are the same.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(500);
+  const before = await character.screenshot();
+  await page.waitForTimeout(4000);
+  expect((await character.screenshot()).equals(before)).toBe(true);
 });
 
 /** Overview's Board, from the sidebar. */
