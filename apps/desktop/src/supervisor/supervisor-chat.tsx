@@ -1,5 +1,6 @@
 import { useCallback, useContext, useMemo, useState } from "react";
 import type { AgentItem, WorkspaceSnapshot } from "@concors/protocol";
+import { AgentLoadingIcon } from "@/agents/activity";
 import { ChatPane } from "@/agents/chat";
 import { AgentStartedContext, useAgents } from "@/agents/context";
 import { AgentMarkdown } from "@/agents/markdown";
@@ -125,7 +126,12 @@ export function SupervisorChat({
     );
   if (!project || !tab || !pane)
     return (
-      <p role="status" className="p-6 text-sm text-muted-foreground">
+      // Where its chat will be, in the middle, with the app's spinner while it opens.
+      <p
+        role="status"
+        className="flex flex-1 items-center justify-center gap-2 p-6 text-sm text-muted-foreground"
+      >
+        {connected && <AgentLoadingIcon className="size-3.5" />}
         {connected ? "Opening Supervisor…" : "Connect to this machine to use Supervisor."}
       </p>
     );

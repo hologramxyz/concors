@@ -16,6 +16,7 @@ import {
   type OverviewRow,
 } from "./overview-model";
 import { GroupIcon, OverviewCard } from "./overview-card";
+import { groupEmptyWords } from "./group-empty";
 
 /** Whether Done lists every row: kept while the app is open, as the panel opens and closes. */
 let doneAllKept = false;
@@ -160,6 +161,19 @@ export function OverviewList({
               inset={compact ? "px-2" : "px-3.5"}
             >
               <ul className={cn("pt-1", compact && "space-y-1")}>
+                {grouped.length === 0 && (
+                  // An empty group says so on a line of its own, in the rows' text column.
+                  <li
+                    data-group-empty=""
+                    className={cn(
+                      "flex min-h-[36px] items-center gap-2 text-xs text-muted-foreground",
+                      compact ? "pr-2 pl-8" : "px-3.5",
+                    )}
+                  >
+                    {!compact && <span aria-hidden="true" className="size-[20px] shrink-0" />}
+                    {groupEmptyWords(group, rows.length === 0)}
+                  </li>
+                )}
                 {inView.map(item)}
                 {earlier.length > 0 && (!more || doneAll) && (
                   // Finishes from past days, folded as the sidebar folds closed chats: history,

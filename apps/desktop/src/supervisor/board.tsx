@@ -1,6 +1,7 @@
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import { GroupCount } from "./overview";
 import { GroupIcon, OverviewCard } from "./overview-card";
+import { groupEmptyWords } from "./group-empty";
 import { overviewGroups, reviewKey, severalWorkspaces, type OverviewRow } from "./overview-model";
 
 /** Done shows the newest this many cards. */
@@ -16,6 +17,7 @@ const DONE_LIMIT = 20;
 export function SupervisorBoard({
   workspace,
   rows,
+  loading = false,
   now,
   reviewing,
   onOpenAgent,
@@ -26,6 +28,8 @@ export function SupervisorBoard({
   workspace: WorkspaceSnapshot | null;
   /** What it shows, already filtered to the workspaces chosen (see `useOverviewRows`). */
   rows: readonly OverviewRow[];
+  /** Still loading: each column holds a quiet placeholder card where its cards will be. */
+  loading?: boolean;
   now: number;
   /** The Needs you item the review dialog shows. */
   reviewing: string | null;
@@ -69,6 +73,23 @@ export function SupervisorBoard({
                 <GroupCount group={title} count={all.length} />
               </h2>
               <ul className="space-y-2.5 pt-1">
+                {loading ? (
+                  <li
+                    aria-hidden="true"
+                    data-board-loading=""
+                    className="h-[104px] rounded-lg bg-muted/60 motion-safe:animate-pulse"
+                  />
+                ) : (
+                  all.length === 0 && (
+                    // An empty column says so, in a quiet outline where its cards would be.
+                    <li
+                      data-group-empty=""
+                      className="rounded-lg border border-dashed p-3.5 text-xs text-muted-foreground"
+                    >
+                      {groupEmptyWords(title, rows.length === 0)}
+                    </li>
+                  )
+                )}
                 {shown.map((row) => (
                   <OverviewCard
                     key={row.agent.id}

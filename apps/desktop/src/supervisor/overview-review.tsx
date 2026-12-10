@@ -197,16 +197,21 @@ export function OverviewReview({
           </p>
         )
       ) : explanation.status === "pending" ? (
+        // Two quiet lines where the explanation will be, as tall as one of two lines, so nothing
+        // under it moves when it arrives.
         <span
           data-overview-review-explanation-loading=""
           aria-hidden="true"
-          className="block h-5 shrink-0 rounded bg-muted/60 motion-safe:animate-pulse"
-        />
+          className="flex h-10 shrink-0 flex-col justify-center gap-1.5"
+        >
+          <span className="block h-3.5 w-full rounded bg-muted/60 motion-safe:animate-pulse" />
+          <span className="block h-3.5 w-2/3 rounded bg-muted/60 motion-safe:animate-pulse" />
+        </span>
       ) : explanation.status === "ready" ? (
         <p
           key={agent.id}
           data-overview-review-explanation=""
-          className="selectable shrink-0 text-sm break-words text-foreground duration-200 motion-safe:animate-in motion-safe:fade-in-0"
+          className="selectable min-h-10 shrink-0 text-sm break-words text-foreground duration-200 motion-safe:animate-in motion-safe:fade-in-0"
         >
           {explanation.text}
         </p>

@@ -98,6 +98,22 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
 - Checks: format, lint, type-check, unit tests (1141), the four Supervisor specs 48 of 49 (the
   flaky dictation-shortcut test).
 
+### B2 loading-and-empty-states: done
+
+- An empty group or column says so on a line of its own: "Nothing needs you", "No chat is
+  working", "Nothing to review", "Nothing finished yet"; with no chats at all, Needs you says "No
+  chats yet". In the List, the line sits in the rows' text column; on the Board, in a quiet
+  dashed outline where the cards would be.
+- While Overview loads, the Board shows a quiet placeholder card in each column (the List keeps
+  its "Loading Overview…" line, as its spec asks: no groups at 0 while it loads).
+- The Needs you dialog, while its explanation is written, shows two quiet lines as tall as a
+  two-line explanation, and the explanation keeps at least that height, so nothing under it moves.
+- The Supervisor's page, while its chat opens, shows the app's spinner and "Opening Supervisor…"
+  in its middle; before its first message its welcome and quick starts show, as before.
+- Spec updated: supervisor-status (no chats at all).
+- Checks: format, lint, type-check, unit tests, supervisor-overview, supervisor-status,
+  supervisor-bots 33 (the one failure fixed and re-run), mobile direct Supervisor specs 7.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the

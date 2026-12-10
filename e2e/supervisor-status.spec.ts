@@ -783,13 +783,18 @@ test("with no chats at all, Overview shows its four groups at 0, and the Supervi
     test.skip(chats.length > 0, "Chats from another spec are still on the shared daemon.");
     const popup = await openPopup(page);
     await overviewNav(page).click();
-    // Every group keeps its header at 0 with no rows, as the Board keeps its columns.
+    // Every group keeps its header at 0 with no rows, as the Board keeps its columns, and says
+    // it is empty.
     const list = page.locator("[data-overview-list]");
     for (const group of ["Needs you", "Working", "Ready for review", "Done"]) {
       const region = list.getByRole("region", { name: group });
       await expect(region).toBeVisible();
       await expect(region.locator("h2")).toContainText("0");
-      await expect(region.getByRole("listitem")).toHaveCount(0);
+      // No rows: only the line saying the group is empty, the first saying there are no chats.
+      await expect(region.getByRole("listitem")).toHaveCount(1);
+      await expect(region.locator("[data-group-empty]")).toHaveText(
+        group === "Needs you" ? "No chats yet" : /^No|^Nothing/,
+      );
     }
     await expect(page.locator("[data-overview-list]")).not.toContainText(/sessions/i);
     await supervisorNav(page).click();

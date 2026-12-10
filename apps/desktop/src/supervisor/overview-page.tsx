@@ -210,6 +210,7 @@ export function Overview({
           <SupervisorBoard
             workspace={workspace}
             rows={rows}
+            loading={loading}
             now={now}
             reviewing={review?.key ?? null}
             onOpenAgent={onOpenAgent}
