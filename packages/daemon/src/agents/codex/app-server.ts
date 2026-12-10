@@ -1,3 +1,4 @@
+import { codexBilling } from "../usage/billing.ts";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { AgentPlanUsage } from "@concors/protocol";
 import { object } from "../providers/contract.ts";
@@ -204,23 +205,30 @@ export class CodexAppServer {
       });
     }
     if (method === "session/controls")
-      return Promise.resolve(
-        AgentControlsSchema.parse({
-          compact: true,
-          contextUsage: true,
-          history: true,
-          childHistory: true,
-          importSessions: true,
-          fork: true,
-          forkFromTurn: true,
-          rewind: ["conversation"],
-          steer: true,
-          steerAttachments: true,
-          mcp: true,
-          mcpStatus: true,
-          commands: [{ name: "compact", description: "Summarize earlier context in this session" }],
-        }),
-      );
+      // Whether turns are charged to a ChatGPT plan or an API key; asked of Codex, which reads
+      // its own sign-in without refreshing it.
+      return this.rpc("account/read", { refreshToken: false }, 10000)
+        .then(codexBilling, () => null)
+        .then((billing) =>
+          AgentControlsSchema.parse({
+            billing,
+            compact: true,
+            contextUsage: true,
+            history: true,
+            childHistory: true,
+            importSessions: true,
+            fork: true,
+            forkFromTurn: true,
+            rewind: ["conversation"],
+            steer: true,
+            steerAttachments: true,
+            mcp: true,
+            mcpStatus: true,
+            commands: [
+              { name: "compact", description: "Summarize earlier context in this session" },
+            ],
+          }),
+        );
     if (method === "command/execute") {
       const command = z
         .object({ threadId: z.string(), name: z.literal("compact"), args: z.string().default("") })

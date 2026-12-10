@@ -1177,6 +1177,73 @@ it("offers Antigravity a Bypass permissions mode that allows each command, until
     expect(await modes()).toMatchObject({ current: "default" });
   }
 });
+it("shows whether an Antigravity chat bills a Google plan or a Gemini API key", async () => {
+  for (const [answer, billing] of [
+    [
+      "error: usage is not available with a Gemini API key; see https://aistudio.google.com/usage\n",
+      { kind: "api", plan: null, source: "Gemini API key" },
+    ],
+    [
+      JSON.stringify({ status: "SUCCESS", command: { data: { groups: [] } } }),
+      { kind: "subscription", plan: null, source: null },
+    ],
+  ] as const) {
+    const process = child();
+    new AgentSideConnection(
+      () => ({
+        initialize: async () => ({
+          protocolVersion: PROTOCOL_VERSION,
+          agentCapabilities: {},
+          authMethods: [],
+        }),
+        authenticate: async () => ({}),
+        newSession: async () => ({ sessionId: "s1" }),
+        cancel: async () => {
+          /* Not exercised. */
+        },
+        prompt: async () => ({ stopReason: "end_turn" as const }),
+      }),
+      ndJsonStream(
+        Writable.toWeb(process.stdout as PassThrough),
+        Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+      ),
+    );
+    // `agy usage --json`, as the account's own agy answers it.
+    const asked: string[][] = [];
+    const cli = ((_: string, args: string[]) => {
+      asked.push(args);
+      const usage = child();
+      queueMicrotask(() => {
+        (usage.stdout as PassThrough).end(answer);
+        (usage.stderr as PassThrough).end();
+        usage.emit("close", 0, null);
+      });
+      return usage;
+    }) as unknown as typeof launch;
+    const provider = new AcpProvider(
+      tmpdir(),
+      async () => ({ decision: "decline" }),
+      { id: "antigravity", label: "Antigravity", engine: "acp", command: ["agy"], enabled: true },
+      () => process,
+      cli,
+    );
+    const { notifications } = observe(provider);
+    await provider.initialize();
+    await provider.request("thread/start", {});
+    await expect
+      .poll(
+        () =>
+          object(
+            notifications.findLast((n) => n.method === "session/controls/updated")?.params[
+              "controls"
+            ],
+          )["billing"],
+      )
+      .toEqual(billing);
+    expect(asked).toEqual([["usage", "--json"]]);
+    expect(object(await provider.request("session/controls"))["billing"]).toEqual(billing);
+  }
+});
 it("starts a new Antigravity chat in the mode agy's own app would", async () => {
   // agy's rule since 1.5.25, which its ACP server leaves out: the Agent Mode saved in /config,
   // with an empty one meaning Default, else Auto wherever Auto is offered.

@@ -1,26 +1,29 @@
 import type { Page } from "@playwright/test";
 
+import desktop from "../../apps/desktop/package.json" with { type: "json" };
+
 const SETUP_KEY = "concors.setup.v1";
 const WHATS_NEW_KEY = "concors.whats-new.v1";
 
 /**
  * Every spec starts on a fresh device, where first-run setup would cover the app it drives.
- * Marks setup as already skipped, unless a spec decided otherwise before this runs. A device past
- * setup is shown the release's What's new walkthrough, which would cover the app just the same, so
- * it is marked as already read, for this and any later version.
+ * Marks setup as already skipped, unless a spec decided otherwise before this runs.
+ *
+ * A device past setup counts as an upgraded install, which opens What's new over the app when
+ * the running version has highlights. Marks this version's highlights as seen too.
  */
 export async function skipSetup(page: Page) {
   await page.addInitScript(
-    ([setup, whatsNew]) => {
+    ({ setupKey, whatsNewKey, version }) => {
       if (window !== window.top) return;
-      if (localStorage.getItem(setup) === null)
-        localStorage.setItem(setup, JSON.stringify({ status: "done", outcome: "skipped" }));
-      if (localStorage.getItem(whatsNew) === null)
+      if (localStorage.getItem(setupKey) === null)
+        localStorage.setItem(setupKey, JSON.stringify({ status: "done", outcome: "skipped" }));
+      if (localStorage.getItem(whatsNewKey) === null)
         localStorage.setItem(
-          whatsNew,
-          JSON.stringify({ lastLaunchedVersion: "0.0.0", seenVersion: "9999.0.0" }),
+          whatsNewKey,
+          JSON.stringify({ lastLaunchedVersion: version, seenVersion: version }),
         );
     },
-    [SETUP_KEY, WHATS_NEW_KEY] as const,
+    { setupKey: SETUP_KEY, whatsNewKey: WHATS_NEW_KEY, version: desktop.version },
   );
 }

@@ -811,6 +811,14 @@ html[data-pane-resizing="row"] * {
   background: var(--muted);
   color: var(--foreground);
 }
+/* A per-token bill, which should catch the eye where a subscription's label stays quiet. */
+.agent-control.agent-control-warning {
+  color: var(--color-amber-600);
+  font-weight: 500;
+}
+.dark .agent-control.agent-control-warning {
+  color: var(--color-amber-400);
+}
 .agent-control:disabled {
   opacity: 0.4;
   cursor: default;

@@ -38,6 +38,8 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { submitAgentInput } from "./paseo/submit";
 import { ControlPicker } from "./control-picker";
 import { Popover } from "radix-ui";
+import { BillingBadge } from "./billing-badge";
+import { billingView } from "./billing";
 import { ContextMeter } from "./context-meter";
 import { usageView } from "./context-window";
 import { usePlanUsage } from "./use-plan-usage";
@@ -765,6 +767,7 @@ export function AgentComposer({
       mention: false,
       dictationHelp,
       usage: usageView(agent, planUsage),
+      billing: billingView(agent.controls?.billing),
     },
     (event) => {
       if (event.kind === "text") {
@@ -1081,6 +1084,7 @@ export function AgentComposer({
   );
   const utilityControls = (
     <>
+      <BillingBadge agent={agent} />
       <ContextMeter agent={agent} />
       {!showDictate && microphone()}
     </>

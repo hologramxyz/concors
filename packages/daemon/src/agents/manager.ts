@@ -762,14 +762,30 @@ export class AgentManager {
       // New credentials answer an error the old ones caused, such as an expired token, so it
       // should not stay above the composer until the chat is reopened. A failed chat is ready
       // again; its next prompt starts a session with the new account.
-      if (resetEmptyThreads && (current.error || current.status === "failed"))
+      const broken = Boolean(current.error) || current.status === "failed";
+      if (resetEmptyThreads && broken)
         this.update(current.id, {
           error: null,
           ...(current.status === "failed" ? { status: "idle" as const } : {}),
           updatedAt: current.updatedAt,
         });
       const runtime = this.#runtimes.get(current.id);
-      if (!runtime) continue;
+      if (!runtime) {
+        // A new chat opened before signing in failed to start and lost its runtime, so it has no
+        // thread and its composer stays disabled. Start it now with the new account instead of
+        // waiting for the chat to be reopened.
+        if (
+          resetEmptyThreads &&
+          broken &&
+          !current.nativeImport &&
+          !this.#store.hasAgentProviderHistory(current.id)
+        ) {
+          if (current.threadId)
+            this.update(current.id, { threadId: null, updatedAt: current.updatedAt });
+          restart.push(current.id);
+        }
+        continue;
+      }
       runtime.closed = true;
       this.#runtimes.delete(current.id);
       void runtime.provider.close().catch(() => undefined);
