@@ -478,6 +478,70 @@ behaviour; rows and Supervisor updates keep theirs. Before and after, light and 
   file (no raw lines in the main view; the menu holds "Show changes" and "Open chat"; shown, the
   diff opens under the body; reopened, it is closed), an approval to run a command and a failure.
 
+## Needs you popup: text hierarchy, spacing, no avatar on top (ship/ux-dec-10)
+
+The same reused parts (`OverviewReview`, `QuickApproval`, `TryAgain`, the question in
+`PendingInput` drawn `plain`), restyled in place. The phone keeps its behaviour. Before beside
+after, light and dark, in `screens/needs-you-popup-hierarchy/`.
+
+### 1 popup-no-top-avatar: done (66edafaf)
+
+- The Supervisor's mark on the popup's top edge is gone; the mark in the composer under the popup
+  stays. The popup's top padding, which made room for it, is now its side padding.
+
+### 2 popup-text-hierarchy: done (4253b219)
+
+- Title (the question sentence or the fixed approval phrase): the dialog title's size (16px),
+  semibold, full ink: the largest text in the popup.
+- "Needs you 1 of 4": the body size (13px), medium; "Needs you" in full ink, the count muted.
+- The line under the title: 12px, muted. Body: 13px, regular, full ink.
+- A choice's label: 13px, medium; its description and "Recommended": 12px, muted. Letter keys:
+  12px, muted, in their chip (they were 11px).
+- Three text sizes in the popup: 16px, 13px and 12px (checked in supervisor-overview).
+
+### 3 popup-spacing: done (c016c58b)
+
+- On the app's 0.25rem scale: the smallest step 1, a small step 2, a medium step 4, the popup's
+  padding 5 on all four sides (with the 13px root these are 3.25, 6.5, 13 and 16.25px).
+- Header to title: medium. Title to its line: smallest. That block to the body, body to the
+  choices, choices to the buttons: medium. Body paragraphs (the agent's own words too): small.
+- The large gap over the choices came from the explanation's two-line minimum height and the
+  space kept for the question's hidden legend; both are gone in the popup.
+- Choice rows: one full-width hit area each, even padding (step 2), the letter key on the
+  label's first line, a small step between rows; the selected fill reaches the text's left and
+  right edges.
+- The buttons' right edge is the close button's; the space under them is the side padding.
+- The composer: as wide as the popup, a small step under it, its mark on the popup's text edge.
+
+### 4 popup-body-no-filler: done (a5304e9e)
+
+- In the popup, the explanation drops the generic sentences any item could have ("It has a
+  question for you.", "It wants your OK before it goes on.", "Once you answer, it carries on.")
+  when the item has words of its own: the rest of its question, the explanation's other
+  sentences, or the agent's message, which then shows in their place. With nothing else to say,
+  the generic sentences stay.
+
+### 5 popup-pick-preselected: done (5857a766)
+
+- A choice marked "Recommended" is selected when the popup opens, so "Confirm" is enabled at
+  once; a pick written after the popup opened selects it then, unless the person chose already.
+  With no recommended choice nothing is selected and "Confirm" stays disabled.
+
+### Checks (ship/ux-dec-10 at a0a6b230)
+
+- Format and type-check pass; lint 0 errors (the same 2 warnings). Unit tests: desktop 1182 (1
+  new for the filler), daemon 892, mobile 251, client-core 93, protocol 78, daemon-client 56,
+  api-client 76.
+- Specs: supervisor-overview, supervisor-status and supervisor-bots 35 of 35; supervisor and
+  supervisor-mentions 17 of 18 (the same "Escape stops the Supervisor's running turn and the
+  dictation shortcut" test, failing on the base commit too). One lint fix to the spacing check
+  landed after the five changes, in its own commit (a0a6b230).
+- Hand check, light and dark: the four-choice question opens with its recommended choice
+  selected and "Confirm" enabled, its body only the question's own sentence; letters, Up and
+  Down, "Something else" and Enter work. The write approval, the command approval and the failure
+  (no other words) keep their one generic sentence. No mark on the popup's edge. Measured: equal
+  padding, the steps above, buttons under the close button, composer as wide as the popup.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the
@@ -568,3 +632,17 @@ behaviour; rows and Supervisor updates keep theirs. Before and after, light and 
   name can be told apart.
 - DECISION (popup): A letter key or Up and Down pressed while focus is on the page itself (after
   the button it was on went with an answered item) still reaches the dialog's rows.
+- DECISION (popup hierarchy): The popup's padding is step 5 (its earlier side padding) rather
+  than the medium step, so the popup keeps its width of text; every gap inside it is one of the
+  steps 1, 2 and 4.
+- DECISION (popup hierarchy): "Its text starting on the same left edge as the popup's text" is
+  read as the composer's content: its mark sits on the popup's text edge. The field's words can
+  not, with the mark before them. To land on a whole step, the composer's border became a ring
+  (as the popup's own edge is), which takes no room.
+- DECISION (popup hierarchy): The generic sentences are not written by the app; they are what an
+  explanation can say about any item (the test model writes exactly these). The popup leaves them
+  out by matching those three sentences, and keeps them when they are all there is to say.
+  The specs that look for them keep passing for items with nothing else to say; the explanations
+  spec now also has a question whose chat said something, which shows that instead.
+- DECISION (popup hierarchy): Only the first question's recommended choice is preselected, the
+  one the Supervisor's pick is about; a question with a default answer typed in keeps it.
