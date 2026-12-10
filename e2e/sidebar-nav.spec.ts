@@ -96,3 +96,44 @@ test("the sidebar shows no count of active schedules", async ({ page }) => {
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("the sidebar's top rows sit in two groups, apart by the gap above Workspaces", async ({
+  page,
+}) => {
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  const box = async (name: string) => {
+    const element =
+      name === "Supervisor"
+        ? nav.locator("[data-supervisor-nav]")
+        : name === "Overview"
+          ? nav.locator("[data-overview-nav]")
+          : name === "Workspaces"
+            ? nav.getByText("Workspaces", { exact: true }).first()
+            : nav.getByRole("button", { name, exact: true });
+    const found = await element.boundingBox();
+    if (!found) throw new Error(`${name} has no box`);
+    return found;
+  };
+  const gap = async (above: string, below: string) => {
+    const [a, b] = await Promise.all([box(above), box(below)]);
+    return Math.round(b.y - (a.y + a.height));
+  };
+  // Workspaces' heading sits in its section, whose top is where the gap ends.
+  const section = await nav
+    .getByText("Workspaces", { exact: true })
+    .first()
+    .evaluate((element) => {
+      const group = element.closest("nav > div > div");
+      return group?.getBoundingClientRect().top ?? 0;
+    });
+  const pulls = await box("Pull requests");
+  const workspacesGap = Math.round(section - (pulls.y + pulls.height));
+  expect(workspacesGap).toBeGreaterThan(8);
+  // Overview and Supervisor; then Schedules, Webhooks and Pull requests; in their order.
+  expect(await gap("Overview", "Supervisor")).toBeLessThan(4);
+  expect(await gap("Supervisor", "Schedules")).toBe(workspacesGap);
+  expect(await gap("Schedules", "Webhooks")).toBeLessThan(4);
+  expect(await gap("Webhooks", "Pull requests")).toBeLessThan(4);
+});

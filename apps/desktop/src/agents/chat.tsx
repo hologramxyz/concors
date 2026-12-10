@@ -934,8 +934,10 @@ export function Chat({
                 {compact && feedback}
               </div>
             </div>
-            {/* Its thumb floats over the edge, so the chat never moves when it starts to scroll. */}
-            <OverlayScrollbar target={scroll} />
+            {/* Its thumb floats over the edge, so the chat never moves when it starts to scroll. On
+                the Supervisor's page, whose column sits in the middle of the window, no bar shows:
+                it scrolls by wheel, trackpad and keys alone. */}
+            {!framePage && <OverlayScrollbar target={scroll} />}
             <MessageNavigation
               entries={messageIndex.entries}
               viewport={scroll}

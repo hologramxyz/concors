@@ -407,6 +407,45 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   earlier mixed run, "Supervisor uses the unified chat" failed when run right after the customize
   spec (a third "Hello from Codex") and passed alone.
 
+## Follow-ups of Dec 10: scroll bar and sidebar groups (ship/ux-dec-10)
+
+### 1 supervisor-page-no-scroll-bar: done (da56d564)
+
+- The browser's own bar was already hidden on the Supervisor's chat, as on every chat
+  (`HIDE_NATIVE_SCROLLBAR`). The bar that showed is the chat's floating thumb
+  (`OverlayScrollbar`): on this page it sits down the right side of the 760px column, in the
+  middle of the window, and comes out while scrolling and whenever the pointer passes within
+  12px of that edge. The Supervisor's page now leaves the thumb out; ordinary chats keep it.
+- Scrolling is unchanged: wheel, trackpad and keys scroll the same element, and "Latest" still
+  brings the chat to its end. Only dragging the thumb is gone, with the thumb.
+- Spec: supervisor.spec checks no thumb and no native bar's width, then wheel, Latest, Page Up
+  and End. Screenshots after a wheel scroll with the pointer at the column's edge, in
+  `screens/supervisor-page-no-scroll-bar/`.
+
+### 2 sidebar-rows-grouped: done (bc043143)
+
+- Overview and Supervisor, then Schedules, Webhooks and Pull requests, then Workspaces and
+  Previews. The groups are apart by the sidebar's own gap above Workspaces (the column's
+  `space-y-4`); rows within a group keep their 2px. No headers, labels or lines.
+- Spec: sidebar-nav measures the gap between the groups against the gap above Workspaces.
+  Screenshots at 0 and 3 waiting in `screens/sidebar-rows-grouped/`.
+
+### Checks (ship/ux-dec-10 at bc043143)
+
+- Format, type-check pass; lint 0 errors (the same 2 warnings). Unit tests: desktop 1179,
+  daemon 892, mobile 251, client-core 93, protocol 78, daemon-client 56, api-client 76.
+- Specs: supervisor, supervisor-bots, supervisor-status, supervisor-mentions 37 of 38 (the
+  dictation-shortcut test again; 2 of 2 alone); supervisor-overview 15 of 15; sidebar-nav,
+  sidebar-folding, sidebar-polish, sidebar-rail, sidebar-search and composer-menus-sidebar 27
+  of 27.
+- Hand check, light and dark: the sidebar at 0 and 3 waiting in its two groups; the Supervisor
+  page scrolled by the wheel with the pointer at the column's edge: no bar, Latest shown.
+
+### Measured, not changed: a normal sidebar row
+
+- At 1360 wide (root font 13px): Schedules, Webhooks and Pull requests rows are 31px tall; their
+  text is 13px (18.2px line height), weight 400; their icon is 13x13px; the text starts at x=33.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the
@@ -487,3 +526,6 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   (bots and Kanban are out of this branch); its chat column is wider with larger text, and its
   replies show "Worked for 0s", both this branch's chat as it was. The character's pose differs by
   the moment each was captured. Position, size and gradient match.
+- DECISION (Dec 10 follow-ups): The "scroll bar" on the Supervisor page is the chat's floating
+  thumb, not the browser's bar (that one was already hidden there, as on every chat). It is left
+  out on that page only; ordinary chats keep theirs, since the brief asked for no new treatment.
