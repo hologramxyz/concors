@@ -1,7 +1,12 @@
 import { z } from "zod";
-import type { AgentPlanUsage, AgentUsageWindow } from "@concors/protocol";
+import type { AgentBilling, AgentPlanUsage, AgentUsageWindow } from "@concors/protocol";
 import { killTree } from "../../host/kill-tree.ts";
 import type { launch } from "../providers/launch.ts";
+import {
+  ANTIGRAVITY_API_KEY,
+  ANTIGRAVITY_API_KEY_BILLING,
+  ANTIGRAVITY_SUBSCRIPTION_BILLING,
+} from "./billing.ts";
 
 /**
  * Antigravity's quota, as `agy usage --json` reports it: groups of models ("Gemini Models"), each
@@ -80,8 +85,55 @@ export function readAntigravityPlanUsage(body: unknown, now = Date.now()): Agent
   };
 }
 
+/** What `agy usage --json` printed, read as its quota and what the account pays with. */
+export function readAntigravityReport(
+  output: string,
+  now = Date.now(),
+): { usage: AgentPlanUsage; billing: AgentBilling | null } {
+  if (ANTIGRAVITY_API_KEY.test(output))
+    return {
+      usage: {
+        provider: "antigravity",
+        status: "unsupported",
+        planLabel: null,
+        message:
+          "Antigravity is using a Gemini API key, which is charged per token and has no plan limits.",
+        windows: [],
+        fetchedAt: now,
+      },
+      billing: ANTIGRAVITY_API_KEY_BILLING,
+    };
+  // Signed out, it says so in plain text instead of JSON.
+  if (/sign in/i.test(output) && !output.trimStart().startsWith("{"))
+    return {
+      usage: {
+        provider: "antigravity",
+        status: "signed-out",
+        planLabel: null,
+        message: "Sign in to Google to see Antigravity's usage.",
+        windows: [],
+        fetchedAt: now,
+      },
+      billing: null,
+    };
+  let usage: AgentPlanUsage;
+  try {
+    usage = readAntigravityPlanUsage(JSON.parse(output.slice(output.indexOf("{"))), now);
+  } catch {
+    usage = readAntigravityPlanUsage(null, now);
+  }
+  // Quota is only kept for a Google sign-in; turns charged elsewhere have none.
+  return {
+    usage,
+    billing: usage.status === "available" ? ANTIGRAVITY_SUBSCRIPTION_BILLING : null,
+  };
+}
+
 /** Asks `agy` (started by `cli`, which already names the account's folder) for its quota. */
-export function antigravityPlanUsage(cli: typeof launch, cwd: string): Promise<AgentPlanUsage> {
+export function antigravityReport(
+  cli: typeof launch,
+  cwd: string,
+): Promise<{ usage: AgentPlanUsage; billing: AgentBilling | null }> {
   const child = cli("antigravity", ["usage", "--json"], cwd);
   child.stdin.end();
   let output = "";
@@ -98,21 +150,11 @@ export function antigravityPlanUsage(cli: typeof launch, cwd: string): Promise<A
     });
     child.once("close", () => {
       clearTimeout(timer);
-      // Signed out, it says so in plain text instead of JSON.
-      if (/sign in/i.test(output) && !output.trimStart().startsWith("{"))
-        return resolve({
-          provider: "antigravity",
-          status: "signed-out",
-          planLabel: null,
-          message: "Sign in to Google to see Antigravity's usage.",
-          windows: [],
-          fetchedAt: Date.now(),
-        });
-      try {
-        resolve(readAntigravityPlanUsage(JSON.parse(output.slice(output.indexOf("{")))));
-      } catch {
-        resolve(readAntigravityPlanUsage(null));
-      }
+      resolve(readAntigravityReport(output));
     });
   });
+}
+
+export function antigravityPlanUsage(cli: typeof launch, cwd: string): Promise<AgentPlanUsage> {
+  return antigravityReport(cli, cwd).then(({ usage }) => usage);
 }

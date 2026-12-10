@@ -121,6 +121,14 @@ export class TestAgentProvider implements AgentProvider {
     this.requests.push({ method, params });
     if (method === "session/controls")
       return {
+        // As the harnesses report it: a Claude Max sign-in, Codex on an OpenAI API key, and
+        // nothing said by the others.
+        billing:
+          this.provider === "claude"
+            ? { kind: "subscription", plan: "Max", source: null }
+            : this.provider === "codex"
+              ? { kind: "api", plan: null, source: "OpenAI API key" }
+              : null,
         importSessions: true,
         fork: true,
         forkFromTurn: true,

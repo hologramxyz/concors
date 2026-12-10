@@ -461,3 +461,42 @@ test.describe("pinned turn status", () => {
     }
   });
 });
+
+test("the composer warns when a chat bills an API key, and says nothing for a subscription", async ({
+  page,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-billing-"));
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Billing", directory);
+    // The fixture's Codex runs on an OpenAI API key, as Tong's Antigravity ran on a Gemini one.
+    await page.getByRole("button", { name: "New tab options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    const key = page.getByRole("button", { name: "Billing: API key", exact: true });
+    await expect(key).toBeVisible();
+    // Amber, where a subscription's label is muted, so a per-token bill catches the eye.
+    expect(await key.evaluate((element) => getComputedStyle(element).color)).not.toBe(
+      await page
+        .getByRole("button", { name: "Context window" })
+        .evaluate((element) => getComputedStyle(element).color),
+    );
+    await page.screenshot({ path: test.info().outputPath("billing-api-key.png") });
+    await key.click();
+    const explained = page.getByRole("dialog").filter({ hasText: "Billed per token" });
+    await expect(explained).toContainText(
+      "Charged per token to OpenAI API key, not a subscription. To use your ChatGPT plan instead, sign in to Codex with ChatGPT.",
+    );
+    await page.keyboard.press("Escape");
+    await expect(explained).toHaveCount(0);
+
+    // Its Claude Code is signed in to Max: a subscription shows nothing, as only a per-token
+    // bill needs catching.
+    await chooseProvider(page, "Claude Code");
+    await expect(page.getByRole("button", { name: "Context window" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Billing:/ })).toHaveCount(0);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
