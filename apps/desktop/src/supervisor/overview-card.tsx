@@ -167,8 +167,8 @@ export function OverviewCard({
   const files = row.files ? `${row.files} ${row.files === 1 ? "file" : "files"} changed` : "";
   // The item's own controls take clicks above the button that spans it.
   const control = "pointer-events-auto";
-  // A desktop's List row and Board card show asking always, an outline icon button beside the
-  // answers; a phone, on what waits for the person.
+  // A desktop's List row shows asking always, a quiet ghost button set apart from the answers so
+  // it never reads as one more; a phone, on what waits for the person.
   const ask = () =>
     compact ? (
       waiting && <AskButton label="Ask Supervisor" disabled={!canAsk} onClick={() => onAsk()} />
@@ -177,9 +177,10 @@ export function OverviewCard({
         label="Ask Supervisor"
         disabled={!canAsk}
         onClick={() => onAsk()}
-        outline
-        // A List row has room for its words; a Board card keeps the icon.
-        words={layout === "row"}
+        ghost="row"
+        words
+        // Set apart from the answers; on a narrow List, where it is the avatar alone, by less.
+        className="ml-1 @[768px]/list:ml-3"
       />
     );
   // A List row's answers are always on its line, right after its sentence, and stay put as it opens
@@ -323,7 +324,12 @@ export function OverviewCard({
             ) : (
               cardName("flex-1")
             )}
-            <AskButton label="Ask Supervisor" disabled={!canAsk} onClick={() => onAsk()} />
+            <AskButton
+              label="Ask Supervisor"
+              disabled={!canAsk}
+              onClick={() => onAsk()}
+              ghost="card"
+            />
           </div>
           {workspace && cardName()}
           {/* Where it stands in a quiet inset strip, the spinner at its right while it works.

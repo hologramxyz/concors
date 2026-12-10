@@ -1854,6 +1854,10 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
           })(),
           count: buttons.filter((b) => b.getAttribute("aria-label") === "Ask Supervisor").length,
           opacity: getComputedStyle(words ?? icon ?? li).opacity,
+          // A ghost button: no edge and no fill at rest, in the muted text colour.
+          variant: icon?.getAttribute("data-variant") ?? null,
+          fill: icon ? getComputedStyle(icon).backgroundColor : null,
+          edge: icon ? getComputedStyle(icon).borderColor : null,
         };
       });
     const review = qa.getByRole("button", { name: "Review Game QA" });
@@ -1869,14 +1873,16 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
       await composer.fill("");
       await overviewNav(page).click();
     };
-    // An outline button as tall as the answers, the only Ask on the line, at full strength, after
-    // the last answer with the gap the answers keep between them: the avatar and "Ask" where the
-    // List is 768px wide or more, else the avatar alone in a square.
+    // A ghost button as tall as the answers, the only Ask on the line, at full strength, set apart
+    // from the last answer by more than the answers keep between them, so it never reads as one
+    // more: the avatar and "Ask" where the List is 768px wide or more, else the avatar alone in a
+    // square.
     const asking = (at: Awaited<ReturnType<typeof line>>, words: boolean) => {
       expect(at.words).toBe(words);
       if (!words) expect(at.icon).toBe(at.answerHeight);
       expect(at.iconHeight).toBe(at.answerHeight);
-      expect(at.gap).toBe(at.answerGap);
+      expect(at.gap).toBeGreaterThanOrEqual(at.answerGap + (words ? 9 : 3));
+      expect(at.variant).toBe("ghost");
       expect(at.opacity).toBe("1");
       expect(at.count).toBe(1);
       expect(at.overflow).toBeLessThanOrEqual(0.5);
@@ -1888,6 +1894,8 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
       await page.mouse.move(0, 0);
       const words = width >= 768;
       asking(await line(), words);
+      const quiet = await line();
+      expect([quiet.fill, quiet.edge]).toEqual(["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"]);
       const restAt = await layoutOf(qa);
       await review.hover({ position: { x: 8, y: 6 } });
       asking(await line(), words);
