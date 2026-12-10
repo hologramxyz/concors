@@ -388,6 +388,8 @@ export function OverviewCard({
       data-overview-card={layout}
       data-overview-needs-row={waiting ? "" : undefined}
       data-board-card={layout === "card" ? "chat" : undefined}
+      data-motion-id={agent.id}
+      data-motion-group={row.group}
       data-board-done={layout === "card" && row.group === "Done" ? "" : undefined}
       data-selected={selected || undefined}
       className={cn(

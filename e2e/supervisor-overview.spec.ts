@@ -1886,3 +1886,90 @@ test("the Needs you dialog zooms in like other dialogs and slides between items,
     await cleanup();
   }
 });
+
+test("switching List and Board fades the view in, and a card that changes column fades into the new one", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const url = "ws://127.0.0.1:7429/ws";
+  const cleanup = await seedSupervisorWorkspaces(url, { delegate: false });
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "card motion", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    const sent = await control.requestAgent(
+      { kind: "send", sessionId: cleanup.tests, text: "Please approve the test command" },
+      crypto.randomUUID(),
+    );
+    expect(sent.outcome.status).toBe("ok");
+    await expect
+      .poll(() => control.agents.find((agent) => agent.id === cleanup.tests)?.status)
+      .toBe("needs_input");
+    // Every animation a card starts, by the chat it is and what it animates.
+    await page.addInitScript(() => {
+      const started: { id: string; group: string; keys: string }[] = [];
+      (window as unknown as { cardMotion: typeof started }).cardMotion = started;
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (this: Element, frames, options) {
+        const card = this as HTMLElement;
+        if (card.dataset?.["motionId"] && Array.isArray(frames))
+          started.push({
+            id: card.dataset["motionId"],
+            group: card.dataset["motionGroup"] ?? "",
+            keys: Object.keys(frames[0] ?? {}).join(","),
+          });
+        return animate.call(this, frames, options);
+      };
+    });
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const views = page.getByRole("tablist", { name: "Overview view" });
+    // The view that comes in fades in.
+    await views.getByRole("tab", { name: "Board" }).click();
+    await expect(page.locator("[data-board]")).toHaveClass(/fade-in-0/);
+    await views.getByRole("tab", { name: "List" }).click();
+    await expect(page.locator("[data-overview-list]")).toHaveClass(/fade-in-0/);
+    await views.getByRole("tab", { name: "Board" }).click();
+    // Answered, Game QA leaves Needs you and fades into its new column.
+    const card = page
+      .locator('[data-board-column="Needs you"] [data-board-card]')
+      .filter({ hasText: "Game QA" });
+    await card.getByRole("button", { name: "Allow once", exact: true }).click();
+    await expect(card).toHaveCount(0);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (id) =>
+            (
+              window as unknown as { cardMotion: { id: string; group: string; keys: string }[] }
+            ).cardMotion
+              .filter((entry) => entry.id === id && entry.keys === "opacity")
+              .map((entry) => entry.group),
+          cleanup.tests,
+        ),
+      )
+      .toContainEqual(expect.stringMatching(/^(Working|Ready for review|Done)$/));
+    // Under Reduce Motion nothing moves.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const before = await page.evaluate(
+      () => (window as unknown as { cardMotion: unknown[] }).cardMotion.length,
+    );
+    await views.getByRole("tab", { name: "List" }).click();
+    await views.getByRole("tab", { name: "Board" }).click();
+    expect(
+      await page.locator("[data-board]").evaluate((el) => getComputedStyle(el).animationName),
+    ).toBe("none");
+    expect(
+      await page.evaluate(() => (window as unknown as { cardMotion: unknown[] }).cardMotion.length),
+    ).toBe(before);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
+});

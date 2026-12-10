@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useCardMotion } from "./card-motion";
 import { ChevronRight } from "lucide-react";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
@@ -102,6 +103,9 @@ export function OverviewList({
   const ask = onAsk;
   // A row names its workspace only when rows from several are on screen.
   const several = severalWorkspaces(rows);
+  // A row that changes group fades into its new one; the rows around it close up.
+  const scroller = useRef<HTMLDivElement>(null);
+  useCardMotion(scroller);
   const list = (
     // Each row a card of its own, and groups further apart than rows.
     <div className="space-y-4">
@@ -234,11 +238,15 @@ export function OverviewList({
 
   return (
     <div
+      ref={scroller}
       data-overview-list=""
+      data-motion-scroll=""
       // Room at the end for the Supervisor's button, so it never covers a row's actions.
       className={cn(
         // A container, so a row's "Ask Supervisor" shows its words only where the List has room.
         "chat-scroll @container/list h-full min-h-0 overflow-y-auto pt-2 pb-[calc(var(--mobile-safe-bottom,0px)+88px)]",
+        // Switched to from the Board, it fades in (not under Reduce Motion).
+        "duration-150 motion-safe:animate-in motion-safe:fade-in-0",
         // The page's own side padding, as the toolbar's and the Board's.
         compact ? "px-3" : "px-4",
       )}

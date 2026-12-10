@@ -1,4 +1,6 @@
+import { useRef } from "react";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
+import { useCardMotion } from "./card-motion";
 import { GroupCount } from "./overview";
 import { GroupIcon, OverviewCard } from "./overview-card";
 import { groupEmptyWords } from "./group-empty";
@@ -46,12 +48,17 @@ export function SupervisorBoard({
   );
   // A card names its workspace only when cards from several are on screen.
   const several = severalWorkspaces(rows);
+  // A card that changes column fades into its new one; the cards around it close up.
+  const board = useRef<HTMLDivElement>(null);
+  useCardMotion(board);
   return (
     // The page's own side padding, as the toolbar's and the List's; short of room, the columns keep
     // their width and the board scrolls sideways.
     <div
+      ref={board}
       data-board=""
-      className="chat-scroll flex min-h-0 min-w-0 flex-1 gap-3.5 overflow-x-auto px-4 pt-2 pb-4"
+      // Switched to from the List, it fades in (not under Reduce Motion).
+      className="chat-scroll flex min-h-0 min-w-0 flex-1 gap-3.5 overflow-x-auto px-4 pt-2 pb-4 duration-150 motion-safe:animate-in motion-safe:fade-in-0"
     >
       {overviewGroups.map((title) => {
         const all = rows.filter((row) => row.group === title);
@@ -60,6 +67,7 @@ export function SupervisorBoard({
           <div
             key={title}
             data-board-column={title}
+            data-motion-scroll=""
             // Its header and its cards on the page's ground, no lane; room at its end for the
             // Supervisor's button, so it never covers a card. A pixel each side keeps the cards'
             // edge from being cut.

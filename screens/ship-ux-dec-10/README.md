@@ -172,6 +172,19 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   supervisor-status, supervisor-bots, supervisor, supervisor-mentions, setup: 56 of 57 (the
   flaky dictation-shortcut test); mobile direct Supervisor specs 7.
 
+### C2 view-and-column-motion: done
+
+- Switching List and Board: the view that comes in fades in (150ms), with the app's own animation
+  utilities. Screenshots are stills of each view, since the motion itself is short.
+- A card (or a List row) that changes group fades into its new column or group, and the cards
+  around where it was and where it lands slide to their new places, closing the gap; a new chat
+  fades in. Done with the browser's own animation API in a small hook (`card-motion.ts`): no new
+  dependency. Nothing moves on first draw or under Reduce Motion.
+- New spec: "switching List and Board fades the view in, and a card that changes column fades into
+  the new one".
+- Checks: format, lint, type-check, unit tests (1143); supervisor-customize, supervisor-overview,
+  supervisor-status, supervisor-bots, supervisor: 52 pass; mobile direct Supervisor specs 7.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the
@@ -212,6 +225,9 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   large avatar and the dialog's preview run the live 3D character, so a page never starts more
   than two WebGL views for it. The mention mark in the composer and the Supervisor's avatar on
   the phone keep its own avatar: not done in this step.
+- DECISION: The view switch fades the new view in rather than cross-fading both: keeping the old
+  view mounted while it fades out would keep two copies of Overview live at once. The old view
+  goes at once and the new one fades in over 150ms.
 - DECISION: Below a 720px List the workspace shows under the chat's name rather than in its own
   column; a separate column does not fit beside two answers and asking at that width.
 - DECISION: The supervisor.spec "Escape stops the Supervisor's running turn and the dictation
