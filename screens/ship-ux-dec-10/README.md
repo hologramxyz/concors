@@ -616,6 +616,21 @@ after, light and dark, in `screens/needs-you-popup-hierarchy/`.
   (no other words) keep their one generic sentence. No mark on the popup's edge. Measured: equal
   padding, the steps above, buttons under the close button, composer as wide as the popup.
 
+### Text hierarchy and spacing on feat/supervisor-customize (merge 27b6a106, then 536de949)
+
+- ship/ux-dec-10 merged with a merge commit. Conflicts: the popup (the avatar block went, as on
+  ship; the composer takes ship's spacing and keeps this branch's character mark, still, at
+  16px) and this README (both kept). The five changes came in otherwise unchanged.
+- 536de949: supervisor-customize no longer looks for the character on the popup's top edge; it
+  checks the composer's still mark and that it is the popup's only one.
+- Checks at 536de949: format, type-check pass; lint 0 errors (the same 2 warnings). Unit tests:
+  desktop 1199, daemon 894, protocol 82, mobile 251, client-core 93, daemon-client 56,
+  api-client 76. Specs: supervisor-overview, supervisor-status and supervisor-bots 35 of 35;
+  supervisor and supervisor-mentions 18 of 18; supervisor-customize and its phone spec 6 of 6.
+- Hand check, light and dark, the same four items, keys and measurements as on ship: all as
+  there, the character only in the composer. Screenshots in
+  `screens/needs-you-popup-hierarchy/feat/`.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the
