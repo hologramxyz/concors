@@ -587,7 +587,8 @@ function pickRow(row: HTMLElement) {
 /**
  * A question's choices in the Needs you dialog, as plain rows: a small letter key, the label, the
  * Supervisor's pick marked "Recommended", and a choice's description as one muted line under its
- * label. The chosen row is filled; nothing is drawn as a line. "Something else" is the last row,
+ * label. The chosen row keeps a quiet fill and its letter key is the marker, in the primary colour
+ * at full contrast; nothing is drawn as a line. "Something else" is the last row,
  * with its own letter, and turns into a text field when chosen. Up and Down move the choice and
  * Enter confirms it.
  */
@@ -622,7 +623,7 @@ function PlainChoices({
   const key = (index: number, selected: boolean) => (
     <span
       aria-hidden
-      className={`flex size-[18px] shrink-0 items-center justify-center rounded text-xs text-muted-foreground tabular-nums transition-colors ${selected ? "bg-background" : "bg-muted"}`}
+      className={`flex size-[18px] shrink-0 items-center justify-center rounded text-xs tabular-nums transition-colors ${selected ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}
     >
       {letterOf(index)}
     </span>
