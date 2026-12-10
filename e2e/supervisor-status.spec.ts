@@ -124,12 +124,15 @@ test("opening the Supervisor answers in plain words with chat cards, answers not
     await expect(answer.getByRole("button", { name: /^Allow/ })).toHaveCount(0);
     await expectSuggestion(popup, "Allow the safe request");
 
-    // A card that waits on the person opens in place as an open Overview row: what it asks shown
-    // at once, its answers in outline with the pick's subtle emphasis; pressed again, it shuts.
+    // A card that waits on the person opens in place as an open Overview row: the command behind
+    // "Show command", its answers in outline with the pick's subtle emphasis; pressed again, it
+    // shuts.
     const toggle = qa.getByRole("button", { name: /Game QA/ });
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     const body = qa.locator("[data-status-body]");
+    await expect(body.locator("pre")).toHaveCount(0);
+    await body.getByRole("button", { name: "Show command" }).click();
     await expect(body.locator("pre")).toHaveText("pnpm test");
     await expect(body.getByRole("button", { name: "Allow once", exact: true })).toHaveAttribute(
       "data-variant",

@@ -68,6 +68,8 @@ export function QuickApproval({
         size="xs"
         variant={variant("allow", outline ? "outline" : "default")}
         data-picked={pick === "allow" || undefined}
+        // A full tap on a phone.
+        className="mobile-hit-area"
         disabled={busy || answered || !ready}
         onClick={() => void respond(choices.allow)}
       >
@@ -77,6 +79,7 @@ export function QuickApproval({
         size="xs"
         variant={variant("decline", "outline")}
         data-picked={pick === "decline" || undefined}
+        className="mobile-hit-area"
         disabled={busy || answered || !ready}
         onClick={() => void respond(choices.decline)}
       >

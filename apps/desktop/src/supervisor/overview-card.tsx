@@ -13,7 +13,10 @@ import { reviewKey, type OverviewGroup, type OverviewRow } from "./overview-mode
 import { OverviewReview } from "./overview-review";
 import { useLiveWords } from "./live-words";
 import { plainStatus } from "./plain-status";
+import { QuickAnswer } from "./quick-answer";
+import { quickAnswers } from "./quick-answers";
 import { QuickApproval } from "./quick-approval";
+import { quickChoices } from "./quick-choices";
 import { supervisorAgentName } from "./reference-context";
 import { TryAgain } from "./try-again";
 
@@ -67,9 +70,9 @@ const SENTENCE_KEPT = 12;
  * other its chat; its own controls sit above it. A desktop List's Needs you row instead expands in
  * place, like a to-do, into a card: under its line, why it waits and what it asks, shown at once.
  * Its answers sit on its line 12px after its sentence, always shown and in the same place open or
- * shut, the sentence giving way so they fit; a question's is "Answer", which opens it to its choices
- * under the line. Asking sits at the right, shown while the row is hovered, focused or open. Escape
- * inside it folds it again.
+ * shut, the sentence giving way so they fit; a question offers its few short choices, or "Answer",
+ * which opens it to its choices under the line. Asking sits at the right, shown while the row is
+ * hovered, focused or open. Escape inside it folds it again.
  *
  * Two sizes only: the body size for names and where a List row stands, the small size for the rest.
  * Chat names in medium and the foreground colour; workspaces, ages, counts and where an item stands
@@ -143,6 +146,8 @@ export function OverviewCard({
   const sentence = plainStatus(row, useLiveWords(agent.id));
   const approval = agent.pending[0]?.kind === "approval" ? agent.pending[0] : undefined;
   const question = agent.pending[0]?.kind === "questions";
+  // One question with a few choices is answered right here, a press per choice.
+  const quick = question && agent.pending[0] ? quickAnswers(agent.pending[0]) : null;
   const paused = needs?.action === "Queue paused";
   const name = agent.supervisor ? "Supervisor" : supervisorAgentName(agent);
   const title = workspace ? `${workspace} / ${name}` : name;
@@ -170,18 +175,29 @@ export function OverviewCard({
       />
     );
   // A List row's answers are always on its line, right after its sentence, and stay put as it opens
-  // and shuts. A question's is "Answer", which opens it; open, its choices are its answers.
+  // and shuts. A question with a few short choices offers them; any other question's is "Answer",
+  // which opens its review (never its chat); open, its choices are its answers. A request nothing
+  // here can answer (a plan, a change of permissions, a tool's form) opens its chat.
   const answers = waiting && !(question && expand && open) && (
     <span data-overview-answers="" className="flex shrink-0 items-center gap-2">
-      {question && expand ? (
+      {quick && agent.pending[0] ? (
+        <QuickAnswer
+          key={agent.pending[0].id}
+          agent={agent}
+          pending={agent.pending[0]}
+          className={control}
+          emphasis={expand ? open : compact}
+        />
+      ) : question && expand ? (
         <Button size="xs" variant="outline" className={control} onClick={expand.onToggle}>
           Answer
         </Button>
-      ) : approval ? (
+      ) : approval && quickChoices(approval) ? (
         // Shut rows and Board cards show every answer alike; the pick is emphasised only where
         // "My pick" says it: an open row, the Needs you dialog, and a phone as before.
         <QuickApproval
           agent={agent}
+          key={approval.id}
           pending={approval}
           className={control}
           outline

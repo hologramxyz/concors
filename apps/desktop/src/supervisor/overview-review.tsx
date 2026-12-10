@@ -11,6 +11,7 @@ import { pickOf, plainParagraphs, useExplanation } from "./explanation";
 import { trimClampEnd } from "./finished-notice";
 import type { OverviewRow } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
+import { quickChoices } from "./quick-choices";
 import { TryAgain } from "./try-again";
 import { supervisorAgentName } from "./reference-context";
 
@@ -18,8 +19,9 @@ import { supervisorAgentName } from "./reference-context";
  * What a Needs you item waits on, and its answers. In the dialog: a header that steps through the
  * items, its title and chat, then what it is. `inline`, under its List row's own line, which already
  * says what it needs, links its chat and holds asking and the answers: only the written explanation
- * (nothing while there is none), then what "Details" holds in the dialog, shown at once in the same
- * box, or a question's choices with their answer.
+ * (nothing while there is none), then the request: a command or a change behind "Show command" or
+ * "Show changes", closed at first as in the dialog, anything else shown at once; or a question's
+ * choices with their answer.
  */
 export function OverviewReview({
   row,
@@ -135,7 +137,11 @@ export function OverviewReview({
       <span className="[text-box:trim-both_cap_alphabetic]">{askLabel}</span>
     </button>
   );
-  // What "Details" holds: the request's own box, a failure's whole error, and what it may grant.
+  // What the details control is called: what it shows, when it is a command or a change.
+  const command = review?.kind === "command" || (!!approval && !review && !!row.needs?.code);
+  const change = review?.kind === "write" || review?.kind === "edit";
+  const detailsLabel = command ? "Show command" : change ? "Show changes" : "Show details";
+  // What it holds: the request's own box, a failure's whole error, and what it may grant.
   const request = (
     <>
       {error && <ApprovalDetailsView view={{ kind: "input", text: error }} />}
@@ -247,15 +253,18 @@ export function OverviewReview({
         </p>
       )}
       {/* The request itself (a command, a change, a file, what waits in a paused queue) and a
-          failure's whole error, behind "Details", closed at first: the title and the explanation
+          failure's whole error, behind "Show command", "Show changes" or "Show details", closed at first: the title and the explanation
           say what it is in plain words. */}
       {(review || fallback || waiting || error) && (
         <div className="flex min-h-0 flex-col" data-overview-review-details="">
-          {inline ? (
-            // Open under its row, nothing to open again: the same box, at once.
+          {inline && !approval ? (
+            // Under its row, what is no request's raw input (what a paused queue holds, a
+            // failure's error) shows at once: nothing to open again.
             <div className="flex min-h-0 flex-col gap-2">{request}</div>
           ) : (
-            <ApprovalReview label="Details">
+            // A request's raw input is closed at first, here and in the dialog, under a control
+            // named for what it holds.
+            <ApprovalReview label={detailsLabel}>
               <div className="flex min-h-0 flex-col gap-2 pt-2">{request}</div>
             </ApprovalReview>
           )}
@@ -297,6 +306,12 @@ export function OverviewReview({
             </Button>
           )}
           {approval && <QuickApproval key={approval.id} agent={agent} pending={approval} />}
+          {/* A plan or a change of permissions is decided in its chat, as its card says. */}
+          {approval && !quickChoices(approval) && (
+            <Button size="xs" variant="outline" onClick={onOpen}>
+              Open chat
+            </Button>
+          )}
           {failed && <TryAgain key={agent.turnId ?? agent.id} agent={agent} />}
           {pending?.kind === "questions" && (
             <div ref={setAnswers} className="flex flex-wrap items-center gap-1.5" />

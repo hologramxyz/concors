@@ -81,10 +81,10 @@ test("Overview counts what needs you, and its board's card opens the review", as
   const card = page.getByRole("dialog", { name: "Review Needs you item" });
   await expect(card.getByRole("status")).toHaveText(new RegExp(`^Needs you \\d+ of ${total}$`));
   // Its title in plain words, no "Approve:" and no path. Its own item, so no chat line; behind
-  // "Details", the file, the full path only in the tooltip.
+  // "Show changes", the file, the full path only in the tooltip.
   await expect(card.getByRole("heading")).toHaveText("Wants to write haiku.txt");
   await expect(card.getByRole("link")).toHaveCount(0);
-  await card.getByRole("button", { name: "Details" }).click();
+  await card.getByRole("button", { name: "Show changes" }).click();
   const file = card.locator("[data-overview-review-details] p", { hasText: /^haiku\.txt$/ });
   await expect(file).toHaveText("haiku.txt");
   await file.hover();
@@ -166,10 +166,10 @@ test("a question card on the board answers from the Needs you review", async ({ 
     .locator('[data-board-column="Needs you"] [data-board-card]')
     .filter({ hasText: "Which color?" });
   await expect(card).toHaveCount(1);
-  // In its footer: its age at the left, then Answer, the size and outline style of every answer
-  // on Overview, then asking the Supervisor at the right edge: the List's outline icon button,
-  // named by its tooltip, always shown.
-  const answer = card.getByRole("button", { name: "Answer", exact: true });
+  // In its footer: its age at the left, then its one choice as its answer ("Blue"), the size and
+  // outline style of every answer on Overview, then asking the Supervisor at the right edge: the
+  // List's outline icon button, named by its tooltip, always shown.
+  const answer = card.getByRole("button", { name: "Blue", exact: true });
   await expect(answer).toHaveAttribute("data-size", "xs");
   await expect(answer).toHaveAttribute("data-variant", "outline");
   const ask = card.getByRole("button", { name: "Ask Supervisor", exact: true });
@@ -203,7 +203,8 @@ test("a question card on the board answers from the Needs you review", async ({ 
     }),
   ).toBe(1);
   await composer.fill("");
-  await answer.click();
+  // The card itself opens the review, where the question can be answered in full.
+  await card.getByRole("button", { name: /^Review / }).click({ position: { x: 8, y: 6 } });
   const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
   await expect(dialog.getByRole("heading")).toHaveText("Which color?");
   await dialog.getByRole("radio").first().click();

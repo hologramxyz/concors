@@ -356,9 +356,9 @@ describe("the pending block", () => {
 
   it("reads the chat, then the request in its Overview row's words, what it runs, then its answers", () => {
     const html = render(notice(approval("pnpm test")));
-    // No state label and no details toggle: the command shows at once, in its box.
+    // No state label; the command waits behind "Show command", closed at first.
     expect(text(html)).toBe(
-      "Star Catcher / Game QA Wants to run a command pnpm test Allow once Decline",
+      "Star Catcher / Game QA Wants to run a command Show command Allow once Decline",
     );
     expect(html).toContain('data-variant="outline"');
     expect(html).not.toContain('data-variant="default"');
@@ -368,7 +368,7 @@ describe("the pending block", () => {
   it("puts the instructions queued behind it under the command, above the buttons", () => {
     const tail = "Answer it here or in that chat. 2 follow-up instruction(s) are queued behind it.";
     expect(text(render(notice(approval("pnpm test", tail))))).toBe(
-      "Star Catcher / Game QA Wants to run a command 2 instructions queued behind this pnpm test Allow once Decline",
+      "Star Catcher / Game QA Wants to run a command 2 instructions queued behind this Show command Allow once Decline",
     );
   });
 
