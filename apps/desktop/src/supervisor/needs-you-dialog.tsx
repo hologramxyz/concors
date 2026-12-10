@@ -2,26 +2,22 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useSupervisorName } from "./supervisor-identity";
 import { ArrowUp } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group";
 import { shortAge } from "@/lib/format-date";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import type { ReviewState } from "./needs-you-rows";
-import { plainStatus } from "./plain-status";
+import { reviewTitle } from "./plain-status";
 import { shortPaths } from "./card-path";
 import { reviewKey, severalWorkspaces, type OverviewRow } from "./overview-model";
 import { OverviewReview } from "./overview-review";
+import { BotIcon } from "./bot-icon";
 
 /**
  * The review of what needs the person, as a centred dialog over the dimmed page: opened from a List
  * row or a Board card on that item, or from the Supervisor's Needs you count on the oldest. Its
  * previous and next step through the rest; once an item is answered it moves on to the next one
  * still waiting, and closes when none are left. Escape, its close button and the dimmed area close
- * it. Under it, a reply box sends the person's words to the Supervisor about this item.
+ * it. The Supervisor's avatar sits centred on its top edge, and under it, as a surface of its own,
+ * a one-line composer sends the person's words to the Supervisor about this item.
  */
 export function NeedsYouDialog({
   workspace,
@@ -74,7 +70,9 @@ export function NeedsYouDialog({
     setError(null);
   };
   const age = active ? shortAge(active.updatedAt, now) : "";
-  const title = active ? plainStatus(active) : "";
+  // One short line: a question's question sentence, an approval's fixed phrase; the rest of a
+  // question's words lead its body.
+  const { title, rest } = active ? reviewTitle(active) : { title: "", rest: "" };
   const send = async () => {
     if (!active || !reply.trim() || sending) return;
     setSending(true);
@@ -105,82 +103,98 @@ export function NeedsYouDialog({
           event.preventDefault();
           if (returnFocus.current && opener.current?.isConnected) opener.current.focus();
         }}
-        className="max-w-[480px] gap-0 p-5"
+        // The popup and its composer are two surfaces: the dialog itself draws neither.
+        className="max-w-[480px] gap-2 overflow-visible bg-transparent p-0 ring-0"
       >
         {/* Named for assistive tech without a second heading: the item's own title is the heading. */}
         <DialogTitle asChild>
           <span className="sr-only">Review Needs you item</span>
         </DialogTitle>
+        <div className="relative flex min-h-0 flex-col">
+          {/* The Supervisor's avatar, centred on the popup's top edge. */}
+          <span
+            data-needs-you-avatar=""
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2"
+          >
+            <BotIcon
+              shape="supervisor"
+              className="size-[40px] text-foreground"
+              aria-hidden="true"
+            />
+          </span>
+          <div
+            data-needs-you-popup=""
+            className="chat-scroll min-h-0 overflow-y-auto overscroll-contain rounded-xl bg-popover px-5 pt-7 pb-5 text-popover-foreground ring-1 ring-foreground/10"
+          >
+            {active && (
+              <OverviewReview
+                row={active}
+                workspace={several ? (names.get(active.agent.projectId) ?? "") : ""}
+                title={title}
+                lead={rest}
+                waited={age === "now" ? "Waiting since just now" : `Waiting ${age}`}
+                short={short}
+                index={position}
+                count={keys.length}
+                onMove={(offset) => {
+                  const key = keys[position + offset];
+                  if (!key) return;
+                  setReview({
+                    key,
+                    following: keys.slice(position + offset + 1),
+                    direction: offset > 0 ? "next" : "previous",
+                  });
+                }}
+                step={{ key: reviewKey(active), direction: review?.direction }}
+                onClose={close}
+                onOpen={() => {
+                  returnFocus.current = false;
+                  close();
+                  onOpenAgent(active.agent.id);
+                }}
+              />
+            )}
+          </div>
+        </div>
         {active && (
-          <OverviewReview
-            row={active}
-            workspace={several ? (names.get(active.agent.projectId) ?? "") : ""}
-            title={title}
-            waited={age === "now" ? "Waiting since just now" : `Waiting ${age}`}
-            short={short}
-            index={position}
-            count={keys.length}
-            onMove={(offset) => {
-              const key = keys[position + offset];
-              if (!key) return;
-              setReview({
-                key,
-                following: keys.slice(position + offset + 1),
-                direction: offset > 0 ? "next" : "previous",
-              });
-            }}
-            step={{ key: reviewKey(active), direction: review?.direction }}
-            onClose={close}
-            onOpen={() => {
-              returnFocus.current = false;
-              close();
-              onOpenAgent(active.agent.id);
-            }}
-          />
-        )}
-        {active && (
-          // Pinned under the item: words about it go to the Supervisor with its chat mentioned.
+          // Pinned under the popup, the chat composer's own surface in its one-line form: words
+          // about this item go to the Supervisor with its chat mentioned.
           <form
             data-needs-you-reply=""
-            className="-mx-5 mt-4 shrink-0 border-t px-5 pt-4"
+            className="shrink-0"
             onSubmit={(event) => {
               event.preventDefault();
               void send();
             }}
           >
-            <InputGroup className="h-auto flex-col">
-              <InputGroupAddon align="block-start" className="min-w-0 font-normal">
-                <label
-                  htmlFor="needs-you-reply"
-                  className="line-clamp-1 min-w-0 text-xs break-all text-muted-foreground"
-                >
-                  {`About: ${title}`}
-                </label>
-              </InputGroupAddon>
-              <div className="flex w-full min-w-0 items-center">
-                <InputGroupInput
-                  id="needs-you-reply"
-                  className="text-ui md:text-ui"
-                  value={reply}
-                  disabled={!canAsk || sending}
-                  placeholder={`Message ${supervisorName}`}
-                  maxLength={15000}
-                  onChange={(event) => setReply(event.target.value)}
-                />
-                <InputGroupButton
-                  type="submit"
-                  size="icon-xs"
-                  variant="default"
-                  aria-label={`Send to ${supervisorName}`}
-                  className="mr-1.5"
-                  disabled={!canAsk || sending || !reply.trim()}
-                >
-                  <ArrowUp />
-                </InputGroupButton>
-              </div>
-            </InputGroup>
+            <div className="flex items-center gap-2 rounded-2xl border bg-background p-2 shadow-sm focus-within:border-primary/40">
+              <BotIcon
+                shape="supervisor"
+                className="ml-1 size-4 shrink-0 text-foreground"
+                aria-hidden="true"
+              />
+              <input
+                id="needs-you-reply"
+                aria-label={`Ask ${supervisorName} about this`}
+                className="min-w-0 flex-1 bg-transparent text-ui outline-none placeholder:text-muted-foreground disabled:opacity-50"
+                value={reply}
+                disabled={!canAsk || sending}
+                placeholder={`Ask ${supervisorName} about this`}
+                maxLength={15000}
+                onChange={(event) => setReply(event.target.value)}
+              />
+              <button
+                type="submit"
+                aria-label={`Send to ${supervisorName}`}
+                className="rounded-lg bg-primary p-2 text-primary-foreground disabled:opacity-30"
+                disabled={!canAsk || sending || !reply.trim()}
+              >
+                <ArrowUp className="size-4" />
+              </button>
+            </div>
             {error && (
-              <p role="alert" className="mt-2 text-xs text-destructive">
+              <p role="alert" className="mt-2 px-1 text-xs text-destructive">
                 {error}
               </p>
             )}

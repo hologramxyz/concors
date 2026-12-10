@@ -19,6 +19,7 @@ export function PendingInput({
   embeddedTitle,
   embeddedActions,
   frameless = false,
+  plain = false,
   asker,
   recommended,
   onRespond,
@@ -46,6 +47,12 @@ export function PendingInput({
    */
   frameless?: boolean;
   /**
+   * An embedded question in the Needs you dialog: no frame, no group header, its choices plain rows
+   * each with a letter key, and "Something else" the last row, a text field once chosen. Up and
+   * Down move the choice, a letter picks one, Enter confirms; its button is "Confirm".
+   */
+  plain?: boolean;
+  /**
    * Who asks, in the Supervisor's own chat: its question reads "Supervisor needs your input", never
    * the name of the provider it runs on.
    */
@@ -61,6 +68,10 @@ export function PendingInput({
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const [other, setOther] = useState<Record<string, string>>(() =>
     Object.fromEntries(pending.questions.map((q) => [q.id, q.defaultValue ?? ""])),
+  );
+  // As plain rows, which questions' "Something else" row is a text field: one with words already.
+  const [otherOpen, setOtherOpen] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(pending.questions.map((q) => [q.id, !!q.defaultValue])),
   );
   const heading =
     asker && pending.kind === "questions" ? `${asker} needs your input` : pending.title;
@@ -121,27 +132,67 @@ export function PendingInput({
   // outline answer every answer there is.
   // Embedded on an Overview card or in the Needs you dialog, the body size those use.
   const textSize = frameless || embeddedQuestion ? "text-ui" : "text-sm";
+  const unanswered = pending.questions.some(
+    (q) => q.required !== false && !answers[q.id]?.length && !other[q.id]?.trim(),
+  );
   const submitButton = (
     <Button
       {...(frameless ? { size: "xs" as const, variant: "outline" as const } : {})}
       type="submit"
       form={formId}
-      disabled={
-        disabled ||
-        pending.questions.some(
-          (q) => q.required !== false && !answers[q.id]?.length && !other[q.id]?.trim(),
-        )
-      }
+      disabled={disabled || unanswered}
     >
       {pending.elicitation?.url
         ? "Authentication completed"
-        : pending.questions.length > 1
-          ? "Submit answers"
-          : pending.questions.length
-            ? "Submit answer"
-            : "Continue"}
+        : plain
+          ? "Confirm"
+          : pending.questions.length > 1
+            ? "Submit answers"
+            : pending.questions.length
+              ? "Submit answer"
+              : "Continue"}
     </Button>
   );
+  // As plain rows: a letter picks its row anywhere in the dialog but a text field, and Up and Down
+  // move the choice from outside the rows too (focus starts on the dialog's own buttons).
+  useEffect(() => {
+    if (!plain || pending.kind !== "questions") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      const root = section.current;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const dialog = root?.closest<HTMLElement>('[role="dialog"]') ?? root;
+      // Focus can fall to the page itself when the button it was on goes (an answered item).
+      if (!root || !dialog || !target || !(dialog.contains(target) || target === document.body))
+        return;
+      if (target.closest("input, textarea, select, [contenteditable='true']")) return;
+      const groups = Array.from(root.querySelectorAll<HTMLElement>("[data-plain-choices]"));
+      const group = groups.find((element) => element.contains(target)) ?? groups[0];
+      if (!group) return;
+      const rows = Array.from(group.querySelectorAll<HTMLElement>("[data-choice-row]"));
+      if (/^[a-z]$/i.test(event.key)) {
+        const row = rows[event.key.toLowerCase().charCodeAt(0) - 97];
+        if (!row) return;
+        event.preventDefault();
+        pickRow(row);
+      } else if (
+        (event.key === "ArrowDown" || event.key === "ArrowUp") &&
+        !group.contains(target)
+      ) {
+        event.preventDefault();
+        const at = rows.findIndex((row) => row.getAttribute("aria-checked") === "true");
+        const next =
+          at < 0
+            ? event.key === "ArrowDown"
+              ? rows[0]
+              : rows.at(-1)
+            : rows[(at + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length];
+        if (next) pickRow(next);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [plain, pending.kind]);
   return (
     <section
       ref={section}
@@ -150,7 +201,7 @@ export function PendingInput({
       data-pending-input
       // An approval stays whole above the composer, its answers always in view: it is capped to
       // the room the chat can give it, and its details scroll inside it, never the dock around it.
-      className={`selectable min-w-0 overflow-hidden ${frameless ? "" : "rounded-xl border bg-card shadow-sm"} ${pending.kind === "approval" ? "flex max-h-[max(calc(100cqh-12rem),12rem)] flex-col" : ""}`}
+      className={`selectable min-w-0 overflow-hidden ${frameless || plain ? "" : "rounded-xl border bg-card shadow-sm"} ${pending.kind === "approval" ? "flex max-h-[max(calc(100cqh-12rem),12rem)] flex-col" : ""}`}
     >
       <header
         hidden={embeddedQuestion}
@@ -266,7 +317,7 @@ export function PendingInput({
             });
           }}
         >
-          <div className={frameless ? "space-y-5" : "space-y-5 px-4 pt-3 pb-4"}>
+          <div className={frameless || plain ? "space-y-5" : "space-y-5 px-4 pt-3 pb-4"}>
             {pending.elicitation?.url && (
               <a
                 href={pending.elicitation.url}
@@ -289,7 +340,7 @@ export function PendingInput({
                   q.placeholder ?? (q.options?.length ? "Something else…" : "Type your answer…"),
                 required: q.required !== false && !answers[q.id]?.length,
                 disabled,
-                className: `w-full min-w-0 rounded-lg border bg-background px-3 py-2 ${textSize} outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:opacity-50`,
+                className: `w-full min-w-0 rounded-lg ${plain ? "bg-muted" : "border bg-background"} px-3 py-2 ${textSize} outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:opacity-50`,
                 maxLength: 16000,
               };
               // Codex labels its questions "Question N" itself; that only repeats the numbering.
@@ -302,7 +353,7 @@ export function PendingInput({
               return (
                 <fieldset key={q.id} className="min-w-0 space-y-2.5">
                   <legend className="w-full">
-                    {header && (
+                    {header && !plain && (
                       <span
                         className={`mb-1 block ${frameless ? "text-xs" : "text-[11px]"} font-medium tracking-wide text-muted-foreground uppercase`}
                       >
@@ -312,7 +363,11 @@ export function PendingInput({
                     <span
                       className={`block ${textSize} leading-snug font-medium break-words text-foreground`}
                     >
-                      {embeddedQuestion && q.question.trim() === embeddedTitle?.trim() ? (
+                      {/* Said by the card's title already: its first question, as plain rows. */}
+                      {embeddedQuestion &&
+                      (plain
+                        ? questionIndex === 0
+                        : q.question.trim() === embeddedTitle?.trim()) ? (
                         <span className="sr-only">{q.question}</span>
                       ) : (
                         q.question
@@ -327,108 +382,142 @@ export function PendingInput({
                   {q.multiSelect && !!q.options?.length && (
                     <p className="text-xs text-muted-foreground">Choose all that apply.</p>
                   )}
-                  {!!q.options?.length && (
-                    <div
-                      role={q.multiSelect ? "group" : "radiogroup"}
-                      aria-label={q.question}
-                      className="space-y-1.5"
-                    >
-                      {q.options.map((option, optionIndex) => {
-                        const selected = answers[q.id]?.includes(option.label) ?? false;
-                        return (
-                          <button
-                            type="button"
-                            role={q.multiSelect ? "checkbox" : "radio"}
-                            aria-checked={selected}
-                            tabIndex={
-                              q.multiSelect ||
-                              selected ||
-                              (!answers[q.id]?.length && optionIndex === 0)
-                                ? 0
-                                : -1
-                            }
-                            onKeyDown={(event) => {
-                              if (
+                  {plain && !!q.options?.length ? (
+                    <PlainChoices
+                      question={q}
+                      chosen={answers[q.id] ?? []}
+                      otherOpen={!!otherOpen[q.id]}
+                      field={field}
+                      recommended={recommended}
+                      disabled={disabled}
+                      ready={!disabled && !unanswered}
+                      onChoose={(label) => {
+                        const selected = answers[q.id]?.includes(label) ?? false;
+                        setAnswers((current) => ({
+                          ...current,
+                          [q.id]: q.multiSelect
+                            ? selected
+                              ? (current[q.id] ?? []).filter((v) => v !== label)
+                              : [...(current[q.id] ?? []), label]
+                            : [label],
+                        }));
+                        if (!q.multiSelect) {
+                          setOther((current) => ({ ...current, [q.id]: "" }));
+                          setOtherOpen((current) => ({ ...current, [q.id]: false }));
+                        }
+                      }}
+                      onOther={() => {
+                        setOtherOpen((current) => ({ ...current, [q.id]: true }));
+                        if (!q.multiSelect) setAnswers((current) => ({ ...current, [q.id]: [] }));
+                      }}
+                      onOtherText={changeText}
+                    />
+                  ) : (
+                    !!q.options?.length && (
+                      <div
+                        role={q.multiSelect ? "group" : "radiogroup"}
+                        aria-label={q.question}
+                        className="space-y-1.5"
+                      >
+                        {q.options.map((option, optionIndex) => {
+                          const selected = answers[q.id]?.includes(option.label) ?? false;
+                          return (
+                            <button
+                              type="button"
+                              role={q.multiSelect ? "checkbox" : "radio"}
+                              aria-checked={selected}
+                              tabIndex={
                                 q.multiSelect ||
-                                ![
-                                  "ArrowDown",
-                                  "ArrowRight",
-                                  "ArrowUp",
-                                  "ArrowLeft",
-                                  "Home",
-                                  "End",
-                                ].includes(event.key)
-                              )
-                                return;
-                              event.preventDefault();
-                              const choices = Array.from(
-                                event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
-                                  '[role="radio"]',
-                                ) ?? [],
-                              );
-                              const index =
-                                event.key === "Home"
+                                selected ||
+                                (!answers[q.id]?.length && optionIndex === 0)
                                   ? 0
-                                  : event.key === "End"
-                                    ? choices.length - 1
-                                    : (optionIndex +
-                                        (["ArrowDown", "ArrowRight"].includes(event.key) ? 1 : -1) +
-                                        choices.length) %
-                                      choices.length;
-                              choices[index]?.focus();
-                              choices[index]?.click();
-                            }}
-                            key={option.label}
-                            className={`group/option flex w-full min-w-0 cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50 ${selected ? "border-foreground/50 bg-muted" : "bg-background hover:bg-muted/70"}`}
-                            disabled={disabled}
-                            onClick={() => {
-                              setAnswers((current) => ({
-                                ...current,
-                                [q.id]: q.multiSelect
-                                  ? selected
-                                    ? (current[q.id] ?? []).filter((v) => v !== option.label)
-                                    : [...(current[q.id] ?? []), option.label]
-                                  : [option.label],
-                              }));
-                              if (!q.multiSelect)
-                                setOther((current) => ({ ...current, [q.id]: "" }));
-                            }}
-                          >
-                            <span
-                              aria-hidden
-                              className={`mt-[3px] flex size-[14px] shrink-0 items-center justify-center border transition-colors ${q.multiSelect ? "rounded-[4px]" : "rounded-full"} ${selected ? "border-foreground bg-foreground text-background" : "border-muted-foreground/50"}`}
+                                  : -1
+                              }
+                              onKeyDown={(event) => {
+                                if (
+                                  q.multiSelect ||
+                                  ![
+                                    "ArrowDown",
+                                    "ArrowRight",
+                                    "ArrowUp",
+                                    "ArrowLeft",
+                                    "Home",
+                                    "End",
+                                  ].includes(event.key)
+                                )
+                                  return;
+                                event.preventDefault();
+                                const choices = Array.from(
+                                  event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+                                    '[role="radio"]',
+                                  ) ?? [],
+                                );
+                                const index =
+                                  event.key === "Home"
+                                    ? 0
+                                    : event.key === "End"
+                                      ? choices.length - 1
+                                      : (optionIndex +
+                                          (["ArrowDown", "ArrowRight"].includes(event.key)
+                                            ? 1
+                                            : -1) +
+                                          choices.length) %
+                                        choices.length;
+                                choices[index]?.focus();
+                                choices[index]?.click();
+                              }}
+                              key={option.label}
+                              className={`group/option flex w-full min-w-0 cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50 ${selected ? "border-foreground/50 bg-muted" : "bg-background hover:bg-muted/70"}`}
+                              disabled={disabled}
+                              onClick={() => {
+                                setAnswers((current) => ({
+                                  ...current,
+                                  [q.id]: q.multiSelect
+                                    ? selected
+                                      ? (current[q.id] ?? []).filter((v) => v !== option.label)
+                                      : [...(current[q.id] ?? []), option.label]
+                                    : [option.label],
+                                }));
+                                if (!q.multiSelect)
+                                  setOther((current) => ({ ...current, [q.id]: "" }));
+                              }}
                             >
-                              {selected &&
-                                (q.multiSelect ? (
-                                  <Check className="size-[10px]" strokeWidth={3.5} />
-                                ) : (
-                                  <span className="size-[6px] rounded-full bg-background" />
-                                ))}
-                            </span>
-                            <span className="min-w-0">
-                              <span className={`block ${textSize} break-words text-foreground`}>
-                                {option.label}
-                                {embeddedQuestion && recommended === option.label && (
-                                  <span
-                                    data-recommended=""
-                                    className="ml-1.5 text-xs text-muted-foreground"
-                                  >
-                                    Recommended
+                              <span
+                                aria-hidden
+                                className={`mt-[3px] flex size-[14px] shrink-0 items-center justify-center border transition-colors ${q.multiSelect ? "rounded-[4px]" : "rounded-full"} ${selected ? "border-foreground bg-foreground text-background" : "border-muted-foreground/50"}`}
+                              >
+                                {selected &&
+                                  (q.multiSelect ? (
+                                    <Check className="size-[10px]" strokeWidth={3.5} />
+                                  ) : (
+                                    <span className="size-[6px] rounded-full bg-background" />
+                                  ))}
+                              </span>
+                              <span className="min-w-0">
+                                <span className={`block ${textSize} break-words text-foreground`}>
+                                  {option.label}
+                                  {embeddedQuestion && recommended === option.label && (
+                                    <span
+                                      data-recommended=""
+                                      className="ml-1.5 text-xs text-muted-foreground"
+                                    >
+                                      Recommended
+                                    </span>
+                                  )}
+                                </span>
+                                {option.description && (
+                                  <span className="mt-0.5 block text-xs break-words text-muted-foreground">
+                                    {option.description}
                                   </span>
                                 )}
                               </span>
-                              {option.description && (
-                                <span className="mt-0.5 block text-xs break-words text-muted-foreground">
-                                  {option.description}
-                                </span>
-                              )}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )
                   )}
-                  {(q.allowOther !== false || !q.options?.length) &&
+                  {(plain ? !q.options?.length : q.allowOther !== false || !q.options?.length) &&
                     (q.multiline && !q.isSecret ? (
                       <textarea
                         {...field}
@@ -458,6 +547,152 @@ export function PendingInput({
         </form>
       )}
     </section>
+  );
+}
+
+/** A row's letter key: A for the first, B for the next. */
+const letterOf = (index: number) => String.fromCharCode(65 + index);
+
+/** Picks a plain row, as a click on it would, and puts focus on it (or on its text field). */
+function pickRow(row: HTMLElement) {
+  if (row instanceof HTMLButtonElement) {
+    row.click();
+    row.focus();
+  } else row.querySelector("input")?.focus();
+}
+
+/**
+ * A question's choices in the Needs you dialog, as plain rows: a small letter key, the label, the
+ * Supervisor's pick marked "Recommended", and a choice's description as one muted line under its
+ * label. The chosen row is filled; nothing is drawn as a line. "Something else" is the last row,
+ * with its own letter, and turns into a text field when chosen. Up and Down move the choice and
+ * Enter confirms it.
+ */
+function PlainChoices({
+  question: q,
+  chosen,
+  otherOpen,
+  field,
+  recommended,
+  disabled,
+  ready,
+  onChoose,
+  onOther,
+  onOtherText,
+}: {
+  question: AgentPending["questions"][number];
+  chosen: string[];
+  otherOpen: boolean;
+  /** The text field's own props, as the framed question gives its field. */
+  field: React.InputHTMLAttributes<HTMLInputElement>;
+  recommended: string | undefined;
+  disabled: boolean;
+  /** Whether Enter may confirm now: every required question has an answer. */
+  ready: boolean;
+  onChoose: (label: string) => void;
+  onOther: () => void;
+  onOtherText: (value: string) => void;
+}) {
+  const options = q.options ?? [];
+  const row =
+    "flex w-full min-w-0 items-start gap-3 rounded-lg px-3 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50";
+  const key = (index: number, selected: boolean) => (
+    <span
+      aria-hidden
+      className={`mt-px flex size-[18px] shrink-0 items-center justify-center rounded text-[11px] font-medium tabular-nums transition-colors ${selected ? "bg-background text-foreground" : "bg-muted text-muted-foreground"}`}
+    >
+      {letterOf(index)}
+    </span>
+  );
+  return (
+    <div
+      role={q.multiSelect ? "group" : "radiogroup"}
+      aria-label={q.question}
+      data-plain-choices=""
+      className="space-y-0.5"
+      onKeyDown={(event) => {
+        const target = event.target as HTMLElement;
+        if (event.key === "Enter" && target.matches('[role="radio"], [role="checkbox"]')) {
+          // Enter confirms the choice; the row was chosen as focus came to it.
+          event.preventDefault();
+          if (ready) target.closest("form")?.requestSubmit();
+          return;
+        }
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        event.preventDefault();
+        const rows = Array.from(
+          event.currentTarget.querySelectorAll<HTMLElement>("[data-choice-row]"),
+        );
+        const at = rows.findIndex((element) => element.contains(target));
+        const next = rows[(at + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length];
+        if (!next) return;
+        if (q.multiSelect) next.focus();
+        else pickRow(next);
+      }}
+    >
+      {options.map((option, index) => {
+        const selected = chosen.includes(option.label);
+        return (
+          <button
+            key={option.label}
+            type="button"
+            role={q.multiSelect ? "checkbox" : "radio"}
+            aria-checked={selected}
+            data-choice-row=""
+            tabIndex={q.multiSelect || selected || (!chosen.length && index === 0) ? 0 : -1}
+            disabled={disabled}
+            className={`${row} ${selected ? "bg-muted" : "hover:bg-muted/60"}`}
+            onClick={() => onChoose(option.label)}
+          >
+            {key(index, selected)}
+            <span className="min-w-0 flex-1">
+              <span className="block text-ui break-words text-foreground">
+                {option.label}
+                {recommended === option.label && (
+                  <span data-recommended="" className="ml-1.5 text-xs text-muted-foreground">
+                    Recommended
+                  </span>
+                )}
+              </span>
+              {option.description && (
+                <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                  {option.description}
+                </span>
+              )}
+            </span>
+          </button>
+        );
+      })}
+      {q.allowOther !== false &&
+        (otherOpen ? (
+          <div data-choice-row="" data-other-row="" className={`${row} items-center bg-muted`}>
+            {key(options.length, true)}
+            <input
+              {...field}
+              type={q.isSecret ? "password" : "text"}
+              // Chosen, the row is the field, focused to type in.
+              autoFocus
+              placeholder="Something else"
+              className="min-w-0 flex-1 bg-transparent text-ui outline-none placeholder:text-muted-foreground disabled:opacity-50"
+              onChange={(event) => onOtherText(event.target.value)}
+            />
+          </div>
+        ) : (
+          <button
+            type="button"
+            role={q.multiSelect ? "checkbox" : "radio"}
+            aria-checked={false}
+            data-choice-row=""
+            tabIndex={q.multiSelect ? 0 : -1}
+            disabled={disabled}
+            className={`${row} hover:bg-muted/60`}
+            onClick={onOther}
+          >
+            {key(options.length, false)}
+            <span className="min-w-0 flex-1 text-ui text-foreground">Something else</span>
+          </button>
+        ))}
+    </div>
   );
 }
 

@@ -476,6 +476,66 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
 - Hand check, light and dark: the sidebar at 0 and 3 waiting (two groups, the Supervisor's row
   the size of the others); the Supervisor page scrolled by the wheel: no bar, Latest shown.
 
+## Needs you popup: lighter, plain, with the Supervisor's avatar (ship/ux-dec-10)
+
+Reused, restyled in place: `OverviewReview`, `QuickApproval`, `TryAgain` and the question
+`PendingInput` draws in the dialog (`plain`). The phone has no Needs you dialog and keeps its
+behaviour; rows and Supervisor updates keep theirs. Before and after, light and dark, in
+`screens/needs-you-popup-lighter/`.
+
+### 1 popup-fewer-lines: done (a82d223d)
+
+- One outer border. No divider above the buttons or the reply box, no box around the choices, no
+  border on a choice, no group header ("PUN TOPIC"); the parts are apart by spacing only.
+- Choices are plain rows: a letter key (A, B, C...), the label, "Recommended" muted on the pick,
+  its description one muted line under it. The chosen row is filled. "Something else" is the
+  last row with its own letter and turns into a text field when chosen.
+- Up and Down move the choice (from the rows or from anywhere in the dialog but a text field), a
+  letter picks its row, Enter on a row confirms.
+- Buttons at the bottom right: a question's "Confirm"; an approval's "Decline" then "Allow once"
+  (primary); a failure's "Try again".
+
+### 2 popup-title-and-label: done (c5beb5f8)
+
+- "Needs you" in the dialog title's size and weight, the count beside it muted.
+- The title is one short line (`reviewTitle`): a question's question sentence, the rest of its
+  words leading the body; an approval "Wants to save a new file", "Wants to edit a file", "Wants
+  to run a command" or "Wants to use a tool". No path, command or file name.
+- Under it, on one line: the chat's name as a link and how long it has waited.
+- The body is the written explanation; the separate "My pick:" line is gone. When a choice is
+  marked "Recommended" there is no pick sentence; otherwise "My pick: ..." is the body's last
+  sentence.
+
+### 3 popup-no-raw-data: done (b302199a)
+
+- No diff, command, path, "+" line or monospace block in the main view. A "..." menu in the
+  header, beside previous, next and close, holds "Show changes", "Show command" or "Show
+  details" and "Open chat". Chosen, the raw block opens under the body (the item then says
+  "Hide ..."); it is closed again for the next item and the next time the popup opens.
+
+### 4 popup-reply-composer: done (43edf2be)
+
+- The "About: ..." box is gone. Under the popup, its own rounded surface in the chat composer's
+  style (`rounded-2xl border bg-background p-2 shadow-sm`, the same send button): the
+  Supervisor's mark, "Ask Supervisor about this", send. It sends to the Supervisor with the item
+  mentioned, as before.
+- The Supervisor's mark (40px) sits above the popup, centred on its top edge.
+
+### Checks (ship/ux-dec-10 at 0f44e5ad)
+
+- Format, type-check pass; lint 0 errors (the same 2 warnings). Unit tests: desktop 1181 (2 new
+  for the title), daemon 892, mobile 251, client-core 93, protocol 78, daemon-client 56,
+  api-client 76.
+- Specs: supervisor-overview 15 of 15; supervisor-status and supervisor-bots 20 of 20;
+  supervisor and supervisor-mentions 17 of 18. The failure is the "Escape stops the
+  Supervisor's running turn and the dictation shortcut" test; it fails 2 of 3 alone on the base
+  commit 15d970de too. One spec fix landed after the four changes, in its own commit (0f44e5ad):
+  an explanation check that now ends with the pick sentence.
+- Hand check, light and dark: a question with four choices (C picks Space, Up and Down move,
+  E opens the field, Up from the field returns, B then Enter answered it), an approval to write a
+  file (no raw lines in the main view; the menu holds "Show changes" and "Open chat"; shown, the
+  diff opens under the body; reopened, it is closed), an approval to run a command and a failure.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the
@@ -563,3 +623,18 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   16px the prototype kept for the original Supervisor (the prototype draws bots' characters at any
   size). The brief asks for the mark at the other rows' icon size, and the flat avatar would not
   show the saved look.
+- DECISION (popup): The four-choice question in the screenshots comes from a temporary test
+  fixture added to the scratch checkout for the shots only and never committed: the test provider
+  has no question with four choices, and the brief allows no daemon change.
+- DECISION (popup): The dialog no longer emphasises the pick on its buttons ("Allow once" is
+  always the primary one, as the brief lays them out); the pick is said in the body. Rows and
+  Supervisor updates keep their emphasis.
+- DECISION (popup): An approval that is a plan or a change of permissions (no quick answers)
+  keeps its "Open chat" button at the bottom right, its only way to be answered; "Open chat" is
+  also in the "..." menu. A plan approval's title is "Wants your OK to carry on", the existing
+  wording, as none of the four phrases fits it.
+- DECISION (popup): When chats from more than one workspace wait, the workspace's name stays
+  before the chat's name on the line under the title, as on the rows, so two chats of the same
+  name can be told apart.
+- DECISION (popup): A letter key or Up and Down pressed while focus is on the page itself (after
+  the button it was on went with an answered item) still reaches the dialog's rows.

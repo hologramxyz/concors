@@ -15,10 +15,13 @@ export function QuickApproval({
   className,
   outline = false,
   emphasis = true,
+  declineFirst = false,
 }: {
   agent: AgentInfo;
   pending: AgentPending;
   className?: string;
+  /** "Decline" before "Allow once", as the Needs you dialog's buttons at its bottom right read. */
+  declineFirst?: boolean;
   /** Every answer in the outline style, as on Overview's rows and cards; filled elsewhere. */
   outline?: boolean;
   /** Whether the Supervisor's pick is emphasised: only where "My pick" is said beside it. */
@@ -62,29 +65,36 @@ export function QuickApproval({
       setBusy(false);
     }
   };
+  const allow = (
+    <Button
+      key="allow"
+      size="xs"
+      variant={variant("allow", outline ? "outline" : "default")}
+      data-picked={pick === "allow" || undefined}
+      // A full tap on a phone.
+      className="mobile-hit-area"
+      disabled={busy || answered || !ready}
+      onClick={() => void respond(choices.allow)}
+    >
+      {choices.allow.label}
+    </Button>
+  );
+  const decline = (
+    <Button
+      key="decline"
+      size="xs"
+      variant={variant("decline", "outline")}
+      data-picked={pick === "decline" || undefined}
+      className="mobile-hit-area"
+      disabled={busy || answered || !ready}
+      onClick={() => void respond(choices.decline)}
+    >
+      {choices.decline.label}
+    </Button>
+  );
   return (
     <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
-      <Button
-        size="xs"
-        variant={variant("allow", outline ? "outline" : "default")}
-        data-picked={pick === "allow" || undefined}
-        // A full tap on a phone.
-        className="mobile-hit-area"
-        disabled={busy || answered || !ready}
-        onClick={() => void respond(choices.allow)}
-      >
-        {choices.allow.label}
-      </Button>
-      <Button
-        size="xs"
-        variant={variant("decline", "outline")}
-        data-picked={pick === "decline" || undefined}
-        className="mobile-hit-area"
-        disabled={busy || answered || !ready}
-        onClick={() => void respond(choices.decline)}
-      >
-        {choices.decline.label}
-      </Button>
+      {declineFirst ? [decline, allow] : [allow, decline]}
       {error && <span className="text-xs text-destructive">{error}</span>}
     </div>
   );

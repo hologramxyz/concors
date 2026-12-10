@@ -1,16 +1,21 @@
 import { useContext, useLayoutEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Ellipsis, X } from "lucide-react";
 import type { AgentPending } from "@concors/protocol";
 import { cn } from "cn";
 import { approvalDetails } from "@/agents/approval-details";
 import { approvalParts, approvalSummary } from "@/agents/approval-summary";
 import { ApprovalDetailsView, ApprovalReview, PendingInput } from "@/agents/pending-input";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { supervisorExplainKey } from "@concors/protocol";
 import { pickOf, plainParagraphs, useExplanation } from "./explanation";
 import { trimClampEnd } from "./finished-notice";
-import { withPurpose } from "./plain-status";
 import type { OverviewRow } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
 import { quickChoices } from "./quick-choices";
@@ -29,6 +34,7 @@ export function OverviewReview({
   row,
   workspace = "",
   title = "",
+  lead = "",
   short,
   index = 0,
   count = 1,
@@ -43,8 +49,10 @@ export function OverviewReview({
 }: {
   row: OverviewRow;
   workspace?: string;
-  /** What it needs, in one plain sentence (see `plainStatus`). */
+  /** What it needs, in one short line (see `reviewTitle`). */
   title?: string;
+  /** In the dialog, a question's words besides its question sentence, which lead its body. */
+  lead?: string;
   /** A path in the request box as shown; the full one stays in its tooltip. */
   short: (path: string) => string;
   index?: number;
@@ -82,6 +90,17 @@ export function OverviewReview({
   // A small model's plain words on what this item is (see "explain").
   const explanation = useExplanation(agent, failed ? "failed" : paused ? "paused" : "request");
   const pick = showPick ? pickOf(explanation) : undefined;
+  // The pick the question's choices mark "Recommended", when it is one of them; in the dialog, any
+  // other pick is said as the body's last sentence.
+  const recommended =
+    pending?.kind === "questions" &&
+    supervisorExplainKey(agent, "request") === `${agent.id}:${pending.id}`
+      ? pickOf(explanation)
+      : undefined;
+  const marked =
+    !!recommended &&
+    !!pending?.questions[0]?.options?.some((option) => option.label === recommended);
+  const pickLine = !inline && pick && !marked ? `My pick: ${pick}` : "";
   // Instructions still queued, in full as they were queued; one sent with only files is named by
   // them. A paused queue is about them, and a failed turn leaves them waiting behind it.
   const waiting =
@@ -106,6 +125,12 @@ export function OverviewReview({
   const command = review?.kind === "command" || (!!approval && !review && !!row.needs?.code);
   const change = review?.kind === "write" || review?.kind === "edit";
   const detailsLabel = command ? "Show command" : change ? "Show changes" : "Show details";
+  const hasDetails = !!(review || fallback || waiting || error);
+  // In the dialog the raw request shows only when asked for from its menu, under the body, for the
+  // item it was asked for: closed again for the next one, and the next time the dialog opens.
+  const itemKey = `${agent.id}:${pending?.id ?? agent.turnId ?? ""}`;
+  const [shownFor, setShownFor] = useState<string | null>(null);
+  const shown = shownFor === itemKey;
   // What it holds: the request's own box, a failure's whole error, and what it may grant.
   const request = (
     <>
@@ -128,7 +153,7 @@ export function OverviewReview({
     <div className={cn("flex min-h-0 min-w-0 flex-col", inline ? "gap-2.5" : "gap-4")}>
       {!inline && (
         <div className="flex shrink-0 items-center gap-1">
-          <span role="status" className="mr-auto text-ui">
+          <span role="status" className="font-heading mr-auto text-base leading-snug font-medium">
             Needs you{" "}
             <span className="text-muted-foreground">
               {index + 1} of {count}
@@ -152,6 +177,25 @@ export function OverviewReview({
           >
             <ChevronDown />
           </Button>
+          {(hasDetails || !agent.supervisor) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label="More actions">
+                  <Ellipsis />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                {hasDetails && (
+                  <DropdownMenuItem onSelect={() => setShownFor(shown ? null : itemKey)}>
+                    {shown ? detailsLabel.replace(/^Show/, "Hide") : detailsLabel}
+                  </DropdownMenuItem>
+                )}
+                {!agent.supervisor && (
+                  <DropdownMenuItem onSelect={onOpen}>Open chat</DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           <Button variant="ghost" size="icon-sm" aria-label="Close review" onClick={onClose}>
             <X />
           </Button>
@@ -171,25 +215,25 @@ export function OverviewReview({
       >
         {!inline && (
           <div className="shrink-0 space-y-1.5">
-            {title && (
-              <h3 className="line-clamp-2 text-ui font-medium break-words">
-                {withPurpose(title, explanation.status === "ready" ? explanation.text : undefined)}
-              </h3>
-            )}
+            {title && <h3 className="line-clamp-2 text-ui font-medium break-words">{title}</h3>}
             {/* Its workspace, and the chat's name, the way to it, linked as a Supervisor chat notice
             row links it. The Supervisor's own item has neither. */}
             {!agent.supervisor && (
-              <p className="flex flex-wrap items-baseline gap-x-2 text-xs break-words text-muted-foreground">
-                {workspace && <span>{workspace}</span>}
+              <p className="flex min-w-0 items-baseline gap-x-2 text-xs whitespace-nowrap text-muted-foreground">
+                {workspace && <span className="shrink-0">{workspace}</span>}
                 <button
                   type="button"
                   role="link"
                   onClick={onOpen}
-                  className="text-link min-w-0 rounded-sm text-left break-words underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  className="text-link min-w-0 truncate rounded-sm text-left underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
                   {supervisorAgentName(agent)}
                 </button>
-                {waited && <span data-overview-review-waited="">{waited}</span>}
+                {waited && (
+                  <span data-overview-review-waited="" className="shrink-0">
+                    {waited}
+                  </span>
+                )}
               </p>
             )}
           </div>
@@ -211,52 +255,80 @@ export function OverviewReview({
               {explanation.text}
             </p>
           )
-        ) : explanation.status === "pending" ? (
-          // Two quiet lines where the explanation will be, as tall as one of two lines, so nothing
-          // under it moves when it arrives.
-          <span
-            data-overview-review-explanation-loading=""
-            aria-hidden="true"
-            className="flex h-10 shrink-0 flex-col justify-center gap-1.5"
-          >
-            <span className="block h-3.5 w-full rounded bg-muted/60 motion-safe:animate-pulse" />
-            <span className="block h-3.5 w-2/3 rounded bg-muted/60 motion-safe:animate-pulse" />
-          </span>
-        ) : explanation.status === "ready" ? (
-          <p
-            key={agent.id}
-            data-overview-review-explanation=""
-            className="selectable min-h-10 shrink-0 text-ui break-words text-foreground duration-200 motion-safe:animate-in motion-safe:fade-in-0"
-          >
-            {explanation.text}
-          </p>
-        ) : explanation.status === "skipped" ? null : (
-          message && <PlainMessage key={agent.id} text={message} />
+        ) : (
+          // The body: the rest of a question's words, then the written explanation (with a loading
+          // line while it is written; without one, the agent's own words), and the Supervisor's
+          // pick as its last sentence, unless a choice is already marked "Recommended".
+          <div data-overview-review-body="" className="flex shrink-0 flex-col gap-2 empty:hidden">
+            {lead && <p className="selectable text-ui break-words text-foreground">{lead}</p>}
+            {explanation.status === "pending" ? (
+              // Two quiet lines where the explanation will be, as tall as one of two lines, so
+              // nothing under it moves when it arrives.
+              <span
+                data-overview-review-explanation-loading=""
+                aria-hidden="true"
+                className="flex h-10 shrink-0 flex-col justify-center gap-1.5"
+              >
+                <span className="block h-3.5 w-full rounded bg-muted/60 motion-safe:animate-pulse" />
+                <span className="block h-3.5 w-2/3 rounded bg-muted/60 motion-safe:animate-pulse" />
+              </span>
+            ) : explanation.status === "ready" ? (
+              <p
+                key={agent.id}
+                data-overview-review-explanation=""
+                className="selectable min-h-10 shrink-0 text-ui break-words text-foreground duration-200 motion-safe:animate-in motion-safe:fade-in-0"
+              >
+                {explanation.text}
+                {pickLine && (
+                  <>
+                    {" "}
+                    <span data-supervisor-pick="">{pickLine}</span>
+                  </>
+                )}
+              </p>
+            ) : (
+              <>
+                {explanation.status !== "skipped" && message && (
+                  <PlainMessage key={agent.id} text={message} />
+                )}
+                {pickLine && (
+                  <p className="selectable text-ui break-words text-foreground">
+                    <span data-supervisor-pick="">{pickLine}</span>
+                  </p>
+                )}
+              </>
+            )}
+          </div>
         )}
-        {/* The Supervisor's pick, one muted line; nothing is answered for the person. */}
-        {pick && (
+        {/* Under a Supervisor update, the pick is one muted line; nothing is answered for the
+          person. */}
+        {inline && pick && (
           <p data-supervisor-pick="" className="shrink-0 text-xs break-words text-muted-foreground">
             My pick: {pick}
           </p>
         )}
         {/* The request itself (a command, a change, a file, what waits in a paused queue) and a
-          failure's whole error, behind "Show command", "Show changes" or "Show details", closed at first: the title and the explanation
-          say what it is in plain words. */}
-        {(review || fallback || waiting || error) && (
-          <div className="flex min-h-0 flex-col" data-overview-review-details="">
-            {inline && !approval ? (
-              // Under its row, what is no request's raw input (what a paused queue holds, a
-              // failure's error) shows at once: nothing to open again.
-              <div className="flex min-h-0 flex-col gap-2">{request}</div>
-            ) : (
-              // A request's raw input is closed at first, here and in the dialog, under a control
-              // named for what it holds.
-              <ApprovalReview label={detailsLabel}>
-                <div className="flex min-h-0 flex-col gap-2 pt-2">{request}</div>
-              </ApprovalReview>
-            )}
-          </div>
-        )}
+          failure's whole error. Under a Supervisor update, behind "Show command", "Show changes"
+          or "Show details", closed at first (what is no request's raw input shows at once); in the
+          dialog, never in its main view: only once asked for from its menu, under the body. */}
+        {hasDetails &&
+          (inline ? (
+            <div className="flex min-h-0 flex-col" data-overview-review-details="">
+              {!approval ? (
+                <div className="flex min-h-0 flex-col gap-2">{request}</div>
+              ) : (
+                <ApprovalReview label={detailsLabel}>
+                  <div className="flex min-h-0 flex-col gap-2 pt-2">{request}</div>
+                </ApprovalReview>
+              )}
+            </div>
+          ) : (
+            shown && (
+              <div className="flex min-h-0 flex-col gap-2" data-overview-review-details="">
+                {request}
+              </div>
+            )
+          ))}
         {approval?.plan && (
           <p className="text-ui break-words whitespace-pre-wrap">{approval.plan}</p>
         )}
@@ -268,37 +340,39 @@ export function OverviewReview({
             title={row.needs?.text}
             actions={answers}
             frameless={inline}
-            recommended={
-              supervisorExplainKey(agent, "request") === `${agent.id}:${pending.id}`
-                ? pickOf(explanation)
-                : undefined
-            }
+            plain={!inline}
+            recommended={recommended}
           />
         )}
         {/* Under a row, a question's answer right under its choices; asking is on the row's line. */}
         {inline && pending?.kind === "questions" && (
           <div ref={setAnswers} className="flex flex-wrap items-center gap-1.5" />
         )}
-        {/* The card's one row of actions, laid out as its row's: the answers from the left, and
-          asking the Supervisor at the right edge. */}
+        {/* Its buttons at the bottom right, apart from what is above by spacing alone: a question's
+          "Confirm", an approval's "Decline" then "Allow once", a failure's "Try again". */}
         {!inline && (
           <div
             data-overview-review-actions=""
-            className={cn(
-              "flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2",
-              !inline && "-mx-5 border-t px-5 pt-4",
-            )}
+            className="flex shrink-0 flex-wrap items-center justify-end gap-2"
           >
             {/* A paused queue is resumed in its chat, which this opens, as its row's button does. */}
             {paused && (
-              <Button size="xs" variant="outline" onClick={onOpen}>
+              <Button variant="outline" onClick={onOpen}>
                 Review queue
               </Button>
             )}
-            {approval && <QuickApproval key={approval.id} agent={agent} pending={approval} />}
+            {approval && (
+              <QuickApproval
+                key={approval.id}
+                agent={agent}
+                pending={approval}
+                emphasis={false}
+                declineFirst
+              />
+            )}
             {/* A plan or a change of permissions is decided in its chat, as its card says. */}
             {approval && !quickChoices(approval) && (
-              <Button size="xs" variant="outline" onClick={onOpen}>
+              <Button variant="outline" onClick={onOpen}>
                 Open chat
               </Button>
             )}
@@ -372,6 +446,7 @@ function QuestionAnswer({
   title,
   actions,
   frameless = false,
+  plain = false,
   recommended,
 }: {
   sessionId: string;
@@ -382,6 +457,8 @@ function QuestionAnswer({
   actions: HTMLElement | null;
   /** Straight on an open row's card, without the frame the dialog gives it. */
   frameless?: boolean;
+  /** In the Needs you dialog: plain rows with letter keys (see `PendingInput`). */
+  plain?: boolean;
   /** The Supervisor's pick among its choices. */
   recommended?: string | undefined;
 }) {
@@ -396,6 +473,7 @@ function QuestionAnswer({
         embeddedTitle={title}
         embeddedActions={actions}
         frameless={frameless}
+        plain={plain}
         recommended={recommended}
         disabled={busy || connection?.state.status !== "ready"}
         onRespond={async (value) => {

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { AgentInfo, AgentPending } from "@concors/protocol";
-import { firstSentence, pausedWords, plainStatus, requestWords, withPurpose } from "./plain-status";
+import {
+  firstSentence,
+  pausedWords,
+  plainStatus,
+  questionSentence,
+  requestWords,
+  reviewTitle,
+  withPurpose,
+} from "./plain-status";
 import { pendingNeeds, type OverviewRow } from "./overview-model";
 
 const agent = (patch: Partial<AgentInfo> = {}) =>
@@ -155,5 +163,61 @@ describe("withPurpose", () => {
     );
     expect(withPurpose("Wants to run a command", undefined)).toBe("Wants to run a command");
     expect(withPurpose("Which color?", "It wants to pick a color.")).toBe("Which color?");
+  });
+});
+
+describe("reviewTitle", () => {
+  const approval = (input: Record<string, unknown>, tool: string) =>
+    ({
+      id: "p",
+      kind: "approval",
+      title: tool,
+      summary: tool,
+      detail: JSON.stringify({ reason: tool, command: JSON.stringify(input) }),
+      questions: [],
+      decisions: ["accept", "decline"],
+    }) as unknown as AgentPending;
+  const approving = (pending: AgentPending) =>
+    row({
+      needs: { action: "Approve", text: "x" },
+      agent: agent({ pending: [pending], directory: "/w" }),
+    });
+
+  it("is a question's question sentence, the rest of its words apart", () => {
+    expect(
+      reviewTitle(
+        row({
+          needs: {
+            action: "",
+            text: "The release notes open with a pun. Which pun topic should I use?",
+          },
+          agent: agent({ pending: [] }),
+        }),
+      ),
+    ).toEqual({
+      title: "Which pun topic should I use?",
+      rest: "The release notes open with a pun.",
+    });
+    expect(
+      reviewTitle(
+        row({ needs: { action: "", text: "Which color?" }, agent: agent({ pending: [] }) }),
+      ),
+    ).toEqual({
+      title: "Which color?",
+      rest: "",
+    });
+  });
+
+  it("is a fixed phrase for an approval, never its path or command", () => {
+    expect(questionSentence("Pick one. Then wait.")).toEqual({
+      sentence: "Pick one. Then wait.",
+      rest: "",
+    });
+    const titles = [
+      approval({ file_path: "/w/haiku.txt", content: "a" }, "Write"),
+      approval({ file_path: "/w/haiku.txt", old_string: "a", new_string: "b" }, "Edit"),
+    ].map((pending) => reviewTitle(approving(pending)).title);
+    expect(titles).toEqual(["Wants to save a new file", "Wants to edit a file"]);
+    for (const title of titles) expect(title).not.toMatch(/haiku|\//);
   });
 });
