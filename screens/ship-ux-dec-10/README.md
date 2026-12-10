@@ -293,6 +293,38 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   button by its name; supervisor-status, supervisor-mentions, supervisor-overview and
   supervisor-bots 36 of 36. Screenshots in `screens/ask-button-avatar/`.
 
+### F6 merge-main: done
+
+- `git merge origin/main` (e5f6d20a, desktop 0.20.14) with a merge commit, 60da0eda. No conflicts.
+- Main's two commits touch the composer and the daemon's Claude provider. Read on both sides:
+  the composer keeps main's billing badge (`BillingBadge`, `billingView`) beside this branch's
+  page placeholder and the rest of its changes; the Claude provider keeps main's billing control
+  (`claudeBilling` at start and per turn) beside this branch's tool-refusal hook. Nothing to
+  choose.
+
+### Fix round checks (merged build)
+
+- Format, lint (0 errors), type-check: pass. Unit tests: desktop 1179, daemon 892, mobile 251,
+  client-core 93, protocol 78, daemon-client 56, api-client 76, all pass. cargo fmt and clippy
+  pass.
+- Desktop specs (supervisor, overview, chat, workspaces, pane-drag, timeline, composer, Open
+  folder, sidebar): 137 of 139. The two failures pass alone (2 of 2): sidebar-nav "no count of
+  active schedules" and supervisor "Escape stops the Supervisor's running turn", the same two as
+  in Step 2.
+- Mobile direct 38 of 39; the provider switch failed in the long run and passes alone (2 of 2).
+  Mobile e2e 80 of 80.
+
+### Fix round hand check (merged build, light and dark)
+
+- Sidebar row at 0, 1 and 3 waiting and with a long name: one line at 0 (31px), the label under
+  the name at the name's left edge otherwise, nothing cut.
+- Asking on a Board card and a List row: the Supervisor's mark and "Ask", tooltip "Ask
+  Supervisor"; on the row it opened the Supervisor with "@Color picker " in its composer.
+- A List Ready for review row's "Open chat" opened the Release editor chat.
+- The Supervisor page: the 78px avatar, the name and "Needs you 3" centred under it; the label
+  opened "Needs you 1 of 3".
+- Screenshots in `screens/fix-round-handcheck/`.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the
