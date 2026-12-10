@@ -246,7 +246,7 @@ test("the Supervisor's sidebar row counts its own question, wherever the person 
     await schedules.click();
     await send("question");
     await expect.poll(count, { timeout: 20000 }).toBe(before + 1);
-    await expect(page.locator("[data-supervisor-nav] [data-needs-you-label]")).toHaveClass(
+    await expect(page.locator("[data-supervisor-nav] [data-needs-you-count]")).toHaveClass(
       /bg-warning/,
     );
     await page.screenshot({ path: test.info().outputPath("overview-needs-you-count.png") });
@@ -647,7 +647,7 @@ test("the app opens on Overview, first in the sidebar, with the Supervisor's row
   await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
 });
 
-test("the Supervisor's sidebar row opens its page, and its Needs you label opens the review", async ({
+test("the Supervisor's sidebar row opens its page, and its count circle opens the review", async ({
   page,
 }) => {
   test.setTimeout(90_000);
@@ -672,13 +672,21 @@ test("the Supervisor's sidebar row opens its page, and its Needs you label opens
     await signedIn(page, undefined, undefined, { supervisorLanding: true });
     await page.goto("/");
     const row = page.locator("[data-supervisor-nav]");
-    const label = row.locator("[data-needs-you-label]");
-    // The count is the Supervisor row's, in the Needs you colour; Overview's row has none.
-    await expect(label).toHaveText(/^Needs you \d+$/);
-    await expect(label).toHaveClass(/bg-warning/);
+    const circle = row.locator("[data-needs-you-circle]");
+    // The count is the Supervisor row's, in a circle in the Needs you colour at the row's right end,
+    // on one line with the name; Overview's row has none.
+    await expect(circle).toHaveAccessibleName(/^Needs you \d+$/);
+    await expect(circle.locator("[data-needs-you-count]")).toHaveClass(/bg-warning/);
+    await expect(circle.locator("[data-needs-you-count]")).toHaveText(/^\d+$/);
+    const waiting = (await circle.getAttribute("aria-label")) ?? "";
+    const [nameBox, circleBox] = await Promise.all([
+      row.locator("[data-supervisor-nav-name]").boundingBox(),
+      circle.boundingBox(),
+    ]);
+    expect(Math.abs((nameBox?.y ?? 0) - (circleBox?.y ?? 0))).toBeLessThan(4);
     await expect(overviewNav(page).locator("[data-needs-you-count]")).toHaveCount(0);
-    // The label opens the Needs you dialog on the first waiting item.
-    await label.click();
+    // The circle opens the Needs you dialog on the first waiting item.
+    await circle.click();
     const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
     await expect(dialog.getByRole("status")).toHaveText(/^Needs you 1 of \d+$/);
     await page.keyboard.press("Escape");
@@ -690,7 +698,7 @@ test("the Supervisor's sidebar row opens its page, and its Needs you label opens
     await expect(main.locator("[data-supervisor-header] svg[data-bot-mark]")).toBeVisible();
     await expect(main.getByRole("heading", { name: "Supervisor" })).toBeVisible();
     await expect(main.locator("[data-supervisor-header] [data-needs-you-label]")).toHaveText(
-      (await label.textContent()) ?? "",
+      waiting,
     );
     await expect(main.getByTestId("supervisor-page")).toBeVisible();
     await expect(main.getByRole("textbox", { name: /^Message / })).toHaveAttribute(
@@ -703,6 +711,12 @@ test("the Supervisor's sidebar row opens its page, and its Needs you label opens
     await page.keyboard.press("Escape");
     // No floating button on a desktop.
     await expect(page.locator("[data-supervisor-button]")).toHaveCount(0);
+    // The circle's tooltip says what it counts.
+    await expect(async () => {
+      await page.mouse.move(0, 0);
+      await circle.hover();
+      await expect(page.getByRole("tooltip")).toHaveText(waiting, { timeout: 1500 });
+    }).toPass();
   } finally {
     off();
     control.disconnect();

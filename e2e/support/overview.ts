@@ -5,13 +5,13 @@ export const overviewNav = (page: Page) =>
   page.getByRole("navigation", { name: "Primary" }).locator("[data-overview-nav]");
 
 /**
- * What the Supervisor's sidebar row counts as needing the person, in its "Needs you N" label; 0
- * when it shows none. Specs share one daemon, so callers compare it with what it was before.
+ * What the Supervisor's sidebar row counts as needing the person, in its count circle; 0 when it
+ * shows none. Specs share one daemon, so callers compare it with what it was before.
  */
 export const needsYouCount = (page: Page) => async () => {
   const label = page
     .getByRole("navigation", { name: "Primary" })
-    .locator("[data-supervisor-nav] [data-needs-you-label]");
+    .locator("[data-supervisor-nav] [data-needs-you-circle]");
   return (await label.count()) ? Number((await label.textContent())?.replace(/\D+/g, "")) : 0;
 };
 

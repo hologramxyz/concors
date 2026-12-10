@@ -237,7 +237,7 @@ export function Overview({
 
 /**
  * The Supervisor's page in the main area: its avatar large at the top, its name, and what needs
- * the person as the same "Needs you N" label as its sidebar row; then its conversation, and its
+ * the person as a "Needs you N" label; then its conversation, and its
  * composer at the foot. Chat cards under its messages answer as they do anywhere.
  */
 function SupervisorMain({

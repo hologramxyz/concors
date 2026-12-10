@@ -3,16 +3,17 @@ import { type WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
 import { useAgents } from "@/agents/context";
 import { AgentLoadingIcon } from "@/agents/activity";
+import { ControlTooltip } from "@/agents/control-tooltip";
 import { supervisorPane } from "./pane";
 import { BotIcon } from "./bot-icon";
 import { needsYouLine } from "./needs-you-rows";
 import { useNeedsYou } from "./use-overview";
 
 /**
- * The Supervisor's sidebar row, under Overview's: its avatar and name, a spinner while it works,
- * and under the name a "Needs you N" label in the Needs you colour, left out at 0 so the row is one
- * line. The name wraps rather than being cut. The row opens the Supervisor's page; the label opens
- * the Needs you dialog on the first waiting item.
+ * The Supervisor's sidebar row, under Overview's, on one line: its avatar and name, a spinner while
+ * it works, and at the right end what needs the person, counted in the circle beside Overview's
+ * Needs you group, left out at 0. The name wraps rather than being cut. The row opens the
+ * Supervisor's page; the circle opens the Needs you dialog on the first waiting item.
  */
 export function SupervisorNav({
   workspace,
@@ -35,7 +36,7 @@ export function SupervisorNav({
     <div
       data-supervisor-nav=""
       className={cn(
-        "flex flex-col rounded-md hover:bg-sidebar-accent/70",
+        "flex items-start rounded-md hover:bg-sidebar-accent/70",
         selected && "bg-sidebar-accent hover:bg-sidebar-accent",
       )}
     >
@@ -44,8 +45,8 @@ export function SupervisorNav({
         onClick={onClick}
         aria-current={selected ? "page" : undefined}
         className={cn(
-          "flex w-full min-w-0 items-start gap-2 rounded-md px-2 pt-2 text-ui outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          count > 0 ? "pb-1" : "pb-2",
+          "flex min-w-0 flex-1 items-start gap-2 rounded-md py-2 pl-2 text-ui outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          count > 0 ? "pr-1" : "pr-2",
           selected ? "text-sidebar-foreground" : "text-muted-foreground",
         )}
       >
@@ -62,21 +63,25 @@ export function SupervisorNav({
         )}
       </button>
       {count > 0 && (
-        <div className="flex gap-2 px-2 pb-2">
-          {/* The avatar's room, so the label starts where the name does. */}
-          <span className="invisible flex shrink-0">
-            <BotIcon shape="supervisor" className="size-4" aria-hidden="true" />
-          </span>
-          <NeedsYouLabel count={count} onClick={onNeedsYou} />
-        </div>
+        <ControlTooltip text={`Needs you ${count}`}>
+          <button
+            type="button"
+            data-needs-you-circle=""
+            onClick={onNeedsYou}
+            aria-label={`Needs you ${count}`}
+            className="mobile-hit-area mt-2 mr-2 flex h-lh shrink-0 items-center rounded-full text-ui outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <NeedsYouCount count={count} />
+          </button>
+        </ControlTooltip>
       )}
     </div>
   );
 }
 
 /**
- * "Needs you N" in the Needs you colour, as the count's pill: on the Supervisor's sidebar row and
- * under its name on its page. It opens the Needs you dialog on the first waiting item.
+ * "Needs you N" in the Needs you colour, as the count's pill, under the Supervisor on its page. It
+ * opens the Needs you dialog on the first waiting item.
  */
 export function NeedsYouLabel({ count, onClick }: { count: number; onClick: () => void }) {
   return (
