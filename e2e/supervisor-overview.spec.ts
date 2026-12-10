@@ -728,22 +728,12 @@ test("the review card says what the agent last said, and nothing twice", async (
     // Every card can ask about its item: the reply box under it sends the words to the
     // Supervisor with the chat mentioned, and the Supervisor opens on them.
     // Under the popup, its own surface: the Supervisor's avatar, the field and the send button, no
-    // "About:" line. The avatar sits on the popup's top edge too.
+    // "About:" line. Nothing sits on the popup's top edge.
     const reply = card.getByRole("textbox", { name: "Ask Supervisor about this" });
     await expect(reply).toHaveAttribute("placeholder", "Ask Supervisor about this");
     await expect(card.locator("[data-needs-you-reply]")).not.toContainText("About:");
     await expect(card.locator("[data-needs-you-reply] [data-bot-mark]")).toBeVisible();
-    const edge = await card.evaluate((el) => {
-      const avatar = el.querySelector("[data-needs-you-avatar]")?.getBoundingClientRect();
-      const popup = el.querySelector("[data-needs-you-popup]")?.getBoundingClientRect();
-      return avatar && popup
-        ? {
-            centre: Math.round(avatar.left + avatar.width / 2 - (popup.left + popup.width / 2)),
-            top: Math.round(avatar.top + avatar.height / 2 - popup.top),
-          }
-        : null;
-    });
-    expect(edge).toEqual({ centre: 0, top: 0 });
+    await expect(card.locator("[data-bot-mark]")).toHaveCount(1);
     await expect(card.getByRole("button", { name: "Send to Supervisor" })).toBeDisabled();
     await reply.fill("Which one fits the HUD?");
     await card.getByRole("button", { name: "Send to Supervisor" }).click();

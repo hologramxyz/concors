@@ -15,8 +15,8 @@ import { BotIcon } from "./bot-icon";
  * row or a Board card on that item, or from the Supervisor's Needs you count on the oldest. Its
  * previous and next step through the rest; once an item is answered it moves on to the next one
  * still waiting, and closes when none are left. Escape, its close button and the dimmed area close
- * it. The Supervisor's avatar sits centred on its top edge, and under it, as a surface of its own,
- * a one-line composer sends the person's words to the Supervisor about this item.
+ * it. Under it, as a surface of its own, a one-line composer with the Supervisor's avatar sends
+ * the person's words to the Supervisor about this item.
  */
 export function NeedsYouDialog({
   workspace,
@@ -110,52 +110,38 @@ export function NeedsYouDialog({
         <DialogTitle asChild>
           <span className="sr-only">Review Needs you item</span>
         </DialogTitle>
-        <div className="relative flex min-h-0 flex-col">
-          {/* The Supervisor's avatar, centred on the popup's top edge. */}
-          <span
-            data-needs-you-avatar=""
-            aria-hidden="true"
-            className="pointer-events-none absolute top-0 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2"
-          >
-            <BotIcon
-              shape="supervisor"
-              className="size-[40px] text-foreground"
-              aria-hidden="true"
+        <div
+          data-needs-you-popup=""
+          className="chat-scroll min-h-0 overflow-y-auto overscroll-contain rounded-xl bg-popover p-5 text-popover-foreground ring-1 ring-foreground/10"
+        >
+          {active && (
+            <OverviewReview
+              row={active}
+              workspace={several ? (names.get(active.agent.projectId) ?? "") : ""}
+              title={title}
+              lead={rest}
+              waited={age === "now" ? "Waiting since just now" : `Waiting ${age}`}
+              short={short}
+              index={position}
+              count={keys.length}
+              onMove={(offset) => {
+                const key = keys[position + offset];
+                if (!key) return;
+                setReview({
+                  key,
+                  following: keys.slice(position + offset + 1),
+                  direction: offset > 0 ? "next" : "previous",
+                });
+              }}
+              step={{ key: reviewKey(active), direction: review?.direction }}
+              onClose={close}
+              onOpen={() => {
+                returnFocus.current = false;
+                close();
+                onOpenAgent(active.agent.id);
+              }}
             />
-          </span>
-          <div
-            data-needs-you-popup=""
-            className="chat-scroll min-h-0 overflow-y-auto overscroll-contain rounded-xl bg-popover px-5 pt-7 pb-5 text-popover-foreground ring-1 ring-foreground/10"
-          >
-            {active && (
-              <OverviewReview
-                row={active}
-                workspace={several ? (names.get(active.agent.projectId) ?? "") : ""}
-                title={title}
-                lead={rest}
-                waited={age === "now" ? "Waiting since just now" : `Waiting ${age}`}
-                short={short}
-                index={position}
-                count={keys.length}
-                onMove={(offset) => {
-                  const key = keys[position + offset];
-                  if (!key) return;
-                  setReview({
-                    key,
-                    following: keys.slice(position + offset + 1),
-                    direction: offset > 0 ? "next" : "previous",
-                  });
-                }}
-                step={{ key: reviewKey(active), direction: review?.direction }}
-                onClose={close}
-                onOpen={() => {
-                  returnFocus.current = false;
-                  close();
-                  onOpenAgent(active.agent.id);
-                }}
-              />
-            )}
-          </div>
+          )}
         </div>
         {active && (
           // Pinned under the popup, the chat composer's own surface in its one-line form: words
