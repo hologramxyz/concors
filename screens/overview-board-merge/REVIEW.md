@@ -96,10 +96,23 @@ tools, with their tests and an e2e fixture route. The app shows one Supervisor a
 bot, but the daemon still answers `create-bot` and friends. Removing it touches stored data and
 several hundred lines of daemon code, so it is listed for its own change; see README.md.
 
+## The must-fix items (app only; no daemon or protocol change)
+
+Six items on top of the merge, all in apps/desktop/src/supervisor: the List always shows its four
+groups; rows and cards read title, a plain sentence (live words while a chat works, from the step
+events every client already gets), files changed, then answers, and wrap rather than cut; a
+question with a few short choices is answered from its row, other requests open their review or
+their chat, and raw commands and changes sit behind "Show command" / "Show changes"; "Ask
+Supervisor" shows its words on wide Lists; Board cards have a quiet edge and a focus ring.
+
 ## Tested
 
-See README.md for the full record. In short: format, lint, type-check and all unit tests pass; the
-Supervisor, Overview, status, mentions, bots, chat and workspace specs pass; a hand check of the
-merged build (chat turn, Overview List and Board, an approval answered from the Overview, the
-Supervisor asked something, reload) passed. Not tested: real Claude Code or Codex models (the
-specs use fixture providers), the iOS and Android apps on devices, Windows and Linux.
+- format, lint (0 errors), type-check, and every package's unit tests pass.
+- Browser specs: supervisor, overview, status, mentions, bots, chat and workspace (80), mobile
+  direct (39) and mobile e2e (80) pass. `cargo fmt --check` and `cargo clippy -D warnings` pass.
+- A trial merge into origin/main (fae6f010) has no conflicts.
+- A hand check of the merged build against the test daemons: a chat turn, Overview List and Board,
+  an approval answered from the Overview, the Supervisor asked something, a reload. All worked.
+- Not tested: real Claude Code or Codex models (the specs use fixture providers), the iOS and
+  Android apps on devices, Windows and Linux, the Board at widths between 768px and about 1000px
+  by screenshot, and a List row whose words wrap by e2e (unit-tested wording only).

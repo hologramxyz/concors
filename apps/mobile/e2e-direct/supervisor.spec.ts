@@ -96,7 +96,7 @@ test("phone Overview rows start every line where the chat's name does, under the
     const ui = page.frameLocator('iframe[title="Concors workspace"]');
     const list = ui.locator("[data-overview-list]");
     await expect(list.getByRole("region", { name: "Needs you" })).toBeVisible();
-    await expect(list.locator("[data-overview-files]").first()).toHaveText(/^\d+ files?$/);
+    await expect(list.locator("[data-overview-files]").first()).toHaveText(/^\d+ files? changed$/);
     const rows = await list.locator('[data-overview-card="row"]').all();
     expect(rows.length).toBeGreaterThan(2);
     for (const row of rows) {

@@ -1643,8 +1643,9 @@ test("the tab strip draws each tab as desktop's tab bar does", async ({ page }) 
   await expect(switcher(ui)).toHaveText("Concors");
   await expect(currentTab(ui)).toHaveText("Mobile launch 1");
   const chat = stripTab(ui, activeChat);
-  // Desktop's status icon while the chat waits on an answer: the logo with its attention badge.
-  await expect(chat.locator("[data-agent-status-badge] .bg-destructive")).toBeVisible();
+  // Desktop's status icon while the chat waits on an answer: the logo with its attention badge,
+  // in Needs you's warning colour (red is kept for failures).
+  await expect(chat.locator("[data-agent-status-badge] .bg-warning")).toBeVisible();
   await expect(chat).toHaveAttribute("aria-description", /^Codex: /);
   // A terminal at a prompt has nothing to show, so it carries the terminal mark.
   const terminal = stripTab(ui, activeTerminal);
