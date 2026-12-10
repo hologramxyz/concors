@@ -659,8 +659,8 @@ test("the review card says what the agent last said, and nothing twice", async (
     const rowActions = ownRow.getByRole("button", {
       name: /^(Allow once|Decline|Ask Supervisor)$/,
     });
-    // The answers, then asking: its icon alone, named by its label.
-    await expect(rowActions).toHaveText(["Allow once", "Decline", ""]);
+    // The answers, then asking, with its words where the List has room.
+    await expect(rowActions).toHaveText(["Allow once", "Decline", "Ask Supervisor"]);
     await expect(rowActions.last()).toHaveAccessibleName("Ask Supervisor");
     const rowBoxes = await lefts(rowActions);
     expect([...rowBoxes].sort((a, b) => a - b)).toEqual(rowBoxes);
@@ -1736,7 +1736,7 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
     }
     expect(nameCut).toBe(false);
 
-    // At any List width, shut or open, asking is its icon alone, named "Ask Supervisor" by its label
+    // At any List width, shut or open, asking is named "Ask Supervisor" by its label
     // and tooltip, always shown beside the answers. The whole line fits down to a 560px List:
     // nothing on it runs past the row's edge or moves as the row is hovered or opened.
     const listEl = list(page);
@@ -1767,7 +1767,12 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
         );
         const shown = (b: Element) => getComputedStyle(b).display !== "none";
         const buttons = [...(body?.querySelectorAll("button") ?? [])];
-        const words = buttons.find((b) => b.textContent === "Ask Supervisor" && shown(b));
+        // Its words, where the List has room for them: a shown span reading them.
+        const words = buttons.find((b) =>
+          [...b.querySelectorAll("span")].some(
+            (span) => span.textContent === "Ask Supervisor" && shown(span),
+          ),
+        );
         const icon = buttons.find(
           (b) => b.getAttribute("aria-label") === "Ask Supervisor" && shown(b),
         );
@@ -1814,11 +1819,12 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
         .getByRole("button", { name: "Close Supervisor" })
         .click();
     };
-    // Its icon alone in a square outline button as tall as the answers, the only Ask on the line,
-    // at full strength, after the last answer with the gap the answers keep between them.
-    const iconOnly = (at: Awaited<ReturnType<typeof line>>) => {
-      expect(at.words).toBe(false);
-      expect(at.icon).toBe(at.answerHeight);
+    // An outline button as tall as the answers, the only Ask on the line, at full strength, after
+    // the last answer with the gap the answers keep between them: with its words where the List
+    // is 768px wide or more, else its icon alone in a square.
+    const asking = (at: Awaited<ReturnType<typeof line>>, words: boolean) => {
+      expect(at.words).toBe(words);
+      if (!words) expect(at.icon).toBe(at.answerHeight);
       expect(at.iconHeight).toBe(at.answerHeight);
       expect(at.gap).toBe(at.answerGap);
       expect(at.opacity).toBe("1");
@@ -1830,20 +1836,21 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
     for (const width of [1200, 840, 700, 560]) {
       await listAt(width);
       await page.mouse.move(0, 0);
-      iconOnly(await line());
+      const words = width >= 768;
+      asking(await line(), words);
       const restAt = await layoutOf(qa);
       await review.hover({ position: { x: 8, y: 6 } });
-      iconOnly(await line());
+      asking(await line(), words);
       expect(await layoutOf(qa)).toEqual(restAt);
       await expect(askButton).toHaveCount(1);
       await expect(askButton).toHaveAccessibleName("Ask Supervisor");
       await asks();
       await page.mouse.move(0, 0);
-      // Open, the same icon, in the same place.
+      // Open, the same button, in the same place.
       await review.click({ position: { x: 8, y: 6 } });
       await expect(review).toHaveAttribute("aria-expanded", "true");
       await page.mouse.move(0, 0);
-      iconOnly(await line());
+      asking(await line(), words);
       // The line holds still; only the card grows below it.
       expect({ ...(await layoutOf(qa)), height: restAt.height }).toEqual(restAt);
       await asks();

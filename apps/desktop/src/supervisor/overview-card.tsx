@@ -172,6 +172,8 @@ export function OverviewCard({
           quote.current = undefined;
         }}
         outline
+        // A List row has room for its words; a Board card keeps the icon.
+        words={layout === "row"}
       />
     );
   // A List row's answers are always on its line, right after its sentence, and stay put as it opens

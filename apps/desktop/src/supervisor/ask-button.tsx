@@ -12,6 +12,7 @@ export function AskButton({
   className,
   iconOnly = false,
   outline = false,
+  words = false,
 }: {
   label: string;
   disabled: boolean;
@@ -22,8 +23,14 @@ export function AskButton({
   className?: string | undefined;
   /** Its icon alone, named by its tooltip: a Board card's footer beside the answers. */
   iconOnly?: boolean;
-  /** A square outline icon button beside the answers, as tall as they are: a List row's. */
+  /** An outline button beside the answers, as tall as they are: a List row's or a Board card's. */
   outline?: boolean;
+  /**
+   * With `outline`, its words beside the icon wherever the Overview List it sits in has room for
+   * them (768px wide and up), as an answer's button; narrower, the icon alone, named by its
+   * tooltip and label.
+   */
+  words?: boolean;
 }) {
   if (outline)
     return (
@@ -35,9 +42,20 @@ export function AskButton({
           onClick={onClick}
           onPointerDown={onPointerDown}
           aria-label={label}
-          className={cn("pointer-events-auto", className)}
+          className={cn(
+            "pointer-events-auto",
+            // The answers' own text size; wide enough, as wide as its words, with their padding and gap.
+            words &&
+              "text-[length:var(--text-ui)] leading-[18px] @[768px]/list:w-auto @[768px]/list:gap-[6px] @[768px]/list:px-[8px]",
+            className,
+          )}
         >
           <MessageCircle />
+          {words && (
+            <span aria-hidden="true" className="hidden @[768px]/list:inline">
+              {label}
+            </span>
+          )}
         </Button>
       </ControlTooltip>
     );
