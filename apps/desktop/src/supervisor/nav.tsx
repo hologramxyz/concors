@@ -4,6 +4,7 @@ import { type WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
 import { useAgents } from "@/agents/context";
 import { AgentLoadingIcon } from "@/agents/activity";
+import { ControlTooltip } from "@/agents/control-tooltip";
 import { supervisorPane } from "./pane";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import {
@@ -22,10 +23,11 @@ import { useNeedsYou } from "./use-overview";
 const ROW_MARK = 36;
 
 /**
- * The Supervisor's sidebar row, under Overview's: its character and name, a spinner while it works,
- * and under the name a "Needs you N" label in the Needs you colour, left out at 0 so the row is one
- * line. The name wraps rather than being cut. The row opens the Supervisor's page; the label opens
- * the Needs you dialog on the first waiting item; its menu, at the top right, customizes it.
+ * The Supervisor's sidebar row, under Overview's, on one line: its character and name, a spinner
+ * while it works, and at the right end what needs the person, counted in the circle beside
+ * Overview's Needs you group, left out at 0. The name wraps rather than being cut. The row opens
+ * the Supervisor's page; the circle opens the Needs you dialog on the first waiting item; its menu,
+ * at the right end, customizes it.
  */
 export function SupervisorNav({
   workspace,
@@ -54,7 +56,7 @@ export function SupervisorNav({
         selected && "bg-sidebar-accent hover:bg-sidebar-accent",
       )}
     >
-      {/* The whole row opens the page; its label and menu take their own clicks above it. */}
+      {/* The whole row opens the page; its circle and menu take their own clicks above it. */}
       <button
         type="button"
         onClick={onClick}
@@ -65,37 +67,41 @@ export function SupervisorNav({
       <div
         className={cn(
           "pointer-events-none relative flex min-w-0 items-center gap-2 px-2 py-2 text-ui",
-          // Room for its menu at the top right, so the name wraps before it.
+          // Room for its menu at the right end, so the name wraps before it.
           customizable && "pr-8",
           selected ? "text-sidebar-foreground" : "text-muted-foreground",
         )}
       >
         {/* Its character, still, centred on the row, at the prototype's row size. */}
         <SupervisorMark size={ROW_MARK} />
-        <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-          <span className="flex w-full min-w-0 items-start gap-2">
-            <span data-supervisor-nav-name="" className="min-w-0 flex-1 text-left break-words">
-              {name}
-            </span>
-            {working && (
-              <span role="img" aria-label="Working" className="flex h-lh shrink-0 items-center">
-                <AgentLoadingIcon className="size-3.5" />
-              </span>
-            )}
+        <span data-supervisor-nav-name="" className="min-w-0 flex-1 text-left break-words">
+          {name}
+        </span>
+        {working && (
+          <span role="img" aria-label="Working" className="flex h-lh shrink-0 items-center">
+            <AgentLoadingIcon className="size-3.5" />
           </span>
-          {count > 0 && (
-            <span className="pointer-events-auto flex">
-              <NeedsYouLabel count={count} onClick={onNeedsYou} />
-            </span>
-          )}
-        </div>
+        )}
+        {count > 0 && (
+          <ControlTooltip text={`Needs you ${count}`}>
+            <button
+              type="button"
+              data-needs-you-circle=""
+              onClick={onNeedsYou}
+              aria-label={`Needs you ${count}`}
+              className="mobile-hit-area pointer-events-auto flex h-lh shrink-0 items-center rounded-full text-ui outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <NeedsYouCount count={count} />
+            </button>
+          </ControlTooltip>
+        )}
       </div>
       {customizable && (
         <DropdownMenu>
           <SidebarTooltip content={`${name} options`}>
             <DropdownMenuTrigger
               aria-label={`Actions for ${name}`}
-              className="mobile-tap-target absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded text-muted-foreground opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:text-sidebar-foreground aria-expanded:opacity-100 [@media(hover:none)]:opacity-100"
+              className="mobile-tap-target absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:text-sidebar-foreground aria-expanded:opacity-100 [@media(hover:none)]:opacity-100"
             >
               <Ellipsis className="size-4" />
             </DropdownMenuTrigger>
@@ -113,8 +119,8 @@ export function SupervisorNav({
 }
 
 /**
- * "Needs you N" in the Needs you colour, as the count's pill: on the Supervisor's sidebar row and
- * under its name on its page. It opens the Needs you dialog on the first waiting item.
+ * "Needs you N" in the Needs you colour, as the count's pill, under the Supervisor on its page. It
+ * opens the Needs you dialog on the first waiting item.
  */
 export function NeedsYouLabel({ count, onClick }: { count: number; onClick: () => void }) {
   return (

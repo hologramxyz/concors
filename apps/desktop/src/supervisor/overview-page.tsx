@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChatFrameContext } from "@/agents/chat-frame";
 import { SupervisorActions } from "./actions";
 import { NeedsYouLabel } from "./nav";
@@ -238,14 +238,15 @@ export function Overview({
   );
 }
 
-/**
- * The Supervisor's page in the main area: its avatar large at the top, its name, and what needs
- * the person as the same "Needs you N" label as its sidebar row; then its conversation, and its
- * composer at the foot. Chat cards under its messages answer as they do anywhere.
- */
-/** The Supervisor's live character at the top of its page: twice the size its avatar had. */
-const PAGE_MARK = 78;
+/** The Supervisor's live character floating at the top of its page: the prototype's size. */
+const PAGE_MARK = 40;
 
+/**
+ * The Supervisor's page in the main area: its conversation, with its avatar floating centred at
+ * the top of the chat and its name under it, as in the prototype; under them what needs the person
+ * as a "Needs you N" label. Its composer sits at the foot, and chat cards under its messages answer
+ * as they do anywhere.
+ */
 function SupervisorMain({
   hidden,
   onShowOverview,
@@ -288,6 +289,8 @@ function SupervisorMain({
       className="text-foreground"
     />
   );
+  // The floating avatar's height: the room the chat leaves at its top, so its first message reads.
+  const [floatHeight, setFloatHeight] = useState(0);
   return (
     <div
       data-supervisor-main=""
@@ -296,31 +299,33 @@ function SupervisorMain({
       aria-label="Supervisor"
       className="relative flex h-full min-h-0 min-w-0 flex-col"
     >
-      <div className="absolute top-2 right-2 z-10 flex items-center gap-0.5">
+      {/* Above the floating title bar, which would otherwise take their clicks. */}
+      <div className="absolute top-2 right-2 z-30 flex items-center gap-0.5">
         <span ref={setMessageList} data-message-list-slot="" className="contents" />
         <SupervisorActions workspace={workspace} />
       </div>
-      <header
-        data-supervisor-header=""
-        className="flex shrink-0 flex-col items-center gap-1.5 px-4 pt-8 pb-3"
-      >
-        {customizable ? (
-          // Its avatar is where it is customized, where this machine's daemon keeps its look.
-          <button
-            type="button"
-            aria-label={`Customize ${name}`}
-            data-supervisor-customize=""
-            onClick={() => setCustomizing(true)}
-            className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {avatar}
-          </button>
-        ) : (
-          avatar
-        )}
-        <h1 className="text-ui font-medium">{name}</h1>
-        {count > 0 && <NeedsYouLabel count={count} onClick={onNeedsYou} />}
-      </header>
+      <SupervisorFloat
+        avatar={
+          customizable ? (
+            // Its avatar is where it is customized, where this machine's daemon keeps its look.
+            <button
+              type="button"
+              aria-label={`Customize ${name}`}
+              data-supervisor-customize=""
+              onClick={() => setCustomizing(true)}
+              className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {avatar}
+            </button>
+          ) : (
+            avatar
+          )
+        }
+        name={name}
+        count={count}
+        onNeedsYou={onNeedsYou}
+        onHeight={setFloatHeight}
+      />
       {customizing && <CustomizeSupervisorDialog onClose={() => setCustomizing(false)} />}
       <div className="mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col">
         <PaneVisibilityContext value={!hidden}>
@@ -335,11 +340,76 @@ function SupervisorMain({
                   session={session}
                   onOpenAgent={onOpenAgent}
                   onOpenProject={onOpenProject}
+                  topInset={floatHeight}
                 />
               </OpenOverviewContext>
             </SupervisorTurnContext>
           </ChatFrameContext>
         </PaneVisibilityContext>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The Supervisor's avatar, floating centred at the top of its chat as in the prototype, with its
+ * name in a small card under it and, when anything waits, the "Needs you N" label under that.
+ * Messages scroll beside and behind it, fading out over the chat's column at the very top of the
+ * page, down to about the avatar's foot; the card's own surface and shadow keep its words readable
+ * over them.
+ */
+function SupervisorFloat({
+  avatar,
+  name,
+  count,
+  onNeedsYou,
+  onHeight,
+}: {
+  /** Its character, or the button around it that customizes it. */
+  avatar: ReactNode;
+  name: string;
+  count: number;
+  onNeedsYou: () => void;
+  /** Its height, for the room the chat leaves at its top. */
+  onHeight: (height: number) => void;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = root.current;
+    if (!element) return;
+    const measure = () => onHeight(element.getBoundingClientRect().height);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [onHeight]);
+  return (
+    <div
+      ref={root}
+      data-supervisor-header=""
+      // Over the page's floating controls' row, so only the avatar's stack takes any clicks.
+      className="pointer-events-none absolute inset-x-0 top-0 z-30 flex justify-center px-4 pt-2 pb-3"
+    >
+      {/* Over the chat's column only: the page's colour at the very top, gone 56px down, about
+          the avatar's foot, so text scrolling up fades out behind the avatar. */}
+      <div
+        aria-hidden="true"
+        data-supervisor-fade=""
+        className="absolute inset-x-0 top-0 px-[24px]"
+      >
+        <div
+          data-supervisor-fade-column=""
+          className="mx-auto h-[56px] max-w-chat bg-linear-to-b from-background to-transparent"
+        />
+      </div>
+      <div className="pointer-events-auto relative flex max-w-full min-w-0 flex-col items-center gap-1.5">
+        {avatar}
+        <div className="flex max-w-full min-w-0 flex-col items-center rounded-lg border bg-popover/60 px-3 py-1 text-popover-foreground shadow-md backdrop-blur-md">
+          <h1 data-bot-name="" className="max-w-full truncate text-sm font-medium">
+            {name}
+          </h1>
+        </div>
+        {count > 0 && <NeedsYouLabel count={count} onClick={onNeedsYou} />}
       </div>
     </div>
   );

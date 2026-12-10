@@ -18,7 +18,7 @@ import { OverviewReview } from "./overview-review";
 
 /**
  * The review of what needs the person, as a centred dialog over the dimmed page: opened from a List
- * row or a Board card on that item, or from the Supervisor's Needs you label on the oldest. Its
+ * row or a Board card on that item, or from the Supervisor's Needs you count on the oldest. Its
  * previous and next step through the rest; once an item is answered it moves on to the next one
  * still waiting, and closes when none are left. Escape, its close button and the dimmed area close
  * it. Under it, a reply box sends the person's words to the Supervisor about this item.

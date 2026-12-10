@@ -325,6 +325,60 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   opened "Needs you 1 of 3".
 - Screenshots in `screens/fix-round-handcheck/`.
 
+## Round of Dec 10: the count circle and the floating avatar (ship/ux-dec-10)
+
+### 1 supervisor-row-count-circle: done (f095bafb)
+
+- The Supervisor's sidebar row is one line again: its mark, its name, the spinner while it works,
+  and at the right end the count in the circle that sits beside Overview's "Needs you" group
+  header (the same `NeedsYouCount`: Needs you colour, 11px, round). Left out at 0.
+- The circle is its own button beside the row's button: it opens the Needs you dialog on the
+  first waiting item; the rest of the row opens the Supervisor's page. Its accessible name and
+  tooltip read "Needs you 3".
+- The name wraps and is never cut: measured at 0, 1 and 3 waiting (31px, one line, circle level
+  with the name's first line, 7px from the row's right edge) and with a long name set in place
+  (49px, two lines, circle on the first line). Screenshots in
+  `screens/supervisor-row-count-circle/`.
+- Specs: the shared `needsYouCount` reads the circle; the sidebar specs look for the circle, its
+  name, its tooltip and that it sits on the name's line.
+
+### 2 supervisor-avatar-prototype-position: done (3aa9a39b)
+
+- Ported from origin/prototype-bot-customize (e2204033), `bot-header.tsx` and its App change
+  "Supervisor chat without the header bar": the avatar floats centred at the top of the chat,
+  40px, 6px from the top of the page, with the prototype's name card under it (bordered
+  `bg-popover/60`, shadow, backdrop blur), the timeline leaving the header's height at its top,
+  and the prototype's fade over the chat's column: 56px tall, 768px wide,
+  `bg-linear-to-b from-background to-transparent`. The page's title bar floats over the chat, as
+  in the prototype, so the chat runs to the top of the page.
+- This replaces the 78px avatar block from "Supervisor page: a larger avatar, centred with its
+  label". No commit "Supervisor page: fade chat text under the header" exists on either branch,
+  so there was no earlier fade to replace.
+- The "Needs you N" label sits under the name card, hidden at 0, and opens the Needs you dialog.
+- On this branch the avatar is the default Supervisor mark (it blinks, and glances while the
+  Supervisor works, as before).
+- Measured against the prototype at 1360x850, light and dark: avatar 40x40 at (765, 14), name
+  card 71x20 at (749, 63), fade 768x56 at (401, 8), timeline top padding 89.6px: identical.
+  Screenshots in `screens/supervisor-avatar-prototype-position/ship/`.
+
+### Checks (ship/ux-dec-10 at 3aa9a39b)
+
+- Format, type-check: pass. Lint: 0 errors (the 2 warnings are the existing console lines in
+  `apps/desktop/scripts/release-highlights.ts`).
+- Unit tests: desktop 1179, daemon 892, mobile 251, client-core 93, protocol 78, daemon-client 56,
+  api-client 76, all pass.
+- Specs: supervisor, supervisor-bots and supervisor-status 35 of 36; the one failure is the
+  "Escape stops the Supervisor's running turn and the dictation shortcut" test already logged
+  below, which then passed 1 of 2 alone. supervisor-overview and supervisor-mentions 16 of 16.
+
+### Hand check (light and dark)
+
+- Sidebar row at 0, 1 and 3 waiting: one line each; the circle shows "1" and "3", tooltip "Needs
+  you 3"; the circle opened "Needs you 1 of 3"; the rest of the row opened the Supervisor page.
+- The Supervisor page scrolled: chat text passes under the avatar and fades out over the top
+  56px; the name card and "Needs you 3" stay readable over it; the label opened "Needs you 1 of
+  3"; the page's menu at the top right still opens over the floating title bar.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the
@@ -383,3 +437,17 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
 - DECISION (fix round): F5 (the revert) went first, before F1 to F4, so the revert is a clean
   `git revert` with no code conflicts and F1 to F4 are built on the code that ships. The commits
   are in the order F5, F1, F2, F3, F4, F6.
+- DECISION (Dec 10): The brief says the name shows "as in the prototype (on hover)". The
+  prototype at e2204033 shows the name all the time, in a small card under the avatar, with no
+  hover state (checked in its running page, light and dark). The port follows the prototype: the
+  name card always shows, and the "Needs you N" label sits directly under that card rather than
+  between the avatar and the name, so the prototype's avatar and name stay as they are.
+- DECISION (Dec 10): To put the avatar where the prototype has it, the port also takes the
+  prototype's floating title bar on the Supervisor's page (its "Supervisor chat without the
+  header bar" change to `App.tsx`). Without it the whole page sits 30px lower than the
+  prototype's. The page's message-list button and menu move above the floating bar (z-30) so they
+  still take clicks.
+- DECISION (Dec 10): Not changed: this branch's Supervisor chat column is narrower than the
+  prototype's (664px of text in a 760px column, against 768px) and its chat text is smaller, so
+  the fade (768px, as in the prototype) is a little wider than the text it covers. Both were so
+  before this round; the brief asked for the avatar's position, size and gradient only.

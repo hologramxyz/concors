@@ -72,8 +72,8 @@ test("Overview counts what needs you, and its board's card opens the review", as
   await start.getByRole("button", { name: "Send message", exact: true }).click();
   await expect.poll(count, { timeout: 20000 }).toBe(before + 1);
   const total = before + 1;
-  // The Supervisor's row carries "Needs you N" in the Needs you colour while anything waits.
-  await expect(page.locator("[data-supervisor-nav] [data-needs-you-label]")).toHaveClass(
+  // The Supervisor's row counts it in the Needs you colour while anything waits.
+  await expect(page.locator("[data-supervisor-nav] [data-needs-you-count]")).toHaveClass(
     /bg-warning/,
   );
   // The same number the board's Needs you column holds.
@@ -253,7 +253,7 @@ test("needs you is yellow everywhere, with readable counts, and red only for fai
   // The Supervisor's row and the board's Needs you column count it: yellow, with dark text that reads
   // in both themes.
   await expect.poll(count, { timeout: 20000 }).toBe(before + 1);
-  const pill = page.locator("[data-supervisor-nav] [data-needs-you-label]");
+  const pill = page.locator("[data-supervisor-nav] [data-needs-you-count]");
   await toBoard(page);
   // The same pill on the Board's column (the List's header has it too).
   const badges = [

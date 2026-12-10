@@ -155,8 +155,8 @@ test("the saved name shows everywhere the Supervisor appears", async ({ page }) 
       await cardAsk.hover();
       await expect(page.getByRole("tooltip")).toHaveText("Ask Ada", { timeout: 1500 });
     }).toPass();
-    // The Needs you popup's reply box.
-    await row.locator("[data-needs-you-label]").click();
+    // The Needs you popup's reply box, from the row's count circle.
+    await row.locator("[data-needs-you-circle]").click();
     const popup = page.getByRole("dialog", { name: "Review Needs you item" });
     await expect(popup).toBeVisible();
     await expect(popup.getByPlaceholder("Message Ada")).toBeVisible();
@@ -220,10 +220,10 @@ test("the Supervisor is its character, in the default look until the person save
     const blue = { body: "bear", palette: "blue" };
 
     // With nothing saved, every mark draws the default look: the sidebar row (36px, still) and
-    // the page's character (78px, alive).
+    // the page's floating character (40px, the prototype's size, alive).
     await expectMark(row, 36, yellow);
     await expect(row.locator("[data-bot-character]")).toHaveAttribute("data-motion", "still");
-    await expectMark(header, 78, yellow);
+    await expectMark(header, 40, yellow);
     await expect(header.locator("[data-bot-character]")).toHaveAttribute("data-motion", "idle");
     // Asking on a List row and a Board card (16px, still).
     await page.locator("[data-overview-nav]").click();
@@ -257,7 +257,7 @@ test("the Supervisor is its character, in the default look until the person save
     await expectEverywhere(page, blue);
     await row.getByRole("button", { name: "Supervisor", exact: true }).click();
     await expect(main).toBeVisible();
-    await expectMark(header, 78, blue);
+    await expectMark(header, 40, blue);
     await expectEverywhere(page, blue);
   } finally {
     await setSupervisorLook(URL, DEFAULT_LOOK, "Supervisor");
