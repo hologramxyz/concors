@@ -1,4 +1,4 @@
-import { useContext, type ReactNode } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useSupervisorName } from "./supervisor-identity";
 import { Check, XCircle } from "lucide-react";
 import { cn } from "cn";
@@ -63,8 +63,8 @@ export function GroupIcon({
  * files, its age and its answers. On a phone, two lines (mark, name and age; where it stands), with
  * a Needs you item's answers and "Ask Supervisor" on a third, every line starting where the name
  * does. The workspace shows only when several are on screen. No model, no command, no path.
- * The whole item is one target: a Needs you item opens the Needs you dialog (on a phone, the
- * chat), any other its chat; its own controls sit above it. A Needs you item's answers sit on it:
+ * The whole item is one target, its chat's name included: a Needs you item opens the Needs you
+ * dialog (on a phone, the chat), any other its chat; its own controls sit above it. A Needs you item's answers sit on it:
  * Allow once and Decline, a question's few short choices, Try again; any other question's
  * "Answer" opens the dialog.
  *
@@ -115,6 +115,51 @@ export function OverviewCard({
   const question = agent.pending[0]?.kind === "questions";
   // One question with a few choices is answered right here, a press per choice.
   const quick = question && agent.pending[0] ? quickAnswers(agent.pending[0]) : null;
+  // On a desktop's List row and Board card, the choices show only when every one fits on one line
+  // where the answers go; otherwise "Answer" opens the review. They are never cut, and never widen
+  // the row or the card.
+  const item = useRef<HTMLLIElement>(null);
+  const [fits, setFits] = useState(true);
+  const fitting = waiting && !!quick && !compact && !!onReview;
+  useLayoutEffect(() => {
+    const element = item.current;
+    if (!fitting || !element) return;
+    const check = () => {
+      const probe = element.querySelector<HTMLElement>("[data-overview-choices-probe]");
+      const slot = element.querySelector<HTMLElement>("[data-overview-answers]");
+      if (!probe || !slot) return;
+      const need = probe.getBoundingClientRect().width;
+      let room: number;
+      if (layout === "card") {
+        // The card's footer, less its age and the gap before it.
+        const line = slot.parentElement;
+        const age = line?.lastElementChild;
+        if (!line || !age) return;
+        room =
+          line.clientWidth -
+          age.getBoundingClientRect().width -
+          (parseFloat(getComputedStyle(line).columnGap) || 0);
+      } else {
+        // The answers' own width and what the sentence can give up above its least width, less
+        // whatever already runs past the row's end.
+        const sentence = element.querySelector<HTMLElement>(
+          "[data-overview-sentence]",
+        )?.parentElement;
+        const line = sentence?.parentElement;
+        const spare = sentence
+          ? sentence.getBoundingClientRect().width -
+            (parseFloat(getComputedStyle(sentence).minWidth) || 0)
+          : 0;
+        const over = line ? Math.max(0, line.scrollWidth - line.clientWidth) : 0;
+        room = slot.getBoundingClientRect().width + Math.max(0, spare) - over;
+      }
+      setFits(need <= room + 0.5);
+    };
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [fitting, layout]);
   const paused = needs?.action === "Queue paused";
   const supervisorName = useSupervisorName();
   const askLabel = `Ask ${supervisorName}`;
@@ -145,14 +190,18 @@ export function OverviewCard({
   // which opens its review (never its chat); open, its choices are its answers. A request nothing
   // here can answer (a plan, a change of permissions, a tool's form) opens its chat.
   const answers = waiting && (
-    <span data-overview-answers="" className="flex shrink-0 items-center gap-2">
-      {quick && agent.pending[0] ? (
+    <span
+      data-overview-answers=""
+      className="flex max-w-full shrink-0 flex-wrap items-center gap-2"
+    >
+      {quick && agent.pending[0] && (!fitting || fits) ? (
         <QuickAnswer
           key={agent.pending[0].id}
           agent={agent}
           pending={agent.pending[0]}
-          className={control}
+          className={cn(control, fitting && "flex-nowrap")}
           emphasis={compact}
+          nowrap={fitting}
         />
       ) : approval && quickChoices(approval) ? (
         // Shut rows and Board cards show every answer alike; the pick is emphasised only where
@@ -172,7 +221,7 @@ export function OverviewCard({
           Review queue
         </Button>
       ) : question && onReview ? (
-        // A Board card's question is answered in the review, which has room for its choices.
+        // A question whose choices do not fit is answered in the review, which has room for them.
         <Button size="xs" variant="outline" className={control} onClick={onReview}>
           Answer
         </Button>
@@ -189,24 +238,9 @@ export function OverviewCard({
       Open chat
     </Button>
   );
-  // The chat's name: on a Needs you item with a review, its own way to the chat.
-  const chatName = (className: string) =>
-    onReview ? (
-      <button
-        type="button"
-        role="link"
-        onClick={onOpen}
-        className={cn(
-          control,
-          "rounded-sm text-left outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
-          className,
-        )}
-      >
-        {name}
-      </button>
-    ) : (
-      <span className={className}>{name}</span>
-    );
+  // The chat's name, as text: a click on it is a click on the item, which on a Needs you item
+  // opens the Needs you popup (whose link goes to the chat) and on any other opens the chat.
+  const chatName = (className: string) => <span className={className}>{name}</span>;
   // A Board card's chat name, in the body size.
   const cardName = (className?: string) => (
     <h3
@@ -288,8 +322,9 @@ export function OverviewCard({
             {row.group === "Working" && <AgentLoadingIcon className="mt-0.5 size-3.5 shrink-0" />}
           </div>
           {changed("self-start")}
-          {/* The answers at the left, its age at the right. */}
-          <div className="flex min-h-6 min-w-0 items-center gap-2">
+          {/* The answers at the left, its age at the right; short of room, the age goes under
+              them rather than past the card's edge. */}
+          <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-2">
             {answers}
             {openChat}
             <span className={cn("ml-auto shrink-0", quiet)}>{age}</span>
@@ -388,6 +423,7 @@ export function OverviewCard({
 
   return (
     <li
+      ref={item}
       data-overview-card={layout}
       data-overview-needs-row={waiting ? "" : undefined}
       data-board-card={layout === "card" ? "chat" : undefined}
@@ -422,6 +458,28 @@ export function OverviewCard({
         )}
       />
       {body}
+      {/* The choices as they would show on one line, unseen, to measure whether they fit; clipped
+          to the item, so they never add to what scrolls. */}
+      {fitting && quick && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none invisible absolute inset-0 overflow-hidden"
+        >
+          <span data-overview-choices-probe="" className="absolute top-0 left-0 flex w-max gap-1.5">
+            {quick.options.map((option) => (
+              <Button
+                key={option.label}
+                size="xs"
+                variant="outline"
+                tabIndex={-1}
+                className="whitespace-nowrap"
+              >
+                {option.label}
+              </Button>
+            ))}
+          </span>
+        </span>
+      )}
     </li>
   );
 }

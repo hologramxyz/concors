@@ -52,8 +52,9 @@ export function SupervisorBoard({
   const board = useRef<HTMLDivElement>(null);
   useCardMotion(board);
   return (
-    // The page's own side padding, as the toolbar's and the List's; short of room, the columns keep
-    // their width and the board scrolls sideways.
+    // The page's own side padding, as the toolbar's and the List's. The columns share the width down
+    // to 160px each, so from 1000px wide up the board never scrolls sideways; short of that room,
+    // they keep that width and it does.
     <div
       ref={board}
       data-board=""
@@ -71,7 +72,7 @@ export function SupervisorBoard({
             // Its header and its cards on the page's ground, no lane; room at its end for the
             // Supervisor's button, so it never covers a card. A pixel each side keeps the cards'
             // edge from being cut.
-            className="chat-scroll min-h-0 min-w-[240px] flex-1 basis-0 overflow-y-auto px-px pb-[72px]"
+            className="chat-scroll min-h-0 min-w-[160px] flex-1 basis-0 overflow-y-auto px-px pb-[72px]"
           >
             <section aria-label={title}>
               {/* Its status mark, name and count; a column is never folded. */}

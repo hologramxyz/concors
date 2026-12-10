@@ -708,6 +708,27 @@ test("the Supervisor's sidebar row opens its page, and its count circle opens th
       waiting,
     );
     await expect(main.getByTestId("supervisor-page")).toBeVisible();
+    // Across the chat's column, a solid backing in the page's colour runs from the top to below
+    // the lowest of the avatar, its name and the label, so no message reads behind them.
+    const backing = await main.evaluate((el) => {
+      const box = el.querySelector("[data-supervisor-backing]");
+      const lowest = Math.max(
+        ...["svg[data-bot-mark]", "[data-bot-name]", "[data-needs-you-label]"].map(
+          (selector) =>
+            el.querySelector(`[data-supervisor-header] ${selector}`)?.getBoundingClientRect()
+              .bottom ?? 0,
+        ),
+      );
+      return box
+        ? {
+            below: box.getBoundingClientRect().bottom > lowest,
+            colour: getComputedStyle(box).backgroundColor,
+            page: getComputedStyle(document.body).backgroundColor,
+          }
+        : null;
+    });
+    expect(backing?.below).toBe(true);
+    expect(backing?.colour).toBe(backing?.page);
     await expect(main.getByRole("textbox", { name: /^Message / })).toHaveAttribute(
       "placeholder",
       "Message Supervisor",

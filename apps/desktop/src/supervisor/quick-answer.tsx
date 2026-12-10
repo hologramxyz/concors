@@ -13,12 +13,15 @@ export function QuickAnswer({
   pending,
   className,
   emphasis = false,
+  nowrap = false,
 }: {
   agent: AgentInfo;
   pending: AgentPending;
   className?: string;
   /** Whether the Supervisor's pick is emphasised: only where "My pick" is said beside it. */
   emphasis?: boolean;
+  /** Each choice on one line, where the choices show only when all of them fit on one. */
+  nowrap?: boolean;
 }) {
   const connection = useContext(TerminalConnectionContext);
   // The pick, only when it is this request's.
@@ -62,7 +65,7 @@ export function QuickAnswer({
           size="xs"
           variant={emphasis && pick === option.label ? "secondary" : "outline"}
           // A full tap on a phone.
-          className="mobile-hit-area"
+          className={cn("mobile-hit-area", nowrap && "whitespace-nowrap")}
           data-picked={(emphasis && pick === option.label) || undefined}
           disabled={busy || answered || !ready}
           onClick={() => void answer(option.label)}

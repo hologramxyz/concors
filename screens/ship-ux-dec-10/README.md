@@ -665,6 +665,71 @@ Before beside after, light and dark, in `screens/needs-you-popup-details/`.
 - Hand check, light and dark, the same question and keys as on ship: all as there. Screenshots in
   `screens/needs-you-popup-details/feat/`.
 
+## Fixes from the hand walkthrough (ship/ux-dec-10)
+
+Before beside after, light and dark, in `screens/walkthrough-fixes/` (the Board and the List at
+1000px, the popup on a three-choice question with long labels and on a write approval, and the
+Supervisor's page scrolled under its avatar).
+
+### 1 card-question-no-overflow: done (dd324c5c)
+
+- On a desktop's Board card and List row, a question's choices show only when every one fits on
+  one line where the answers go (a card: its footer beside the age; a row: the answers' room plus
+  what the sentence can give up above its least width). Otherwise one "Answer" opens the popup.
+  An unseen copy of the choices, clipped to the item, is measured as the item resizes.
+- The Board's columns share the width down to 160px each (was 240px), so at 1000px wide (the
+  default sidebar) the Board has no sideways scroll bar; narrower, it scrolls as before.
+- With the narrower columns, a card's footer wraps (the age goes under the answers) rather than
+  running past the card, as "Allow once", "Decline" and the age did at 1000px.
+
+### 2 recommended-once: done (2fe949d2)
+
+- Where the app marks a choice "Recommended" (the popup, and an open question under a Supervisor
+  update or chat card), a trailing "(Recommended)" or "(recommended)" goes from its label.
+
+### 3 popup-descriptions-wrap: done (6c9cf785)
+
+- A choice's description wraps onto as many lines as it needs. Nothing else in the popup is cut
+  with "…" either: the title is whole, the line under it wraps, the agent's message is whole (it
+  was four lines at most).
+
+### 4 supervisor-page-text-clear-of-avatar: done (fa3c96ae)
+
+- Across the chat's column, the avatar's area has a solid backing in the page's colour from the
+  top to below the lowest of the avatar, its name card and the Needs you label, then a short fade.
+  The chat's first message starts under the fade. The avatar's position and size are unchanged;
+  the page's message-list button and menu sit above the backing.
+
+### 5 needs-you-card-opens-popup: done (903104e0)
+
+- On a Needs you card and a Needs you List row, a click anywhere but a button, the chat's name
+  included, opens the popup; the chat's name is plain text there, and the chat is the popup's
+  link. Cards and rows in the other groups still open the chat.
+
+### 6 no-file-count-before-approval: done (b5bb5e71)
+
+- "N files changed" leaves out the files a write or an edit still waiting for approval would
+  change; with none made yet, there is no count.
+
+### 7 popup-steady-position: done (03aec438)
+
+- The popup opens centred; from then on its top edge stays where it is, while stepping between
+  items and while raw details open, and only its height changes (at most to 1rem above the
+  window's foot, its body scrolling inside).
+
+### Checks (ship/ux-dec-10 at 03aec438)
+
+- Format and type-check pass; lint 0 errors (the same 2 warnings). Unit tests: desktop 1186 (4
+  new), daemon 892, mobile 251, client-core 93, protocol 78, daemon-client 56, api-client 76.
+- Specs: supervisor-overview, supervisor-status and supervisor-bots 35 of 35; supervisor and
+  supervisor-mentions 17 of 18 (the "Escape stops the Supervisor's running turn and the
+  dictation shortcut" test, which then passed alone, as in earlier rounds).
+- Hand check, light and dark, at 1000px: the three-choice question's card and row show "Answer"
+  and the Board does not scroll sideways; in the popup "Keep it" is marked "Recommended" once and
+  every description is whole; the popup's top stayed at the same place stepping to the write
+  approval and back; a click on a Needs you row's chat name opened the popup; on the Supervisor's
+  page no message reads behind the avatar, its name or the label.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the
@@ -781,3 +846,25 @@ Before beside after, light and dark, in `screens/needs-you-popup-details/`.
   spec now also has a question whose chat said something, which shows that instead.
 - DECISION (popup hierarchy): Only the first question's recommended choice is preselected, the
   one the Supervisor's pick is about; a question with a default answer typed in keeps it.
+- DECISION (walkthrough): The three-choice question with long labels and its "(Recommended)" are a
+  temporary test fixture in the scratch checkout, for the hand check only, never committed (the
+  test provider has none, and the brief allows no daemon change). For it, the test model's pick
+  was also read whole when a label has brackets.
+- DECISION (walkthrough): "Answer" on cards and rows needs columns narrower than before at 1000px
+  for the Board to fit, so the columns' least width went from 240px to 160px. With a sidebar
+  dragged wider than its default, 1000px can be short of room again, and the Board then scrolls as
+  it did below that width before.
+- DECISION (walkthrough): "Recommended" is said by the app only where it marks a choice itself;
+  cards and rows on a desktop show the choices without that mark, so their labels keep the
+  agent's own "(Recommended)", which is then said once there too.
+- DECISION (walkthrough): The agent's message in the popup shows whole. A message longer than the
+  brief carries (1200 characters) still ends in "…": the rest never reaches the app without a
+  daemon change, so that cut is left as it is and the whole message is in the chat.
+- DECISION (walkthrough): The daemon's brief gives only a count of changed files, not which. The
+  app takes off the files the waiting change would change; a file the turn already changed and
+  the waiting change would change again is then left out too. An exact count needs a daemon
+  change, left out as the brief asks. The fixture's briefs carry no count, so this was checked by
+  unit tests rather than by hand.
+- DECISION (walkthrough): The popup's top edge also stays put while its raw details open, not only
+  between items, so nothing under the pointer moves; the specs that checked it was centred now
+  check it is centred across and inside the window.
