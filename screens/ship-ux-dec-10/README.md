@@ -257,6 +257,15 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   `screens/supervisor-row-name-not-cut/`.
 - Checks: format, lint, type-check; supervisor-status and supervisor-bots specs 20 of 20.
 
+### F2 list-ready-rows-open-chat: done
+
+- A Ready for review List row has "Open chat" in the answers column, just before asking, as its
+  Board card has. One `openChat` element now serves both.
+- The phone's List keeps its rows as they were: the fix names the List's answers column, which
+  only the desktop List has.
+- Spec: supervisor-overview checks the button in the row's answers column; 15 of 15. Screenshots
+  in `screens/list-ready-rows-open-chat/`.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the

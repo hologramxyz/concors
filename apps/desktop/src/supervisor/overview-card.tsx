@@ -180,6 +180,12 @@ export function OverviewCard({
       )}
     </span>
   );
+  // A finished chat not yet looked at opens its chat, on a Board card and a List row alike.
+  const openChat = row.group === "Ready for review" && (
+    <Button size="xs" variant="outline" className={control} onClick={onOpen}>
+      Open chat
+    </Button>
+  );
   // The chat's name: on a Needs you item with a review, its own way to the chat.
   const chatName = (className: string) =>
     onReview ? (
@@ -282,11 +288,7 @@ export function OverviewCard({
           {/* The answers at the left, its age at the right. */}
           <div className="flex min-h-6 min-w-0 items-center gap-2">
             {answers}
-            {row.group === "Ready for review" && (
-              <Button size="xs" variant="outline" className={control} onClick={onOpen}>
-                Open chat
-              </Button>
-            )}
+            {openChat}
             <span className={cn("ml-auto shrink-0", quiet)}>{age}</span>
           </div>
         </div>
@@ -360,6 +362,7 @@ export function OverviewCard({
             starts on every row. */}
         <span data-overview-actions="" className="flex shrink-0 items-center gap-1.5">
           {answers}
+          {openChat}
           {ask()}
         </span>
         {workspace && (

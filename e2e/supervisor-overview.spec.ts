@@ -124,6 +124,10 @@ test("Overview shows each session's status, what it needs, and the gist of its o
     const ready = overview.getByRole("region", { name: "Ready for review" });
     await expect(ready.getByRole("button", { name: /Release editor/ })).toBeVisible();
     await expect(ready).toContainText("Hello from Codex");
+    // Its "Open chat" sits in the answers column, as a Board card's does.
+    await expect(
+      ready.locator("[data-overview-actions]").getByRole("button", { name: "Open chat" }),
+    ).toBeVisible();
     await page.screenshot({
       path: test.info().outputPath("desktop-overview.png"),
       animations: "disabled",
