@@ -14,5 +14,15 @@
       "title": "Links in terminals open",
       "body": "Click a link in a terminal to open it, or right-click to copy it whole, even when it wraps."
     }
+  ],
+  "0.20.14": [
+    {
+      "title": "Know when a chat bills an API key",
+      "body": "Chats charged per token to an API key show an amber badge in the composer, with how to switch back to your subscription."
+    },
+    {
+      "title": "Chats work right after connecting Antigravity",
+      "body": "A chat opened before signing in to Antigravity is ready as soon as the account connects."
+    }
   ]
 }

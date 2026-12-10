@@ -18,10 +18,11 @@ import {
 import {
   subscriptionEngine,
   unsupportedPlanUsage,
+  type AgentBilling,
   type AgentPlanUsage,
   type ProviderConfig,
 } from "@concors/protocol";
-import { antigravityPlanUsage } from "../usage/antigravity-usage.ts";
+import { antigravityReport } from "../usage/antigravity-usage.ts";
 import {
   EventProvider,
   array,
@@ -154,7 +155,28 @@ export class AcpProvider extends EventProvider {
   async planUsage(): Promise<AgentPlanUsage> {
     if (!this.antigravity || !this.cli)
       return unsupportedPlanUsage(this.config.engine, "This provider does not report plan limits.");
-    return antigravityPlanUsage(this.cli, this.cwd);
+    const { usage, billing } = await antigravityReport(this.cli, this.cwd);
+    this.reportBilling(billing);
+    return usage;
+  }
+  /**
+   * Whether agy bills a Google sign-in's quota or a Gemini API key, which its usage answer tells.
+   * Asked once a chat's session starts, since it decides what every turn costs.
+   */
+  private checkBilling() {
+    if (!this.antigravity || !this.cli) return;
+    const thread = this.threadId;
+    void antigravityReport(this.cli, this.cwd).then(
+      ({ billing }) => {
+        if (thread === this.threadId) this.reportBilling(billing);
+      },
+      () => undefined,
+    );
+  }
+  private reportBilling(billing: AgentBilling | null) {
+    if (this.closed || JSON.stringify(billing) === JSON.stringify(this.controls.billing)) return;
+    this.controls.billing = billing;
+    this.controlsChanged();
   }
   async initialize() {
     const child = this.launcher(this.config.id, [], this.cwd);
@@ -779,6 +801,7 @@ export class AcpProvider extends EventProvider {
       } finally {
         this.loading = false;
       }
+      this.checkBilling();
       if (
         ["acp-cursor", "acp-kiro", "acp-trae"].includes(this.config.id) &&
         !this.commandsReceived
