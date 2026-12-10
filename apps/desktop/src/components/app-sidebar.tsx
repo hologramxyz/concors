@@ -122,6 +122,7 @@ export function AppSidebar(props: AppSidebarProps) {
           </div>
         )}
         <div className={cn("min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-2 py-3")}>
+          {/* The top rows in groups, by what they are, apart by the gap above Workspaces. */}
           <div className="space-y-0.5">
             <OverviewNav
               workspace={props.workspace}
@@ -135,6 +136,8 @@ export function AppSidebar(props: AppSidebarProps) {
               onClick={props.onOpenSupervisor}
               onNeedsYou={props.onOpenNeedsYou}
             />
+          </div>
+          <div className="space-y-0.5">
             <SchedulesNav
               selected={props.view === "schedules"}
               compact={false}
