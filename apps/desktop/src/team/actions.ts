@@ -10,6 +10,7 @@ export type Outcome =
   { status: "running" } | { status: "done"; result: string } | { status: "failed"; error: string };
 
 const outcomes = new Map<string, Outcome>();
+const queues = new Map<string, Promise<void>>();
 const listeners = new Set<() => void>();
 const settle = (id: string, outcome: Outcome | null) => {
   if (outcome) outcomes.set(id, outcome);
@@ -41,7 +42,8 @@ export function runsHere(
 }
 
 /**
- * Runs a bot's request once in this app. Another of the person's apps on the same machine may
+ * Runs a bot's request once in this app, serialized per workspace so multiple requests from one
+ * turn do not race on the project's version. Another of the person's apps on the same machine may
  * claim it first; the server lets only one, and the other simply leaves it.
  */
 export function runOnce(
@@ -52,15 +54,23 @@ export function runOnce(
 ) {
   if (outcomes.has(action.id)) return;
   settle(action.id, { status: "running" });
-  void runPersonalAction(action, machine, connection)
-    .then((result) => settle(action.id, { status: "done", result }))
-    .catch((error: unknown) =>
-      settle(
-        action.id,
-        error instanceof ApiError && error.status === 409
-          ? null
-          : { status: "failed", error: describeAuthError(error) },
-      ),
-    )
-    .finally(() => void then());
+  const key = `${machine}:${action.project}`;
+  const prior = queues.get(key) ?? Promise.resolve();
+  const next = prior.then(() =>
+    runPersonalAction(action, machine, connection)
+      .then((result) => settle(action.id, { status: "done", result }))
+      .catch((error: unknown) =>
+        settle(
+          action.id,
+          error instanceof ApiError && error.status === 409
+            ? null
+            : { status: "failed", error: describeAuthError(error) },
+        ),
+      )
+      .finally(() => {
+        if (queues.get(key) === next) queues.delete(key);
+        void then();
+      }),
+  );
+  queues.set(key, next);
 }
