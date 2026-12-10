@@ -248,6 +248,15 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   state before D1. The README conflict kept this log as it was (the D1 entry stays as history).
 - The name is "Supervisor" everywhere and the avatar is the default Supervisor mark.
 
+### F1 supervisor-row-name-not-cut: done
+
+- The row is two lines when anything waits: the avatar and the name (wrapping, never cut), then
+  "Needs you N" starting at the name's left edge. With nothing waiting it is one line (31px).
+- Measured at 0, 1 and 3 waiting and with a long name set in place: name and label both start
+  at x=36, the label under the name, nothing cut. Screenshots in
+  `screens/supervisor-row-name-not-cut/`.
+- Checks: format, lint, type-check; supervisor-status and supervisor-bots specs 20 of 20.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the

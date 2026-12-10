@@ -10,8 +10,9 @@ import { useNeedsYou } from "./use-overview";
 
 /**
  * The Supervisor's sidebar row, under Overview's: its avatar and name, a spinner while it works,
- * and at its right a "Needs you N" label in the Needs you colour, hidden at 0. The row opens the
- * Supervisor's page; the label opens the Needs you dialog on the first waiting item.
+ * and under the name a "Needs you N" label in the Needs you colour, left out at 0 so the row is one
+ * line. The name wraps rather than being cut. The row opens the Supervisor's page; the label opens
+ * the Needs you dialog on the first waiting item.
  */
 export function SupervisorNav({
   workspace,
@@ -34,7 +35,7 @@ export function SupervisorNav({
     <div
       data-supervisor-nav=""
       className={cn(
-        "flex items-center gap-1 rounded-md pr-1.5 hover:bg-sidebar-accent/70",
+        "flex flex-col rounded-md hover:bg-sidebar-accent/70",
         selected && "bg-sidebar-accent hover:bg-sidebar-accent",
       )}
     >
@@ -43,23 +44,32 @@ export function SupervisorNav({
         onClick={onClick}
         aria-current={selected ? "page" : undefined}
         className={cn(
-          "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-2 text-ui outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "flex w-full min-w-0 items-start gap-2 rounded-md px-2 pt-2 text-ui outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          count > 0 ? "pb-1" : "pb-2",
           selected ? "text-sidebar-foreground" : "text-muted-foreground",
         )}
       >
-        <BotIcon shape="supervisor" className="size-4 shrink-0" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate text-left">{name}</span>
+        <span className="flex h-lh shrink-0 items-center">
+          <BotIcon shape="supervisor" className="size-4" aria-hidden="true" />
+        </span>
+        <span data-supervisor-nav-name="" className="min-w-0 flex-1 text-left break-words">
+          {name}
+        </span>
         {working && (
-          <span
-            role="img"
-            aria-label="Working"
-            className="flex size-4 shrink-0 items-center justify-center"
-          >
+          <span role="img" aria-label="Working" className="flex h-lh shrink-0 items-center">
             <AgentLoadingIcon className="size-3.5" />
           </span>
         )}
       </button>
-      {count > 0 && <NeedsYouLabel count={count} onClick={onNeedsYou} />}
+      {count > 0 && (
+        <div className="flex gap-2 px-2 pb-2">
+          {/* The avatar's room, so the label starts where the name does. */}
+          <span className="invisible flex shrink-0">
+            <BotIcon shape="supervisor" className="size-4" aria-hidden="true" />
+          </span>
+          <NeedsYouLabel count={count} onClick={onNeedsYou} />
+        </div>
+      )}
     </div>
   );
 }
