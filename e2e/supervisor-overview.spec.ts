@@ -1381,7 +1381,7 @@ test("finished work names the files it changed just before its age, and nothing 
     // Just before the age, which keeps its slot at the row's end.
     const [count, age] = [
       await files.boundingBox(),
-      await row.locator("span").last().boundingBox(),
+      await row.locator("[data-overview-age]").boundingBox(),
     ];
     expect(count && age && count.x + count.width).toBeLessThanOrEqual(age?.x ?? 0);
     // Work still under way or waiting on the person says nothing of files.

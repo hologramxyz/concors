@@ -395,8 +395,10 @@ export function OverviewCard({
           <GroupIcon group={row.group} failed={failed} />
         </span>
         {/* As wide as the widest "Workspace / Chat" on the List needs, from the width it always
-            had up to about a third of the List. */}
-        {nameLine("w-[clamp(6rem,max(min(20cqw,13rem),var(--overview-name,0px)),36cqw)] shrink-0")}
+            had up to about a third of the List; short of room, back down to the width it had. */}
+        {nameLine(
+          "w-[clamp(6rem,max(min(20cqw,13rem),var(--overview-name,0px)),36cqw)] min-w-[clamp(6rem,20cqw,13rem)]",
+        )}
         <div className="flex min-w-[12ch] flex-1 items-baseline gap-2">
           <p
             data-overview-sentence=""
