@@ -44,7 +44,7 @@ const boardNeeds = async (page: Page) => {
 const headerMarks = (page: Page) =>
   page.locator("[data-board]").evaluate((board) => {
     const header = (group: string) =>
-      board.querySelector(`[data-board-column="${group}"] section > div:first-child h2 button`);
+      board.querySelector(`[data-board-column="${group}"] section > h2`);
     const spinner = header("Working")?.querySelector(":scope > span[aria-hidden] svg");
     const dot = header("Needs you")?.querySelector("span[aria-hidden] > span");
     return {
@@ -347,7 +347,7 @@ test("a Needs you card on the Board opens its review from anywhere but its chat'
     const card = page.getByRole("dialog", { name: "Review Needs you item" });
     await expect(target).toHaveAttribute("aria-expanded", "false");
 
-    // Line 1 away from the chat's name, at its workspace and at its age, opens the card; a click on
+    // Away from the chat's name, at its workspace and at its age, opens the card; a click on
     // the dimmed page around it closes it.
     const box = await target.boundingBox();
     if (!box) throw new Error("Row has no box");
@@ -372,7 +372,7 @@ test("a Needs you card on the Board opens its review from anywhere but its chat'
     expect(await card.evaluate((el) => el.innerText)).not.toContain("/tmp/");
     await page.mouse.click(8, 8);
     await expect(card).toHaveCount(0);
-    await target.click({ position: { x: box.width - 12, y: 12 } });
+    await target.click({ position: { x: box.width - 12, y: box.height - 10 } });
     await expect(card).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(card).toHaveCount(0);
@@ -387,17 +387,23 @@ test("a Needs you card on the Board opens its review from anywhere but its chat'
     await expect(card).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(target).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(name).toBeFocused();
-    // Then the answers, then asking, in the order they sit.
+    // Then the top of the card (its workspace's line with asking, and the chat's name, in the
+    // order they sit), then its answers.
+    const rowAsk = row.getByRole("button", { name: "Ask Supervisor", exact: true });
+    await expect(rowAsk).toHaveCSS("opacity", "1");
+    const askFirst = await row.evaluate(
+      (li) =>
+        [...li.querySelectorAll("button")].findIndex((b) => b.textContent === "Ask Supervisor") <
+        [...li.querySelectorAll("button")].findIndex((b) => b.getAttribute("role") === "link"),
+    );
+    for (const stop of askFirst ? [rowAsk, name] : [name, rowAsk]) {
+      await page.keyboard.press("Tab");
+      await expect(stop).toBeFocused();
+    }
     await page.keyboard.press("Tab");
     await expect(row.getByRole("button", { name: "Allow once", exact: true })).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(row.getByRole("button", { name: "Decline", exact: true })).toBeFocused();
-    await page.keyboard.press("Tab");
-    const rowAsk = row.getByRole("button", { name: "Ask Supervisor", exact: true });
-    await expect(rowAsk).toBeFocused();
-    await expect(rowAsk).toHaveCSS("opacity", "1");
 
     // The card counts what the group does, and its arrows reach every row, oldest first: the
     // list's last row is its first.
@@ -1043,40 +1049,41 @@ test("Overview's toolbar holds still between List and Board, which start at one 
     await views.getByRole("tab", { name: "Board" }).click();
     const columnLeft = (await page.locator("[data-board-column]").first().boundingBox())?.x;
     expect(Math.abs((rowLeft ?? 0) - (columnLeft ?? -10))).toBeLessThan(1);
-    // Every card shows asking at rest, the List's outline icon button, last at its footer's right
-    // end after any answers; hovered, nothing moves.
+    // Every card that is not Done shows "Ask Supervisor" in words at rest, at its top right,
+    // above its answers; hovered, nothing moves. Column headers are the mark, name and count,
+    // never folded.
     await page.mouse.move(0, 0);
     for (const card of await page.locator("[data-board-card]").all()) {
       const at = () =>
         card.evaluate((li) => {
-          const ask = li.querySelector('button[aria-label="Ask Supervisor"]');
+          const ask = [...li.querySelectorAll("button")].find(
+            (button) => button.textContent?.trim() === "Ask Supervisor",
+          );
           const box = ask?.getBoundingClientRect();
-          const footer = ask?.parentElement?.parentElement?.getBoundingClientRect();
+          const content = li.querySelector(":scope > div.relative");
+          const inner = content?.getBoundingClientRect();
           const answers = [...li.querySelectorAll("[data-overview-answers] button")].map((b) =>
             b.getBoundingClientRect(),
           );
           return {
             opacity: ask ? getComputedStyle(ask).opacity : "",
-            height: Math.round(box?.height ?? 0),
-            left: Math.round(box?.left ?? 0),
             right: Math.round(box?.right ?? 0),
-            end: Math.round(footer?.right ?? -1),
-            answersRight: Math.round(Math.max(0, ...answers.map((b) => b.right))),
+            end: Math.round(
+              (inner?.right ?? -1) - parseFloat(getComputedStyle(content as Element).paddingRight),
+            ),
+            bottom: Math.round(box?.bottom ?? 0),
+            answersTop: Math.round(Math.min(9999, ...answers.map((b) => b.top))),
           };
         });
+      if ((await card.getAttribute("data-board-done")) !== null) continue;
       const rest = await at();
-      expect(rest).toMatchObject({ opacity: "1", height: 28, right: rest.end });
-      expect(rest.answersRight).toBeLessThanOrEqual(rest.left);
+      expect(rest).toMatchObject({ opacity: "1", right: rest.end });
+      expect(rest.bottom).toBeLessThanOrEqual(rest.answersTop);
       await card.hover({ position: { x: 4, y: 4 } });
       expect(await at()).toEqual(rest);
       await page.mouse.move(0, 0);
     }
-    // Column headers as the List's: the chevron after the count.
-    for (const toggle of await page.locator("[data-board-column] h2 button").all()) {
-      const count = await toggle.locator("> span").nth(2).boundingBox();
-      const chevron = await toggle.locator("> svg").boundingBox();
-      expect((chevron?.x ?? 0) >= (count?.x ?? 0) + (count?.width ?? 0)).toBe(true);
-    }
+    await expect(page.locator("[data-board-column] h2 button")).toHaveCount(0);
     // Short of room, the columns keep their width and the Board scrolls sideways.
     await page.setViewportSize({ width: 800, height: 700 });
     const board = page.locator("[data-board]");
@@ -1222,30 +1229,26 @@ test("finished work names the files it changed just before its age, and nothing 
       await expect(
         list(page).getByRole("region", { name: group }).locator("[data-overview-files]"),
       ).toHaveCount(0);
-    // The Board's card says it in its footer, before the age.
+    // The Board's card says it under its sentence, above its footer.
     await views.getByRole("tab", { name: "Board" }).click();
     const card = page
       .locator('[data-board-column="Ready for review"] [data-board-card]')
       .filter({ hasText: "Edited notes" });
     await expect(card.locator("[data-overview-files]")).toHaveText("1 file changed");
-    // "1 file changed", then the age, at the footer's left, as the List has them; asking at its right.
+    // "1 file changed" between the sentence's strip and the footer, which ends with the age.
     const footer = await card.evaluate((li) => {
-      const files = li.querySelector("[data-overview-files]");
-      const footer = files?.parentElement;
-      const parts = [...(footer?.children ?? [])];
-      const ask = li.querySelector('button[aria-label="Ask Supervisor"]')?.getBoundingClientRect();
+      const files = li.querySelector("[data-overview-files]")?.getBoundingClientRect();
+      const strip = li.querySelector("[data-overview-sentence-strip]")?.getBoundingClientRect();
+      const footer = li.querySelector(":scope > div.relative > div:last-child");
       return {
-        order: parts.map((part) => part.textContent?.trim() ?? ""),
-        filesRight: files?.getBoundingClientRect().right ?? 0,
-        ageLeft: parts[1]?.getBoundingClientRect().left ?? 0,
-        askRight: Math.round(ask?.right ?? 0),
-        end: Math.round(footer?.getBoundingClientRect().right ?? -1),
+        below: (files?.top ?? 0) >= (strip?.bottom ?? 1),
+        above: (files?.bottom ?? 1) <= (footer?.getBoundingClientRect().top ?? 0),
+        age: footer?.lastElementChild?.textContent?.trim() ?? "",
       };
     });
-    expect(footer.order[0]).toBe("1 file changed");
-    expect(footer.order[1]).toMatch(/^(?:now|\d+[mhd])$/);
-    expect(footer.filesRight).toBeLessThan(footer.ageLeft);
-    expect(footer.askRight).toBe(footer.end);
+    expect(footer.below).toBe(true);
+    expect(footer.above).toBe(true);
+    expect(footer.age).toMatch(/^(?:now|\d+[mhd])$/);
   } finally {
     off();
     control.disconnect();

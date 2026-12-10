@@ -23,6 +23,24 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
 - Checks: format, lint, type-check, unit tests (1135), supervisor-overview 13, supervisor,
   supervisor-status, supervisor-bots 36, mobile direct 39. All pass.
 
+### A2 board-cards-match-target: done
+
+- The four columns already shared the width equally (each at least 240px); below about 1000px of
+  Board the page scrolls sideways. Kept.
+- A card, top to bottom: the workspace (quiet, only when several are on screen) with "Ask
+  Supervisor" in words at the top right; the chat's name (beside asking when there is no
+  workspace line); the sentence in a quiet inset strip with the spinner at its right while
+  Working; "N files changed" when the turn's brief has a count; a footer with the answers at the
+  left and the age at the right. Ready for review keeps "Open chat". Done cards are one quiet
+  block: name, workspace, and the day ("Today", "Yesterday", "Dec 7").
+- Column headers are the status mark, name and count, with no fold control; empty ones stay at 0.
+- The card's own group mark went: the column header carries it.
+- Specs updated: supervisor-overview (card layout, column headers, files line, click targets),
+  supervisor-bots (the Board question card's asking). New unit test: finished-day.
+- Checks: format, lint, type-check, unit tests, supervisor-overview 13, supervisor-bots 8,
+  supervisor and supervisor-status 28 (the dictation-shortcut test failed once in the full run and
+  passed alone; it does not touch the Board), mobile e2e 80. All pass.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the
@@ -31,3 +49,7 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
 - DECISION: The dialog's own "Ask Supervisor" button and its "quote the selected words" went; the
   reply box replaces them. Rows and cards keep their "Ask Supervisor" button, which still fills
   the Supervisor's composer.
+- DECISION: "N files changed" on a Working card shows only once the daemon's brief for the turn
+  has a count; the app does not count files itself (that would need a daemon change).
+- DECISION: A Done card shows no failed mark and no sentence, as the target asks ("name,
+  workspace, day"). A failure still waiting on the person is in Needs you.

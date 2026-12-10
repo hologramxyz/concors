@@ -1,5 +1,4 @@
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
-import { SidebarSection } from "@/components/sidebar-section";
 import { GroupCount } from "./overview";
 import { GroupIcon, OverviewCard } from "./overview-card";
 import { overviewGroups, reviewKey, severalWorkspaces, type OverviewRow } from "./overview-model";
@@ -62,15 +61,13 @@ export function SupervisorBoard({
             // edge from being cut.
             className="chat-scroll min-h-0 min-w-[240px] flex-1 basis-0 overflow-y-auto px-px pb-[72px]"
           >
-            <SidebarSection
-              title={title}
-              group
-              lead={<GroupIcon group={title} empty={all.length === 0} />}
-              count={<GroupCount group={title} count={all.length} />}
-              // As the List's headers: nothing left of the mark, the chevron after the count. The
-              // mark is centred in its slot, so at this inset its visible edge meets the cards' text.
-              chevronEnd
-            >
+            <section aria-label={title}>
+              {/* Its status mark, name and count; a column is never folded. */}
+              <h2 className="flex h-[36px] items-center gap-2 px-1 text-ui font-medium">
+                <GroupIcon group={title} empty={all.length === 0} />
+                <span className="text-foreground">{title}</span>
+                <GroupCount group={title} count={all.length} />
+              </h2>
               <ul className="space-y-2.5 pt-1">
                 {shown.map((row) => (
                   <OverviewCard
@@ -89,7 +86,7 @@ export function SupervisorBoard({
                   />
                 ))}
               </ul>
-            </SidebarSection>
+            </section>
           </div>
         );
       })}

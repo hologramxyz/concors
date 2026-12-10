@@ -9,6 +9,7 @@ import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { AskButton } from "./ask-button";
 import { useExplanation } from "./explanation";
 import { reviewKey, type OverviewGroup, type OverviewRow } from "./overview-model";
+import { finishedDay } from "./finished-day";
 import { useLiveWords } from "./live-words";
 import { plainStatus } from "./plain-status";
 import { QuickAnswer } from "./quick-answer";
@@ -197,6 +198,18 @@ export function OverviewCard({
     ) : (
       <span className={className}>{name}</span>
     );
+  // A Board card's chat name, in the body size.
+  const cardName = (className?: string) => (
+    <h3
+      className={cn(
+        "line-clamp-2 min-w-0 text-ui font-medium break-words text-foreground",
+        className,
+      )}
+      title={title}
+    >
+      {chatName("inline")}
+    </h3>
+  );
   // "Workspace / Chat", wrapping to a second line before anything is cut; past two lines, cut at
   // the end of the second.
   const nameLine = (className: string) => (
@@ -217,45 +230,66 @@ export function OverviewCard({
 
   let body: ReactNode;
   if (layout === "card")
-    body = (
-      <div className="pointer-events-none relative flex min-w-0 flex-col gap-2 p-3.5">
-        {/* The workspace small and muted, the mark at its right; with no workspace to name, the
-            mark sits beside the chat's name instead of on a line of its own. */}
-        {workspace && (
-          <div className="flex min-w-0 items-center gap-2">
-            <span className={cn("min-w-0 flex-1 truncate", quiet)}>{workspace}</span>
-            <GroupIcon group={row.group} failed={failed} />
-          </div>
-        )}
-        <div className="flex min-w-0 items-start gap-2">
+    body =
+      row.group === "Done" ? (
+        // A finished chat is history: one quiet block, its name, its workspace and the day.
+        <div className="pointer-events-none relative flex min-w-0 flex-col gap-1 p-3.5">
           <h3
-            className="line-clamp-2 min-w-0 flex-1 text-ui font-medium break-words text-foreground"
+            className="line-clamp-2 min-w-0 text-ui break-words text-muted-foreground"
             title={title}
           >
             {chatName("inline")}
           </h3>
-          {!workspace && <GroupIcon group={row.group} failed={failed} />}
+          <div className={cn("flex min-w-0 items-center gap-2", quiet)}>
+            {workspace && <span className="min-w-0 truncate">{workspace}</span>}
+            <span data-overview-day="" className="ml-auto shrink-0">
+              {finishedDay(row.updatedAt, now)}
+            </span>
+          </div>
         </div>
-        {/* Whole from 1280 wide up; narrower, two lines at most. */}
-        <p
-          data-overview-sentence=""
-          className={cn("line-clamp-2 text-xs break-words xl:line-clamp-none", stands)}
-        >
-          {sentence}
-        </p>
-        {/* The files it changed, then its age, as the List's rows have them; at the right end the
-            answers a Needs you card holds, then asking, always there: the List's outline icon
-            button, named by its tooltip, with the gap the answers keep between each other. */}
-        <div className="flex min-h-6 min-w-0 items-center gap-2">
-          {changed()}
-          <span className={quiet}>{age}</span>
-          <span className="ml-auto flex shrink-0 items-center gap-1.5">
+      ) : (
+        <div className="pointer-events-none relative flex min-w-0 flex-col gap-2 p-3.5">
+          {/* The workspace, quiet, with asking at the top right; with no workspace to name, the
+              chat's name takes its place beside asking. */}
+          <div className="flex min-w-0 items-start gap-2">
+            {workspace ? (
+              <span className={cn("min-w-0 flex-1 truncate leading-5", quiet)}>{workspace}</span>
+            ) : (
+              cardName("flex-1")
+            )}
+            <AskButton label="Ask Supervisor" disabled={!canAsk} onClick={() => onAsk()} />
+          </div>
+          {workspace && cardName()}
+          {/* Where it stands in a quiet inset strip, the spinner at its right while it works.
+              Whole from 1280 wide up; narrower, two lines at most. */}
+          <div
+            data-overview-sentence-strip=""
+            className="flex min-w-0 items-start gap-2 rounded-md bg-muted/60 px-2.5 py-1.5"
+          >
+            <p
+              data-overview-sentence=""
+              className={cn(
+                "line-clamp-2 min-w-0 flex-1 text-xs break-words xl:line-clamp-none",
+                stands,
+              )}
+            >
+              {sentence}
+            </p>
+            {row.group === "Working" && <AgentLoadingIcon className="mt-0.5 size-3.5 shrink-0" />}
+          </div>
+          {changed("self-start")}
+          {/* The answers at the left, its age at the right. */}
+          <div className="flex min-h-6 min-w-0 items-center gap-2">
             {answers}
-            {ask()}
-          </span>
+            {row.group === "Ready for review" && (
+              <Button size="xs" variant="outline" className={control} onClick={onOpen}>
+                Open chat
+              </Button>
+            )}
+            <span className={cn("ml-auto shrink-0", quiet)}>{age}</span>
+          </div>
         </div>
-      </div>
-    );
+      );
   else if (compact)
     body = (
       // The mark in a column of its own, so every line starts where "Workspace / Chat" does; set in
@@ -339,6 +373,7 @@ export function OverviewCard({
       data-overview-card={layout}
       data-overview-needs-row={waiting ? "" : undefined}
       data-board-card={layout === "card" ? "chat" : undefined}
+      data-board-done={layout === "card" && row.group === "Done" ? "" : undefined}
       data-selected={selected || undefined}
       className={cn(
         "group/item relative min-w-0",

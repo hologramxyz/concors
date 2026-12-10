@@ -166,21 +166,20 @@ test("a question card on the board answers from the Needs you review", async ({ 
     .locator('[data-board-column="Needs you"] [data-board-card]')
     .filter({ hasText: "Which color?" });
   await expect(card).toHaveCount(1);
-  // In its footer: its age at the left, then its one choice as its answer ("Blue"), the size and
-  // outline style of every answer on Overview, then asking the Supervisor at the right edge: the
-  // List's outline icon button, named by its tooltip, always shown.
+  // In its footer, at the left: its one choice as its answer ("Blue"), the size and outline style
+  // of every answer on Overview. At its top right, "Ask Supervisor" in words, always shown.
   const answer = card.getByRole("button", { name: "Blue", exact: true });
   await expect(answer).toHaveAttribute("data-size", "xs");
   await expect(answer).toHaveAttribute("data-variant", "outline");
   const ask = card.getByRole("button", { name: "Ask Supervisor", exact: true });
   await expect(ask).toHaveCSS("opacity", "1");
-  await expect(ask).toHaveAttribute("data-variant", "outline");
+  await expect(ask).toHaveText("Ask Supervisor");
   const [cardBox, answerBox, askBox] = [
     await card.boundingBox(),
     await answer.boundingBox(),
     await ask.boundingBox(),
   ];
-  expect(answerBox && askBox && answerBox.x + answerBox.width < askBox.x).toBe(true);
+  expect(answerBox && askBox && askBox.y + askBox.height < answerBox.y).toBe(true);
   expect(cardBox && askBox && cardBox.x + cardBox.width - (askBox.x + askBox.width)).toBeLessThan(
     16,
   );
