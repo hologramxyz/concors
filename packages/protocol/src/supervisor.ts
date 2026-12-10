@@ -1,10 +1,17 @@
 import { z } from "zod";
-import { WorkspaceCommandSchema, WorkspaceProjectSchema } from "./workspace.ts";
+import {
+  BotAppearanceSchema,
+  SupervisorNameSchema,
+  WorkspaceCommandSchema,
+  WorkspaceProjectSchema,
+} from "./workspace.ts";
 import { AgentApprovalModeSchema, AgentThinkingEffortSchema } from "./agent-controls.ts";
 
 const Id = z.string().uuid();
 /** Daemons that keep bots: extra Supervisors made with "create-bot" and opened by ID. */
 export const SUPERVISOR_BOTS_CAPABILITY = "supervisor-bots-v1";
+/** Daemons that keep the original Supervisor's look and name, saved with "update-supervisor". */
+export const SUPERVISOR_LOOK_CAPABILITY = "supervisor-look-v1";
 /**
  * Daemons that post a status message when the person opens the Supervisor ("opened") or asks what
  * is going on, give each waiting item a pick and a safe or risky judgement with its explanation,
@@ -284,6 +291,15 @@ export const SupervisorRequestSchema = z.object({
      * the original Supervisor; its open hand-offs fail. Not the original Supervisor.
      */
     z.object({ kind: z.literal("delete-bot"), botId: Id }),
+    /**
+     * Saves the original Supervisor's look (see `SUPERVISOR_LOOK_CAPABILITY`), and its name when one
+     * is given; without one the saved name stays.
+     */
+    z.object({
+      kind: z.literal("update-supervisor"),
+      appearance: BotAppearanceSchema,
+      name: SupervisorNameSchema.optional(),
+    }),
     z.object({ kind: z.literal("status") }),
     z.object({ kind: z.literal("briefs"), sessionIds: z.array(Id).max(64) }),
     /**

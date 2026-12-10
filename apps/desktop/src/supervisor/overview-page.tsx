@@ -3,6 +3,9 @@ import { ChatFrameContext } from "@/agents/chat-frame";
 import { SupervisorActions } from "./actions";
 import { BotIcon } from "./bot-icon";
 import { NeedsYouLabel } from "./nav";
+import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { canSaveSupervisorLook } from "./supervisor-identity";
+import { CustomizeSupervisorDialog } from "./supervisor-look";
 import { SupervisorChat } from "./supervisor-chat";
 import { OpenOverviewContext } from "./open-overview";
 import { useStatusOnOpen } from "./use-status-on-open";
@@ -266,6 +269,17 @@ function SupervisorMain({
   useStatusOnOpen(!hidden);
   // Where the chat puts its message list's button: at the page's top right, before its menu.
   const [messageList, setMessageList] = useState<HTMLSpanElement | null>(null);
+  const customizable = canSaveSupervisorLook(useContext(TerminalConnectionContext));
+  const [customizing, setCustomizing] = useState(false);
+  const avatar = (
+    <BotIcon
+      shape="supervisor"
+      animate
+      working={session.working}
+      className="size-24 text-foreground"
+      aria-hidden="true"
+    />
+  );
   return (
     <div
       data-supervisor-main=""
@@ -282,16 +296,24 @@ function SupervisorMain({
         data-supervisor-header=""
         className="flex shrink-0 flex-col items-center gap-1.5 px-4 pt-8 pb-3"
       >
-        <BotIcon
-          shape="supervisor"
-          animate
-          working={session.working}
-          className="size-24 text-foreground"
-          aria-hidden="true"
-        />
+        {customizable ? (
+          // Its avatar is where it is customized, where this machine's daemon keeps its look.
+          <button
+            type="button"
+            aria-label="Customize Supervisor"
+            data-supervisor-customize=""
+            onClick={() => setCustomizing(true)}
+            className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {avatar}
+          </button>
+        ) : (
+          avatar
+        )}
         <h1 className="text-ui font-medium">Supervisor</h1>
         {count > 0 && <NeedsYouLabel count={count} onClick={onNeedsYou} />}
       </header>
+      {customizing && <CustomizeSupervisorDialog onClose={() => setCustomizing(false)} />}
       <div className="mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col">
         <PaneVisibilityContext value={!hidden}>
           <ChatFrameContext

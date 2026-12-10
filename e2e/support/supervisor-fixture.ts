@@ -307,3 +307,32 @@ export async function makeBot(url: string, name: string) {
     transport.disconnect();
   }
 }
+
+/** Saves the Supervisor's look, and its name when given, as another client could. */
+export async function setSupervisorLook(
+  url: string,
+  appearance: Record<string, unknown>,
+  name?: string,
+) {
+  const transport = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "supervisor look fixture", version: "0.0.0" },
+  });
+  const off = transport.subscribeWorkspace(() => undefined);
+  try {
+    await transport.connect();
+    await expect.poll(() => transport.workspace).not.toBeNull();
+    const saved = await transport.requestSupervisor(
+      {
+        kind: "update-supervisor",
+        appearance: appearance as never,
+        ...(name ? { name } : {}),
+      },
+      crypto.randomUUID(),
+    );
+    if (saved.outcome.status !== "ok") throw new Error("Fixture Supervisor look was not saved");
+  } finally {
+    off();
+    transport.disconnect();
+  }
+}

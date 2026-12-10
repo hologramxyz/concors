@@ -8,6 +8,74 @@ import { describe, expect, it, vi } from "vitest";
 import { WorkspaceStore } from "./store.ts";
 
 describe("workspace persistence", () => {
+  it("keeps the original Supervisor's look and name through saving them again and a restart", () => {
+    const look = {
+      schemaVersion: 2,
+      body: "bear",
+      palette: "blue",
+      material: "fur",
+      face: "face-cheeky",
+      accessories: [],
+    };
+    const directory = mkdtempSync(join(tmpdir(), "concors-workspace-"));
+    const path = join(directory, "workspace.sqlite");
+    let store = new WorkspaceStore(path);
+    try {
+      // Nothing is stored until the person saves: the client draws the default look and name.
+      expect(store.snapshot().supervisorAppearance).toBeUndefined();
+      expect(store.snapshot().supervisorName).toBeUndefined();
+      const revision = store.snapshot().revision;
+      expect(store.updateSupervisorLook(look, "Ada")).toEqual({ appearance: look, name: "Ada" });
+      expect(store.snapshot().revision).toBe(revision + 1);
+      // A look alone keeps the saved name.
+      const changed = { ...look, palette: "sky", material: "glass" };
+      store.updateSupervisorLook(changed);
+      store.close();
+      store = new WorkspaceStore(path);
+      expect(store.snapshot().supervisorAppearance).toEqual(changed);
+      expect(store.snapshot().supervisorName).toBe("Ada");
+      expect(() => store.updateSupervisorLook({ ...look, body: "" })).toThrow();
+      expect(() => store.updateSupervisorLook(look, " ")).toThrow();
+      expect(store.snapshot().supervisorAppearance).toEqual(changed);
+      expect(store.snapshot().supervisorName).toBe("Ada");
+    } finally {
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("still loads a workspace whose Supervisor look it cannot read, without the look", () => {
+    const look = {
+      schemaVersion: 2,
+      body: "bear",
+      palette: "blue",
+      material: "fur",
+      face: "face-cheeky",
+      accessories: [],
+    };
+    const directory = mkdtempSync(join(tmpdir(), "concors-workspace-"));
+    const path = join(directory, "workspace.sqlite");
+    let store = new WorkspaceStore(path);
+    try {
+      store.updateSupervisorLook(look, "Ada");
+      const db = new DatabaseSync(path);
+      const row = db.prepare("SELECT snapshot FROM workspace WHERE id = 1").get();
+      const saved = JSON.parse(String(row?.["snapshot"]));
+      saved.supervisorAppearance = { body: 7, state: "working" };
+      db.prepare("UPDATE workspace SET snapshot = ? WHERE id = 1").run(JSON.stringify(saved));
+      db.close();
+      store.close();
+      store = new WorkspaceStore(path);
+      expect(store.snapshot().supervisorAppearance).toBeUndefined();
+      expect(store.snapshot().supervisorName).toBe("Ada");
+      store.updateSupervisorLook(look);
+      expect(store.snapshot().supervisorAppearance).toEqual(look);
+    } finally {
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("increments the current item revision regardless of the writer's stale item", () => {
     const directory = mkdtempSync(join(tmpdir(), "concors-agent-item-"));
     const path = join(directory, "workspace.sqlite");

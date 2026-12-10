@@ -3,6 +3,9 @@ import { dirname, join, resolve } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { z } from "zod";
 import {
+  BotAppearanceSchema,
+  SupervisorNameSchema,
+  type BotAppearance,
   sessionProjects,
   AgentAttachmentSchema,
   AgentInfoSchema,
@@ -194,6 +197,20 @@ export class WorkspaceStore {
    * Another Supervisor beside the original, with a container and folder of its own. Bots are
    * kept in their own list so that the original's saved shape never changes.
    */
+  /**
+   * The original Supervisor's look, replacing the saved one, and its name when one is given (else
+   * the saved name stays).
+   */
+  updateSupervisorLook(appearance: BotAppearance, name?: string) {
+    return this.transaction(() => {
+      const state = this.snapshot();
+      state.supervisorAppearance = BotAppearanceSchema.parse(appearance);
+      if (name !== undefined) state.supervisorName = SupervisorNameSchema.parse(name);
+      state.revision++;
+      this.#db.prepare("UPDATE workspace SET snapshot = ? WHERE id = 1").run(JSON.stringify(state));
+      return { appearance: state.supervisorAppearance, name: state.supervisorName };
+    });
+  }
   /** A bot's new name and role (none when empty); its chat's tab takes the name too. */
   updateBot(id: string, name: string, role?: string): SupervisorBot {
     return this.transaction(() => {

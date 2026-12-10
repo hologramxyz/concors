@@ -1,4 +1,5 @@
 import { OverviewPage } from "@/supervisor/overview-page";
+import { usePublishSupervisorIdentity } from "@/supervisor/supervisor-identity";
 import { LoaderCircle, X } from "lucide-react";
 import { webhookHostname } from "@/webhooks/helpers";
 import { allPullRequests, type PullRequestsView } from "@/pull-requests/view";
@@ -279,6 +280,7 @@ function AppContent() {
     hasSelectedTerminal
       ? deferredWorkspace
       : liveWorkspace;
+  usePublishSupervisorIdentity(workspace);
   useEffect(() => {
     if (
       !terminalPane.ready() &&

@@ -1,9 +1,20 @@
-import { ListChecks } from "lucide-react";
+import { useContext, useState } from "react";
+import { Ellipsis, ListChecks, Paintbrush } from "lucide-react";
 import { type WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
 import { useAgents } from "@/agents/context";
 import { AgentLoadingIcon } from "@/agents/activity";
 import { supervisorPane } from "./pane";
+import { TerminalConnectionContext } from "@/terminal/connection-context";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { SidebarTooltip } from "@/components/sidebar-tooltip";
+import { canSaveSupervisorLook } from "./supervisor-identity";
+import { CustomizeSupervisorDialog } from "./supervisor-look";
 import { BotIcon } from "./bot-icon";
 import { needsYouLine } from "./needs-you-rows";
 import { useNeedsYou } from "./use-overview";
@@ -12,7 +23,7 @@ import { useNeedsYou } from "./use-overview";
  * The Supervisor's sidebar row, under Overview's: its avatar and name, a spinner while it works,
  * and under the name a "Needs you N" label in the Needs you colour, left out at 0 so the row is one
  * line. The name wraps rather than being cut. The row opens the Supervisor's page; the label opens
- * the Needs you dialog on the first waiting item.
+ * the Needs you dialog on the first waiting item; its menu, at the top right, customizes it.
  */
 export function SupervisorNav({
   workspace,
@@ -31,11 +42,14 @@ export function SupervisorNav({
   const agent = useAgents().find((item) => item.id === sessionId);
   const count = useNeedsYou(workspace).length;
   const working = agent?.status === "working" || agent?.status === "starting";
+  // Its menu customizes it, where this machine's daemon keeps its name and look.
+  const customizable = canSaveSupervisorLook(useContext(TerminalConnectionContext));
+  const [customizing, setCustomizing] = useState(false);
   return (
     <div
       data-supervisor-nav=""
       className={cn(
-        "flex flex-col rounded-md hover:bg-sidebar-accent/70",
+        "group/row relative flex flex-col rounded-md hover:bg-sidebar-accent/70",
         selected && "bg-sidebar-accent hover:bg-sidebar-accent",
       )}
     >
@@ -46,6 +60,8 @@ export function SupervisorNav({
         className={cn(
           "flex w-full min-w-0 items-start gap-2 rounded-md px-2 pt-2 text-ui outline-none focus-visible:ring-2 focus-visible:ring-ring",
           count > 0 ? "pb-1" : "pb-2",
+          // Room for its menu at the top right, so the name wraps before it.
+          customizable && "pr-8",
           selected ? "text-sidebar-foreground" : "text-muted-foreground",
         )}
       >
@@ -70,6 +86,24 @@ export function SupervisorNav({
           <NeedsYouLabel count={count} onClick={onNeedsYou} />
         </div>
       )}
+      {customizable && (
+        <DropdownMenu>
+          <SidebarTooltip content={`${name} options`}>
+            <DropdownMenuTrigger
+              aria-label={`Actions for ${name}`}
+              className="mobile-tap-target absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded text-muted-foreground opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:text-sidebar-foreground aria-expanded:opacity-100 [@media(hover:none)]:opacity-100"
+            >
+              <Ellipsis className="size-4" />
+            </DropdownMenuTrigger>
+          </SidebarTooltip>
+          <DropdownMenuContent align="start" className="w-56">
+            <DropdownMenuItem onSelect={() => setCustomizing(true)}>
+              <Paintbrush /> Customize
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      {customizing && <CustomizeSupervisorDialog onClose={() => setCustomizing(false)} />}
     </div>
   );
 }
