@@ -62,8 +62,8 @@ export function GroupIcon({
  * files, its age and its answers. On a phone, two lines (mark, name and age; where it stands), with
  * a Needs you item's answers and "Ask Supervisor" on a third, every line starting where the name
  * does. The workspace shows only when several are on screen. No model, no command, no path.
- * The whole item is one target: a Needs you item opens the Needs you dialog (on a phone, the
- * chat), any other its chat; its own controls sit above it. A Needs you item's answers sit on it:
+ * The whole item is one target, its chat's name included: a Needs you item opens the Needs you
+ * dialog (on a phone, the chat), any other its chat; its own controls sit above it. A Needs you item's answers sit on it:
  * Allow once and Decline, a question's few short choices, Try again; any other question's
  * "Answer" opens the dialog.
  *
@@ -235,24 +235,9 @@ export function OverviewCard({
       Open chat
     </Button>
   );
-  // The chat's name: on a Needs you item with a review, its own way to the chat.
-  const chatName = (className: string) =>
-    onReview ? (
-      <button
-        type="button"
-        role="link"
-        onClick={onOpen}
-        className={cn(
-          control,
-          "rounded-sm text-left outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
-          className,
-        )}
-      >
-        {name}
-      </button>
-    ) : (
-      <span className={className}>{name}</span>
-    );
+  // The chat's name, as text: a click on it is a click on the item, which on a Needs you item
+  // opens the Needs you popup (whose link goes to the chat) and on any other opens the chat.
+  const chatName = (className: string) => <span className={className}>{name}</span>;
   // A Board card's chat name, in the body size.
   const cardName = (className?: string) => (
     <h3

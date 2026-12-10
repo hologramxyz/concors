@@ -110,9 +110,9 @@ test("Overview shows each session's status, what it needs, and the gist of its o
       /bg-warning/,
     );
     await expect(needsYou.locator("code, pre")).toHaveCount(0);
-    // A row with a review expands to it; its chat's name is the way to the chat.
+    // A row with a review opens it, from anywhere but its buttons: its chat's name is no link.
     await expect(needsYou.getByRole("button", { name: "Review Game QA" })).toBeVisible();
-    await expect(needsYou.getByRole("link", { name: "Game QA", exact: true })).toBeVisible();
+    await expect(needsYou.getByRole("link", { name: "Game QA", exact: true })).toHaveCount(0);
     const working = overview.getByRole("region", { name: "Working" });
     await expect(working).toContainText("HUD polish");
     // A working session says what it is doing in its live line's words, never a sentence still
@@ -342,7 +342,7 @@ test("Needs you reviews and answers approvals and questions in a dialog from the
   }
 });
 
-test("a Needs you card on the Board opens its review from anywhere but its chat's name", async ({
+test("a Needs you card on the Board opens its review from anywhere but its buttons", async ({
   page,
 }) => {
   test.setTimeout(90_000);
@@ -387,11 +387,11 @@ test("a Needs you card on the Board opens its review from anywhere but its chat'
     const needsYou = await boardNeeds(page);
     const row = needsYou.locator("[data-overview-needs-row]").filter({ hasText: "Game QA" });
     const target = row.getByRole("button", { name: "Review Game QA" });
-    const name = row.getByRole("link", { name: "Game QA", exact: true });
+    const name = row.getByText("Game QA", { exact: true });
     const card = page.getByRole("dialog", { name: "Review Needs you item" });
     await expect(target).toHaveAttribute("aria-expanded", "false");
 
-    // Away from the chat's name, at its workspace and at its age, opens the card; a click on
+    // Anywhere but its buttons, at its workspace and at its age, opens the card; a click on
     // the dimmed page around it closes it.
     const box = await target.boundingBox();
     if (!box) throw new Error("Row has no box");
@@ -420,7 +420,8 @@ test("a Needs you card on the Board opens its review from anywhere but its chat'
     await expect(card).toHaveCount(0);
     await expect(target).toBeFocused();
 
-    // One stop for the row, which Enter or Space opens; then the chat's name; then its buttons.
+    // One stop for the row, which Enter or Space opens; then its buttons (the chat's name is no
+    // stop of its own).
     await page.keyboard.press("Enter");
     await expect(card).toBeVisible();
     await page.keyboard.press("Escape");
@@ -429,20 +430,11 @@ test("a Needs you card on the Board opens its review from anywhere but its chat'
     await expect(card).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(target).toBeFocused();
-    // Then the top of the card (its workspace's line with asking, and the chat's name, in the
-    // order they sit), then its answers.
+    // Then asking at the top of the card, then its answers.
     const rowAsk = row.getByRole("button", { name: "Ask Supervisor", exact: true });
     await expect(rowAsk).toHaveCSS("opacity", "1");
-    const askFirst = await row.evaluate(
-      (li) =>
-        [...li.querySelectorAll("button")].findIndex(
-          (b) => b.getAttribute("aria-label") === "Ask Supervisor",
-        ) < [...li.querySelectorAll("button")].findIndex((b) => b.getAttribute("role") === "link"),
-    );
-    for (const stop of askFirst ? [rowAsk, name] : [name, rowAsk]) {
-      await page.keyboard.press("Tab");
-      await expect(stop).toBeFocused();
-    }
+    await page.keyboard.press("Tab");
+    await expect(rowAsk).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(row.getByRole("button", { name: "Allow once", exact: true })).toBeFocused();
     await page.keyboard.press("Tab");
@@ -478,7 +470,7 @@ test("a Needs you card on the Board opens its review from anywhere but its chat'
 
     // A paused queue's card: what waits, in full, and where it is resumed.
     const paused = needsYou.locator("[data-overview-needs-row]").filter({ hasText: "HUD polish" });
-    await expect(paused.getByRole("link", { name: "HUD polish", exact: true })).toBeVisible();
+    await expect(paused.getByRole("link", { name: "HUD polish", exact: true })).toHaveCount(0);
     await paused
       .getByRole("button", { name: "Review HUD polish" })
       .click({ position: { x: 8, y: 6 } });
@@ -538,11 +530,16 @@ test("a Needs you card on the Board opens its review from anywhere but its chat'
     await expect(card).toHaveCount(0);
     await expect(supervisor).toHaveCount(0);
 
-    // The chat's name opens the chat, without the card.
+    // The chat's name opens the popup too, as the rest of the row does; the chat is its link
+    // there.
     await overviewNav(page).click();
-    await name.click();
-    await expect(supervisor).toHaveCount(0);
+    const at = await name.boundingBox();
+    if (!at) throw new Error("No chat name");
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    await expect(card).toBeVisible();
+    await card.getByRole("link", { name: "Game QA", exact: true }).click();
     await expect(card).toHaveCount(0);
+    await expect(supervisor).toHaveCount(0);
   } finally {
     off();
     control.disconnect();
@@ -1502,7 +1499,6 @@ test("a Needs you row in the List opens the same Needs you dialog as a Board car
     await expect(toggle("Game QA")).toBeFocused();
     await expect.poll(() => shown(visibleButtons("Ask Supervisor"))).toBe(1);
     for (const [role, name] of [
-      ["link", "Game QA"],
       ["button", "Allow once"],
       ["button", "Decline"],
       ["button", "Ask Supervisor"],
