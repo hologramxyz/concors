@@ -446,6 +446,36 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
 - At 1360 wide (root font 13px): Schedules, Webhooks and Pull requests rows are 31px tall; their
   text is 13px (18.2px line height), weight 400; their icon is 13x13px; the text starts at x=33.
 
+### On feat/supervisor-customize (merge aefd7aba, then 172a661b)
+
+- ship/ux-dec-10 merged with a merge commit; the only conflict was this README (both sides added
+  notes; both kept). The scroll bar and the sidebar groups came in unchanged.
+
+### 3 supervisor-row-same-size: done (172a661b)
+
+- The Supervisor's row is built as the other rows: their padding, gap and text (13px, weight 400,
+  muted until it is the open page). Its character is drawn still at 13px, the other rows' icon
+  size (`size-4`), in their icon column, so "Supervisor" starts at x=33 as "Overview" and
+  "Schedules" do. Measured at 0 and 3 waiting, light and dark: 31px tall, as every other row; mark
+  13x13 at x=13. The count circle and the Customize menu stay.
+- The character's floor moves from 16px to 13px (`CHARACTER_MIN`), so the row shows the saved look
+  rather than the flat avatar. The flat avatar, which stands in while the character loads or
+  where WebGL2 is missing, keeps its own 16px floor; the icon column stays 13px wide around it, so
+  the name does not move.
+- No other row changed size. Specs: sidebar-nav compares the Supervisor's row with Schedules,
+  Webhooks and Pull requests (height, text start, text size, weight and colour, icon box);
+  supervisor-customize looks for the 13px mark. Screenshots in `screens/supervisor-row-same-size/`.
+
+### Checks (feat/supervisor-customize at 172a661b)
+
+- Format, type-check pass; lint 0 errors (the same 2 warnings). Unit tests: desktop 1196, daemon
+  894, protocol 82, mobile 251, client-core 93, daemon-client 56, api-client 76.
+- Specs: supervisor, supervisor-bots, supervisor-status, supervisor-mentions 38 of 38;
+  supervisor-overview 15 of 15; the six sidebar specs 28 of 28; supervisor-customize and its
+  phone spec 6 of 6.
+- Hand check, light and dark: the sidebar at 0 and 3 waiting (two groups, the Supervisor's row
+  the size of the others); the Supervisor page scrolled by the wheel: no bar, Latest shown.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the
@@ -529,3 +559,7 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
 - DECISION (Dec 10 follow-ups): The "scroll bar" on the Supervisor page is the chat's floating
   thumb, not the browser's bar (that one was already hidden there, as on every chat). It is left
   out on that page only; ordinary chats keep theirs, since the brief asked for no new treatment.
+- DECISION (Dec 10 follow-ups, feat): The Supervisor's row draws its character at 13px, below the
+  16px the prototype kept for the original Supervisor (the prototype draws bots' characters at any
+  size). The brief asks for the mark at the other rows' icon size, and the flat avatar would not
+  show the saved look.
