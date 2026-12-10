@@ -21,7 +21,6 @@ import { useViewedAgent } from "@/notifications/context";
 import { CompactLayoutContext, PaneVisibilityContext } from "@/components/compact-layout";
 import { latestAnswer, LatestAnswerContext } from "@/supervisor/chat-cards";
 import { ChatFrameContext } from "./chat-frame";
-import { useSupervisorIdentity } from "@/supervisor/supervisor-identity";
 import { ChatItemsListener } from "./composer-extras";
 import { ChatStartContext } from "./start-note";
 import { ChatTopInsetContext } from "./top-inset";
@@ -680,12 +679,11 @@ export function Chat({
     window.addEventListener("keydown", keydown, true);
     return () => window.removeEventListener("keydown", keydown, true);
   });
-  const supervisorName = useSupervisorIdentity().name;
   const pendingInputs = agent?.pending.map((pending) => (
     <PendingInput
       key={pending.id}
       pending={pending}
-      asker={agent?.supervisor ? supervisorName : undefined}
+      asker={agent?.supervisor ? "Supervisor" : undefined}
       item={conversation.items.find((item) => item.id === approvalItemId(pending))}
       disabled={!connected || busy}
       reveal={atBottom}

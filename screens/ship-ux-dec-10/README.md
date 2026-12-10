@@ -138,8 +138,7 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   moves under Reduce Motion (motion-safe only); existing motion settings, no new dependency.
 - New spec: "the Needs you dialog zooms in like other dialogs and slides between items, but not
   under Reduce Motion".
-- Checks: format, lint, type-check, unit tests (1141), supervisor-overview 14, supervisor-status
-  12.
+- Checks: format, lint, type-check, unit tests (1141), supervisor-overview 14, supervisor-status 12.
 
 ### D1 customizable-supervisor: done
 
@@ -200,9 +199,9 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
      renderer's dependencies take the polish side's fork flags and keep this branch's `tight`.
    - `apps/desktop/src/mobile/shell.tsx` (imports): both sides' imports, `steady-save` and
      `ChevronDown`.
-   Everything else merged on its own. The merge brings `@tauri-apps/plugin-dialog` 2.7.3 (the Open
-   folder branch's dependency, fetched from the registry with the merged lockfile) and Rust
-   changes for the system folder window.
+     Everything else merged on its own. The merge brings `@tauri-apps/plugin-dialog` 2.7.3 (the Open
+     folder branch's dependency, fetched from the registry with the merged lockfile) and Rust
+     changes for the system folder window.
 4. Checks on the merged version: format, lint (0 errors), type-check, all unit tests (desktop
    1178, daemon 887, mobile 251, client-core 93, protocol 78, daemon-client 56, api-client 76),
    cargo fmt and clippy (-D warnings): pass. Desktop specs (supervisor, supervisor-status,
@@ -230,8 +229,8 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
    - A split's divider dragged and released held one value for the next 900ms: nothing flashed.
    - Open folder: the dialog opened, a typed sandbox path listed its one folder, and the button
      named it. Only a temp path shows, no real folders or username.
-   What did not work: nothing in these steps. Not checked: the system folder window itself
-   (Tauri only; the web build uses the in-app dialog), and real models.
+     What did not work: nothing in these steps. Not checked: the system folder window itself
+     (Tauri only; the web build uses the in-app dialog), and real models.
 6. Trial merge into origin/main in a scratch checkout (09790982, not pushed): no conflicts; its
    type-check, lint and the desktop (1181) and daemon (892) unit tests pass. Scratch checkout
    removed.
@@ -239,6 +238,15 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
 7. ship/ux-dec-10 pushed. Everything started was stopped: test daemons, dev servers, browsers;
    the scratch checkout removed. Temporary spec files lived in the scratchpad and were copied in
    only while running.
+
+## Part 1 of the fix round (ship/ux-dec-10)
+
+### F5 take-rebuild-out: done
+
+- `git revert ecda627b`. The revert removes the character package, its vendored file, the
+  identity store, the look components and the customize spec; the lockfile goes back to its
+  state before D1. The README conflict kept this log as it was (the D1 entry stays as history).
+- The name is "Supervisor" everywhere and the avatar is the default Supervisor mark.
 
 ## DECISIONS
 
@@ -295,3 +303,6 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   alike. It does not touch Overview; logged, not fixed.
 - DECISION: A Done card shows no failed mark and no sentence, as the target asks ("name,
   workspace, day"). A failure still waiting on the person is in Needs you.
+- DECISION (fix round): F5 (the revert) went first, before F1 to F4, so the revert is a clean
+  `git revert` with no code conflicts and F1 to F4 are built on the code that ships. The commits
+  are in the order F5, F1, F2, F3, F4, F6.

@@ -17,7 +17,6 @@ import { quickAnswers } from "./quick-answers";
 import { QuickApproval } from "./quick-approval";
 import { quickChoices } from "./quick-choices";
 import { supervisorAgentName } from "./reference-context";
-import { useSupervisorIdentity } from "./supervisor-identity";
 import { TryAgain } from "./try-again";
 
 /**
@@ -116,9 +115,7 @@ export function OverviewCard({
   // One question with a few choices is answered right here, a press per choice.
   const quick = question && agent.pending[0] ? quickAnswers(agent.pending[0]) : null;
   const paused = needs?.action === "Queue paused";
-  const supervisorName = useSupervisorIdentity().name;
-  const askLabel = `Ask ${supervisorName}`;
-  const name = agent.supervisor ? supervisorName : supervisorAgentName(agent);
+  const name = agent.supervisor ? "Supervisor" : supervisorAgentName(agent);
   const title = name;
   const age = shortAge(row.updatedAt, now);
   // Whenever it has changed files, how many, quietly, just before its age.
@@ -129,10 +126,10 @@ export function OverviewCard({
   // answers; a phone, on what waits for the person.
   const ask = () =>
     compact ? (
-      waiting && <AskButton label={askLabel} disabled={!canAsk} onClick={() => onAsk()} />
+      waiting && <AskButton label="Ask Supervisor" disabled={!canAsk} onClick={() => onAsk()} />
     ) : (
       <AskButton
-        label={askLabel}
+        label="Ask Supervisor"
         disabled={!canAsk}
         onClick={() => onAsk()}
         outline
@@ -261,7 +258,7 @@ export function OverviewCard({
             ) : (
               cardName("flex-1")
             )}
-            <AskButton label={askLabel} disabled={!canAsk} onClick={() => onAsk()} />
+            <AskButton label="Ask Supervisor" disabled={!canAsk} onClick={() => onAsk()} />
           </div>
           {workspace && cardName()}
           {/* Where it stands in a quiet inset strip, the spinner at its right while it works.

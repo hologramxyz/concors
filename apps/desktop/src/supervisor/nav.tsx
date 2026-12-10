@@ -1,41 +1,31 @@
-import { useState } from "react";
-import { Ellipsis, ListChecks, Paintbrush } from "lucide-react";
+import { ListChecks } from "lucide-react";
 import { type WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
 import { useAgents } from "@/agents/context";
 import { AgentLoadingIcon } from "@/agents/activity";
 import { supervisorPane } from "./pane";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { SidebarTooltip } from "@/components/sidebar-tooltip";
-import { useSupervisorIdentity } from "./supervisor-identity";
-import { CustomizeSupervisorDialog, SupervisorMark } from "./supervisor-look";
+import { BotIcon } from "./bot-icon";
 import { needsYouLine } from "./needs-you-rows";
 import { useNeedsYou } from "./use-overview";
 
 /**
- * The Supervisor's sidebar row, under Overview's: its avatar and name (its chosen character and
- * name once customized), a spinner while it works, and at its right a "Needs you N" label in the
- * Needs you colour, hidden at 0, then its menu, whose Customize opens the customize dialog. The
- * row opens the Supervisor's page; the label opens the Needs you dialog on the first waiting item.
+ * The Supervisor's sidebar row, under Overview's: its avatar and name, a spinner while it works,
+ * and at its right a "Needs you N" label in the Needs you colour, hidden at 0. The row opens the
+ * Supervisor's page; the label opens the Needs you dialog on the first waiting item.
  */
 export function SupervisorNav({
   workspace,
   selected,
   onClick,
   onNeedsYou,
+  name = "Supervisor",
 }: {
   workspace: WorkspaceSnapshot | null;
   selected: boolean;
   onClick: () => void;
   onNeedsYou: () => void;
+  name?: string;
 }) {
-  const { name } = useSupervisorIdentity();
-  const [customizing, setCustomizing] = useState(false);
   const sessionId = supervisorPane(workspace)?.sessionId;
   const agent = useAgents().find((item) => item.id === sessionId);
   const count = useNeedsYou(workspace).length;
@@ -44,7 +34,7 @@ export function SupervisorNav({
     <div
       data-supervisor-nav=""
       className={cn(
-        "group/row flex items-center gap-1 rounded-md pr-1.5 hover:bg-sidebar-accent/70",
+        "flex items-center gap-1 rounded-md pr-1.5 hover:bg-sidebar-accent/70",
         selected && "bg-sidebar-accent hover:bg-sidebar-accent",
       )}
     >
@@ -57,7 +47,7 @@ export function SupervisorNav({
           selected ? "text-sidebar-foreground" : "text-muted-foreground",
         )}
       >
-        <SupervisorMark size={16} className="size-4 shrink-0" aria-hidden="true" />
+        <BotIcon shape="supervisor" className="size-4 shrink-0" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate text-left">{name}</span>
         {working && (
           <span
@@ -70,22 +60,6 @@ export function SupervisorNav({
         )}
       </button>
       {count > 0 && <NeedsYouLabel count={count} onClick={onNeedsYou} />}
-      <DropdownMenu>
-        <SidebarTooltip content={`${name} options`}>
-          <DropdownMenuTrigger
-            aria-label={`Actions for ${name}`}
-            className="mobile-tap-target flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:text-sidebar-foreground aria-expanded:opacity-100 [@media(hover:none)]:opacity-100"
-          >
-            <Ellipsis className="size-4" />
-          </DropdownMenuTrigger>
-        </SidebarTooltip>
-        <DropdownMenuContent align="start" className="w-56">
-          <DropdownMenuItem onSelect={() => setCustomizing(true)}>
-            <Paintbrush /> Customize
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {customizing && <CustomizeSupervisorDialog onClose={() => setCustomizing(false)} />}
     </div>
   );
 }
