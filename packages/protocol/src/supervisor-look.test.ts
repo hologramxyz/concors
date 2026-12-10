@@ -50,7 +50,10 @@ describe("the original Supervisor's saved look and name", () => {
   });
 
   it("are read by a client that predates them: the fields are simply left out", () => {
-    const older = WorkspaceSnapshotSchema.omit({ supervisorAppearance: true, supervisorName: true });
+    const older = WorkspaceSnapshotSchema.omit({
+      supervisorAppearance: true,
+      supervisorName: true,
+    });
     const parsed = older.parse({ ...workspace, supervisorAppearance: look, supervisorName: "Ada" });
     expect(parsed).not.toHaveProperty("supervisorAppearance");
     expect(parsed).not.toHaveProperty("supervisorName");
