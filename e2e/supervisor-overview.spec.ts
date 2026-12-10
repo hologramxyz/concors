@@ -484,8 +484,10 @@ test("a Needs you card on the Board opens its review from anywhere but its chat'
         [...el.querySelectorAll("[data-overview-review-actions] button")]
           .find((button) => button.textContent?.trim() === name)
           ?.getBoundingClientRect();
-      const box = el.getBoundingClientRect();
-      const style = getComputedStyle(el);
+      // The popup's own surface, inside the dialog that holds it and its composer.
+      const popup = el.querySelector("[data-needs-you-popup]") ?? el;
+      const box = popup.getBoundingClientRect();
+      const style = getComputedStyle(popup);
       return {
         reviewRight: Math.round(box.right - (named("Review queue")?.right ?? 0)),
         padLeft: Math.round(parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth)),
@@ -725,8 +727,23 @@ test("the review card says what the agent last said, and nothing twice", async (
 
     // Every card can ask about its item: the reply box under it sends the words to the
     // Supervisor with the chat mentioned, and the Supervisor opens on them.
-    const reply = card.getByRole("textbox", { name: "About: Which color?" });
-    await expect(reply).toHaveAttribute("placeholder", "Message Supervisor");
+    // Under the popup, its own surface: the Supervisor's avatar, the field and the send button, no
+    // "About:" line. The avatar sits on the popup's top edge too.
+    const reply = card.getByRole("textbox", { name: "Ask Supervisor about this" });
+    await expect(reply).toHaveAttribute("placeholder", "Ask Supervisor about this");
+    await expect(card.locator("[data-needs-you-reply]")).not.toContainText("About:");
+    await expect(card.locator("[data-needs-you-reply] [data-bot-mark]")).toBeVisible();
+    const edge = await card.evaluate((el) => {
+      const avatar = el.querySelector("[data-needs-you-avatar]")?.getBoundingClientRect();
+      const popup = el.querySelector("[data-needs-you-popup]")?.getBoundingClientRect();
+      return avatar && popup
+        ? {
+            centre: Math.round(avatar.left + avatar.width / 2 - (popup.left + popup.width / 2)),
+            top: Math.round(avatar.top + avatar.height / 2 - popup.top),
+          }
+        : null;
+    });
+    expect(edge).toEqual({ centre: 0, top: 0 });
     await expect(card.getByRole("button", { name: "Send to Supervisor" })).toBeDisabled();
     await reply.fill("Which one fits the HUD?");
     await card.getByRole("button", { name: "Send to Supervisor" }).click();
@@ -1404,15 +1421,13 @@ test("a Needs you row in the List opens the same Needs you dialog as a Board car
     await expect(dialog.locator("[data-overview-review-details] pre")).toHaveCount(0);
     await showRaw(dialog, "Show command");
     await expect(dialog.locator("[data-overview-review-details] pre")).toHaveText("pnpm test");
-    // The chat's name links it, with how long it has waited; the reply box is about this item.
+    // The chat's name links it, with how long it has waited, on one line; the composer under it
+    // asks about this item.
     await expect(dialog.getByRole("link", { name: "Game QA", exact: true })).toBeVisible();
     await expect(dialog.locator("[data-overview-review-waited]")).toHaveText(/^Waiting /);
-    await expect(dialog.locator("[data-needs-you-reply] label")).toHaveText(
-      "About: Wants to run a command",
-    );
     await expect(
-      dialog.getByRole("textbox", { name: "About: Wants to run a command" }),
-    ).toHaveAttribute("placeholder", "Message Supervisor");
+      dialog.getByRole("textbox", { name: "Ask Supervisor about this" }),
+    ).toHaveAttribute("placeholder", "Ask Supervisor about this");
     // Escape closes it and gives the row its focus back; the row stayed one line.
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
