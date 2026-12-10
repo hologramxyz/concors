@@ -59,7 +59,7 @@ export function SupervisorBoard({
             data-board-column={title}
             // Its header and its cards on the page's ground, no lane; room at its end for the
             // Supervisor's button, so it never covers a card. A pixel each side keeps the cards'
-            // shadow from being cut.
+            // edge from being cut.
             className="chat-scroll min-h-0 min-w-[240px] flex-1 basis-0 overflow-y-auto px-px pb-[72px]"
           >
             <SidebarSection
@@ -67,7 +67,8 @@ export function SupervisorBoard({
               group
               lead={<GroupIcon group={title} empty={all.length === 0} />}
               count={<GroupCount group={title} count={all.length} />}
-              // As the List's headers: nothing left of the mark, the chevron after the count.
+              // As the List's headers: nothing left of the mark, the chevron after the count. The
+              // mark is centred in its slot, so at this inset its visible edge meets the cards' text.
               chevronEnd
             >
               <ul className="space-y-2.5 pt-1">

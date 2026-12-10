@@ -394,7 +394,7 @@ export function OverviewCard({
           // the header band's own tint laid over it, so it reads lighter than the bands and a hovered
           // row around it.
           open &&
-            "rounded-lg bg-card shadow-xs hover:bg-card has-[:focus-visible]:bg-card dark:bg-popover dark:[background-image:linear-gradient(var(--lift),var(--lift))] dark:[--lift:color-mix(in_oklab,var(--raised-fill)_50%,transparent)] dark:hover:bg-popover dark:has-[:focus-visible]:bg-popover",
+            "rounded-lg bg-card ring-1 ring-border hover:bg-card has-[:focus-visible]:bg-card dark:bg-popover dark:[background-image:linear-gradient(var(--lift),var(--lift))] dark:[--lift:color-mix(in_oklab,var(--raised-fill)_50%,transparent)] dark:hover:bg-popover dark:has-[:focus-visible]:bg-popover",
           selected && "bg-sidebar-accent hover:bg-sidebar-accent",
         )}
         onKeyDown={(event) => {
@@ -455,7 +455,8 @@ export function OverviewCard({
       className={cn(
         "group/item relative min-w-0",
         layout === "card"
-          ? "rounded-lg bg-card shadow-xs hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70"
+          ? // A quiet edge rather than a shadow, as a board's cards have.
+            "rounded-lg bg-card ring-1 ring-border hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70"
           : compact
             ? "rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible]:bg-sidebar-accent/70"
             : "rounded-md hover:bg-sidebar-accent has-[:focus-visible]:bg-sidebar-accent",
@@ -472,8 +473,8 @@ export function OverviewCard({
         data-overview-review={onReview ? reviewKey(row) : undefined}
         className={cn(
           "absolute inset-0 outline-none",
-          // On a desktop's List, keyboard focus is the hover band with the focus ring.
-          layout !== "card" && !compact && "focus-visible:ring-2 focus-visible:ring-ring",
+          // On a desktop's List and the Board, keyboard focus is the hover tint with the focus ring.
+          !compact && "focus-visible:ring-2 focus-visible:ring-ring",
           layout === "card" ? "rounded-lg" : "rounded-md",
         )}
       />
