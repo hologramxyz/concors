@@ -138,16 +138,22 @@ test("the saved name shows everywhere the Supervisor appears", async ({ page }) 
     const waiting = page.locator("[data-overview-needs-row]").first();
     await expect(waiting).toBeVisible({ timeout: 20_000 });
     const rowAsk = waiting.getByRole("button", { name: "Ask Ada", exact: true });
-    await rowAsk.hover();
-    await expect(page.getByRole("tooltip")).toHaveText("Ask Ada");
+    await expect(async () => {
+      await page.mouse.move(0, 0);
+      await rowAsk.hover();
+      await expect(page.getByRole("tooltip")).toHaveText("Ask Ada", { timeout: 1500 });
+    }).toPass();
     await expect(page.getByRole("button", { name: "Ask Supervisor" })).toHaveCount(0);
     await views.getByRole("tab", { name: "Board" }).click();
     const cardAsk = page
       .locator('[data-board-column="Needs you"] [data-board-card]')
       .first()
       .getByRole("button", { name: "Ask Ada", exact: true });
-    await cardAsk.hover();
-    await expect(page.getByRole("tooltip")).toHaveText("Ask Ada");
+    await expect(async () => {
+      await page.mouse.move(0, 0);
+      await cardAsk.hover();
+      await expect(page.getByRole("tooltip")).toHaveText("Ask Ada", { timeout: 1500 });
+    }).toPass();
     // The Needs you popup's reply box.
     await row.locator("[data-needs-you-label]").click();
     const popup = page.getByRole("dialog", { name: "Review Needs you item" });
@@ -373,11 +379,14 @@ test("the page's character acts the Supervisor's own turn, and only its own", as
 
     // Sent, nothing back: Attentive; then each step the turn is on, Needs input while it waits
     // for approval, Success once it finishes, then idle.
-    gate.match = (frame) => frame.includes('"kind":"tool"');
+    // Only the Supervisor's own tool steps: chats other specs left working send theirs too.
+    const own = (frame: string) =>
+      frame.includes('"kind":"tool"') && frame.includes(seeded.supervisor);
+    gate.match = own;
     await send("Please approve the test command");
     await expect(character).toHaveAttribute("data-character-state", "attentive");
-    await expect.poll(() => gate.queue.length).toBeGreaterThan(0);
-    const step = gate.queue.find((frame) => frame.includes('"kind":"tool"')) ?? "";
+    await expect.poll(() => gate.queue.some(own)).toBe(true);
+    const step = gate.queue.find(own) ?? "";
     expect(step).toContain('"type":"shell"');
     gate.send?.(asStep(step, { type: "thinking" }, "Thinking"));
     await expect(character).toHaveAttribute("data-character-state", "thinking");
@@ -385,7 +394,7 @@ test("the page's character acts the Supervisor's own turn, and only its own", as
     await expect(character).toHaveAttribute("data-character-state", "reading");
     gate.send?.(asStep(step, { type: "search" }, "Grep previewWorks"));
     await expect(character).toHaveAttribute("data-character-state", "searching");
-    gate.release((frame) => frame.includes('"kind":"tool"'));
+    gate.release(own);
     await expect(character).toHaveAttribute("data-character-state", "working");
     gate.release();
     await expect(character).toHaveAttribute("data-character-state", "needsInput");
