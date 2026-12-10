@@ -282,6 +282,17 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   13px check here, where the welcome had gone by the time it was measured), not the label. The
   label stays 11px, the size of the other Needs you pill.
 
+### F4 ask-button-avatar: done
+
+- Asking on every Board card and List row (and the phone's rows, which share the button) is the
+  Supervisor's small mark followed by "Ask"; the chat icon is gone. Same button, size and place.
+  On a List narrower than 768px it is the mark alone, as the icon was alone before.
+- Its accessible name and tooltip are "Ask Supervisor" everywhere; a Board card's button, which
+  showed its words and had no tooltip, now has the tooltip too.
+- Specs: supervisor-overview and supervisor-bots now look for "Ask" and the mark and find the
+  button by its name; supervisor-status, supervisor-mentions, supervisor-overview and
+  supervisor-bots 36 of 36. Screenshots in `screens/ask-button-avatar/`.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the

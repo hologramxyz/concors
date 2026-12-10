@@ -394,8 +394,9 @@ test("a Needs you card on the Board opens its review from anywhere but its chat'
     await expect(rowAsk).toHaveCSS("opacity", "1");
     const askFirst = await row.evaluate(
       (li) =>
-        [...li.querySelectorAll("button")].findIndex((b) => b.textContent === "Ask Supervisor") <
-        [...li.querySelectorAll("button")].findIndex((b) => b.getAttribute("role") === "link"),
+        [...li.querySelectorAll("button")].findIndex(
+          (b) => b.getAttribute("aria-label") === "Ask Supervisor",
+        ) < [...li.querySelectorAll("button")].findIndex((b) => b.getAttribute("role") === "link"),
     );
     for (const stop of askFirst ? [rowAsk, name] : [name, rowAsk]) {
       await page.keyboard.press("Tab");
@@ -649,8 +650,9 @@ test("the review card says what the agent last said, and nothing twice", async (
     const rowActions = ownRow.getByRole("button", {
       name: /^(Allow once|Decline|Ask Supervisor)$/,
     });
-    // The answers, then asking, with its words where the List has room.
-    await expect(rowActions).toHaveText(["Allow once", "Decline", "Ask Supervisor"]);
+    // The answers, then asking: the Supervisor's avatar and "Ask" where the List has room.
+    await expect(rowActions).toHaveText(["Allow once", "Decline", "Ask"]);
+    await expect(rowActions.last().locator('[data-bot-mark="supervisor"]')).toBeVisible();
     await expect(rowActions.last()).toHaveAccessibleName("Ask Supervisor");
     const rowBoxes = await lefts(rowActions);
     expect([...rowBoxes].sort((a, b) => a - b)).toEqual(rowBoxes);
@@ -1051,7 +1053,7 @@ test("Overview's toolbar holds still between List and Board, which start at one 
     await views.getByRole("tab", { name: "Board" }).click();
     const columnLeft = (await page.locator("[data-board-column]").first().boundingBox())?.x;
     expect(Math.abs((rowLeft ?? 0) - (columnLeft ?? -10))).toBeLessThan(1);
-    // Every card that is not Done shows "Ask Supervisor" in words at rest, at its top right,
+    // Every card that is not Done shows asking (the avatar and "Ask") at rest, at its top right,
     // above its answers; hovered, nothing moves. Column headers are the mark, name and count,
     // never folded.
     await page.mouse.move(0, 0);
@@ -1059,7 +1061,7 @@ test("Overview's toolbar holds still between List and Board, which start at one 
       const at = () =>
         card.evaluate((li) => {
           const ask = [...li.querySelectorAll("button")].find(
-            (button) => button.textContent?.trim() === "Ask Supervisor",
+            (button) => button.getAttribute("aria-label") === "Ask Supervisor",
           );
           const box = ask?.getBoundingClientRect();
           const content = li.querySelector(":scope > div.relative");
@@ -1118,8 +1120,7 @@ test("Overview's toolbar holds still between List and Board, which start at one 
         const ask = await row.evaluate((li) => {
           const asks = [...li.querySelectorAll("button")].filter(
             (b) =>
-              (b.textContent === "Ask Supervisor" ||
-                b.getAttribute("aria-label") === "Ask Supervisor") &&
+              b.getAttribute("aria-label") === "Ask Supervisor" &&
               getComputedStyle(b).display !== "none",
           );
           const box = asks[0]?.getBoundingClientRect();
@@ -1483,8 +1484,7 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
         // The one Ask Supervisor that shows: its words, or on a narrow List its icon alone.
         const ask = [...li.querySelectorAll("button")].find(
           (b) =>
-            (b.getAttribute("aria-label") === "Ask Supervisor" ||
-              b.textContent === "Ask Supervisor") &&
+            b.getAttribute("aria-label") === "Ask Supervisor" &&
             getComputedStyle(b).display !== "none",
         );
         return {
@@ -1665,11 +1665,9 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
         );
         const shown = (b: Element) => getComputedStyle(b).display !== "none";
         const buttons = [...(body?.querySelectorAll("button") ?? [])];
-        // Its words, where the List has room for them: a shown span reading them.
+        // "Ask" after the avatar, where the List has room for it: a shown span reading it.
         const words = buttons.find((b) =>
-          [...b.querySelectorAll("span")].some(
-            (span) => span.textContent === "Ask Supervisor" && shown(span),
-          ),
+          [...b.querySelectorAll("span")].some((span) => span.textContent === "Ask" && shown(span)),
         );
         const icon = buttons.find(
           (b) => b.getAttribute("aria-label") === "Ask Supervisor" && shown(b),
@@ -1693,11 +1691,7 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
               gap: Math.round(((at?.left ?? 0) - (answers.at(-1)?.right ?? 0)) * 10) / 10,
             };
           })(),
-          count: buttons.filter(
-            (b) =>
-              b.textContent === "Ask Supervisor" ||
-              b.getAttribute("aria-label") === "Ask Supervisor",
-          ).length,
+          count: buttons.filter((b) => b.getAttribute("aria-label") === "Ask Supervisor").length,
           opacity: getComputedStyle(words ?? icon ?? li).opacity,
         };
       });
@@ -1715,8 +1709,8 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
       await overviewNav(page).click();
     };
     // An outline button as tall as the answers, the only Ask on the line, at full strength, after
-    // the last answer with the gap the answers keep between them: with its words where the List
-    // is 768px wide or more, else its icon alone in a square.
+    // the last answer with the gap the answers keep between them: the avatar and "Ask" where the
+    // List is 768px wide or more, else the avatar alone in a square.
     const asking = (at: Awaited<ReturnType<typeof line>>, words: boolean) => {
       expect(at.words).toBe(words);
       if (!words) expect(at.icon).toBe(at.answerHeight);

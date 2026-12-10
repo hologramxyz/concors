@@ -1,9 +1,12 @@
-import { MessageCircle } from "lucide-react";
 import { cn } from "cn";
 import { ControlTooltip } from "@/agents/control-tooltip";
 import { Button } from "@/components/ui/button";
+import { BotIcon } from "./bot-icon";
 
-/** "Ask Supervisor" or "Ask <bot>" on a Needs you card or row. */
+/**
+ * Asking the Supervisor about a card or row: its avatar, then "Ask". Its accessible name and
+ * tooltip are `label`, "Ask Supervisor".
+ */
 export function AskButton({
   label,
   disabled,
@@ -26,9 +29,9 @@ export function AskButton({
   /** An outline button beside the answers, as tall as they are: a List row's or a Board card's. */
   outline?: boolean;
   /**
-   * With `outline`, its words beside the icon wherever the Overview List it sits in has room for
-   * them (768px wide and up), as an answer's button; narrower, the icon alone, named by its
-   * tooltip and label.
+   * With `outline`, "Ask" beside the avatar wherever the Overview List it sits in has room for it
+   * (768px wide and up), as an answer's button; narrower, the avatar alone, named by its tooltip
+   * and label.
    */
   words?: boolean;
 }) {
@@ -50,10 +53,10 @@ export function AskButton({
             className,
           )}
         >
-          <MessageCircle />
+          <BotIcon shape="supervisor" aria-hidden="true" />
           {words && (
             <span aria-hidden="true" className="hidden @[768px]/list:inline">
-              {label}
+              Ask
             </span>
           )}
         </Button>
@@ -65,15 +68,19 @@ export function AskButton({
       disabled={disabled}
       onClick={onClick}
       onPointerDown={onPointerDown}
-      aria-label={iconOnly ? label : undefined}
+      aria-label={label}
       className={cn(
         "mobile-hit-area pointer-events-auto ml-auto flex shrink-0 items-center gap-1 rounded text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
         className,
       )}
     >
-      <MessageCircle className="size-3.5" />
-      {!iconOnly && <span className="[text-box:trim-both_cap_alphabetic]">{label}</span>}
+      <BotIcon shape="supervisor" className="size-3.5" aria-hidden="true" />
+      {!iconOnly && (
+        <span aria-hidden="true" className="[text-box:trim-both_cap_alphabetic]">
+          Ask
+        </span>
+      )}
     </button>
   );
-  return iconOnly ? <ControlTooltip text={label}>{button}</ControlTooltip> : button;
+  return <ControlTooltip text={label}>{button}</ControlTooltip>;
 }
