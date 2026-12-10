@@ -153,7 +153,8 @@ export function OverviewReview({
     <div className={cn("flex min-h-0 min-w-0 flex-col", inline ? "gap-2.5" : "gap-4")}>
       {!inline && (
         <div className="flex shrink-0 items-center gap-1">
-          <span role="status" className="font-heading mr-auto text-base leading-snug font-medium">
+          {/* A label, at the body's size: the item's title under it leads. */}
+          <span role="status" className="mr-auto text-ui font-medium text-foreground">
             Needs you{" "}
             <span className="text-muted-foreground">
               {index + 1} of {count}
@@ -215,7 +216,12 @@ export function OverviewReview({
       >
         {!inline && (
           <div className="shrink-0 space-y-1.5">
-            {title && <h3 className="line-clamp-2 text-ui font-medium break-words">{title}</h3>}
+            {/* The most prominent words in the popup: the dialog title's size, semibold. */}
+            {title && (
+              <h3 className="font-heading line-clamp-2 text-base leading-snug font-semibold break-words text-foreground">
+                {title}
+              </h3>
+            )}
             {/* Its workspace, and the chat's name, the way to it, linked as a Supervisor chat notice
             row links it. The Supervisor's own item has neither. */}
             {!agent.supervisor && (

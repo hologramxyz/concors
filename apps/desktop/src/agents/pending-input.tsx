@@ -323,7 +323,7 @@ export function PendingInput({
                 href={pending.elicitation.url}
                 target="_blank"
                 rel="noreferrer"
-                className="block text-sm break-all underline"
+                className={`block ${plain ? "text-ui" : "text-sm"} break-all underline`}
               >
                 Open the server’s authentication page
               </a>
@@ -599,7 +599,7 @@ function PlainChoices({
   const key = (index: number, selected: boolean) => (
     <span
       aria-hidden
-      className={`mt-px flex size-[18px] shrink-0 items-center justify-center rounded text-[11px] font-medium tabular-nums transition-colors ${selected ? "bg-background text-foreground" : "bg-muted text-muted-foreground"}`}
+      className={`mt-px flex size-[18px] shrink-0 items-center justify-center rounded text-xs text-muted-foreground tabular-nums transition-colors ${selected ? "bg-background" : "bg-muted"}`}
     >
       {letterOf(index)}
     </span>
@@ -646,10 +646,13 @@ function PlainChoices({
           >
             {key(index, selected)}
             <span className="min-w-0 flex-1">
-              <span className="block text-ui break-words text-foreground">
+              <span className="block text-ui font-medium break-words text-foreground">
                 {option.label}
                 {recommended === option.label && (
-                  <span data-recommended="" className="ml-1.5 text-xs text-muted-foreground">
+                  <span
+                    data-recommended=""
+                    className="ml-1.5 text-xs font-normal text-muted-foreground"
+                  >
                     Recommended
                   </span>
                 )}
@@ -689,7 +692,9 @@ function PlainChoices({
             onClick={onOther}
           >
             {key(options.length, false)}
-            <span className="min-w-0 flex-1 text-ui text-foreground">Something else</span>
+            <span className="min-w-0 flex-1 text-ui font-medium text-foreground">
+              Something else
+            </span>
           </button>
         ))}
     </div>

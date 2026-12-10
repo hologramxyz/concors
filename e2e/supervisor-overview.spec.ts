@@ -724,6 +724,24 @@ test("the review card says what the agent last said, and nothing twice", async (
     await open("HUD polish");
     await expect(card.getByRole("heading")).toHaveText("Which color?");
     await expect(message).toHaveCount(0);
+    // The title leads: the dialog title's size, semibold; "Needs you" is a label at the body's
+    // size. Three text sizes at most in the popup.
+    const type = await card.locator("[data-needs-you-popup]").evaluate((root) => {
+      const style = (node: Element | null) =>
+        node ? `${getComputedStyle(node).fontSize} ${getComputedStyle(node).fontWeight}` : "";
+      const sizes = new Set<string>();
+      for (const node of root.querySelectorAll("*"))
+        if ([...node.childNodes].some((c) => c.nodeType === 3 && c.textContent?.trim()))
+          sizes.add(getComputedStyle(node).fontSize);
+      return {
+        title: style(root.querySelector("h3")),
+        label: style(root.querySelector('[role="status"]')),
+        sizes: [...sizes].sort(),
+      };
+    });
+    expect(type.title).toBe("16px 600");
+    expect(type.label).toBe("13px 500");
+    expect(type.sizes).toEqual(["12px", "13px", "16px"]);
 
     // Every card can ask about its item: the reply box under it sends the words to the
     // Supervisor with the chat mentioned, and the Supervisor opens on them.
