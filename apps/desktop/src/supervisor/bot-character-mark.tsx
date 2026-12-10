@@ -7,15 +7,12 @@ import {
 } from "@concors/supervisor-character";
 import { useReducedMotion } from "./reduced-motion";
 import { supervisorLook } from "./bot-look";
-import { canDrawCharacter } from "./bot-turn-state";
+import { CHARACTER_MIN, canDrawCharacter } from "./bot-turn-state";
 import { useSupervisorAppearance } from "./supervisor-identity";
-
-/** The smallest the Supervisor's character is drawn: under it, its flat avatar. */
-const SUPERVISOR_MIN = 16;
 
 /**
  * The Supervisor as a picture wherever it appears: its character, from its saved look or the
- * package's default (`supervisorLook`), at 16px or more; smaller, `flat` (its flat avatar), whose
+ * package's default (`supervisorLook`), at 13px or more (`CHARACTER_MIN`); smaller, `flat` (its flat avatar), whose
  * wide shape reads where a character could not. Where WebGL2 is missing, or the character cannot be
  * drawn, `flat` takes its place, at the same size.
  *
@@ -52,7 +49,7 @@ export function BotCharacterMark({
   // One object while the saved look stays the same.
   const appearance = useMemo(() => supervisorLook(stored).appearance, [stored]);
   if (
-    size < SUPERVISOR_MIN ||
+    size < CHARACTER_MIN ||
     !canDrawCharacter() ||
     status === "unsupported" ||
     status === "failed"

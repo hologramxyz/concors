@@ -78,6 +78,12 @@ export function supervisorTurnState(
   return failed ? "error" : "idle";
 }
 
+/**
+ * The smallest the Supervisor's character is drawn: its sidebar row's, the size of the other rows'
+ * icons (`size-4`, 13px). Under it, its flat avatar.
+ */
+export const CHARACTER_MIN = 13;
+
 /** Whether this browser can draw the character at all (WebGL2); else the flat avatar stays. */
 let webgl2: boolean | undefined;
 export function canDrawCharacter(): boolean {

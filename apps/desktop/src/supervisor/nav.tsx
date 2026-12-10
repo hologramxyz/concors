@@ -19,8 +19,8 @@ import { CustomizeSupervisorDialog, SupervisorMark } from "./supervisor-look";
 import { needsYouLine } from "./needs-you-rows";
 import { useNeedsYou } from "./use-overview";
 
-/** The Supervisor's character on its sidebar row: the prototype's row size. */
-const ROW_MARK = 36;
+/** The Supervisor's character on its sidebar row: the size of the other rows' icons (`size-4`). */
+const ROW_MARK = 13;
 
 /**
  * The Supervisor's sidebar row, under Overview's, on one line: its character and name, a spinner
@@ -66,14 +66,19 @@ export function SupervisorNav({
       />
       <div
         className={cn(
-          "pointer-events-none relative flex min-w-0 items-center gap-2 px-2 py-2 text-ui",
+          // As the other rows: their padding, gap and text; a long name wraps under its first line.
+          "pointer-events-none relative flex min-w-0 items-start gap-2 px-2 py-2 text-ui",
           // Room for its menu at the right end, so the name wraps before it.
           customizable && "pr-8",
           selected ? "text-sidebar-foreground" : "text-muted-foreground",
         )}
       >
-        {/* Its character, still, centred on the row, at the prototype's row size. */}
-        <SupervisorMark size={ROW_MARK} />
+        {/* Its character, still, in the icon column, at the other rows' icon size. The column
+            keeps that width while the flat avatar (16px at least) stands in, so the name holds
+            its place. */}
+        <span className="flex h-lh w-4 shrink-0 items-center justify-center">
+          <SupervisorMark size={ROW_MARK} />
+        </span>
         <span data-supervisor-nav-name="" className="min-w-0 flex-1 text-left break-words">
           {name}
         </span>

@@ -219,9 +219,9 @@ test("the Supervisor is its character, in the default look until the person save
     const yellow = { body: "supervisor", palette: "yellow" };
     const blue = { body: "bear", palette: "blue" };
 
-    // With nothing saved, every mark draws the default look: the sidebar row (36px, still) and
-    // the page's floating character (40px, the prototype's size, alive).
-    await expectMark(row, 36, yellow);
+    // With nothing saved, every mark draws the default look: the sidebar row (13px, its icons'
+    // size, still) and the page's floating character (40px, the prototype's size, alive).
+    await expectMark(row, 13, yellow);
     await expect(row.locator("[data-bot-character]")).toHaveAttribute("data-motion", "still");
     await expectMark(header, 40, yellow);
     await expect(header.locator("[data-bot-character]")).toHaveAttribute("data-motion", "idle");
@@ -252,7 +252,7 @@ test("the Supervisor is its character, in the default look until the person save
     await choose(dialog, "Color", "Blue");
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog).toHaveCount(0);
-    await expectMark(row, 36, blue);
+    await expectMark(row, 13, blue);
     await expectMark(cardAsk, 16, blue);
     await expectEverywhere(page, blue);
     await row.getByRole("button", { name: "Supervisor", exact: true }).click();

@@ -2,7 +2,7 @@ import { lazy, Suspense, type CSSProperties } from "react";
 import type { CharacterState } from "@concors/supervisor-character";
 import { cn } from "cn";
 import { BotIcon } from "./bot-icon";
-import { canDrawCharacter } from "./bot-turn-state";
+import { CHARACTER_MIN, canDrawCharacter } from "./bot-turn-state";
 
 /**
  * The character package's views, loaded only when a character is drawn or chosen: never where
@@ -14,7 +14,7 @@ const Dialog = lazy(() => views().then((module) => ({ default: module.Supervisor
 
 /**
  * The Supervisor's picture: its character (`BotCharacterMark`), or its flat avatar at the same size
- * while the character loads, where WebGL2 is missing, and under 16px. `still` for marks (a sidebar
+ * while the character loads, where WebGL2 is missing, and under 13px. `still` for marks (a sidebar
  * row, asking on a card or row); `idle` with `state` for the live character at the top of its
  * page, which acts its turn.
  */
@@ -49,7 +49,7 @@ export function SupervisorMark({
       aria-hidden="true"
     />
   );
-  if (size < 16 || !canDrawCharacter()) return flat;
+  if (size < CHARACTER_MIN || !canDrawCharacter()) return flat;
   return (
     <Suspense fallback={flat}>
       <Mark

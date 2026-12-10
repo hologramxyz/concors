@@ -137,3 +137,43 @@ test("the sidebar's top rows sit in two groups, apart by the gap above Workspace
   expect(await gap("Schedules", "Webhooks")).toBeLessThan(4);
   expect(await gap("Webhooks", "Pull requests")).toBeLessThan(4);
 });
+
+test("the Supervisor's row is the size of the other rows, its name and mark in their columns", async ({
+  page,
+}) => {
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  const measure = (row: ReturnType<typeof nav.locator>, name: string) =>
+    row.evaluate((element, label) => {
+      const box = element.getBoundingClientRect();
+      const text = [...element.querySelectorAll("span")].find(
+        (span) => span.textContent?.trim() === label && !span.querySelector("span"),
+      );
+      const icon = element.querySelector("svg, [data-bot-character]")?.getBoundingClientRect();
+      const style = text ? getComputedStyle(text) : null;
+      return {
+        height: Math.round(box.height),
+        textLeft: Math.round(text?.getBoundingClientRect().left ?? -1),
+        font: style ? `${style.fontSize} ${style.fontWeight} ${style.color}` : "",
+        icon: icon ? [Math.round(icon.left), Math.round(icon.width), Math.round(icon.height)] : [],
+      };
+    }, name);
+  // On Overview, so neither the Supervisor's row nor the others is the open page.
+  await nav.locator("[data-overview-nav]").click();
+  await expect(nav.locator("[data-overview-nav]")).toHaveAttribute("aria-current", "page");
+  const row = nav.locator("[data-supervisor-nav]");
+  // Its character, once drawn, stands where the other rows' icons do.
+  const character = row.locator(".supervisor-character");
+  if (await character.count())
+    await expect(character).toHaveAttribute("data-material-status", "ready", { timeout: 15_000 });
+  const supervisor = await measure(row, "Supervisor");
+  for (const name of ["Schedules", "Webhooks", "Pull requests"]) {
+    const other = await measure(nav.getByRole("button", { name, exact: true }), name);
+    expect(supervisor.height).toBe(other.height);
+    expect(supervisor.textLeft).toBe(other.textLeft);
+    // The same size, weight and colour, neither row being the open page.
+    expect(supervisor.font).toBe(other.font);
+    expect(supervisor.icon).toEqual(other.icon);
+  }
+});
