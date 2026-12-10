@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { useSupervisorName } from "./supervisor-identity";
 import { ArrowUp } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -29,7 +30,6 @@ export function NeedsYouDialog({
   setReview,
   names,
   now,
-  supervisorName = "Supervisor",
   canAsk,
   onSend,
   onOpenAgent,
@@ -40,12 +40,12 @@ export function NeedsYouDialog({
   setReview: (next: ReviewState | null) => void;
   names: ReadonlyMap<string, string>;
   now: number;
-  supervisorName?: string;
   canAsk: boolean;
   /** Sends the person's words to the Supervisor with the item's chat mentioned. */
   onSend: (agent: AgentInfo, text: string) => Promise<void>;
   onOpenAgent: (sessionId: string) => void;
 }) {
+  const supervisorName = useSupervisorName();
   const keys = rows.map(reviewKey);
   const position = review ? keys.indexOf(review.key) : -1;
   const active = rows[position];

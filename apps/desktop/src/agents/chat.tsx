@@ -1,4 +1,5 @@
 import { sessionProjects } from "@concors/protocol";
+import { useSupervisorName } from "@/supervisor/supervisor-identity";
 import { PendingInput } from "./pending-input";
 import { approvalItemId } from "./approval-details";
 import { AgentAccountPrompt } from "./account-prompt";
@@ -679,11 +680,12 @@ export function Chat({
     window.addEventListener("keydown", keydown, true);
     return () => window.removeEventListener("keydown", keydown, true);
   });
+  const supervisorName = useSupervisorName();
   const pendingInputs = agent?.pending.map((pending) => (
     <PendingInput
       key={pending.id}
       pending={pending}
-      asker={agent?.supervisor ? "Supervisor" : undefined}
+      asker={agent?.supervisor ? supervisorName : undefined}
       item={conversation.items.find((item) => item.id === approvalItemId(pending))}
       disabled={!connected || busy}
       reveal={atBottom}

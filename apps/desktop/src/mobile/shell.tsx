@@ -1,4 +1,5 @@
 import { Overview } from "@/supervisor/overview-page";
+import { useSupervisorName } from "@/supervisor/supervisor-identity";
 import { usePublishSupervisorIdentity } from "@/supervisor/supervisor-identity";
 import { OverviewNav } from "@/supervisor/nav";
 import { SupervisorActions } from "@/supervisor/actions";
@@ -222,6 +223,7 @@ function MobileWorkspaceContent({
   const pullRequestsScroll = useRef<HTMLDivElement>(null);
   const workspace = replica?.machineId === host.machineId ? replica.workspace : null;
   usePublishSupervisorIdentity(workspace);
+  const supervisorName = useSupervisorName();
   const ready = host.phase === "ready" && connection?.state.status === "ready" && !!workspace;
   // The Supervisor's one conversation: Overview asks it about a chat, its page shows it.
   const supervisor = useSupervisor(workspace, !!ready);
@@ -887,7 +889,7 @@ function MobileWorkspaceContent({
                                 className="size-[22px] shrink-0 text-foreground"
                                 aria-hidden="true"
                               />
-                              <span className="truncate">Supervisor</span>
+                              <span className="truncate">{supervisorName}</span>
                             </h1>
                           ) : page ? (
                             <h1 className="min-w-0 flex-1 truncate text-base font-medium">

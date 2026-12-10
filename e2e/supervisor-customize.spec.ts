@@ -92,6 +92,12 @@ test("Customize opens from the row's menu and the page's avatar, as the prototyp
     // sidebar row's menu.
     await page.reload();
     await expect(page.locator("[data-supervisor-main]")).toBeVisible();
+    // Its page and composer take the name.
+    await expect(main.getByRole("heading", { level: 1 })).toHaveText("Ada");
+    await expect(main.getByRole("textbox", { name: /Message/ })).toHaveAttribute(
+      "placeholder",
+      "Message Ada",
+    );
     await row.hover();
     await row.getByRole("button", { name: /^Actions for / }).click();
     await page.getByRole("menuitem", { name: "Customize" }).click();
@@ -104,6 +110,47 @@ test("Customize opens from the row's menu and the page's avatar, as the prototyp
     await expect(dialog).toHaveCount(0);
   } finally {
     // Other specs share the daemon: the default look and name again.
+    await setSupervisorLook(URL, DEFAULT_LOOK, "Supervisor");
+    await seeded();
+  }
+});
+
+test("the saved name shows everywhere the Supervisor appears", async ({ page }) => {
+  test.setTimeout(120_000);
+  const seeded = await seedSupervisorWorkspaces(URL, { delegate: false, work: true });
+  try {
+    await setSupervisorLook(URL, DEFAULT_LOOK, "Ada");
+    const main = await openPage(page);
+    const row = page.locator("[data-supervisor-nav]");
+    // The sidebar row, the page's heading and its avatar's button.
+    await expect(row.locator("[data-supervisor-nav-name]")).toHaveText("Ada");
+    await expect(main.getByRole("heading", { level: 1 })).toHaveText("Ada");
+    await expect(main.getByRole("button", { name: "Customize Ada" })).toBeVisible();
+    // Asking on a List row and a Board card: named and titled for it.
+    await page.locator("[data-overview-nav]").click();
+    const views = page.getByRole("tablist", { name: "Overview view" });
+    await views.getByRole("tab", { name: "List" }).click();
+    const waiting = page.locator("[data-overview-needs-row]").first();
+    await expect(waiting).toBeVisible({ timeout: 20_000 });
+    const rowAsk = waiting.getByRole("button", { name: "Ask Ada", exact: true });
+    await rowAsk.hover();
+    await expect(page.getByRole("tooltip")).toHaveText("Ask Ada");
+    await expect(page.getByRole("button", { name: "Ask Supervisor" })).toHaveCount(0);
+    await views.getByRole("tab", { name: "Board" }).click();
+    const cardAsk = page
+      .locator('[data-board-column="Needs you"] [data-board-card]')
+      .first()
+      .getByRole("button", { name: "Ask Ada", exact: true });
+    await cardAsk.hover();
+    await expect(page.getByRole("tooltip")).toHaveText("Ask Ada");
+    // The Needs you popup's reply box.
+    await row.locator("[data-needs-you-label]").click();
+    const popup = page.getByRole("dialog", { name: "Review Needs you item" });
+    await expect(popup).toBeVisible();
+    await expect(popup.getByPlaceholder("Message Ada")).toBeVisible();
+    await expect(popup.getByRole("button", { name: "Send to Ada" })).toBeAttached();
+    await page.keyboard.press("Escape");
+  } finally {
     await setSupervisorLook(URL, DEFAULT_LOOK, "Supervisor");
     await seeded();
   }

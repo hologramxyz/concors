@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import { useSupervisorName } from "./supervisor-identity";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { BotIcon } from "./bot-icon";
 import { needsYouLine } from "./needs-you-rows";
@@ -24,11 +25,12 @@ export function SupervisorButton({
   /** Where it floats. */
   className: string;
 }) {
+  const name = useSupervisorName();
   return (
     <button
       ref={ref}
       type="button"
-      aria-label={count ? `Supervisor, ${needsYouLine(count)}` : "Supervisor"}
+      aria-label={count ? `${name}, ${needsYouLine(count)}` : name}
       aria-expanded={open}
       data-supervisor-button=""
       onClick={onClick}

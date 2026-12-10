@@ -4,7 +4,7 @@ import { SupervisorActions } from "./actions";
 import { BotIcon } from "./bot-icon";
 import { NeedsYouLabel } from "./nav";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import { canSaveSupervisorLook } from "./supervisor-identity";
+import { canSaveSupervisorLook, useSupervisorName } from "./supervisor-identity";
 import { CustomizeSupervisorDialog } from "./supervisor-look";
 import { SupervisorChat } from "./supervisor-chat";
 import { OpenOverviewContext } from "./open-overview";
@@ -269,6 +269,7 @@ function SupervisorMain({
   useStatusOnOpen(!hidden);
   // Where the chat puts its message list's button: at the page's top right, before its menu.
   const [messageList, setMessageList] = useState<HTMLSpanElement | null>(null);
+  const name = useSupervisorName();
   const customizable = canSaveSupervisorLook(useContext(TerminalConnectionContext));
   const [customizing, setCustomizing] = useState(false);
   const avatar = (
@@ -300,7 +301,7 @@ function SupervisorMain({
           // Its avatar is where it is customized, where this machine's daemon keeps its look.
           <button
             type="button"
-            aria-label="Customize Supervisor"
+            aria-label={`Customize ${name}`}
             data-supervisor-customize=""
             onClick={() => setCustomizing(true)}
             className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -310,14 +311,14 @@ function SupervisorMain({
         ) : (
           avatar
         )}
-        <h1 className="text-ui font-medium">Supervisor</h1>
+        <h1 className="text-ui font-medium">{name}</h1>
         {count > 0 && <NeedsYouLabel count={count} onClick={onNeedsYou} />}
       </header>
       {customizing && <CustomizeSupervisorDialog onClose={() => setCustomizing(false)} />}
       <div className="mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col">
         <PaneVisibilityContext value={!hidden}>
           <ChatFrameContext
-            value={{ popup: true, messageList, page: { placeholder: "Message Supervisor" } }}
+            value={{ popup: true, messageList, page: { placeholder: `Message ${name}` } }}
           >
             <OpenOverviewContext value={onShowOverview ?? null}>
               <SupervisorChat

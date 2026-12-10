@@ -13,7 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
-import { canSaveSupervisorLook } from "./supervisor-identity";
+import { canSaveSupervisorLook, useSupervisorName } from "./supervisor-identity";
 import { CustomizeSupervisorDialog } from "./supervisor-look";
 import { BotIcon } from "./bot-icon";
 import { needsYouLine } from "./needs-you-rows";
@@ -30,14 +30,13 @@ export function SupervisorNav({
   selected,
   onClick,
   onNeedsYou,
-  name = "Supervisor",
 }: {
   workspace: WorkspaceSnapshot | null;
   selected: boolean;
   onClick: () => void;
   onNeedsYou: () => void;
-  name?: string;
 }) {
+  const name = useSupervisorName();
   const sessionId = supervisorPane(workspace)?.sessionId;
   const agent = useAgents().find((item) => item.id === sessionId);
   const count = useNeedsYou(workspace).length;
