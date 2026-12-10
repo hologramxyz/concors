@@ -379,6 +379,34 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   56px; the name card and "Needs you 3" stay readable over it; the label opened "Needs you 1 of
   3"; the page's menu at the top right still opens over the floating title bar.
 
+### On feat/supervisor-customize (merge d6e4ef44)
+
+- ship/ux-dec-10 merged into feat/supervisor-customize with a merge commit; no rebase. Conflicts in
+  `nav.tsx` and `overview-page.tsx` only, both resolved in the merge, which is where each change
+  is finished on this branch:
+  - The row keeps this branch's 36px still character, its whole-row button named by the saved
+    name and its Customize menu; the count circle sits at the right end of the name's line, before
+    the menu's 24px slot (the menu, shown on hover or focus, is now centred on the row's height
+    rather than at its top, so the two stay on one line).
+  - The page's avatar is the live character following the Supervisor's own turn, at the
+    prototype's 40px (was 78px), still the button that opens Customize where the daemon can save
+    the look. The name card shows the saved name.
+- Specs: supervisor-customize looks for the 40px character and opens the popup from the row's
+  circle.
+- Measured against the prototype at 1360x850, light and dark: avatar 40x40 at (765, 14), name
+  card 71x20 at (749, 63), fade 768x56 at (401, 8) with the same gradient, timeline top padding
+  89.6px: identical. Side by side in `screens/supervisor-avatar-prototype-position/`.
+- Row at 0, 1 and 3 waiting: one line (49px with the 36px character), circle "1" and "3" level
+  with the name, tooltip "Needs you 3", the circle opened "Needs you 1 of 3", the row opened the
+  page; a long name wraps to three lines and is not cut. Page scrolled: text fades under the live
+  character, "Needs you 3" under the name card opened "Needs you 1 of 3".
+- Checks at d6e4ef44: format, type-check pass; lint 0 errors (the same 2 warnings); unit tests
+  desktop 1196, daemon 894, protocol 82, mobile 251, client-core 93, daemon-client 56, api-client
+  76, all pass. Specs: supervisor, supervisor-bots, supervisor-status and supervisor-mentions 37
+  of 37; supervisor-overview 15 of 15; supervisor-customize and its phone spec 6 of 6. In an
+  earlier mixed run, "Supervisor uses the unified chat" failed when run right after the customize
+  spec (a third "Hello from Codex") and passed alone.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the
@@ -451,3 +479,11 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   prototype's (664px of text in a 760px column, against 768px) and its chat text is smaller, so
   the fade (768px, as in the prototype) is a little wider than the text it covers. Both were so
   before this round; the brief asked for the avatar's position, size and gradient only.
+- DECISION (Dec 10, feat/supervisor-customize): Both changes are finished in the merge commit
+  itself, since the conflicts had to be resolved there and the resolution is the change on this
+  branch; no extra commit repeats them.
+- DECISION (Dec 10, side by side): The visible differences from the prototype's Supervisor chat
+  that remain are outside the avatar: the prototype's header has the Chat and Kanban switch
+  (bots and Kanban are out of this branch); its chat column is wider with larger text, and its
+  replies show "Worked for 0s", both this branch's chat as it was. The character's pose differs by
+  the moment each was captured. Position, size and gradient match.
