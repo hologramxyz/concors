@@ -1,0 +1,35 @@
+# Status: phase 1 done on the new screens
+
+Exploration only (branch `explore/design-language-v2`, from `feat/supervisor-customize`, never
+merged). Finished on 2026-12-10.
+
+- **Prototype screens** (`explore/design-language`): all three directions built, captured and
+  audited. See that branch's STATUS.md.
+- **New screens** (this branch): the same layer carried over with `git checkout`, three hooks
+  remapped, Board card edges kept, and Overview's own card motion left alone. Today's look, A, B and
+  C captured in light and dark on the twelve new screens and the earlier key screens, plus the
+  phone screen; audited in [directions.md](directions.md#new-screens). No direction adds a contrast
+  miss over today, every duration is 0s with reduced motion, no screen breaks, and the walkthrough
+  behaves the same in every look.
+
+## Where things are
+
+- Comparison page: `screens/design-language/index.html` (open from disk), new screens first.
+- Screenshots: `screens/design-language/<baseline|a|b|c>/`.
+- Videos, outside the repository: `../design-language-videos/v2/<look>-<theme>.webm`.
+
+## Re-running
+
+From the worktree `concors-design-system-v2`:
+
+```sh
+DESIGN=off pnpm exec playwright test --config e2e/design-language/playwright.config.ts
+DESIGN=a pnpm exec playwright test --config e2e/design-language/playwright.config.ts
+DESIGN=b pnpm exec playwright test --config e2e/design-language/playwright.config.ts
+DESIGN=c pnpm exec playwright test --config e2e/design-language/playwright.config.ts
+pnpm exec playwright test --config e2e/design-language/mobile.config.ts
+```
+
+Each take starts its own daemon on port 7459 (a copy of the acceptance daemon) and seeds the scene
+in `e2e/design-language/scene.ts`, in a fake home under `/tmp/concors-design-language-v2/`.
+Checks land in `test-results/design-language-checks/<look>-<theme>.json`.

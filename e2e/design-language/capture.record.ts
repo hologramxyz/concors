@@ -1,0 +1,578 @@
+import { spawn } from "node:child_process";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test, expect, type Browser, type Locator, type Page } from "@playwright/test";
+import { signedIn } from "../signed-in.ts";
+import { SCENE_HOME, holdSupervisorTurn, seedScene } from "./scene.ts";
+
+/**
+ * EXPLORATION ONLY (explore/design-language-v2, never merged). One take per design and theme: the
+ * key screens as screenshots, the new screens first (Overview, the Needs you dialog, the Supervisor
+ * page, Customize, the sidebar, the activity row and a split), then the same short walkthrough
+ * recorded as video in a second window, then the screens that come after it. Every take starts a
+ * fresh daemon (`daemon.ts`) and seeds the same scene (`scene.ts`), at the same window size, so the
+ * pictures and videos compare like for like. See `playwright.config.ts` beside it for how to run it.
+ */
+const design = (process.env["DESIGN"] ?? "off") as "off" | "a" | "b" | "c";
+const folder = design === "off" ? "baseline" : design;
+const shotsDir = join(import.meta.dirname, "../../screens/design-language", folder);
+const videosDir = join(import.meta.dirname, "../../../design-language-videos/v2");
+const DAEMON = "http://127.0.0.1:7459";
+const WS = "ws://127.0.0.1:7459/ws";
+const DATA = "/tmp/concors-design-language-v2/daemon";
+const START = `/?design=${design}`;
+const checksDir = join(import.meta.dirname, "../../test-results/design-language-checks");
+
+test("design language capture", async ({ page, browser }, info) => {
+  test.setTimeout(15 * 60_000);
+  const theme = info.project.name === "light" ? "light" : "dark";
+  mkdirSync(shotsDir, { recursive: true });
+  const daemon = await startDaemon();
+  try {
+    const { supervisor } = await seedScene(WS);
+    await capture(page, browser, theme, supervisor);
+  } finally {
+    await daemon();
+  }
+});
+
+async function startDaemon() {
+  rmSync(DATA, { recursive: true, force: true });
+  // A fake home folder: the folder picker and every path on screen show it, never the real one.
+  rmSync(SCENE_HOME, { recursive: true, force: true });
+  for (const folder of ["Desktop", "Documents", "Downloads", "projects"])
+    mkdirSync(join(SCENE_HOME, folder), { recursive: true });
+  const child = spawn(process.execPath, [join(import.meta.dirname, "daemon.ts")], {
+    env: {
+      ...process.env,
+      CONCORS_DATA_DIR: DATA,
+      HOME: SCENE_HOME,
+      CONCORS_E2E_UI_ORIGIN: "http://localhost:1459",
+    },
+    stdio: ["ignore", "inherit", "inherit"],
+  });
+  await expect
+    .poll(
+      () =>
+        fetch(`${DAEMON}/health`).then(
+          (r) => r.ok,
+          () => false,
+        ),
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+  return async () => {
+    const exited = new Promise((resolve) => child.once("exit", resolve));
+    child.kill("SIGTERM");
+    await exited;
+  };
+}
+
+/**
+ * Launch notices the captures have no part for, the sound a headless browser cannot play, and
+ * Overview with the Supervisor's quick chat closed, as the Overview specs open it.
+ */
+async function prepare(page: Page) {
+  await page.addInitScript(() => {
+    if (window !== window.top) return;
+    localStorage.setItem("concors.mobile-app-ios.dismissed", "true");
+    localStorage.setItem(
+      "concors.notifications.v2",
+      JSON.stringify({ sound: false, desktop: false }),
+    );
+    if (!sessionStorage.getItem("design-language")) {
+      sessionStorage.setItem("design-language", "1");
+      localStorage.setItem("concors.supervisor-open", "closed");
+      localStorage.setItem("concors.overview-view", "list");
+    }
+  });
+  await signedIn(page, "Dekid", undefined, { supervisorLanding: true });
+}
+
+function ui(page: Page) {
+  const sidebar = page.getByRole("navigation", { name: "Primary" });
+  const main = page.locator("[data-supervisor-main]");
+  return {
+    sidebar,
+    main,
+    overview: sidebar.locator("[data-overview-nav]"),
+    supervisorRow: sidebar.locator("[data-supervisor-nav] > button").first(),
+    list: page.locator("[data-overview-list]"),
+    board: page.locator("[data-board]"),
+    views: page.getByRole("tablist", { name: "Overview view" }),
+    column: (name: string) => page.locator(`[data-board-column="${name}"]`),
+    review: page.getByRole("dialog", { name: "Review Needs you item" }),
+    customize: page.getByRole("dialog", { name: "Customize Supervisor" }),
+    log: main.getByRole("log", { name: "Chat timeline" }),
+    row: (name: string) =>
+      sidebar.locator("[data-sidebar-row] button[data-agent-id]", { hasText: name }).first(),
+    reviewRow: (name: string) =>
+      page.getByRole("button", { name: `Review ${name}`, exact: true }).first(),
+  };
+}
+
+async function openOverview(page: Page, view: "List" | "Board") {
+  const $ = ui(page);
+  await $.overview.click();
+  await $.views.getByRole("tab", { name: view }).click();
+  await expect(view === "List" ? $.list : $.board).toBeVisible();
+}
+
+async function capture(page: Page, browser: Browser, theme: "light" | "dark", supervisor: string) {
+  const failures: string[] = [];
+  const contrast: Record<string, ContrastMiss[]> = {};
+  /** A screenshot once things settle; a step that fails is noted and the take goes on. */
+  const shot = async (name: string, step?: () => Promise<unknown>) => {
+    try {
+      if (step) await step();
+      await page.waitForTimeout(700);
+      await page.screenshot({ path: join(shotsDir, `${name}-${theme}.png`) });
+      contrast[name] = await page.evaluate(contrastProbe);
+    } catch (error) {
+      failures.push(`${name}: ${String(error).split("\n")[0]}`);
+      await page.keyboard.press("Escape").catch(() => undefined);
+    }
+  };
+  const away = () => page.mouse.move(1430, 890);
+  const home = async () => {
+    await page.goto(START);
+    await expect($.overview).toBeVisible({ timeout: 30_000 });
+  };
+  const $ = ui(page);
+  await prepare(page);
+  await home();
+
+  // a. Overview: the List, then the Board.
+  await shot("n1-overview-list", async () => {
+    await openOverview(page, "List");
+    await expect($.list).toContainText("Level select", { timeout: 30_000 });
+    await away();
+  });
+  await shot("n2-overview-board", async () => {
+    await openOverview(page, "Board");
+    await expect($.column("Needs you").locator("[data-board-card]")).toHaveCount(3, {
+      timeout: 30_000,
+    });
+    await away();
+  });
+
+  // b. The Needs you dialog: a question with an option picked, a permission, a plan.
+  await shot("n3-needs-you-question", async () => {
+    await $.reviewRow("Level select").click({ position: { x: 8, y: 6 } });
+    await expect($.review.getByRole("radio").first()).toBeVisible();
+    await $.review.getByRole("radio").first().click();
+    await $.review.getByRole("button", { name: "Confirm" }).hover();
+  });
+  await page.keyboard.press("Escape");
+  await expect($.review).toHaveCount(0);
+  await shot("n4-needs-you-permission", async () => {
+    await $.reviewRow("Game QA").click({ position: { x: 8, y: 6 } });
+    await expect($.review.getByRole("button", { name: "Allow once" })).toBeVisible();
+    await $.review.getByRole("button", { name: "Allow once" }).hover();
+  });
+  await page.keyboard.press("Escape");
+  await expect($.review).toHaveCount(0);
+  await shot("n5-needs-you-plan", async () => {
+    await $.reviewRow("Save system").click({ position: { x: 8, y: 6 } });
+    await expect($.review).toBeVisible();
+    await away();
+  });
+  await page.keyboard.press("Escape");
+  await expect($.review).toHaveCount(0);
+
+  // f. Workspace / chat with the Ask link: a List row, hovered.
+  await shot("n7-workspace-ask", async () => {
+    await openOverview(page, "List");
+    const row = $.list.locator("li[data-overview-card]", { hasText: "Changelog" }).first();
+    await row.hover();
+    await expect(row.getByRole("button", { name: "Ask Supervisor" })).toBeVisible();
+  });
+
+  // e. The sidebar: the Supervisor row with its count, the Overview row, the workspaces' rows.
+  await shot("n6-sidebar", async () => {
+    await expect(page.locator("[data-supervisor-nav] [data-needs-you-count]")).toBeVisible();
+    await $.row("HUD polish").hover();
+  });
+
+  // c. The Supervisor page: its character and the fade under the header.
+  await shot("c1-sidebar-supervisor", async () => {
+    await $.supervisorRow.click();
+    await expect($.main).toBeVisible();
+    await expect($.log).toContainText("I started Changelog", { timeout: 30_000 });
+    await away();
+  });
+
+  // d. Customize Supervisor: a new look and name, not saved.
+  await shot("n8-customize", async () => {
+    await $.main.getByRole("button", { name: "Customize Supervisor" }).click();
+    await expect($.customize).toBeVisible();
+    await $.customize.getByRole("textbox", { name: "Name" }).fill("Scout");
+    const color = $.customize.getByRole("radiogroup", { name: "Color" }).getByRole("radio");
+    await color.nth(4).check({ force: true });
+    await $.customize.getByRole("button", { name: "Save", exact: true }).hover();
+  });
+  await page.keyboard.press("Escape");
+  await expect($.customize).toHaveCount(0);
+
+  // d. A dialog of the shared kind: opening a folder as a workspace.
+  await shot("d2-dialog", async () => {
+    await page.getByRole("button", { name: "Open workspace menu" }).first().click();
+    await page.getByRole("menuitem", { name: "Open folder", exact: true }).click();
+    await expect(page.locator('[data-slot="dialog-content"]').first()).toBeVisible();
+    await away();
+  });
+  await page.keyboard.press("Escape");
+
+  // a. A workspace chat mid-turn: a command waiting, its activity row.
+  await shot("a1-chat-running", async () => {
+    await $.row("Game QA").click();
+    await expect(page.getByRole("button", { name: "Allow once" }).first()).toBeVisible();
+    await away();
+  });
+
+  // b. The composer with its model picker open, then its thinking menu.
+  const chatComposer = page.getByRole("textbox", { name: /^Message / }).last();
+  await shot("b1-model-picker", async () => {
+    await chatComposer.click();
+    await chatComposer.fill("Also run the level tests");
+    await page.getByRole("button", { name: "Agent and model", exact: true }).last().click();
+    await expect(page.getByRole("dialog").or(page.getByRole("menu")).first()).toBeVisible();
+  });
+  await page.keyboard.press("Escape");
+  await shot("b2-composer-menu", async () => {
+    await page.getByRole("button", { name: "Thinking effort", exact: true }).last().click();
+    await expect(page.getByRole("menu").or(page.getByRole("listbox")).first()).toBeVisible();
+  });
+  await page.keyboard.press("Escape");
+  await chatComposer.fill("").catch(() => undefined);
+
+  // g. The activity row while a turn runs, then a split pane being resized.
+  await shot("n9-activity-row", async () => {
+    await $.row("HUD polish").click();
+    await expect(page.getByText("Hello from").first()).toBeVisible({ timeout: 15_000 });
+    await away();
+  });
+  await shot("n10-split-resize", async () => {
+    await page.getByRole("button", { name: "Pane actions", exact: true }).first().click();
+    await page.getByRole("menuitem", { name: "Split horizontally", exact: true }).click();
+    const handle = page.getByRole("separator", { name: "Resize split" }).first();
+    await expect(handle).toBeVisible();
+    const box = await handle.boundingBox();
+    if (!box) throw new Error("No split handle");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 - 140, box.y + box.height / 2, { steps: 8 });
+    await expect(page.locator("html[data-pane-resizing]")).toHaveCount(1);
+  });
+  await page.mouse.up();
+  await home();
+
+  // c. Switching chats: the finished one.
+  await shot("c2-switched-chat", async () => {
+    await $.row("Release editor").click();
+    await away();
+  });
+
+  // e. Search.
+  await shot("e1-search", async () => {
+    await $.sidebar.getByRole("button", { name: "Search", exact: true }).click();
+    await page.keyboard.type("level");
+  });
+  await page.keyboard.press("Escape");
+
+  // d. A menu: a chat's row menu.
+  await shot("d3-menu", async () => {
+    await $.row("Changelog").hover();
+    await $.sidebar.getByRole("button", { name: "Actions for Changelog" }).click();
+    await expect(page.getByRole("menu")).toBeVisible();
+  });
+  await page.keyboard.press("Escape");
+
+  // d. Settings.
+  await shot("d1-settings", async () => {
+    await page.getByRole("button", { name: /^Account:/ }).click();
+    await page.getByRole("menuitem", { name: /Settings/ }).click();
+    await page.getByText("Appearance", { exact: true }).first().click();
+    await away();
+  });
+  await page.keyboard.press("Escape");
+  await home();
+
+  // The walkthrough, recorded in a window of its own so the video starts with it.
+  await walkthrough(browser, theme).catch((error: unknown) =>
+    failures.push(`walkthrough: ${String(error).split("\n").slice(0, 4).join(" ")}`),
+  );
+
+  // c. The Supervisor page with a turn running.
+  await holdSupervisorTurn(WS, supervisor).catch((error: unknown) =>
+    failures.push(`supervisor turn: ${String(error).split("\n")[0]}`),
+  );
+  await home();
+  await shot("n11-supervisor-running", async () => {
+    await $.supervisorRow.click();
+    await expect(page.locator("[data-turn-status]").first()).toBeVisible({ timeout: 15_000 });
+    await away();
+  });
+
+  // a. A finished chat: Game QA's command allowed from its Overview row, its turn done.
+  await shot("a2-chat-finished", async () => {
+    await openOverview(page, "List");
+    const row = $.list.locator("li[data-overview-card]", { hasText: "Game QA" }).first();
+    await row.getByRole("button", { name: "Allow once" }).click();
+    await $.row("Game QA").click();
+    await expect(page.getByText("All checks passed").first()).toBeVisible({ timeout: 30_000 });
+    await away();
+  });
+
+  // h. An empty chat: a new tab in the workspace.
+  await shot("h2-empty-chat", async () => {
+    await page.getByRole("button", { name: "New tab", exact: true }).first().click();
+    await expect(page.getByRole("textbox", { name: /^Message / }).last()).toBeVisible();
+    await away();
+  });
+
+  // d. A toast: a chat deleted, with Undo.
+  await shot("d4-toast", async () => {
+    await $.row("Changelog").hover();
+    await $.sidebar.getByRole("button", { name: "Actions for Changelog" }).click();
+    await page.getByRole("menuitem", { name: /Delete/ }).click();
+    const confirm = page.getByRole("button", { name: /^Delete/ }).last();
+    if (await confirm.isVisible().catch(() => false)) await confirm.click();
+    await expect(page.getByRole("status").filter({ hasText: "Undo" })).toBeVisible();
+  });
+
+  // Reduced motion: every motion token of the direction collapses (checked on a dialog, a timeline
+  // row and a button, whose animations and transitions should then take no time).
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await home();
+  await $.supervisorRow.click();
+  await $.main.getByRole("button", { name: "Customize Supervisor" }).click();
+  await expect(page.locator('[data-slot="dialog-content"]').first()).toBeVisible();
+  const reduced = await page.evaluate(() => {
+    const read = (selector: string) => {
+      const element = document.querySelector(selector);
+      if (!element) return null;
+      const style = getComputedStyle(element);
+      return {
+        animationDuration: style.animationDuration,
+        transitionDuration: style.transitionDuration,
+      };
+    };
+    const root = getComputedStyle(document.documentElement);
+    return {
+      dialog: read('[data-slot="dialog-content"]'),
+      row: read("[data-message-id]"),
+      button: read('[data-slot="button"]'),
+      tokens: ["--dl-dur-enter", "--dl-dur-list", "--dl-dur-done", "--dl-dur-hover"].map(
+        (name) => `${name}: ${root.getPropertyValue(name).trim() || "(unset)"}`,
+      ),
+    };
+  });
+  await page.keyboard.press("Escape");
+  mkdirSync(checksDir, { recursive: true });
+  writeFileSync(
+    join(checksDir, `${folder}-${theme}.json`),
+    JSON.stringify({ failures, reduced, contrast }, null, 2),
+  );
+
+  if (failures.length)
+    console.warn(`[${design} ${theme}] steps that failed:\n` + failures.join("\n"));
+}
+
+/**
+ * The same short walkthrough for every design: open Overview, open the Needs you dialog and answer
+ * the question, open the Supervisor page and Customize, switch chats, and let a turn finish.
+ */
+async function walkthrough(browser: Browser, theme: "light" | "dark") {
+  mkdirSync(videosDir, { recursive: true });
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    colorScheme: theme,
+    recordVideo: { dir: videosDir, size: { width: 1440, height: 900 } },
+  });
+  const page = await context.newPage();
+  await page.addInitScript(cursorOverlay);
+  await prepare(page);
+  await page.goto(START);
+  const $ = ui(page);
+  await expect($.overview).toBeVisible({ timeout: 30_000 });
+  const human = new Human(page);
+  await page.mouse.move(820, 620);
+  await page.waitForTimeout(800);
+
+  // Overview: the List, then the Board.
+  await human.click($.overview);
+  await page.waitForTimeout(900);
+  await human.click($.views.getByRole("tab", { name: "Board" }));
+  await page.waitForTimeout(1200);
+  // The Needs you dialog: the question, its first option, confirmed.
+  await human.click($.reviewRow("Level select"));
+  await page.waitForTimeout(900);
+  await human.click($.review.getByRole("radio").first());
+  await human.click($.review.getByRole("button", { name: "Confirm" }));
+  await page.waitForTimeout(1500);
+  if (await $.review.count()) await page.keyboard.press("Escape");
+  await page.waitForTimeout(600);
+  // The Supervisor page, and Customize opened, a body tried, and closed.
+  await human.click($.supervisorRow);
+  await page.waitForTimeout(1200);
+  await human.click($.main.getByRole("button", { name: "Customize Supervisor" }));
+  await page.waitForTimeout(900);
+  await human.click($.customize.getByRole("radiogroup", { name: "Body" }).locator("label").nth(2));
+  await page.waitForTimeout(700);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(700);
+  // Switching chats.
+  await human.click($.row("HUD polish"));
+  await page.waitForTimeout(900);
+  await human.click($.row("Release editor"));
+  await page.waitForTimeout(900);
+  // A message, streamed back until its turn finishes.
+  const composer = page.getByRole("textbox", { name: /^Message / }).last();
+  await human.click(composer);
+  await composer.pressSequentially("Write a haiku about the level", { delay: 40 });
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("I saved this haiku").first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(2500);
+  const video = page.video();
+  await context.close();
+  const target = join(videosDir, `${folder}-${theme}.webm`);
+  await video?.saveAs(target);
+  await video?.delete();
+}
+
+/** Moves and clicks as a person would, so the video can be followed. */
+class Human {
+  constructor(private readonly page: Page) {}
+  async click(target: Locator, button: "left" | "right" = "left") {
+    await target.waitFor({ state: "visible", timeout: 30_000 });
+    const box = await target.boundingBox();
+    if (!box) throw new Error("Nothing to click");
+    const x = Math.min(box.width / 2, 24),
+      y = box.height / 2;
+    await this.page.mouse.move(box.x + x, box.y + y, { steps: 14 });
+    await this.page.waitForTimeout(160);
+    await target.click({ button, position: { x, y } });
+    await this.page.waitForTimeout(200);
+  }
+}
+
+/** A plain visible cursor for the recording (a headless browser draws none). Test-only. */
+function cursorOverlay() {
+  if (window !== window.top) return;
+  const install = () => {
+    const cursor = document.createElement("div");
+    cursor.setAttribute("aria-hidden", "true");
+    cursor.innerHTML =
+      '<svg width="22" height="22" viewBox="0 0 22 22"><path d="M3 2 L3 18 L7.5 13.8 L10.6 20.4 L13.4 19.2 L10.4 12.8 L16.5 12.6 Z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+    Object.assign(cursor.style, {
+      position: "fixed",
+      left: "0",
+      top: "0",
+      zIndex: "2147483647",
+      pointerEvents: "none",
+      transform: "translate(-100px, -100px)",
+    });
+    document.documentElement.append(cursor);
+    document.addEventListener(
+      "mousemove",
+      (event) => {
+        cursor.style.transform = `translate(${event.clientX - 3}px, ${event.clientY - 2}px)`;
+      },
+      true,
+    );
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", install);
+  else install();
+}
+
+interface ContrastMiss {
+  text: string;
+  ratio: number;
+  needs: number;
+  color: string;
+  background: string;
+}
+
+/**
+ * Text on screen below WCAG AA contrast: 4.5:1, or 3:1 for large text. The background is found by
+ * walking up to the first opaque fill, blending any translucent fills on the way. Approximate: it
+ * cannot see images, gradients or shadows, so it is a screen to compare between designs, not a
+ * verdict. Runs in the page.
+ */
+function contrastProbe(): ContrastMiss[] {
+  // One shared 1×1 canvas, sized once: resizing a canvas resets its fill.
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const probe = canvas.getContext("2d", { willReadFrequently: true });
+  const parse = (value: string): [number, number, number, number] | null => {
+    if (!probe || !value) return null;
+    probe.clearRect(0, 0, 1, 1);
+    probe.fillStyle = "rgb(0 0 0 / 0)";
+    probe.fillStyle = value;
+    probe.fillRect(0, 0, 1, 1);
+    const [r = 0, g = 0, b = 0, a = 0] = probe.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
+  };
+  const at = (list: number[], i: number) => list[i] ?? 0;
+  const over = (top: number[], under: number[]) =>
+    [0, 1, 2].map((i) => at(top, i) * at(top, 3) + at(under, i) * (1 - at(top, 3))).concat(1);
+  const luminance = (rgb: number[]) => {
+    const [r = 0, g = 0, b = 0] = rgb.slice(0, 3).map((v) => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const backgroundOf = (element: Element | null): number[] => {
+    const layers: number[][] = [];
+    for (let node = element; node; node = node.parentElement) {
+      const fill = parse(getComputedStyle(node).backgroundColor);
+      if (fill && fill[3] > 0) {
+        layers.push(fill);
+        if (fill[3] >= 1) break;
+      }
+    }
+    let result = parse(getComputedStyle(document.body).backgroundColor) ?? [255, 255, 255, 1];
+    if (result[3] < 1) result = [255, 255, 255, 1];
+    for (const layer of layers.reverse()) result = over(layer, result) as typeof result;
+    return result;
+  };
+  const misses: ContrastMiss[] = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const seen = new Set<Element>();
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const element = node.parentElement;
+    if (!element || seen.has(element) || !node.textContent?.trim()) continue;
+    seen.add(element);
+    const style = getComputedStyle(element);
+    const box = element.getBoundingClientRect();
+    if (box.width === 0 || box.height === 0 || style.visibility === "hidden") continue;
+    if (box.bottom < 0 || box.top > innerHeight || box.right < 0 || box.left > innerWidth) continue;
+    // Disabled controls and placeholder-like hints are exempt in WCAG; skip what is inert.
+    if (element.closest("[disabled], [aria-disabled='true'], [inert], [aria-hidden='true']"))
+      continue;
+    let opacity = 1;
+    for (let up: Element | null = element; up; up = up.parentElement)
+      opacity *= Number(getComputedStyle(up).opacity);
+    if (opacity < 0.95) continue; // mid-animation or deliberately faded; not a resting state
+    const background = backgroundOf(element);
+    const color = parse(style.color);
+    if (!color) continue;
+    const ink = over(color, background);
+    const [hi = 0, lo = 0] = [luminance(ink), luminance(background)].sort((x, y) => y - x);
+    const ratio = (hi + 0.05) / (lo + 0.05);
+    const size = parseFloat(style.fontSize);
+    const bold = Number(style.fontWeight) >= 700;
+    const needs = size >= 24 || (bold && size >= 18.66) ? 3 : 4.5;
+    if (ratio + 0.01 < needs)
+      misses.push({
+        text: node.textContent.trim().slice(0, 40),
+        ratio: Math.round(ratio * 100) / 100,
+        needs,
+        color: style.color,
+        background: `rgb(${background.slice(0, 3).map(Math.round).join(" ")})`,
+      });
+  }
+  return misses;
+}
