@@ -759,9 +759,10 @@ test("the review card says what the agent last said, and nothing twice", async (
     // button's with the side padding under them, and the composer as wide as the popup, its avatar
     // on the popup's text edge.
     const space = await card.evaluate((root) => {
-      const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();
+      const box = (selector: string) =>
+        root.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect();
       const popup = box("[data-needs-you-popup]");
-      const style = getComputedStyle(root.querySelector("[data-needs-you-popup]")!);
+      const style = getComputedStyle(root.querySelector("[data-needs-you-popup]") ?? root);
       const buttons = [...root.querySelectorAll("[data-overview-review-actions] button")].map(
         (button) => button.getBoundingClientRect(),
       );
