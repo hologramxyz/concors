@@ -175,12 +175,17 @@ test("Overview shows each session's status, what it needs, and the gist of its o
 });
 
 /** Whether a dialog sits in the middle of the window, as every dialog does. */
+/**
+ * Whether the dialog sits centred across the window and inside it from top to bottom. It opens
+ * centred; then its top edge holds still while its height changes, so it is not re-centred.
+ */
 async function centred(page: Page, card: Locator) {
   const [box, window] = [await card.boundingBox(), page.viewportSize()];
   if (!box || !window) return false;
   return (
     Math.abs(box.x + box.width / 2 - window.width / 2) < 1 &&
-    Math.abs(box.y + box.height / 2 - window.height / 2) < 1
+    box.y >= 0 &&
+    box.y + box.height <= window.height
   );
 }
 
@@ -233,7 +238,8 @@ test("Needs you reviews and answers approvals and questions in a dialog from the
     await expect(card).toContainText("Runs in ");
     await expect(card.getByRole("button", { name: "Decline" })).toBeVisible();
     // While its card is open, the row leaves its answers to the card. The card is a dialog,
-    // centred in the window over the dimmed page, not beside the row.
+    // centred across the window over the dimmed page, not beside the row; its top edge stays
+    // where it opened as the command shows.
     await expect(page.locator('[data-slot="dialog-overlay"]')).toBeVisible();
     await expect.poll(() => centred(page, card)).toBe(true);
     await page.keyboard.press("Escape");
@@ -270,12 +276,18 @@ test("Needs you reviews and answers approvals and questions in a dialog from the
         text,
       );
     expect(await said("Which color?")).toBe(1);
+    const popupTop = async () =>
+      Math.round((await card.locator("[data-needs-you-popup]").boundingBox())?.y ?? -1);
+    await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    const openedAt = await popupTop();
     const next = card.getByRole("button", { name: "Next item" });
     await (
       (await next.isEnabled()) ? next : card.getByRole("button", { name: "Previous item" })
     ).click();
     // Back on the approval, its details closed again.
     await expect(card.getByRole("heading")).toHaveText("Wants to run a command");
+    // Its top edge stayed where it was; only its height changed.
+    expect(await popupTop()).toBe(openedAt);
     await expect(card).not.toContainText("echo TIMEOUT");
     await card.getByRole("button", { name: "Decline" }).click();
     await expect(review).toHaveCount(0);

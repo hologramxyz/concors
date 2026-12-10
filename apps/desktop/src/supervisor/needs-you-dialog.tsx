@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { cn } from "cn";
 import { ArrowUp } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { shortAge } from "@/lib/format-date";
@@ -58,6 +59,12 @@ export function NeedsYouDialog({
       next ? { key: next, following: keys.slice(keys.indexOf(next) + 1), direction: "next" } : null,
     );
   });
+  // Where its top edge sat as it opened, centred: it stays there while the person steps between
+  // items, and only its height changes. Offsets leave out the opening zoom and the centring shift.
+  const [top, setTop] = useState<number | null>(null);
+  const anchor = useCallback((node: HTMLDivElement | null) => {
+    setTop(node ? Math.round(node.offsetTop - node.offsetHeight / 2) : null);
+  }, []);
   const [reply, setReply] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -103,8 +110,14 @@ export function NeedsYouDialog({
           event.preventDefault();
           if (returnFocus.current && opener.current?.isConnected) opener.current.focus();
         }}
+        ref={anchor}
+        style={top === null ? undefined : ({ "--needs-you-top": `${top}px` } as CSSProperties)}
         // The popup and its composer are two surfaces: the dialog itself draws neither.
-        className="max-w-[480px] gap-2 overflow-visible bg-transparent p-0 ring-0"
+        className={cn(
+          "max-w-[480px] gap-2 overflow-visible bg-transparent p-0 ring-0",
+          top !== null &&
+            "top-(--needs-you-top) max-h-[calc(100dvh-var(--needs-you-top)-1rem)] translate-y-0",
+        )}
       >
         {/* Named for assistive tech without a second heading: the item's own title is the heading. */}
         <DialogTitle asChild>
