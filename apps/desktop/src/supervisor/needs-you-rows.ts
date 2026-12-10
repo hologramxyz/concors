@@ -16,6 +16,8 @@ export const needsYouLine = (count: number) => `${count} ${count === 1 ? "needs"
 export interface ReviewState {
   key: string;
   following: string[];
+  /** How the person reached it from the one before, so it slides in from that side. */
+  direction?: "next" | "previous" | undefined;
 }
 
 /** Opens the card on an item, or closes it when that item already shows. */

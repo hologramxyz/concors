@@ -119,13 +119,27 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
 - Two text sizes on Overview, the dialog and the Supervisor's page: the body size for names,
   sentences, the dialog's heading, title, explanation and a question's choices, and the small
   size for the rest. The dialog had used three (its title was larger, its body a step bigger
-  than the List's); the "Needs you N" label now uses the small size.
+  than the List's). The "Needs you N" label keeps the Needs you count pill's own size, as the
+  List's and Board's counts have it.
 - Edges: the toolbar, the List's bands and the Board's columns already share the page's side
   padding (their specs check it); the Supervisor's header and its chat share one centred column.
 - Fixed on the way: a missing space that joined two class names on the dialog's message.
-- Checks: format, lint, type-check, unit tests (1141), the four Supervisor specs 48 of 49: the
-  "empty Supervisor's welcome" test failed once after the others and passed alone (it reads the
-  shared Supervisor chat earlier tests leave behind).
+- Checks: format, lint, type-check, unit tests (1141), the four Supervisor specs. The "empty
+  Supervisor's welcome" test failed every time in the full status spec when the label was moved
+  to the small size, and passes with the count pill's size; that change was undone in this
+  commit (found while checking C1).
+
+### C1 popup-motion: done
+
+- The Needs you dialog opens and closes as the app's other dialogs do: the shared dialog fades and
+  zooms in and out, and skips it under Reduce Motion. Kept.
+- Stepping to the next item slides its content in from below, to the previous one from above,
+  under a header that holds still; moving on after an answer slides in as Next does. Nothing
+  moves under Reduce Motion (motion-safe only); existing motion settings, no new dependency.
+- New spec: "the Needs you dialog zooms in like other dialogs and slides between items, but not
+  under Reduce Motion".
+- Checks: format, lint, type-check, unit tests (1141), supervisor-overview 14, supervisor-status
+  12.
 
 ## DECISIONS
 
@@ -151,6 +165,10 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
 - DECISION: The Supervisor's own update rows (not its chat cards) still name a chat as
   "Workspace / Chat" when two chats share a name; the item's scope was Overview, the dialog and
   the chat cards.
+- DECISION: Worth a look by an engineer: on the Supervisor's page, after "/clear" with chats
+  waiting, the empty chat's welcome stops sitting in the middle when the header's "Needs you N"
+  label is 12px instead of 11px (the "empty Supervisor's welcome" spec catches it). The label
+  keeps 11px; the cause, likely in how the start screen measures its room, was not found.
 - DECISION: Below a 720px List the workspace shows under the chat's name rather than in its own
   column; a separate column does not fit beside two answers and asking at that width.
 - DECISION: The supervisor.spec "Escape stops the Supervisor's running turn and the dictation

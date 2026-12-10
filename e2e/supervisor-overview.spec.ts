@@ -1824,3 +1824,65 @@ test("every Needs you item offers its next step as a button, with commands and c
     await cleanup();
   }
 });
+
+test("the Needs you dialog zooms in like other dialogs and slides between items, but not under Reduce Motion", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const url = "ws://127.0.0.1:7429/ws";
+  const cleanup = await seedSupervisorWorkspaces(url, { delegate: false });
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "dialog motion", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    for (const [sessionId, text] of [
+      [cleanup.tests, "Please approve the test command"],
+      [cleanup.ui, "I have a question"],
+    ] as const) {
+      const sent = await control.requestAgent(
+        { kind: "send", sessionId, text },
+        crypto.randomUUID(),
+      );
+      expect(sent.outcome.status).toBe("ok");
+      await expect
+        .poll(() => control.agents.find((agent) => agent.id === sessionId)?.status)
+        .toBe("needs_input");
+    }
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
+    const step = dialog.locator("[data-overview-review-step]");
+    const animation = () => step.evaluate((el) => getComputedStyle(el).animationName);
+    await list(page)
+      .getByRole("button", { name: "Review Game QA" })
+      .click({ position: { x: 8, y: 6 } });
+    // Opened, it zooms in as the app's other dialogs do; its first item does not slide.
+    await expect(dialog).toHaveClass(/zoom-in-95/);
+    await expect(step).toHaveAttribute("data-overview-review-step", "none");
+    // Next slides the next item in from below, Previous from above.
+    const next = dialog.getByRole("button", { name: "Next item" });
+    const previous = dialog.getByRole("button", { name: "Previous item" });
+    await ((await next.isEnabled()) ? next : previous).click();
+    await expect(step).toHaveAttribute("data-overview-review-step", /^(next|previous)$/);
+    expect(await animation()).not.toBe("none");
+    await page.keyboard.press("Escape");
+    // Under Reduce Motion nothing moves.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await list(page)
+      .getByRole("button", { name: "Review Game QA" })
+      .click({ position: { x: 8, y: 6 } });
+    await ((await next.isEnabled()) ? next : previous).click();
+    await expect(step).toHaveAttribute("data-overview-review-step", /^(next|previous)$/);
+    expect(await animation()).toBe("none");
+    await page.keyboard.press("Escape");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
+  }
+});

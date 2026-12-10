@@ -58,7 +58,9 @@ export function NeedsYouDialog({
   useLayoutEffect(() => {
     if (!review || position >= 0) return;
     const next = review.following.find((key) => keys.includes(key)) ?? keys[0];
-    setReview(next ? { key: next, following: keys.slice(keys.indexOf(next) + 1) } : null);
+    setReview(
+      next ? { key: next, following: keys.slice(keys.indexOf(next) + 1), direction: "next" } : null,
+    );
   });
   const [reply, setReply] = useState("");
   const [sending, setSending] = useState(false);
@@ -120,8 +122,14 @@ export function NeedsYouDialog({
             count={keys.length}
             onMove={(offset) => {
               const key = keys[position + offset];
-              if (key) setReview({ key, following: keys.slice(position + offset + 1) });
+              if (!key) return;
+              setReview({
+                key,
+                following: keys.slice(position + offset + 1),
+                direction: offset > 0 ? "next" : "previous",
+              });
             }}
+            step={{ key: reviewKey(active), direction: review?.direction }}
             onClose={close}
             onOpen={() => {
               returnFocus.current = false;

@@ -36,6 +36,7 @@ export function OverviewReview({
   onClose,
   onOpen,
   waited = "",
+  step,
   inline = false,
   quiet = false,
   showPick = true,
@@ -60,6 +61,8 @@ export function OverviewReview({
   onOpen: () => void;
   /** In the dialog, how long it has waited, after the chat's name. */
   waited?: string;
+  /** In the dialog, the item shown and the way the person stepped to it, if they did. */
+  step?: { key: string; direction: "next" | "previous" | undefined } | undefined;
 }) {
   const { agent } = row;
   const pending = agent.pending[0];
@@ -154,143 +157,158 @@ export function OverviewReview({
           </Button>
         </div>
       )}
-      {!inline && (
-        <div className="shrink-0 space-y-1.5">
-          {title && (
-            <h3 className="line-clamp-2 text-ui font-medium break-words">
-              {withPurpose(title, explanation.status === "ready" ? explanation.text : undefined)}
-            </h3>
-          )}
-          {/* Its workspace, and the chat's name, the way to it, linked as a Supervisor chat notice
+      {/* What it is and its answers. Stepping to another item in the dialog slides them in from
+          the side it came from, under the header, which holds still; not under Reduce Motion. */}
+      <div
+        key={step?.key}
+        data-overview-review-step={inline ? undefined : (step?.direction ?? "none")}
+        className={cn(
+          inline ? "contents" : "flex min-h-0 min-w-0 flex-col gap-4",
+          !inline && step?.direction && "duration-200 motion-safe:animate-in motion-safe:fade-in-0",
+          !inline && step?.direction === "next" && "motion-safe:slide-in-from-bottom-2",
+          !inline && step?.direction === "previous" && "motion-safe:slide-in-from-top-2",
+        )}
+      >
+        {!inline && (
+          <div className="shrink-0 space-y-1.5">
+            {title && (
+              <h3 className="line-clamp-2 text-ui font-medium break-words">
+                {withPurpose(title, explanation.status === "ready" ? explanation.text : undefined)}
+              </h3>
+            )}
+            {/* Its workspace, and the chat's name, the way to it, linked as a Supervisor chat notice
             row links it. The Supervisor's own item has neither. */}
-          {!agent.supervisor && (
-            <p className="flex flex-wrap items-baseline gap-x-2 text-xs break-words text-muted-foreground">
-              {workspace && <span>{workspace}</span>}
-              <button
-                type="button"
-                role="link"
-                onClick={onOpen}
-                className="text-link min-w-0 rounded-sm text-left break-words underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              >
-                {supervisorAgentName(agent)}
-              </button>
-              {waited && <span data-overview-review-waited="">{waited}</span>}
-            </p>
-          )}
-        </div>
-      )}
-      {/* What it is, why and what happens next, in a small model's plain words: in place of the
+            {!agent.supervisor && (
+              <p className="flex flex-wrap items-baseline gap-x-2 text-xs break-words text-muted-foreground">
+                {workspace && <span>{workspace}</span>}
+                <button
+                  type="button"
+                  role="link"
+                  onClick={onOpen}
+                  className="text-link min-w-0 rounded-sm text-left break-words underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  {supervisorAgentName(agent)}
+                </button>
+                {waited && <span data-overview-review-waited="">{waited}</span>}
+              </p>
+            )}
+          </div>
+        )}
+        {/* What it is, why and what happens next, in a small model's plain words: in place of the
           agent's last message, with a loading line while it is written. Without one, as before; none
           at all for a question whose explanation would only restate it. */}
-      {inline ? (
-        // Under the row only what was written for it: no loading line, no fallback.
-        explanation.status === "ready" && (
+        {inline ? (
+          // Under the row only what was written for it: no loading line, no fallback.
+          explanation.status === "ready" && (
+            <p
+              data-overview-review-explanation=""
+              // The List's body text, as the row above it.
+              className={cn(
+                "selectable shrink-0 text-ui break-words",
+                quiet ? "text-muted-foreground" : "text-foreground",
+              )}
+            >
+              {explanation.text}
+            </p>
+          )
+        ) : explanation.status === "pending" ? (
+          // Two quiet lines where the explanation will be, as tall as one of two lines, so nothing
+          // under it moves when it arrives.
+          <span
+            data-overview-review-explanation-loading=""
+            aria-hidden="true"
+            className="flex h-10 shrink-0 flex-col justify-center gap-1.5"
+          >
+            <span className="block h-3.5 w-full rounded bg-muted/60 motion-safe:animate-pulse" />
+            <span className="block h-3.5 w-2/3 rounded bg-muted/60 motion-safe:animate-pulse" />
+          </span>
+        ) : explanation.status === "ready" ? (
           <p
+            key={agent.id}
             data-overview-review-explanation=""
-            // The List's body text, as the row above it.
-            className={cn(
-              "selectable shrink-0 text-ui break-words",
-              quiet ? "text-muted-foreground" : "text-foreground",
-            )}
+            className="selectable min-h-10 shrink-0 text-ui break-words text-foreground duration-200 motion-safe:animate-in motion-safe:fade-in-0"
           >
             {explanation.text}
           </p>
-        )
-      ) : explanation.status === "pending" ? (
-        // Two quiet lines where the explanation will be, as tall as one of two lines, so nothing
-        // under it moves when it arrives.
-        <span
-          data-overview-review-explanation-loading=""
-          aria-hidden="true"
-          className="flex h-10 shrink-0 flex-col justify-center gap-1.5"
-        >
-          <span className="block h-3.5 w-full rounded bg-muted/60 motion-safe:animate-pulse" />
-          <span className="block h-3.5 w-2/3 rounded bg-muted/60 motion-safe:animate-pulse" />
-        </span>
-      ) : explanation.status === "ready" ? (
-        <p
-          key={agent.id}
-          data-overview-review-explanation=""
-          className="selectable min-h-10 shrink-0 text-ui break-words text-foreground duration-200 motion-safe:animate-in motion-safe:fade-in-0"
-        >
-          {explanation.text}
-        </p>
-      ) : explanation.status === "skipped" ? null : (
-        message && <PlainMessage key={agent.id} text={message} />
-      )}
-      {/* The Supervisor's pick, one muted line; nothing is answered for the person. */}
-      {pick && (
-        <p data-supervisor-pick="" className="shrink-0 text-xs break-words text-muted-foreground">
-          My pick: {pick}
-        </p>
-      )}
-      {/* The request itself (a command, a change, a file, what waits in a paused queue) and a
+        ) : explanation.status === "skipped" ? null : (
+          message && <PlainMessage key={agent.id} text={message} />
+        )}
+        {/* The Supervisor's pick, one muted line; nothing is answered for the person. */}
+        {pick && (
+          <p data-supervisor-pick="" className="shrink-0 text-xs break-words text-muted-foreground">
+            My pick: {pick}
+          </p>
+        )}
+        {/* The request itself (a command, a change, a file, what waits in a paused queue) and a
           failure's whole error, behind "Show command", "Show changes" or "Show details", closed at first: the title and the explanation
           say what it is in plain words. */}
-      {(review || fallback || waiting || error) && (
-        <div className="flex min-h-0 flex-col" data-overview-review-details="">
-          {inline && !approval ? (
-            // Under its row, what is no request's raw input (what a paused queue holds, a
-            // failure's error) shows at once: nothing to open again.
-            <div className="flex min-h-0 flex-col gap-2">{request}</div>
-          ) : (
-            // A request's raw input is closed at first, here and in the dialog, under a control
-            // named for what it holds.
-            <ApprovalReview label={detailsLabel}>
-              <div className="flex min-h-0 flex-col gap-2 pt-2">{request}</div>
-            </ApprovalReview>
-          )}
-        </div>
-      )}
-      {approval?.plan && <p className="text-ui break-words whitespace-pre-wrap">{approval.plan}</p>}
-      {pending?.kind === "questions" && (
-        <QuestionAnswer
-          key={pending.id}
-          sessionId={agent.id}
-          pending={pending}
-          title={row.needs?.text}
-          actions={answers}
-          frameless={inline}
-          recommended={
-            supervisorExplainKey(agent, "request") === `${agent.id}:${pending.id}`
-              ? pickOf(explanation)
-              : undefined
-          }
-        />
-      )}
-      {/* Under a row, a question's answer right under its choices; asking is on the row's line. */}
-      {inline && pending?.kind === "questions" && (
-        <div ref={setAnswers} className="flex flex-wrap items-center gap-1.5" />
-      )}
-      {/* The card's one row of actions, laid out as its row's: the answers from the left, and
+        {(review || fallback || waiting || error) && (
+          <div className="flex min-h-0 flex-col" data-overview-review-details="">
+            {inline && !approval ? (
+              // Under its row, what is no request's raw input (what a paused queue holds, a
+              // failure's error) shows at once: nothing to open again.
+              <div className="flex min-h-0 flex-col gap-2">{request}</div>
+            ) : (
+              // A request's raw input is closed at first, here and in the dialog, under a control
+              // named for what it holds.
+              <ApprovalReview label={detailsLabel}>
+                <div className="flex min-h-0 flex-col gap-2 pt-2">{request}</div>
+              </ApprovalReview>
+            )}
+          </div>
+        )}
+        {approval?.plan && (
+          <p className="text-ui break-words whitespace-pre-wrap">{approval.plan}</p>
+        )}
+        {pending?.kind === "questions" && (
+          <QuestionAnswer
+            key={pending.id}
+            sessionId={agent.id}
+            pending={pending}
+            title={row.needs?.text}
+            actions={answers}
+            frameless={inline}
+            recommended={
+              supervisorExplainKey(agent, "request") === `${agent.id}:${pending.id}`
+                ? pickOf(explanation)
+                : undefined
+            }
+          />
+        )}
+        {/* Under a row, a question's answer right under its choices; asking is on the row's line. */}
+        {inline && pending?.kind === "questions" && (
+          <div ref={setAnswers} className="flex flex-wrap items-center gap-1.5" />
+        )}
+        {/* The card's one row of actions, laid out as its row's: the answers from the left, and
           asking the Supervisor at the right edge. */}
-      {!inline && (
-        <div
-          data-overview-review-actions=""
-          className={cn(
-            "flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2",
-            !inline && "-mx-5 border-t px-5 pt-4",
-          )}
-        >
-          {/* A paused queue is resumed in its chat, which this opens, as its row's button does. */}
-          {paused && (
-            <Button size="xs" variant="outline" onClick={onOpen}>
-              Review queue
-            </Button>
-          )}
-          {approval && <QuickApproval key={approval.id} agent={agent} pending={approval} />}
-          {/* A plan or a change of permissions is decided in its chat, as its card says. */}
-          {approval && !quickChoices(approval) && (
-            <Button size="xs" variant="outline" onClick={onOpen}>
-              Open chat
-            </Button>
-          )}
-          {failed && <TryAgain key={agent.turnId ?? agent.id} agent={agent} />}
-          {pending?.kind === "questions" && (
-            <div ref={setAnswers} className="flex flex-wrap items-center gap-1.5" />
-          )}
-        </div>
-      )}
+        {!inline && (
+          <div
+            data-overview-review-actions=""
+            className={cn(
+              "flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2",
+              !inline && "-mx-5 border-t px-5 pt-4",
+            )}
+          >
+            {/* A paused queue is resumed in its chat, which this opens, as its row's button does. */}
+            {paused && (
+              <Button size="xs" variant="outline" onClick={onOpen}>
+                Review queue
+              </Button>
+            )}
+            {approval && <QuickApproval key={approval.id} agent={agent} pending={approval} />}
+            {/* A plan or a change of permissions is decided in its chat, as its card says. */}
+            {approval && !quickChoices(approval) && (
+              <Button size="xs" variant="outline" onClick={onOpen}>
+                Open chat
+              </Button>
+            )}
+            {failed && <TryAgain key={agent.turnId ?? agent.id} agent={agent} />}
+            {pending?.kind === "questions" && (
+              <div ref={setAnswers} className="flex flex-wrap items-center gap-1.5" />
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
