@@ -293,7 +293,15 @@ test("Needs you reviews and answers approvals and questions in a dialog from the
       "Confirm",
     ]);
     await expect(card.getByRole("button", { name: /Dismiss|Cancel turn/ })).toHaveCount(0);
+    // The recommended choice starts selected, so "Confirm" can be pressed at once.
+    await expect(card.locator("[data-recommended]")).toHaveText("Recommended");
+    await expect(card.getByRole("radio", { name: /Blue/ })).toHaveAttribute("aria-checked", "true");
+    await expect(card.getByRole("button", { name: "Confirm" })).toBeEnabled();
+    // "Something else" chosen instead leaves nothing to confirm until it has words.
+    await card.getByRole("radio", { name: "Something else" }).click();
+    await expect(card.getByRole("radio", { checked: true })).toHaveCount(0);
     await expect(card.getByRole("button", { name: "Confirm" })).toBeDisabled();
+    await card.getByRole("radio", { name: /Blue/ }).click();
     // The letter picks its row; Down moves to the next, which for "Something else" is its field.
     await page.keyboard.press("a");
     await expect(card.getByRole("radio", { name: /Blue/ })).toHaveAttribute("aria-checked", "true");
@@ -724,6 +732,11 @@ test("the review card says what the agent last said, and nothing twice", async (
     await open("HUD polish");
     await expect(card.getByRole("heading")).toHaveText("Which color?");
     await expect(message).toHaveCount(0);
+    // With no pick written, no choice is marked "Recommended": none starts selected, and "Confirm"
+    // waits for one.
+    await expect(card.locator("[data-recommended]")).toHaveCount(0);
+    await expect(card.getByRole("radio", { checked: true })).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "Confirm" })).toBeDisabled();
     // The title leads: the dialog title's size, semibold; "Needs you" is a label at the body's
     // size. Three text sizes at most in the popup.
     const type = await card.locator("[data-needs-you-popup]").evaluate((root) => {

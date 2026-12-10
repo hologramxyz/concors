@@ -65,7 +65,20 @@ export function PendingInput({
     answers?: Record<string, string[]>;
   }) => Promise<void>;
 }) {
-  const [answers, setAnswers] = useState<Record<string, string[]>>({});
+  const [given, setAnswers] = useState<Record<string, string[]>>({});
+  // As plain rows, the choice marked "Recommended" counts as chosen until the person chooses, so it
+  // can be confirmed at once: also when the pick is written after the dialog opened.
+  const [chose, setChose] = useState(false);
+  const first = pending.questions[0];
+  const answers =
+    plain &&
+    !chose &&
+    first &&
+    !first.defaultValue &&
+    !!recommended &&
+    first.options?.some((option) => option.label === recommended)
+      ? { ...given, [first.id]: [recommended] }
+      : given;
   const [other, setOther] = useState<Record<string, string>>(() =>
     Object.fromEntries(pending.questions.map((q) => [q.id, q.defaultValue ?? ""])),
   );
@@ -399,23 +412,26 @@ export function PendingInput({
                       disabled={disabled}
                       ready={!disabled && !unanswered}
                       onChoose={(label) => {
-                        const selected = answers[q.id]?.includes(label) ?? false;
-                        setAnswers((current) => ({
-                          ...current,
+                        // From what shows, the recommended choice included.
+                        setChose(true);
+                        const shown = answers[q.id] ?? [];
+                        setAnswers({
+                          ...answers,
                           [q.id]: q.multiSelect
-                            ? selected
-                              ? (current[q.id] ?? []).filter((v) => v !== label)
-                              : [...(current[q.id] ?? []), label]
+                            ? shown.includes(label)
+                              ? shown.filter((v) => v !== label)
+                              : [...shown, label]
                             : [label],
-                        }));
+                        });
                         if (!q.multiSelect) {
                           setOther((current) => ({ ...current, [q.id]: "" }));
                           setOtherOpen((current) => ({ ...current, [q.id]: false }));
                         }
                       }}
                       onOther={() => {
+                        setChose(true);
                         setOtherOpen((current) => ({ ...current, [q.id]: true }));
-                        if (!q.multiSelect) setAnswers((current) => ({ ...current, [q.id]: [] }));
+                        setAnswers(q.multiSelect ? answers : { ...answers, [q.id]: [] });
                       }}
                       onOtherText={changeText}
                     />
