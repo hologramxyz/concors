@@ -122,20 +122,30 @@ export const teamView = z.object({
     )
     .default([]),
 });
+export const teamReaction = z.object({
+  messageId: id,
+  userId: id,
+  emoji: z.string(),
+});
+export type TeamReaction = z.infer<typeof teamReaction>;
 export const roomView = z.object({
   messages: z.array(
     z.object({
       id,
       userId: id.nullable(),
       botId: id.nullable(),
+      threadId: id.nullable().default(null),
       text: z.string(),
       cards: z.array(teamCard).default([]),
       createdAt: z.string(),
     }),
   ),
+  reactions: z.array(teamReaction).default([]),
   turns: z.array(z.object({ id, messageId: id, botId: id, status: z.string() })),
   actions: z.array(teamAction),
 });
+export type TeamRoomView = z.infer<typeof roomView>;
+export type TeamMessage = TeamRoomView["messages"][number];
 export type TeamView = z.infer<typeof teamView>;
 export type TeamHome = z.infer<typeof teamHome>;
 export type TeamOperation = z.infer<typeof teamOperation>;
@@ -168,6 +178,12 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
     stage: taskStage,
   }),
   z.object({ kind: z.literal("move_task"), id: z.uuid(), stage: taskStage }),
+  z.object({
+    kind: z.literal("react"),
+    roomId: z.uuid(),
+    messageId: z.uuid(),
+    emoji: z.string().min(1).max(32),
+  }),
 ]);
 export type TeamCommand = z.infer<typeof teamCommandSchema>;
 export interface TeamBinding {

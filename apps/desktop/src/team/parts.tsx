@@ -92,27 +92,223 @@ export function AuthorAvatar({
   );
 }
 
-/** Message text, with the people and bots it mentions picked out. */
+function safeHttpUrl(raw: string): string | null {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function renderMentions(text: string, names: Set<string>, keyPrefix: string): ReactNode[] {
+  const parts = text.split(/(@[\w-]+)/g);
+  return parts.map((part, i) =>
+    part.startsWith("@") && names.has(part.slice(1).toLowerCase()) ? (
+      <span
+        key={`${keyPrefix}-m-${i}`}
+        className="rounded bg-[color-mix(in_srgb,var(--link)_15%,transparent)] px-1 py-px font-medium text-[var(--link)]"
+      >
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
+
+/** Inline markdown (links, inline code, bold, italic, strike, bare URLs) plus @mentions. */
+function renderInline(line: string, names: Set<string>, keyPrefix: string): ReactNode[] {
+  const token =
+    /(`[^`\n]+`|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*\n]+)\*\*|~~([^~\n]+)~~|\*([^*\n]+)\*|(https?:\/\/[^\s<>()]+))/g;
+  const out: ReactNode[] = [];
+  let cursor = 0;
+  let match: RegExpExecArray | null;
+  let idx = 0;
+  while ((match = token.exec(line)) !== null) {
+    if (match.index > cursor) {
+      out.push(
+        ...renderMentions(line.slice(cursor, match.index), names, `${keyPrefix}-t-${idx++}`),
+      );
+    }
+    const raw = match[0];
+    if (raw.startsWith("`")) {
+      out.push(
+        <code
+          key={`${keyPrefix}-c-${idx++}`}
+          className="rounded border border-border/60 bg-muted/70 px-1 py-0.5 font-mono text-[0.86em]"
+        >
+          {raw.slice(1, -1)}
+        </code>,
+      );
+    } else if (match[2] !== undefined && match[3] !== undefined) {
+      const href = safeHttpUrl(match[3]);
+      if (href) {
+        out.push(
+          <a
+            key={`${keyPrefix}-a-${idx++}`}
+            href={href}
+            target="_blank"
+            rel="noreferrer"
+            className="text-[var(--link)] underline decoration-[var(--link)]/40 underline-offset-2 hover:decoration-[var(--link)]"
+          >
+            {match[2]}
+          </a>,
+        );
+      } else {
+        out.push(raw);
+      }
+    } else if (match[4] !== undefined) {
+      out.push(
+        <strong key={`${keyPrefix}-b-${idx++}`} className="font-semibold">
+          {renderMentions(match[4], names, `${keyPrefix}-bi-${idx}`)}
+        </strong>,
+      );
+    } else if (match[5] !== undefined) {
+      out.push(
+        <del key={`${keyPrefix}-s-${idx++}`} className="text-muted-foreground">
+          {renderMentions(match[5], names, `${keyPrefix}-si-${idx}`)}
+        </del>,
+      );
+    } else if (match[6] !== undefined) {
+      out.push(
+        <em key={`${keyPrefix}-i-${idx++}`}>
+          {renderMentions(match[6], names, `${keyPrefix}-ii-${idx}`)}
+        </em>,
+      );
+    } else if (match[7] !== undefined) {
+      const cleaned = match[7].replace(/[.,!?;:]+$/, "");
+      const trailing = match[7].slice(cleaned.length);
+      const href = safeHttpUrl(cleaned);
+      if (href) {
+        out.push(
+          <a
+            key={`${keyPrefix}-u-${idx++}`}
+            href={href}
+            target="_blank"
+            rel="noreferrer"
+            className="text-[var(--link)] underline decoration-[var(--link)]/40 underline-offset-2 hover:decoration-[var(--link)]"
+          >
+            {cleaned}
+          </a>,
+        );
+        if (trailing) out.push(trailing);
+      } else {
+        out.push(raw);
+      }
+    }
+    cursor = match.index + raw.length;
+  }
+  if (cursor < line.length) {
+    out.push(...renderMentions(line.slice(cursor), names, `${keyPrefix}-e-${idx}`));
+  }
+  return out;
+}
+
+/** Message text rendered with Slack-style markdown (code blocks, quotes, lists, inline) and @mentions. */
 export function MentionText({ text, view }: { text: string; view: TeamView }) {
   const names = new Set([
     ...view.bots.map((b) => b.name.toLowerCase()),
     ...view.members.map((m) => m.name.toLowerCase().split(/\s+/)[0] ?? ""),
   ]);
-  const parts = text.split(/(@[\w-]+)/g);
+  const segments = text.split(/(```[\s\S]*?```)/g);
   return (
-    <>
-      {parts.map((part, i) =>
-        part.startsWith("@") && names.has(part.slice(1).toLowerCase()) ? (
-          <span
-            key={i}
-            className="rounded bg-[color-mix(in_srgb,var(--link)_14%,transparent)] px-0.5 text-[var(--link)]"
-          >
-            {part}
-          </span>
-        ) : (
-          part
-        ),
-      )}
-    </>
+    <div className="space-y-1.5">
+      {segments.map((seg, sIdx) => {
+        if (seg.startsWith("```") && seg.endsWith("```") && seg.length >= 6) {
+          const inner = seg.slice(3, -3).replace(/^[a-z0-9_-]*\n/i, "");
+          return (
+            <pre
+              key={`cb-${sIdx}`}
+              className="overflow-x-auto rounded-lg border border-border/70 bg-muted/60 px-3 py-2 font-mono text-xs leading-relaxed"
+            >
+              <code>{inner}</code>
+            </pre>
+          );
+        }
+        const lines = seg.split("\n");
+        const blocks: ReactNode[] = [];
+        let i = 0;
+        while (i < lines.length) {
+          const line = lines[i] ?? "";
+          if (!line.trim()) {
+            i += 1;
+            continue;
+          }
+          if (/^>\s?/.test(line)) {
+            const quoteLines: string[] = [];
+            while (i < lines.length && /^>\s?/.test(lines[i] ?? "")) {
+              quoteLines.push((lines[i] ?? "").replace(/^>\s?/, ""));
+              i += 1;
+            }
+            blocks.push(
+              <blockquote
+                key={`q-${sIdx}-${i}`}
+                className="border-l-3 border-muted-foreground/40 pl-3 text-muted-foreground"
+              >
+                {quoteLines.map((ql, qi) => (
+                  <p key={qi}>{renderInline(ql, names, `ql-${sIdx}-${i}-${qi}`)}</p>
+                ))}
+              </blockquote>,
+            );
+            continue;
+          }
+          if (/^[-*]\s+/.test(line)) {
+            const items: string[] = [];
+            while (i < lines.length && /^[-*]\s+/.test(lines[i] ?? "")) {
+              items.push((lines[i] ?? "").replace(/^[-*]\s+/, ""));
+              i += 1;
+            }
+            blocks.push(
+              <ul key={`ul-${sIdx}-${i}`} className="list-disc space-y-0.5 pl-5">
+                {items.map((it, ii) => (
+                  <li key={ii}>{renderInline(it, names, `li-${sIdx}-${i}-${ii}`)}</li>
+                ))}
+              </ul>,
+            );
+            continue;
+          }
+          if (/^\d+\.\s+/.test(line)) {
+            const items: string[] = [];
+            while (i < lines.length && /^\d+\.\s+/.test(lines[i] ?? "")) {
+              items.push((lines[i] ?? "").replace(/^\d+\.\s+/, ""));
+              i += 1;
+            }
+            blocks.push(
+              <ol key={`ol-${sIdx}-${i}`} className="list-decimal space-y-0.5 pl-5">
+                {items.map((it, ii) => (
+                  <li key={ii}>{renderInline(it, names, `oli-${sIdx}-${i}-${ii}`)}</li>
+                ))}
+              </ol>,
+            );
+            continue;
+          }
+          const para: string[] = [];
+          while (
+            i < lines.length &&
+            (lines[i] ?? "").trim() &&
+            !/^(>\s?|[-*]\s+|\d+\.\s+)/.test(lines[i] ?? "")
+          ) {
+            para.push(lines[i] ?? "");
+            i += 1;
+          }
+          blocks.push(
+            <p key={`p-${sIdx}-${i}`} className="whitespace-pre-wrap">
+              {para.map((pl, pi) => (
+                <span key={pi}>
+                  {pi > 0 && "\n"}
+                  {renderInline(pl, names, `pl-${sIdx}-${i}-${pi}`)}
+                </span>
+              ))}
+            </p>,
+          );
+        }
+        return (
+          <div key={`seg-${sIdx}`} className="space-y-1.5">
+            {blocks}
+          </div>
+        );
+      })}
+    </div>
   );
 }

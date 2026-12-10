@@ -1262,3 +1262,77 @@ html[data-pane-resizing="row"] * {
     transition: none;
   }
 }
+
+/* Team agent working state: smooth shimmer sweep on "Working" and animated orbiting bot avatar. */
+.team-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--muted-foreground) 48%, transparent) 0%,
+    var(--foreground) 45%,
+    color-mix(in oklab, var(--muted-foreground) 48%, transparent) 90%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: team-shimmer-sweep 1.8s linear infinite;
+}
+@keyframes team-shimmer-sweep {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -120% 0;
+  }
+}
+@keyframes team-bot-bob {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-1.5px) scale(1.04);
+  }
+}
+@keyframes team-bot-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes team-bot-blink {
+  0%,
+  42%,
+  50%,
+  100% {
+    transform: scaleY(1);
+  }
+  46% {
+    transform: scaleY(0.18);
+  }
+}
+.team-bot-working-body {
+  animation: team-bot-bob 1.6s ease-in-out infinite;
+}
+.team-bot-working-orbit {
+  animation: team-bot-orbit 2.2s linear infinite;
+}
+.team-bot-working-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: team-bot-blink 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .team-shimmer {
+    background-image: none;
+    color: var(--muted-foreground);
+    animation: none;
+  }
+  .team-bot-working-body,
+  .team-bot-working-orbit,
+  .team-bot-working-eyes {
+    animation: none;
+  }
+}

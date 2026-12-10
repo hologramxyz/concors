@@ -45,6 +45,7 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
         binding: z
           .object({ machine: id, project: z.uuid(), layout: z.string().max(5000) })
           .nullable(),
+        threadId: z.uuid().nullish(),
       }),
     ]),
   }),

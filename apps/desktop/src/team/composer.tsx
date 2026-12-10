@@ -1,7 +1,23 @@
 import { useRef, useState } from "react";
 import type { TeamView } from "@concors/api-client";
-import type { WorkspaceProject } from "@concors/protocol";
-import { ArrowUp, AtSign, Check, ChevronDown, Cpu, FolderOpen } from "lucide-react";
+import {
+  ArrowUp,
+  AtSign,
+  Bold,
+  Check,
+  ChevronDown,
+  Code,
+  Cpu,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
+  Quote,
+  SendHorizontal,
+  Smile,
+  SquareCode,
+  Strikethrough,
+} from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,26 +29,69 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { BotAvatar, PersonAvatar } from "./avatars";
+import { QUICK_EMOJIS } from "./emojis";
 
 interface Candidate {
   kind: "bot" | "person";
   id: string;
   name: string;
+  handle: string;
   detail: string;
 }
 
+function wrapSelection(
+  input: HTMLTextAreaElement | null,
+  draft: string,
+  onDraft: (text: string) => void,
+  before: string,
+  after: string,
+  placeholder: string,
+) {
+  const start = input?.selectionStart ?? draft.length;
+  const end = input?.selectionEnd ?? draft.length;
+  const selected = draft.slice(start, end) || placeholder;
+  const next = draft.slice(0, start) + before + selected + after + draft.slice(end);
+  onDraft(next);
+  requestAnimationFrame(() => {
+    if (!input) return;
+    input.focus();
+    const selStart = start + before.length;
+    input.setSelectionRange(selStart, selStart + selected.length);
+  });
+}
+
+function prefixLine(
+  input: HTMLTextAreaElement | null,
+  draft: string,
+  onDraft: (text: string) => void,
+  prefix: string,
+) {
+  const start = input?.selectionStart ?? draft.length;
+  const lineStart = draft.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
+  const next = draft.slice(0, lineStart) + prefix + draft.slice(lineStart);
+  onDraft(next);
+  requestAnimationFrame(() => {
+    if (!input) return;
+    input.focus();
+    const pos = start + prefix.length;
+    input.setSelectionRange(pos, pos);
+  });
+}
+
 /**
- * The message box of a team conversation, laid out as a chat's composer. Typing `@` lists the
- * bots and people in the room. When the room has bots, the person can choose one of their own
- * workspaces: a bot they mention may then work there, on their machine only.
+ * Composer for team conversations:
+ * - In channels, threads, and human DMs (`mode="slack"`): Slack-style composer with a toggleable
+ *   `Aa` formatting bar, emoji picker, `@` autocomplete for both teammates and agents, and a clean
+ *   paper-plane send button (no workspace dropdown clutter).
+ * - In 1-on-1 agent DMs (`mode="agent"`): minimal Grok-style composer with just the model picker
+ *   and send button.
  */
 export function TeamComposer({
+  mode = "slack",
+  compact = false,
   room,
   view,
   user,
-  projects,
-  project,
-  onProject,
   model,
   models,
   onModel,
@@ -42,12 +101,11 @@ export function TeamComposer({
   onSend,
   placeholder,
 }: {
+  mode?: "slack" | "agent";
+  compact?: boolean;
   room: TeamView["rooms"][number];
   view: TeamView;
   user: string | null;
-  projects: WorkspaceProject[];
-  project: WorkspaceProject | undefined;
-  onProject: (id: string) => void;
   model?: string | undefined;
   models?: string[] | undefined;
   onModel?: ((model: string) => void) | undefined;
@@ -61,22 +119,45 @@ export function TeamComposer({
   const [caret, setCaret] = useState(0);
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
+  const [showFormat, setShowFormat] = useState(mode === "slack" && !compact);
+
+  // Include both agents in this room AND all teammates in the room (or whole team in channels)
+  // so anyone can @mention teammates as effortlessly as in Slack.
   const candidates: Candidate[] = [
     ...view.bots
       .filter((b) => room.bots.includes(b.id))
-      .map((b) => ({ kind: "bot" as const, id: b.id, name: b.name, detail: b.instructions })),
+      .map((b) => ({
+        kind: "bot" as const,
+        id: b.id,
+        name: b.name,
+        handle: b.name.toLowerCase(),
+        detail: b.instructions,
+      })),
     ...view.members
-      .filter((m) => m.id !== user && room.people.includes(m.id))
-      .map((m) => ({ kind: "person" as const, id: m.id, name: m.name, detail: "" })),
+      .filter((m) => m.id !== user && (room.kind === "channel" || room.people.includes(m.id)))
+      .map((m) => ({
+        kind: "person" as const,
+        id: m.id,
+        name: m.name,
+        handle: (m.name.trim().split(/\s+/)[0] ?? m.name).toLowerCase(),
+        detail: "Teammate",
+      })),
   ];
+
   const match = /(^|\s)@([\w-]*)$/.exec(draft.slice(0, caret));
   const query = match && dismissed !== draft ? (match[2] ?? "").toLowerCase() : null;
   const options =
     query === null
       ? []
-      : candidates.filter((c) => c.name.toLowerCase().startsWith(query)).slice(0, 6);
+      : candidates
+          .filter(
+            (c) => c.name.toLowerCase().includes(query) || c.handle.toLowerCase().startsWith(query),
+          )
+          .slice(0, 8);
+
   const choose = (c: Candidate) => {
-    const before = draft.slice(0, caret).replace(/@([\w-]*)$/, "@" + c.name.split(/\s+/)[0] + " ");
+    const tag = c.kind === "bot" ? c.name : (c.name.trim().split(/\s+/)[0] ?? c.name);
+    const before = draft.slice(0, caret).replace(/@([\w-]*)$/, "@" + tag + " ");
     const next = before + draft.slice(caret);
     onDraft(next);
     setDismissed(next);
@@ -86,20 +167,42 @@ export function TeamComposer({
       setCaret(before.length);
     });
   };
+
+  const insertText = (snippet: string) => {
+    const start = input.current?.selectionStart ?? draft.length;
+    const end = input.current?.selectionEnd ?? draft.length;
+    const next = draft.slice(0, start) + snippet + draft.slice(end);
+    onDraft(next);
+    requestAnimationFrame(() => {
+      input.current?.focus();
+      const pos = start + snippet.length;
+      input.current?.setSelectionRange(pos, pos);
+      setCaret(pos);
+    });
+  };
+
   const sync = () => setCaret(input.current?.selectionStart ?? draft.length);
+  const canSend = !!draft.trim() && !pending;
+
+  const fmtBtn =
+    "inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
+
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
         onSend();
       }}
-      className="relative rounded-xl border bg-card shadow-xs"
+      className={cn(
+        "relative border bg-card transition-colors focus-within:border-muted-foreground/40",
+        mode === "agent" ? "rounded-2xl shadow-sm" : "rounded-xl shadow-xs",
+      )}
     >
       {options.length > 0 && (
         <div
           role="listbox"
           aria-label="Mention"
-          className="absolute bottom-full left-0 z-20 mb-2 w-80 rounded-xl border bg-popover p-1 shadow-lg"
+          className="absolute bottom-full left-0 z-30 mb-2 w-80 rounded-xl border bg-popover p-1 shadow-lg"
         >
           {options.map((c, i) => (
             <button
@@ -110,7 +213,7 @@ export function TeamComposer({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => choose(c)}
               className={cn(
-                "flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-ui",
+                "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-ui",
                 i === Math.min(active, options.length - 1) && "bg-muted",
               )}
             >
@@ -120,18 +223,109 @@ export function TeamComposer({
                 <PersonAvatar id={c.id} name={c.name} size={20} />
               )}
               <span className="font-medium">{c.kind === "bot" ? "@" + c.name : c.name}</span>
-              {c.detail && (
-                <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-                  {c.detail}
-                </span>
-              )}
+              <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                {c.detail}
+              </span>
             </button>
           ))}
         </div>
       )}
+
+      {mode === "slack" && showFormat && (
+        <div
+          role="toolbar"
+          aria-label="Formatting"
+          className="flex flex-wrap items-center gap-0.5 border-b border-border/60 px-2 py-1"
+        >
+          <button
+            type="button"
+            className={fmtBtn}
+            title="Bold"
+            aria-label="Bold"
+            onClick={() => wrapSelection(input.current, draft, onDraft, "**", "**", "bold")}
+          >
+            <Bold className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            className={fmtBtn}
+            title="Italic"
+            aria-label="Italic"
+            onClick={() => wrapSelection(input.current, draft, onDraft, "*", "*", "italic")}
+          >
+            <Italic className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            className={fmtBtn}
+            title="Strikethrough"
+            aria-label="Strikethrough"
+            onClick={() => wrapSelection(input.current, draft, onDraft, "~~", "~~", "strike")}
+          >
+            <Strikethrough className="size-3.5" />
+          </button>
+          <span className="mx-1 h-4 w-px bg-border/70" aria-hidden="true" />
+          <button
+            type="button"
+            className={fmtBtn}
+            title="Link"
+            aria-label="Link"
+            onClick={() => wrapSelection(input.current, draft, onDraft, "[", "](https://)", "link")}
+          >
+            <Link2 className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            className={fmtBtn}
+            title="Numbered list"
+            aria-label="Numbered list"
+            onClick={() => prefixLine(input.current, draft, onDraft, "1. ")}
+          >
+            <ListOrdered className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            className={fmtBtn}
+            title="Bulleted list"
+            aria-label="Bulleted list"
+            onClick={() => prefixLine(input.current, draft, onDraft, "- ")}
+          >
+            <List className="size-3.5" />
+          </button>
+          <span className="mx-1 h-4 w-px bg-border/70" aria-hidden="true" />
+          <button
+            type="button"
+            className={fmtBtn}
+            title="Blockquote"
+            aria-label="Blockquote"
+            onClick={() => prefixLine(input.current, draft, onDraft, "> ")}
+          >
+            <Quote className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            className={fmtBtn}
+            title="Inline code"
+            aria-label="Inline code"
+            onClick={() => wrapSelection(input.current, draft, onDraft, "`", "`", "code")}
+          >
+            <Code className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            className={fmtBtn}
+            title="Code block"
+            aria-label="Code block"
+            onClick={() => wrapSelection(input.current, draft, onDraft, "```\n", "\n```", "code")}
+          >
+            <SquareCode className="size-3.5" />
+          </button>
+        </div>
+      )}
+
       <textarea
         ref={input}
-        aria-label="Message"
+        aria-label={compact ? "Thread reply" : "Message"}
         rows={1}
         maxLength={4000}
         value={draft}
@@ -171,98 +365,124 @@ export function TeamComposer({
             onSend();
           }
         }}
-        className="block max-h-[200px] min-h-[52px] w-full resize-none bg-transparent px-4 pt-3.5 pb-1.5 text-[14.5px] outline-none placeholder:text-muted-foreground"
+        className={cn(
+          "block max-h-[200px] w-full resize-none bg-transparent text-[14.5px] outline-none placeholder:text-muted-foreground",
+          compact ? "min-h-[42px] px-3.5 pt-2.5 pb-1" : "min-h-[48px] px-4 pt-3 pb-1.5",
+        )}
       />
-      <div className="flex items-center gap-1 px-2 pb-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Mention an agent or person"
-          onClick={() => {
-            const next = draft + (draft && !draft.endsWith(" ") ? " @" : "@");
-            onDraft(next);
-            setDismissed(null);
-            setCaret(next.length);
-            requestAnimationFrame(() => input.current?.focus());
-          }}
-        >
-          <AtSign />
-        </Button>
-        {room.bots.length > 0 && (
+
+      {mode === "agent" ? (
+        <div className="flex items-center gap-1.5 px-2.5 pb-2.5">
+          {model && models && models.length > 0 && onModel && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Agent model"
+                  className="h-7 max-w-52 rounded-full px-2.5 text-muted-foreground hover:text-foreground"
+                >
+                  <Cpu className="size-3.5 shrink-0" />
+                  <span className="truncate font-mono text-xs">
+                    {model.includes("/") ? model.slice(model.indexOf("/") + 1) : model}
+                  </span>
+                  <ChevronDown className="size-3 shrink-0 opacity-70" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-64">
+                <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+                  Model for this agent
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {models.map((m) => (
+                  <DropdownMenuItem key={m} onSelect={() => onModel(m)}>
+                    <Check className={cn("size-4", m !== model && "invisible")} />
+                    <span className="truncate font-mono text-xs">{m}</span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          <span className="flex-1" />
+          <Button
+            type="submit"
+            size="icon-sm"
+            aria-label="Send message"
+            disabled={!canSend}
+            className="rounded-full"
+          >
+            <ArrowUp />
+          </Button>
+        </div>
+      ) : (
+        <div className="flex items-center gap-0.5 px-2 pb-1.5">
+          <button
+            type="button"
+            aria-label="Toggle formatting"
+            aria-pressed={showFormat}
+            title="Formatting"
+            onClick={() => setShowFormat((v) => !v)}
+            className={cn(
+              fmtBtn,
+              "w-auto px-2 text-xs font-medium",
+              showFormat && "text-foreground underline underline-offset-4",
+            )}
+          >
+            Aa
+          </button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label="Workspace for this message"
-                className="text-muted-foreground"
-              >
-                <FolderOpen />
-                {project ? project.name : "No workspace"}
-                <ChevronDown className="size-3" />
-              </Button>
+              <button type="button" className={fmtBtn} aria-label="Insert emoji" title="Emoji">
+                <Smile className="size-4" />
+              </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-72">
-              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-                Bots you mention can work in this workspace, on this machine, with your accounts.
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => onProject("")}>
-                <Check className={cn("size-4", project && "invisible")} />
-                No workspace
-              </DropdownMenuItem>
-              {projects.map((p) => (
-                <DropdownMenuItem key={p.id} onSelect={() => onProject(p.id)}>
-                  <Check className={cn("size-4", project?.id !== p.id && "invisible")} />
-                  {p.name}
-                </DropdownMenuItem>
-              ))}
+            <DropdownMenuContent align="start" className="w-56 p-2">
+              <div className="grid grid-cols-8 gap-1">
+                {QUICK_EMOJIS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={() => insertText(emoji)}
+                    className="flex size-6 items-center justify-center rounded text-base hover:bg-muted"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
             </DropdownMenuContent>
           </DropdownMenu>
-        )}
-        <span className="flex-1" />
-        {model && models && models.length > 0 && onModel && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label="Agent model"
-                className="max-w-44 text-muted-foreground"
-              >
-                <Cpu />
-                <span className="truncate font-mono text-xs">
-                  {model.includes("/") ? model.slice(model.indexOf("/") + 1) : model}
-                </span>
-                <ChevronDown className="size-3 shrink-0" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-64">
-              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-                Model for this agent
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              {models.map((m) => (
-                <DropdownMenuItem key={m} onSelect={() => onModel(m)}>
-                  <Check className={cn("size-4", m !== model && "invisible")} />
-                  <span className="truncate font-mono text-xs">{m}</span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-        <Button
-          type="submit"
-          size="icon-sm"
-          aria-label="Send message"
-          disabled={!draft.trim() || pending}
-        >
-          <ArrowUp />
-        </Button>
-      </div>
+          <button
+            type="button"
+            className={fmtBtn}
+            aria-label="Mention someone"
+            title="Mention"
+            onClick={() => {
+              const next = draft + (draft && !draft.endsWith(" ") ? " @" : "@");
+              onDraft(next);
+              setDismissed(null);
+              setCaret(next.length);
+              requestAnimationFrame(() => input.current?.focus());
+            }}
+          >
+            <AtSign className="size-4" />
+          </button>
+          <span className="flex-1" />
+          <button
+            type="submit"
+            aria-label={compact ? "Send reply" : "Send message"}
+            disabled={!canSend}
+            className={cn(
+              "inline-flex h-7 items-center justify-center rounded-md px-2.5 transition-colors",
+              canSend
+                ? "bg-emerald-600 text-white hover:bg-emerald-500"
+                : "text-muted-foreground/40",
+            )}
+          >
+            <SendHorizontal className="size-3.5" />
+          </button>
+        </div>
+      )}
     </form>
   );
 }

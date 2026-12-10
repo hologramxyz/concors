@@ -134,9 +134,7 @@ test("two teammates share a board and a bot runs the sender's work on their own 
       await expect(primary.getByRole("button", { name: gone, exact: true })).toHaveCount(0);
     await expect(primary.getByRole("button", { name: "chief", exact: true })).toBeVisible();
     await button(other, "shipping").click();
-    // The workspace is the sender's own; the agent can only work there.
-    await other.getByRole("button", { name: "Workspace for this message" }).click();
-    await other.getByRole("menuitem", { name: "Personal QA" }).click();
+    // Channels stay Slack-clean (no workspace picker); the sender's own active workspace is bound automatically.
     await other
       .getByLabel("Message", { exact: true })
       .fill("@chief start a QA session and create the release checklist");
@@ -153,9 +151,23 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await expect(page.getByRole("log")).toContainText("Made the release checklist");
     await expect(page.locator('[data-team-action="start_session"]')).toHaveCount(0);
     await expect(page.getByRole("log")).not.toContainText("Started Team QA");
-    await page.getByRole("button", { name: "Workspace for this message" }).click();
-    await expect(page.getByRole("menuitem", { name: "Personal QA" })).toHaveCount(0);
-    await page.keyboard.press("Escape");
+    await expect(
+      page.getByRole("navigation", { name: "Primary" }).getByText("Personal QA"),
+    ).toHaveCount(0);
+    // Slack-style reactions and threads in the channel.
+    const firstMsg = page.locator("[data-team-message]").first();
+    await firstMsg.hover();
+    await firstMsg.getByRole("button", { name: "React with 👍" }).click();
+    await expect(firstMsg.locator("[data-team-reactions]")).toContainText("👍");
+    await firstMsg.getByRole("button", { name: "Reply in thread" }).click();
+    const threadPanel = page.locator("[data-team-thread-panel]");
+    await expect(threadPanel).toBeVisible();
+    await threadPanel.getByLabel("Thread reply", { exact: true }).fill("Looks good @Leo!");
+    await threadPanel.getByRole("button", { name: "Send reply", exact: true }).click();
+    await expect(threadPanel).toContainText("Looks good @Leo!");
+    await expect(other.locator("[data-team-thread-summary]").first()).toContainText("1 reply", {
+      timeout: 20000,
+    });
     await other.getByLabel("Message", { exact: true }).fill("@chief ready for review");
     await button(other, "Send message").click();
     // What the agent did arrives as small links: the task, now in review, and the shared PR.

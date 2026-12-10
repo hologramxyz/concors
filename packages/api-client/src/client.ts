@@ -759,7 +759,7 @@ export class ApiClient {
   async sendTeamMessage(
     id: string,
     room: string,
-    body: { id: string; text: string; binding: TeamBinding | null },
+    body: { id: string; text: string; binding: TeamBinding | null; threadId?: string | null },
   ) {
     return (await this.#request("POST", this.teamRoomPath(id, room), { body, schema: teamReceipt }))
       .data;
