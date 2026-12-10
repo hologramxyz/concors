@@ -1,7 +1,8 @@
 import { useContext, useState } from "react";
 import { ChatFrameContext } from "@/agents/chat-frame";
 import { SupervisorActions } from "./actions";
-import { BotIcon } from "./bot-icon";
+import { useSupervisorIdentity } from "./supervisor-identity";
+import { CustomizeSupervisorDialog, SupervisorFigure } from "./supervisor-look";
 import { NeedsYouLabel } from "./nav";
 import { SupervisorChat } from "./supervisor-chat";
 import { OpenOverviewContext } from "./open-overview";
@@ -94,6 +95,7 @@ export function Overview({
   onOpenSupervisor?: (() => void) | undefined;
 }) {
   const compact = useContext(CompactLayoutContext);
+  const supervisorName = useSupervisorIdentity().name;
   const { rows: all, now, warning, loading } = useOverviewRows(workspace);
   // What each working chat is doing right now, in its own live line's words.
   useFollowLiveWords();
@@ -149,6 +151,7 @@ export function Overview({
       setReview={setReview}
       names={names}
       now={now}
+      supervisorName={supervisorName}
       canAsk={session.canAsk}
       onSend={async (worker, text) => {
         // Sent, the Supervisor opens on its answer; busy, on its composer holding the words.
@@ -264,6 +267,8 @@ function SupervisorMain({
 }) {
   // Opening it shows what changed since the person last looked, once.
   useStatusOnOpen(!hidden);
+  const { name } = useSupervisorIdentity();
+  const [customizing, setCustomizing] = useState(false);
   // Where the chat puts its message list's button: at the page's top right, before its menu.
   const [messageList, setMessageList] = useState<HTMLSpanElement | null>(null);
   return (
@@ -282,20 +287,35 @@ function SupervisorMain({
         data-supervisor-header=""
         className="flex shrink-0 flex-col items-center gap-1.5 px-4 pt-8 pb-3"
       >
-        <BotIcon
-          shape="supervisor"
-          animate
-          working={session.working}
-          className="size-12 text-foreground"
-          aria-hidden="true"
-        />
-        <h1 className="text-ui font-medium">Supervisor</h1>
+        {/* Its avatar, large, is where it is customized. */}
+        <button
+          type="button"
+          aria-label={`Customize ${name}`}
+          data-supervisor-customize=""
+          onClick={() => setCustomizing(true)}
+          className="flex size-16 items-center justify-center rounded-full outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <SupervisorFigure
+            size={56}
+            working={session.working}
+            className="size-12 text-foreground"
+          />
+        </button>
+        <h1 className="text-ui font-medium">{name}</h1>
         {count > 0 && <NeedsYouLabel count={count} onClick={onNeedsYou} />}
       </header>
-      <div className="mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col">
+      {customizing && <CustomizeSupervisorDialog onClose={() => setCustomizing(false)} />}
+      <div className="relative mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col">
+        {/* Under the header, the timeline fades in, as the chat's does into its composer, so items
+            never meet the header with a hard edge. */}
+        <div
+          aria-hidden="true"
+          data-supervisor-top-fade=""
+          className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[24px] bg-linear-to-b from-background to-transparent"
+        />
         <PaneVisibilityContext value={!hidden}>
           <ChatFrameContext
-            value={{ popup: true, messageList, page: { placeholder: "Message Supervisor" } }}
+            value={{ popup: true, messageList, page: { placeholder: `Message ${name}` } }}
           >
             <OpenOverviewContext value={onShowOverview ?? null}>
               <SupervisorChat

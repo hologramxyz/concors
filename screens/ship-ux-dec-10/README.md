@@ -141,6 +141,37 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
 - Checks: format, lint, type-check, unit tests (1141), supervisor-overview 14, supervisor-status
   12.
 
+### D1 customizable-supervisor: done
+
+- A customize dialog for the one Supervisor, ported from origin/prototype-bot-customize: a live
+  preview of its character with a Name field under it, a character picker (Body and Colour, from
+  the character package), and Cancel and Save. Save waits for a change and a name.
+- Opened from the Supervisor row's menu (Customize) and from its avatar at the top of its page.
+- The name and character show wherever the Supervisor appears: its sidebar row (a still mark of
+  the character), its page (the character large and alive, its name under it), its composer
+  ("Message <name>"), "Ask <name>" on rows and cards, the Needs you dialog's reply box ("Message
+  <name>", "Send to <name>"), its own item on Overview, and its question in its own chat ("<name>
+  needs your input").
+- Look only: no prompt, permission, model or behaviour setting; the dormant multi-bot daemon code
+  is untouched. Saved on this device with the app's other preferences (localStorage, through the
+  same helpers Overview's view and filter use); no daemon or protocol change.
+- Characters load lazily: nothing from the character package loads until a character is chosen
+  or the dialog opens (React lazy, with the Supervisor's own avatar while it loads). Where WebGL is
+  missing the live character falls back to its still mark, and an unreadable saved look to the
+  Supervisor's own avatar.
+- New dependency (the only one, already added on origin/prototype-bot-customize):
+  `@concors/supervisor-character` 0.1.0, vendored as `apps/desktop/vendor/concors-supervisor-character-0.1.0.tgz`
+  (288 KB packed, 1.1 MB unpacked). Its own dependencies, installed with it (on disk in
+  node_modules): three 0.187.0 (23 MB), @types/three 0.187.0 (4.7 MB), @dimforge/rapier3d-compat
+  0.12.0 (7.3 MB), fflate 0.8.3 (828 KB), meshoptimizer 1.1.1 (304 KB), @tweenjs/tween.js 23.1.3
+  (168 KB), @types/webxr 0.5.24 (56 KB), @types/stats.js 0.17.4 (16 KB). Installed offline from
+  the local store; the lockfile gains the same 65 lines as on the prototype branch.
+- New spec: supervisor-customize. New unit test: supervisor-identity.
+- Also: the Supervisor's page fades its chat in under its header, as the popup did.
+- Checks: format, lint, type-check, unit tests (1143); supervisor-customize, supervisor-overview,
+  supervisor-status, supervisor-bots, supervisor, supervisor-mentions, setup: 56 of 57 (the
+  flaky dictation-shortcut test); mobile direct Supervisor specs 7.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the
@@ -169,6 +200,18 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   waiting, the empty chat's welcome stops sitting in the middle when the header's "Needs you N"
   label is 12px instead of 11px (the "empty Supervisor's welcome" spec catches it). The label
   keeps 11px; the cause, likely in how the start screen measures its room, was not found.
+- DECISION: The customize dialog keeps the prototype's Body and Colour groups as "a character
+  picker" and leaves out its Material and Face groups and its name picks (bot role words), to keep
+  to "a name field, a character picker, Cancel and Save". The colour swatches and the character
+  are drawn in the character package's own palette colours: they are the character's look, not
+  app colours.
+- DECISION: The customized name and look are per device (the app's preference store), not
+  shared across machines or with the phone: sharing them would need the daemon to keep them,
+  which the prototype did with a protocol change. The phone keeps its own avatar and "Supervisor".
+- DECISION: The sidebar row's small mark is the character drawn still, as SVG; only the page's
+  large avatar and the dialog's preview run the live 3D character, so a page never starts more
+  than two WebGL views for it. The mention mark in the composer and the Supervisor's avatar on
+  the phone keep its own avatar: not done in this step.
 - DECISION: Below a 720px List the workspace shows under the chat's name rather than in its own
   column; a separate column does not fit beside two answers and asking at that width.
 - DECISION: The supervisor.spec "Escape stops the Supervisor's running turn and the dictation
