@@ -835,6 +835,10 @@ test("each waiting item has a written explanation in place of the agent's messag
   try {
     await control.connect();
     await expect.poll(() => control.workspace).not.toBeNull();
+    // The question's chat said something of its own before it asked.
+    await replies(page, url, (sessionId) =>
+      sessionId === cleanup.ui ? "I lined up three palettes to compare." : undefined,
+    );
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
     const needsYou = await boardNeeds(page);
@@ -868,11 +872,19 @@ test("each waiting item has a written explanation in place of the agent's messag
     await expect(explanation).toBeVisible();
     await expect(loading).toHaveCount(0);
     await page.keyboard.press("Escape");
-    // A question and a failure have theirs too.
+    // An item with words of its own shows them, without the generic sentences any item could have
+    // ("It has a question for you. Once you answer, it carries on.").
     await run({ kind: "send", sessionId: cleanup.ui, text: "I have a question" });
     await open("HUD polish");
-    await expect(explanation).toHaveText(/^It has a question for you\./);
+    await expect(card.locator("[data-overview-review-message]")).toHaveText(
+      "I lined up three palettes to compare.",
+    );
+    await expect(loading).toHaveCount(0);
+    await expect(explanation).toHaveCount(0);
+    await expect(card).not.toContainText("It has a question for you");
+    await expect(card).not.toContainText("carries on");
     await page.keyboard.press("Escape");
+    // A failure has its explanation too.
     await run({ kind: "send", sessionId: cleanup.notes, text: "fail now" });
     await expect.poll(() => agent(cleanup.notes)?.status).toBe("failed");
     await open("Release editor");

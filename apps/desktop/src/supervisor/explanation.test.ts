@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { plainParagraphs } from "./explanation";
+import { plainParagraphs, withoutFiller } from "./explanation";
 
 describe("plainParagraphs", () => {
   it("keeps the words and paragraphs, never headings, lists, emphasis or links", () => {
@@ -24,5 +24,20 @@ describe("plainParagraphs", () => {
       "Upgrades is complete. Pricing is not",
     ]);
     expect(plainParagraphs("  ")).toEqual([]);
+  });
+});
+
+describe("withoutFiller", () => {
+  it("drops the generic sentences and keeps the item's own", () => {
+    expect(withoutFiller("It has a question for you. Once you answer, it carries on.")).toBe("");
+    expect(
+      withoutFiller("It wants your OK before it goes on. Once you answer, it carries on."),
+    ).toBe("");
+    expect(withoutFiller("Game QA wants to save haiku.txt. Once you answer, it carries on.")).toBe(
+      "Game QA wants to save haiku.txt.",
+    );
+    expect(withoutFiller("Its last turn stopped with an error.")).toBe(
+      "Its last turn stopped with an error.",
+    );
   });
 });
