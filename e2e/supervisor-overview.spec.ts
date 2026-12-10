@@ -1227,12 +1227,17 @@ test("Overview's toolbar holds still between List and Board, which start at one 
       await page.mouse.move(0, 0);
     }
     await expect(page.locator("[data-board-column] h2 button")).toHaveCount(0);
-    // Short of room, the columns keep their width and the Board scrolls sideways.
-    await page.setViewportSize({ width: 800, height: 700 });
+    // From 1000px wide up the columns share the width and the Board never scrolls sideways.
     const board = page.locator("[data-board]");
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await expect
+      .poll(() => board.evaluate((el) => el.scrollWidth > el.clientWidth + 1))
+      .toBe(false);
+    // Short of room, the columns keep their least width and the Board scrolls sideways.
+    await page.setViewportSize({ width: 800, height: 700 });
     await expect.poll(() => board.evaluate((el) => el.scrollWidth > el.clientWidth + 1)).toBe(true);
     for (const column of await page.locator("[data-board-column]").all())
-      expect((await column.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(239);
+      expect((await column.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(159);
     // The List's rows stay one line where their words fit; longer ones wrap before any cut.
     await views.getByRole("tab", { name: "List" }).click();
     // Headers 36px tall, rows 44px, each mark under the header's.
@@ -1708,6 +1713,16 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
       .click({ position: { x: 8, y: 6 } });
     await expect(dialog.getByRole("button", { name: "Confirm" })).toBeVisible();
     await page.keyboard.press("Escape");
+    await expect(hud.getByRole("button", { name: "Blue", exact: true })).toBeVisible();
+    // Where its choices would not all fit on the line, "Answer" opens the dialog instead; they are
+    // never cut and never widen the row. With room again, they come back.
+    await hud.evaluate((el) => ((el as HTMLElement).style.width = "260px"));
+    await expect(hud.getByRole("button", { name: "Answer", exact: true })).toBeVisible();
+    await expect(hud.getByRole("button", { name: "Blue", exact: true })).toHaveCount(0);
+    await hud.getByRole("button", { name: "Answer", exact: true }).click();
+    await expect(dialog.getByRole("button", { name: "Confirm" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await hud.evaluate((el) => ((el as HTMLElement).style.width = ""));
     await expect(hud.getByRole("button", { name: "Blue", exact: true })).toBeVisible();
 
     // Narrow, nothing is cut sideways, and the answers still fit before the next column.
