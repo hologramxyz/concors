@@ -628,8 +628,8 @@ test("the review card says what the agent last said, and nothing twice", async (
     };
     const times = async (text: string) => ((await card.textContent()) ?? "").split(text).length - 1;
 
-    // The approval: its message as a quote cut to four lines, with nothing to open it; then the
-    // command once, then one row of actions in its row's order.
+    // The approval: its message whole, nothing in the popup cut, with nothing to open it; then
+    // the command once, then one row of actions in its row's order.
     await open("Game QA");
     await expect(message).toContainText("Before I run the tests:");
     await expect(card.locator("[data-overview-review-explanation]")).toHaveCount(0);
@@ -639,7 +639,8 @@ test("the review card says what the agent last said, and nothing twice", async (
         clamp: getComputedStyle(el).webkitLineClamp,
         cut: el.scrollHeight > el.clientHeight + 1,
       })),
-    ).toEqual({ clamp: "4", cut: true });
+    ).toEqual({ clamp: "none", cut: false });
+    await expect(message).toContainText("The last part needs the network.");
     // The only thing that opens is the header's menu, where "Show command" is.
     await expect(card.locator("[aria-expanded]")).toHaveCount(1);
     await expect(card.locator("[aria-expanded]")).toHaveAccessibleName("More actions");

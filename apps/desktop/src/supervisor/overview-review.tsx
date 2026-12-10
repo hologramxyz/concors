@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useState } from "react";
 import { ChevronDown, ChevronUp, Ellipsis, X } from "lucide-react";
 import type { AgentPending } from "@concors/protocol";
 import { cn } from "cn";
@@ -15,7 +15,6 @@ import {
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { supervisorExplainKey } from "@concors/protocol";
 import { pickOf, plainParagraphs, useExplanation, withoutFiller } from "./explanation";
-import { trimClampEnd } from "./finished-notice";
 import type { OverviewRow } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
 import { quickChoices } from "./quick-choices";
@@ -226,20 +225,20 @@ export function OverviewReview({
           <div className="flex shrink-0 flex-col gap-1">
             {/* The most prominent words in the popup: the dialog title's size, semibold. */}
             {title && (
-              <h3 className="font-heading line-clamp-2 text-base leading-snug font-semibold break-words text-foreground">
+              <h3 className="font-heading text-base leading-snug font-semibold break-words text-foreground">
                 {title}
               </h3>
             )}
             {/* Its workspace, and the chat's name, the way to it, linked as a Supervisor chat notice
             row links it. The Supervisor's own item has neither. */}
             {!agent.supervisor && (
-              <p className="flex min-w-0 items-baseline gap-x-2 text-xs whitespace-nowrap text-muted-foreground">
+              <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
                 {workspace && <span className="shrink-0">{workspace}</span>}
                 <button
                   type="button"
                   role="link"
                   onClick={onOpen}
-                  className="text-link min-w-0 truncate rounded-sm text-left underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  className="text-link min-w-0 rounded-sm text-left break-words underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
                   {supervisorAgentName(agent)}
                 </button>
@@ -407,8 +406,8 @@ const REPLY_LIMIT = 1200;
 
 /**
  * The item's explanation, or the agent's own words in its place, as plain text: its paragraphs
- * without headings, lists, emphasis or links. At most four lines of it as rendered, cut after a
- * word; the rest is in the chat, which its name opens. Selectable, to quote from.
+ * without headings, lists, emphasis or links, whole: nothing in the popup is cut. Selectable, to
+ * quote from.
  */
 function PlainMessage({
   text,
@@ -421,30 +420,12 @@ function PlainMessage({
   /** It took the loading line's place, so it fades in. */
   fade?: boolean;
 }) {
-  const body = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const element = body.current;
-    if (!element) return;
-    let restore: (() => void) | null = null;
-    const check = () => {
-      restore?.();
-      restore = element.scrollHeight > element.clientHeight + 1 ? trimClampEnd(element, 4) : null;
-    };
-    check();
-    const observer = new ResizeObserver(check);
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-      restore?.();
-    };
-  }, [text]);
   return (
     <div
-      ref={body}
       {...(explanation
         ? { "data-overview-review-explanation": "" }
         : { "data-overview-review-message": "" })}
-      className={`selectable line-clamp-4 min-w-0 shrink-0 text-ui break-words text-foreground${fade ? "duration-200 motion-safe:animate-in motion-safe:fade-in-0" : ""}`}
+      className={`selectable min-w-0 shrink-0 text-ui break-words text-foreground${fade ? "duration-200 motion-safe:animate-in motion-safe:fade-in-0" : ""}`}
     >
       {/* Its paragraphs a small step apart, as the body's are. */}
       <div className="min-w-0 space-y-2 break-words">

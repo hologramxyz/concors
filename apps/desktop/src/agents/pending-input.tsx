@@ -590,8 +590,8 @@ function pickRow(row: HTMLElement) {
 
 /**
  * A question's choices in the Needs you dialog, as plain rows: a small letter key, the label, the
- * Supervisor's pick marked "Recommended", and a choice's description as one muted line under its
- * label. The chosen row keeps a quiet fill and its letter key is the marker, in the primary colour
+ * Supervisor's pick marked "Recommended", and a choice's description muted under its label, on
+ * as many lines as it needs. The chosen row keeps a quiet fill and its letter key is the marker, in the primary colour
  * at full contrast; nothing is drawn as a line. "Something else" is the last row,
  * with its own letter, and turns into a text field when chosen. Up and Down move the choice and
  * Enter confirms it.
@@ -686,7 +686,7 @@ function PlainChoices({
                 )}
               </span>
               {option.description && (
-                <span className="block truncate text-xs text-muted-foreground">
+                <span className="block text-xs break-words text-muted-foreground">
                   {option.description}
                 </span>
               )}
