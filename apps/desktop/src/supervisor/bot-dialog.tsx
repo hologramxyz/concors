@@ -67,7 +67,7 @@ const TILE =
  * then the main button. The title and the four groups fill the right. On a phone the sheet keeps
  * the board at its top and scrolls the groups under it.
  */
-function BotDialog({
+export function BotDialog({
   title,
   submit,
   name: initialName = "",
