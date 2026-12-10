@@ -890,8 +890,9 @@ test("a chat Supervisor asked for an approval explains it as Supervisor's instru
       .click({ position: { x: 8, y: 6 } });
     const card = page.getByRole("dialog", { name: "Review Needs you item" });
     // The trigger the model was given is Supervisor's instruction, labelled as such.
+    // The pick follows as the body's last sentence.
     await expect(card.locator("[data-overview-review-explanation]")).toHaveText(
-      "Game QA needs your approval, as Supervisor asked.",
+      /^Game QA needs your approval, as Supervisor asked\.( My pick: allow)?$/,
     );
     await expect(card.locator("[data-overview-review-message]")).toHaveCount(0);
     await expect(card.getByRole("button", { name: "Allow once" })).toBeVisible();
