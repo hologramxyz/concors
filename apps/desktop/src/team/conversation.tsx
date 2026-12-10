@@ -236,7 +236,8 @@ export function TeamConversation({
             {messages.map((m, i) => {
               const author = authorOf(view, m);
               const previous = messages[i - 1];
-              const mine = !m.botId && m.userId === user;
+              // In a 1-on-1 bot DM, any message without botId is from the person, never the bot.
+              const mine = bot ? !m.botId : !m.botId && m.userId === user;
               if (bot)
                 return (
                   <div
@@ -328,6 +329,20 @@ export function TeamConversation({
               setProjectId(id);
               rememberProject(machine, id);
             }}
+            model={bot && bot.owner === user ? bot.model : undefined}
+            models={bot && bot.owner === user ? home.data?.models : undefined}
+            onModel={
+              bot && bot.owner === user
+                ? (next) => {
+                    if (next === bot.model) return;
+                    setError("");
+                    void api
+                      .teamCommand(teamId, { kind: "configure_bot", botId: bot.id, model: next })
+                      .then(() => data.refresh())
+                      .catch((e) => setError(describeAuthError(e)));
+                  }
+                : undefined
+            }
             draft={draft}
             onDraft={setDraft}
             pending={pending}

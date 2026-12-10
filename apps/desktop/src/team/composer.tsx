@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { TeamView } from "@concors/api-client";
 import type { WorkspaceProject } from "@concors/protocol";
-import { ArrowUp, AtSign, Check, ChevronDown, FolderOpen } from "lucide-react";
+import { ArrowUp, AtSign, Check, ChevronDown, Cpu, FolderOpen } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,6 +33,9 @@ export function TeamComposer({
   projects,
   project,
   onProject,
+  model,
+  models,
+  onModel,
   draft,
   onDraft,
   pending,
@@ -45,6 +48,9 @@ export function TeamComposer({
   projects: WorkspaceProject[];
   project: WorkspaceProject | undefined;
   onProject: (id: string) => void;
+  model?: string | undefined;
+  models?: string[] | undefined;
+  onModel?: ((model: string) => void) | undefined;
   draft: string;
   onDraft: (text: string) => void;
   pending: boolean;
@@ -217,6 +223,37 @@ export function TeamComposer({
           </DropdownMenu>
         )}
         <span className="flex-1" />
+        {model && models && models.length > 0 && onModel && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label="Agent model"
+                className="max-w-44 text-muted-foreground"
+              >
+                <Cpu />
+                <span className="truncate font-mono text-xs">
+                  {model.includes("/") ? model.slice(model.indexOf("/") + 1) : model}
+                </span>
+                <ChevronDown className="size-3 shrink-0" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64">
+              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+                Model for this agent
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {models.map((m) => (
+                <DropdownMenuItem key={m} onSelect={() => onModel(m)}>
+                  <Check className={cn("size-4", m !== model && "invisible")} />
+                  <span className="truncate font-mono text-xs">{m}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         <Button
           type="submit"
           size="icon-sm"
