@@ -293,7 +293,15 @@ test("Needs you reviews and answers approvals and questions in a dialog from the
       "Confirm",
     ]);
     await expect(card.getByRole("button", { name: /Dismiss|Cancel turn/ })).toHaveCount(0);
+    // The recommended choice starts selected, so "Confirm" can be pressed at once.
+    await expect(card.locator("[data-recommended]")).toHaveText("Recommended");
+    await expect(card.getByRole("radio", { name: /Blue/ })).toHaveAttribute("aria-checked", "true");
+    await expect(card.getByRole("button", { name: "Confirm" })).toBeEnabled();
+    // "Something else" chosen instead leaves nothing to confirm until it has words.
+    await card.getByRole("radio", { name: "Something else" }).click();
+    await expect(card.getByRole("radio", { checked: true })).toHaveCount(0);
     await expect(card.getByRole("button", { name: "Confirm" })).toBeDisabled();
+    await card.getByRole("radio", { name: /Blue/ }).click();
     // The letter picks its row; Down moves to the next, which for "Something else" is its field.
     await page.keyboard.press("a");
     await expect(card.getByRole("radio", { name: /Blue/ })).toHaveAttribute("aria-checked", "true");
@@ -724,26 +732,80 @@ test("the review card says what the agent last said, and nothing twice", async (
     await open("HUD polish");
     await expect(card.getByRole("heading")).toHaveText("Which color?");
     await expect(message).toHaveCount(0);
+    // With no pick written, no choice is marked "Recommended": none starts selected, and "Confirm"
+    // waits for one.
+    await expect(card.locator("[data-recommended]")).toHaveCount(0);
+    await expect(card.getByRole("radio", { checked: true })).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "Confirm" })).toBeDisabled();
+    // The title leads: the dialog title's size, semibold; "Needs you" is a label at the body's
+    // size. Three text sizes at most in the popup.
+    const type = await card.locator("[data-needs-you-popup]").evaluate((root) => {
+      const style = (node: Element | null) =>
+        node ? `${getComputedStyle(node).fontSize} ${getComputedStyle(node).fontWeight}` : "";
+      const sizes = new Set<string>();
+      for (const node of root.querySelectorAll("*"))
+        if ([...node.childNodes].some((c) => c.nodeType === 3 && c.textContent?.trim()))
+          sizes.add(getComputedStyle(node).fontSize);
+      return {
+        title: style(root.querySelector("h3")),
+        label: style(root.querySelector('[role="status"]')),
+        sizes: [...sizes].sort(),
+      };
+    });
+    expect(type.title).toBe("16px 600");
+    expect(type.label).toBe("13px 500");
+    expect(type.sizes).toEqual(["12px", "13px", "16px"]);
+    // One spacing rhythm: equal padding on all four sides, the buttons' right edge under the close
+    // button's with the side padding under them, and the composer as wide as the popup, its avatar
+    // on the popup's text edge.
+    const space = await card.evaluate((root) => {
+      const box = (selector: string) =>
+        root.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect();
+      const popup = box("[data-needs-you-popup]");
+      const style = getComputedStyle(root.querySelector("[data-needs-you-popup]") ?? root);
+      const buttons = [...root.querySelectorAll("[data-overview-review-actions] button")].map(
+        (button) => button.getBoundingClientRect(),
+      );
+      const rows = [...root.querySelectorAll("[data-choice-row]")].map((row) =>
+        row.getBoundingClientRect(),
+      );
+      return {
+        padding: new Set([
+          style.paddingTop,
+          style.paddingRight,
+          style.paddingBottom,
+          style.paddingLeft,
+        ]).size,
+        // Within a pixel: the rem-based steps land between whole pixels.
+        under: Math.abs(
+          popup.bottom -
+            Math.max(...buttons.map((button) => button.bottom)) -
+            parseFloat(style.paddingLeft),
+        ),
+        buttonsRight: Math.round(Math.max(...buttons.map((button) => button.right))),
+        closeRight: Math.round(box('[aria-label="Close review"]').right),
+        rowEdges: rows.map((row) => Math.round(row.left - popup.left + row.right - popup.right)),
+        widths: Math.round(popup.width - box("[data-needs-you-reply]").width),
+        markLeft: Math.round(box("[data-needs-you-reply] [data-bot-mark]").left - popup.left),
+        textLeft: Math.round(box('[role="status"]').left - popup.left),
+      };
+    });
+    expect(space.padding).toBe(1);
+    expect(space.under).toBeLessThanOrEqual(1);
+    expect(space.buttonsRight).toBe(space.closeRight);
+    expect(space.rowEdges.every((edge) => edge === 0)).toBe(true);
+    expect(space.widths).toBe(0);
+    expect(space.markLeft).toBe(space.textLeft);
 
     // Every card can ask about its item: the reply box under it sends the words to the
     // Supervisor with the chat mentioned, and the Supervisor opens on them.
     // Under the popup, its own surface: the Supervisor's avatar, the field and the send button, no
-    // "About:" line. The avatar sits on the popup's top edge too.
+    // "About:" line. Nothing sits on the popup's top edge.
     const reply = card.getByRole("textbox", { name: "Ask Supervisor about this" });
     await expect(reply).toHaveAttribute("placeholder", "Ask Supervisor about this");
     await expect(card.locator("[data-needs-you-reply]")).not.toContainText("About:");
     await expect(card.locator("[data-needs-you-reply] [data-bot-mark]")).toBeVisible();
-    const edge = await card.evaluate((el) => {
-      const avatar = el.querySelector("[data-needs-you-avatar]")?.getBoundingClientRect();
-      const popup = el.querySelector("[data-needs-you-popup]")?.getBoundingClientRect();
-      return avatar && popup
-        ? {
-            centre: Math.round(avatar.left + avatar.width / 2 - (popup.left + popup.width / 2)),
-            top: Math.round(avatar.top + avatar.height / 2 - popup.top),
-          }
-        : null;
-    });
-    expect(edge).toEqual({ centre: 0, top: 0 });
+    await expect(card.locator("[data-bot-mark]")).toHaveCount(1);
     await expect(card.getByRole("button", { name: "Send to Supervisor" })).toBeDisabled();
     await reply.fill("Which one fits the HUD?");
     await card.getByRole("button", { name: "Send to Supervisor" }).click();
@@ -787,6 +849,10 @@ test("each waiting item has a written explanation in place of the agent's messag
   try {
     await control.connect();
     await expect.poll(() => control.workspace).not.toBeNull();
+    // The question's chat said something of its own before it asked.
+    await replies(page, url, (sessionId) =>
+      sessionId === cleanup.ui ? "I lined up three palettes to compare." : undefined,
+    );
     await signedIn(page, "Simone", undefined, { supervisorLanding: true });
     await page.goto("/");
     const needsYou = await boardNeeds(page);
@@ -820,11 +886,19 @@ test("each waiting item has a written explanation in place of the agent's messag
     await expect(explanation).toBeVisible();
     await expect(loading).toHaveCount(0);
     await page.keyboard.press("Escape");
-    // A question and a failure have theirs too.
+    // An item with words of its own shows them, without the generic sentences any item could have
+    // ("It has a question for you. Once you answer, it carries on.").
     await run({ kind: "send", sessionId: cleanup.ui, text: "I have a question" });
     await open("HUD polish");
-    await expect(explanation).toHaveText(/^It has a question for you\./);
+    await expect(card.locator("[data-overview-review-message]")).toHaveText(
+      "I lined up three palettes to compare.",
+    );
+    await expect(loading).toHaveCount(0);
+    await expect(explanation).toHaveCount(0);
+    await expect(card).not.toContainText("It has a question for you");
+    await expect(card).not.toContainText("carries on");
     await page.keyboard.press("Escape");
+    // A failure has its explanation too.
     await run({ kind: "send", sessionId: cleanup.notes, text: "fail now" });
     await expect.poll(() => agent(cleanup.notes)?.status).toBe("failed");
     await open("Release editor");

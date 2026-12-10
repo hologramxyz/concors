@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { supervisorExplainKey } from "@concors/protocol";
-import { pickOf, plainParagraphs, useExplanation } from "./explanation";
+import { pickOf, plainParagraphs, useExplanation, withoutFiller } from "./explanation";
 import { trimClampEnd } from "./finished-notice";
 import type { OverviewRow } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
@@ -119,6 +119,13 @@ export function OverviewReview({
     .some((text) => plain(text) === plain(said));
   // The brief carries a reply's start; a longer one shows where it was cut.
   const message = said && !repeats ? (said.length >= REPLY_LIMIT ? `${said}…` : said) : "";
+  // In the dialog, the explanation without the generic sentences any item could have ("It has a
+  // question for you."), when the item has words of its own: the rest of its question, the
+  // explanation's other sentences, or the agent's message in their place. With nothing else to
+  // say, the generic sentences stay.
+  const written = explanation.status === "ready" ? explanation.text : "";
+  const specific = withoutFiller(written);
+  const explained = specific || (lead || message ? "" : written);
   // Where a question's own answer goes, at the start of the card's one row of actions.
   const [answers, setAnswers] = useState<HTMLDivElement | null>(null);
   // What the details control is called: what it shows, when it is a command or a change.
@@ -153,7 +160,8 @@ export function OverviewReview({
     <div className={cn("flex min-h-0 min-w-0 flex-col", inline ? "gap-2.5" : "gap-4")}>
       {!inline && (
         <div className="flex shrink-0 items-center gap-1">
-          <span role="status" className="font-heading mr-auto text-base leading-snug font-medium">
+          {/* A label, at the body's size: the item's title under it leads. */}
+          <span role="status" className="mr-auto text-ui font-medium text-foreground">
             Needs you{" "}
             <span className="text-muted-foreground">
               {index + 1} of {count}
@@ -214,8 +222,14 @@ export function OverviewReview({
         )}
       >
         {!inline && (
-          <div className="shrink-0 space-y-1.5">
-            {title && <h3 className="line-clamp-2 text-ui font-medium break-words">{title}</h3>}
+          // The title and its line underneath read as one block: the smallest step between them.
+          <div className="flex shrink-0 flex-col gap-1">
+            {/* The most prominent words in the popup: the dialog title's size, semibold. */}
+            {title && (
+              <h3 className="font-heading line-clamp-2 text-base leading-snug font-semibold break-words text-foreground">
+                {title}
+              </h3>
+            )}
             {/* Its workspace, and the chat's name, the way to it, linked as a Supervisor chat notice
             row links it. The Supervisor's own item has neither. */}
             {!agent.supervisor && (
@@ -257,8 +271,9 @@ export function OverviewReview({
           )
         ) : (
           // The body: the rest of a question's words, then the written explanation (with a loading
-          // line while it is written; without one, the agent's own words), and the Supervisor's
-          // pick as its last sentence, unless a choice is already marked "Recommended".
+          // line while it is written; without one, or with only generic sentences, the agent's own
+          // words), and the Supervisor's pick as its last sentence, unless a choice is already
+          // marked "Recommended".
           <div data-overview-review-body="" className="flex shrink-0 flex-col gap-2 empty:hidden">
             {lead && <p className="selectable text-ui break-words text-foreground">{lead}</p>}
             {explanation.status === "pending" ? (
@@ -272,13 +287,13 @@ export function OverviewReview({
                 <span className="block h-3.5 w-full rounded bg-muted/60 motion-safe:animate-pulse" />
                 <span className="block h-3.5 w-2/3 rounded bg-muted/60 motion-safe:animate-pulse" />
               </span>
-            ) : explanation.status === "ready" ? (
+            ) : explained ? (
               <p
                 key={agent.id}
                 data-overview-review-explanation=""
-                className="selectable min-h-10 shrink-0 text-ui break-words text-foreground duration-200 motion-safe:animate-in motion-safe:fade-in-0"
+                className="selectable shrink-0 text-ui break-words text-foreground duration-200 motion-safe:animate-in motion-safe:fade-in-0"
               >
-                {explanation.text}
+                {explained}
                 {pickLine && (
                   <>
                     {" "}
@@ -431,7 +446,8 @@ function PlainMessage({
         : { "data-overview-review-message": "" })}
       className={`selectable line-clamp-4 min-w-0 shrink-0 text-ui break-words text-foreground${fade ? "duration-200 motion-safe:animate-in motion-safe:fade-in-0" : ""}`}
     >
-      <div className="chat-markdown min-w-0 break-words">
+      {/* Its paragraphs a small step apart, as the body's are. */}
+      <div className="min-w-0 space-y-2 break-words">
         {plainParagraphs(text).map((paragraph, index) => (
           <p key={index}>{paragraph}</p>
         ))}

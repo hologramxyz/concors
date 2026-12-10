@@ -101,6 +101,25 @@ export function pickOf(explanation: Explanation): string | undefined {
 }
 
 /**
+ * The generic sentences an explanation can say about any item: that it asks, or wants an OK, and
+ * that it carries on once answered. They say nothing of the item itself.
+ */
+const FILLER = [
+  /^it has a question for you\.?$/i,
+  /^it wants your ok before it goes on\.?$/i,
+  /^once you answer,? it carries on\.?$/i,
+];
+
+/** An explanation without its generic sentences: empty when it says nothing else. */
+export function withoutFiller(text: string): string {
+  return text
+    .split(/(?<=[.!?])\s+/)
+    .filter((sentence) => !FILLER.some((filler) => filler.test(sentence.trim())))
+    .join(" ")
+    .trim();
+}
+
+/**
  * Text as plain paragraphs: Markdown's headings, list markers, quotes, emphasis, links and code
  * marks dropped, each paragraph's lines run together. A line that ends without a stop, such as a
  * list item, gets one where the next joins it, so items still read apart. What a card shows is a

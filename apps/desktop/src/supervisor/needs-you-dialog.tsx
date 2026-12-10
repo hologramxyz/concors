@@ -16,8 +16,8 @@ import { SupervisorMark } from "./supervisor-look";
  * row or a Board card on that item, or from the Supervisor's Needs you count on the oldest. Its
  * previous and next step through the rest; once an item is answered it moves on to the next one
  * still waiting, and closes when none are left. Escape, its close button and the dimmed area close
- * it. The Supervisor's avatar sits centred on its top edge, and under it, as a surface of its own,
- * a one-line composer sends the person's words to the Supervisor about this item.
+ * it. Under it, as a surface of its own, a one-line composer with the Supervisor's avatar sends
+ * the person's words to the Supervisor about this item.
  */
 export function NeedsYouDialog({
   workspace,
@@ -110,48 +110,38 @@ export function NeedsYouDialog({
         <DialogTitle asChild>
           <span className="sr-only">Review Needs you item</span>
         </DialogTitle>
-        <div className="relative flex min-h-0 flex-col">
-          {/* The Supervisor's character, still, centred on the popup's top edge. */}
-          <span
-            data-needs-you-avatar=""
-            aria-hidden="true"
-            className="pointer-events-none absolute top-0 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2"
-          >
-            <SupervisorMark size={40} className="text-foreground" />
-          </span>
-          <div
-            data-needs-you-popup=""
-            className="chat-scroll min-h-0 overflow-y-auto overscroll-contain rounded-xl bg-popover px-5 pt-7 pb-5 text-popover-foreground ring-1 ring-foreground/10"
-          >
-            {active && (
-              <OverviewReview
-                row={active}
-                workspace={several ? (names.get(active.agent.projectId) ?? "") : ""}
-                title={title}
-                lead={rest}
-                waited={age === "now" ? "Waiting since just now" : `Waiting ${age}`}
-                short={short}
-                index={position}
-                count={keys.length}
-                onMove={(offset) => {
-                  const key = keys[position + offset];
-                  if (!key) return;
-                  setReview({
-                    key,
-                    following: keys.slice(position + offset + 1),
-                    direction: offset > 0 ? "next" : "previous",
-                  });
-                }}
-                step={{ key: reviewKey(active), direction: review?.direction }}
-                onClose={close}
-                onOpen={() => {
-                  returnFocus.current = false;
-                  close();
-                  onOpenAgent(active.agent.id);
-                }}
-              />
-            )}
-          </div>
+        <div
+          data-needs-you-popup=""
+          className="chat-scroll min-h-0 overflow-y-auto overscroll-contain rounded-xl bg-popover p-5 text-popover-foreground ring-1 ring-foreground/10"
+        >
+          {active && (
+            <OverviewReview
+              row={active}
+              workspace={several ? (names.get(active.agent.projectId) ?? "") : ""}
+              title={title}
+              lead={rest}
+              waited={age === "now" ? "Waiting since just now" : `Waiting ${age}`}
+              short={short}
+              index={position}
+              count={keys.length}
+              onMove={(offset) => {
+                const key = keys[position + offset];
+                if (!key) return;
+                setReview({
+                  key,
+                  following: keys.slice(position + offset + 1),
+                  direction: offset > 0 ? "next" : "previous",
+                });
+              }}
+              step={{ key: reviewKey(active), direction: review?.direction }}
+              onClose={close}
+              onOpen={() => {
+                returnFocus.current = false;
+                close();
+                onOpenAgent(active.agent.id);
+              }}
+            />
+          )}
         </div>
         {active && (
           // Pinned under the popup, the chat composer's own surface in its one-line form: words
@@ -164,8 +154,10 @@ export function NeedsYouDialog({
               void send();
             }}
           >
-            <div className="flex items-center gap-2 rounded-2xl border bg-background p-2 shadow-sm focus-within:border-primary/40">
-              <SupervisorMark size={16} className="ml-1 text-foreground" />
+            {/* Its avatar on the popup's text edge: the popup's side padding, with a ring that takes
+                no room for the border. */}
+            <div className="flex items-center gap-2 rounded-2xl bg-background py-2 pr-2 pl-5 shadow-sm ring-1 ring-foreground/10 focus-within:ring-primary/40">
+              <SupervisorMark size={16} className="text-foreground" />
               <input
                 id="needs-you-reply"
                 aria-label={`Ask ${supervisorName} about this`}
@@ -186,7 +178,7 @@ export function NeedsYouDialog({
               </button>
             </div>
             {error && (
-              <p role="alert" className="mt-2 px-1 text-xs text-destructive">
+              <p role="alert" className="mt-2 px-5 text-xs text-destructive">
                 {error}
               </p>
             )}

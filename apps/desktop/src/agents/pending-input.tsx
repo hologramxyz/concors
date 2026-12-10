@@ -65,7 +65,20 @@ export function PendingInput({
     answers?: Record<string, string[]>;
   }) => Promise<void>;
 }) {
-  const [answers, setAnswers] = useState<Record<string, string[]>>({});
+  const [given, setAnswers] = useState<Record<string, string[]>>({});
+  // As plain rows, the choice marked "Recommended" counts as chosen until the person chooses, so it
+  // can be confirmed at once: also when the pick is written after the dialog opened.
+  const [chose, setChose] = useState(false);
+  const first = pending.questions[0];
+  const answers =
+    plain &&
+    !chose &&
+    first &&
+    !first.defaultValue &&
+    !!recommended &&
+    first.options?.some((option) => option.label === recommended)
+      ? { ...given, [first.id]: [recommended] }
+      : given;
   const [other, setOther] = useState<Record<string, string>>(() =>
     Object.fromEntries(pending.questions.map((q) => [q.id, q.defaultValue ?? ""])),
   );
@@ -317,13 +330,15 @@ export function PendingInput({
             });
           }}
         >
-          <div className={frameless || plain ? "space-y-5" : "space-y-5 px-4 pt-3 pb-4"}>
+          <div
+            className={plain ? "space-y-4" : frameless ? "space-y-5" : "space-y-5 px-4 pt-3 pb-4"}
+          >
             {pending.elicitation?.url && (
               <a
                 href={pending.elicitation.url}
                 target="_blank"
                 rel="noreferrer"
-                className="block text-sm break-all underline"
+                className={`block ${plain ? "text-ui" : "text-sm"} break-all underline`}
               >
                 Open the server’s authentication page
               </a>
@@ -351,7 +366,12 @@ export function PendingInput({
                     ? `Question ${questionIndex + 1} of ${pending.questions.length}`
                     : undefined;
               return (
-                <fieldset key={q.id} className="min-w-0 space-y-2.5">
+                <fieldset
+                  key={q.id}
+                  // As plain rows the first question is the title already: its choices start the
+                  // block, with no space for its unseen legend.
+                  className={`min-w-0 ${plain ? (questionIndex === 0 ? "" : "space-y-2") : "space-y-2.5"}`}
+                >
                   <legend className="w-full">
                     {header && !plain && (
                       <span
@@ -392,23 +412,26 @@ export function PendingInput({
                       disabled={disabled}
                       ready={!disabled && !unanswered}
                       onChoose={(label) => {
-                        const selected = answers[q.id]?.includes(label) ?? false;
-                        setAnswers((current) => ({
-                          ...current,
+                        // From what shows, the recommended choice included.
+                        setChose(true);
+                        const shown = answers[q.id] ?? [];
+                        setAnswers({
+                          ...answers,
                           [q.id]: q.multiSelect
-                            ? selected
-                              ? (current[q.id] ?? []).filter((v) => v !== label)
-                              : [...(current[q.id] ?? []), label]
+                            ? shown.includes(label)
+                              ? shown.filter((v) => v !== label)
+                              : [...shown, label]
                             : [label],
-                        }));
+                        });
                         if (!q.multiSelect) {
                           setOther((current) => ({ ...current, [q.id]: "" }));
                           setOtherOpen((current) => ({ ...current, [q.id]: false }));
                         }
                       }}
                       onOther={() => {
+                        setChose(true);
                         setOtherOpen((current) => ({ ...current, [q.id]: true }));
-                        if (!q.multiSelect) setAnswers((current) => ({ ...current, [q.id]: [] }));
+                        setAnswers(q.multiSelect ? answers : { ...answers, [q.id]: [] });
                       }}
                       onOtherText={changeText}
                     />
@@ -595,11 +618,11 @@ function PlainChoices({
 }) {
   const options = q.options ?? [];
   const row =
-    "flex w-full min-w-0 items-start gap-3 rounded-lg px-3 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50";
+    "flex w-full min-w-0 items-start gap-2 rounded-lg p-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50";
   const key = (index: number, selected: boolean) => (
     <span
       aria-hidden
-      className={`mt-px flex size-[18px] shrink-0 items-center justify-center rounded text-[11px] font-medium tabular-nums transition-colors ${selected ? "bg-background text-foreground" : "bg-muted text-muted-foreground"}`}
+      className={`flex size-[18px] shrink-0 items-center justify-center rounded text-xs text-muted-foreground tabular-nums transition-colors ${selected ? "bg-background" : "bg-muted"}`}
     >
       {letterOf(index)}
     </span>
@@ -609,7 +632,7 @@ function PlainChoices({
       role={q.multiSelect ? "group" : "radiogroup"}
       aria-label={q.question}
       data-plain-choices=""
-      className="space-y-0.5"
+      className="flex flex-col gap-2"
       onKeyDown={(event) => {
         const target = event.target as HTMLElement;
         if (event.key === "Enter" && target.matches('[role="radio"], [role="checkbox"]')) {
@@ -646,16 +669,19 @@ function PlainChoices({
           >
             {key(index, selected)}
             <span className="min-w-0 flex-1">
-              <span className="block text-ui break-words text-foreground">
+              <span className="block text-ui font-medium break-words text-foreground">
                 {option.label}
                 {recommended === option.label && (
-                  <span data-recommended="" className="ml-1.5 text-xs text-muted-foreground">
+                  <span
+                    data-recommended=""
+                    className="ml-1.5 text-xs font-normal text-muted-foreground"
+                  >
                     Recommended
                   </span>
                 )}
               </span>
               {option.description && (
-                <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                <span className="block truncate text-xs text-muted-foreground">
                   {option.description}
                 </span>
               )}
@@ -689,7 +715,9 @@ function PlainChoices({
             onClick={onOther}
           >
             {key(options.length, false)}
-            <span className="min-w-0 flex-1 text-ui text-foreground">Something else</span>
+            <span className="min-w-0 flex-1 text-ui font-medium text-foreground">
+              Something else
+            </span>
           </button>
         ))}
     </div>
