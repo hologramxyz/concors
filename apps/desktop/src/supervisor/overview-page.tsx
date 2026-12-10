@@ -277,8 +277,9 @@ function SupervisorMain({
       aria-label="Supervisor"
       className="relative flex h-full min-h-0 min-w-0 flex-col"
     >
-      {/* Above the floating title bar, which would otherwise take their clicks. */}
-      <div className="absolute top-2 right-2 z-30 flex items-center gap-0.5">
+      {/* Above the floating title bar and the avatar's backing, which would otherwise take their
+          clicks and cover them. */}
+      <div className="absolute top-2 right-2 z-40 flex items-center gap-0.5">
         <span ref={setMessageList} data-message-list-slot="" className="contents" />
         <SupervisorActions workspace={workspace} />
       </div>
@@ -313,9 +314,8 @@ function SupervisorMain({
 /**
  * The Supervisor's avatar, floating centred at the top of its chat as in the prototype, with its
  * name in a small card under it and, when anything waits, the "Needs you N" label under that.
- * Messages scroll beside and behind it, fading out over the chat's column at the very top of the
- * page, down to about the avatar's foot; the card's own surface and shadow keep its words readable
- * over them.
+ * Across the chat's column it has a solid backing in the page's colour, down past the lowest of
+ * the three, fading out below that, so messages scroll out of sight before they reach them.
  */
 function SupervisorFloat({
   working,
@@ -330,10 +330,13 @@ function SupervisorFloat({
   onHeight: (height: number) => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const fade = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = root.current;
     if (!element) return;
-    const measure = () => onHeight(element.getBoundingClientRect().height);
+    // The chat's first message starts under the fade as well.
+    const measure = () =>
+      onHeight(element.getBoundingClientRect().height + (fade.current?.offsetHeight ?? 0));
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
@@ -346,17 +349,23 @@ function SupervisorFloat({
       // Over the page's floating controls' row, so only the avatar's stack takes any clicks.
       className="pointer-events-none absolute inset-x-0 top-0 z-30 flex justify-center px-4 pt-2 pb-3"
     >
-      {/* Over the chat's column only: the page's colour at the very top, gone 56px down, about
-          the avatar's foot, so text scrolling up fades out behind the avatar. */}
+      {/* Over the chat's column only: the page's colour, solid from the top to below the lowest of
+          the avatar, its name and the label, then fading out, so no message reads behind them. */}
       <div
         aria-hidden="true"
         data-supervisor-fade=""
-        className="absolute inset-x-0 top-0 px-[24px]"
+        className="absolute inset-x-0 top-0 h-full px-[24px]"
       >
         <div
-          data-supervisor-fade-column=""
-          className="mx-auto h-[56px] max-w-chat bg-linear-to-b from-background to-transparent"
-        />
+          data-supervisor-backing=""
+          className="relative mx-auto h-full max-w-chat bg-background"
+        >
+          <div
+            ref={fade}
+            data-supervisor-fade-column=""
+            className="absolute inset-x-0 top-full h-6 bg-linear-to-b from-background to-transparent"
+          />
+        </div>
       </div>
       <div className="pointer-events-auto relative flex max-w-full min-w-0 flex-col items-center gap-1.5">
         <BotIcon
