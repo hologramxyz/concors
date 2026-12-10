@@ -250,7 +250,13 @@ test("Needs you reviews and answers approvals and questions in a dialog from the
     await expect(card.getByRole("heading")).toHaveText("Which color?");
     await expect(card.getByRole("radiogroup", { name: "Which color?" })).toBeVisible();
     await expect(card.getByText("Color", { exact: true })).toHaveCount(0);
-    await expect(card.getByRole("radio")).toHaveText(["ABlueUse blue", "BSomething else"]);
+    await expect(card.getByRole("radio")).toHaveText([
+      /^ABlue(Recommended)?Use blue$/,
+      "BSomething else",
+    ]);
+    // The pick is marked on its choice, so the body says no "My pick" of its own.
+    await expect(card.locator("[data-recommended]")).toHaveText("Recommended", { timeout: 20_000 });
+    await expect(card.locator("[data-supervisor-pick]")).toHaveCount(0);
     const said = (text: string) =>
       card.evaluate(
         (el, text) =>
@@ -882,8 +888,9 @@ test("the review fits in the window without scrolling its answer controls", asyn
     };
 
     await press(short);
-    // Its own words are its title; the command stays behind "Show command".
-    await expect(card.getByRole("heading")).toHaveText("Wants to run the test suite");
+    // Its title is the plain phrase for a command, never the command; that stays behind "Show
+    // command".
+    await expect(card.getByRole("heading")).toHaveText("Wants to run a command");
     await card.getByRole("button", { name: "Show command" }).click();
     await expect(card.locator("pre")).toHaveText("pnpm test");
     await expect.poll(geometry).toEqual([true, true, true]);

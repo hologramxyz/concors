@@ -363,7 +363,11 @@ export function PendingInput({
                     <span
                       className={`block ${textSize} leading-snug font-medium break-words text-foreground`}
                     >
-                      {embeddedQuestion && q.question.trim() === embeddedTitle?.trim() ? (
+                      {/* Said by the card's title already: its first question, as plain rows. */}
+                      {embeddedQuestion &&
+                      (plain
+                        ? questionIndex === 0
+                        : q.question.trim() === embeddedTitle?.trim()) ? (
                         <span className="sr-only">{q.question}</span>
                       ) : (
                         q.question

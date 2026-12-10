@@ -92,9 +92,9 @@ test("Overview counts what needs you, and its board's card opens the review", as
     .click({ position: { x: 6, y: 6 } });
   const card = page.getByRole("dialog", { name: "Review Needs you item" });
   await expect(card.getByRole("status")).toHaveText(new RegExp(`^Needs you \\d+ of ${total}$`));
-  // Its title in plain words, no "Approve:" and no path. Its own item, so no chat line; behind
-  // "Show changes", the file, the full path only in the tooltip.
-  await expect(card.getByRole("heading")).toHaveText("Wants to write haiku.txt");
+  // Its title a plain phrase, no "Approve:", no path and no file name. Its own item, so no chat
+  // line; behind "Show changes", the file, the full path only in the tooltip.
+  await expect(card.getByRole("heading")).toHaveText("Wants to save a new file");
   await expect(card.getByRole("link")).toHaveCount(0);
   await card.getByRole("button", { name: "Show changes" }).click();
   const file = card.locator("[data-overview-review-details] p", { hasText: /^haiku\.txt$/ });

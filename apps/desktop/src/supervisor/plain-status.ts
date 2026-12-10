@@ -1,3 +1,4 @@
+import { approvalDetails } from "@/agents/approval-details";
 import { failureWords } from "@/agents/failure-words";
 import { briefLine } from "./brief";
 import type { OverviewRow } from "./overview-model";
@@ -53,6 +54,59 @@ export function requestWords(needs: NonNullable<OverviewRow["needs"]>): string {
     return `Wants to ${plainVerb(needs.verb)} ${needs.path ? fileName(needs.text) : needs.text}`;
   if (needs.code) return "Wants to run a command";
   return "Wants your OK to carry on";
+}
+
+/**
+ * The Needs you dialog's title: one short line, never a path, a command or a file name. A question
+ * is its question sentence, the one ending in "?", and `rest` the rest of its words, which the
+ * dialog says under it; an approval is a fixed phrase for what it would do; anything else (a
+ * failure, a paused queue) as its row says it.
+ */
+export function reviewTitle(
+  row: Pick<OverviewRow, "group" | "needs" | "update" | "queued" | "agent">,
+): { title: string; rest: string } {
+  const { needs } = row;
+  const pending = row.agent.pending[0];
+  if (needs && !needs.action && needs.text) {
+    const { sentence, rest } = questionSentence(needs.text);
+    const more = needs.more
+      ? ` and ${needs.more} more ${needs.more === 1 ? "question" : "questions"}`
+      : "";
+    return { title: `${sentence}${more}`, rest };
+  }
+  if (
+    pending?.kind === "approval" &&
+    needs?.action !== "Failed" &&
+    needs?.action !== "Queue paused"
+  ) {
+    const kind = approvalDetails(pending)?.view.kind;
+    const title =
+      kind === "write"
+        ? "Wants to save a new file"
+        : kind === "edit"
+          ? "Wants to edit a file"
+          : kind === "command"
+            ? "Wants to run a command"
+            : kind === "input"
+              ? "Wants to use a tool"
+              : "Wants your OK to carry on";
+    return { title, rest: "" };
+  }
+  return { title: plainStatus(row), rest: "" };
+}
+
+/** A question's text as its question sentence (the first ending in "?") and the rest of it. */
+export function questionSentence(text: string): { sentence: string; rest: string } {
+  const flat = text.replace(/\s+/g, " ").trim();
+  const sentences = (flat.match(/[^.!?]+[.!?]+(?=\s|$)|[^.!?]+$/g) ?? [flat]).map((part) =>
+    part.trim(),
+  );
+  const index = sentences.findIndex((part) => part.endsWith("?"));
+  if (index < 0) return { sentence: flat, rest: "" };
+  return {
+    sentence: sentences[index] ?? flat,
+    rest: sentences.filter((_, at) => at !== index).join(" "),
+  };
 }
 
 /**

@@ -10,7 +10,7 @@ import {
 import { shortAge } from "@/lib/format-date";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import type { ReviewState } from "./needs-you-rows";
-import { plainStatus } from "./plain-status";
+import { reviewTitle } from "./plain-status";
 import { shortPaths } from "./card-path";
 import { reviewKey, severalWorkspaces, type OverviewRow } from "./overview-model";
 import { OverviewReview } from "./overview-review";
@@ -74,7 +74,9 @@ export function NeedsYouDialog({
     setError(null);
   };
   const age = active ? shortAge(active.updatedAt, now) : "";
-  const title = active ? plainStatus(active) : "";
+  // One short line: a question's question sentence, an approval's fixed phrase; the rest of a
+  // question's words lead its body.
+  const { title, rest } = active ? reviewTitle(active) : { title: "", rest: "" };
   const send = async () => {
     if (!active || !reply.trim() || sending) return;
     setSending(true);
@@ -116,6 +118,7 @@ export function NeedsYouDialog({
             row={active}
             workspace={several ? (names.get(active.agent.projectId) ?? "") : ""}
             title={title}
+            lead={rest}
             waited={age === "now" ? "Waiting since just now" : `Waiting ${age}`}
             short={short}
             index={position}

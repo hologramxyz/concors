@@ -10,7 +10,6 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { supervisorExplainKey } from "@concors/protocol";
 import { pickOf, plainParagraphs, useExplanation } from "./explanation";
 import { trimClampEnd } from "./finished-notice";
-import { withPurpose } from "./plain-status";
 import type { OverviewRow } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
 import { quickChoices } from "./quick-choices";
@@ -29,6 +28,7 @@ export function OverviewReview({
   row,
   workspace = "",
   title = "",
+  lead = "",
   short,
   index = 0,
   count = 1,
@@ -43,8 +43,10 @@ export function OverviewReview({
 }: {
   row: OverviewRow;
   workspace?: string;
-  /** What it needs, in one plain sentence (see `plainStatus`). */
+  /** What it needs, in one short line (see `reviewTitle`). */
   title?: string;
+  /** In the dialog, a question's words besides its question sentence, which lead its body. */
+  lead?: string;
   /** A path in the request box as shown; the full one stays in its tooltip. */
   short: (path: string) => string;
   index?: number;
@@ -82,6 +84,17 @@ export function OverviewReview({
   // A small model's plain words on what this item is (see "explain").
   const explanation = useExplanation(agent, failed ? "failed" : paused ? "paused" : "request");
   const pick = showPick ? pickOf(explanation) : undefined;
+  // The pick the question's choices mark "Recommended", when it is one of them; in the dialog, any
+  // other pick is said as the body's last sentence.
+  const recommended =
+    pending?.kind === "questions" &&
+    supervisorExplainKey(agent, "request") === `${agent.id}:${pending.id}`
+      ? pickOf(explanation)
+      : undefined;
+  const marked =
+    !!recommended &&
+    !!pending?.questions[0]?.options?.some((option) => option.label === recommended);
+  const pickLine = !inline && pick && !marked ? `My pick: ${pick}` : "";
   // Instructions still queued, in full as they were queued; one sent with only files is named by
   // them. A paused queue is about them, and a failed turn leaves them waiting behind it.
   const waiting =
@@ -128,7 +141,7 @@ export function OverviewReview({
     <div className={cn("flex min-h-0 min-w-0 flex-col", inline ? "gap-2.5" : "gap-4")}>
       {!inline && (
         <div className="flex shrink-0 items-center gap-1">
-          <span role="status" className="mr-auto text-ui">
+          <span role="status" className="font-heading mr-auto text-base leading-snug font-medium">
             Needs you{" "}
             <span className="text-muted-foreground">
               {index + 1} of {count}
@@ -171,25 +184,25 @@ export function OverviewReview({
       >
         {!inline && (
           <div className="shrink-0 space-y-1.5">
-            {title && (
-              <h3 className="line-clamp-2 text-ui font-medium break-words">
-                {withPurpose(title, explanation.status === "ready" ? explanation.text : undefined)}
-              </h3>
-            )}
+            {title && <h3 className="line-clamp-2 text-ui font-medium break-words">{title}</h3>}
             {/* Its workspace, and the chat's name, the way to it, linked as a Supervisor chat notice
             row links it. The Supervisor's own item has neither. */}
             {!agent.supervisor && (
-              <p className="flex flex-wrap items-baseline gap-x-2 text-xs break-words text-muted-foreground">
-                {workspace && <span>{workspace}</span>}
+              <p className="flex min-w-0 items-baseline gap-x-2 text-xs whitespace-nowrap text-muted-foreground">
+                {workspace && <span className="shrink-0">{workspace}</span>}
                 <button
                   type="button"
                   role="link"
                   onClick={onOpen}
-                  className="text-link min-w-0 rounded-sm text-left break-words underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  className="text-link min-w-0 truncate rounded-sm text-left underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
                   {supervisorAgentName(agent)}
                 </button>
-                {waited && <span data-overview-review-waited="">{waited}</span>}
+                {waited && (
+                  <span data-overview-review-waited="" className="shrink-0">
+                    {waited}
+                  </span>
+                )}
               </p>
             )}
           </div>
@@ -211,30 +224,54 @@ export function OverviewReview({
               {explanation.text}
             </p>
           )
-        ) : explanation.status === "pending" ? (
-          // Two quiet lines where the explanation will be, as tall as one of two lines, so nothing
-          // under it moves when it arrives.
-          <span
-            data-overview-review-explanation-loading=""
-            aria-hidden="true"
-            className="flex h-10 shrink-0 flex-col justify-center gap-1.5"
-          >
-            <span className="block h-3.5 w-full rounded bg-muted/60 motion-safe:animate-pulse" />
-            <span className="block h-3.5 w-2/3 rounded bg-muted/60 motion-safe:animate-pulse" />
-          </span>
-        ) : explanation.status === "ready" ? (
-          <p
-            key={agent.id}
-            data-overview-review-explanation=""
-            className="selectable min-h-10 shrink-0 text-ui break-words text-foreground duration-200 motion-safe:animate-in motion-safe:fade-in-0"
-          >
-            {explanation.text}
-          </p>
-        ) : explanation.status === "skipped" ? null : (
-          message && <PlainMessage key={agent.id} text={message} />
+        ) : (
+          // The body: the rest of a question's words, then the written explanation (with a loading
+          // line while it is written; without one, the agent's own words), and the Supervisor's
+          // pick as its last sentence, unless a choice is already marked "Recommended".
+          <div data-overview-review-body="" className="flex shrink-0 flex-col gap-2 empty:hidden">
+            {lead && <p className="selectable text-ui break-words text-foreground">{lead}</p>}
+            {explanation.status === "pending" ? (
+              // Two quiet lines where the explanation will be, as tall as one of two lines, so
+              // nothing under it moves when it arrives.
+              <span
+                data-overview-review-explanation-loading=""
+                aria-hidden="true"
+                className="flex h-10 shrink-0 flex-col justify-center gap-1.5"
+              >
+                <span className="block h-3.5 w-full rounded bg-muted/60 motion-safe:animate-pulse" />
+                <span className="block h-3.5 w-2/3 rounded bg-muted/60 motion-safe:animate-pulse" />
+              </span>
+            ) : explanation.status === "ready" ? (
+              <p
+                key={agent.id}
+                data-overview-review-explanation=""
+                className="selectable min-h-10 shrink-0 text-ui break-words text-foreground duration-200 motion-safe:animate-in motion-safe:fade-in-0"
+              >
+                {explanation.text}
+                {pickLine && (
+                  <>
+                    {" "}
+                    <span data-supervisor-pick="">{pickLine}</span>
+                  </>
+                )}
+              </p>
+            ) : (
+              <>
+                {explanation.status !== "skipped" && message && (
+                  <PlainMessage key={agent.id} text={message} />
+                )}
+                {pickLine && (
+                  <p className="selectable text-ui break-words text-foreground">
+                    <span data-supervisor-pick="">{pickLine}</span>
+                  </p>
+                )}
+              </>
+            )}
+          </div>
         )}
-        {/* The Supervisor's pick, one muted line; nothing is answered for the person. */}
-        {pick && (
+        {/* Under a Supervisor update, the pick is one muted line; nothing is answered for the
+          person. */}
+        {inline && pick && (
           <p data-supervisor-pick="" className="shrink-0 text-xs break-words text-muted-foreground">
             My pick: {pick}
           </p>
@@ -269,11 +306,7 @@ export function OverviewReview({
             actions={answers}
             frameless={inline}
             plain={!inline}
-            recommended={
-              supervisorExplainKey(agent, "request") === `${agent.id}:${pending.id}`
-                ? pickOf(explanation)
-                : undefined
-            }
+            recommended={recommended}
           />
         )}
         {/* Under a row, a question's answer right under its choices; asking is on the row's line. */}
