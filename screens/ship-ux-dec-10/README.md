@@ -730,6 +730,19 @@ Supervisor's page scrolled under its avatar).
   approval and back; a click on a Needs you row's chat name opened the popup; on the Supervisor's
   page no message reads behind the avatar, its name or the label.
 
+### The walkthrough fixes on feat/supervisor-customize (merge 0400b603)
+
+- ship/ux-dec-10 merged with a merge commit. Conflicts: the imports of the popup and of the
+  Overview card (both sides kept: this branch's saved name, ship's measuring and anchoring) and
+  this README (both kept). The seven fixes came in otherwise unchanged; the card's chat name, now
+  plain text, keeps the saved name for the Supervisor's own item.
+- Checks at 0400b603: format, type-check pass; lint 0 errors (the same 2 warnings). Unit tests:
+  desktop 1203, daemon 894, protocol 82, mobile 251, client-core 93, daemon-client 56,
+  api-client 76. Specs: supervisor-overview, supervisor-status and supervisor-bots 35 of 35;
+  supervisor and supervisor-mentions 18 of 18; supervisor-customize and its phone spec 6 of 6.
+- Hand check, light and dark, the same cases as on ship: all as there, with the character on the
+  Supervisor's page over its solid backing. Screenshots in `screens/walkthrough-fixes/feat/`.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the
