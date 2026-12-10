@@ -41,6 +41,21 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   supervisor and supervisor-status 28 (the dictation-shortcut test failed once in the full run and
   passed alone; it does not touch the Board), mobile e2e 80. All pass.
 
+### A3 list-rows-match-target: done
+
+- Each desktop List row is one line in fixed columns: the group mark, the chat's name (a column of
+  its own width, the same on every row), the sentence (the spare width, then "N files changed"),
+  the answers, "Ask Supervisor", the workspace (its own quiet column, only when several are on
+  screen), and the age. The "Workspace / " prefix went.
+- Group headers stay full-width bands. From 1280 wide nothing is cut with "…": the name, the
+  sentence and the workspace wrap instead.
+- Below a 720px List the workspace column moves under the chat's name, so the line still fits.
+- Specs updated: supervisor-overview (row columns; the narrow-window checks now start at 860 wide,
+  where a row holds two answers, asking, and the columns).
+- Checks: format, lint, type-check, unit tests (1138), supervisor-overview 13, supervisor,
+  supervisor-status and supervisor-bots 36 (the dictation-shortcut test again failed only in the
+  full run and passed alone).
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the
@@ -51,5 +66,10 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   the Supervisor's composer.
 - DECISION: "N files changed" on a Working card shows only once the daemon's brief for the turn
   has a count; the app does not count files itself (that would need a daemon change).
+- DECISION: Below a 720px List the workspace shows under the chat's name rather than in its own
+  column; a separate column does not fit beside two answers and asking at that width.
+- DECISION: The supervisor.spec "Escape stops the Supervisor's running turn and the dictation
+  shortcut" test fails when run after the other Supervisor specs and passes alone, on A2 and A3
+  alike. It does not touch Overview; logged, not fixed.
 - DECISION: A Done card shows no failed mark and no sentence, as the target asks ("name,
   workspace, day"). A failure still waiting on the person is in Needs you.

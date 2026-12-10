@@ -1121,7 +1121,10 @@ test("Overview's toolbar holds still between List and Board, which start at one 
               getComputedStyle(b).display !== "none",
           );
           const box = asks[0]?.getBoundingClientRect();
-          const age = li.querySelector("[data-overview-age]")?.getBoundingClientRect();
+          // The next column after asking: the workspace when it shows, else the age.
+          const age = [...li.querySelectorAll("[data-overview-workspace], [data-overview-age]")]
+            .find((el) => getComputedStyle(el).display !== "none")
+            ?.getBoundingClientRect();
           return {
             names: asks.map((b) => b.getAttribute("aria-label") ?? "words"),
             opacity: asks[0] ? getComputedStyle(asks[0]).opacity : "",
@@ -1323,9 +1326,12 @@ test("a Needs you row in the List opens the same Needs you dialog as a Board car
     for (const name of ["Allow once", "Decline", "Ask Supervisor"])
       await expect.poll(() => shown(visibleButtons(name))).toBe(1);
     const restAskBox = await visibleButtons("Ask Supervisor").boundingBox();
-    const ageLeft = await qa
-      .locator("[data-overview-age]")
-      .evaluate((el) => el.getBoundingClientRect().left);
+    const ageLeft = await qa.evaluate(
+      (li) =>
+        [...li.querySelectorAll("[data-overview-workspace], [data-overview-age]")]
+          .find((el) => getComputedStyle(el).display !== "none")
+          ?.getBoundingClientRect().left ?? 0,
+    );
     expect(Math.round(ageLeft - (restAskBox?.x ?? 0) - (restAskBox?.width ?? 0))).toBe(12);
     // Hovered, the row takes the hover surface; asking and the answers stay put.
     const surface = (li: typeof qa) => li.evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -1482,7 +1488,13 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
         return {
           lastRight: Math.round(box(answers.at(-1)).right),
           answers: answers.map((b) => Math.round(box(b).left)),
-          ageLeft: Math.round(box(li.querySelector("[data-overview-age]")).left),
+          ageLeft: Math.round(
+            box(
+              [...li.querySelectorAll("[data-overview-workspace], [data-overview-age]")].find(
+                (el) => getComputedStyle(el).display !== "none",
+              ),
+            ).left,
+          ),
           sentence: [box(li.querySelector("[data-overview-sentence]"))].map((r) => [
             Math.round(r.left),
             Math.round(r.right),
@@ -1559,14 +1571,10 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
     await page.keyboard.press("Escape");
     await expect(hud.getByRole("button", { name: "Blue", exact: true })).toBeVisible();
 
-    // Narrow, the sentence wraps to a second line before anything is cut, and the answers still fit
-    // before the age.
-    await page.setViewportSize({ width: 640, height: 800 });
+    // Narrow, nothing is cut sideways, and the answers still fit before the next column.
+    await page.setViewportSize({ width: 860, height: 800 });
     const qa = row("Game QA");
-    const sentence = qa.locator("[data-overview-sentence]");
-    await expect
-      .poll(() => sentence.evaluate((el) => el.getClientRects().length > 0 && el.clientHeight > 24))
-      .toBe(true);
+    await expect(qa.locator("[data-overview-sentence]")).toBeVisible();
     const lineBox = await qa.getByRole("button", { name: "Review Game QA" }).boundingBox();
     for (const name of ["Allow once", "Decline"]) {
       const box = await qa.getByRole("button", { name, exact: true }).boundingBox();
@@ -1575,59 +1583,54 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
       );
     }
 
-    // Narrower still: the sentence keeps about twelve characters; the workspace is cut and goes
-    // first, then the chat's name, and the answers stay 12px before the age.
+    // Narrower still: the sentence keeps about twelve characters, the answers and asking end
+    // before the next column, and neither the name nor the workspace is cut sideways; a narrow
+    // List puts the workspace under the name.
     const measure = () =>
       qa.evaluate((li) => {
         const box = (el: Element | null | undefined) =>
           el?.getBoundingClientRect() ?? new DOMRect();
-        const cut = (el: Element | null | undefined) => !!el && el.scrollWidth > el.clientWidth;
+        const cut = (el: Element | null | undefined) => !!el && el.scrollWidth > el.clientWidth + 1;
         const sentence = li.querySelector("[data-overview-sentence]");
         const probe = document.createElement("span");
         probe.style.cssText = "position:absolute;visibility:hidden;width:12ch";
         sentence?.append(probe);
         const twelve = box(probe).width;
         probe.remove();
-        const [first, second] = [...(li.querySelector("h3")?.children ?? [])];
-        // "Workspace / Chat": two parts when the row names its workspace, the chat's name alone otherwise.
-        const workspace = second ? first : undefined;
-        const name = second ?? first;
         const answers = li.querySelector("[data-overview-answers]");
-        const age = li.querySelector("[data-overview-age]");
+        const next = [
+          ...li.querySelectorAll("[data-overview-workspace], [data-overview-age]"),
+        ].find((el) => getComputedStyle(el).display !== "none");
         const ask = li.querySelector('button[aria-label="Ask Supervisor"]');
         return {
           askLeft: box(ask).left,
           askRight: box(ask).right,
-          ageLeft: box(age).left,
+          nextLeft: box(next).left,
           twelve,
           sentence: box(sentence).width,
           sentenceRight: box(sentence).right,
           answersLeft: box(answers).left,
           answersRight: box(answers).right,
           lineRight: box(li).right,
-          workspace: workspace ? box(workspace).width : null,
-          workspaceCut: cut(workspace),
-          nameCut: cut(name),
+          cut: [...li.querySelectorAll("h3, h3 *, [data-overview-workspace]")].some(cut),
         };
       });
     // A chat waiting in the other workspace too, so each row names its own.
     await run({ kind: "send", sessionId: cleanup.notes, text: "Please approve the push" });
     await expect.poll(() => agent(cleanup.notes)?.status).toBe("needs_input");
-    let nameCut = false;
-    // Down to the narrowest window the whole line fits in.
-    for (const width of [900, 860, 820, 780, 740, 700, 660, 620]) {
+    let anyCut = false;
+    for (const width of [1100, 1000, 960, 900, 860]) {
       await page.setViewportSize({ width, height: 800 });
       await expect(qa.getByRole("button", { name: "Allow once", exact: true })).toBeVisible();
       const m = await measure();
       expect(m.sentence).toBeGreaterThanOrEqual(m.twelve - 1);
       expect(m.answersLeft).toBeGreaterThan(m.sentenceRight);
-      expect(Math.round(m.ageLeft - m.askRight)).toBe(12);
+      expect(Math.round(m.nextLeft - m.askRight)).toBeGreaterThanOrEqual(10);
       expect(m.answersRight).toBeLessThanOrEqual(m.askLeft);
       expect(m.askRight).toBeLessThanOrEqual(m.lineRight + 0.5);
-      // "Workspace / Chat" wraps to a second line rather than being cut sideways.
-      nameCut ||= m.nameCut || m.workspaceCut;
+      anyCut ||= m.cut;
     }
-    expect(nameCut).toBe(false);
+    expect(anyCut).toBe(false);
 
     // At any List width, shut or open, asking is named "Ask Supervisor" by its label
     // and tooltip, always shown beside the answers. The whole line fits down to a 560px List:

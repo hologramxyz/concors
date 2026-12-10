@@ -52,9 +52,6 @@ export function GroupIcon({
   );
 }
 
-/** About how many characters of a List row's sentence stay, however narrow the window. */
-const SENTENCE_KEPT = 12;
-
 /**
  * One chat on Overview, always in this order: its title, one plain sentence on where it stands
  * (what it needs, what it is doing now in its live line's words, or what it finished), how many
@@ -323,47 +320,58 @@ export function OverviewCard({
     );
   else
     body = (
-      // At the List's edges, as its group's header: the mark under the header's, the name under
-      // its label, the age as far from the right edge. At least 44px tall, so one row's answers
-      // stand clear of the next's; taller when its title or sentence wraps.
-      <div className="pointer-events-none relative flex min-h-[44px] min-w-0 items-center gap-2 px-3.5">
-        <GroupIcon group={row.group} failed={failed} />
-        {/* Mark, "Workspace / Chat", then the sentence, in the room the right-hand column leaves.
-            Short of room, each wraps to a second line before it is cut; the sentence gives way
-            first, down to about twelve characters wide (it shrinks far faster than the name), so
-            it never goes while its answers show. */}
-        <div className="@container/line flex min-w-[calc(12ch+var(--spacing)*2)] flex-1 items-center gap-2 text-ui">
-          {/* Its own width, up to about 40% of the room between the mark and the right-hand group
-              (never less than about twelve characters). From 1280 wide up it never shrinks below
-              that, so the sentence after it wraps first; narrower, both wrap as they must. */}
-          {nameLine("max-w-[max(12ch,40cqw)] min-w-0 text-ui xl:shrink-0")}
+      // One line in fixed columns, the same on every row so they line up down the List: the mark,
+      // the chat's name, the sentence (the spare width, then how many files it changed), the
+      // answers, asking, the workspace when several are on screen, and the age. At least 44px
+      // tall; a long name or sentence wraps rather than being cut (from 1280 wide up, never cut).
+      <div className="pointer-events-none relative flex min-h-[44px] min-w-0 items-center gap-[12px] px-3.5 py-1 text-ui">
+        <span className="-mr-[calc(12px-var(--spacing)*2)] flex shrink-0">
+          <GroupIcon group={row.group} failed={failed} />
+        </span>
+        <h3
+          data-overview-name=""
+          className="w-[clamp(6rem,20cqw,13rem)] shrink-0 break-words"
+          title={name}
+        >
+          <span className="line-clamp-2">
+            {chatName("inline font-medium break-words text-foreground")}
+          </span>
+          {/* Short of room, the workspace under the name instead of in its own column. */}
+          {workspace && (
+            <span className={cn("line-clamp-1 break-all @[720px]/list:hidden", quiet)}>
+              {workspace}
+            </span>
+          )}
+        </h3>
+        <div className="flex min-w-[12ch] flex-1 items-baseline gap-2">
           <p
             data-overview-sentence=""
-            className={cn(
-              "line-clamp-2 text-ui break-words",
-              sentence.length > SENTENCE_KEPT ? "min-w-[12ch] shrink-[1000]" : "min-w-fit",
-              stands,
-            )}
+            className={cn("line-clamp-2 min-w-0 flex-1 break-words xl:line-clamp-none", stands)}
           >
             {sentence}
           </p>
+          {changed()}
         </div>
-        {changed()}
-        {/* The answers and asking in a column of their own at the right, ending 12px before the
-            age, at rest, hovered, open or shut. Ages line up in a slot of their own: "now", "5m",
-            "12h", "3d". */}
-        <span className="flex shrink-0 items-center gap-[12px]">
-          {/* The answers, then asking, always there on every row: an outline icon button as tall
-              as the answers, with the gap they keep between each other, so they read as one
-              group. Its right edge is one column down the List, 12px before the age; the answers
-              end just left of it, and when an open question's "Answer" goes, it stays put. */}
-          <span className="flex shrink-0 items-center gap-1.5">
-            {answers}
-            {ask()}
+        {/* The answers, then asking, always there on every row, ending where the next column
+            starts on every row. */}
+        <span data-overview-actions="" className="flex shrink-0 items-center gap-1.5">
+          {answers}
+          {ask()}
+        </span>
+        {workspace && (
+          <span
+            data-overview-workspace=""
+            className={cn(
+              "hidden w-[clamp(6rem,12cqw,10rem)] shrink-0 break-words @[720px]/list:line-clamp-2",
+              quiet,
+            )}
+          >
+            {workspace}
           </span>
-          <span data-overview-age="" className={cn("w-8 shrink-0 text-right", quiet)}>
-            {age}
-          </span>
+        )}
+        {/* Ages line up in a slot of their own: "now", "5m", "12h", "3d". */}
+        <span data-overview-age="" className={cn("w-8 shrink-0 text-right", quiet)}>
+          {age}
         </span>
       </div>
     );
