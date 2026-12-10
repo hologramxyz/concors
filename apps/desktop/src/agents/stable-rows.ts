@@ -57,7 +57,7 @@ export function sameMap<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): boole
 }
 
 interface Kept {
-  footers: { durations: Map<string, string>; hidden: Set<string> };
+  footers: { durations: Map<string, string>; hidden: Set<string>; interrupted: Set<string> };
   replies: Set<string>;
   sent: string[];
 }

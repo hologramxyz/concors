@@ -5,6 +5,7 @@ import { AgentAccountPrompt } from "./account-prompt";
 import { AgentLimitPrompt } from "./limit-prompt";
 import { completedTurnFooters } from "./duration";
 import { canFork, forkReplies, useForkChat } from "./fork";
+import { useShownThroughQuickSave } from "@/workspace/steady-save";
 import { AgentComposer } from "./composer";
 import { TimelineItem } from "./timeline-item";
 import { TurnActivity } from "./turn-activity";
@@ -68,7 +69,7 @@ import { hasConversation } from "./provider-switch";
 import { timelineView, type TimelineEntry } from "./thinking";
 import { keep, sameList, sameMap, sameSet } from "./stable-rows";
 import { PinnedSubAgents } from "./pinned-sub-agents";
-import { knownSubAgentRows, pinnedSubAgents } from "./running-sub-agents";
+import { knownSubAgentRows, runningSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
 import { SubAgentPanel } from "./sub-agent-view";
 
@@ -572,7 +573,10 @@ export function Chat({
         conversation.history,
         "footers",
         completedTurnFooters(conversation.items, activityByTurn),
-        (a, b) => sameMap(a.durations, b.durations) && sameSet(a.hidden, b.hidden),
+        (a, b) =>
+          sameMap(a.durations, b.durations) &&
+          sameSet(a.hidden, b.hidden) &&
+          sameSet(a.interrupted, b.interrupted),
       ),
     [conversation.history, conversation.items, activityByTurn],
   );
@@ -580,7 +584,7 @@ export function Chat({
     () => knownSubAgentRows(conversation.items, conversation.subAgents),
     [conversation.items, conversation.subAgents],
   );
-  const pinnedAgents = agent ? pinnedSubAgents(subAgentRows, agent) : [];
+  const pinnedAgents = agent ? runningSubAgents(subAgentRows, agent) : [];
   const latestPlan = conversation.items.findLast((item) => item.kind === "plan");
   const proposal = conversation.items.findLast(
     (item) => item.kind === "plan" && item.text.trim() && !item.presentation?.steps?.length,
@@ -604,6 +608,7 @@ export function Chat({
   // A new chat has nothing to load.
   const slowLoad = useSlowLoad(conversation.loading === "latest" && !fresh);
   const connected = canEdit && connection?.state.status === "ready";
+  const reachable = connection?.state.status === "ready";
   const canResume =
     agent &&
     conversation.ready &&
@@ -729,14 +734,12 @@ export function Chat({
           Implement plan
         </Button>
       )}
+      {/* They hide only while the machine is not ready, not while a workspace change saves:
+          their buttons ask the machine about accounts and touch nothing a save could race. */}
       {agent && (
-        <AgentAccountPrompt
-          agent={agent}
-          canEdit={!!connected}
-          onInstallPrompt={setInstallPrompt}
-        />
+        <AgentAccountPrompt agent={agent} canEdit={reachable} onInstallPrompt={setInstallPrompt} />
       )}
-      {agent && <AgentLimitPrompt agent={agent} canEdit={!!connected} />}
+      {agent && <AgentLimitPrompt agent={agent} canEdit={reachable} />}
     </>
   );
   const composer = agent && (
@@ -745,9 +748,9 @@ export function Chat({
       agent={agent}
       connected={!!connected && !busy}
       reachable={connection?.state.status === "ready"}
-      // `canEdit` is also false whenever the machine is not ready. The draft is kept on this
-      // device, so typing goes on while it reconnects; sending still waits for it.
-      writable={(canEdit || connection?.state.status !== "ready") && !busy}
+      // The draft is kept on this device, so typing goes on while the machine reconnects and while
+      // a workspace change (a resize, a new tab) is saving; only sending waits, through `connected`.
+      writable={!busy}
       onSend={latest}
       onInterrupt={interrupt}
       // The phone has no start screen, only the composer to say what a new chat is for.
@@ -774,6 +777,9 @@ export function Chat({
       compact={compact}
     />
   );
+  const forkReady = connected && !busy && !!agent && canFork(agent);
+  // A quick workspace save leaves the fork button in place, unusable, rather than hiding it.
+  const forkShown = useShownThroughQuickSave(forkReady);
   // Stable while its inputs are, so a turn whose rows did not change skips rendering.
   const renderRow = useCallback(
     (item: TimelineEntry) => {
@@ -795,19 +801,19 @@ export function Chat({
             // A turn still running has not said its last word yet.
             final={replies.has(item.id) && !(active && item.turnId === agent.turnId)}
             onFork={
-              connected &&
-              !busy &&
-              canFork(agent) &&
+              forkShown &&
+              agent &&
               replies.has(item.id) &&
               (agent.controls?.forkFromTurn || item.id === latestReply)
                 ? forkFrom
                 : undefined
             }
+            forkDisabled={!forkReady}
           />
         </div>
       );
     },
-    [footers, active, agent, connected, busy, replies, latestReply, forkFrom, tight],
+    [footers, active, agent, forkShown, forkReady, replies, latestReply, forkFrom, tight],
   );
   return (
     <SubAgentViewContext value={agent?.controls?.childHistory ? setSubAgent : null}>
@@ -870,6 +876,7 @@ export function Chat({
                         history={conversation.history}
                         rows={item.activity}
                         duration={footers.durations.get(item.id)}
+                        interrupted={footers.interrupted.has(item.id)}
                         renderRow={renderRow}
                       />
                     ) : (

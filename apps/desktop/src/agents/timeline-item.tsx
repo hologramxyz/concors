@@ -120,7 +120,8 @@ export const TimelineItem = memo(
     before.live === next.live &&
     before.animate === next.animate &&
     before.final === next.final &&
-    before.onFork === next.onFork,
+    before.onFork === next.onFork &&
+    before.forkDisabled === next.forkDisabled,
 );
 function TimelineItemRow({
   item,
@@ -129,6 +130,7 @@ function TimelineItemRow({
   animate = true,
   final = true,
   onFork,
+  forkDisabled = false,
 }: {
   item: TimelineEntry;
   workedFor?: string | undefined;
@@ -143,6 +145,8 @@ function TimelineItemRow({
   final?: boolean;
   /** Set on a turn's last reply when the chat can be forked from there. */
   onFork?: ((turnId: string) => void) | undefined;
+  /** The fork button stays in place but can't be used, as during a quick workspace save. */
+  forkDisabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   // A tool card's summary line, to tell when its command is cut off (set only for a tool card).
@@ -157,6 +161,8 @@ function TimelineItemRow({
     return <ToolGroup first={item} items={item.group} live={live} animate={animate} />;
   if (item.kind === "user" || item.kind === "assistant") {
     const message = item.kind === "user" ? splitSupervisorReferences(item.text) : null;
+    // A turn under a second has no time worth showing; the activity row drops "0s" the same way.
+    const worked = workedFor === "0s" ? undefined : workedFor;
     return (
       <article
         className={
@@ -203,7 +209,7 @@ function TimelineItemRow({
             <AgentMarkdown item={item}>{item.text}</AgentMarkdown>
           )}
         </div>
-        {item.kind === "assistant" && !running && (final || onFork || workedFor) && (
+        {item.kind === "assistant" && !running && (final || onFork || worked) && (
           <div className="mt-2 flex items-center gap-2">
             {final && <CopyButton text={item.text} />}
             {onFork && (
@@ -211,6 +217,7 @@ function TimelineItemRow({
                 <button
                   type="button"
                   aria-label="Fork from here"
+                  disabled={forkDisabled}
                   className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                   onClick={() => onFork(item.turnId)}
                 >
@@ -218,9 +225,7 @@ function TimelineItemRow({
                 </button>
               </SidebarTooltip>
             )}
-            {workedFor && (
-              <span className="text-xs text-muted-foreground">Worked for {workedFor}</span>
-            )}
+            {worked && <span className="text-xs text-muted-foreground">Worked for {worked}</span>}
           </div>
         )}
       </article>
@@ -248,18 +253,27 @@ function TimelineItemRow({
       />
     );
   if (item.kind === "system" && item.origin) return <SupervisorNotice item={item} />;
-  if (item.kind === "system")
+  if (item.kind === "system") {
+    const worked =
+      item.id === `turn:${item.turnId}` && item.status === "completed" && /^\d+s$/.test(item.text)
+        ? formatDuration(Number(item.text.slice(0, -1)))
+        : null;
+    // A turn under a second has no time worth a line; the reply footer drops "0s" the same way.
+    if (worked === "0s") return null;
+    // A stopped turn with no activity row to say so says only that: its seconds are not a result.
+    const stopped = item.id === `turn:${item.turnId}` && item.status === "interrupted";
     return (
       <article className="flex items-center gap-2 text-sm text-muted-foreground">
         <span className="min-w-0 break-words whitespace-pre-wrap">
-          {item.id === `turn:${item.turnId}` &&
-          item.status === "completed" &&
-          /^\d+s$/.test(item.text)
-            ? `Worked for ${formatDuration(Number(item.text.slice(0, -1)))}`
-            : `${item.title}${item.text ? `: ${item.text}` : ""}`}
+          {worked
+            ? `Worked for ${worked}`
+            : stopped
+              ? item.title
+              : `${item.title}${item.text ? `: ${item.text}` : ""}`}
         </span>
       </article>
     );
+  }
   const detail = toolDetail(item);
   const display = buildToolCallDisplayModel({
     name: toolDisplayName(item.title),

@@ -645,13 +645,14 @@ test("folder workspaces and shared settings remain available from the sidebar", 
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
   await ui.getByRole("button", { name: "Open workspace menu", exact: true }).click();
   await ui.getByRole("button", { name: "Open folder", exact: true }).click();
+  await ui.getByRole("button", { name: "Type a path", exact: true }).click();
   await ui
     .getByRole("textbox", { name: "Folder path", exact: true })
     .fill("/home/demo/Phone project");
-  await ui.getByRole("button", { name: "Go", exact: true }).click();
+  await ui.getByRole("textbox", { name: "Folder path", exact: true }).press("Enter");
   await ui
     .getByRole("dialog", { name: "Open folder", exact: true })
-    .getByRole("button", { name: "Open folder", exact: true })
+    .getByRole("button", { name: "Open Phone project", exact: true })
     .click();
   await expect(ui.getByRole("dialog", { name: "Open folder" })).toHaveCount(0);
   await expect(switcher(ui)).toContainText("Phone project");

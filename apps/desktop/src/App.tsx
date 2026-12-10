@@ -1,11 +1,11 @@
 import { OverviewPage } from "@/supervisor/overview-page";
-import { X } from "lucide-react";
+import { LoaderCircle, X } from "lucide-react";
 import { webhookHostname } from "@/webhooks/helpers";
 import { allPullRequests, type PullRequestsView } from "@/pull-requests/view";
 import { StartupScreen } from "@/startup/startup-screen";
 import { WindowControls, StandaloneWindowBar } from "@/window/controls";
 import { useWindowChrome } from "@/window/context";
-import { isTauri } from "@/tauri";
+import { isTauri, pickFolder } from "@/tauri";
 import { Button } from "@/components/ui/button";
 import { ColorThemeProvider } from "@/theme/color-theme-provider";
 import { useColorThemePreference } from "@/theme/use-color-theme";
@@ -79,6 +79,13 @@ import {
 import { useNewWorkspace } from "@/workspace/use-new-workspace";
 import { ProjectSetupDialog } from "@/workspace/project-setup-dialog";
 import {
+  openFolder,
+  sameFolder,
+  systemWindowStart,
+  type InAppStart,
+} from "@/workspace/open-folder";
+import { projectSetupDone, SETUP_LIMIT_MS, startProject } from "@/workspace/start-project";
+import {
   LOCAL_HOST,
   loadHosts,
   loadSelectedMachineId,
@@ -94,8 +101,9 @@ import { hasFinishedOrBypassedSetup, useSetupRecord } from "@/setup/store";
 import { APP_VERSION } from "@/version";
 import { dismissWhatsNew, useWhatsNew } from "@/whats-new/store";
 import { UpdatedToast, Walkthrough } from "@/whats-new/walkthrough";
-import { machineListResource, SETTLING_POLL_MS } from "@/machines/use-machines";
+import { machineListResource, SETTLING_POLL_MS, useMachineList } from "@/machines/use-machines";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
+import { holdLookForSave, useSteadyLook } from "@/workspace/steady-save";
 
 const subscribeToNothing = () => () => undefined;
 const noPendingChunk = () => true;
@@ -185,10 +193,6 @@ function AppContent() {
   const [selectionHost, setSelectionHost] = useState<{ scope: string; host: Host } | null>(null);
   const [addingProject, setAddingProject] = useState<"open" | "clone" | null>(null);
   const projectDialogTrigger = useRef<HTMLElement | null>(null);
-  const openProjectDialog = (mode: "open" | "clone", trigger?: HTMLElement | null) => {
-    projectDialogTrigger.current = trigger ?? null;
-    setAddingProject(mode);
-  };
   const cancelProjectDialog = () => {
     setAddingProject(null);
     const trigger = projectDialogTrigger.current;
@@ -207,6 +211,8 @@ function AppContent() {
     readonly message: string;
   } | null>(null);
   const [pending, setPending] = useState(false);
+  // Only the look waits: what `pending` disables is disabled at once, as it always was.
+  const busyLook = useSteadyLook(pending);
   const theme = useTheme();
   const colorTheme = useColorThemePreference();
   const corners = useCornerStyle();
@@ -247,6 +253,9 @@ function AppContent() {
     runtimeUser && startupFailure?.user === runtimeUser ? startupFailure.message : null;
   const selectedHost = selectionHost?.scope === hostScope ? selectionHost.host : LOCAL_HOST;
   const selectedMachineId = selectedHost.machineId;
+  // The same list the machine switcher reads, from its cache: whether there is more than one machine.
+  const machineList = useMachineList(organizationId, !!organizationId);
+  const otherMachines = !!machineList.data?.some((machine) => machine.status !== "deleted");
   const endpoint = useMemo(
     () => resolveHostEndpoint(selectedHost, localEndpoint),
     [selectedHost, localEndpoint],
@@ -384,6 +393,60 @@ function AppContent() {
 
   const transport = connection.transport;
   const newWorkspace = useNewWorkspace(transport);
+  // Where the in-app Open folder dialog starts, when a folder from the system window failed to open.
+  const localSelected = useRef(selectedHost.machineId === "local");
+  const openDialog = useRef(addingProject);
+  useEffect(() => {
+    localSelected.current = selectedHost.machineId === "local";
+    openDialog.current = addingProject;
+  });
+  const [folderStart, setFolderStart] = useState<InAppStart | null>(null);
+  // Folders picked in the system window that are still being set up, newest last.
+  const opening = useRef<string[]>([]);
+  const [openingFolder, setOpeningFolder] = useState(false);
+  const openProjectDialog = (mode: "open" | "clone", trigger?: HTMLElement | null) => {
+    projectDialogTrigger.current = trigger ?? null;
+    if (mode === "clone") return setAddingProject(mode);
+    // On this computer in the desktop app, the system's own folder window; elsewhere, the in-app one.
+    void openFolder({
+      desktop: isTauri(),
+      local: selectedHost.machineId === "local",
+      start: systemWindowStart(transport?.workspace),
+      pick: pickFolder,
+      // The same request the in-app dialog's Open button sends, and done when its setup is.
+      openPicked: async (directory) => {
+        const current = transport?.workspace;
+        if (!transport || !current) throw new Error("Could not start project setup");
+        const id = crypto.randomUUID();
+        // The limit runs from the moment the system window closed, the request included.
+        const deadline = Date.now() + SETUP_LIMIT_MS;
+        opening.current.push(sameFolder(directory));
+        setOpeningFolder(true);
+        try {
+          await startProject(transport, {
+            epoch: current.epoch,
+            id,
+            mode: "open",
+            directory,
+            repository: "",
+          });
+          await projectSetupDone(transport, id, Math.max(0, deadline - Date.now()));
+          if (localSelected.current) setView("projects");
+        } finally {
+          opening.current = opening.current.filter((folder) => folder !== sameFolder(directory));
+          setOpeningFolder(opening.current.length > 0);
+        }
+      },
+      isOpening: (directory) => opening.current.includes(sameFolder(directory)),
+      showInApp: (at) => {
+        // A failure that comes back later does not take over a dialog opened meanwhile, nor open
+        // on another machine chosen meanwhile.
+        if (at && (!localSelected.current || openDialog.current)) return;
+        setFolderStart(at ?? null);
+        setAddingProject("open");
+      },
+    });
+  };
   const startWorkspace = () => {
     setView("projects");
     newWorkspace.start();
@@ -574,6 +637,8 @@ function AppContent() {
     // A selection shows at once and is not version-checked, so it never holds up the next action.
     if (operation.kind === "selection.set") return connection.execute(operation);
     const closing = background.closing(operation);
+    // The controls this save disables keep their look while it is quick (see `steady-save.ts`).
+    holdLookForSave(busyLook);
     setPending(true);
     // Only the look: what `pending` disables stays disabled, see `data-steady-while-creating`.
     if (operation.kind === "tab.create") document.documentElement.dataset["creatingTab"] = "";
@@ -949,6 +1014,20 @@ function AppContent() {
                       </div>
                       <FilesSidebar project={view === "projects" ? activeProject : undefined} />
                     </div>
+                    {openingFolder && selectedHost.machineId === "local" && (
+                      // The in-app dialog's own words while a project sets up, in the notice a new
+                      // workspace's error uses, from the system window closing to the workspace.
+                      <div
+                        role="status"
+                        className="fixed top-14 left-1/2 z-50 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-md border bg-popover p-3 text-ui shadow-md duration-200 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2"
+                      >
+                        <LoaderCircle
+                          aria-hidden="true"
+                          className="size-4 animate-spin motion-reduce:animate-none"
+                        />
+                        <span>Setting up your project…</span>
+                      </div>
+                    )}
                     {newWorkspace.error && (
                       <div
                         role="alert"
@@ -988,7 +1067,17 @@ function AppContent() {
                         // Connecting GitHub belongs to an account; without one, clone by URL.
                         githubEnabled={!!account}
                         machineId={selectedMachineId}
+                        // Named only when there are other machines it could be confused with.
+                        machineName={
+                          otherMachines
+                            ? selectedHost.machineId === "local"
+                              ? // Inside the title's sentence: "Open folder on this computer".
+                                "this computer"
+                              : selectedHost.label
+                            : undefined
+                        }
                         mode={addingProject}
+                        start={addingProject === "open" ? folderStart : null}
                         onClose={cancelProjectDialog}
                         onAdded={() => {
                           setAddingProject(null);

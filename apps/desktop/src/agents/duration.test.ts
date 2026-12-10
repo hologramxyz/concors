@@ -53,3 +53,26 @@ it("formats elapsed time across minute/hour boundaries and clamps clock skew", (
     "1h 0m",
   ]);
 });
+it("hides a turn under a second that has no reply or activity, and keeps a longer one", () => {
+  const result = completedTurnFooters([
+    item("turn:quick", "quick", "system", "0s"),
+    item("turn:slow", "slow", "system", "4s"),
+  ]);
+  expect([...result.durations]).toEqual([]);
+  expect([...result.hidden]).toEqual(["turn:quick"]);
+});
+
+it("lets an interrupted turn's activity say so, in place of its own line", () => {
+  const stopped = (turnId: string) => ({
+    ...item(`turn:${turnId}`, turnId, "system", "0s"),
+    title: "Interrupted",
+    status: "interrupted" as const,
+  });
+  const result = completedTurnFooters(
+    [stopped("one"), stopped("bare")],
+    new Map([["one", "activity:call"]]),
+  );
+  expect([...result.interrupted]).toEqual(["activity:call"]);
+  expect([...result.hidden]).toEqual(["turn:one"]);
+  expect(result.durations.size).toBe(0);
+});
