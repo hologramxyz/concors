@@ -6,7 +6,11 @@ import { AgentDraftScopeContext, useAgentDraft } from "@/agents/draft";
 import { askDraft } from "./ask-question";
 import { supervisorPane } from "./pane";
 import { supervisorAgentName } from "./reference-context";
-import { MAX_SUPERVISOR_REFERENCES, referenceLabel } from "./reference-text";
+import {
+  MAX_SUPERVISOR_REFERENCES,
+  referenceLabel,
+  withSupervisorReferences,
+} from "./reference-text";
 
 /**
  * The Supervisor's one conversation: opened on the daemon once the machine is connected, and the
@@ -52,14 +56,18 @@ export function useSupervisor(workspace: WorkspaceSnapshot | null, connected: bo
       project.name,
     ]),
   );
-  const ask = (worker: AgentInfo, quote?: string) => {
+  const referenceTo = (worker: AgentInfo) => {
     const label = referenceLabel(supervisorAgentName(worker));
-    const reference = {
+    return {
       id: worker.id,
       kind: "Agent" as const,
       label,
       workspace: names.get(worker.projectId) ?? "",
     };
+  };
+  const ask = (worker: AgentInfo, quote?: string) => {
+    const reference = referenceTo(worker);
+    const { label } = reference;
     draft.setReferences((refs) => [
       ...refs
         .filter((ref) => ref.kind !== reference.kind || ref.id !== reference.id)
@@ -67,6 +75,32 @@ export function useSupervisor(workspace: WorkspaceSnapshot | null, connected: bo
       reference,
     ]);
     draft.setDraft((text) => askDraft(text, label, quote));
+  };
+  const working = agent?.status === "working" || agent?.status === "starting";
+  /**
+   * Sends the person's words to the Supervisor about a chat, the chat mentioned as "Ask Supervisor"
+   * mentions it. While the Supervisor is busy nothing is sent: the words wait in its composer
+   * with the mention, as "Ask Supervisor" leaves them, and this resolves false.
+   */
+  const send = async (worker: AgentInfo, text: string): Promise<boolean> => {
+    const words = text.trim();
+    if (!words) return false;
+    const reference = referenceTo(worker);
+    if (!connection || !agent?.threadId || working) {
+      ask(worker);
+      draft.setDraft((current) => `${current.trimEnd()} ${words}`.trimStart());
+      return false;
+    }
+    const result = await connection.requestAgent(
+      {
+        kind: "send",
+        sessionId: agent.id,
+        text: withSupervisorReferences(`@${reference.label} ${words}`, [reference]),
+      },
+      crypto.randomUUID(),
+    );
+    if (result.outcome.status === "error") throw new Error(result.outcome.message);
+    return true;
   };
   // The phone app's native field has no textarea here; it is focused natively.
   const focusComposer = () =>
@@ -82,9 +116,10 @@ export function useSupervisor(workspace: WorkspaceSnapshot | null, connected: bo
     agent,
     supervisorId,
     paneId: pane?.id ?? null,
-    working: agent?.status === "working" || agent?.status === "starting",
+    working,
     canAsk: !!agent?.threadId && connected && !draft.busy && !draft.uncertain,
     ask,
+    send,
     setDraft: draft.setDraft,
     focusComposer,
   };

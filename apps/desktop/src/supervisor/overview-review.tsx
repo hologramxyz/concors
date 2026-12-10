@@ -1,5 +1,5 @@
 import { useContext, useLayoutEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, MessageCircle, X } from "lucide-react";
+import { ChevronDown, ChevronUp, X } from "lucide-react";
 import type { AgentPending } from "@concors/protocol";
 import { cn } from "cn";
 import { approvalDetails } from "@/agents/approval-details";
@@ -7,6 +7,7 @@ import { approvalParts, approvalSummary } from "@/agents/approval-summary";
 import { ApprovalDetailsView, ApprovalReview, PendingInput } from "@/agents/pending-input";
 import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { supervisorExplainKey } from "@concors/protocol";
 import { pickOf, plainParagraphs, useExplanation } from "./explanation";
 import { trimClampEnd } from "./finished-notice";
 import type { OverviewRow } from "./overview-model";
@@ -16,12 +17,12 @@ import { TryAgain } from "./try-again";
 import { supervisorAgentName } from "./reference-context";
 
 /**
- * What a Needs you item waits on, and its answers. In the dialog: a header that steps through the
- * items, its title and chat, then what it is. `inline`, under its List row's own line, which already
- * says what it needs, links its chat and holds asking and the answers: only the written explanation
- * (nothing while there is none), then the request: a command or a change behind "Show command" or
- * "Show changes", closed at first as in the dialog, anything else shown at once; or a question's
- * choices with their answer.
+ * What a Needs you item waits on, and its answers. In the Needs you dialog: a header that steps
+ * through the items, its title, its chat with how long it has waited, then what it is and its
+ * answers. `inline`, under a Supervisor update that already says what it needs: only the written
+ * explanation (nothing while there is none), then the request: a command or a change behind "Show
+ * command" or "Show changes", closed at first as in the dialog, anything else shown at once; or a
+ * question's choices with their answer.
  */
 export function OverviewReview({
   row,
@@ -33,9 +34,7 @@ export function OverviewReview({
   onMove,
   onClose,
   onOpen,
-  onAsk,
-  canAsk,
-  askLabel = "Ask Supervisor",
+  waited = "",
   inline = false,
   quiet = false,
   showPick = true,
@@ -50,7 +49,7 @@ export function OverviewReview({
   count?: number;
   onMove?: (direction: number) => void;
   onClose?: () => void;
-  /** Under its List row, expanded in place, rather than in the dialog. */
+  /** Under a Supervisor update, rather than in the dialog. */
   inline?: boolean;
   /** Inline, the explanation muted: under a Supervisor update, whose to-do leads in full ink. */
   quiet?: boolean;
@@ -58,11 +57,8 @@ export function OverviewReview({
   showPick?: boolean;
   /** Opens the item's chat, from its name. */
   onOpen: () => void;
-  /** Mentions the item's chat in the Supervisor's message, with what was selected in the card. */
-  onAsk: (quote?: string) => void;
-  canAsk: boolean;
-  /** "Ask <bot name>" on a bot's page. */
-  askLabel?: string;
+  /** In the dialog, how long it has waited, after the chat's name. */
+  waited?: string;
 }) {
   const { agent } = row;
   const pending = agent.pending[0];
@@ -100,43 +96,8 @@ export function OverviewReview({
     .some((text) => plain(text) === plain(said));
   // The brief carries a reply's start; a longer one shows where it was cut.
   const message = said && !repeats ? (said.length >= REPLY_LIMIT ? `${said}…` : said) : "";
-  const root = useRef<HTMLDivElement>(null);
-  // The words selected in the card when "Ask Supervisor" is pressed, taken as it is pressed, before
-  // anything can clear the selection.
-  const quote = useRef<string | undefined>(undefined);
-  const takeQuote = () => {
-    const selection = window.getSelection();
-    const inside = (node: Node | null) => !!node && !!root.current?.contains(node);
-    quote.current =
-      selection &&
-      !selection.isCollapsed &&
-      inside(selection.anchorNode) &&
-      inside(selection.focusNode)
-        ? selection.toString().trim() || undefined
-        : undefined;
-  };
   // Where a question's own answer goes, at the start of the card's one row of actions.
   const [answers, setAnswers] = useState<HTMLDivElement | null>(null);
-  // Quiet, with its icon, at the right edge, as on the row.
-  const ask = (
-    <button
-      type="button"
-      disabled={!canAsk}
-      className="mobile-hit-area ml-auto flex items-center gap-1 rounded text-xs text-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-      onPointerDown={takeQuote}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") takeQuote();
-      }}
-      onClick={() => {
-        if (quote.current === undefined) takeQuote();
-        onAsk(quote.current);
-        quote.current = undefined;
-      }}
-    >
-      <MessageCircle className="size-3.5" />
-      <span className="[text-box:trim-both_cap_alphabetic]">{askLabel}</span>
-    </button>
-  );
   // What the details control is called: what it shows, when it is a command or a change.
   const command = review?.kind === "command" || (!!approval && !review && !!row.needs?.code);
   const change = review?.kind === "write" || review?.kind === "edit";
@@ -160,7 +121,7 @@ export function OverviewReview({
     </>
   );
   return (
-    <div ref={root} className={cn("flex min-h-0 min-w-0 flex-col", inline ? "gap-2.5" : "gap-4")}>
+    <div className={cn("flex min-h-0 min-w-0 flex-col", inline ? "gap-2.5" : "gap-4")}>
       {!inline && (
         <div className="flex shrink-0 items-center gap-1">
           <span role="status" className="mr-auto text-sm">
@@ -198,16 +159,17 @@ export function OverviewReview({
           {/* Its workspace, and the chat's name, the way to it, linked as a Supervisor chat notice
             row links it. The Supervisor's own item has neither. */}
           {!agent.supervisor && (
-            <p className="text-xs break-words text-muted-foreground">
-              {workspace && `${workspace} / `}
+            <p className="flex flex-wrap items-baseline gap-x-2 text-xs break-words text-muted-foreground">
+              {workspace && <span>{workspace}</span>}
               <button
                 type="button"
                 role="link"
                 onClick={onOpen}
-                className="text-link rounded-sm text-left break-words underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="text-link min-w-0 rounded-sm text-left break-words underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 {supervisorAgentName(agent)}
               </button>
+              {waited && <span data-overview-review-waited="">{waited}</span>}
             </p>
           )}
         </div>
@@ -283,6 +245,11 @@ export function OverviewReview({
           title={row.needs?.text}
           actions={answers}
           frameless={inline}
+          recommended={
+            supervisorExplainKey(agent, "request") === `${agent.id}:${pending.id}`
+              ? pickOf(explanation)
+              : undefined
+          }
         />
       )}
       {/* Under a row, a question's answer right under its choices; asking is on the row's line. */}
@@ -316,7 +283,6 @@ export function OverviewReview({
           {pending?.kind === "questions" && (
             <div ref={setAnswers} className="flex flex-wrap items-center gap-1.5" />
           )}
-          {ask}
         </div>
       )}
     </div>
@@ -382,6 +348,7 @@ function QuestionAnswer({
   title,
   actions,
   frameless = false,
+  recommended,
 }: {
   sessionId: string;
   pending: AgentPending;
@@ -391,6 +358,8 @@ function QuestionAnswer({
   actions: HTMLElement | null;
   /** Straight on an open row's card, without the frame the dialog gives it. */
   frameless?: boolean;
+  /** The Supervisor's pick among its choices. */
+  recommended?: string | undefined;
 }) {
   const connection = useContext(TerminalConnectionContext);
   const [busy, setBusy] = useState(false);
@@ -403,6 +372,7 @@ function QuestionAnswer({
         embeddedTitle={title}
         embeddedActions={actions}
         frameless={frameless}
+        recommended={recommended}
         disabled={busy || connection?.state.status !== "ready"}
         onRespond={async (value) => {
           if (!connection || busy) return;

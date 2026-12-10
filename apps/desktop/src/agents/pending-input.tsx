@@ -20,6 +20,7 @@ export function PendingInput({
   embeddedActions,
   frameless = false,
   asker,
+  recommended,
   onRespond,
 }: {
   pending: AgentPending;
@@ -49,6 +50,8 @@ export function PendingInput({
    * the name of the provider it runs on.
    */
   asker?: string | undefined;
+  /** The Supervisor's pick among an embedded question's choices, marked "Recommended". */
+  recommended?: string | undefined;
   onRespond: (value: {
     decision?: "accept" | "decline" | "cancel";
     actionId?: string;
@@ -404,6 +407,14 @@ export function PendingInput({
                             <span className="min-w-0">
                               <span className={`block ${textSize} break-words text-foreground`}>
                                 {option.label}
+                                {embeddedQuestion && recommended === option.label && (
+                                  <span
+                                    data-recommended=""
+                                    className="ml-1.5 text-xs text-muted-foreground"
+                                  >
+                                    Recommended
+                                  </span>
+                                )}
                               </span>
                               {option.description && (
                                 <span className="mt-0.5 block text-xs break-words text-muted-foreground">

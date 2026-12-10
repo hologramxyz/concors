@@ -16,7 +16,6 @@ import {
   type OverviewRow,
 } from "./overview-model";
 import { GroupIcon, OverviewCard } from "./overview-card";
-import { shortPaths } from "./card-path";
 
 /** Whether Done lists every row: kept while the app is open, as the panel opens and closes. */
 let doneAllKept = false;
@@ -51,8 +50,9 @@ export function GroupCount({ group, count }: { group: string; count: number }) {
  * review, Done), each saying what it needs and what it last said, so chats need not be opened one
  * by one to know where they stand. All four always show, empty ones at 0, as the Board's columns
  * do. It is drawn with the sidebar's own parts
- * (sections, rows, dots, spinner), so the two read as one product. A Needs you row expands in
- * place on a desktop, one at a time, and opens its chat on a phone; any other row opens its chat.
+ * (sections, rows, dots, spinner), so the two read as one product. A Needs you row opens the
+ * Needs you dialog on a desktop, as a Board card does, and its chat on a phone; any other row
+ * opens its chat.
  */
 export function OverviewList({
   workspace,
@@ -64,6 +64,7 @@ export function OverviewList({
   onOpenAgent,
   canAsk,
   onAsk,
+  onReview,
   reviewing,
 }: {
   workspace: WorkspaceSnapshot | null;
@@ -77,8 +78,10 @@ export function OverviewList({
   reviewing: string | null;
   onOpenAgent: (sessionId: string) => void;
   canAsk: boolean;
-  /** Mentions the item's chat in the Supervisor's message, with what was selected to quote. */
-  onAsk: (agent: AgentInfo, quote?: string) => void;
+  /** Mentions the item's chat in the Supervisor's message. */
+  onAsk: (agent: AgentInfo) => void;
+  /** Opens the Needs you dialog on an item. */
+  onReview: (key: string) => void;
 }) {
   const names = new Map(
     [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])].map((project) => [
@@ -87,8 +90,6 @@ export function OverviewList({
     ]),
   );
   const [earlierOpen, setEarlierOpen] = useState(false);
-  // The one Needs you row open in place; opening another folds it.
-  const [expanded, setExpanded] = useState<string | null>(null);
   const [doneAll, setDoneAllState] = useState(doneAllKept);
   const setDoneAll = (next: boolean) => {
     doneAllKept = next;
@@ -133,16 +134,11 @@ export function OverviewList({
               now={now}
               onOpen={() => open(row.agent)}
               selected={!compact && reviewing === reviewKey(row)}
-              onAsk={(quote) => ask(row.agent, quote)}
+              onAsk={() => ask(row.agent)}
               canAsk={canAsk}
-              expand={
+              onReview={
                 !compact && row.group === "Needs you" && canReview(row)
-                  ? {
-                      open: expanded === reviewKey(row),
-                      onToggle: () =>
-                        setExpanded(expanded === reviewKey(row) ? null : reviewKey(row)),
-                      short: shortPaths(workspace, row.agent),
-                    }
+                  ? () => onReview(reviewKey(row))
                   : undefined
               }
             />

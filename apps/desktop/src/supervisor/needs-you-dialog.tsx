@@ -1,5 +1,13 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { ArrowUp } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
+import { shortAge } from "@/lib/format-date";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import type { ReviewState } from "./needs-you-rows";
 import { plainStatus } from "./plain-status";
@@ -8,9 +16,11 @@ import { reviewKey, severalWorkspaces, type OverviewRow } from "./overview-model
 import { OverviewReview } from "./overview-review";
 
 /**
- * The review of a Supervisor's Needs you items, as a centred dialog over the dimmed page: opened
- * from the header's Needs you line on the oldest item, or from an Overview row on that row's. Its
- * previous and next step through the rest; Escape, its close button and the dimmed area close it.
+ * The review of what needs the person, as a centred dialog over the dimmed page: opened from a List
+ * row or a Board card on that item, or from the Supervisor's Needs you label on the oldest. Its
+ * previous and next step through the rest; once an item is answered it moves on to the next one
+ * still waiting, and closes when none are left. Escape, its close button and the dimmed area close
+ * it. Under it, a reply box sends the person's words to the Supervisor about this item.
  */
 export function NeedsYouDialog({
   workspace,
@@ -18,9 +28,10 @@ export function NeedsYouDialog({
   review,
   setReview,
   names,
-  askLabel,
+  now,
+  supervisorName = "Supervisor",
   canAsk,
-  onAsk,
+  onSend,
   onOpenAgent,
 }: {
   workspace: WorkspaceSnapshot | null;
@@ -28,9 +39,11 @@ export function NeedsYouDialog({
   review: ReviewState | null;
   setReview: (next: ReviewState | null) => void;
   names: ReadonlyMap<string, string>;
-  askLabel: string;
+  now: number;
+  supervisorName?: string;
   canAsk: boolean;
-  onAsk: (agent: AgentInfo, quote?: string) => void;
+  /** Sends the person's words to the Supervisor with the item's chat mentioned. */
+  onSend: (agent: AgentInfo, text: string) => Promise<void>;
   onOpenAgent: (sessionId: string) => void;
 }) {
   const keys = rows.map(reviewKey);
@@ -40,16 +53,41 @@ export function NeedsYouDialog({
   // rows.
   const several = severalWorkspaces(rows);
   const short = shortPaths(workspace, active?.agent);
-  // An item answered while it shows gives way to the next one still waiting.
+  // An item answered while it shows gives way to the next one still waiting, or the first left
+  // before it; with none left it closes.
   useLayoutEffect(() => {
     if (!review || position >= 0) return;
-    const next = review.following.find((key) => keys.includes(key));
+    const next = review.following.find((key) => keys.includes(key)) ?? keys[0];
     setReview(next ? { key: next, following: keys.slice(keys.indexOf(next) + 1) } : null);
   });
+  const [reply, setReply] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   // Focus goes back to what opened it, unless the person went on to a chat or the composer.
   const returnFocus = useRef(true);
   const opener = useRef<HTMLElement | null>(null);
-  const close = () => setReview(null);
+  const close = () => {
+    setReview(null);
+    setReply("");
+    setError(null);
+  };
+  const age = active ? shortAge(active.updatedAt, now) : "";
+  const title = active ? plainStatus(active) : "";
+  const send = async () => {
+    if (!active || !reply.trim() || sending) return;
+    setSending(true);
+    setError(null);
+    try {
+      returnFocus.current = false;
+      await onSend(active.agent, reply);
+      close();
+    } catch (cause) {
+      returnFocus.current = true;
+      setError(cause instanceof Error ? cause.message : "Could not send");
+    } finally {
+      setSending(false);
+    }
+  };
   return (
     <Dialog open={!!active} onOpenChange={(next) => !next && close()}>
       <DialogContent
@@ -75,7 +113,8 @@ export function NeedsYouDialog({
           <OverviewReview
             row={active}
             workspace={several ? (names.get(active.agent.projectId) ?? "") : ""}
-            title={plainStatus(active)}
+            title={title}
+            waited={age === "now" ? "Waiting since just now" : `Waiting ${age}`}
             short={short}
             index={position}
             count={keys.length}
@@ -89,14 +128,54 @@ export function NeedsYouDialog({
               close();
               onOpenAgent(active.agent.id);
             }}
-            askLabel={askLabel}
-            onAsk={(quote) => {
-              returnFocus.current = false;
-              close();
-              onAsk(active.agent, quote);
-            }}
-            canAsk={canAsk}
           />
+        )}
+        {active && (
+          // Pinned under the item: words about it go to the Supervisor with its chat mentioned.
+          <form
+            data-needs-you-reply=""
+            className="-mx-5 mt-4 shrink-0 border-t px-5 pt-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void send();
+            }}
+          >
+            <InputGroup className="h-auto flex-col">
+              <InputGroupAddon align="block-start" className="min-w-0 font-normal">
+                <label
+                  htmlFor="needs-you-reply"
+                  className="line-clamp-1 min-w-0 text-xs break-all text-muted-foreground"
+                >
+                  {`About: ${title}`}
+                </label>
+              </InputGroupAddon>
+              <div className="flex w-full min-w-0 items-center">
+                <InputGroupInput
+                  id="needs-you-reply"
+                  value={reply}
+                  disabled={!canAsk || sending}
+                  placeholder={`Message ${supervisorName}`}
+                  maxLength={15000}
+                  onChange={(event) => setReply(event.target.value)}
+                />
+                <InputGroupButton
+                  type="submit"
+                  size="icon-xs"
+                  variant="default"
+                  aria-label={`Send to ${supervisorName}`}
+                  className="mr-1.5"
+                  disabled={!canAsk || sending || !reply.trim()}
+                >
+                  <ArrowUp />
+                </InputGroupButton>
+              </div>
+            </InputGroup>
+            {error && (
+              <p role="alert" className="mt-2 text-xs text-destructive">
+                {error}
+              </p>
+            )}
+          </form>
         )}
       </DialogContent>
     </Dialog>

@@ -278,11 +278,10 @@ test("Needs you reviews and answers approvals and questions in a dialog from the
       )
       .toBe(true);
     if (!(await card.count())) await question.click({ position: { x: 8, y: 6 } });
-    // One row of actions: the question's answer, then asking the Supervisor. Dismissing and
+    // One row of actions: the question's answer; asking is the reply box under it. Dismissing and
     // cancelling stay in the chat's own form.
     await expect(card.locator("[data-overview-review-actions]").getByRole("button")).toHaveText([
       "Submit answer",
-      "Ask Supervisor",
     ]);
     await expect(card.getByRole("button", { name: /Dismiss|Cancel turn/ })).toHaveCount(0);
     await card.getByRole("radio").first().click();
@@ -417,15 +416,11 @@ test("a Needs you card on the Board opens its review from anywhere but its chat'
     const reached: string[] = [];
     for (let i = 1; i <= 3; i++) {
       await expect(status).toHaveText(`Needs you ${i} of 3`);
-      reached.push(
-        (await card.locator("p.text-xs", { has: page.getByRole("link") }).textContent()) ?? "",
-      );
+      reached.push((await card.getByRole("link").first().textContent()) ?? "");
       if (i < 3) await next.click();
     }
     await expect(next).toBeDisabled();
-    expect(reached.map((line) => `Review ${line.split(" / ").at(-1)}`)).toEqual(
-      [...listed].reverse(),
-    );
+    expect(reached.map((line) => `Review ${line}`)).toEqual([...listed].reverse());
     for (let i = 2; i >= 1; i--) {
       await card.getByRole("button", { name: "Previous item" }).click();
       await expect(status).toHaveText(`Needs you ${i} of 3`);
@@ -439,7 +434,8 @@ test("a Needs you card on the Board opens its review from anywhere but its chat'
       .getByRole("button", { name: "Review HUD polish" })
       .click({ position: { x: 8, y: 6 } });
     await expect(card.getByRole("heading")).toHaveText("Stopped before your next message was sent");
-    await expect(card).toContainText("Star Catcher / HUD polish");
+    await expect(card).toContainText("Star Catcher");
+    await expect(card.getByRole("link", { name: "HUD polish", exact: true })).toBeVisible();
     const waiting = card.locator("[data-overview-review-details]");
     await expect(waiting).not.toContainText("Then the pause menu");
     await waiting.getByRole("button", { name: "Show details" }).click();
@@ -457,10 +453,10 @@ test("a Needs you card on the Board opens its review from anywhere but its chat'
     ).toBeVisible();
     await expect(status).toHaveText(/^Needs you [123] of 3$/);
     await expect(card.getByRole("button", { name: "Open chat" })).toHaveCount(0);
-    // Its one action is its row's "Review queue", at the left of the card's row of actions, with
-    // asking Supervisor at the right, as an approval's answers and asking are laid out.
+    // Its one action is its row's "Review queue", at the left of the card's row of actions, as an
+    // approval's answers are laid out.
     const actions = card.locator("[data-overview-review-actions]").getByRole("button");
-    await expect(actions).toHaveText(["Review queue", "Ask Supervisor"]);
+    await expect(actions).toHaveText(["Review queue"]);
     const sides = await card.evaluate((el) => {
       const named = (name: string) =>
         [...el.querySelectorAll("[data-overview-review-actions] button")]
@@ -470,13 +466,11 @@ test("a Needs you card on the Board opens its review from anywhere but its chat'
       const style = getComputedStyle(el);
       return {
         reviewLeft: Math.round((named("Review queue")?.left ?? 0) - box.left),
-        askRight: Math.round(box.right - (named("Ask Supervisor")?.right ?? 0)),
         padLeft: Math.round(parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth)),
         padRight: Math.round(parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth)),
       };
     });
     expect(sides.reviewLeft).toBe(sides.padLeft);
-    expect(sides.askRight).toBe(sides.padRight);
     // The same button as its row's, which opens the chat where the queue is resumed.
     // Behind the dialog, the page is hidden from assistive tech; the row is found by its markup.
     const rowButton = page
@@ -614,7 +608,7 @@ test("the review card says what the agent last said, and nothing twice", async (
     ).toEqual({ rule: "0px", indent: "0px", edge: 0 });
     await expect(card.getByRole("heading")).toHaveText("Wants to run a command");
     const actions = card.locator("[data-overview-review-actions]").getByRole("button");
-    const order = ["Allow once", "Decline", "Ask Supervisor"];
+    const order = ["Allow once", "Decline"];
     await expect(actions).toHaveText(order);
     // From the card's left edge, nothing pushed right; tabbing goes the same way.
     const lefts = async (buttons: typeof actions) =>
@@ -623,22 +617,11 @@ test("the review card says what the agent last said, and nothing twice", async (
     await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     const boxes = await lefts(actions);
     expect([...boxes].sort((a, b) => a - b)).toEqual(boxes);
-    // The answers start at the card's left edge; asking ends at its right edge.
-    const sides = await card.evaluate((el, askLabel) => {
-      const title = el.querySelector("h3")?.getBoundingClientRect();
-      const ask = [...el.querySelectorAll("button")]
-        .find((button) => button.textContent?.trim() === askLabel)
-        ?.getBoundingClientRect();
-      const box = el.getBoundingClientRect();
-      const style = getComputedStyle(el);
-      return {
-        left: title?.left ?? 0,
-        right: box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight),
-        askRight: ask?.right ?? 0,
-      };
-    }, "Ask Supervisor");
+    // The answers start at the card's left edge.
+    const sides = await card.evaluate((el) => ({
+      left: el.querySelector("h3")?.getBoundingClientRect().left ?? 0,
+    }));
     expect(Math.abs((boxes[0] ?? 0) - sides.left)).toBeLessThan(1);
-    expect(Math.abs(sides.askRight - sides.right)).toBeLessThan(1);
     await actions.first().focus();
     for (const name of order.slice(1)) {
       await page.keyboard.press("Tab");
@@ -666,7 +649,7 @@ test("the review card says what the agent last said, and nothing twice", async (
     expect([...rowBoxes].sort((a, b) => a - b)).toEqual(rowBoxes);
     const rowSides = await ownRow.evaluate((li) => {
       // The row's own line, under its toggle.
-      const content = li.querySelector(":scope > div > div") as HTMLElement;
+      const content = li.querySelector(":scope > div.relative") as HTMLElement;
       const box = content.getBoundingClientRect();
       const age = content.lastElementChild?.getBoundingClientRect();
       return {
@@ -710,38 +693,25 @@ test("the review card says what the agent last said, and nothing twice", async (
     await expect(card.getByRole("heading")).toHaveText("Which color?");
     await expect(message).toHaveCount(0);
 
-    // Every card can ask about its item: the chat is mentioned under the draft, nothing is sent.
-    const composer = page.getByRole("textbox", { name: "Message Codex", exact: true });
-    const log = page.getByTestId("supervisor-page").getByRole("log");
-    // The Supervisor's chat may not have a message yet, and then has no timeline.
-    const logText = async () => ((await log.count()) ? await log.textContent() : "");
-    const sent = await logText();
-    await card.getByRole("button", { name: "Ask Supervisor" }).click();
+    // Every card can ask about its item: the reply box under it sends the words to the
+    // Supervisor with the chat mentioned, and the Supervisor opens on them.
+    const reply = card.getByRole("textbox", { name: "About: Which color?" });
+    await expect(reply).toHaveAttribute("placeholder", "Message Supervisor");
+    await expect(card.getByRole("button", { name: "Send to Supervisor" })).toBeDisabled();
+    await reply.fill("Which one fits the HUD?");
+    await card.getByRole("button", { name: "Send to Supervisor" }).click();
     await expect(card).toHaveCount(0);
-    await expect(composer).toBeFocused();
-    await expect(composer).toHaveValue("@HUD polish ");
-    await composer.fill("Please look at two things.");
-    // With words selected in the card, they are quoted under the mention.
-    await open("Game QA");
-    await message.getByText("Before I run the tests:").selectText();
-    await card.getByRole("button", { name: "Ask Supervisor" }).click();
-    await expect(card).toHaveCount(0);
-    await expect(composer).toBeFocused();
-    await expect(composer).toHaveValue(
-      "Please look at two things. @Game QA\n\n> Before I run the tests:\n\n",
-    );
-    // A failed card has nothing to answer: it tries again, at the left, or asks.
+    const popup = page.locator("[data-supervisor-popup]");
+    await expect(popup).toBeVisible();
+    await expect(popup.getByRole("log")).toContainText("Which one fits the HUD?");
+    await expect(popup.getByRole("log")).toContainText("HUD polish");
+    await popup.getByRole("button", { name: "Close Supervisor" }).click();
+    // A failed card has nothing to answer: it tries again.
     await open("Release editor");
     await expect(card.locator("[data-overview-review-actions]").getByRole("button")).toHaveText([
       "Try again",
-      "Ask Supervisor",
     ]);
     await page.keyboard.press("Escape");
-    // Nothing was sent: the chat holds no message of the person's (the Supervisor's own rows about
-    // these chats may have arrived meanwhile).
-    expect(await logText()).not.toContain("Please look at two things.");
-    expect(sent).not.toContain("Please look at two things.");
-    await composer.fill("");
   } finally {
     off();
     control.disconnect();
@@ -898,7 +868,7 @@ test("the review fits in the window without scrolling its answer controls", asyn
     await expect.poll(geometry).toEqual([true, true, true]);
     await expect(card.getByRole("button", { name: "Allow once" })).toBeInViewport({ ratio: 1 });
     await expect(card.getByRole("button", { name: "Decline" })).toBeInViewport({ ratio: 1 });
-    await expect(card.getByRole("button", { name: "Ask Supervisor" })).toBeInViewport({
+    await expect(card.getByRole("button", { name: "Send to Supervisor" })).toBeInViewport({
       ratio: 1,
     });
     await card.getByRole("button", { name: "Close review" }).click();
@@ -1283,7 +1253,7 @@ test("finished work names the files it changed just before its age, and nothing 
   }
 });
 
-test("a Needs you row in the List expands in place, one at a time; the Board opens the dialog", async ({
+test("a Needs you row in the List opens the same Needs you dialog as a Board card", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -1386,129 +1356,63 @@ test("a Needs you row in the List expands in place, one at a time; the Board ope
     await page.keyboard.press("Tab");
     await expect(qa.locator(":focus")).toHaveCount(0);
 
-    // A click on the row, away from its buttons, expands it in place: no dialog.
+    // A click on the row, away from its buttons, opens the Needs you dialog on it: the row does
+    // not expand in place.
     await toggle("Game QA").click({ position: { x: 8, y: 6 } });
-    await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "true");
-    await expect(dialog).toHaveCount(0);
-    // The written explanation, the same as the dialog's, starting where "Workspace / Chat" does.
-    const explanation = qa.locator("[data-overview-review-explanation]");
-    await expect(explanation).toHaveText(/^It wants your OK before it goes on\./);
-    // Then the command, closed at first behind "Show command", as in the dialog.
-    await expect(qa.locator("[data-overview-review-details] pre")).toHaveCount(0);
-    await qa.getByRole("button", { name: "Show command" }).click();
-    await expect(qa.locator("[data-overview-review-details] pre")).toHaveText("pnpm test");
-    await expect(qa.locator("[data-overview-review-details]")).toContainText("Runs in ");
-    const edges = await qa.evaluate((li) =>
-      ["h3", "[data-overview-review-explanation]", "[data-overview-review-details]"].map(
-        (selector) => Math.round(li.querySelector(selector)?.getBoundingClientRect().left ?? -1),
-      ),
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("status")).toHaveText(/^Needs you \d of 3$/);
+    await expect(dialog.getByRole("heading")).toHaveText("Wants to run a command");
+    await expect(qa.locator("[data-overview-review-explanation]")).toHaveCount(0);
+    // The explanation, then the command closed behind "Show command".
+    await expect(dialog.locator("[data-overview-review-explanation]")).toHaveText(
+      /^It wants your OK before it goes on\./,
     );
-    expect(new Set(edges).size).toBe(1);
-    // Every action stays on the row's line: asking, shown while it is open, then the answers,
-    // where they were, each once. No footer, and no "Open chat": the chat's name is its link.
-    expect(await answerBoxes()).toEqual(before);
-    await expect(qa.locator("[data-overview-review-actions]")).toHaveCount(0);
-    await expect(qa.getByRole("link", { name: "Open chat" })).toHaveCount(0);
-    for (const name of ["Ask Supervisor", "Allow once", "Decline"])
-      await expect(visibleButtons(name)).toHaveCount(1);
-    await page.mouse.move(0, 0);
-    await expect(visibleButtons("Ask Supervisor")).toHaveCSS("opacity", "1");
-    const line = await toggle("Game QA").boundingBox();
-    const askBox = await visibleButtons("Ask Supervisor").boundingBox();
-    const allowBox = await visibleButtons("Allow once").boundingBox();
-    // On the row's line, just left of the answers.
-    expect(
-      askBox && line && askBox.y >= line.y && askBox.y + askBox.height <= line.y + line.height,
-    ).toBe(true);
-    expect(askBox?.x ?? 0).toBeGreaterThanOrEqual((allowBox?.x ?? 0) + (allowBox?.width ?? 0));
-    // Where it was at rest, across the line.
-    expect([askBox?.x, askBox?.width]).toEqual([restAskBox?.x, restAskBox?.width]);
-
-    // A second click folds it.
-    await toggle("Game QA").click({ position: { x: 8, y: 6 } });
-    await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "false");
-    await expect(explanation).toBeHidden();
-    await expect(visibleButtons("Allow once")).toHaveCount(1);
-    expect(await answerBoxes()).toEqual(before);
-
-    // One open at a time: opening another folds the first.
-    await toggle("Game QA").click({ position: { x: 8, y: 6 } });
-    await toggle("Release editor").click({ position: { x: 8, y: 6 } });
-    await expect(toggle("Release editor")).toHaveAttribute("aria-expanded", "true");
-    await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "false");
-    await expect(needsYou.locator("[data-overview-expanded]")).toHaveCount(1);
-
-    // Escape with focus inside folds it and gives the row its focus back.
-    await row("Release editor").getByRole("button", { name: "Allow once" }).focus();
+    await expect(dialog.locator("[data-overview-review-details] pre")).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Show command" }).click();
+    await expect(dialog.locator("[data-overview-review-details] pre")).toHaveText("pnpm test");
+    // The chat's name links it, with how long it has waited; the reply box is about this item.
+    await expect(dialog.getByRole("link", { name: "Game QA", exact: true })).toBeVisible();
+    await expect(dialog.locator("[data-overview-review-waited]")).toHaveText(/^Waiting /);
+    await expect(dialog.locator("[data-needs-you-reply] label")).toHaveText(
+      "About: Wants to run a command",
+    );
+    await expect(
+      dialog.getByRole("textbox", { name: "About: Wants to run a command" }),
+    ).toHaveAttribute("placeholder", "Message Supervisor");
+    // Escape closes it and gives the row its focus back; the row stayed one line.
     await page.keyboard.press("Escape");
-    await expect(toggle("Release editor")).toHaveAttribute("aria-expanded", "false");
-    await expect(toggle("Release editor")).toBeFocused();
+    await expect(dialog).toHaveCount(0);
+    await expect(toggle("Game QA")).toBeFocused();
+    expect(await answerBoxes()).toEqual(before);
 
-    // From the keyboard: Enter and Space toggle it; Tab goes to its name, asking, then its answers,
-    // in the order they sit.
-    await toggle("Game QA").focus();
+    // From the keyboard, Enter opens it too.
     await page.keyboard.press("Enter");
-    await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "true");
-    await page.keyboard.press("Tab");
-    await expect(qa.getByRole("link", { name: "Game QA", exact: true })).toBeFocused();
-    for (const name of ["Allow once", "Decline", "Ask Supervisor"]) {
-      await page.keyboard.press("Tab");
-      await expect(qa.getByRole("button", { name, exact: true })).toBeFocused();
-    }
-    await toggle("Game QA").focus();
-    await page.keyboard.press(" ");
-    await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "false");
-    await page.keyboard.press(" ");
-    await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "true");
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
 
-    // A question with one choice offers it on its line ("Blue"), shut or hovered, and none open;
-    // opened, its choices sit on the row's card with no frame of their own, and their one Submit
-    // is its answer.
+    // A question with one choice offers it on its line ("Blue"); its row opens the dialog, whose
+    // choices are full-width rows.
     const hud = row("HUD polish");
     await expect(hud.getByRole("button", { name: "Blue", exact: true })).toBeVisible();
-    await toggle("HUD polish").hover({ position: { x: 8, y: 6 } });
-    await expect(hud.getByRole("button", { name: "Blue", exact: true })).toBeVisible();
-    await expect.poll(() => shown(hud.getByRole("button", { name: "Ask Supervisor" }))).toBe(1);
     await toggle("HUD polish").click({ position: { x: 8, y: 6 } });
-    await expect(hud.getByRole("radio").first()).toBeVisible();
-    await expect(hud.getByRole("button", { name: /^Submit answer/ })).toHaveCount(1);
-    await expect(hud.getByRole("button", { name: "Blue", exact: true })).toHaveCount(0);
-    expect(
-      await hud
-        .locator("[data-pending-input]")
-        .evaluate((el) => getComputedStyle(el).borderTopWidth),
-    ).toBe("0px");
-    const edge = await hud.evaluate((li) => [
-      Math.round(li.querySelector("h3")?.getBoundingClientRect().left ?? -1),
-      Math.round(
-        li.querySelector("[data-pending-input] legend")?.getBoundingClientRect().left ?? -2,
-      ),
-    ]);
-    expect(edge[0]).toBe(edge[1]);
-    await toggle("Game QA").click({ position: { x: 8, y: 6 } });
-    await expect(toggle("Game QA")).toHaveAttribute("aria-expanded", "true");
+    await expect(dialog.getByRole("radio").first()).toBeVisible();
+    await page.keyboard.press("Escape");
 
-    // Answered on its line, open, the item leaves Needs you as it always has.
+    // Answered on its line, the item leaves Needs you as it always has, with no dialog.
     await visibleButtons("Decline").click();
     await expect(qa).toHaveCount(0);
+    await expect(dialog).toHaveCount(0);
 
-    // The Board's card still opens the dialog.
+    // The Board's card opens the same dialog.
     const column = await boardNeeds(page);
     await column
       .getByRole("button", { name: "Review Release editor" })
       .click({ position: { x: 8, y: 6 } });
     await expect(dialog).toBeVisible();
-    await page.keyboard.press("Escape");
+    await expect(dialog.locator("[data-needs-you-reply]")).toBeVisible();
+    // Its chat's name opens the chat.
+    await dialog.getByRole("link", { name: "Release editor", exact: true }).click();
     await expect(dialog).toHaveCount(0);
-
-    // Open, its chat's name still opens the chat.
-    await page
-      .getByRole("tablist", { name: "Overview view" })
-      .getByRole("tab", { name: "List" })
-      .click();
-    await toggle("Release editor").click({ position: { x: 8, y: 6 } });
-    await row("Release editor").getByRole("link", { name: "Release editor", exact: true }).click();
-    await expect(page.getByTestId("supervisor-page")).toHaveCount(0);
     await expect(page.getByRole("log").first()).toBeVisible();
   } finally {
     off();
@@ -1629,12 +1533,12 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
       "box-shadow",
       "none",
     );
-    // Open, the line keeps its 44px and its answers where they were.
+    // A click opens the Needs you dialog; the line keeps its 44px and its answers where they were.
+    const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
     await qaRow.getByRole("button", { name: "Review Game QA" }).click({ position: { x: 8, y: 6 } });
-    await expect(qaRow.getByRole("button", { name: "Review Game QA" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
     expect(
       Math.round(
         (await qaRow.getByRole("button", { name: "Review Game QA" }).boundingBox())?.height ?? 0,
@@ -1642,28 +1546,14 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
     ).toBe(44);
     expect((await layoutOf(qaRow)).answers).toEqual(restAt.answers);
     expect((await layoutOf(qaRow)).lastRight).toBe(restAt.lastRight);
-    await qaRow.getByRole("button", { name: "Review Game QA" }).click({ position: { x: 8, y: 6 } });
     await page.mouse.move(0, 0);
-    // A question's row opens on a click, and its choice hides while it is open: its choices are
-    // below.
+    // A question's row opens the dialog on its choices; its own choice stays on its line.
     const hud = row("HUD polish");
-    const hudAsk = async () =>
-      (await hud.getByRole("button", { name: "Ask Supervisor" }).boundingBox()) ?? null;
-    const hudAskAt = await hudAsk();
     await hud
       .getByRole("button", { name: "Review HUD polish" })
       .click({ position: { x: 8, y: 6 } });
-    await expect(hud.getByRole("button", { name: "Review HUD polish" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
-    await expect(hud.getByRole("button", { name: "Blue", exact: true })).toHaveCount(0);
-    // Asking stays where it was as the choice goes.
-    expect(await hudAsk()).toEqual(hudAskAt);
-    await expect(hud.getByRole("button", { name: /Submit answer/ })).toBeVisible();
-    await hud
-      .getByRole("button", { name: "Review HUD polish" })
-      .click({ position: { x: 8, y: 6 } });
+    await expect(dialog.getByRole("button", { name: /Submit answer/ })).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(hud.getByRole("button", { name: "Blue", exact: true })).toBeVisible();
 
     // Narrow, the sentence wraps to a second line before anything is cut, and the answers still fit
@@ -1760,7 +1650,7 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
     };
     const line = () =>
       qa.evaluate((li) => {
-        const body = li.querySelector(":scope > div.relative > div");
+        const body = li.querySelector(":scope > div.relative");
         const edge = li.getBoundingClientRect().right;
         const parts = [...(body?.querySelectorAll("*") ?? [])].filter(
           (el) => getComputedStyle(el).display !== "none",
@@ -1846,16 +1736,14 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
       await expect(askButton).toHaveAccessibleName("Ask Supervisor");
       await asks();
       await page.mouse.move(0, 0);
-      // Open, the same button, in the same place.
+      // A click opens the dialog; closed again, the line holds still.
       await review.click({ position: { x: 8, y: 6 } });
-      await expect(review).toHaveAttribute("aria-expanded", "true");
+      await expect(page.getByRole("dialog", { name: "Review Needs you item" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog", { name: "Review Needs you item" })).toHaveCount(0);
       await page.mouse.move(0, 0);
       asking(await line(), words);
-      // The line holds still; only the card grows below it.
-      expect({ ...(await layoutOf(qa)), height: restAt.height }).toEqual(restAt);
-      await asks();
-      await review.click({ position: { x: 8, y: 6 } });
-      await expect(review).toHaveAttribute("aria-expanded", "false");
+      expect(await layoutOf(qa)).toEqual(restAt);
     }
     await page.emulateMedia({ reducedMotion: "no-preference" });
   } finally {
@@ -1901,29 +1789,33 @@ test("every Needs you item offers its next step as a button, with commands and c
       await expect(row(chat).getByRole("button", { name: "Decline" })).toBeVisible();
     }
     // Opened, the raw command and the change stay closed, behind controls named for them.
+    const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
     await row("Game QA")
       .getByRole("button", { name: "Review Game QA" })
       .click({
         position: { x: 8, y: 6 },
       });
-    await expect(row("Game QA").locator("pre")).toHaveCount(0);
-    await expect(row("Game QA").getByRole("button", { name: "Show command" })).toBeVisible();
+    await expect(dialog.locator("pre")).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "Show command" })).toBeVisible();
+    await page.keyboard.press("Escape");
     await row("Release editor")
       .getByRole("button", { name: "Review Release editor" })
       .click({ position: { x: 8, y: 6 } });
-    await expect(row("Release editor").getByRole("button", { name: "Show changes" })).toBeVisible();
-    await expect(row("Release editor")).not.toContainText("night arrives sooner");
+    await expect(dialog.getByRole("button", { name: "Show changes" })).toBeVisible();
+    await expect(dialog).not.toContainText("night arrives sooner");
     // A question with choices: its choice answers it from the row, the chat never opened.
     await page.keyboard.press("Escape");
     await row("HUD polish").getByRole("button", { name: "Blue", exact: true }).click();
     await expect.poll(() => agent(cleanup.ui)?.pending.length ?? 0).toBe(0);
     await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
-    // A question in the person's own words: "Answer" opens its review in place, not the chat.
+    // A question in the person's own words: "Answer" opens the Needs you dialog, not the chat.
     await send(cleanup.ui, "primitive-form");
     const answer = row("HUD polish").getByRole("button", { name: "Answer", exact: true });
     await expect(answer).toBeVisible();
     await answer.click();
-    await expect(row("HUD polish").getByRole("textbox").first()).toBeVisible();
+    await expect(dialog.getByRole("textbox").first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
   } finally {
     off();

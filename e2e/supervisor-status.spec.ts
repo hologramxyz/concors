@@ -230,7 +230,9 @@ test("while open, a batch of changes makes one answer, and answering from a card
   }
 });
 
-test("the pick shows in the open List row and the Needs you dialog", async ({ page }) => {
+test("the pick shows in the Needs you dialog, from a List row or a Board card", async ({
+  page,
+}) => {
   test.setTimeout(120_000);
   const cleanup = await seedSupervisorWorkspaces(url, { delegate: false });
   const daemon = await connect();
@@ -245,15 +247,16 @@ test("the pick shows in the open List row and the Needs you dialog", async ({ pa
     const row = needsYou.locator("[data-overview-needs-row]").filter({
       has: page.getByRole("button", { name: "Review Game QA" }),
     });
+    const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
     await row.getByRole("button", { name: "Review Game QA" }).click({ position: { x: 8, y: 6 } });
-    await expect(row.locator("[data-supervisor-pick]")).toHaveText("My pick: allow", {
+    await expect(dialog.locator("[data-supervisor-pick]")).toHaveText("My pick: allow", {
       timeout: 20_000,
     });
-    await expect(row.getByRole("button", { name: "Allow once", exact: true })).toHaveAttribute(
+    await expect(dialog.getByRole("button", { name: "Allow once", exact: true })).toHaveAttribute(
       "data-picked",
       "true",
     );
-    await expect(row.getByRole("button", { name: "Allow once", exact: true })).toHaveAttribute(
+    await expect(dialog.getByRole("button", { name: "Allow once", exact: true })).toHaveAttribute(
       "data-variant",
       "secondary",
     );
@@ -265,12 +268,9 @@ test("the pick shows in the open List row and the Needs you dialog", async ({ pa
         await expect(answer).not.toHaveAttribute("data-picked");
       }
     };
-    // Shut, the row's answers are alike.
-    await row.getByRole("button", { name: "Review Game QA" }).click({ position: { x: 8, y: 6 } });
-    await expect(row.getByRole("button", { name: "Review Game QA" })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
+    // On the row itself, the answers are alike.
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
     await uniform(row);
     // The Board's card is alike too; it opens the dialog, which says the pick and emphasises it.
     await page
@@ -281,7 +281,6 @@ test("the pick shows in the open List row and the Needs you dialog", async ({ pa
     const card = column.locator("[data-overview-needs-row]").filter({ hasText: "Game QA" });
     await uniform(card);
     await card.getByRole("button", { name: "Review Game QA" }).click({ position: { x: 8, y: 6 } });
-    const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
     await expect(dialog.locator("[data-supervisor-pick]")).toHaveText("My pick: allow");
     await expect(dialog.getByRole("button", { name: "Allow once", exact: true })).toHaveAttribute(
       "data-picked",

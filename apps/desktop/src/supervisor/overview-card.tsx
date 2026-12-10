@@ -1,8 +1,7 @@
-import { useContext, useId, useRef, type ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { Check, XCircle } from "lucide-react";
 import { cn } from "cn";
 import { AgentLoadingIcon } from "@/agents/activity";
-import { Collapse } from "@/agents/collapse";
 import { Button } from "@/components/ui/button";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { shortAge } from "@/lib/format-date";
@@ -10,7 +9,6 @@ import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { AskButton } from "./ask-button";
 import { useExplanation } from "./explanation";
 import { reviewKey, type OverviewGroup, type OverviewRow } from "./overview-model";
-import { OverviewReview } from "./overview-review";
 import { useLiveWords } from "./live-words";
 import { plainStatus } from "./plain-status";
 import { QuickAnswer } from "./quick-answer";
@@ -66,13 +64,10 @@ const SENTENCE_KEPT = 12;
  * files, its age and its answers. On a phone, two lines (mark, name and age; where it stands), with
  * a Needs you item's answers and "Ask Supervisor" on a third, every line starting where the name
  * does. The workspace shows only when several are on screen. No model, no command, no path.
- * The whole item is one target: a Needs you item opens the review (on a phone, the chat), any
- * other its chat; its own controls sit above it. A desktop List's Needs you row instead expands in
- * place, like a to-do, into a card: under its line, why it waits and what it asks, shown at once.
- * Its answers sit on its line 12px after its sentence, always shown and in the same place open or
- * shut, the sentence giving way so they fit; a question offers its few short choices, or "Answer",
- * which opens it to its choices under the line. Asking sits at the right, shown while the row is
- * hovered, focused or open. Escape inside it folds it again.
+ * The whole item is one target: a Needs you item opens the Needs you dialog (on a phone, the
+ * chat), any other its chat; its own controls sit above it. A Needs you item's answers sit on it:
+ * Allow once and Decline, a question's few short choices, Try again; any other question's
+ * "Answer" opens the dialog.
  *
  * Two sizes only: the body size for names and where a List row stands, the small size for the rest.
  * Chat names in medium and the foreground colour; workspaces, ages, counts and where an item stands
@@ -88,7 +83,6 @@ export function OverviewCard({
   onReview,
   onAsk,
   canAsk,
-  expand,
 }: {
   row: OverviewRow;
   /** The chat's workspace, when items from several workspaces are on screen. */
@@ -101,39 +95,10 @@ export function OverviewCard({
   onOpen: () => void;
   /** Opens the review on it; absent on a phone and for rows that need nothing. */
   onReview?: (() => void) | undefined;
-  /** With what was selected in an expanded row's review, to quote. */
-  onAsk: (quote?: string) => void;
+  onAsk: () => void;
   canAsk: boolean;
-  /** A desktop List's Needs you row: it expands in place rather than opening the review dialog. */
-  expand?:
-    | {
-        open: boolean;
-        onToggle: () => void;
-        /** A path in its details as shown, as the dialog shows it. */
-        short: (path: string) => string;
-      }
-    | undefined;
 }) {
   const compact = useContext(CompactLayoutContext);
-  const panel = useId();
-  const toggle = useRef<HTMLButtonElement>(null);
-  const item = useRef<HTMLLIElement>(null);
-  const open = !!expand?.open;
-  // Open, the words selected in it when "Ask Supervisor" is pressed, taken as it is pressed, before
-  // anything can clear them: quoted in the message, as from the dialog.
-  const quote = useRef<string | undefined>(undefined);
-  const takeQuote = () => {
-    const selection = window.getSelection();
-    const inside = (node: Node | null) => !!node && !!item.current?.contains(node);
-    quote.current =
-      open &&
-      selection &&
-      !selection.isCollapsed &&
-      inside(selection.anchorNode) &&
-      inside(selection.focusNode)
-        ? selection.toString().trim() || undefined
-        : undefined;
-  };
   const { agent, needs } = row;
   const waiting = row.group === "Needs you";
   // The written explanation is the Needs you dialog's alone; asked for here still, as before, so the
@@ -165,12 +130,7 @@ export function OverviewCard({
       <AskButton
         label="Ask Supervisor"
         disabled={!canAsk}
-        onPointerDown={takeQuote}
-        onClick={() => {
-          if (quote.current === undefined) takeQuote();
-          onAsk(quote.current);
-          quote.current = undefined;
-        }}
+        onClick={() => onAsk()}
         outline
         // A List row has room for its words; a Board card keeps the icon.
         words={layout === "row"}
@@ -180,7 +140,7 @@ export function OverviewCard({
   // and shuts. A question with a few short choices offers them; any other question's is "Answer",
   // which opens its review (never its chat); open, its choices are its answers. A request nothing
   // here can answer (a plan, a change of permissions, a tool's form) opens its chat.
-  const answers = waiting && !(question && expand && open) && (
+  const answers = waiting && (
     <span data-overview-answers="" className="flex shrink-0 items-center gap-2">
       {quick && agent.pending[0] ? (
         <QuickAnswer
@@ -188,12 +148,8 @@ export function OverviewCard({
           agent={agent}
           pending={agent.pending[0]}
           className={control}
-          emphasis={expand ? open : compact}
+          emphasis={compact}
         />
-      ) : question && expand ? (
-        <Button size="xs" variant="outline" className={control} onClick={expand.onToggle}>
-          Answer
-        </Button>
       ) : approval && quickChoices(approval) ? (
         // Shut rows and Board cards show every answer alike; the pick is emphasised only where
         // "My pick" says it: an open row, the Needs you dialog, and a phone as before.
@@ -203,7 +159,7 @@ export function OverviewCard({
           pending={approval}
           className={control}
           outline
-          emphasis={expand ? open : compact}
+          emphasis={compact}
         />
       ) : failed ? (
         <TryAgain key={agent.turnId ?? agent.id} agent={agent} className={control} outline />
@@ -225,7 +181,7 @@ export function OverviewCard({
   );
   // The chat's name: on a Needs you item with a review, its own way to the chat.
   const chatName = (className: string) =>
-    onReview || expand ? (
+    onReview ? (
       <button
         type="button"
         role="link"
@@ -376,74 +332,6 @@ export function OverviewCard({
           </span>
         </span>
       </div>
-    );
-
-  if (expand)
-    return (
-      <li
-        ref={item}
-        data-overview-card={layout}
-        data-overview-needs-row=""
-        data-overview-expanded={open || undefined}
-        data-selected={selected || open || undefined}
-        className={cn(
-          // Hovered or focused, the List's row band: the sidebar's row tint at full strength, so it
-          // stands clear of the page and of the group's header band in light and dark.
-          "group/item min-w-0 rounded-md hover:bg-sidebar-accent has-[:focus-visible]:bg-sidebar-accent",
-          // Open, a card on the page, as the Board's. In dark, the raised surface dialogs sit on with
-          // the header band's own tint laid over it, so it reads lighter than the bands and a hovered
-          // row around it.
-          open &&
-            "rounded-lg bg-card ring-1 ring-border hover:bg-card has-[:focus-visible]:bg-card dark:bg-popover dark:[background-image:linear-gradient(var(--lift),var(--lift))] dark:[--lift:color-mix(in_oklab,var(--raised-fill)_50%,transparent)] dark:hover:bg-popover dark:has-[:focus-visible]:bg-popover",
-          selected && "bg-sidebar-accent hover:bg-sidebar-accent",
-        )}
-        onKeyDown={(event) => {
-          if (event.key !== "Escape" || !open || event.defaultPrevented) return;
-          event.preventDefault();
-          event.stopPropagation();
-          expand.onToggle();
-          toggle.current?.focus();
-        }}
-      >
-        {/* The row's own line toggles it; what opens under it is not a target, so its words can be
-            selected. */}
-        <div className="relative">
-          <button
-            ref={toggle}
-            type="button"
-            onClick={expand.onToggle}
-            aria-label={`Review ${name}`}
-            aria-expanded={open}
-            aria-controls={panel}
-            data-overview-row={row.group}
-            data-overview-review={reviewKey(row)}
-            className={cn(
-              "absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              open ? "rounded-lg" : "rounded-md",
-            )}
-          />
-          {body}
-        </div>
-        <div id={panel}>
-          <Collapse open={open}>
-            {/* From the "Workspace / Chat" text's edge to the age's; the line above keeps its own
-                room at the top, and the card ends as far below. */}
-            <div className="flex gap-2 px-3.5 pb-3.5">
-              <span aria-hidden="true" className="w-[20px] shrink-0" />
-              <div className="min-w-0 flex-1">
-                <OverviewReview
-                  inline
-                  row={row}
-                  short={expand.short}
-                  onOpen={onOpen}
-                  onAsk={onAsk}
-                  canAsk={canAsk}
-                />
-              </div>
-            </div>
-          </Collapse>
-        </div>
-      </li>
     );
 
   return (

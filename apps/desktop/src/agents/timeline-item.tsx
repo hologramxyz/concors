@@ -1108,8 +1108,6 @@ function StatusEntryBody({
           row={row}
           short={short}
           onOpen={() => undefined}
-          onAsk={() => undefined}
-          canAsk={false}
         />
       )}
       {request?.kind === "approval" ? (
@@ -1577,17 +1575,7 @@ function WaitingBlock({
           </div>
           {note}
         </div>
-        {row && (
-          <OverviewReview
-            inline
-            quiet
-            row={row}
-            short={short}
-            onOpen={() => undefined}
-            onAsk={() => undefined}
-            canAsk={false}
-          />
-        )}
+        {row && <OverviewReview inline quiet row={row} short={short} onOpen={() => undefined} />}
         {answers}
       </div>
     </NoticeRow>

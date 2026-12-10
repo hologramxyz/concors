@@ -131,7 +131,8 @@ export function Overview({
           reviewing={review?.key ?? null}
           onOpenAgent={onOpenAgent}
           canAsk={session.canAsk}
-          onAsk={ask}
+          onAsk={(worker) => ask(worker)}
+          onReview={onReview}
         />
       ) : (
         <SupervisorBoard
@@ -173,9 +174,13 @@ export function Overview({
           review={review}
           setReview={setReview}
           names={names}
-          askLabel="Ask Supervisor"
+          now={now}
           canAsk={session.canAsk}
-          onAsk={ask}
+          onSend={async (worker, text) => {
+            // Sent, the Supervisor opens on its answer; busy, on its composer holding the words.
+            await session.send(worker, text);
+            showSupervisor();
+          }}
           onOpenAgent={onOpenAgent}
         />
       )}
