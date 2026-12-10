@@ -9,7 +9,7 @@ import { reviewTitle } from "./plain-status";
 import { shortPaths } from "./card-path";
 import { reviewKey, severalWorkspaces, type OverviewRow } from "./overview-model";
 import { OverviewReview } from "./overview-review";
-import { BotIcon } from "./bot-icon";
+import { SupervisorMark } from "./supervisor-look";
 
 /**
  * The review of what needs the person, as a centred dialog over the dimmed page: opened from a List
@@ -111,17 +111,13 @@ export function NeedsYouDialog({
           <span className="sr-only">Review Needs you item</span>
         </DialogTitle>
         <div className="relative flex min-h-0 flex-col">
-          {/* The Supervisor's avatar, centred on the popup's top edge. */}
+          {/* The Supervisor's character, still, centred on the popup's top edge. */}
           <span
             data-needs-you-avatar=""
             aria-hidden="true"
             className="pointer-events-none absolute top-0 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2"
           >
-            <BotIcon
-              shape="supervisor"
-              className="size-[40px] text-foreground"
-              aria-hidden="true"
-            />
+            <SupervisorMark size={40} className="text-foreground" />
           </span>
           <div
             data-needs-you-popup=""
@@ -169,11 +165,7 @@ export function NeedsYouDialog({
             }}
           >
             <div className="flex items-center gap-2 rounded-2xl border bg-background p-2 shadow-sm focus-within:border-primary/40">
-              <BotIcon
-                shape="supervisor"
-                className="ml-1 size-4 shrink-0 text-foreground"
-                aria-hidden="true"
-              />
+              <SupervisorMark size={16} className="ml-1 text-foreground" />
               <input
                 id="needs-you-reply"
                 aria-label={`Ask ${supervisorName} about this`}

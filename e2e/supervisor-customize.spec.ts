@@ -159,8 +159,20 @@ test("the saved name shows everywhere the Supervisor appears", async ({ page }) 
     await row.locator("[data-needs-you-circle]").click();
     const popup = page.getByRole("dialog", { name: "Review Needs you item" });
     await expect(popup).toBeVisible();
-    await expect(popup.getByPlaceholder("Message Ada")).toBeVisible();
+    await expect(popup.getByPlaceholder("Ask Ada about this")).toBeVisible();
     await expect(popup.getByRole("button", { name: "Send to Ada" })).toBeAttached();
+    // Its character, still, on the popup's top edge and at the composer's left.
+    await expectMark(popup.locator("[data-needs-you-avatar]"), 40, {
+      body: "supervisor",
+      palette: "yellow",
+    });
+    await expectMark(popup.locator("[data-needs-you-reply]"), 16, {
+      body: "supervisor",
+      palette: "yellow",
+    });
+    await expect(
+      popup.locator('[data-needs-you-avatar] [data-bot-character="supervisor"]'),
+    ).toHaveAttribute("data-motion", "still");
     await page.keyboard.press("Escape");
   } finally {
     await setSupervisorLook(URL, DEFAULT_LOOK, "Supervisor");
