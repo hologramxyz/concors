@@ -1,0 +1,880 @@
+/*
+ * EXPLORATION ONLY: branch explore/design-language, never merged.
+ *
+ * Three design language directions as token and motion layers, each switched on by
+ * `data-design="a" | "b" | "c"` on the root (see direction.ts; `?design=` in the browser build).
+ * Without the attribute none of this applies and the app looks as it does today.
+ *
+ * Every rule here works at the system level: it retunes the shared tokens in styles.css, or the
+ * shared components by their `data-slot`, shared class names and the data hooks the app already
+ * has (`data-board-card`, `data-message-id`, `data-sidebar-row`, `data-pending-input`, …). No
+ * feature file is restyled on its own. Colours stay the Concors palette: the ink primary, Concors
+ * blue for links, the paper surfaces, Geist, Lucide.
+ *
+ * Layout: first the shared layer, the same rules for every direction, written against `--dl-*`
+ * tokens whose defaults are today's values. Then one block per direction that sets those tokens
+ * (and adds the few rules only that direction has). Reduced motion comes last and wins over all.
+ *
+ * Unlayered on purpose: Tailwind's utilities live in a cascade layer, so these rules win over them
+ * whatever their specificity, without `!important`. Shadows are never `none` here, because they
+ * are combined into lists; an empty shadow is `0 0 #0000`.
+ */
+
+/* ------------------------------------------------------------------------------------------------
+ * Shared layer: token defaults (today's values)
+ * --------------------------------------------------------------------------------------------- */
+:root[data-design] {
+  /* Motion: durations. */
+  --dl-dur-hover: 150ms; /* hover, press, focus, selected fills */
+  --dl-dur-enter: 100ms; /* overlays arriving */
+  --dl-dur-exit: 100ms; /* overlays leaving */
+  --dl-dur-list: 0ms; /* a row, card or message arriving */
+  --dl-dur-pane: 0ms; /* a pane's content arriving after a switch */
+  --dl-dur-done: 0ms; /* a completion moment */
+  /* Motion: easings. */
+  --dl-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --dl-ease-enter: ease;
+  --dl-ease-exit: ease;
+  --dl-ease-done: ease;
+  /* Motion: distances and scales. */
+  --dl-enter-scale: 0.95;
+  --dl-exit-scale: 0.95;
+  --dl-pop-shift: 0.5rem; /* popovers slide in from the side they open on */
+  --dl-dialog-rise: 0px;
+  --dl-list-rise: 0px;
+  --dl-press-scale: 1;
+  --dl-press-shift: 1px;
+  --dl-done-scale: 1;
+  --dl-done-glow: transparent;
+  /* Status: the "Working…" breath. */
+  --dl-working-period: 2s;
+  --dl-working-dim: 0.45;
+
+  /* Surfaces and elevation. */
+  --dl-sheet-border: var(--border);
+  --dl-sheet-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --dl-card-bg: var(--background);
+  --dl-card-border: var(--border);
+  --dl-card-shadow: 0 0 #0000;
+  --dl-card-shadow-hover: var(--dl-card-shadow);
+  --dl-card-radius: var(--radius-lg);
+  --dl-card-pad: 0.75rem;
+  --dl-card-gap: 0.25rem;
+  --dl-card-lift: 0px;
+  --dl-lane-gap: 0.5rem; /* between cards in a Kanban lane */
+  --dl-overlay-bg: var(--popover);
+  --dl-overlay-edge: 0 0 0 1px color-mix(in srgb, var(--foreground) 10%, transparent);
+  --dl-overlay-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --dl-overlay-radius: calc(var(--radius-md) + 0.25rem * var(--concentric));
+  --dl-dialog-shadow: 0 0 #0000;
+  --dl-dialog-radius: var(--radius-xl);
+  --dl-scrim: rgb(0 0 0 / 0.1);
+  --dl-scrim-blur: 4px;
+  --dl-composer-radius: var(--radius-2xl);
+  --dl-composer-border: var(--border);
+  --dl-composer-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1);
+  --dl-composer-shadow-focus: var(--dl-composer-shadow);
+  --dl-control-radius: min(var(--radius-md), 12px);
+  --dl-item-radius: var(--radius-md);
+
+  /* Type: the sizes the shared classes resolve to. */
+  --dl-text-tiny: 11px; /* text-[9px] to text-[11px] */
+  --dl-text-xs: 12px;
+  --dl-text-ui: 13px;
+  --dl-text-sm: 14px;
+  --dl-text-md: 15px; /* text-[15px]: dialog bodies, command items */
+  --dl-text-base: 16px;
+  --dl-text-lg: 18px;
+  --dl-text-xl: 20px;
+  --dl-text-prose: 15px;
+  --dl-leading-prose: 24px;
+  --dl-text-composer: 15px;
+  --dl-text-title: 16px;
+  --dl-weight-title: 500;
+  --dl-weight-strong: 500; /* font-medium */
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Shared layer: surfaces
+ * --------------------------------------------------------------------------------------------- */
+
+/* The workspace sheet inset in the window. */
+:root[data-design] .workspace-surface {
+  border-color: var(--dl-sheet-border);
+  box-shadow: var(--dl-sheet-shadow);
+}
+
+/* Cards: Kanban cards and the request card above the composer. */
+:root[data-design] :is([data-board-card], [data-pending-input]) {
+  border-color: var(--dl-card-border);
+  background-color: var(--dl-card-bg);
+  box-shadow: var(--dl-card-shadow);
+  border-radius: var(--dl-card-radius);
+  transition:
+    box-shadow var(--dl-dur-hover) var(--dl-ease-standard),
+    background-color var(--dl-dur-hover) var(--dl-ease-standard),
+    translate var(--dl-dur-hover) var(--dl-ease-standard);
+}
+/* Overview's Board cards draw their edge as a ring (a box-shadow), not a border: the card's edge
+   token goes into its shadow so the direction's own shadow does not wipe it out. */
+:root[data-design] [data-board-card] {
+  box-shadow:
+    0 0 0 1px var(--dl-card-border),
+    var(--dl-card-shadow);
+}
+:root[data-design] [data-board-card] > div {
+  padding: var(--dl-card-pad);
+  gap: var(--dl-card-gap);
+}
+:root[data-design] [data-board-card]:is(:hover, :has(:focus-visible)) {
+  background-color: var(--dl-card-bg);
+  box-shadow: var(--dl-card-shadow-hover);
+  translate: 0 calc(-1 * var(--dl-card-lift));
+}
+
+:root[data-design] [data-board-column] ul > * + * {
+  margin-top: var(--dl-lane-gap);
+}
+
+/* The composer: the box people type into, in every chat. */
+:root[data-design] .agent-composer-form {
+  border-color: var(--dl-composer-border);
+  border-radius: var(--dl-composer-radius);
+  box-shadow: var(--dl-composer-shadow);
+  transition:
+    box-shadow var(--dl-dur-hover) var(--dl-ease-standard),
+    border-color var(--dl-dur-hover) var(--dl-ease-standard);
+}
+:root[data-design] .agent-composer-form:focus-within {
+  box-shadow: var(--dl-composer-shadow-focus);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Shared layer: overlays (dialogs, menus, hover cards, tooltips, popovers, the toast)
+ * --------------------------------------------------------------------------------------------- */
+:root[data-design]
+  :is(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="hover-card-content"],
+    [data-slot="popover-content"],
+    [data-slot="toast"]
+  ) {
+  background-color: var(--dl-overlay-bg);
+  border-color: transparent;
+  box-shadow: var(--dl-overlay-edge), var(--dl-overlay-shadow);
+  border-radius: var(--dl-overlay-radius);
+}
+:root[data-design]
+  [data-slot="dialog-content"]:not([data-mobile-drawer], [data-mobile-fullscreen]) {
+  box-shadow: var(--dl-overlay-edge), var(--dl-dialog-shadow);
+  border-radius: var(--dl-dialog-radius);
+}
+:root[data-design] [data-slot="dialog-footer"] {
+  border-bottom-left-radius: var(--dl-dialog-radius);
+  border-bottom-right-radius: var(--dl-dialog-radius);
+}
+:root[data-design] [data-slot="dialog-overlay"]:not(.mobile-drawer-overlay) {
+  background-color: var(--dl-scrim);
+  backdrop-filter: blur(var(--dl-scrim-blur));
+}
+
+/* Enter and exit, on tw-animate's own variables: arrive on the enter curve, leave faster on the
+   exit curve, from the side they open on. */
+:root[data-design]
+  :is(
+    [data-slot="dialog-content"],
+    [data-slot="dialog-overlay"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="hover-card-content"],
+    [data-slot="tooltip-content"],
+    [data-slot="popover-content"]
+  ):is([data-state="open"], [data-state="delayed-open"], [data-state="instant-open"]) {
+  --tw-animation-duration: var(--dl-dur-enter);
+  --tw-ease: var(--dl-ease-enter);
+  --tw-enter-scale: var(--dl-enter-scale);
+}
+:root[data-design]
+  :is(
+    [data-slot="dialog-content"],
+    [data-slot="dialog-overlay"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="hover-card-content"],
+    [data-slot="tooltip-content"],
+    [data-slot="popover-content"]
+  )[data-state="closed"] {
+  --tw-animation-duration: var(--dl-dur-exit);
+  --tw-ease: var(--dl-ease-exit);
+  --tw-exit-scale: var(--dl-exit-scale);
+}
+:root[data-design] [data-slot="dialog-content"]:not([data-mobile-drawer])[data-state="open"] {
+  --tw-enter-translate-y: var(--dl-dialog-rise);
+}
+:root[data-design] [data-slot="dialog-content"]:not([data-mobile-drawer])[data-state="closed"] {
+  --tw-exit-translate-y: calc(var(--dl-dialog-rise) / 2);
+}
+:root[data-design] [data-side="bottom"][data-slot$="-content"] {
+  --tw-enter-translate-y: calc(-1 * var(--dl-pop-shift));
+}
+:root[data-design] [data-side="top"][data-slot$="-content"] {
+  --tw-enter-translate-y: var(--dl-pop-shift);
+}
+:root[data-design] [data-side="left"][data-slot$="-content"] {
+  --tw-enter-translate-x: var(--dl-pop-shift);
+}
+:root[data-design] [data-side="right"][data-slot$="-content"] {
+  --tw-enter-translate-x: calc(-1 * var(--dl-pop-shift));
+}
+/* The toast arrives from above, on the same clock. It has no exit: it unmounts (see directions.md). */
+:root[data-design] [data-slot="toast"] {
+  --tw-animation-duration: var(--dl-dur-enter);
+  --tw-ease: var(--dl-ease-enter);
+  --tw-enter-scale: var(--dl-enter-scale);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Shared layer: interaction (hover, press, focus) on the shared controls
+ * --------------------------------------------------------------------------------------------- */
+:root[data-design] [data-slot="button"] {
+  border-radius: var(--dl-control-radius);
+  transition-property: color, background-color, border-color, box-shadow, scale, translate;
+  transition-duration: var(--dl-dur-hover);
+  transition-timing-function: var(--dl-ease-standard);
+}
+:root[data-design] [data-slot="button"]:not([data-size="xl"]) {
+  font-size: var(--dl-text-ui);
+}
+:root[data-design] [data-slot="button"]:active:not(:disabled, [aria-haspopup]) {
+  scale: var(--dl-press-scale);
+  translate: 0 var(--dl-press-shift);
+}
+:root[data-design]
+  :is(
+    [data-slot="dropdown-menu-item"],
+    [data-slot="dropdown-menu-checkbox-item"],
+    [data-slot="dropdown-menu-radio-item"],
+    [data-slot="dropdown-menu-sub-trigger"],
+    [data-slot="command-item"],
+    [data-quick-action],
+    [data-sidebar-row] > button,
+    [data-overview-card="row"]
+  ) {
+  border-radius: var(--dl-item-radius);
+  transition:
+    background-color var(--dl-dur-hover) var(--dl-ease-standard),
+    color var(--dl-dur-hover) var(--dl-ease-standard);
+}
+/* The sidebar's rows and controls, the Chat/Kanban switch's tabs, the composer's controls. */
+:root[data-design] nav[aria-label="Primary"] :is(button, a, [role="button"]):not(.transition-none),
+:root[data-design] [data-overview-switch] > [role="tab"],
+:root[data-design] .agent-control {
+  transition:
+    background-color var(--dl-dur-hover) var(--dl-ease-standard),
+    color var(--dl-dur-hover) var(--dl-ease-standard),
+    box-shadow var(--dl-dur-hover) var(--dl-ease-standard);
+}
+:root[data-design] :is([data-slot="input"], [data-slot="input-group"], [data-slot="textarea"]) {
+  border-radius: var(--dl-control-radius);
+  transition:
+    border-color var(--dl-dur-hover) var(--dl-ease-standard),
+    box-shadow var(--dl-dur-hover) var(--dl-ease-standard);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Shared layer: type scale
+ * --------------------------------------------------------------------------------------------- */
+:root[data-design] :is(.text-\[9px\], .text-\[10px\], .text-\[11px\]) {
+  font-size: var(--dl-text-tiny);
+}
+:root[data-design] .text-xs {
+  font-size: var(--dl-text-xs);
+}
+:root[data-design] :is(.text-ui, .text-\[13px\]) {
+  font-size: var(--dl-text-ui);
+}
+:root[data-design] :is(.text-sm, .text-\[14px\]) {
+  font-size: var(--dl-text-sm);
+}
+:root[data-design] .text-\[15px\] {
+  font-size: var(--dl-text-md);
+}
+:root[data-design] :is(.text-base, .text-\[16px\]) {
+  font-size: var(--dl-text-base);
+}
+:root[data-design] .text-lg {
+  font-size: var(--dl-text-lg);
+}
+:root[data-design] .text-xl {
+  font-size: var(--dl-text-xl);
+}
+:root[data-design] .font-medium {
+  font-weight: var(--dl-weight-strong);
+}
+:root[data-design] .chat-markdown {
+  font-size: var(--dl-text-prose);
+  line-height: var(--dl-leading-prose);
+}
+:root[data-design] .agent-composer-input {
+  font-size: var(--dl-text-composer);
+}
+:root[data-design] [data-slot="dialog-title"] {
+  font-size: var(--dl-text-title);
+  font-weight: var(--dl-weight-title);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Shared layer: lists, panes, status and completion
+ * --------------------------------------------------------------------------------------------- */
+@keyframes dl-arrive {
+  from {
+    opacity: 0;
+    translate: 0 var(--dl-list-rise);
+  }
+}
+@keyframes dl-pane {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dl-working {
+  50% {
+    opacity: var(--dl-working-dim);
+  }
+}
+@keyframes dl-done {
+  0% {
+    scale: var(--dl-done-scale);
+    box-shadow:
+      var(--dl-card-shadow),
+      0 0 0 1px var(--dl-done-glow),
+      0 0 0 5px color-mix(in srgb, var(--dl-done-glow) 30%, transparent);
+  }
+}
+@keyframes dl-done-text {
+  0% {
+    opacity: 0;
+    translate: 0 var(--dl-list-rise);
+    color: var(--dl-done-glow);
+  }
+  45% {
+    opacity: 1;
+    translate: 0 0;
+    color: var(--dl-done-glow);
+  }
+}
+
+/* A row or message arriving, in a chat or the sidebar. Elements are kept across renders, so this
+   plays once, when each one first appears; switching chats makes new ones, which is what makes
+   that moment move. Overview's rows and cards are left out: the app moves them itself
+   (`supervisor/card-motion.ts`), and two arrivals on one card would fight. */
+:root[data-design] :is([data-message-id], [data-sidebar-row], [data-tool-status]) {
+  animation: dl-arrive var(--dl-dur-list) var(--dl-ease-enter) backwards;
+}
+/* A pane's content after a tab switch. */
+:root[data-design] [data-pane-id] {
+  animation: dl-pane var(--dl-dur-pane) var(--dl-ease-standard) backwards;
+}
+/* "Working…" and running tools breathe on the direction's clock. */
+:root[data-design] .agent-shimmer {
+  animation-name: dl-working;
+  animation-duration: var(--dl-working-period);
+}
+
+/* Completion: a turn's footer arriving when it finishes, a card landing in Done, an answered row. */
+:root[data-design] [data-turn-finished] {
+  animation: dl-done-text var(--dl-dur-done) var(--dl-ease-done) backwards;
+}
+:root[data-design] [data-board-column="Done"] [data-board-card],
+:root[data-design] article[data-answered] {
+  animation:
+    dl-arrive var(--dl-dur-list) var(--dl-ease-enter) backwards,
+    dl-done var(--dl-dur-done) var(--dl-ease-done) backwards;
+}
+
+/* ================================================================================================
+ * The directions. Each sets the tokens above, and adds only what is its own.
+ * ============================================================================================= */
+
+/* ------------------------------------------------------------------------------------------------
+ * A. Quiet precision (Linear-leaning)
+ *
+ * Few text sizes (12, 13, 14, with 15 and 18 for titles); hierarchy from weight and colour.
+ * Surfaces lift with a hairline ring and a soft shadow instead of a border: cards white on the
+ * paper sheet, radius 8, padding 12, gap 8, no lane fills. Motion is fast and crisp and never
+ * draws attention: overlays rise 2-4px and scale from 98% in 140ms, leave in 90ms; rows fade up
+ * 2px. The completion moment is a hairline success ring that fades in half a second.
+ * --------------------------------------------------------------------------------------------- */
+:root[data-design="a"] {
+  --corner-radius: 6px;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --border: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --input: color-mix(in srgb, var(--foreground) 14%, transparent);
+  --raised-fill: color-mix(in srgb, var(--foreground) 8%, transparent);
+  --accent: color-mix(in srgb, var(--foreground) 7%, transparent);
+  --sidebar-border: transparent;
+
+  --dl-dur-hover: 80ms;
+  --dl-dur-enter: 140ms;
+  --dl-dur-exit: 90ms;
+  --dl-dur-list: 140ms;
+  --dl-dur-pane: 120ms;
+  --dl-dur-done: 520ms;
+  --dl-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --dl-ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --dl-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --dl-ease-done: cubic-bezier(0.2, 0, 0, 1);
+  --dl-enter-scale: 0.98;
+  --dl-exit-scale: 0.99;
+  --dl-pop-shift: 2px;
+  --dl-dialog-rise: 4px;
+  --dl-list-rise: 2px;
+  --dl-press-scale: 1;
+  --dl-press-shift: 0px;
+  --dl-done-scale: 1;
+  --dl-done-glow: color-mix(in srgb, var(--success) 75%, transparent);
+  --dl-working-period: 1.8s;
+  --dl-working-dim: 0.55;
+
+  --dl-sheet-border: transparent;
+  --dl-sheet-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.04);
+  --dl-card-bg: var(--card);
+  --dl-card-border: transparent;
+  --dl-card-shadow: 0 0 0 1px rgb(0 0 0 / 0.07), 0 1px 2px rgb(0 0 0 / 0.05);
+  --dl-card-shadow-hover: 0 0 0 1px rgb(0 0 0 / 0.1), 0 2px 6px rgb(0 0 0 / 0.07);
+  --dl-card-radius: 8px;
+  --dl-card-pad: 12px;
+  --dl-card-gap: 4px;
+  --dl-lane-gap: 8px;
+  --dl-overlay-bg: var(--popover);
+  --dl-overlay-edge: 0 0 0 1px rgb(0 0 0 / 0.08);
+  --dl-overlay-shadow: 0 1px 3px rgb(0 0 0 / 0.06), 0 8px 24px -4px rgb(0 0 0 / 0.12);
+  --dl-overlay-radius: 8px;
+  --dl-dialog-shadow: 0 2px 6px rgb(0 0 0 / 0.05), 0 20px 48px -12px rgb(0 0 0 / 0.22);
+  --dl-dialog-radius: 12px;
+  --dl-scrim: rgb(0 0 0 / 0.06);
+  --dl-scrim-blur: 2px;
+  --dl-composer-radius: 12px;
+  --dl-composer-border: transparent;
+  --dl-composer-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 1px 3px rgb(0 0 0 / 0.05);
+  --dl-composer-shadow-focus: 0 0 0 1px rgb(0 0 0 / 0.18), 0 2px 8px rgb(0 0 0 / 0.07);
+  --dl-control-radius: 6px;
+  --dl-item-radius: 6px;
+
+  --dl-text-tiny: 11px;
+  --dl-text-xs: 12px;
+  --dl-text-ui: 13px;
+  --dl-text-sm: 13px;
+  --dl-text-md: 14px;
+  --dl-text-base: 15px;
+  --dl-text-lg: 16px;
+  --dl-text-xl: 18px;
+  --dl-text-prose: 14px;
+  --dl-leading-prose: 22px;
+  --dl-text-composer: 14px;
+  --dl-text-title: 15px;
+  --dl-weight-title: 600;
+  --dl-weight-strong: 500;
+}
+:root[data-design="a"].dark {
+  --background: #0f0f10;
+  --sidebar: #0b0b0c;
+  --card: #18181a;
+  --popover: #1b1b1d;
+  --border: rgb(255 255 255 / 0.07);
+  --input: rgb(255 255 255 / 0.1);
+  --raised-fill: rgb(255 255 255 / 0.07);
+  --accent: rgb(255 255 255 / 0.07);
+
+  --dl-sheet-shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.5);
+  --dl-card-shadow: 0 0 0 1px rgb(255 255 255 / 0.07), 0 1px 2px rgb(0 0 0 / 0.4);
+  --dl-card-shadow-hover: 0 0 0 1px rgb(255 255 255 / 0.12), 0 2px 8px rgb(0 0 0 / 0.5);
+  --dl-overlay-edge: 0 0 0 1px rgb(255 255 255 / 0.09);
+  --dl-overlay-shadow: 0 1px 3px rgb(0 0 0 / 0.4), 0 12px 32px -4px rgb(0 0 0 / 0.6);
+  --dl-dialog-shadow: 0 24px 64px -12px rgb(0 0 0 / 0.7);
+  --dl-scrim: rgb(0 0 0 / 0.35);
+  --dl-composer-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 1px 3px rgb(0 0 0 / 0.4);
+  --dl-composer-shadow-focus: 0 0 0 1px rgb(255 255 255 / 0.18), 0 2px 8px rgb(0 0 0 / 0.5);
+}
+/* Lanes carry no fill; the cards are the only objects with depth. Section headings in the
+   sidebar step back by colour, not size. */
+:root[data-design="a"] nav[aria-label="Primary"] h2 {
+  color: var(--muted-foreground);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * B. Focused workbench (Cursor-leaning)
+ *
+ * An editor's feel: denser (a 0.23rem spacing step, 13px UI and body, 12px meta), flat panes split
+ * by hairlines with no shadows, small 4-6px radii. The composer is the centre: the one surface with
+ * a firm edge, which takes a Concors-blue focus ring. State is shown inline where the work is:
+ * running tools carry a thin scanning line, the selected row a blue edge, durations set in mono.
+ * Motion is snappy and mostly about status: overlays fade in 90ms without scaling, panes switch
+ * instantly, rows fade in 90ms. The completion moment is a success edge that sweeps off a card and a
+ * footer that lands in the success colour and settles to muted.
+ * --------------------------------------------------------------------------------------------- */
+:root[data-design="b"] {
+  --spacing: 0.23rem;
+  --corner-radius: 4px;
+  --sidebar: #e7e6e0;
+  --popover: #ffffff;
+  --border: color-mix(in srgb, var(--foreground) 13%, transparent);
+  --input: color-mix(in srgb, var(--foreground) 16%, transparent);
+  /* Kept light: muted text must still read at 4.5:1 on a fill over the paper sheet. */
+  --raised-fill: color-mix(in srgb, var(--foreground) 4%, transparent);
+  --accent: color-mix(in srgb, var(--foreground) 4%, transparent);
+
+  --dl-dur-hover: 60ms;
+  --dl-dur-enter: 90ms;
+  --dl-dur-exit: 60ms;
+  --dl-dur-list: 90ms;
+  --dl-dur-pane: 0ms;
+  --dl-dur-done: 700ms;
+  --dl-ease-standard: cubic-bezier(0.3, 0, 0.2, 1);
+  --dl-ease-enter: cubic-bezier(0, 0, 0.2, 1);
+  --dl-ease-exit: linear;
+  --dl-ease-done: cubic-bezier(0, 0, 0.2, 1);
+  --dl-enter-scale: 1;
+  --dl-exit-scale: 1;
+  --dl-pop-shift: 1px;
+  --dl-dialog-rise: 0px;
+  --dl-list-rise: 0px;
+  --dl-press-scale: 1;
+  --dl-press-shift: 0px;
+  --dl-done-scale: 1;
+  --dl-done-glow: var(--success);
+  --dl-working-period: 1.1s;
+  --dl-working-dim: 0.35;
+
+  --dl-sheet-border: var(--border);
+  --dl-sheet-shadow: 0 0 #0000;
+  --dl-card-bg: var(--background);
+  --dl-card-border: var(--border);
+  --dl-card-shadow: 0 0 #0000;
+  --dl-card-shadow-hover: 0 0 0 1px color-mix(in srgb, var(--foreground) 14%, transparent);
+  --dl-card-radius: 6px;
+  --dl-card-pad: 10px;
+  --dl-card-gap: 3px;
+  --dl-lane-gap: 6px;
+  --dl-overlay-bg: var(--popover);
+  --dl-overlay-edge: 0 0 0 1px color-mix(in srgb, var(--foreground) 14%, transparent);
+  --dl-overlay-shadow: 0 4px 12px rgb(0 0 0 / 0.1);
+  --dl-overlay-radius: 6px;
+  --dl-dialog-shadow: 0 16px 40px -8px rgb(0 0 0 / 0.2);
+  --dl-dialog-radius: 8px;
+  --dl-scrim: rgb(0 0 0 / 0.12);
+  --dl-scrim-blur: 0px;
+  --dl-composer-radius: 8px;
+  --dl-composer-border: color-mix(in srgb, var(--foreground) 20%, transparent);
+  --dl-composer-shadow: 0 0 #0000;
+  --dl-composer-shadow-focus:
+    0 0 0 1px color-mix(in srgb, var(--link) 70%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--link) 14%, transparent);
+  --dl-control-radius: 4px;
+  --dl-item-radius: 4px;
+
+  --dl-text-tiny: 11px;
+  --dl-text-xs: 12px;
+  --dl-text-ui: 13px;
+  --dl-text-sm: 13px;
+  --dl-text-md: 13px;
+  --dl-text-base: 14px;
+  --dl-text-lg: 15px;
+  --dl-text-xl: 17px;
+  --dl-text-prose: 14px;
+  --dl-leading-prose: 21px;
+  --dl-text-composer: 14px;
+  --dl-text-title: 14px;
+  --dl-weight-title: 600;
+  --dl-weight-strong: 500;
+}
+:root[data-design="b"].dark {
+  --background: #0e0e0e;
+  --sidebar: #0b0b0b;
+  --popover: #1a1a1a;
+  --border: rgb(255 255 255 / 0.09);
+  --input: rgb(255 255 255 / 0.12);
+  --raised-fill: rgb(255 255 255 / 0.07);
+  --accent: rgb(255 255 255 / 0.07);
+
+  --dl-card-shadow-hover: 0 0 0 1px rgb(255 255 255 / 0.16);
+  --dl-overlay-edge: 0 0 0 1px rgb(255 255 255 / 0.12);
+  --dl-overlay-shadow: 0 4px 16px rgb(0 0 0 / 0.5);
+  --dl-dialog-shadow: 0 16px 48px rgb(0 0 0 / 0.6);
+  --dl-scrim: rgb(0 0 0 / 0.4);
+  --dl-composer-border: rgb(255 255 255 / 0.16);
+}
+/* The selected row in the sidebar carries a blue edge, as an editor marks the open file. A
+   workspace whose chat is open is current too; only the row itself is marked. */
+:root[data-design="b"]
+  nav[aria-label="Primary"]
+  [aria-current]:not([aria-current="false"], [data-workspace-row] [aria-current]) {
+  box-shadow: inset 2px 0 0 var(--link);
+}
+/* A running tool shows a thin line scanning along its foot, where the work is. */
+@keyframes dl-b-scan {
+  from {
+    background-position: -40% 100%;
+  }
+  to {
+    background-position: 140% 100%;
+  }
+}
+:root[data-design="b"] :is([data-tool-status="running"], [data-tool-status][aria-busy="true"]) {
+  background-image: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--link) 55%, transparent),
+    transparent
+  );
+  background-repeat: no-repeat;
+  background-size: 40% 1px;
+  animation:
+    dl-arrive var(--dl-dur-list) var(--dl-ease-enter) backwards,
+    dl-b-scan 1.1s linear infinite;
+}
+/* Durations read as numbers: set in mono, aligned. */
+:root[data-design="b"] :is([data-turn-finished] > span, [data-overview-age]) {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+/* Done, in the workbench's way: a success edge on the card's leading side that sweeps off. */
+@keyframes dl-b-done {
+  0%,
+  35% {
+    box-shadow: inset 3px 0 0 var(--success);
+  }
+}
+:root[data-design="b"] [data-board-column="Done"] [data-board-card],
+:root[data-design="b"] article[data-answered] {
+  animation:
+    dl-arrive var(--dl-dur-list) var(--dl-ease-enter) backwards,
+    dl-b-done var(--dl-dur-done) var(--dl-ease-done) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design="b"] [data-tool-status] {
+    animation: none;
+    background-image: none;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * C. Warm and alive (Concors' own)
+ *
+ * Softer and roomier: 9px controls, 14px cards, 20px dialogs, an 18px composer, a 0.27rem spacing
+ * step, 15.5px chat prose on a 26px line. Surfaces float on warm, soft shadows over the paper sheet
+ * (warm white cards in light, a faint top light in dark) and lift 2px under the pointer. Motion is
+ * gentle and springy (a spring curve with under 2% overshoot): overlays grow from 94% and rise,
+ * rows rise 6px, buttons give a little under a press. Finishing things is rewarded quietly: a card
+ * landing in Done or an answered row settles in with a soft success halo, a finished turn's footer
+ * rises in success green and settles to muted. Empty states welcome: their starts arrive one by
+ * one and their arrows lean toward the pointer.
+ * --------------------------------------------------------------------------------------------- */
+:root[data-design="c"] {
+  --spacing: 0.26rem;
+  --corner-radius: 9px;
+  --card: #fffdf8;
+  --popover: #fffdf9;
+  --border: color-mix(in srgb, var(--foreground) 8%, transparent);
+  --input: color-mix(in srgb, var(--foreground) 12%, transparent);
+  --raised-fill: color-mix(in srgb, var(--foreground) 7%, transparent);
+  --accent: color-mix(in srgb, var(--foreground) 6%, transparent);
+  --sidebar-border: transparent;
+  /* A calm spring: settles with under 2% overshoot. */
+  --dl-spring: linear(
+    0,
+    0.006,
+    0.025 2.8%,
+    0.101 6.1%,
+    0.539 18.9%,
+    0.721 25.3%,
+    0.849 31.5%,
+    0.937 38.1%,
+    0.968 41.8%,
+    0.991 45.7%,
+    1.006 50.1%,
+    1.015 55%,
+    1.017 63.9%,
+    1.001 85.9%,
+    1
+  );
+
+  --dl-dur-hover: 140ms;
+  --dl-dur-enter: 320ms;
+  --dl-dur-exit: 150ms;
+  --dl-dur-list: 360ms;
+  --dl-dur-pane: 220ms;
+  --dl-dur-done: 900ms;
+  --dl-ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --dl-ease-enter: var(--dl-spring);
+  --dl-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --dl-ease-done: var(--dl-spring);
+  --dl-enter-scale: 0.94;
+  --dl-exit-scale: 0.97;
+  --dl-pop-shift: 6px;
+  --dl-dialog-rise: 10px;
+  --dl-list-rise: 6px;
+  --dl-press-scale: 0.97;
+  --dl-press-shift: 0px;
+  --dl-done-scale: 0.96;
+  --dl-done-glow: color-mix(in srgb, var(--success) 80%, transparent);
+  --dl-working-period: 2.6s;
+  --dl-working-dim: 0.5;
+
+  --dl-sheet-border: transparent;
+  --dl-sheet-shadow: 0 0 0 1px rgb(60 50 30 / 0.05), 0 2px 8px -2px rgb(60 50 30 / 0.08);
+  --dl-card-bg: var(--card);
+  --dl-card-border: transparent;
+  --dl-card-shadow:
+    0 0 0 1px rgb(60 50 30 / 0.05), 0 1px 2px rgb(60 50 30 / 0.05),
+    0 4px 14px -6px rgb(60 50 30 / 0.12);
+  --dl-card-shadow-hover:
+    0 0 0 1px rgb(60 50 30 / 0.07), 0 2px 4px rgb(60 50 30 / 0.06),
+    0 10px 24px -8px rgb(60 50 30 / 0.18);
+  --dl-card-radius: 14px;
+  --dl-card-pad: 14px;
+  --dl-card-gap: 6px;
+  --dl-card-lift: 2px;
+  --dl-lane-gap: 12px;
+  --dl-overlay-bg: var(--popover);
+  --dl-overlay-edge: 0 0 0 1px rgb(60 50 30 / 0.07);
+  --dl-overlay-shadow: 0 2px 6px rgb(60 50 30 / 0.06), 0 16px 40px -8px rgb(60 50 30 / 0.2);
+  --dl-overlay-radius: 12px;
+  --dl-dialog-shadow: 0 4px 12px rgb(60 50 30 / 0.06), 0 32px 72px -16px rgb(60 50 30 / 0.3);
+  --dl-dialog-radius: 20px;
+  --dl-scrim: rgb(40 32 20 / 0.14);
+  --dl-scrim-blur: 6px;
+  --dl-composer-radius: 18px;
+  --dl-composer-border: transparent;
+  --dl-composer-shadow:
+    0 0 0 1px rgb(60 50 30 / 0.07), 0 2px 4px rgb(60 50 30 / 0.04),
+    0 8px 24px -10px rgb(60 50 30 / 0.16);
+  --dl-composer-shadow-focus:
+    0 0 0 1px rgb(60 50 30 / 0.16), 0 0 0 4px color-mix(in srgb, var(--foreground) 5%, transparent),
+    0 10px 28px -10px rgb(60 50 30 / 0.2);
+  --dl-control-radius: 9px;
+  --dl-item-radius: 9px;
+
+  --dl-text-tiny: 11px;
+  --dl-text-xs: 12px;
+  --dl-text-ui: 13px;
+  --dl-text-sm: 14px;
+  --dl-text-md: 15px;
+  --dl-text-base: 16px;
+  --dl-text-lg: 18px;
+  --dl-text-xl: 21px;
+  --dl-text-prose: 15.5px;
+  --dl-leading-prose: 26px;
+  --dl-text-composer: 15.5px;
+  --dl-text-title: 18px;
+  --dl-weight-title: 600;
+  --dl-weight-strong: 500;
+}
+:root[data-design="c"].dark {
+  --background: #121211;
+  --sidebar: #0d0d0c;
+  --card: #1c1c1a;
+  --popover: #20201e;
+  --border: rgb(255 255 255 / 0.07);
+  --input: rgb(255 255 255 / 0.11);
+  --raised-fill: rgb(255 255 255 / 0.08);
+  --accent: rgb(255 255 255 / 0.07);
+
+  --dl-sheet-shadow: 0 0 0 1px rgb(255 255 255 / 0.05), 0 2px 10px -2px rgb(0 0 0 / 0.5);
+  --dl-card-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.04), 0 0 0 1px rgb(255 255 255 / 0.06),
+    0 6px 18px -8px rgb(0 0 0 / 0.6);
+  --dl-card-shadow-hover:
+    inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(255 255 255 / 0.1),
+    0 12px 28px -8px rgb(0 0 0 / 0.7);
+  --dl-overlay-edge: 0 0 0 1px rgb(255 255 255 / 0.08);
+  --dl-overlay-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 18px 44px -8px rgb(0 0 0 / 0.7);
+  --dl-dialog-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 32px 80px -16px rgb(0 0 0 / 0.8);
+  --dl-scrim: rgb(0 0 0 / 0.4);
+  --dl-composer-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.04), 0 0 0 1px rgb(255 255 255 / 0.08),
+    0 8px 24px -10px rgb(0 0 0 / 0.6);
+  --dl-composer-shadow-focus:
+    inset 0 1px 0 rgb(255 255 255 / 0.05), 0 0 0 1px rgb(255 255 255 / 0.18),
+    0 0 0 4px rgb(255 255 255 / 0.05), 0 10px 28px -10px rgb(0 0 0 / 0.7);
+}
+:root[data-design="c"] .agent-composer-form {
+  background-color: var(--card);
+}
+/* The Chat/Kanban switch: the selected side is a small raised pill. */
+:root[data-design="c"] [data-overview-switch] > [role="tab"][aria-selected="true"] {
+  background-color: var(--card);
+  box-shadow:
+    0 0 0 1px rgb(60 50 30 / 0.06),
+    0 1px 3px rgb(60 50 30 / 0.1);
+}
+:root[data-design="c"].dark [data-overview-switch] > [role="tab"][aria-selected="true"] {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 0 0 1px rgb(255 255 255 / 0.08);
+}
+/* Empty states: the start heading rises in, its starts follow one by one, and each start's arrow
+   leans toward the pointer. */
+:root[data-design="c"] .start-heading {
+  animation: dl-arrive var(--dl-dur-list) var(--dl-ease-enter) backwards;
+}
+:root[data-design="c"] [aria-label="Quick actions"] > li {
+  animation: dl-arrive var(--dl-dur-list) var(--dl-ease-enter) backwards;
+}
+:root[data-design="c"] [aria-label="Quick actions"] > li:nth-child(2) {
+  animation-delay: 50ms;
+}
+:root[data-design="c"] [aria-label="Quick actions"] > li:nth-child(3) {
+  animation-delay: 100ms;
+}
+:root[data-design="c"] [aria-label="Quick actions"] > li:nth-child(4) {
+  animation-delay: 150ms;
+}
+:root[data-design="c"] [aria-label="Quick actions"] > li:nth-child(n + 5) {
+  animation-delay: 200ms;
+}
+:root[data-design="c"] [data-quick-action] {
+  padding-block: 8px;
+}
+:root[data-design="c"] [data-quick-action] > svg:last-child {
+  transition: translate var(--dl-dur-hover) var(--dl-ease-enter);
+}
+:root[data-design="c"] [data-quick-action]:is(:hover, :focus-visible) > svg:last-child {
+  translate: 3px 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design="c"] [aria-label="Quick actions"] > li {
+    animation-delay: 0ms;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Reduced motion: every direction collapses to instant changes. Last, and doubly specific, so it
+ * wins over each direction's tokens.
+ * --------------------------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design][data-design] {
+    --dl-dur-hover: 0ms;
+    --dl-dur-enter: 0ms;
+    --dl-dur-exit: 0ms;
+    --dl-dur-list: 0ms;
+    --dl-dur-pane: 0ms;
+    --dl-dur-done: 0ms;
+    --dl-enter-scale: 1;
+    --dl-exit-scale: 1;
+    --dl-pop-shift: 0px;
+    --dl-dialog-rise: 0px;
+    --dl-list-rise: 0px;
+    --dl-press-scale: 1;
+    --dl-press-shift: 0px;
+    --dl-card-lift: 0px;
+  }
+  :root[data-design] .agent-shimmer {
+    animation: none;
+  }
+}

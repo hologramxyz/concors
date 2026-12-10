@@ -3,6 +3,9 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
+/* EXPLORATION ONLY (explore/design-language): the three design language directions, each switched
+   on by data-design on the root. With no attribute, nothing in it applies. */
+@import "./design/directions.css";
 
 @custom-variant dark (&:is(.dark *));
 /* See markPointerFocus: focus that followed a click shows no ring, in any browser. */

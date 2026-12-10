@@ -210,7 +210,9 @@ function TimelineItemRow({
           )}
         </div>
         {item.kind === "assistant" && !running && (final || onFork || worked) && (
-          <div className="mt-2 flex items-center gap-2">
+          // data-turn-finished: EXPLORATION ONLY (explore/design-language), a hook for the
+          // design direction layer's completion moment.
+          <div data-turn-finished="" className="mt-2 flex items-center gap-2">
             {final && <CopyButton text={item.text} />}
             {onFork && (
               <SidebarTooltip place="above" content="Fork from here">

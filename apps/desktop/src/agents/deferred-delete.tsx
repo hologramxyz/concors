@@ -149,6 +149,8 @@ export function useDeferredDelete({
   const toast = notice && (
     <div
       role="status"
+      // EXPLORATION ONLY (explore/design-language): a hook for the design direction layer.
+      data-slot="toast"
       className="fixed top-14 left-1/2 z-50 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-md border bg-popover p-3 text-ui shadow-md duration-200 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2"
     >
       <span className="min-w-0 truncate">

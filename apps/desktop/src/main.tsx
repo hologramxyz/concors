@@ -5,6 +5,8 @@ import { WindowChromeProvider } from "./window/provider";
 import { suppressNativeContextMenu } from "./window/context-menu";
 import { guardFileDrops } from "./window/file-drops";
 import { markPointerFocus } from "./lib/pointer-focus";
+// EXPLORATION ONLY (explore/design-language): ?design=a|b|c picks a design language direction.
+import { applyDesignDirection } from "./design/direction";
 
 import { App } from "./App.tsx";
 // Keep xterm's stylesheet before the app's overrides, independent of when the pane loads.
@@ -16,6 +18,7 @@ if (container === null) {
   throw new Error("Missing #root element");
 }
 
+applyDesignDirection();
 suppressNativeContextMenu();
 guardFileDrops();
 markPointerFocus();
