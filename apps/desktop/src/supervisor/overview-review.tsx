@@ -229,11 +229,19 @@ export function OverviewReview({
                 {title}
               </h3>
             )}
-            {/* Its workspace, and the chat's name, the way to it, linked as a Supervisor chat notice
-            row links it. The Supervisor's own item has neither. */}
+            {/* "Workspace / Chat" as on the List, the workspace muted and the chat's name the way to
+            it, linked as a Supervisor chat notice row links it; then how long it has waited. The
+            Supervisor's own item has neither. */}
             {!agent.supervisor && (
               <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
-                {workspace && <span className="shrink-0">{workspace}</span>}
+                {workspace && (
+                  <span data-overview-review-workspace="" className="-mr-1 shrink-0">
+                    {workspace}
+                    <span aria-hidden="true" className="pl-1">
+                      /
+                    </span>
+                  </span>
+                )}
                 <button
                   type="button"
                   role="link"
