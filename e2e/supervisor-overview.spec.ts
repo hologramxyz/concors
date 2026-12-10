@@ -297,6 +297,24 @@ test("Needs you reviews and answers approvals and questions in a dialog from the
     await expect(card.locator("[data-recommended]")).toHaveText("Recommended");
     await expect(card.getByRole("radio", { name: /Blue/ })).toHaveAttribute("aria-checked", "true");
     await expect(card.getByRole("button", { name: "Confirm" })).toBeEnabled();
+    // The selected row's letter key is the marker, in the primary colours "Confirm" has; the
+    // others' keys stay quiet.
+    const keys = await card.evaluate((root) => {
+      const colours = (element: Element | null | undefined) =>
+        element
+          ? `${getComputedStyle(element).backgroundColor} ${getComputedStyle(element).color}`
+          : "";
+      const confirm = [...root.querySelectorAll("button")].find(
+        (button) => button.textContent === "Confirm",
+      );
+      return {
+        primary: colours(confirm),
+        selected: colours(root.querySelector('[role="radio"][aria-checked="true"] > span')),
+        other: colours(root.querySelector('[role="radio"][aria-checked="false"] > span')),
+      };
+    });
+    expect(keys.selected).toBe(keys.primary);
+    expect(keys.other).not.toBe(keys.primary);
     // "Something else" chosen instead leaves nothing to confirm until it has words.
     await card.getByRole("radio", { name: "Something else" }).click();
     await expect(card.getByRole("radio", { checked: true })).toHaveCount(0);
