@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
-import { needsYouCount, overviewNav, supervisorNav } from "./support/overview.ts";
+import { needsYouCount, overviewNav, showRaw, supervisorNav } from "./support/overview.ts";
 
 // These specs work on Overview's Board, which a person's first visit opens on List.
 test.beforeEach(async ({ page }) => {
@@ -93,10 +93,10 @@ test("Overview counts what needs you, and its board's card opens the review", as
   const card = page.getByRole("dialog", { name: "Review Needs you item" });
   await expect(card.getByRole("status")).toHaveText(new RegExp(`^Needs you \\d+ of ${total}$`));
   // Its title a plain phrase, no "Approve:", no path and no file name. Its own item, so no chat
-  // line; behind "Show changes", the file, the full path only in the tooltip.
+  // line; on request from its menu ("Show changes"), the file, the full path only in the tooltip.
   await expect(card.getByRole("heading")).toHaveText("Wants to save a new file");
   await expect(card.getByRole("link")).toHaveCount(0);
-  await card.getByRole("button", { name: "Show changes" }).click();
+  await showRaw(card, "Show changes");
   const file = card.locator("[data-overview-review-details] p", { hasText: /^haiku\.txt$/ });
   await expect(file).toHaveText("haiku.txt");
   await file.hover();

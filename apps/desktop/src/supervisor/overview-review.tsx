@@ -1,11 +1,17 @@
 import { useContext, useLayoutEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Ellipsis, X } from "lucide-react";
 import type { AgentPending } from "@concors/protocol";
 import { cn } from "cn";
 import { approvalDetails } from "@/agents/approval-details";
 import { approvalParts, approvalSummary } from "@/agents/approval-summary";
 import { ApprovalDetailsView, ApprovalReview, PendingInput } from "@/agents/pending-input";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { supervisorExplainKey } from "@concors/protocol";
 import { pickOf, plainParagraphs, useExplanation } from "./explanation";
@@ -119,6 +125,12 @@ export function OverviewReview({
   const command = review?.kind === "command" || (!!approval && !review && !!row.needs?.code);
   const change = review?.kind === "write" || review?.kind === "edit";
   const detailsLabel = command ? "Show command" : change ? "Show changes" : "Show details";
+  const hasDetails = !!(review || fallback || waiting || error);
+  // In the dialog the raw request shows only when asked for from its menu, under the body, for the
+  // item it was asked for: closed again for the next one, and the next time the dialog opens.
+  const itemKey = `${agent.id}:${pending?.id ?? agent.turnId ?? ""}`;
+  const [shownFor, setShownFor] = useState<string | null>(null);
+  const shown = shownFor === itemKey;
   // What it holds: the request's own box, a failure's whole error, and what it may grant.
   const request = (
     <>
@@ -165,6 +177,25 @@ export function OverviewReview({
           >
             <ChevronDown />
           </Button>
+          {(hasDetails || !agent.supervisor) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label="More actions">
+                  <Ellipsis />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                {hasDetails && (
+                  <DropdownMenuItem onSelect={() => setShownFor(shown ? null : itemKey)}>
+                    {shown ? detailsLabel.replace(/^Show/, "Hide") : detailsLabel}
+                  </DropdownMenuItem>
+                )}
+                {!agent.supervisor && (
+                  <DropdownMenuItem onSelect={onOpen}>Open chat</DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           <Button variant="ghost" size="icon-sm" aria-label="Close review" onClick={onClose}>
             <X />
           </Button>
@@ -277,23 +308,27 @@ export function OverviewReview({
           </p>
         )}
         {/* The request itself (a command, a change, a file, what waits in a paused queue) and a
-          failure's whole error, behind "Show command", "Show changes" or "Show details", closed at first: the title and the explanation
-          say what it is in plain words. */}
-        {(review || fallback || waiting || error) && (
-          <div className="flex min-h-0 flex-col" data-overview-review-details="">
-            {inline && !approval ? (
-              // Under its row, what is no request's raw input (what a paused queue holds, a
-              // failure's error) shows at once: nothing to open again.
-              <div className="flex min-h-0 flex-col gap-2">{request}</div>
-            ) : (
-              // A request's raw input is closed at first, here and in the dialog, under a control
-              // named for what it holds.
-              <ApprovalReview label={detailsLabel}>
-                <div className="flex min-h-0 flex-col gap-2 pt-2">{request}</div>
-              </ApprovalReview>
-            )}
-          </div>
-        )}
+          failure's whole error. Under a Supervisor update, behind "Show command", "Show changes"
+          or "Show details", closed at first (what is no request's raw input shows at once); in the
+          dialog, never in its main view: only once asked for from its menu, under the body. */}
+        {hasDetails &&
+          (inline ? (
+            <div className="flex min-h-0 flex-col" data-overview-review-details="">
+              {!approval ? (
+                <div className="flex min-h-0 flex-col gap-2">{request}</div>
+              ) : (
+                <ApprovalReview label={detailsLabel}>
+                  <div className="flex min-h-0 flex-col gap-2 pt-2">{request}</div>
+                </ApprovalReview>
+              )}
+            </div>
+          ) : (
+            shown && (
+              <div className="flex min-h-0 flex-col gap-2" data-overview-review-details="">
+                {request}
+              </div>
+            )
+          ))}
         {approval?.plan && (
           <p className="text-ui break-words whitespace-pre-wrap">{approval.plan}</p>
         )}
