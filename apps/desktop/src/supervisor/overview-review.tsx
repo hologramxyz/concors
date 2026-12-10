@@ -10,6 +10,7 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { supervisorExplainKey } from "@concors/protocol";
 import { pickOf, plainParagraphs, useExplanation } from "./explanation";
 import { trimClampEnd } from "./finished-notice";
+import { withPurpose } from "./plain-status";
 import type { OverviewRow } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
 import { quickChoices } from "./quick-choices";
@@ -155,7 +156,11 @@ export function OverviewReview({
       )}
       {!inline && (
         <div className="shrink-0 space-y-1.5">
-          {title && <h3 className="line-clamp-2 text-base font-medium break-words">{title}</h3>}
+          {title && (
+            <h3 className="line-clamp-2 text-base font-medium break-words">
+              {withPurpose(title, explanation.status === "ready" ? explanation.text : undefined)}
+            </h3>
+          )}
           {/* Its workspace, and the chat's name, the way to it, linked as a Supervisor chat notice
             row links it. The Supervisor's own item has neither. */}
           {!agent.supervisor && (

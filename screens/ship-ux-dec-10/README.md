@@ -81,6 +81,23 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   "Supervisor" headings, fixed and re-run); mobile direct 38 of 39, the provider-switch test
   passing alone.
 
+### B1 copy-pass: done
+
+- A working chat already says what it is doing in its chat's own live words, then its latest
+  whole sentence, and "Working on it" only when there is neither (Step 1, item 3). Kept.
+- "Wants to run a command" now says what the command is for when the item's written explanation
+  opens by saying so ("It wants to run the test suite." gives "Wants to run the test suite"), on
+  rows, cards and the dialog's title; never when that part names a command, a path or code.
+- An item with several questions shows the first and "and 1 more question" ("and 2 more
+  questions"), everywhere its sentence shows.
+- No workspace prefixes: a phone row puts the workspace after the chat's name, quiet; a
+  Supervisor chat card with a name another card shares shows its workspace after the name, muted,
+  with no slash; tooltips name the chat alone. No "·" anywhere on Overview, the dialog or the
+  cards (checked).
+- New unit tests in plain-status.test.ts. Spec updated: supervisor-status (same-name cards).
+- Checks: format, lint, type-check, unit tests (1141), the four Supervisor specs 48 of 49 (the
+  flaky dictation-shortcut test).
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the
@@ -99,6 +116,12 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   page after answering a request).
 - DECISION: The Needs you label on another page (Schedules, a workspace) first brings up
   Overview, then opens the dialog, since the dialog lives with Overview.
+- DECISION: Live words for a working chat only cover steps that start after the app opens:
+  the daemon gives no "current step" for a chat, and loading each working chat's history just to
+  word its row is a request per chat. "Working on it" remains the last fallback.
+- DECISION: The Supervisor's own update rows (not its chat cards) still name a chat as
+  "Workspace / Chat" when two chats share a name; the item's scope was Overview, the dialog and
+  the chat cards.
 - DECISION: Below a 720px List the workspace shows under the chat's name rather than in its own
   column; a separate column does not fit beside two answers and asking at that width.
 - DECISION: The supervisor.spec "Escape stops the Supervisor's running turn and the dictation

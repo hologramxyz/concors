@@ -11,7 +11,7 @@ import { useExplanation } from "./explanation";
 import { reviewKey, type OverviewGroup, type OverviewRow } from "./overview-model";
 import { finishedDay } from "./finished-day";
 import { useLiveWords } from "./live-words";
-import { plainStatus } from "./plain-status";
+import { plainStatus, withPurpose } from "./plain-status";
 import { QuickAnswer } from "./quick-answer";
 import { quickAnswers } from "./quick-answers";
 import { QuickApproval } from "./quick-approval";
@@ -102,18 +102,21 @@ export function OverviewCard({
   // The written explanation is the Needs you dialog's alone; asked for here still, as before, so the
   // dialog has it at once. Rows and cards say what each needs in the same short words everywhere.
   const failed = needs?.action === "Failed" || (row.group === "Done" && agent.status === "failed");
-  useExplanation(
+  const explanation = useExplanation(
     agent,
     needs?.action === "Failed" ? "failed" : needs?.action === "Queue paused" ? "paused" : "request",
   );
-  const sentence = plainStatus(row, useLiveWords(agent.id));
+  const sentence = withPurpose(
+    plainStatus(row, useLiveWords(agent.id)),
+    explanation.status === "ready" ? explanation.text : undefined,
+  );
   const approval = agent.pending[0]?.kind === "approval" ? agent.pending[0] : undefined;
   const question = agent.pending[0]?.kind === "questions";
   // One question with a few choices is answered right here, a press per choice.
   const quick = question && agent.pending[0] ? quickAnswers(agent.pending[0]) : null;
   const paused = needs?.action === "Queue paused";
   const name = agent.supervisor ? "Supervisor" : supervisorAgentName(agent);
-  const title = workspace ? `${workspace} / ${name}` : name;
+  const title = name;
   const age = shortAge(row.updatedAt, now);
   // Whenever it has changed files, how many, quietly, just before its age.
   const files = row.files ? `${row.files} ${row.files === 1 ? "file" : "files"} changed` : "";
@@ -211,8 +214,9 @@ export function OverviewCard({
   // the end of the second.
   const nameLine = (className: string) => (
     <h3 className={cn("line-clamp-2 min-w-0 break-words", className)} title={title}>
-      {workspace && <span className="font-normal text-muted-foreground">{workspace} / </span>}
       {chatName("inline font-medium break-words text-foreground")}
+      {/* Its workspace after the name, quiet, when several are on screen. */}
+      {workspace && <span className="ml-2 font-normal text-muted-foreground">{workspace}</span>}
     </h3>
   );
   const quiet = "text-xs text-muted-foreground tabular-nums";

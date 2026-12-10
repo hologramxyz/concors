@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentInfo, AgentPending } from "@concors/protocol";
-import { firstSentence, pausedWords, plainStatus, requestWords } from "./plain-status";
+import { firstSentence, pausedWords, plainStatus, requestWords, withPurpose } from "./plain-status";
 import { pendingNeeds, type OverviewRow } from "./overview-model";
 
 const agent = (patch: Partial<AgentInfo> = {}) =>
@@ -122,5 +122,38 @@ describe("one wording for a request everywhere", () => {
     const plain = { ...pending, summary: "pnpm test", detail: "" } as AgentPending;
     const bare = pendingNeeds(plain, "claude");
     expect(bare && requestWords(bare)).toBe("Wants to run a command");
+  });
+});
+
+describe("several questions", () => {
+  it("say the first and how many more", () => {
+    expect(requestWords({ action: "", text: "Which checks should run?", more: 1 })).toBe(
+      "Which checks should run? and 1 more question",
+    );
+    expect(requestWords({ action: "", text: "Which color?", more: 2 })).toBe(
+      "Which color? and 2 more questions",
+    );
+    expect(requestWords({ action: "", text: "Which color?" })).toBe("Which color?");
+  });
+});
+
+describe("withPurpose", () => {
+  it("says what a command is for when the explanation opens with it", () => {
+    expect(
+      withPurpose("Wants to run a command", "It wants to run the test suite. Then it goes on."),
+    ).toBe("Wants to run the test suite");
+    expect(
+      withPurpose("Wants to run a command", "It wants to run a command to check the build."),
+    ).toBe("Wants to check the build");
+  });
+  it("keeps the sentence when the explanation does not say, or names a command or path", () => {
+    expect(withPurpose("Wants to run a command", "It wants your OK before it goes on.")).toBe(
+      "Wants to run a command",
+    );
+    expect(withPurpose("Wants to run a command", "It wants to run `pnpm test` now.")).toBe(
+      "Wants to run a command",
+    );
+    expect(withPurpose("Wants to run a command", undefined)).toBe("Wants to run a command");
+    expect(withPurpose("Which color?", "It wants to pick a color.")).toBe("Which color?");
   });
 });

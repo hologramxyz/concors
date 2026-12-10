@@ -567,7 +567,7 @@ test("only the newest answer keeps its chat cards: an older one keeps its words,
   }
 });
 
-test('cards with the same chat name say "Workspace / Chat", the workspace muted', async ({
+test("cards with the same chat name say which workspace each is in, after the name and muted", async ({
   page,
 }) => {
   test.setTimeout(150_000);
@@ -589,13 +589,12 @@ test('cards with the same chat name say "Workspace / Chat", the workspace muted'
       const card = answer.locator(`[data-chat-card="${sessionId}"]`);
       const workspace = await workspaceOf(sessionId);
       expect(workspace).not.toBe("");
-      await expect(card.locator("[data-chat-card-name]")).toHaveText(
-        `${workspace} / Release editor`,
-      );
-      const muted = card.locator("[data-chat-card-name] > span").first();
-      await expect(muted).toHaveText(`${workspace} /`);
+      await expect(card.locator("[data-chat-card-name]")).toHaveText(`Release editor${workspace}`);
+      const muted = card.locator("[data-chat-card-workspace]");
+      await expect(muted).toHaveText(workspace);
       await expect(muted).toHaveClass(/text-muted-foreground/);
-      await expect(card).toHaveAttribute("aria-label", `${workspace} / Release editor`);
+      await expect(card).not.toContainText(" / ");
+      await expect(card).toHaveAttribute("aria-label", `Release editor, ${workspace}`);
     }
     // A name no other card has stays alone.
     await expect(

@@ -55,6 +55,8 @@ export interface OverviewRow {
     verb?: string;
     path?: boolean;
     description?: string;
+    /** A question item's questions after its first, which `text` is. */
+    more?: number;
   } | null;
   /** The gist of its latest reply: progress while it works, the outcome once it is done. */
   update: string;
@@ -189,14 +191,15 @@ export function pendingNeeds(pending: AgentPending, engine: string): OverviewRow
       };
     return { action: "Approve", text: firstLine(summary), code: true, ...prose };
   }
-  if (pending.kind === "questions")
+  if (pending.kind === "questions") {
+    // The first question, and how many more follow it.
+    const asked = pending.questions.map((q) => q.question.trim()).filter(Boolean);
     return {
       action: "",
-      text: pending.questions
-        .map((q) => q.question)
-        .filter(Boolean)
-        .join(" "),
+      text: asked[0] ?? "",
+      ...(asked.length > 1 ? { more: asked.length - 1 } : {}),
     };
+  }
   return { action: "Respond", text: pending.summary };
 }
 

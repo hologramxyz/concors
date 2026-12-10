@@ -39,8 +39,13 @@ export function plainStatus(
  */
 export function requestWords(needs: NonNullable<OverviewRow["needs"]>): string {
   if (needs.action === "Respond") return "Waiting for your answer";
-  // A question reads as what it asks.
-  if (!needs.action) return needs.text || "Waiting for your answer";
+  // A question reads as what it asks; with several, the first and how many more.
+  if (!needs.action)
+    return needs.text
+      ? needs.more
+        ? `${needs.text} and ${needs.more} more ${needs.more === 1 ? "question" : "questions"}`
+        : needs.text
+      : "Waiting for your answer";
   // An approval: in its own words when it has them, else what it would do, in plain words.
   if (needs.description && needs.description !== needs.verb)
     return `Wants to ${lowerFirst(needs.description.replace(/[.!]+$/, ""))}`;
@@ -48,6 +53,22 @@ export function requestWords(needs: NonNullable<OverviewRow["needs"]>): string {
     return `Wants to ${plainVerb(needs.verb)} ${needs.path ? fileName(needs.text) : needs.text}`;
   if (needs.code) return "Wants to run a command";
   return "Wants your OK to carry on";
+}
+
+/**
+ * "Wants to run a command" said as what the command is for, when the item's written explanation
+ * opens by saying so ("It wants to run the test suite."); any other sentence as it is.
+ */
+export function withPurpose(sentence: string, explanation?: string): string {
+  if (sentence !== "Wants to run a command" || !explanation) return sentence;
+  const match =
+    /^(?:It|This chat)\s+(?:wants|needs|asks)\s+to\s+(?:run a command (?:to|that|which)\s+)?([^.!?\n]{3,80})[.!?]/i.exec(
+      explanation.trim(),
+    );
+  const purpose = match?.[1]?.trim();
+  // Only a purpose in plain words: no command, path or code mark.
+  if (!purpose || /[`/\\$|<>{}=]/.test(purpose)) return sentence;
+  return `Wants to ${purpose}`;
 }
 
 /** A paused queue: what waits in it, said as what did not happen. */

@@ -948,7 +948,7 @@ function ChatCard({
   const line = files ? `${state}, ${files} ${files === 1 ? "file" : "files"} changed` : state;
   return (
     <article
-      aria-label={workspace ? `${workspace} / ${entry.chat}` : entry.chat}
+      aria-label={workspace ? `${entry.chat}, ${workspace}` : entry.chat}
       data-chat-card={entry.sessionId}
       data-chat-card-group={entry.group}
       data-chat-card-open={open || undefined}
@@ -965,16 +965,17 @@ function ChatCard({
           <ProviderIcon provider={agent?.provider ?? "codex"} />
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          {/* "Workspace / Chat" as Overview rows have it: the workspace muted, giving way first. */}
-          <span data-chat-card-name="" className="flex min-w-0 text-ui">
-            {workspace && (
-              <span className="min-w-0 truncate whitespace-pre text-muted-foreground">
-                {workspace} /{" "}
-              </span>
-            )}
+          {/* The chat's name, then its workspace, muted and giving way first, when another card
+              has the same name. */}
+          <span data-chat-card-name="" className="flex min-w-0 gap-2 text-ui">
             <span className="max-w-full shrink-0 truncate font-medium text-foreground">
               {entry.chat}
             </span>
+            {workspace && (
+              <span data-chat-card-workspace="" className="min-w-0 truncate text-muted-foreground">
+                {workspace}
+              </span>
+            )}
           </span>
           <span data-chat-card-state="" className="truncate text-xs text-muted-foreground">
             {line}
