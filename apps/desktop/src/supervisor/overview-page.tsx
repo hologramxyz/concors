@@ -1,11 +1,11 @@
 import { useContext, useState } from "react";
 import { ChatFrameContext } from "@/agents/chat-frame";
 import { SupervisorActions } from "./actions";
-import { BotIcon } from "./bot-icon";
 import { NeedsYouLabel } from "./nav";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { canSaveSupervisorLook, useSupervisorName } from "./supervisor-identity";
-import { CustomizeSupervisorDialog } from "./supervisor-look";
+import { CustomizeSupervisorDialog, SupervisorMark } from "./supervisor-look";
+import { SupervisorTurnContext, type SupervisorTurn } from "./bot-turn-state";
 import { SupervisorChat } from "./supervisor-chat";
 import { OpenOverviewContext } from "./open-overview";
 import { useStatusOnOpen } from "./use-status-on-open";
@@ -243,6 +243,9 @@ export function Overview({
  * the person as the same "Needs you N" label as its sidebar row; then its conversation, and its
  * composer at the foot. Chat cards under its messages answer as they do anywhere.
  */
+/** The Supervisor's live character at the top of its page: twice the size its avatar had. */
+const PAGE_MARK = 78;
+
 function SupervisorMain({
   hidden,
   onShowOverview,
@@ -272,13 +275,17 @@ function SupervisorMain({
   const name = useSupervisorName();
   const customizable = canSaveSupervisorLook(useContext(TerminalConnectionContext));
   const [customizing, setCustomizing] = useState(false);
+  // What its own turn is doing, which its character acts (`SupervisorTurnContext`).
+  const [turn, setTurn] = useState<SupervisorTurn | null>(null);
   const avatar = (
-    <BotIcon
-      shape="supervisor"
-      animate
+    <SupervisorMark
+      size={PAGE_MARK}
+      motion="idle"
+      state={turn?.state}
       working={session.working}
-      className="size-24 text-foreground"
-      aria-hidden="true"
+      // Only Success lands; a state it settles out of must not end it early.
+      onSettle={turn?.state === "success" ? turn.land : undefined}
+      className="text-foreground"
     />
   );
   return (
@@ -320,15 +327,17 @@ function SupervisorMain({
           <ChatFrameContext
             value={{ popup: true, messageList, page: { placeholder: `Message ${name}` } }}
           >
-            <OpenOverviewContext value={onShowOverview ?? null}>
-              <SupervisorChat
-                workspace={workspace}
-                connected={connected}
-                session={session}
-                onOpenAgent={onOpenAgent}
-                onOpenProject={onOpenProject}
-              />
-            </OpenOverviewContext>
+            <SupervisorTurnContext value={setTurn}>
+              <OpenOverviewContext value={onShowOverview ?? null}>
+                <SupervisorChat
+                  workspace={workspace}
+                  connected={connected}
+                  session={session}
+                  onOpenAgent={onOpenAgent}
+                  onOpenProject={onOpenProject}
+                />
+              </OpenOverviewContext>
+            </SupervisorTurnContext>
           </ChatFrameContext>
         </PaneVisibilityContext>
       </div>

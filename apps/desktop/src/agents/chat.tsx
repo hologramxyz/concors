@@ -1,4 +1,11 @@
 import { sessionProjects } from "@concors/protocol";
+import {
+  SupervisorTurnContext,
+  canDrawCharacter,
+  liveCharacterState,
+  supervisorTurnState,
+  useTurnPhase,
+} from "@/supervisor/bot-turn-state";
 import { useSupervisorName } from "@/supervisor/supervisor-identity";
 import { PendingInput } from "./pending-input";
 import { approvalItemId } from "./approval-details";
@@ -767,6 +774,35 @@ export function Chat({
       : agent.pending.some((pending) => pending.kind === "approval")
         ? "Waiting for your approval"
         : "Waiting for your input";
+  // The Supervisor's own chat, on its page: its turn drives the character at the top of the page,
+  // and its chat keeps its layout.
+  const reportTurn = useContext(SupervisorTurnContext);
+  const ownTurn = !!agent?.supervisor && !!reportTurn;
+  const [phase, landPhase] = useTurnPhase(ownTurn && canDrawCharacter(), agent);
+  const turnId = agent?.turnId;
+  const turnItems = useMemo(
+    () =>
+      ownTurn && turnId
+        ? conversation.items.filter((item) => item.turnId === turnId && item.kind !== "user")
+        : [],
+    [ownTurn, turnId, conversation.items],
+  );
+  // The step the turn is on: its running tool call, as the live line names it.
+  const step = active
+    ? conversation.turnStatus.findLast(
+        (item) => item.turnId === turnId && item.status === "running" && item.kind === "tool",
+      )
+    : undefined;
+  const liveState = liveCharacterState({ step, waiting: waitingFor, turnItems });
+  const failedLast = ownTurn && agent?.status === "failed" ? view.at(-1) : undefined;
+  const failedRow = failedLast?.kind === "system" && failedLast.status === "failed";
+  const turnState = supervisorTurnState(phase, liveState, failedRow);
+  useEffect(() => {
+    if (ownTurn) reportTurn?.({ state: turnState, land: landPhase });
+  }, [ownTurn, reportTurn, turnState, landPhase]);
+  useEffect(() => {
+    if (ownTurn) return () => reportTurn?.(null);
+  }, [ownTurn, reportTurn]);
   const statusDock = active && (
     <TurnStatusDock
       key={agent.turnId}

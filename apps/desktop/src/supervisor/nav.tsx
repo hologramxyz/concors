@@ -14,13 +14,15 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { canSaveSupervisorLook, useSupervisorName } from "./supervisor-identity";
-import { CustomizeSupervisorDialog } from "./supervisor-look";
-import { BotIcon } from "./bot-icon";
+import { CustomizeSupervisorDialog, SupervisorMark } from "./supervisor-look";
 import { needsYouLine } from "./needs-you-rows";
 import { useNeedsYou } from "./use-overview";
 
+/** The Supervisor's character on its sidebar row: the prototype's row size. */
+const ROW_MARK = 36;
+
 /**
- * The Supervisor's sidebar row, under Overview's: its avatar and name, a spinner while it works,
+ * The Supervisor's sidebar row, under Overview's: its character and name, a spinner while it works,
  * and under the name a "Needs you N" label in the Needs you colour, left out at 0 so the row is one
  * line. The name wraps rather than being cut. The row opens the Supervisor's page; the label opens
  * the Needs you dialog on the first waiting item; its menu, at the top right, customizes it.
@@ -48,43 +50,46 @@ export function SupervisorNav({
     <div
       data-supervisor-nav=""
       className={cn(
-        "group/row relative flex flex-col rounded-md hover:bg-sidebar-accent/70",
+        "group/row relative rounded-md hover:bg-sidebar-accent/70",
         selected && "bg-sidebar-accent hover:bg-sidebar-accent",
       )}
     >
+      {/* The whole row opens the page; its label and menu take their own clicks above it. */}
       <button
         type="button"
         onClick={onClick}
+        aria-label={name}
         aria-current={selected ? "page" : undefined}
+        className="absolute inset-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      />
+      <div
         className={cn(
-          "flex w-full min-w-0 items-start gap-2 rounded-md px-2 pt-2 text-ui outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          count > 0 ? "pb-1" : "pb-2",
+          "pointer-events-none relative flex min-w-0 items-center gap-2 px-2 py-2 text-ui",
           // Room for its menu at the top right, so the name wraps before it.
           customizable && "pr-8",
           selected ? "text-sidebar-foreground" : "text-muted-foreground",
         )}
       >
-        <span className="flex h-lh shrink-0 items-center">
-          <BotIcon shape="supervisor" className="size-4" aria-hidden="true" />
-        </span>
-        <span data-supervisor-nav-name="" className="min-w-0 flex-1 text-left break-words">
-          {name}
-        </span>
-        {working && (
-          <span role="img" aria-label="Working" className="flex h-lh shrink-0 items-center">
-            <AgentLoadingIcon className="size-3.5" />
+        {/* Its character, still, centred on the row, at the prototype's row size. */}
+        <SupervisorMark size={ROW_MARK} />
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+          <span className="flex w-full min-w-0 items-start gap-2">
+            <span data-supervisor-nav-name="" className="min-w-0 flex-1 text-left break-words">
+              {name}
+            </span>
+            {working && (
+              <span role="img" aria-label="Working" className="flex h-lh shrink-0 items-center">
+                <AgentLoadingIcon className="size-3.5" />
+              </span>
+            )}
           </span>
-        )}
-      </button>
-      {count > 0 && (
-        <div className="flex gap-2 px-2 pb-2">
-          {/* The avatar's room, so the label starts where the name does. */}
-          <span className="invisible flex shrink-0">
-            <BotIcon shape="supervisor" className="size-4" aria-hidden="true" />
-          </span>
-          <NeedsYouLabel count={count} onClick={onNeedsYou} />
+          {count > 0 && (
+            <span className="pointer-events-auto flex">
+              <NeedsYouLabel count={count} onClick={onNeedsYou} />
+            </span>
+          )}
         </div>
-      )}
+      </div>
       {customizable && (
         <DropdownMenu>
           <SidebarTooltip content={`${name} options`}>

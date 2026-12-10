@@ -1,7 +1,10 @@
 import { cn } from "cn";
 import { ControlTooltip } from "@/agents/control-tooltip";
 import { Button } from "@/components/ui/button";
-import { BotIcon } from "./bot-icon";
+import { SupervisorMark } from "./supervisor-look";
+
+/** The Supervisor's still character in asking: the prototype's size for a card's mark. */
+const ASK_MARK = 16;
 
 /**
  * Asking the Supervisor about a card or row: its avatar, then "Ask". Its accessible name and
@@ -53,7 +56,7 @@ export function AskButton({
             className,
           )}
         >
-          <BotIcon shape="supervisor" aria-hidden="true" />
+          <SupervisorMark size={ASK_MARK} />
           {words && (
             <span aria-hidden="true" className="hidden @[768px]/list:inline">
               Ask
@@ -74,7 +77,7 @@ export function AskButton({
         className,
       )}
     >
-      <BotIcon shape="supervisor" className="size-3.5" aria-hidden="true" />
+      <SupervisorMark size={ASK_MARK} />
       {!iconOnly && (
         <span aria-hidden="true" className="[text-box:trim-both_cap_alphabetic]">
           Ask
