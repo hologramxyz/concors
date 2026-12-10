@@ -250,13 +250,38 @@ export function OverviewCard({
       {chatName("inline")}
     </h3>
   );
-  // "Workspace / Chat", wrapping to a second line before anything is cut; past two lines, cut at
-  // the end of the second.
+  // "Workspace / Chat" on one line: the workspace and the slash muted, only when several are on
+  // screen. Short of room the workspace gives way first, cut at its end; the chat's name is never
+  // cut, wrapping to a second line rather than that. From 1280 wide up neither is cut: a name too
+  // long for the column wraps as one sentence would.
+  const nameParts = (
+    <>
+      {workspace && (
+        <>
+          <span
+            data-overview-name-workspace=""
+            className="min-w-[2ch] shrink-[1000] truncate font-normal text-muted-foreground xl:[display:inline] xl:overflow-visible xl:whitespace-normal"
+          >
+            {workspace}
+          </span>
+          <span aria-hidden="true" className="shrink-0 px-1 font-normal text-muted-foreground">
+            /
+          </span>
+        </>
+      )}
+      {chatName(
+        "line-clamp-2 min-w-0 font-medium break-words text-foreground xl:[display:inline-block] xl:max-w-full xl:overflow-visible xl:[-webkit-line-clamp:unset]",
+      )}
+    </>
+  );
+  const nameTitle = workspace ? `${workspace} / ${name}` : name;
   const nameLine = (className: string) => (
-    <h3 className={cn("line-clamp-2 min-w-0 break-words", className)} title={title}>
-      {chatName("inline font-medium break-words text-foreground")}
-      {/* Its workspace after the name, quiet, when several are on screen. */}
-      {workspace && <span className="ml-2 font-normal text-muted-foreground">{workspace}</span>}
+    <h3
+      data-overview-name=""
+      className={cn("flex min-w-0 items-baseline xl:block", className)}
+      title={nameTitle}
+    >
+      {nameParts}
     </h3>
   );
   const quiet = "text-xs text-muted-foreground tabular-nums";
@@ -362,28 +387,16 @@ export function OverviewCard({
   else
     body = (
       // One line in fixed columns, the same on every row so they line up down the List: the mark,
-      // the chat's name, the sentence (the spare width, then how many files it changed), the
-      // answers, asking, the workspace when several are on screen, and the age. At least 44px
+      // "Workspace / Chat", the sentence (the spare width, then how many files it changed), the
+      // answers, asking, and the age. At least 44px
       // tall; a long name or sentence wraps rather than being cut (from 1280 wide up, never cut).
       <div className="pointer-events-none relative flex min-h-[44px] min-w-0 items-center gap-[12px] px-3.5 py-1 text-ui">
         <span className="-mr-[calc(12px-var(--spacing)*2)] flex shrink-0">
           <GroupIcon group={row.group} failed={failed} />
         </span>
-        <h3
-          data-overview-name=""
-          className="w-[clamp(6rem,20cqw,13rem)] shrink-0 break-words"
-          title={name}
-        >
-          <span className="line-clamp-2">
-            {chatName("inline font-medium break-words text-foreground")}
-          </span>
-          {/* Short of room, the workspace under the name instead of in its own column. */}
-          {workspace && (
-            <span className={cn("line-clamp-1 break-all @[720px]/list:hidden", quiet)}>
-              {workspace}
-            </span>
-          )}
-        </h3>
+        {/* As wide as the widest "Workspace / Chat" on the List needs, from the width it always
+            had up to about a third of the List. */}
+        {nameLine("w-[clamp(6rem,max(min(20cqw,13rem),var(--overview-name,0px)),36cqw)] shrink-0")}
         <div className="flex min-w-[12ch] flex-1 items-baseline gap-2">
           <p
             data-overview-sentence=""
@@ -393,24 +406,13 @@ export function OverviewCard({
           </p>
           {changed()}
         </div>
-        {/* The answers, then asking, always there on every row, ending where the next column
-            starts on every row. */}
+        {/* The answers, then asking, always there on every row, ending where the age starts on
+            every row. */}
         <span data-overview-actions="" className="flex shrink-0 items-center gap-1.5">
           {answers}
           {openChat}
           {ask()}
         </span>
-        {workspace && (
-          <span
-            data-overview-workspace=""
-            className={cn(
-              "hidden w-[clamp(6rem,12cqw,10rem)] shrink-0 break-words @[720px]/list:line-clamp-2",
-              quiet,
-            )}
-          >
-            {workspace}
-          </span>
-        )}
         {/* Ages line up in a slot of their own: "now", "5m", "12h", "3d". */}
         <span data-overview-age="" className={cn("w-8 shrink-0 text-right", quiet)}>
           {age}
@@ -455,6 +457,20 @@ export function OverviewCard({
         )}
       />
       {body}
+      {/* "Workspace / Chat" on one line, unseen, for the List to size its name column. */}
+      {layout === "row" && !compact && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none invisible absolute inset-0 overflow-hidden"
+        >
+          <span
+            data-overview-name-probe=""
+            className="absolute top-0 left-0 flex w-max items-baseline text-ui"
+          >
+            {nameParts}
+          </span>
+        </span>
+      )}
       {/* The choices as they would show on one line, unseen, to measure whether they fit; clipped
           to the item, so they never add to what scrolls. */}
       {fitting && quick && (

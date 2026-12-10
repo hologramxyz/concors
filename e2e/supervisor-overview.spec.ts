@@ -1278,8 +1278,8 @@ test("Overview's toolbar holds still between List and Board, which start at one 
               getComputedStyle(b).display !== "none",
           );
           const box = asks[0]?.getBoundingClientRect();
-          // The next column after asking: the workspace when it shows, else the age.
-          const age = [...li.querySelectorAll("[data-overview-workspace], [data-overview-age]")]
+          // The next column after asking: the age.
+          const age = [...li.querySelectorAll("[data-overview-age]")]
             .find((el) => getComputedStyle(el).display !== "none")
             ?.getBoundingClientRect();
           return {
@@ -1485,7 +1485,7 @@ test("a Needs you row in the List opens the same Needs you dialog as a Board car
     const restAskBox = await visibleButtons("Ask Supervisor").boundingBox();
     const ageLeft = await qa.evaluate(
       (li) =>
-        [...li.querySelectorAll("[data-overview-workspace], [data-overview-age]")]
+        [...li.querySelectorAll("[data-overview-age]")]
           .find((el) => getComputedStyle(el).display !== "none")
           ?.getBoundingClientRect().left ?? 0,
     );
@@ -1643,7 +1643,7 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
           answers: answers.map((b) => Math.round(box(b).left)),
           ageLeft: Math.round(
             box(
-              [...li.querySelectorAll("[data-overview-workspace], [data-overview-age]")].find(
+              [...li.querySelectorAll("[data-overview-age]")].find(
                 (el) => getComputedStyle(el).display !== "none",
               ),
             ).left,
@@ -1747,8 +1747,8 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
     }
 
     // Narrower still: the sentence keeps about twelve characters, the answers and asking end
-    // before the next column, and neither the name nor the workspace is cut sideways; a narrow
-    // List puts the workspace under the name.
+    // before the age, and the chat's name is never cut sideways: the workspace before it gives
+    // way first.
     const measure = () =>
       qa.evaluate((li) => {
         const box = (el: Element | null | undefined) =>
@@ -1761,9 +1761,9 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
         const twelve = box(probe).width;
         probe.remove();
         const answers = li.querySelector("[data-overview-answers]");
-        const next = [
-          ...li.querySelectorAll("[data-overview-workspace], [data-overview-age]"),
-        ].find((el) => getComputedStyle(el).display !== "none");
+        const next = [...li.querySelectorAll("[data-overview-age]")].find(
+          (el) => getComputedStyle(el).display !== "none",
+        );
         const ask = li.querySelector('button[aria-label="Ask Supervisor"]');
         return {
           askLeft: box(ask).left,
@@ -1775,7 +1775,7 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
           answersLeft: box(answers).left,
           answersRight: box(answers).right,
           lineRight: box(li).right,
-          cut: [...li.querySelectorAll("h3, h3 *, [data-overview-workspace]")].some(cut),
+          cut: [...li.querySelectorAll("h3, h3 > :last-child")].some(cut),
         };
       });
     // A chat waiting in the other workspace too, so each row names its own.
