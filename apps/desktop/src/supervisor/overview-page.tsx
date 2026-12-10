@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { ChatFrameContext } from "@/agents/chat-frame";
 import { SupervisorActions } from "./actions";
 import { BotIcon } from "./bot-icon";
@@ -236,9 +236,10 @@ export function Overview({
 }
 
 /**
- * The Supervisor's page in the main area: its avatar large at the top, its name, and what needs
- * the person as a "Needs you N" label; then its conversation, and its
- * composer at the foot. Chat cards under its messages answer as they do anywhere.
+ * The Supervisor's page in the main area: its conversation, with its avatar floating centred at
+ * the top of the chat and its name under it, as in the prototype; under them what needs the person
+ * as a "Needs you N" label. Its composer sits at the foot, and chat cards under its messages answer
+ * as they do anywhere.
  */
 function SupervisorMain({
   hidden,
@@ -266,6 +267,8 @@ function SupervisorMain({
   useStatusOnOpen(!hidden);
   // Where the chat puts its message list's button: at the page's top right, before its menu.
   const [messageList, setMessageList] = useState<HTMLSpanElement | null>(null);
+  // The floating avatar's height: the room the chat leaves at its top, so its first message reads.
+  const [floatHeight, setFloatHeight] = useState(0);
   return (
     <div
       data-supervisor-main=""
@@ -274,24 +277,17 @@ function SupervisorMain({
       aria-label="Supervisor"
       className="relative flex h-full min-h-0 min-w-0 flex-col"
     >
-      <div className="absolute top-2 right-2 z-10 flex items-center gap-0.5">
+      {/* Above the floating title bar, which would otherwise take their clicks. */}
+      <div className="absolute top-2 right-2 z-30 flex items-center gap-0.5">
         <span ref={setMessageList} data-message-list-slot="" className="contents" />
         <SupervisorActions workspace={workspace} />
       </div>
-      <header
-        data-supervisor-header=""
-        className="flex shrink-0 flex-col items-center gap-1.5 px-4 pt-8 pb-3"
-      >
-        <BotIcon
-          shape="supervisor"
-          animate
-          working={session.working}
-          className="size-24 text-foreground"
-          aria-hidden="true"
-        />
-        <h1 className="text-ui font-medium">Supervisor</h1>
-        {count > 0 && <NeedsYouLabel count={count} onClick={onNeedsYou} />}
-      </header>
+      <SupervisorFloat
+        working={session.working}
+        count={count}
+        onNeedsYou={onNeedsYou}
+        onHeight={setFloatHeight}
+      />
       <div className="mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col">
         <PaneVisibilityContext value={!hidden}>
           <ChatFrameContext
@@ -304,10 +300,78 @@ function SupervisorMain({
                 session={session}
                 onOpenAgent={onOpenAgent}
                 onOpenProject={onOpenProject}
+                topInset={floatHeight}
               />
             </OpenOverviewContext>
           </ChatFrameContext>
         </PaneVisibilityContext>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The Supervisor's avatar, floating centred at the top of its chat as in the prototype, with its
+ * name in a small card under it and, when anything waits, the "Needs you N" label under that.
+ * Messages scroll beside and behind it, fading out over the chat's column at the very top of the
+ * page, down to about the avatar's foot; the card's own surface and shadow keep its words readable
+ * over them.
+ */
+function SupervisorFloat({
+  working,
+  count,
+  onNeedsYou,
+  onHeight,
+}: {
+  working: boolean;
+  count: number;
+  onNeedsYou: () => void;
+  /** Its height, for the room the chat leaves at its top. */
+  onHeight: (height: number) => void;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = root.current;
+    if (!element) return;
+    const measure = () => onHeight(element.getBoundingClientRect().height);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [onHeight]);
+  return (
+    <div
+      ref={root}
+      data-supervisor-header=""
+      // Over the page's floating controls' row, so only the avatar's stack takes any clicks.
+      className="pointer-events-none absolute inset-x-0 top-0 z-30 flex justify-center px-4 pt-2 pb-3"
+    >
+      {/* Over the chat's column only: the page's colour at the very top, gone 56px down, about
+          the avatar's foot, so text scrolling up fades out behind the avatar. */}
+      <div
+        aria-hidden="true"
+        data-supervisor-fade=""
+        className="absolute inset-x-0 top-0 px-[24px]"
+      >
+        <div
+          data-supervisor-fade-column=""
+          className="mx-auto h-[56px] max-w-chat bg-linear-to-b from-background to-transparent"
+        />
+      </div>
+      <div className="pointer-events-auto relative flex max-w-full min-w-0 flex-col items-center gap-1.5">
+        <BotIcon
+          shape="supervisor"
+          animate
+          working={working}
+          className="size-[40px] text-foreground"
+          aria-hidden="true"
+        />
+        <div className="flex max-w-full min-w-0 flex-col items-center rounded-lg border bg-popover/60 px-3 py-1 text-popover-foreground shadow-md backdrop-blur-md">
+          <h1 data-bot-name="" className="max-w-full truncate text-sm font-medium">
+            Supervisor
+          </h1>
+        </div>
+        {count > 0 && <NeedsYouLabel count={count} onClick={onNeedsYou} />}
       </div>
     </div>
   );

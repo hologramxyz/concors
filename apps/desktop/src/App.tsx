@@ -797,9 +797,14 @@ function AppContent() {
                             data-tauri-drag-region={
                               windowChrome.enabled || windowChrome.inset ? "deep" : undefined
                             }
+                            // The Supervisor's page has no bar: its chat runs to the top of the
+                            // page, its avatar floating there, and the bar floats over it, still
+                            // dragging the window from the top strip.
+                            data-floating-title-bar={view === "supervisor" ? "" : undefined}
                             className={cn(
                               "title-bar-row flex shrink-0 items-center gap-2 border-b pr-2 pl-4 select-none",
                               view !== "overview" && "border-transparent",
+                              view === "supervisor" && "absolute inset-x-0 top-0 z-20",
                               windowChrome.inset ? "h-11" : "min-h-9 py-1",
                             )}
                           >
