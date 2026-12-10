@@ -16,6 +16,7 @@ import {
   unseenDone,
   workspaceAgents,
   type OverviewRow,
+  madeFiles,
 } from "./overview-model";
 import { markFailureSeen } from "@/agents/seen-updates";
 
@@ -559,4 +560,49 @@ it("shows provider wording when it is present and never substitutes the generic 
   ]);
   const blank = agent("Blank", { status: "needs_input", pending: [{ ...approval, summary: "" }] });
   expect(overviewRows([blank], [])[0]?.needs).toBeNull();
+});
+
+describe("madeFiles", () => {
+  // Claude Code's request to write or edit a file, waiting for approval.
+  const fileRequest = (tool: string, input: Record<string, unknown>) =>
+    ({
+      ...approval,
+      detail: JSON.stringify({
+        threadId: "thread-1",
+        turnId: "turn-1",
+        itemId: "item-1",
+        reason: tool,
+        command: JSON.stringify(input),
+      }),
+    }) satisfies AgentPending;
+
+  it("leaves out the files a write or an edit still waiting would change", () => {
+    const write = agent("Game QA", {
+      status: "needs_input",
+      turnId: "turn-1",
+      pending: [fileRequest("Write", { file_path: "/w/haiku.txt", content: "a" })],
+    });
+    expect(madeFiles(write, 1)).toBe(0);
+    expect(madeFiles(write, 3)).toBe(2);
+    const edit = agent("Game QA", {
+      status: "needs_input",
+      turnId: "turn-1",
+      pending: [fileRequest("Edit", { file_path: "/w/a.ts", old_string: "a", new_string: "b" })],
+    });
+    expect(madeFiles(edit, 2)).toBe(1);
+    const rows = overviewRows(
+      [write],
+      [],
+      new Set(),
+      new Map([
+        [write.id, { sessionId: write.id, turnId: "turn-1", prompt: "", reply: "", files: 1 }],
+      ]),
+    );
+    expect(rows[0]?.files).toBe(0);
+  });
+
+  it("counts every file when nothing waits to change one", () => {
+    expect(madeFiles(agent("Game QA", { pending: [approval] }), 2)).toBe(2);
+    expect(madeFiles(agent("Game QA"), 2)).toBe(2);
+  });
 });

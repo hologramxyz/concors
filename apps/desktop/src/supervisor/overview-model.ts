@@ -273,7 +273,7 @@ export function overviewRows(
         reply: turn?.reply ?? "",
         task: firstLine(turn?.prompt ?? "") || firstLine(delivery?.text ?? ""),
         queued,
-        ...(turn?.files !== undefined ? { files: turn.files } : {}),
+        ...(turn?.files !== undefined ? { files: madeFiles(agent, turn.files) } : {}),
         earlier: group === "Done" && now - Date.parse(agent.updatedAt) > RECENT_MS,
         updatedAt: agent.updatedAt,
       },
@@ -283,6 +283,19 @@ export function overviewRows(
   // A finish nobody has opened is news however old, so the limit only drops seen ones.
   const done = rows.filter((row) => row.group === "Done").slice(DONE_LIMIT);
   return rows.filter((row) => !done.includes(row));
+}
+
+/**
+ * How many files a turn has changed, from its brief's count, less the files a write or an edit
+ * still waiting for approval would change: that change is not made yet. The brief gives only a
+ * count, so a file the turn already changed and the waiting change would change again is left
+ * out too.
+ */
+export function madeFiles(agent: AgentInfo, counted: number): number {
+  const pending = agent.pending[0];
+  const view = pending?.kind === "approval" ? approvalDetails(pending)?.view : undefined;
+  const waiting = view?.kind === "write" ? 1 : view?.kind === "edit" ? view.files.length : 0;
+  return Math.max(0, counted - waiting);
 }
 
 /**
