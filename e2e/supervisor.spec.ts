@@ -941,3 +941,50 @@ test("an empty reply is not shown in the Supervisor's chat, nor its copy button"
     await cleanup();
   }
 });
+
+test("the Supervisor's page shows no scroll bar, and still scrolls by wheel and keys and jumps to the latest", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1360, height: 850 });
+  await page.addInitScript(() => localStorage.setItem("concors.supervisor-open", "closed"));
+  await signedIn(page, undefined, undefined, { supervisorLanding: true });
+  await page.goto("/");
+  await supervisorNav(page).click();
+  const main = page.locator("[data-supervisor-main]");
+  const composer = main.getByRole("textbox", { name: /^Message / });
+  const log = main.getByRole("log", { name: "Chat timeline" });
+  // Enough conversation to scroll.
+  for (let turn = 0; turn < 8; turn += 1) {
+    if ((await log.evaluate((el) => el.scrollHeight - el.clientHeight)) > 400) break;
+    await composer.fill("long-summary");
+    await composer.press("Enter");
+    await expect(main.getByRole("button", { name: "Interrupt agent" })).toHaveCount(0, {
+      timeout: 15_000,
+    });
+  }
+  const top = () => log.evaluate((el) => el.scrollTop);
+  // No bar: neither the browser's own nor the chat's floating thumb.
+  await expect(main.locator("[data-overlay-scrollbar]")).toHaveCount(0);
+  expect(await log.evaluate((el) => el.offsetWidth - el.clientWidth)).toBe(0);
+  // The wheel scrolls it, and the Latest button brings it back to the end.
+  const box = await log.boundingBox();
+  await page.mouse.move((box?.x ?? 0) + (box?.width ?? 0) / 2, (box?.y ?? 0) + 200);
+  const end = await top();
+  await page.mouse.wheel(0, -500);
+  await expect.poll(top).toBeLessThan(end - 100);
+  await expect(main.locator("[data-overlay-scrollbar]")).toHaveCount(0);
+  await main.getByRole("button", { name: "Latest" }).click();
+  await expect
+    .poll(() => log.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
+    .toBeLessThan(2);
+  // So do the keys, from the timeline.
+  await log.focus();
+  const before = await top();
+  await page.keyboard.press("PageUp");
+  await expect.poll(top).toBeLessThan(before - 100);
+  await page.keyboard.press("End");
+  await expect
+    .poll(() => log.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
+    .toBeLessThan(2);
+});
