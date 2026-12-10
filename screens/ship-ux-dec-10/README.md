@@ -906,3 +906,9 @@ Supervisor's page scrolled under its avatar).
   safe request" where "Message Supervisor" is expected), the same on 251275ec before these
   changes, so it is left as it is. Screens before beside after, light and dark, in
   screens/workspace-chat-and-ask/.
+- MERGE (workspace / chat and quiet Ask, feat/supervisor-customize): Ask keeps this branch's
+  saved Supervisor name for its label and tooltip and the Supervisor's own still character for its
+  avatar, now in the ghost button; the Needs you dialog keeps reading the saved name itself and
+  takes the new on-screen workspace rule. Format, lint, type-check, unit tests and all 32
+  overview and supervisor specs pass here, the composer placeholder spec that fails on
+  ship/ux-dec-10 included.
