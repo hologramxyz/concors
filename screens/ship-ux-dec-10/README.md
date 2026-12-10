@@ -56,6 +56,31 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   supervisor-status and supervisor-bots 36 (the dictation-shortcut test again failed only in the
   full run and passed alone).
 
+### A4 supervisor-in-sidebar-with-needs-you: done
+
+- The sidebar has a "Supervisor" row with its avatar directly under Overview, a spinner while it
+  works, and at its right "Needs you N" in the Needs you colour, hidden at 0. Overview's row no
+  longer counts on a desktop (the phone keeps its count: it has no Supervisor row).
+- The label opens the Needs you dialog on the first waiting item (from another page it brings up
+  Overview first); the row opens the Supervisor's page.
+- The page, in the main area: the avatar large at the top, its name, the same "Needs you N"
+  label (which opens the dialog too); then its conversation in a centred column; the composer at
+  the foot asks "Message Supervisor". Its message list and menu sit at the page's top right. Chat
+  cards keep their answers and "Show command".
+- The floating button and the quick-chat popup are gone on a desktop. Asking about a chat (a row's
+  or card's "Ask Supervisor", the popup's reply box, a notification from the Supervisor) opens
+  the page. The phone keeps its round button and sheet.
+- App-only: a "supervisor" view in the app's navigation; the page reuses the Supervisor chat as
+  the popup had it.
+- Specs updated: supervisor, supervisor-status, supervisor-bots, supervisor-overview (popup steps
+  now go through the sidebar rows). The spec helper that used to open the popup on landing now
+  goes on to the Supervisor's page from its sidebar row unless a spec asks for Overview.
+- Checks: format, lint, type-check, unit tests (1138); supervisor, supervisor-status,
+  supervisor-bots, supervisor-overview, supervisor-mentions, chat-primitives, setup, chat,
+  workspace, sidebar-nav, navigation, notifications: 65 pass (setup's one failure, two
+  "Supervisor" headings, fixed and re-run); mobile direct 38 of 39, the provider-switch test
+  passing alone.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the
@@ -66,6 +91,14 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   the Supervisor's composer.
 - DECISION: "N files changed" on a Working card shows only once the daemon's brief for the turn
   has a count; the app does not count files itself (that would need a daemon change).
+- DECISION: The Supervisor's page stays mounted (hidden) while Overview shows, as the popup did.
+  Remounting it reloads its chat from history, and then some answered-request rows come back in
+  the daemon's raw wording instead of one line, and its folds close again. Keeping it mounted
+  also keeps a draft and scroll place. The raw-wording-on-reload difference is older than this
+  step and is worth a look (it needs no daemon change to see: reload the app on the Supervisor's
+  page after answering a request).
+- DECISION: The Needs you label on another page (Schedules, a workspace) first brings up
+  Overview, then opens the dialog, since the dialog lives with Overview.
 - DECISION: Below a 720px List the workspace shows under the chat's name rather than in its own
   column; a separate column does not fit beside two answers and asking at that width.
 - DECISION: The supervisor.spec "Escape stops the Supervisor's running turn and the dictation

@@ -138,11 +138,8 @@ test("Overview shows each session's status, what it needs, and the gist of its o
     await expect(composer).toBeFocused();
     await expect(composer).toHaveValue("@Game QA ");
     await composer.fill("");
-    // The popup sits over the List's right edge, where the answers are.
-    await page
-      .locator("[data-supervisor-popup]")
-      .getByRole("button", { name: "Close Supervisor" })
-      .click();
+    // Asking opened the Supervisor's page; back to Overview.
+    await overviewNav(page).click();
 
     // The approval is answered on its row; its result then reads in Ready for review.
     await gameQa.getByRole("button", { name: "Allow once", exact: true }).click();
@@ -707,11 +704,12 @@ test("the review card says what the agent last said, and nothing twice", async (
     await reply.fill("Which one fits the HUD?");
     await card.getByRole("button", { name: "Send to Supervisor" }).click();
     await expect(card).toHaveCount(0);
-    const popup = page.locator("[data-supervisor-popup]");
+    const popup = page.locator("[data-supervisor-main]");
     await expect(popup).toBeVisible();
     await expect(popup.getByRole("log")).toContainText("Which one fits the HUD?");
     await expect(popup.getByRole("log")).toContainText("HUD polish");
-    await popup.getByRole("button", { name: "Close Supervisor" }).click();
+    await overviewNav(page).click();
+    await boardNeeds(page);
     // A failed card has nothing to answer: it tries again.
     await open("Release editor");
     await expect(card.locator("[data-overview-review-actions]").getByRole("button")).toHaveText([
@@ -1710,10 +1708,7 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
       await expect(composer).toBeFocused();
       await expect(composer).toHaveValue("@Game QA ");
       await composer.fill("");
-      await page
-        .locator("[data-supervisor-popup]")
-        .getByRole("button", { name: "Close Supervisor" })
-        .click();
+      await overviewNav(page).click();
     };
     // An outline button as tall as the answers, the only Ask on the line, at full strength, after
     // the last answer with the gap the answers keep between them: with its words where the List

@@ -162,12 +162,23 @@ export async function signedIn(
     },
     [TOKEN_KEY, "e2e-session-token"] as [string, string],
   );
-  // Overview's quick chat starts open, as most Supervisor specs work in it; a spec that closes it
-  // keeps it closed across reloads, as a person's choice is kept.
+  // Most Supervisor specs work in its chat: unless a spec says "closed", each load of the app's
+  // landing page goes on to the Supervisor's page from its sidebar row, as a person would. A spec
+  // that says "closed" stays on Overview across reloads.
   await page.addInitScript(() => {
     try {
-      if (window === window.top && localStorage.getItem("concors.supervisor-open") === null)
+      if (window !== window.top) return;
+      if (localStorage.getItem("concors.supervisor-open") === null)
         localStorage.setItem("concors.supervisor-open", "open");
+      if (localStorage.getItem("concors.supervisor-open") !== "open") return;
+      if (location.pathname !== "/" || new URLSearchParams(location.search).has("view")) return;
+      const started = Date.now();
+      const open = () => {
+        const row = document.querySelector<HTMLButtonElement>("[data-supervisor-nav] > button");
+        if (row) row.click();
+        else if (Date.now() - started < 15_000) setTimeout(open, 50);
+      };
+      open();
     } catch {
       /* No storage. */
     }

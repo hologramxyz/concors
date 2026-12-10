@@ -87,7 +87,7 @@ export function ChatPane({
 }) {
   const connection = useContext(TerminalConnectionContext);
   const compact = useContext(CompactLayoutContext);
-  const { popup } = useContext(ChatFrameContext);
+  const { popup, page: framePage } = useContext(ChatFrameContext);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const attempted = useRef(false);
@@ -257,7 +257,7 @@ export function ChatPane({
         />
       )}
       <div
-        className={`shrink-0 pt-2 ${popup ? "px-3.5 pb-3.5" : "px-[24px] pb-3"} ${compact ? "" : `agent-composer-dock sticky bottom-0 ${popup ? "bg-popover" : "bg-background"}`}`}
+        className={`shrink-0 pt-2 ${popup ? "px-3.5 pb-3.5" : "px-[24px] pb-3"} ${compact ? "" : `agent-composer-dock sticky bottom-0 ${popup && !framePage ? "bg-popover" : "bg-background"}`}`}
       >
         <div className="mx-auto max-w-chat space-y-3">
           {error && (
@@ -283,7 +283,9 @@ export function ChatPane({
             <textarea
               data-agent-composer
               aria-label="Preparing agent"
-              placeholder={start || compact ? START_PLACEHOLDER : "Reply…"}
+              placeholder={
+                framePage?.placeholder ?? (start || compact ? START_PLACEHOLDER : "Reply…")
+              }
               disabled
               className={`agent-composer-input min-h-16 w-full resize-none bg-transparent px-3 py-3 outline-none ${start ? "max-h-[min(40cqh,26rem)]" : ""}`}
             />
@@ -507,7 +509,7 @@ export function Chat({
 }) {
   const compact = useContext(CompactLayoutContext);
   // In the Supervisor's popup: even edges to the popup's own, on its surface (see ChatFrameContext).
-  const { popup } = useContext(ChatFrameContext);
+  const { popup, page: framePage } = useContext(ChatFrameContext);
   const side = compact ? "px-3" : popup ? "px-5" : "px-[24px]";
   const paneVisible = useContext(PaneVisibilityContext);
   const visible = useTabVisible() && paneVisible;
@@ -747,7 +749,9 @@ export function Chat({
       onSend={latest}
       onInterrupt={interrupt}
       // The phone has no start screen, only the composer to say what a new chat is for.
-      placeholder={(start || compact) && fresh ? START_PLACEHOLDER : undefined}
+      placeholder={
+        framePage?.placeholder ?? ((start || compact) && fresh ? START_PLACEHOLDER : undefined)
+      }
       history={sent}
     />
   );
@@ -949,7 +953,7 @@ export function Chat({
               </div>
               <div
                 data-chat-footer
-                className={`agent-composer-dock sticky bottom-0 z-10 shrink-0 ${popup ? "bg-popover px-3.5 pb-3.5" : "bg-background px-[24px] pb-3"}`}
+                className={`agent-composer-dock sticky bottom-0 z-10 shrink-0 ${popup ? `${framePage ? "bg-background" : "bg-popover"} px-3.5 pb-3.5` : "bg-background px-[24px] pb-3"}`}
               >
                 <div className="mx-auto w-full max-w-chat space-y-2">
                   {statusDock}

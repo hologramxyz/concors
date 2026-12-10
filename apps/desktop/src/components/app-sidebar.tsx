@@ -1,4 +1,4 @@
-import { OverviewNav } from "@/supervisor/nav";
+import { OverviewNav, SupervisorNav } from "@/supervisor/nav";
 import { SchedulesNav } from "@/schedules/nav";
 import { WebhooksNav } from "@/webhooks/nav";
 import { PullRequestsNav } from "@/pull-requests/nav";
@@ -36,6 +36,10 @@ interface AppSidebarProps {
   view: View;
   onOpenSettings: () => void;
   onOpenOverview: () => void;
+  /** The Supervisor's page, from its row under Overview's. */
+  onOpenSupervisor: () => void;
+  /** The Needs you dialog on the first waiting item, from the Supervisor row's label. */
+  onOpenNeedsYou: () => void;
   onOpenSchedules: () => void;
   onOpenWebhooks: () => void;
   /** Opens the Pull requests page, for one workspace or one of its repositories when given. */
@@ -123,6 +127,13 @@ export function AppSidebar(props: AppSidebarProps) {
               workspace={props.workspace}
               selected={props.view === "overview"}
               onClick={props.onOpenOverview}
+              count={false}
+            />
+            <SupervisorNav
+              workspace={props.workspace}
+              selected={props.view === "supervisor"}
+              onClick={props.onOpenSupervisor}
+              onNeedsYou={props.onOpenNeedsYou}
             />
             <SchedulesNav
               selected={props.view === "schedules"}

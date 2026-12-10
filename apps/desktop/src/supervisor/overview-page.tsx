@@ -1,20 +1,27 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useState } from "react";
+import { ChatFrameContext } from "@/agents/chat-frame";
+import { SupervisorActions } from "./actions";
+import { BotIcon } from "./bot-icon";
+import { NeedsYouLabel } from "./nav";
+import { SupervisorChat } from "./supervisor-chat";
+import { OpenOverviewContext } from "./open-overview";
+import { useStatusOnOpen } from "./use-status-on-open";
 import type { WorkspaceSnapshot } from "@concors/protocol";
-import { CompactLayoutContext } from "@/components/compact-layout";
+import { CompactLayoutContext, PaneVisibilityContext } from "@/components/compact-layout";
 import { SupervisorBoard } from "./board";
 import { NeedsYouDialog } from "./needs-you-dialog";
 import { OverviewList } from "./overview";
 import { toggleReview, useNeedsYouRows, type ReviewState } from "./needs-you-rows";
+import { reviewKey } from "./overview-model";
 import {
   ALL_WORKSPACES,
   OVERVIEW_VIEWS,
   OVERVIEW_VIEW_KEY,
   OVERVIEW_WORKSPACE_KEY,
-  SUPERVISOR_OPEN_KEY,
   usePref,
 } from "./overview-prefs";
 import { OverviewToolbar } from "./overview-toolbar";
-import { SupervisorButton, SupervisorQuickChat } from "./quick-chat";
+import { SupervisorButton } from "./quick-chat";
 import { useSupervisor, type SupervisorSession } from "./use-supervisor";
 import { useOverviewRows } from "./use-overview";
 import { useFollowLiveWords } from "./live-words";
@@ -31,14 +38,32 @@ interface OverviewProps {
  * in its quick chat to ask about any of it.
  */
 export function OverviewPage({
-  openSupervisor = 0,
+  page = "overview",
+  onShowSupervisor,
+  onShowOverview,
+  needsYouRequest = 0,
   ...props
 }: OverviewProps & {
-  /** Raised to open the quick chat, as a notification from the Supervisor does. */
-  openSupervisor?: number;
+  /** Brings Overview back from the Supervisor's page. */
+  onShowOverview: () => void;
+  /** Overview's List or Board, or the Supervisor's own page. */
+  page?: "overview" | "supervisor";
+  /** Brings up the Supervisor's page, as asking about a chat does. */
+  onShowSupervisor: () => void;
+  /** Raised to open the Needs you dialog on the first waiting item. */
+  needsYouRequest?: number;
 }) {
   const session = useSupervisor(props.workspace, props.connected);
-  return <Overview {...props} session={session} openSupervisor={openSupervisor} />;
+  return (
+    <Overview
+      {...props}
+      session={session}
+      page={page}
+      onShowSupervisor={onShowSupervisor}
+      onShowOverview={onShowOverview}
+      needsYouRequest={needsYouRequest}
+    />
+  );
 }
 
 /**
@@ -53,12 +78,19 @@ export function Overview({
   onOpenAgent,
   onOpenProject,
   session,
-  openSupervisor = 0,
+  page = "overview",
+  onShowSupervisor,
+  onShowOverview,
+  needsYouRequest = 0,
   onOpenSupervisor,
 }: OverviewProps & {
+  onShowOverview?: (() => void) | undefined;
   session: SupervisorSession;
-  openSupervisor?: number;
-  /** The phone's sheet; absent on a desktop, which has the quick chat. */
+  page?: "overview" | "supervisor";
+  /** A desktop's Supervisor page. */
+  onShowSupervisor?: (() => void) | undefined;
+  needsYouRequest?: number;
+  /** The phone's sheet; absent on a desktop, which has the Supervisor's page. */
   onOpenSupervisor?: (() => void) | undefined;
 }) {
   const compact = useContext(CompactLayoutContext);
@@ -88,18 +120,20 @@ export function Overview({
   const reviewRows = [...waiting].reverse();
   const [review, setReview] = useState<ReviewState | null>(null);
   const onReview = (key: string) => setReview(toggleReview(review, reviewRows, key));
-  // The quick chat: open or closed, as it was last left on this device.
-  const [shown, setShown] = usePref(SUPERVISOR_OPEN_KEY, ["open", "closed"], "closed");
-  const open = shown === "open";
-  const setOpen = (next: boolean) => setShown(next ? "open" : "closed");
-  useEffect(() => {
-    if (openSupervisor) setShown("open");
-    // Only a new request opens it; a remembered choice stands otherwise.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openSupervisor]);
+  // The Supervisor's label opens the dialog on the first waiting item.
+  const firstWaiting = reviewRows[0];
+  // Only a new request opens it, once.
+  const [handled, setHandled] = useState(needsYouRequest);
+  if (handled !== needsYouRequest) {
+    setHandled(needsYouRequest);
+    if (firstWaiting) setReview(toggleReview(null, reviewRows, reviewKey(firstWaiting)));
+  }
+  const openFirst = () => {
+    if (firstWaiting) setReview(toggleReview(null, reviewRows, reviewKey(firstWaiting)));
+  };
   const showSupervisor = () => {
     if (onOpenSupervisor) onOpenSupervisor();
-    else setOpen(true);
+    else onShowSupervisor?.();
     requestAnimationFrame(() => requestAnimationFrame(session.focusComposer));
   };
   // Asking opens the Supervisor with the chat in its message, ready for the rest.
@@ -107,83 +141,173 @@ export function Overview({
     session.ask(worker, quote);
     showSupervisor();
   };
+  const dialog = !compact && (
+    <NeedsYouDialog
+      workspace={workspace}
+      rows={reviewRows}
+      review={review}
+      setReview={setReview}
+      names={names}
+      now={now}
+      canAsk={session.canAsk}
+      onSend={async (worker, text) => {
+        // Sent, the Supervisor opens on its answer; busy, on its composer holding the words.
+        await session.send(worker, text);
+        showSupervisor();
+      }}
+      onOpenAgent={onOpenAgent}
+    />
+  );
+  // The Supervisor's page stays mounted while Overview shows, as its chat keeps its place, its
+  // draft and its live updates; it only counts as seen while it shows.
+  const supervisorMain = !compact && (
+    <SupervisorMain
+      hidden={page !== "supervisor"}
+      onShowOverview={onShowOverview}
+      workspace={workspace}
+      connected={connected}
+      session={session}
+      count={waiting.length}
+      onNeedsYou={openFirst}
+      onOpenAgent={onOpenAgent}
+      onOpenProject={onOpenProject}
+    />
+  );
   return (
-    <div data-overview-page="" className="relative flex h-full min-h-0 min-w-0 flex-col">
-      {/* The same in List and on Board, at the page's own side padding, so nothing above the
+    <>
+      {supervisorMain}
+      <div
+        data-overview-page=""
+        hidden={page === "supervisor" && !compact}
+        className="relative flex h-full min-h-0 min-w-0 flex-col"
+      >
+        {/* The same in List and on Board, at the page's own side padding, so nothing above the
           content moves when the view changes. */}
-      <div className={compact ? "shrink-0 px-3 pt-2" : "shrink-0 px-4 pt-3"}>
-        <OverviewToolbar
-          workspaces={workspaces}
-          filter={filter}
-          onFilter={setFilter}
-          view={compact ? undefined : view}
-          onView={compact ? undefined : setView}
-        />
+        <div className={compact ? "shrink-0 px-3 pt-2" : "shrink-0 px-4 pt-3"}>
+          <OverviewToolbar
+            workspaces={workspaces}
+            filter={filter}
+            onFilter={setFilter}
+            view={compact ? undefined : view}
+            onView={compact ? undefined : setView}
+          />
+        </div>
+        {view === "list" ? (
+          <OverviewList
+            workspace={workspace}
+            rows={rows}
+            loading={loading}
+            warning={warning}
+            now={now}
+            compact={compact}
+            reviewing={review?.key ?? null}
+            onOpenAgent={onOpenAgent}
+            canAsk={session.canAsk}
+            onAsk={(worker) => ask(worker)}
+            onReview={onReview}
+          />
+        ) : (
+          <SupervisorBoard
+            workspace={workspace}
+            rows={rows}
+            now={now}
+            reviewing={review?.key ?? null}
+            onOpenAgent={onOpenAgent}
+            onReview={onReview}
+            canAsk={session.canAsk}
+            onAsk={(worker) => ask(worker)}
+          />
+        )}
+        {onOpenSupervisor && (
+          // Above the home indicator; the list leaves room at its end for it.
+          <SupervisorButton
+            open={false}
+            count={waiting.length}
+            working={session.working}
+            onClick={onOpenSupervisor}
+            className="fixed right-[max(16px,var(--mobile-safe-right))] bottom-[calc(var(--mobile-safe-bottom)+16px)]"
+          />
+        )}
       </div>
-      {view === "list" ? (
-        <OverviewList
-          workspace={workspace}
-          rows={rows}
-          loading={loading}
-          warning={warning}
-          now={now}
-          compact={compact}
-          reviewing={review?.key ?? null}
-          onOpenAgent={onOpenAgent}
-          canAsk={session.canAsk}
-          onAsk={(worker) => ask(worker)}
-          onReview={onReview}
-        />
-      ) : (
-        <SupervisorBoard
-          workspace={workspace}
-          rows={rows}
-          now={now}
-          reviewing={review?.key ?? null}
-          onOpenAgent={onOpenAgent}
-          onReview={onReview}
-          canAsk={session.canAsk}
-          onAsk={(worker) => ask(worker)}
-        />
-      )}
-      {onOpenSupervisor ? (
-        // Above the home indicator; the list leaves room at its end for it.
-        <SupervisorButton
-          open={false}
-          count={waiting.length}
+      {dialog}
+    </>
+  );
+}
+
+/**
+ * The Supervisor's page in the main area: its avatar large at the top, its name, and what needs
+ * the person as the same "Needs you N" label as its sidebar row; then its conversation, and its
+ * composer at the foot. Chat cards under its messages answer as they do anywhere.
+ */
+function SupervisorMain({
+  hidden,
+  onShowOverview,
+  workspace,
+  connected,
+  session,
+  count,
+  onNeedsYou,
+  onOpenAgent,
+  onOpenProject,
+}: {
+  /** Overview shows instead; it stays mounted. */
+  hidden: boolean;
+  onShowOverview: (() => void) | undefined;
+  workspace: WorkspaceSnapshot | null;
+  connected: boolean;
+  session: SupervisorSession;
+  count: number;
+  onNeedsYou: () => void;
+  onOpenAgent: (id: string) => void;
+  onOpenProject: (projectId: string) => void;
+}) {
+  // Opening it shows what changed since the person last looked, once.
+  useStatusOnOpen(!hidden);
+  // Where the chat puts its message list's button: at the page's top right, before its menu.
+  const [messageList, setMessageList] = useState<HTMLSpanElement | null>(null);
+  return (
+    <div
+      data-supervisor-main=""
+      hidden={hidden}
+      role="region"
+      aria-label="Supervisor"
+      className="relative flex h-full min-h-0 min-w-0 flex-col"
+    >
+      <div className="absolute top-2 right-2 z-10 flex items-center gap-0.5">
+        <span ref={setMessageList} data-message-list-slot="" className="contents" />
+        <SupervisorActions workspace={workspace} />
+      </div>
+      <header
+        data-supervisor-header=""
+        className="flex shrink-0 flex-col items-center gap-1.5 px-4 pt-8 pb-3"
+      >
+        <BotIcon
+          shape="supervisor"
+          animate
           working={session.working}
-          onClick={onOpenSupervisor}
-          className="fixed right-[max(16px,var(--mobile-safe-right))] bottom-[calc(var(--mobile-safe-bottom)+16px)]"
+          className="size-12 text-foreground"
+          aria-hidden="true"
         />
-      ) : (
-        <SupervisorQuickChat
-          workspace={workspace}
-          connected={connected}
-          session={session}
-          open={open}
-          onOpenChange={setOpen}
-          count={waiting.length}
-          onOpenAgent={onOpenAgent}
-          onOpenProject={onOpenProject}
-        />
-      )}
-      {!compact && (
-        <NeedsYouDialog
-          workspace={workspace}
-          rows={reviewRows}
-          review={review}
-          setReview={setReview}
-          names={names}
-          now={now}
-          canAsk={session.canAsk}
-          onSend={async (worker, text) => {
-            // Sent, the Supervisor opens on its answer; busy, on its composer holding the words.
-            await session.send(worker, text);
-            showSupervisor();
-          }}
-          onOpenAgent={onOpenAgent}
-        />
-      )}
+        <h1 className="text-ui font-medium">Supervisor</h1>
+        {count > 0 && <NeedsYouLabel count={count} onClick={onNeedsYou} />}
+      </header>
+      <div className="mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col">
+        <PaneVisibilityContext value={!hidden}>
+          <ChatFrameContext
+            value={{ popup: true, messageList, page: { placeholder: "Message Supervisor" } }}
+          >
+            <OpenOverviewContext value={onShowOverview ?? null}>
+              <SupervisorChat
+                workspace={workspace}
+                connected={connected}
+                session={session}
+                onOpenAgent={onOpenAgent}
+                onOpenProject={onOpenProject}
+              />
+            </OpenOverviewContext>
+          </ChatFrameContext>
+        </PaneVisibilityContext>
+      </div>
     </div>
   );
 }

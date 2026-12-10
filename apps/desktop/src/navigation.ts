@@ -5,13 +5,21 @@ import {
   Webhook,
   FolderKanban,
   GitPullRequest,
+  MessageCircle,
   Settings,
   type LucideIcon,
 } from "lucide-react";
 import type { ComponentType } from "react";
 
 export type View =
-  "overview" | "projects" | "resources" | "schedules" | "webhooks" | "pull-requests" | "settings";
+  | "overview"
+  | "supervisor"
+  | "projects"
+  | "resources"
+  | "schedules"
+  | "webhooks"
+  | "pull-requests"
+  | "settings";
 
 export interface NavItem {
   readonly view: View;
@@ -36,7 +44,14 @@ export const SETTINGS_NAV: NavItem = {
   icon: Settings,
 };
 
-export const ALL_NAV: readonly NavItem[] = [...PRIMARY_NAV, SETTINGS_NAV];
+/** The Supervisor's own page: its sidebar row sits under Overview's. */
+export const SUPERVISOR_NAV: NavItem = {
+  view: "supervisor",
+  label: "Supervisor",
+  icon: MessageCircle,
+};
+
+export const ALL_NAV: readonly NavItem[] = [...PRIMARY_NAV, SUPERVISOR_NAV, SETTINGS_NAV];
 
 export function navItemFor(view: View): NavItem {
   return ALL_NAV.find((item) => item.view === view) ?? SETTINGS_NAV;

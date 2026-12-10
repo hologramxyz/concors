@@ -158,7 +158,8 @@ function AppContent() {
   const lastPanes = useRef(new Map<string, string>());
   const [paneFocus, setPaneFocus] = useState<PaneFocusRequest | null>(null);
   // Counts requests to open the Supervisor's quick chat on Overview.
-  const [openSupervisor, setOpenSupervisor] = useState(0);
+  // Raised to open the Needs you dialog on the first waiting item, from the Supervisor's label.
+  const [needsYouRequest, setNeedsYouRequest] = useState(0);
   const [view, setActiveView] = useState(initialView);
   useEffect(() => {
     const route = initialView();
@@ -422,10 +423,9 @@ function AppContent() {
   const openAgent = useCallback(
     (id: string) => {
       const supervisor = transport?.agents.find((a) => a.id === id && a.supervisor);
-      // The Supervisor's chat is Overview's quick chat; a hidden bot's conversation opens it too.
+      // The Supervisor's chat is its own page; a hidden bot's conversation opens it too.
       if (supervisor) {
-        setView("overview");
-        setOpenSupervisor((n) => n + 1);
+        setView("supervisor");
         return;
       }
       const target = findSessionPane(transport?.workspace ?? null, id);
@@ -676,6 +676,11 @@ function AppContent() {
                           view={view}
                           onOpenSettings={() => openSettings("account")}
                           onOpenOverview={() => setView("overview")}
+                          onOpenSupervisor={() => setView("supervisor")}
+                          onOpenNeedsYou={() => {
+                            if (view !== "overview" && view !== "supervisor") setView("overview");
+                            setNeedsYouRequest((n) => n + 1);
+                          }}
                           onOpenSchedules={() => {
                             setView("schedules");
                           }}
@@ -746,11 +751,14 @@ function AppContent() {
                                 >
                                   &nbsp;
                                 </span>
-                                <h1 className="sr-only">
-                                  {view === "settings"
-                                    ? settingsNavItemFor(settingsPage).label
-                                    : navItemFor(view).label}
-                                </h1>
+                                {/* The Supervisor's page names itself, under its avatar. */}
+                                {view !== "supervisor" && (
+                                  <h1 className="sr-only">
+                                    {view === "settings"
+                                      ? settingsNavItemFor(settingsPage).label
+                                      : navItemFor(view).label}
+                                  </h1>
+                                )}
                               </>
                             )}
                             <span className="flex-1" aria-hidden="true" />
@@ -852,8 +860,12 @@ function AppContent() {
                                   .catch((cause: unknown) => setError(describeAuthError(cause)));
                               }}
                             />
-                          ) : view === "overview" ? (
+                          ) : view === "overview" || view === "supervisor" ? (
                             <OverviewPage
+                              page={view}
+                              onShowSupervisor={() => setView("supervisor")}
+                              onShowOverview={() => setView("overview")}
+                              needsYouRequest={needsYouRequest}
                               key={workspace?.machineId ?? endpoint?.url}
                               workspace={workspace}
                               connected={
@@ -861,7 +873,6 @@ function AppContent() {
                               }
                               onOpenAgent={openAgent}
                               onOpenProject={selectProject}
-                              openSupervisor={openSupervisor}
                             />
                           ) : view === "schedules" ? (
                             <schedules.Component

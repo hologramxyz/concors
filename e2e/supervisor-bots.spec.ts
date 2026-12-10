@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
-import { needsYouCount } from "./support/overview.ts";
+import { needsYouCount, overviewNav, supervisorNav } from "./support/overview.ts";
 
 // These specs work on Overview's Board, which a person's first visit opens on List.
 test.beforeEach(async ({ page }) => {
@@ -44,6 +44,15 @@ test("the Supervisor's avatar blinks, glances while it works, and keeps still wi
   await bot.getByRole("button", { name: "Interrupt agent", exact: true }).click();
 });
 
+/** Overview's Board, from the sidebar. */
+async function toBoard(page: Page) {
+  await overviewNav(page).click();
+  await page
+    .getByRole("tablist", { name: "Overview view" })
+    .getByRole("tab", { name: "Board" })
+    .click();
+}
+
 test("Overview counts what needs you, and its board's card opens the review", async ({ page }) => {
   test.setTimeout(60000);
   await signedIn(page, undefined, undefined, { supervisorLanding: true });
@@ -61,9 +70,12 @@ test("Overview counts what needs you, and its board's card opens the review", as
   await start.getByRole("button", { name: "Send message", exact: true }).click();
   await expect.poll(count, { timeout: 20000 }).toBe(before + 1);
   const total = before + 1;
-  // The Supervisor's button carries a dot in the Needs you colour while anything waits.
-  await expect(page.locator("[data-supervisor-button-dot] > span")).toHaveClass(/bg-warning/);
+  // The Supervisor's row carries "Needs you N" in the Needs you colour while anything waits.
+  await expect(page.locator("[data-supervisor-nav] [data-needs-you-label]")).toHaveClass(
+    /bg-warning/,
+  );
   // The same number the board's Needs you column holds.
+  await toBoard(page);
   await expect(page.locator('[data-board-column="Needs you"] [data-board-card]')).toHaveCount(
     total,
   );
@@ -120,6 +132,7 @@ test("every chat shows on Overview whoever started it, and a sub chat joins it a
     await chooseProvider(start);
     // Only the person has used these chats: they are on the board all the same, in their
     // columns, and Game QA's approval is counted.
+    await toBoard(page);
     const board = page.locator("[data-board]");
     await expect(board).toBeVisible();
     const column = (title: string) => board.locator(`[data-board-column="${title}"]`);
@@ -135,10 +148,12 @@ test("every chat shows on Overview whoever started it, and a sub chat joins it a
     await expect.poll(needsYouCount(page)).toBeGreaterThan(0);
 
     // A sub chat the Supervisor starts is on the board as soon as it has replied.
+    await supervisorNav(page).click();
     const composer = start.getByRole("textbox", { name: "Message Codex", exact: true });
     await composer.fill(`Start a sub chat named ${sub}`);
     await start.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(start.getByRole("log")).toContainText(`I started ${sub}.`, { timeout: 20000 });
+    await toBoard(page);
     const subCard = board.locator("[data-board-card]", { hasText: sub });
     await expect(subCard).toHaveCount(1, { timeout: 20000 });
   } finally {
@@ -162,6 +177,7 @@ test("a question card on the board answers from the Needs you review", async ({ 
   await expect(page.locator("[data-pending-input] h3")).toHaveText("Supervisor needs your input", {
     timeout: 20000,
   });
+  await toBoard(page);
   const card = page
     .locator('[data-board-column="Needs you"] [data-board-card]')
     .filter({ hasText: "Which color?" });
@@ -183,13 +199,10 @@ test("a question card on the board answers from the Needs you review", async ({ 
   expect(cardBox && askBox && cardBox.x + cardBox.width - (askBox.x + askBox.width)).toBeLessThan(
     16,
   );
-  // Asking about it opens the Supervisor's quick chat, closed or not, with its own conversation
-  // named in the message by its avatar.
-  const popup = page.getByRole("region", { name: "Supervisor", exact: true });
-  await page.locator("[data-supervisor-button]").click();
-  await expect(popup).toBeHidden();
+  // Asking about it opens the Supervisor's page, with its own conversation named in the message
+  // by its avatar.
   await ask.click();
-  await expect(popup).toBeVisible();
+  await expect(page.locator("[data-supervisor-main]")).toBeVisible();
   const composer = start.getByRole("textbox", { name: "Message Codex", exact: true });
   await expect(composer).toHaveValue(/^@\S/);
   await expect(start.locator("[data-mention-marks] svg[data-bot-mark]")).toBeVisible();
@@ -202,6 +215,7 @@ test("a question card on the board answers from the Needs you review", async ({ 
     }),
   ).toBe(1);
   await composer.fill("");
+  await toBoard(page);
   // The card itself opens the review, where the question can be answered in full.
   await card.getByRole("button", { name: /^Review / }).click({ position: { x: 8, y: 6 } });
   const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
@@ -213,6 +227,7 @@ test("a question card on the board answers from the Needs you review", async ({ 
   if (await dialog.count()) await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   // The answer reaches the chat.
+  await supervisorNav(page).click();
   await expect(start.getByRole("log")).toContainText("Blue");
 });
 
@@ -231,10 +246,11 @@ test("needs you is yellow everywhere, with readable counts, and red only for fai
     .getByRole("textbox", { name: "Message Codex", exact: true })
     .fill("Please approve the haiku write");
   await start.getByRole("button", { name: "Send message", exact: true }).click();
-  // Overview's row and the board's Needs you column count it: yellow, with dark text that reads
+  // The Supervisor's row and the board's Needs you column count it: yellow, with dark text that reads
   // in both themes.
   await expect.poll(count, { timeout: 20000 }).toBe(before + 1);
-  const pill = page.locator("[data-overview-nav] [data-needs-you-count]");
+  const pill = page.locator("[data-supervisor-nav] [data-needs-you-label]");
+  await toBoard(page);
   // The same pill on the Board's column (the List's header has it too).
   const badges = [
     pill,
@@ -311,6 +327,7 @@ test("an empty reply shows neither in the chat nor in the sidebar", async ({ pag
 
 /** Sends a message in the open chat and waits for its turn to end or stop on a request. */
 async function sendIn(page: Page, text: string) {
+  await supervisorNav(page).click();
   const start = page.getByTestId("supervisor-page");
   await start.getByRole("textbox", { name: "Message Codex", exact: true }).fill(text);
   await start.getByRole("button", { name: "Send message", exact: true }).click();
@@ -353,6 +370,7 @@ test("an answered request shrinks to one line saying how, wherever it was answer
     await chooseProvider(start);
     const log = start.getByRole("log", { name: "Chat timeline" });
     const shrunk = async (chat: string, word: string) => {
+      await supervisorNav(page).click();
       const line = log.locator("article[data-answered]").filter({ hasText: chat });
       await expect(async () => {
         for (const toggle of await log
@@ -369,11 +387,13 @@ test("an answered request shrinks to one line saying how, wherever it was answer
     // From its card on the Board.
     const first = `Row ${stamp}`;
     await approvalFrom(page, first);
+    await toBoard(page);
     await boardCard(page, first).getByRole("button", { name: "Allow once" }).click();
     await shrunk(first, "Allowed once");
     // From the Needs you dialog, opened from its card.
     const second = `Dialog ${stamp}`;
     await approvalFrom(page, second);
+    await toBoard(page);
     await page
       .locator('[data-board-column="Needs you"] [data-board-card]')
       .filter({ hasText: second })
@@ -387,6 +407,7 @@ test("an answered request shrinks to one line saying how, wherever it was answer
     // Declined from the board.
     const third = `Board ${stamp}`;
     await approvalFrom(page, third);
+    await toBoard(page);
     await boardCard(page, third).getByRole("button", { name: "Decline", exact: true }).click();
     await shrunk(third, "Declined");
   } finally {
@@ -423,11 +444,22 @@ test("the Supervisor asked for workspace work starts a named chat there, and its
     expect(workspace).toMatch(/^Star Catcher/);
     // Its row in the Supervisor's chat names the workspace, as any chat's row does.
     await expect(approval).toContainText("Star Catcher");
+    await toBoard(page);
     await boardCard(page, chat).getByRole("button", { name: "Decline", exact: true }).click();
+    await expect(boardCard(page, chat)).toHaveCount(0);
+    await supervisorNav(page).click();
     await expect(approval).toHaveCount(0);
-    await expect(
-      start.getByRole("log").locator('[data-answered="Declined"]', { hasText: chat }).last(),
-    ).toBeVisible();
+    // Back on its page, its updates sit in folds again; opened, the answered line is there.
+    const log = start.getByRole("log");
+    const declined = log.locator('[data-answered="Declined"]', { hasText: chat }).last();
+    await expect(async () => {
+      for (const toggle of await log
+        .getByRole("article", { name: /answered|Earlier results/ })
+        .getByRole("button", { expanded: false })
+        .all())
+        await toggle.click();
+      await expect(declined).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 20000 });
   } finally {
     await cleanup();
   }

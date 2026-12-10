@@ -913,7 +913,7 @@ export function AgentComposer({
   // The Supervisor's popup and phone sheet ask plainly while it works, as when it does not.
   const prompt =
     looksActive && agent.supervisor && oneButton
-      ? "Reply…"
+      ? (placeholder ?? "Reply…")
       : looksActive
         ? followUps === "steer" && canSteer("steer", 0)
           ? "Steer the current turn…"

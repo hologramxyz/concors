@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { DaemonConnection, describeDaemonEndpoint } from "../packages/daemon-client/src/index.ts";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { seedSupervisorWorkspaces } from "./support/supervisor-fixture.ts";
+import { overviewNav, supervisorNav } from "./support/overview.ts";
 
 const url = "ws://127.0.0.1:7429/ws";
 
@@ -44,13 +45,13 @@ async function expectSuggestion(popup: Locator, text: string) {
   await expect(popup.locator("[data-quick-pill]")).toHaveCount(0);
 }
 
-/** Overview with the Supervisor's popup open over it. */
+/** The Supervisor's page, opened from its sidebar row. */
 async function openPopup(page: Page) {
   await signedIn(page, undefined, undefined, { supervisorLanding: true });
   await page.goto("/");
   await page.evaluate(() => localStorage.setItem("concors.supervisor-open", "open"));
   await page.reload();
-  const popup = page.locator("[data-supervisor-popup]");
+  const popup = page.locator("[data-supervisor-main]");
   await expect(popup).toBeVisible();
   return popup;
 }
@@ -164,12 +165,11 @@ test("opening the Supervisor answers in plain words with chat cards, answers not
     expect(daemon.agent(cleanup.tests)?.pending).toHaveLength(1);
     expect(daemon.agent(cleanup.notes)?.pending).toHaveLength(1);
 
-    // Closed and opened again with nothing new, and a few seconds later: no second answer.
+    // Left and opened again with nothing new, and a few seconds later: no second answer.
     const messages = await log.locator("[data-status-message]").count();
-    const button = page.locator("[data-supervisor-button]");
-    await button.click();
+    await overviewNav(page).click();
     await expect(popup).toBeHidden();
-    await button.click();
+    await supervisorNav(page).click();
     await expect(popup).toBeVisible();
     await page.waitForTimeout(3000);
     await expect(log.locator("[data-status-message]")).toHaveCount(messages);
@@ -239,6 +239,7 @@ test("the pick shows in the Needs you dialog, from a List row or a Board card", 
   try {
     await daemon.send(cleanup.tests, "Please approve the test command");
     await expect.poll(() => daemon.agent(cleanup.tests)?.status).toBe("needs_input");
+    await page.addInitScript(() => localStorage.setItem("concors.supervisor-open", "closed"));
     await signedIn(page, undefined, undefined, { supervisorLanding: true });
     await page.goto("/");
     const needsYou = page
@@ -399,7 +400,7 @@ test("the suggestion: Tab hint, typing replaces, Escape dismisses; edited text a
     await composer.focus();
     await page.keyboard.press("Escape");
     await expect(composer).not.toHaveAttribute("data-suggestion", /./);
-    await expect(composer).toHaveAttribute("placeholder", "Reply…");
+    await expect(composer).toHaveAttribute("placeholder", "Message Supervisor");
     await expect(hintOf(popup)).toHaveCount(0);
     await expect(popup).toBeVisible();
 
@@ -464,7 +465,9 @@ test("with nothing to answer, the small model's next message: Tab fills it and E
     await expect
       .poll(() => daemon.agent(cleanup.supervisor)?.status ?? "idle", { timeout: 20_000 })
       .not.toBe("working");
-    await expect(composer).toHaveAttribute("placeholder", "Reply…", { timeout: 20_000 });
+    await expect(composer).toHaveAttribute("placeholder", "Message Supervisor", {
+      timeout: 20_000,
+    });
     await expect(composer).not.toHaveAttribute("data-suggestion", /./);
     await expect(hintOf(popup)).toHaveCount(0);
   } finally {
@@ -476,7 +479,7 @@ test("with nothing to answer, the small model's next message: Tab fills it and E
 /** Stops the Supervisor's turn if it is still running. */
 async function popupStop(page: Page) {
   const stop = page
-    .locator("[data-supervisor-popup]")
+    .locator("[data-supervisor-main]")
     .getByRole("button", { name: "Interrupt agent", exact: true });
   if ((await stop.count()) && (await stop.isEnabled())) await stop.click().catch(() => undefined);
   await expect(stop)
@@ -504,7 +507,7 @@ test("while the Supervisor works, one button where send sits: stop with an empty
     // box asks plainly, as it does when idle.
     await expect(stop).toBeEnabled({ timeout: 15_000 });
     await expect(send).toHaveCount(0);
-    await expect(reply).toHaveAttribute("placeholder", "Reply…");
+    await expect(reply).toHaveAttribute("placeholder", "Message Supervisor");
     const place = await stop.boundingBox();
     // With text: send alone, which steers the running turn.
     await reply.fill("also check the notes");
@@ -618,7 +621,8 @@ test("an empty Supervisor's welcome sits in the middle above its composer, which
     await composer.press("Enter");
   }
   await expect(welcome).toBeVisible({ timeout: 20_000 });
-  const at = await popup.evaluate((root) => {
+  // Measured in its column, which holds its chat and composer.
+  const at = await popup.locator(":scope > div.mx-auto").evaluate((root) => {
     const box = (el: Element | null | undefined) => el?.getBoundingClientRect() ?? new DOMRect();
     const heading = root.querySelector(".start-heading");
     const block = heading?.firstElementChild;
@@ -696,11 +700,11 @@ test("a 90-character chat name: its mention chip stays inside, two mentions shar
     expect(line.name).toBeLessThanOrEqual(Math.max(line.twelve, line.group * 0.4) + 1);
     expect(line.title).toContain(long);
     // Two mentions from two rows: on one line, as text, with the draft between asks.
-    const popup = page.locator("[data-supervisor-popup]");
+    const popup = page.locator("[data-supervisor-main]");
     const reply = replyOf(popup);
     await longRow.getByRole("button", { name: "Ask Supervisor" }).click();
     await expect(reply).toHaveValue(`@${long} `);
-    await popup.getByRole("button", { name: "Close Supervisor" }).click();
+    await overviewNav(page).click();
     await row("HUD polish").getByRole("button", { name: "Ask Supervisor" }).click();
     await expect(reply).toHaveValue(`@${long} @HUD polish `);
     // In the reply box the mentions wrap as its words do: nothing wider than the box.
@@ -741,7 +745,6 @@ test("a 90-character chat name: its mention chip stays inside, two mentions shar
     if (chips[0]?.top !== chips[1]?.top)
       expect((chips[0]?.room ?? 0) < (chips[1]?.width ?? 0)).toBe(true);
     // The Supervisor's cards: the long name on one line, never wider than its card.
-    await popup.getByRole("button", { name: "Close Supervisor" }).click();
     await page.evaluate(() => localStorage.setItem("concors.supervisor-open", "open"));
     await page.reload();
     const card = log.locator(`[data-chat-card="${cleanup.tests}"]`).last();
@@ -755,10 +758,11 @@ test("a 90-character chat name: its mention chip stays inside, two mentions shar
         oneLine: !!name && !!r && r.height < parseFloat(getComputedStyle(name).lineHeight) * 1.5,
         cut: !!name && [...name.children].some((c) => c.scrollWidth > c.clientWidth),
         popup:
-          (el.closest("[data-supervisor-popup]")?.getBoundingClientRect().right ?? 0) >= box.right,
+          (el.closest("[data-supervisor-main]")?.getBoundingClientRect().right ?? 0) >= box.right,
       };
     });
-    expect(fit).toEqual({ inside: true, oneLine: true, cut: true, popup: true });
+    // The page is wide enough that the name may fit whole.
+    expect(fit).toMatchObject({ inside: true, oneLine: true, popup: true });
   } finally {
     daemon.close();
     await cleanup();
@@ -779,6 +783,7 @@ test("with no chats at all, Overview shows its four groups at 0, and the Supervi
     );
     test.skip(chats.length > 0, "Chats from another spec are still on the shared daemon.");
     const popup = await openPopup(page);
+    await overviewNav(page).click();
     // Every group keeps its header at 0 with no rows, as the Board keeps its columns.
     const list = page.locator("[data-overview-list]");
     for (const group of ["Needs you", "Working", "Ready for review", "Done"]) {
@@ -788,6 +793,7 @@ test("with no chats at all, Overview shows its four groups at 0, and the Supervi
       await expect(region.getByRole("listitem")).toHaveCount(0);
     }
     await expect(page.locator("[data-overview-list]")).not.toContainText(/sessions/i);
+    await supervisorNav(page).click();
     const reply = replyOf(popup);
     await reply.waitFor();
     const welcome = popup.locator("[data-bot-welcome]");
@@ -798,7 +804,7 @@ test("with no chats at all, Overview shows its four groups at 0, and the Supervi
     await expect(welcome).toBeVisible({ timeout: 20_000 });
     // Long enough for the small model's next message to have come and gone.
     await page.waitForTimeout(3000);
-    await expect(reply).toHaveAttribute("placeholder", "Ask anything…");
+    await expect(reply).toHaveAttribute("placeholder", "Message Supervisor");
     await expect(reply).not.toHaveAttribute("data-suggestion");
     await expect(hintOf(popup)).toHaveCount(0);
   } finally {

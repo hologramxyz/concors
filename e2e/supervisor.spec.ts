@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DaemonConnection, describeDaemonEndpoint } from "../packages/daemon-client/src/index.ts";
 import { test, expect, signedIn } from "./signed-in.ts";
-import { needsYouCount, overviewNav } from "./support/overview.ts";
+import { needsYouCount, overviewNav, supervisorNav } from "./support/overview.ts";
 import { chooseProvider, openStepRuns } from "./support/agents.ts";
 import { mockDictation } from "./support/dictation.ts";
 import { reportNonMac } from "./support/platform.ts";
@@ -57,7 +57,7 @@ test("Supervisor uses the unified chat and retains its selected harness after na
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(page.getByRole("log")).toContainText("Coordinate two projects");
   await page.getByRole("button", { name: "Schedules", exact: true }).click();
-  await overviewNav(page).click();
+  await supervisorNav(page).click();
   await expect(
     page.getByRole("textbox", { name: "Message Claude Code", exact: true }),
   ).toBeVisible();
@@ -177,7 +177,7 @@ test("a file the Supervisor names inside an open workspace opens in that workspa
     await signedIn(page);
     await page.goto("/");
     await seedProject(page, "Supervisor files", directory);
-    await overviewNav(page).click();
+    await supervisorNav(page).click();
     const supervisor = page.getByTestId("supervisor-page");
     await chooseProvider(page);
     armed = true;
@@ -203,7 +203,7 @@ test("a file the Supervisor names inside an open workspace opens in that workspa
       "Release plan",
     );
     // A path named in plain text opens the same way.
-    await overviewNav(page).click();
+    await supervisorNav(page).click();
     await supervisor.getByRole("link", { name: `${directory}/src/main.ts:1`, exact: true }).click();
     await expect(page.getByRole("textbox", { name: "Code editor: src/main.ts" })).toBeVisible();
   } finally {
@@ -211,7 +211,7 @@ test("a file the Supervisor names inside an open workspace opens in that workspa
   }
 });
 
-test("Overview's sidebar row counts the Supervisor's own question, wherever the person is", async ({
+test("the Supervisor's sidebar row counts its own question, wherever the person is", async ({
   page,
 }) => {
   test.setTimeout(60_000);
@@ -242,14 +242,16 @@ test("Overview's sidebar row counts the Supervisor's own question, wherever the 
     const count = needsYouCount(page);
     const schedules = page.getByRole("button", { name: "Schedules", exact: true });
     const before = await count();
-    // Its own question counts on Overview's row from any page, in the Needs you colour.
+    // Its own question counts on the Supervisor's row from any page, in the Needs you colour.
     await schedules.click();
     await send("question");
     await expect.poll(count, { timeout: 20000 }).toBe(before + 1);
-    await expect(overviewNav(page).locator("[data-needs-you-count]")).toHaveClass(/bg-warning/);
+    await expect(page.locator("[data-supervisor-nav] [data-needs-you-label]")).toHaveClass(
+      /bg-warning/,
+    );
     await page.screenshot({ path: test.info().outputPath("overview-needs-you-count.png") });
-    await overviewNav(page).click();
-    await expect(overviewNav(page)).toHaveAttribute("aria-current", "page");
+    await supervisorNav(page).click();
+    await expect(supervisorNav(page)).toHaveAttribute("aria-current", "page");
     await supervisor.getByRole("radio", { name: "Blue Use blue", exact: true }).click();
     await supervisor.getByRole("button", { name: "Submit answer", exact: true }).click();
     // Answered, it leaves the count. Other specs' chats on the shared daemon may move it too, so
@@ -617,137 +619,96 @@ test("the Supervisor's chat column never overflows, whatever the live line says"
   }
 });
 
-test("the app opens on Overview, first in the sidebar", async ({ page }) => {
+test("the app opens on Overview, first in the sidebar, with the Supervisor's row under it", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("concors.supervisor-open", "closed"));
   await signedIn(page, undefined, undefined, { supervisorLanding: true });
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
   const sidebar = page.getByRole("navigation", { name: "Primary" });
   await expect(overviewNav(page)).toHaveAttribute("aria-current", "page");
-  // First, above Schedules; the Supervisor has no row of its own.
+  // First, then the Supervisor's row, above Schedules.
   const rows = await sidebar.getByRole("button").allTextContents();
-  expect(rows.findIndex((text) => text.startsWith("Overview"))).toBeLessThan(
-    rows.findIndex((text) => text === "Schedules"),
-  );
-  await expect(sidebar.getByRole("button", { name: "Supervisor", exact: true })).toHaveCount(0);
+  const overview = rows.findIndex((text) => text.startsWith("Overview"));
+  const supervisor = rows.findIndex((text) => text.startsWith("Supervisor"));
+  expect(supervisor).toBe(overview + 1);
+  expect(supervisor).toBeLessThan(rows.findIndex((text) => text === "Schedules"));
   await expect(sidebar.getByRole("region", { name: "Bots" })).toHaveCount(0);
   await expect(page.locator("[data-overview-list]")).toBeVisible();
-  await expect(page.getByTestId("supervisor-page")).toBeVisible();
+  // No floating Supervisor on a desktop: its chat is its own page.
+  await expect(page.locator("[data-supervisor-button]")).toHaveCount(0);
+  await expect(page.getByTestId("supervisor-page")).toBeHidden();
   // Leaving and coming back lands on it again.
   await page.getByRole("button", { name: "Schedules", exact: true }).click();
   await overviewNav(page).click();
   await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
 });
 
-test("the Supervisor's quick chat floats over Overview, opens, closes and is remembered", async ({
+test("the Supervisor's sidebar row opens its page, and its Needs you label opens the review", async ({
   page,
 }) => {
-  test.setTimeout(60_000);
-  // Closed to begin with, once: a reload keeps whatever the test leaves.
-  await page.addInitScript(() => {
-    if (!sessionStorage.getItem("quick-chat-spec")) {
-      sessionStorage.setItem("quick-chat-spec", "1");
-      localStorage.setItem("concors.supervisor-open", "closed");
-    }
+  test.setTimeout(90_000);
+  const cleanup = await seedSupervisorWorkspaces("ws://127.0.0.1:7429/ws", { delegate: false });
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint("ws://127.0.0.1:7429/ws"),
+    client: { kind: "test", name: "supervisor row", version: "0.0.0" },
   });
-  await signedIn(page, undefined, undefined, { supervisorLanding: true });
-  await page.goto("/");
-  const button = page.locator("[data-supervisor-button]");
-  const popup = page.getByRole("region", { name: "Supervisor", exact: true });
-  const page_ = page.locator("[data-overview-page]");
-  await expect(button).toBeVisible();
-  await expect(button).toHaveAttribute("aria-expanded", "false");
-  await expect(popup).toBeHidden();
-  // At the page's bottom right, round, on the elevated surface, its eyes blinking.
-  const [area, round] = [await page_.boundingBox(), await button.boundingBox()];
-  if (!area || !round) throw new Error("Missing Overview or its button");
-  for (const gap of [
-    area.x + area.width - (round.x + round.width),
-    area.y + area.height - (round.y + round.height),
-  ]) {
-    expect(gap).toBeGreaterThan(8);
-    expect(gap).toBeLessThan(24);
-  }
-  await expect(button).toHaveCSS("border-radius", /px/);
-  await expect(button).toHaveClass(/bg-popover/);
-  await expect(button).not.toHaveCSS("box-shadow", "none");
-  await expect(button.locator("[data-bot-eyes] [data-blink]")).toHaveCount(1, { timeout: 8000 });
-
-  // Open: about 400 by 600, above the button and on its right edge, with its header.
-  await button.click();
-  await expect(popup).toBeVisible();
-  // Under its header, the timeline fades in, as the chat's does into its composer.
-  await expect(popup.locator("[data-supervisor-top-fade]")).toHaveClass(/from-popover/);
-  // Its first item sits at the chat page's top spacing, with no empty band under the header while
-  // there is no message list button to clear.
-  const timeline = popup.getByRole("log", { name: "Chat timeline" });
-  if (await timeline.count())
-    expect(
-      (await timeline.evaluate((el) =>
-        el.parentElement?.querySelector(".message-list-trigger")
-          ? null
-          : getComputedStyle(el).paddingTop,
-      )) ?? "16px",
-    ).toBe("16px");
-  await expect(button).toHaveAttribute("aria-expanded", "true");
-  // Measured once its short zoom in has settled.
-  await expect.poll(async () => Math.round((await popup.boundingBox())?.width ?? 0)).toBe(400);
-  const box = await popup.boundingBox();
-  if (!box) throw new Error("Missing popup");
-  expect(box.width).toBeCloseTo(400, 0);
-  expect(box.height).toBeCloseTo(600, 0);
-  expect(box.y + box.height).toBeLessThan(round.y);
-  expect(box.x + box.width).toBeCloseTo(round.x + round.width, 0);
-  await expect(popup).toHaveClass(/bg-popover/);
-  await expect(popup.getByRole("heading", { name: "Supervisor" })).toBeVisible();
-  await expect(popup.locator("[data-supervisor-header] svg[data-bot-mark]")).toBeVisible();
-  await expect(popup.getByTestId("supervisor-page")).toBeVisible();
-  await chooseProvider(popup);
-  await expect(popup.getByRole("button", { name: "Supervisor actions" })).toBeVisible();
-  // The page stays live under it: clicking the list leaves it open.
-  await page.locator("[data-overview-list]").click({ position: { x: 8, y: 8 } });
-  await expect(popup).toBeVisible();
-  await expect(page.locator("[data-slot=dialog-overlay]")).toHaveCount(0);
-
-  // Its close button, the button again, and Escape each close it.
-  await popup.getByRole("button", { name: "Close Supervisor" }).click();
-  await expect(popup).toBeHidden();
-  await expect(button).toBeFocused();
-  await button.click();
-  await expect(popup).toBeVisible();
-  await button.click();
-  await expect(popup).toBeHidden();
-  await button.click();
-  const field = popup.getByRole("textbox", { name: "Message Codex", exact: true });
-  await field.focus();
-  // With a likely next message in the box, the first Escape dismisses only that.
-  if (await field.getAttribute("data-suggestion")) {
+  const off = control.subscribeWorkspace(() => undefined);
+  try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    const sent = await control.requestAgent(
+      { kind: "send", sessionId: cleanup.tests, text: "Please approve the test command" },
+      crypto.randomUUID(),
+    );
+    expect(sent.outcome.status).toBe("ok");
+    await expect
+      .poll(() => control.agents.find((agent) => agent.id === cleanup.tests)?.status)
+      .toBe("needs_input");
+    await page.addInitScript(() => localStorage.setItem("concors.supervisor-open", "closed"));
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const row = page.locator("[data-supervisor-nav]");
+    const label = row.locator("[data-needs-you-label]");
+    // The count is the Supervisor row's, in the Needs you colour; Overview's row has none.
+    await expect(label).toHaveText(/^Needs you \d+$/);
+    await expect(label).toHaveClass(/bg-warning/);
+    await expect(overviewNav(page).locator("[data-needs-you-count]")).toHaveCount(0);
+    // The label opens the Needs you dialog on the first waiting item.
+    await label.click();
+    const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
+    await expect(dialog.getByRole("status")).toHaveText(/^Needs you 1 of \d+$/);
     await page.keyboard.press("Escape");
-    await expect(field).not.toHaveAttribute("data-suggestion", /./);
-    await expect(popup).toBeVisible();
+    // The row opens the Supervisor's page: its avatar, its name, the same label, its chat, and
+    // its composer asking to message it.
+    await supervisorNav(page).click();
+    await expect(supervisorNav(page)).toHaveAttribute("aria-current", "page");
+    const main = page.locator("[data-supervisor-main]");
+    await expect(main.locator("[data-supervisor-header] svg[data-bot-mark]")).toBeVisible();
+    await expect(main.getByRole("heading", { name: "Supervisor" })).toBeVisible();
+    await expect(main.locator("[data-supervisor-header] [data-needs-you-label]")).toHaveText(
+      (await label.textContent()) ?? "",
+    );
+    await expect(main.getByTestId("supervisor-page")).toBeVisible();
+    await expect(main.getByRole("textbox", { name: /^Message / })).toHaveAttribute(
+      "placeholder",
+      "Message Supervisor",
+    );
+    // The label on its page opens the dialog too, over the page.
+    await main.locator("[data-supervisor-header] [data-needs-you-label]").click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    // No floating button on a desktop.
+    await expect(page.locator("[data-supervisor-button]")).toHaveCount(0);
+  } finally {
+    off();
+    control.disconnect();
+    await cleanup();
   }
-  await page.keyboard.press("Escape");
-  await expect(popup).toBeHidden();
-  await expect(button).toBeFocused();
-
-  // Remembered on this device, open or closed.
-  await button.click();
-  await page.reload();
-  await expect(popup).toBeVisible();
-  await button.click();
-  await page.reload();
-  await expect(button).toBeVisible();
-  await expect(popup).toBeHidden();
-
-  // Never taller than the window allows.
-  await page.setViewportSize({ width: 1100, height: 520 });
-  await button.click();
-  const short = await popup.boundingBox();
-  const shortArea = await page_.boundingBox();
-  expect(short && shortArea && short.y).toBeGreaterThanOrEqual(shortArea?.y ?? Infinity);
-  await button.click();
 });
 
-test("the Supervisor's popup reads as Overview: plain updates, even edges and its list in the header", async ({
+test("the Supervisor's page reads as Overview: plain updates, even edges and its list at the top", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -765,7 +726,7 @@ test("the Supervisor's popup reads as Overview: plain updates, even edges and it
     await page.goto("/");
     await page.evaluate(() => localStorage.setItem("concors.supervisor-open", "open"));
     await page.reload();
-    const popup = page.locator("[data-supervisor-popup]");
+    const popup = page.locator("[data-supervisor-main]");
     const log = popup.getByRole("log", { name: "Chat timeline" });
     // A message of the person's, so the message list has something to list.
     const composer = popup.getByRole("textbox", { name: /Message|Reply/ }).first();
@@ -838,14 +799,14 @@ test("the Supervisor's popup reads as Overview: plain updates, even edges and it
     }).toPass({ timeout: 15_000 });
     await page.mouse.move(0, 0);
 
-    // Everything in it starts at the header's logo and ends as far from the right edge.
-    const box = await popup.boundingBox();
-    const logo = await popup.locator("[data-supervisor-header] svg").first().boundingBox();
-    if (!box || !logo) throw new Error("Popup has no box");
+    // Everything in its column starts at one edge and ends as far from the right one.
+    const box = await popup.locator(":scope > div.mx-auto").boundingBox();
+    if (!box) throw new Error("Page has no column");
+    const lefts = new Set<number>();
     for (const item of await log.locator("[data-message-id]").all()) {
       const edge = await item.boundingBox();
       if (!edge) continue;
-      expect(Math.abs(edge.x - logo.x)).toBeLessThan(1);
+      lefts.add(Math.round(edge.x));
       expect(Math.abs(box.x + box.width - (edge.x + edge.width) - (edge.x - box.x))).toBeLessThan(
         1,
       );
@@ -866,9 +827,10 @@ test("the Supervisor's popup reads as Overview: plain updates, even edges and it
     ];
     for (const gap of gaps) expect(Math.abs(gap - (gaps[0] ?? 0))).toBeLessThan(1);
 
-    // The message list opens from the header, with no button floating over the messages.
+    expect(lefts.size).toBeLessThanOrEqual(1);
+    // The message list opens from the page's top right, with no button floating over the messages.
     await expect(popup.locator(".message-list-trigger")).toHaveCount(0);
-    const list = popup.locator("[data-supervisor-header]").getByRole("button", {
+    const list = popup.getByRole("button", {
       name: "Browse your messages",
     });
     await list.click();
