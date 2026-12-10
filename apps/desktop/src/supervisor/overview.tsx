@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useCardMotion } from "./card-motion";
 import { ChevronRight } from "lucide-react";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
@@ -106,6 +106,25 @@ export function OverviewList({
   // A row that changes group fades into its new one; the rows around it close up.
   const scroller = useRef<HTMLDivElement>(null);
   useCardMotion(scroller);
+  // The name column is as wide as the widest "Workspace / Chat" on the List needs (each row's
+  // CSS caps it), so the same column lines up down the List and a name is cut only when it must be.
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    if (!element) return;
+    const measure = () => {
+      const widths = [...element.querySelectorAll<HTMLElement>("[data-overview-name-probe]")].map(
+        (probe) => probe.getBoundingClientRect().width,
+      );
+      const need = widths.length ? Math.ceil(Math.max(...widths)) : 0;
+      element.style.setProperty("--overview-name", `${need}px`);
+    };
+    measure();
+    let live = true;
+    void document.fonts?.ready.then(() => live && measure());
+    return () => {
+      live = false;
+    };
+  });
   const list = (
     // Each row a card of its own, and groups further apart than rows.
     <div className="space-y-4">

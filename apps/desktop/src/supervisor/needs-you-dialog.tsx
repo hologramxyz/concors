@@ -27,6 +27,7 @@ export function NeedsYouDialog({
   setReview,
   names,
   now,
+  several: shown,
   canAsk,
   onSend,
   onOpenAgent,
@@ -37,6 +38,11 @@ export function NeedsYouDialog({
   setReview: (next: ReviewState | null) => void;
   names: ReadonlyMap<string, string>;
   now: number;
+  /**
+   * Whether items from more than one workspace are on screen, the page's and the dialog's alike;
+   * without it, whether what waits comes from more than one.
+   */
+  several?: boolean;
   canAsk: boolean;
   /** Sends the person's words to the Supervisor with the item's chat mentioned. */
   onSend: (agent: AgentInfo, text: string) => Promise<void>;
@@ -46,9 +52,9 @@ export function NeedsYouDialog({
   const keys = rows.map(reviewKey);
   const position = review ? keys.indexOf(review.key) : -1;
   const active = rows[position];
-  // Its workspace before the chat's name only when what waits comes from more than one, as on the
-  // rows.
-  const several = severalWorkspaces(rows);
+  // Its workspace before the chat's name only when items from more than one are on screen, as on
+  // the rows.
+  const several = shown ?? severalWorkspaces(rows);
   const short = shortPaths(workspace, active?.agent);
   // An item answered while it shows gives way to the next one still waiting, or the first left
   // before it; with none left it closes.

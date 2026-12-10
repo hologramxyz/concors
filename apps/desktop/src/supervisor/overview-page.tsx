@@ -15,7 +15,7 @@ import { SupervisorBoard } from "./board";
 import { NeedsYouDialog } from "./needs-you-dialog";
 import { OverviewList } from "./overview";
 import { toggleReview, useNeedsYouRows, type ReviewState } from "./needs-you-rows";
-import { reviewKey } from "./overview-model";
+import { reviewKey, severalWorkspaces } from "./overview-model";
 import {
   ALL_WORKSPACES,
   OVERVIEW_VIEWS,
@@ -148,6 +148,8 @@ export function Overview({
     <NeedsYouDialog
       workspace={workspace}
       rows={reviewRows}
+      // The page's items and the dialog's own: either can bring a second workspace on screen.
+      several={severalWorkspaces([...rows, ...reviewRows])}
       review={review}
       setReview={setReview}
       names={names}

@@ -881,3 +881,28 @@ Supervisor's page scrolled under its avatar).
 - DECISION (walkthrough): The popup's top edge also stays put while its raw details open, not only
   between items, so nothing under the pointer moves; the specs that checked it was centred now
   check it is centred across and inside the window.
+- DECISION (workspace / chat): The List's name column is as wide as the widest "Workspace / Chat"
+  on the List needs, never narrower than before and at most about a third of the List, so the
+  column still lines up down the List. Below 1280 wide, short of room, the workspace is cut at
+  its end first and the chat's name wraps to a second line. From 1280 wide up nothing is cut: a
+  name longer than the column (checked with a 50-character workspace) wraps, the chat's name
+  kept whole on its own line.
+- DECISION (workspace / chat): Phone rows use the same "Workspace / Chat" line, so a chat reads
+  the same everywhere.
+- DECISION (workspace / chat): The popup names the workspace when items from more than one are
+  on screen, counting the page behind it and the popup's own items: filtered to one workspace,
+  an item from another one stepped to in the popup still names its workspace.
+- DECISION (workspace / chat): The Board already named the workspace only when cards from more
+  than one are on screen; unchanged.
+- DECISION (quiet Ask): The Board card's Ask was already plain words; it now uses the same ghost
+  button as the List, so it looks the same at rest and takes the ghost button's fill on hover and
+  keyboard focus. On a phone, Ask stays as it was: it already has no edge or fill, and a phone
+  has no hover.
+- DECISION (quiet Ask): On a List row, Ask sits about 10px further from the last answer than the
+  answers are from each other (about 15px in all at rest).
+- CHECKS (workspace / chat and quiet Ask, ship/ux-dec-10): format, lint, type-check and unit
+  tests pass; the overview and supervisor specs pass but one: "the Supervisor's sidebar row opens
+  its page, and its count circle opens the review" fails at its composer placeholder ("Allow the
+  safe request" where "Message Supervisor" is expected), the same on 251275ec before these
+  changes, so it is left as it is. Screens before beside after, light and dark, in
+  screens/workspace-chat-and-ask/.
