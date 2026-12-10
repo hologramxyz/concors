@@ -348,9 +348,9 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
   "Supervisor chat without the header bar": the avatar floats centred at the top of the chat,
   40px, 6px from the top of the page, with the prototype's name card under it (bordered
   `bg-popover/60`, shadow, backdrop blur), the timeline leaving the header's height at its top,
-  and the prototype's fade over the chat's column: 56px tall, 768px wide, `bg-linear-to-b
-  from-background to-transparent`. The page's title bar floats over the chat, as in the
-  prototype, so the chat runs to the top of the page.
+  and the prototype's fade over the chat's column: 56px tall, 768px wide,
+  `bg-linear-to-b from-background to-transparent`. The page's title bar floats over the chat, as
+  in the prototype, so the chat runs to the top of the page.
 - This replaces the 78px avatar block from "Supervisor page: a larger avatar, centred with its
   label". No commit "Supervisor page: fade chat text under the header" exists on either branch,
   so there was no earlier fade to replace.
