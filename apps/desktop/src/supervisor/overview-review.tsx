@@ -125,7 +125,7 @@ export function OverviewReview({
     <div className={cn("flex min-h-0 min-w-0 flex-col", inline ? "gap-2.5" : "gap-4")}>
       {!inline && (
         <div className="flex shrink-0 items-center gap-1">
-          <span role="status" className="mr-auto text-sm">
+          <span role="status" className="mr-auto text-ui">
             Needs you{" "}
             <span className="text-muted-foreground">
               {index + 1} of {count}
@@ -157,7 +157,7 @@ export function OverviewReview({
       {!inline && (
         <div className="shrink-0 space-y-1.5">
           {title && (
-            <h3 className="line-clamp-2 text-base font-medium break-words">
+            <h3 className="line-clamp-2 text-ui font-medium break-words">
               {withPurpose(title, explanation.status === "ready" ? explanation.text : undefined)}
             </h3>
           )}
@@ -211,7 +211,7 @@ export function OverviewReview({
         <p
           key={agent.id}
           data-overview-review-explanation=""
-          className="selectable min-h-10 shrink-0 text-sm break-words text-foreground duration-200 motion-safe:animate-in motion-safe:fade-in-0"
+          className="selectable min-h-10 shrink-0 text-ui break-words text-foreground duration-200 motion-safe:animate-in motion-safe:fade-in-0"
         >
           {explanation.text}
         </p>
@@ -242,11 +242,7 @@ export function OverviewReview({
           )}
         </div>
       )}
-      {approval?.plan && (
-        <p className={cn("break-words whitespace-pre-wrap", inline ? "text-ui" : "text-sm")}>
-          {approval.plan}
-        </p>
-      )}
+      {approval?.plan && <p className="text-ui break-words whitespace-pre-wrap">{approval.plan}</p>}
       {pending?.kind === "questions" && (
         <QuestionAnswer
           key={pending.id}
@@ -341,7 +337,7 @@ function PlainMessage({
       {...(explanation
         ? { "data-overview-review-explanation": "" }
         : { "data-overview-review-message": "" })}
-      className={`selectable line-clamp-4 min-w-0 shrink-0 text-sm break-words text-foreground${fade ? "duration-200 motion-safe:animate-in motion-safe:fade-in-0" : ""}`}
+      className={`selectable line-clamp-4 min-w-0 shrink-0 text-ui break-words text-foreground${fade ? "duration-200 motion-safe:animate-in motion-safe:fade-in-0" : ""}`}
     >
       <div className="chat-markdown min-w-0 break-words">
         {plainParagraphs(text).map((paragraph, index) => (

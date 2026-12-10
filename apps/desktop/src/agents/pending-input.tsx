@@ -119,7 +119,8 @@ export function PendingInput({
     ));
   // Laid straight onto an Overview row or a Supervisor update: their two text sizes, and the small
   // outline answer every answer there is.
-  const textSize = frameless ? "text-ui" : "text-sm";
+  // Embedded on an Overview card or in the Needs you dialog, the body size those use.
+  const textSize = frameless || embeddedQuestion ? "text-ui" : "text-sm";
   const submitButton = (
     <Button
       {...(frameless ? { size: "xs" as const, variant: "outline" as const } : {})}

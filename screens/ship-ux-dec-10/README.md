@@ -114,6 +114,19 @@ local only, in `screens/<item>/`, at 1360 wide, light and dark, test data only.
 - Checks: format, lint, type-check, unit tests, supervisor-overview, supervisor-status,
   supervisor-bots 33 (the one failure fixed and re-run), mobile direct Supervisor specs 7.
 
+### B3 spacing-and-type: done
+
+- Two text sizes on Overview, the dialog and the Supervisor's page: the body size for names,
+  sentences, the dialog's heading, title, explanation and a question's choices, and the small
+  size for the rest. The dialog had used three (its title was larger, its body a step bigger
+  than the List's); the "Needs you N" label now uses the small size.
+- Edges: the toolbar, the List's bands and the Board's columns already share the page's side
+  padding (their specs check it); the Supervisor's header and its chat share one centred column.
+- Fixed on the way: a missing space that joined two class names on the dialog's message.
+- Checks: format, lint, type-check, unit tests (1141), the four Supervisor specs 48 of 49: the
+  "empty Supervisor's welcome" test failed once after the others and passed alone (it reads the
+  shared Supervisor chat earlier tests leave behind).
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the

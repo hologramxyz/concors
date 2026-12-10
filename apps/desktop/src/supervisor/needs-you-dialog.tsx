@@ -152,6 +152,7 @@ export function NeedsYouDialog({
               <div className="flex w-full min-w-0 items-center">
                 <InputGroupInput
                   id="needs-you-reply"
+                  className="text-ui md:text-ui"
                   value={reply}
                   disabled={!canAsk || sending}
                   placeholder={`Message ${supervisorName}`}
