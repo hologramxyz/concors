@@ -656,6 +656,15 @@ Before beside after, light and dark, in `screens/needs-you-popup-details/`.
   its key filled; C picks Space, whose key takes the fill and whose row shows the focus ring;
   Down moves the selection to Bread.
 
+### Two details on feat/supervisor-customize (merge 740c2a89)
+
+- ship/ux-dec-10 merged with a merge commit. Conflicts: the composer (ship's `rounded-xl` with
+  this branch's character mark) and this README (both kept).
+- Checks at 740c2a89: format, type-check pass; lint 0 errors (the same 2 warnings); unit tests
+  pass (desktop 1199). Specs: supervisor-overview and supervisor 32 of 32.
+- Hand check, light and dark, the same question and keys as on ship: all as there. Screenshots in
+  `screens/needs-you-popup-details/feat/`.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the
