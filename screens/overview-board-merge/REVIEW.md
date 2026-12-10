@@ -11,7 +11,8 @@ every conflict and decision, is [README.md](README.md).
 2. Each row or card says, in one plain sentence, what the chat needs or is doing, and a Needs you
    item carries its answers (Allow once, Decline, a question's choices, Try again, Review queue).
 3. A Needs you item opens a review (inline under a List row, a dialog from the Board) with a
-   written explanation, the Supervisor's pick, and the raw request behind "Details".
+   written explanation, the Supervisor's pick, and the raw request behind "Show command",
+   "Show changes" or "Show details".
 4. The Supervisor is one floating quick chat over Overview (a sheet on the phone). It posts a
    status message when opened, answers in plain words with chat cards, folds its update rows, and
    offers one suggested reply (Tab fills it); "Allow the N safe requests" answers only the
