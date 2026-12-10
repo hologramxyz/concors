@@ -156,7 +156,7 @@ export function NeedsYouDialog({
           >
             {/* Its avatar on the popup's text edge: the popup's side padding, with a ring that takes
                 no room for the border. */}
-            <div className="flex items-center gap-2 rounded-2xl bg-background py-2 pr-2 pl-5 shadow-sm ring-1 ring-foreground/10 focus-within:ring-primary/40">
+            <div className="flex items-center gap-2 rounded-xl bg-background py-2 pr-2 pl-5 shadow-sm ring-1 ring-foreground/10 focus-within:ring-primary/40">
               <BotIcon
                 shape="supervisor"
                 className="size-4 shrink-0 text-foreground"

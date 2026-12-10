@@ -813,6 +813,14 @@ test("the review card says what the agent last said, and nothing twice", async (
     expect(space.buttonsRight).toBe(space.closeRight);
     expect(space.rowEdges.every((edge) => edge === 0)).toBe(true);
     expect(space.widths).toBe(0);
+    // The composer's corners are the popup's.
+    const corners = await card.evaluate((root) =>
+      ["[data-needs-you-popup]", "[data-needs-you-reply] > div"].map((selector) => {
+        const element = root.querySelector(selector);
+        return element ? getComputedStyle(element).borderRadius : "";
+      }),
+    );
+    expect(corners[1]).toBe(corners[0]);
     expect(space.markLeft).toBe(space.textLeft);
 
     // Every card can ask about its item: the reply box under it sends the words to the
