@@ -542,6 +542,31 @@ after, light and dark, in `screens/needs-you-popup-hierarchy/`.
   (no other words) keep their one generic sentence. No mark on the popup's edge. Measured: equal
   padding, the steps above, buttons under the close button, composer as wide as the popup.
 
+## Needs you popup: two details (ship/ux-dec-10)
+
+Before beside after, light and dark, in `screens/needs-you-popup-details/`.
+
+### 1 popup-selected-choice-contrast: done (3f36584d)
+
+- The selected row's letter key is filled with the primary colour (black in light, white in
+  dark) and its letter is in the primary foreground. The row keeps its quiet fill; its label is
+  in full ink, its description and "Recommended" stay muted. Unselected rows are unchanged.
+- Keyboard focus is still the row's ring, apart from the selection's key and fill.
+- supervisor-overview checks the selected key has the colours "Confirm" has, and the others not.
+
+### 2 popup-composer-same-corners: done (8f677e71)
+
+- The composer under the popup has the popup's radius (`rounded-xl`, was `rounded-2xl`), in both
+  themes; supervisor-overview checks the two radii are equal.
+
+### Checks (ship/ux-dec-10 at 8f677e71)
+
+- Format and type-check pass; lint 0 errors (the same 2 warnings); unit tests pass (desktop
+  1182). Specs: supervisor-overview and supervisor 32 of 32.
+- Hand check, light and dark: the four-choice question opens with Cats (recommended) selected,
+  its key filled; C picks Space, whose key takes the fill and whose row shows the focus ring;
+  Down moves the selection to Bread.
+
 ## DECISIONS
 
 - DECISION: The popup's reply box sends at once when the Supervisor is idle. While it is busy, the
