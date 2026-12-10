@@ -142,7 +142,7 @@ export function NeedsYouDialog({
           // Pinned under the item: words about it go to the Supervisor with its chat mentioned.
           <form
             data-needs-you-reply=""
-            className="-mx-5 mt-4 shrink-0 border-t px-5 pt-4"
+            className="mt-5 shrink-0"
             onSubmit={(event) => {
               event.preventDefault();
               void send();

@@ -223,7 +223,7 @@ test("a question card on the board answers from the Needs you review", async ({ 
   const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
   await expect(dialog.getByRole("heading")).toHaveText("Which color?");
   await dialog.getByRole("radio").first().click();
-  await dialog.getByRole("button", { name: "Submit answer" }).click();
+  await dialog.getByRole("button", { name: "Confirm" }).click();
   await expect(card).toHaveCount(0);
   // The dialog moves on to anything else that waits (other specs share the daemon).
   if (await dialog.count()) await page.keyboard.press("Escape");

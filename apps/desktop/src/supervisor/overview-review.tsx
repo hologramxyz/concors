@@ -268,6 +268,7 @@ export function OverviewReview({
             title={row.needs?.text}
             actions={answers}
             frameless={inline}
+            plain={!inline}
             recommended={
               supervisorExplainKey(agent, "request") === `${agent.id}:${pending.id}`
                 ? pickOf(explanation)
@@ -279,26 +280,31 @@ export function OverviewReview({
         {inline && pending?.kind === "questions" && (
           <div ref={setAnswers} className="flex flex-wrap items-center gap-1.5" />
         )}
-        {/* The card's one row of actions, laid out as its row's: the answers from the left, and
-          asking the Supervisor at the right edge. */}
+        {/* Its buttons at the bottom right, apart from what is above by spacing alone: a question's
+          "Confirm", an approval's "Decline" then "Allow once", a failure's "Try again". */}
         {!inline && (
           <div
             data-overview-review-actions=""
-            className={cn(
-              "flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2",
-              !inline && "-mx-5 border-t px-5 pt-4",
-            )}
+            className="flex shrink-0 flex-wrap items-center justify-end gap-2"
           >
             {/* A paused queue is resumed in its chat, which this opens, as its row's button does. */}
             {paused && (
-              <Button size="xs" variant="outline" onClick={onOpen}>
+              <Button variant="outline" onClick={onOpen}>
                 Review queue
               </Button>
             )}
-            {approval && <QuickApproval key={approval.id} agent={agent} pending={approval} />}
+            {approval && (
+              <QuickApproval
+                key={approval.id}
+                agent={agent}
+                pending={approval}
+                emphasis={false}
+                declineFirst
+              />
+            )}
             {/* A plan or a change of permissions is decided in its chat, as its card says. */}
             {approval && !quickChoices(approval) && (
-              <Button size="xs" variant="outline" onClick={onOpen}>
+              <Button variant="outline" onClick={onOpen}>
                 Open chat
               </Button>
             )}
@@ -372,6 +378,7 @@ function QuestionAnswer({
   title,
   actions,
   frameless = false,
+  plain = false,
   recommended,
 }: {
   sessionId: string;
@@ -382,6 +389,8 @@ function QuestionAnswer({
   actions: HTMLElement | null;
   /** Straight on an open row's card, without the frame the dialog gives it. */
   frameless?: boolean;
+  /** In the Needs you dialog: plain rows with letter keys (see `PendingInput`). */
+  plain?: boolean;
   /** The Supervisor's pick among its choices. */
   recommended?: string | undefined;
 }) {
@@ -396,6 +405,7 @@ function QuestionAnswer({
         embeddedTitle={title}
         embeddedActions={actions}
         frameless={frameless}
+        plain={plain}
         recommended={recommended}
         disabled={busy || connection?.state.status !== "ready"}
         onRespond={async (value) => {

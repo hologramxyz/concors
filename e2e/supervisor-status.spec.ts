@@ -253,13 +253,14 @@ test("the pick shows in the Needs you dialog, from a List row or a Board card", 
     await expect(dialog.locator("[data-supervisor-pick]")).toHaveText("My pick: allow", {
       timeout: 20_000,
     });
-    await expect(dialog.getByRole("button", { name: "Allow once", exact: true })).toHaveAttribute(
-      "data-picked",
-      "true",
-    );
+    // The dialog says the pick in words; its buttons stay as they always are there, "Decline" then
+    // "Allow once", the primary one.
+    await expect(
+      dialog.getByRole("button", { name: "Allow once", exact: true }),
+    ).not.toHaveAttribute("data-picked");
     await expect(dialog.getByRole("button", { name: "Allow once", exact: true })).toHaveAttribute(
       "data-variant",
-      "secondary",
+      "default",
     );
     // Every answer in one outline style, with nothing picked: where "My pick" is not said.
     const uniform = async (where: Locator) => {
@@ -273,7 +274,7 @@ test("the pick shows in the Needs you dialog, from a List row or a Board card", 
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await uniform(row);
-    // The Board's card is alike too; it opens the dialog, which says the pick and emphasises it.
+    // The Board's card is alike too; it opens the dialog, which says the pick.
     await page
       .getByRole("tablist", { name: "Overview view" })
       .getByRole("tab", { name: "Board" })
@@ -283,10 +284,6 @@ test("the pick shows in the Needs you dialog, from a List row or a Board card", 
     await uniform(card);
     await card.getByRole("button", { name: "Review Game QA" }).click({ position: { x: 8, y: 6 } });
     await expect(dialog.locator("[data-supervisor-pick]")).toHaveText("My pick: allow");
-    await expect(dialog.getByRole("button", { name: "Allow once", exact: true })).toHaveAttribute(
-      "data-picked",
-      "true",
-    );
     // Nothing answered it.
     expect(daemon.agent(cleanup.tests)?.pending).toHaveLength(1);
   } finally {

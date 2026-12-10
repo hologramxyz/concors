@@ -245,10 +245,12 @@ test("Needs you reviews and answers approvals and questions in a dialog from the
     const question = needsYou.getByRole("button", { name: "Review Game QA" });
     await question.click({ position: { x: 8, y: 6 } });
     await expect(card.getByRole("radio").first()).toBeVisible();
-    // The question is the card's title, so its answers do not say it again; their label stays.
+    // The question is the card's title, so its answers do not say it again; no group header over
+    // them. Its choices are plain rows with letter keys, "Something else" the last one.
     await expect(card.getByRole("heading")).toHaveText("Which color?");
     await expect(card.getByRole("radiogroup", { name: "Which color?" })).toBeVisible();
-    await expect(card.getByText("Color", { exact: true })).toBeVisible();
+    await expect(card.getByText("Color", { exact: true })).toHaveCount(0);
+    await expect(card.getByRole("radio")).toHaveText(["ABlueUse blue", "BSomething else"]);
     const said = (text: string) =>
       card.evaluate(
         (el, text) =>
@@ -282,11 +284,20 @@ test("Needs you reviews and answers approvals and questions in a dialog from the
     // One row of actions: the question's answer; asking is the reply box under it. Dismissing and
     // cancelling stay in the chat's own form.
     await expect(card.locator("[data-overview-review-actions]").getByRole("button")).toHaveText([
-      "Submit answer",
+      "Confirm",
     ]);
     await expect(card.getByRole("button", { name: /Dismiss|Cancel turn/ })).toHaveCount(0);
-    await card.getByRole("radio").first().click();
-    await expect(card.getByRole("button", { name: "Submit answer" })).toBeEnabled();
+    await expect(card.getByRole("button", { name: "Confirm" })).toBeDisabled();
+    // The letter picks its row; Down moves to the next, which for "Something else" is its field.
+    await page.keyboard.press("a");
+    await expect(card.getByRole("radio", { name: /Blue/ })).toHaveAttribute("aria-checked", "true");
+    await expect(card.getByRole("button", { name: "Confirm" })).toBeEnabled();
+    await page.keyboard.press("ArrowDown");
+    await expect(card.getByRole("textbox", { name: "Other answer: Which color?" })).toBeFocused();
+    await expect(card.getByRole("button", { name: "Confirm" })).toBeDisabled();
+    await page.keyboard.press("ArrowUp");
+    await expect(card.getByRole("radio", { name: /Blue/ })).toBeFocused();
+    await expect(card.getByRole("button", { name: "Confirm" })).toBeEnabled();
     // The chat's name is the way to the chat; there is no "Open chat" button.
     await expect(card.getByRole("button", { name: "Open chat" })).toHaveCount(0);
     await card.getByRole("link", { name: "Game QA" }).click();
@@ -461,8 +472,7 @@ test("a Needs you card on the Board opens its review from anywhere but its chat'
     ).toBeVisible();
     await expect(status).toHaveText(/^Needs you [123] of 3$/);
     await expect(card.getByRole("button", { name: "Open chat" })).toHaveCount(0);
-    // Its one action is its row's "Review queue", at the left of the card's row of actions, as an
-    // approval's answers are laid out.
+    // Its one action is its row's "Review queue", at the bottom right, as every answer there is.
     const actions = card.locator("[data-overview-review-actions]").getByRole("button");
     await expect(actions).toHaveText(["Review queue"]);
     const sides = await card.evaluate((el) => {
@@ -473,12 +483,12 @@ test("a Needs you card on the Board opens its review from anywhere but its chat'
       const box = el.getBoundingClientRect();
       const style = getComputedStyle(el);
       return {
-        reviewLeft: Math.round((named("Review queue")?.left ?? 0) - box.left),
+        reviewRight: Math.round(box.right - (named("Review queue")?.right ?? 0)),
         padLeft: Math.round(parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth)),
         padRight: Math.round(parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth)),
       };
     });
-    expect(sides.reviewLeft).toBe(sides.padLeft);
+    expect(sides.reviewRight).toBe(sides.padRight);
     // The same button as its row's, which opens the chat where the queue is resumed.
     // Behind the dialog, the page is hidden from assistive tech; the row is found by its markup.
     const rowButton = page
@@ -616,20 +626,29 @@ test("the review card says what the agent last said, and nothing twice", async (
     ).toEqual({ rule: "0px", indent: "0px", edge: 0 });
     await expect(card.getByRole("heading")).toHaveText("Wants to run a command");
     const actions = card.locator("[data-overview-review-actions]").getByRole("button");
-    const order = ["Allow once", "Decline"];
+    const order = ["Decline", "Allow once"];
     await expect(actions).toHaveText(order);
-    // From the card's left edge, nothing pushed right; tabbing goes the same way.
+    // "Allow once" is the primary one.
+    await expect(card.getByRole("button", { name: "Allow once" })).toHaveAttribute(
+      "data-variant",
+      "default",
+    );
+    // At the card's right edge, in order; tabbing goes the same way.
     const lefts = async (buttons: typeof actions) =>
       buttons.evaluateAll((all) => all.map((button) => button.getBoundingClientRect().left));
     // The dialog zooms in as it opens; measure once it has settled.
     await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     const boxes = await lefts(actions);
     expect([...boxes].sort((a, b) => a - b)).toEqual(boxes);
-    // The answers start at the card's left edge.
+    // The answers end at the card's right edge, where its text does.
     const sides = await card.evaluate((el) => ({
-      left: el.querySelector("h3")?.getBoundingClientRect().left ?? 0,
+      right: el.querySelector("[data-overview-review-actions]")?.getBoundingClientRect().right ?? 0,
+      last:
+        [...el.querySelectorAll("[data-overview-review-actions] button")]
+          .at(-1)
+          ?.getBoundingClientRect().right ?? 0,
     }));
-    expect(Math.abs((boxes[0] ?? 0) - sides.left)).toBeLessThan(1);
+    expect(Math.abs(sides.last - sides.right)).toBeLessThan(1);
     await actions.first().focus();
     for (const name of order.slice(1)) {
       await page.keyboard.press("Tab");
@@ -1569,7 +1588,7 @@ test("List answers sit in a right-hand column 12px before the age, rows are 44px
     await hud
       .getByRole("button", { name: "Review HUD polish" })
       .click({ position: { x: 8, y: 6 } });
-    await expect(dialog.getByRole("button", { name: /Submit answer/ })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Confirm" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(hud.getByRole("button", { name: "Blue", exact: true })).toBeVisible();
 
