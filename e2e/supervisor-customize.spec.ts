@@ -5,6 +5,7 @@ import {
   seedSupervisorWorkspaces,
   sendToChat,
   setSupervisorLook,
+  supervisorSession,
 } from "./support/supervisor-fixture.ts";
 
 const URL = "ws://127.0.0.1:7429/ws";
@@ -192,7 +193,11 @@ async function expectEverywhere(page: Page, look: { body: string; palette: strin
 
 /** The Supervisor's character in `scope`, `size` px, in `look`. */
 async function expectMark(scope: Locator, size: number, look: { body: string; palette: string }) {
-  const mark = scope.locator('[data-bot-character="supervisor"]').first();
+  // The character, once it stands in for the flat mark it loads behind.
+  const mark = scope
+    .locator('[data-bot-character="supervisor"]:has(.supervisor-character)')
+    .first();
+  await mark.waitFor();
   // A character out of sight does not draw until it is in view.
   await mark.scrollIntoViewIfNeeded();
   await expect(mark).toHaveCSS("width", `${size}px`);
@@ -371,6 +376,21 @@ test("the page's character acts the Supervisor's own turn, and only its own", as
       await composer.press("Enter");
     };
 
+    // Nothing left waiting or running from earlier specs, which share the Supervisor.
+    const waiting = supervisor.locator("[data-pending-input]");
+    while (await waiting.count())
+      await waiting
+        .first()
+        .getByRole("button", { name: /^(Dismiss|Cancel turn)$/ })
+        .first()
+        .click();
+    if (await interrupt.count()) await interrupt.click();
+    await expect(interrupt).toHaveCount(0, { timeout: 10000 });
+    // A fresh conversation, so the turn's steps are all in the chat's window of items.
+    await send("/clear");
+    await expect(supervisor.locator("[data-bot-welcome]")).toBeVisible({ timeout: 20000 });
+    // Its conversation now: /clear starts a new one.
+    const session = await supervisorSession(URL);
     // Another chat at work does not move it.
     await sendToChat(URL, seeded.ui, "Say hello and hold", "working");
     await watchCharacter(page);
@@ -380,9 +400,10 @@ test("the page's character acts the Supervisor's own turn, and only its own", as
     // Sent, nothing back: Attentive; then each step the turn is on, Needs input while it waits
     // for approval, Success once it finishes, then idle.
     // Only the Supervisor's own tool steps: chats other specs left working send theirs too.
-    const own = (frame: string) =>
-      frame.includes('"kind":"tool"') && frame.includes(seeded.supervisor);
-    gate.match = own;
+    const own = (frame: string) => frame.includes('"kind":"tool"') && frame.includes(session);
+    // Held too: its turn's wait for approval, which can come before its first step.
+    gate.match = (frame) =>
+      own(frame) || (frame.includes('"needs_input"') && frame.includes(session));
     await send("Please approve the test command");
     await expect(character).toHaveAttribute("data-character-state", "attentive");
     await expect.poll(() => gate.queue.some(own)).toBe(true);

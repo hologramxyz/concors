@@ -365,3 +365,24 @@ export async function sendToChat(
     transport.disconnect();
   }
 }
+
+/** The Supervisor's current conversation: its pane's session, which /clear replaces. */
+export async function supervisorSession(url: string) {
+  const transport = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(url),
+    client: { kind: "test", name: "supervisor session fixture", version: "0.0.0" },
+  });
+  const off = transport.subscribeWorkspace(() => undefined);
+  try {
+    await transport.connect();
+    await expect.poll(() => transport.workspace).not.toBeNull();
+    const pane = transport.workspace?.supervisor?.tabs[0]?.nodes.find(
+      (node): node is Extract<LayoutNode, { kind: "pane" }> => node.kind === "pane",
+    );
+    if (!pane?.sessionId) throw new Error("The Supervisor has no conversation");
+    return pane.sessionId;
+  } finally {
+    off();
+    transport.disconnect();
+  }
+}
