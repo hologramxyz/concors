@@ -46,7 +46,7 @@ export function StartOptions({
           compact
             ? "flex flex-wrap justify-center gap-2"
             : // `invisible` also takes the buttons out of the Tab order and the accessibility tree.
-              `flex h-fit w-max shrink-0 gap-2 ${fits ? "" : "invisible"}`
+              `flex h-fit w-max shrink-0 gap-[4px] ${fits ? "" : "invisible"}`
         }
       >
         {options
@@ -56,7 +56,9 @@ export function StartOptions({
               key={option.id}
               variant="outline"
               size="sm"
-              className="text-muted-foreground"
+              // 4px between chips and inside them keeps the desktop row narrow enough that a
+              // half-width split pane still shows it, as it did with 13px text.
+              className={compact ? "text-muted-foreground" : "gap-[4px] text-muted-foreground"}
               data-steady-while-creating
               disabled={disabled}
               onClick={() => onOpen(option)}
