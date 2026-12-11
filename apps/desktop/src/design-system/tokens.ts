@@ -135,7 +135,13 @@ export const primitive = {
     toast: 70,
     tooltip: 80,
   },
-  shadow: { none: "0 0 #0000", ambient: "0 6px 16px rgb(0 0 0 / 0.06)" },
+  // One elevation for floating layers: a tight layer and a wide one, both very faint, no hard edge.
+  // Dark leans on surface tone and keeps nearly none.
+  shadow: {
+    none: "0 0 #0000",
+    "floating-light": "0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px rgb(0 0 0 / 0.06)",
+    "floating-dark": "0 1px 2px rgb(0 0 0 / 0.08), 0 12px 32px rgb(0 0 0 / 0.04)",
+  },
   size: { touch: "44px", control: "28px", "edge-fade": "12px" },
 } as const satisfies Tree;
 
@@ -227,7 +233,8 @@ export const semantic = {
   "status-neutral": { light: "{color.light.600}", dark: "{color.dark.400}" },
   // Overlays and edges.
   scrim: { light: "rgb(0 0 0 / 0.16)", dark: "rgb(0 0 0 / 0.5)" },
-  "shadow-floating": both("{shadow.ambient}"),
+  // Menus, popovers, toasts, the composer and dialogs. Cards and rows have no shadow.
+  "shadow-floating": { light: "{shadow.floating-light}", dark: "{shadow.floating-dark}" },
   "edge-fade": both("{size.edge-fade}"),
   selection: { light: "{color.lilac.500}", dark: "{color.dark.600}" },
 } as const satisfies Record<string, Pair>;

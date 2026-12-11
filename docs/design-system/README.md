@@ -17,7 +17,8 @@ glass, the ban list, attention and the primary action), then the **UI** componen
 
 1. **Minimal.** One surface per card and one colour that means something (yellow: attention). No decoration that carries no meaning.
 2. **Soft.** Depth comes from tone (canvas, surface, raised, sunken) and from glass on floating
-   layers. The only shadow is one soft ambient shadow under a floating layer.
+   layers. The only shadow is the floating elevation (`--ds-shadow-floating`: two faint layers in
+   light, nearly none in dark) under menus, popovers, toasts, the composer and dialogs.
 3. **Spacing over lines.** Groups are set apart by space (8px inside a group, 20 to 24px between
    groups) and by a section label. Only four lines stay: the split-pane seam, the files sidebar's
    edge, table cells, and the composer's edge. Fields (inputs, textareas, input groups and the

@@ -15,7 +15,7 @@ const meta: Meta = { title: "Foundations/Rules", parameters: { layout: "fullscre
 export default meta;
 type Story = StoryObj;
 
-/** Depth from tone, glass and spacing; shadow only as one soft ambient under floating layers. */
+/** Depth from tone, glass and spacing; shadow only as the soft floating elevation. */
 export const GlassAndElevation: Story = {
   render: () => (
     <Page
@@ -29,16 +29,37 @@ export const GlassAndElevation: Story = {
           <div className="mt-ds-3 rounded-ds-md bg-surface-sunken p-ds-3">Sunken (a field)</div>
         </div>
         <GlassSurface className="absolute top-ds-8 right-ds-8 w-56 p-ds-3 text-[length:var(--text-ui)]">
-          Glass: a menu floating over the page, with one ambient shadow (16px, 6%).
+          Glass: a menu floating over the page, on the floating elevation.
         </GlassSurface>
       </div>
+      <Section title="Elevation: --ds-shadow-floating">
+        <p className="max-w-xl text-xs text-fg-secondary">
+          One token for every floating layer (menus, popovers, toasts, the composer, dialogs): a
+          tight layer and a wide one, both very faint. Light: 0 1px 2px at 4% and 0 12px 32px at 6%.
+          Dark: nearly none; depth comes from the surface tone. Cards and rows have no shadow.
+        </p>
+        <div className="flex flex-wrap gap-ds-8 bg-surface p-ds-8">
+          {[
+            ["Before: one layer, 0 6px 16px at 6%", "0 6px 16px rgb(0 0 0 / 0.06)"],
+            ["Now: the floating elevation", "var(--ds-shadow-floating)"],
+          ].map(([label, shadow]) => (
+            <div
+              key={label}
+              className="flex h-28 w-56 items-end rounded-ds-lg bg-surface-raised p-ds-3 text-xs text-fg-secondary"
+              style={{ boxShadow: shadow }}
+            >
+              {label}
+            </div>
+          ))}
+        </div>
+      </Section>
     </Page>
   ),
 };
 
 const BANNED = [
   "Gradients and colour washes. The one exception: the 12px edge fade mask on scrolling chat (ScrollArea).",
-  "Big or hard shadows and glows. Only one ambient shadow, 16px or less and 6% or less, under floating layers.",
+  "Big or hard shadows and glows. Only the floating elevation (two faint layers, 6% or less) under floating layers; none on cards or rows.",
   "Serif fonts or any font other than Geist and Geist Mono.",
   "Cards inside cards: no filled box, strip or panel inside a card or row.",
   "Tinted greys in dark mode: every dark grey has red = green = blue.",

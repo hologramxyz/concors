@@ -106,7 +106,8 @@
   --ds-z-toast: 70;
   --ds-z-tooltip: 80;
   --ds-shadow-none: 0 0 #0000;
-  --ds-shadow-ambient: 0 6px 16px rgb(0 0 0 / 0.06);
+  --ds-shadow-floating-light: 0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px rgb(0 0 0 / 0.06);
+  --ds-shadow-floating-dark: 0 1px 2px rgb(0 0 0 / 0.08), 0 12px 32px rgb(0 0 0 / 0.04);
   --ds-size-touch: 44px;
   --ds-size-control: 28px;
   --ds-size-edge-fade: 12px;
@@ -158,7 +159,7 @@
   --ds-status-info-bg: var(--ds-color-tint-info-light);
   --ds-status-neutral: var(--ds-color-light-600);
   --ds-scrim: rgb(0 0 0 / 0.16);
-  --ds-shadow-floating: var(--ds-shadow-ambient);
+  --ds-shadow-floating: var(--ds-shadow-floating-light);
   --ds-edge-fade: var(--ds-size-edge-fade);
   --ds-selection: var(--ds-color-lilac-500);
   --ds-composer-bg: rgb(255 255 255 / 0.85);
@@ -223,7 +224,7 @@
   --ds-status-info-bg: var(--ds-color-tint-info-dark);
   --ds-status-neutral: var(--ds-color-dark-400);
   --ds-scrim: rgb(0 0 0 / 0.5);
-  --ds-shadow-floating: var(--ds-shadow-ambient);
+  --ds-shadow-floating: var(--ds-shadow-floating-dark);
   --ds-edge-fade: var(--ds-size-edge-fade);
   --ds-selection: var(--ds-color-dark-600);
   --ds-composer-bg: rgb(44 44 44 / 0.85);
