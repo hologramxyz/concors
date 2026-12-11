@@ -17,6 +17,8 @@
   --popover: #f9f9fb;
   --muted: #e8e9ed;
   --muted-foreground: #5d5f68;
+  /* A shade darker than today's red: it sits on tinted surfaces, not white. */
+  --destructive: oklch(0.55 0.2 25);
   --border: rgb(30 34 48 / 0.08);
   --input: rgb(30 34 48 / 0.1);
   --raised-fill: rgb(30 34 48 / 0.05);
@@ -138,7 +140,8 @@
   --card: #292a2f;
   --popover: #292a2f;
   --muted: #1b1c20;
-  --muted-foreground: #9d9fa8;
+  --muted-foreground: #acaeb6;
+  --destructive: oklch(0.68 0.19 25);
   --border: rgb(255 255 255 / 0.07);
   --input: rgb(255 255 255 / 0.1);
   --raised-fill: rgb(255 255 255 / 0.06);

@@ -17,6 +17,8 @@
   --popover: #f6f5f1;
   --muted: #ecebe6;
   --muted-foreground: #5c5b56;
+  /* A shade darker than today's red: it sits on paper, not white. */
+  --destructive: oklch(0.55 0.2 25);
   --border: rgb(22 22 20 / 0.16);
   --input: rgb(22 22 20 / 0.24);
   --raised-fill: rgb(22 22 20 / 0.05);
@@ -95,6 +97,7 @@
   --dl-hover-fill: rgb(22 22 20 / 0.035);
   --dl-picked-edge: inset 0 0 0 1px var(--link);
   --dl-status-mark-radius: 0px;
+  --dl-small-shadow: 0 0 #0000;
 
   /* Motion: instant, or stepped like a terminal redraw. */
   --dl-dur-hover: 0ms;
@@ -128,7 +131,8 @@
   --card: #0a0a0a;
   --popover: #0a0a0a;
   --muted: #161616;
-  --muted-foreground: #8f8f89;
+  --muted-foreground: #a3a39d;
+  --destructive: oklch(0.68 0.19 25);
   --border: rgb(255 255 255 / 0.14);
   --input: rgb(255 255 255 / 0.22);
   --raised-fill: rgb(255 255 255 / 0.06);

@@ -1,4 +1,15 @@
-# Status: bold round built, captured and audited
+# Status: round 3 built, captured and audited
+
+**Round 3** (branch `explore/design-language-v3`, from `explore/design-language-bold`, never merged;
+2026-12-10): Glass, Midnight and Bright are removed, with their fonts, screenshots and videos. Three
+minimal looks replace them: `?design=linear | terminal | soft | off`. See
+[directions-v3.md](directions-v3.md) and [references-v3.md](references-v3.md); comparison page
+`screens/design-language-v3/index.html`; videos in `../design-language-videos/v3/`. Re-run with
+`DESIGN=linear|terminal|soft|off` as below; `DL_ONLY=n2,n3` takes only those screens. Checks land in
+`test-results/design-language-v3-checks/`.
+
+The bold round's notes ([directions-bold.md](directions-bold.md)) and the v2 status below are kept
+as history.
 
 **Bold round** (branch `explore/design-language-bold`, from `explore/design-language-v2`, never
 merged; 2026-12-10): looks A, B and C are replaced by Glass, Midnight studio and Bright workbench,

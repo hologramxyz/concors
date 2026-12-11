@@ -145,6 +145,7 @@
   --dl-picked-edge: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 35%, transparent);
   --dl-status-mark-radius: 999px; /* dots; Terminal makes them squares */
   --dl-notice-bg: transparent;
+  --dl-small-shadow: 0 1px 2px rgb(0 0 0 / 0.06); /* in place of Tailwind's shadow-sm (10%) */
   --dl-notice-shadow: 0 0 #0000;
 }
 
@@ -730,4 +731,26 @@
   border-color: transparent;
   box-shadow: none;
   backdrop-filter: none;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Shared layer: the ban list, held everywhere (round 3)
+ *
+ * No blur, no gradient, no shadow larger than 8px or darker than 8%, wherever the app draws one of
+ * its own: tooltips are solid, Tailwind's larger shadows take the look's overlay shadow, and the two
+ * scroll fades (the chat's foot, under the Supervisor's name) become a hard edge.
+ * --------------------------------------------------------------------------------------------- */
+:root[data-design] [data-slot="tooltip-content"] {
+  background-color: var(--popover);
+  backdrop-filter: none;
+}
+:root[data-design] :is(.shadow-md, .shadow-lg, .shadow-xl, .shadow-2xl) {
+  box-shadow: var(--dl-overlay-edge), var(--dl-overlay-shadow);
+}
+:root[data-design] .shadow-sm {
+  box-shadow: var(--dl-small-shadow);
+}
+:root[data-design] .chat-timeline-shell::after,
+:root[data-design] [data-supervisor-fade-column] {
+  background: none;
 }

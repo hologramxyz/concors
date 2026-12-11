@@ -124,17 +124,17 @@
 }
 
 :root[data-design="linear"].dark {
-  --background: #141416;
+  --background: #1b1b1f;
   --foreground: #ededef;
-  --card: #18181b;
-  --popover: #1b1b1e;
-  --muted: #202023;
-  --muted-foreground: #92929b;
+  --card: #202024;
+  --popover: #222226;
+  --muted: #26262b;
+  --muted-foreground: #a3a3ab;
   --border: rgb(255 255 255 / 0.08);
   --input: rgb(255 255 255 / 0.12);
   --raised-fill: rgb(255 255 255 / 0.06);
   --accent: rgb(255 255 255 / 0.05);
-  --sidebar: #0e0e10;
+  --sidebar: #111113;
   --sidebar-foreground: #b4b4bc;
   --sidebar-accent: rgb(255 255 255 / 0.07);
   --selection: #2e3240;

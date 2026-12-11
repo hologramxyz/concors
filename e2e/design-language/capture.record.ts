@@ -123,6 +123,7 @@ async function openOverview(page: Page, view: "List" | "Board") {
 async function capture(page: Page, browser: Browser, theme: "light" | "dark", supervisor: string) {
   const failures: string[] = [];
   const contrast: Record<string, ContrastMiss[]> = {};
+  const bans: Record<string, Record<string, string[]>> = {};
   /** A screenshot once things settle; a step that fails is noted and the take goes on. */
   const shot = async (name: string, step?: () => Promise<unknown>) => {
     if (only && !only.some((prefix) => name.startsWith(`${prefix}-`))) return;
@@ -131,6 +132,7 @@ async function capture(page: Page, browser: Browser, theme: "light" | "dark", su
       await page.waitForTimeout(700);
       await page.screenshot({ path: join(shotsDir, `${name}-${theme}.png`) });
       contrast[name] = await page.evaluate(contrastProbe);
+      bans[name] = await page.evaluate(banProbe);
     } catch (error) {
       failures.push(`${name}: ${String(error).split("\n")[0]}`);
       await page.keyboard.press("Escape").catch(() => undefined);
@@ -406,7 +408,7 @@ async function capture(page: Page, browser: Browser, theme: "light" | "dark", su
   mkdirSync(checksDir, { recursive: true });
   writeFileSync(
     join(checksDir, `${folder}-${theme}${only ? "-quick" : ""}.json`),
-    JSON.stringify({ failures, reduced, solid, contrast }, null, 2),
+    JSON.stringify({ failures, reduced, solid, bans, contrast }, null, 2),
   );
 
   if (failures.length)
@@ -609,4 +611,89 @@ function contrastProbe(): ContrastMiss[] {
       });
   }
   return misses;
+}
+
+/**
+ * Round 3's ban list, measured on what is on screen: any visible gradient, any backdrop blur, any
+ * outer shadow blurred over 8px or darker than 8%, and any face other than Geist or Geist Mono.
+ * The Supervisor's character (its own art) is left out. Runs in the page.
+ */
+function banProbe() {
+  const found: Record<string, string[]> = { gradient: [], blur: [], shadow: [], font: [] };
+  const seen = new Set<string>();
+  const note = (kind: string, text: string) => {
+    const key = `${kind}:${text}`;
+    if (seen.has(key) || seen.size > 400) return;
+    seen.add(key);
+    found[kind]?.push(text);
+  };
+  const name = (element: Element) =>
+    `${element.tagName.toLowerCase()}${[...element.attributes]
+      .filter((a) => a.name.startsWith("data-") || a.name === "role" || a.name === "aria-label")
+      .map((a) => `[${a.name}${a.value ? `="${a.value.slice(0, 24)}"` : ""}]`)
+      .join("")}.${String(element.getAttribute("class") ?? "")
+      .split(" ")
+      .slice(0, 3)
+      .join(".")}`;
+  // Any CSS colour function: rgb(), color(srgb …), oklab(), oklch(); its alpha after "/" or as a
+  // fourth rgba() argument.
+  const COLOR = /(?:rgba?|color|oklab|oklch|hsla?)\([^)]*\)/g;
+  const alpha = (color: string) => {
+    const inner = color.slice(color.indexOf("(") + 1, -1);
+    if (inner.includes("/")) return Number(inner.split("/")[1]?.trim().replace("%", "")) || 0;
+    const parts = inner.split(/[\s,]+/).filter(Boolean);
+    return color.startsWith("rgba") && parts.length > 3 ? Number(parts[3]) : 1;
+  };
+  for (const element of document.querySelectorAll("body *")) {
+    if (
+      element.closest(
+        "[data-bot-character], [data-bot-board], [class*='supervisor-character'], svg, canvas, iframe, [data-dl-ghost]",
+      )
+    )
+      continue;
+    const box = element.getBoundingClientRect();
+    if (box.width === 0 || box.height === 0) continue;
+    if (box.bottom < 0 || box.top > innerHeight || box.right < 0 || box.left > innerWidth) continue;
+    const style = getComputedStyle(element);
+    if (style.visibility === "hidden" || Number(style.opacity) === 0) continue;
+    for (const [pseudo, s] of [
+      ["", style],
+      ["::before", getComputedStyle(element, "::before")],
+      ["::after", getComputedStyle(element, "::after")],
+    ] as const) {
+      if (pseudo && (s.content === "none" || s.content === "normal")) continue;
+      const image = s.backgroundImage;
+      if (image.includes("gradient")) {
+        // A gradient of one colour is a solid fill drawn the long way (the app's raised-opaque fill).
+        const colors = image.match(COLOR) ?? [];
+        if (colors.some((c) => alpha(c) > 0) && new Set(colors).size > 1)
+          note("gradient", `${name(element)}${pseudo}`);
+      }
+      if (s.backdropFilter && !/^(none|blur\(0px\))$/.test(s.backdropFilter))
+        note("blur", `${name(element)}${pseudo}: ${s.backdropFilter}`);
+      if (s.boxShadow && s.boxShadow !== "none")
+        for (const shadow of s.boxShadow.split(/,(?![^(]*\))/)) {
+          if (shadow.includes("inset")) continue;
+          const color = shadow.match(COLOR)?.[0] ?? "rgb(0,0,0)";
+          const lengths = shadow
+            .replace(color, "")
+            .trim()
+            .split(/\s+/)
+            .map((v) => parseFloat(v));
+          const blur = lengths[2] ?? 0;
+          const a = alpha(color);
+          // A hairline ring (no blur) is an edge, not a shadow.
+          if (a > 0 && blur > 0 && (blur > 8 || a > 0.081))
+            note("shadow", `${name(element)}${pseudo}: ${shadow.trim()}`);
+        }
+    }
+    if (
+      element.childNodes.length &&
+      [...element.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim())
+    ) {
+      const family = style.fontFamily.split(",")[0]?.replace(/["']/g, "").trim() ?? "";
+      if (!/^Geist/.test(family)) note("font", `${family}: ${name(element)}`);
+    }
+  }
+  return found;
 }
