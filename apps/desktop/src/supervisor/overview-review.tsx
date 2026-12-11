@@ -334,7 +334,7 @@ export function OverviewReview({
         )}
         {/* The Supervisor's pick, apart from what the agent said: under it, above the answers.
           Nothing is answered for the person. */}
-        {ownPick && <PickLine pick={ownPick} className="text-ui" />}
+        {ownPick && <PickLine pick={ownPick} avatar={inline} className="text-ui" />}
         {pending?.kind === "questions" && (
           <QuestionAnswer
             key={pending.id}
