@@ -130,7 +130,7 @@ describe("a question's wording", () => {
     });
   it("says what it asks and the pick, never safe to allow or the person's call", () => {
     expect(statusProse([question("need-you", "Blue")])).toBe(
-      'Colour choice asks "Which color?". My pick: Blue',
+      'Colour choice asks "Which color?".\n\nMy pick: Blue',
     );
     expect(statusProse([question("your-call")])).toBe('Colour choice asks "Which color?".');
     for (const group of ["need-you", "your-call"] as const) {
@@ -147,10 +147,13 @@ describe("a question's wording", () => {
       `- [Colour choice](concors://session/00000000-0000-4000-8000-000000000002) in Star Catcher asks "Which color?". My pick: Blue`,
     );
   });
-  it("ends its paragraph with the pick, which has no full stop", () => {
+  it("gives the pick a paragraph of its own, which has no full stop", () => {
     const tests = item({});
     expect(statusProse([question("need-you", "Blue"), tests])).toBe(
-      'Colour choice asks "Which color?". My pick: Blue\n\nGame QA wants to run its tests, safe to allow.',
+      'Colour choice asks "Which color?".\n\nMy pick: Blue\n\nGame QA wants to run its tests, safe to allow.',
+    );
+    expect(statusProse([tests, question("need-you", "Blue")])).toBe(
+      'Game QA wants to run its tests, safe to allow. Colour choice asks "Which color?".\n\nMy pick: Blue',
     );
   });
   it("leaves approvals their safe to allow and your call", () => {

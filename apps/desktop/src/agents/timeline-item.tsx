@@ -1,3 +1,5 @@
+import { PickLine } from "@/supervisor/pick-line";
+import { answerParts } from "@/supervisor/pick-text";
 import { copyChips, mentionSegments, splitSupervisorReferences } from "@/supervisor/reference-text";
 import { MentionChip } from "@/supervisor/mention-menu";
 import { failureWords } from "./failure-words";
@@ -870,7 +872,13 @@ function StatusMessage({ item }: { item: TimelineEntry }) {
   return (
     <article aria-label="Supervisor status" data-status-message="" className="space-y-2.5 py-1">
       <div data-answer-text="" className="chat-markdown break-words">
-        <AgentMarkdown>{item.text}</AgentMarkdown>
+        {answerParts(item.text).map((part, index) =>
+          part.pick ? (
+            <PickLine key={index} pick={part.pick} />
+          ) : (
+            <AgentMarkdown key={index}>{part.text}</AgentMarkdown>
+          ),
+        )}
       </div>
       {status && latest && <ChatCards items={status.items} />}
     </article>

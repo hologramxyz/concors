@@ -14,16 +14,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { supervisorExplainKey } from "@concors/protocol";
-import {
-  pickLine as sayPick,
-  pickOf,
-  plainParagraphs,
-  useExplanation,
-  withoutFiller,
-} from "./explanation";
+import { pickOf, plainParagraphs, useExplanation, withoutFiller } from "./explanation";
 import type { OverviewRow } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
 import { quickChoices } from "./quick-choices";
+import { PickLine } from "./pick-line";
 import { TryAgain } from "./try-again";
 import { supervisorAgentName } from "./reference-context";
 
@@ -68,7 +63,7 @@ export function OverviewReview({
   inline?: boolean;
   /** Inline, the explanation muted: under a Supervisor update, whose to-do leads in full ink. */
   quiet?: boolean;
-  /** The Supervisor's pick, one muted line; left out where the row above already says it. */
+  /** The Supervisor's pick on its own line; left out where the row above already says it. */
   showPick?: boolean;
   /** Opens the item's chat, from its name. */
   onOpen: () => void;
@@ -96,7 +91,7 @@ export function OverviewReview({
   const explanation = useExplanation(agent, failed ? "failed" : paused ? "paused" : "request");
   const pick = showPick ? pickOf(explanation) : undefined;
   // The pick the question's choices mark "Recommended", when it is one of them; in the dialog, any
-  // other pick is said as the body's last sentence.
+  // other pick is said on its own line (see `PickLine`).
   const recommended =
     pending?.kind === "questions" &&
     supervisorExplainKey(agent, "request") === `${agent.id}:${pending.id}`
@@ -105,7 +100,7 @@ export function OverviewReview({
   const marked =
     !!recommended &&
     !!pending?.questions[0]?.options?.some((option) => option.label === recommended);
-  const pickLine = !inline && pick && !marked ? sayPick(pick) : "";
+  const ownPick = inline || !marked ? pick : undefined;
   // Instructions still queued, in full as they were queued; one sent with only files is named by
   // them. A paused queue is about them, and a failed turn leaves them waiting behind it.
   const waiting =
@@ -281,8 +276,7 @@ export function OverviewReview({
         ) : (
           // The body: the rest of a question's words, then the written explanation (with a loading
           // line while it is written; without one, or with only generic sentences, the agent's own
-          // words), and the Supervisor's pick as its last sentence, unless a choice is already
-          // marked "Recommended".
+          // words). The Supervisor's pick has its own line further down.
           <div data-overview-review-body="" className="flex shrink-0 flex-col gap-2 empty:hidden">
             {lead && <p className="selectable text-ui break-words text-foreground">{lead}</p>}
             {explanation.status === "pending" ? (
@@ -303,33 +297,15 @@ export function OverviewReview({
                 className="selectable shrink-0 text-ui break-words text-foreground duration-200 motion-safe:animate-in motion-safe:fade-in-0"
               >
                 {explained}
-                {pickLine && (
-                  <>
-                    {" "}
-                    <span data-supervisor-pick="">{pickLine}</span>
-                  </>
-                )}
               </p>
             ) : (
               <>
                 {explanation.status !== "skipped" && message && (
                   <PlainMessage key={agent.id} text={message} />
                 )}
-                {pickLine && (
-                  <p className="selectable text-ui break-words text-foreground">
-                    <span data-supervisor-pick="">{pickLine}</span>
-                  </p>
-                )}
               </>
             )}
           </div>
-        )}
-        {/* Under a Supervisor update, the pick is one muted line; nothing is answered for the
-          person. */}
-        {inline && pick && (
-          <p data-supervisor-pick="" className="shrink-0 text-xs break-words text-muted-foreground">
-            {sayPick(pick)}
-          </p>
         )}
         {/* The request itself (a command, a change, a file, what waits in a paused queue) and a
           failure's whole error. Under a Supervisor update, behind "Show command", "Show changes"
@@ -356,6 +332,9 @@ export function OverviewReview({
         {approval?.plan && (
           <p className="text-ui break-words whitespace-pre-wrap">{approval.plan}</p>
         )}
+        {/* The Supervisor's pick, apart from what the agent said: under it, above the answers.
+          Nothing is answered for the person. */}
+        {ownPick && <PickLine pick={ownPick} className="text-ui" />}
         {pending?.kind === "questions" && (
           <QuestionAnswer
             key={pending.id}

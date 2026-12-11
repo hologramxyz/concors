@@ -169,7 +169,12 @@ test("the saved name shows everywhere the Supervisor appears", async ({ page }) 
     await expect(
       popup.locator('[data-needs-you-reply] [data-bot-character="supervisor"]'),
     ).toHaveAttribute("data-motion", "still");
-    await expect(popup.locator('[data-bot-character="supervisor"]')).toHaveCount(1);
+    // Elsewhere only at the start of its pick's line, which says the pick is its own.
+    await expect(
+      popup.locator(
+        '[data-bot-character="supervisor"]:not([data-needs-you-reply] *, [data-supervisor-pick] *)',
+      ),
+    ).toHaveCount(0);
     await page.keyboard.press("Escape");
   } finally {
     await setSupervisorLook(URL, DEFAULT_LOOK, "Supervisor");

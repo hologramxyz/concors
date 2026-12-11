@@ -198,14 +198,15 @@ export const requestNoun = (item: SupervisorStatusItem) =>
 
 /**
  * One sentence about an item that waits on the person: what it wants, the pick and why. The pick
- * ends it with no full stop (see `pickLine`), so it also ends its paragraph.
+ * is the Supervisor's own word, not the agent's: a paragraph of its own after the sentence, which
+ * the app shows as a line of its own (see `pickLine`).
  */
 function waitingSentence(item: SupervisorStatusItem): string {
   const what = `${item.chat} ${item.plain ?? item.text.replace(/\.$/, "")}`;
   if (item.kind === "failure") return `${item.chat} stopped with an error.`;
   if (item.kind === "paused") return `${what.replace(/\.$/, "")}.`;
   // A question is never "safe to allow" nor "your call": what it asks, and the pick.
-  if (item.kind === "question") return `${what}.${item.pick ? ` ${pickLine(item.pick)}` : ""}`;
+  if (item.kind === "question") return `${what}.${item.pick ? `\n\n${pickLine(item.pick)}` : ""}`;
   if (item.group === "need-you") return `${what}, safe to allow.`;
   // Risky: never called safe. The pick, when it is to decline, with why in words.
   if (item.pick === "decline")
@@ -217,9 +218,8 @@ function waitingSentence(item: SupervisorStatusItem): string {
 const names = (list: readonly string[]) =>
   list.length <= 1 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
 
-/** Whether a sentence ends with the Supervisor's pick, which has no full stop to end it. */
-const endsWithPick = (sentence: string) =>
-  /(?:^|\s)My pick: [^\n]*$/.test(sentence) && !/[.!?]$/.test(sentence);
+/** Whether a sentence ends with the Supervisor's pick, a paragraph of its own. */
+const endsWithPick = (sentence: string) => /\n\nMy pick: [^\n]*$/.test(sentence);
 
 /** A topic's sentences as text: one paragraph, broken after each that ends with the pick. */
 const paragraph = (sentences: readonly string[]) =>
