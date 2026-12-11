@@ -21,6 +21,15 @@ export const fixtureExplainModel: ExplainModel = async ({ prompt, signal }) => {
       model: "test-small",
     };
   }
+  // A finished chat's outcome (see the daemon's `supervisor/finished.ts`): the fixture's test run
+  // passes; any other reply says nothing about one.
+  if (prompt.startsWith("A chat called")) {
+    const reply = prompt.split("Last message:\n")[1] ?? "";
+    return {
+      text: /checks passed/i.test(reply) ? "OUTCOME: the tests pass" : "OUTCOME: NONE",
+      model: "test-small",
+    };
+  }
   // A chat's short title (see the daemon's `agents/title.ts`): the message's words that say what it
   // is about, two or three of them; none that fit when fewer are left, so the first words stay.
   if (prompt.startsWith("Give a chat a short title")) {

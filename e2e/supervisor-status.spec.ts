@@ -883,3 +883,45 @@ test("the Needs you dialog steps through items in the order of the list it was o
     await cleanup();
   }
 });
+
+test("a watched chat that finishes needing nothing gets one plain sentence, in the flow", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  // Supervisor sends the fixture's chats their work, so it watches them.
+  const cleanup = await seedSupervisorWorkspaces(url);
+  const daemon = await connect();
+  try {
+    const popup = await openPopup(page);
+    const log = popup.getByRole("log", { name: "Chat timeline" });
+    await expect(answerAbout(page, log, cleanup.tests)).toBeVisible({ timeout: 20_000 });
+    // Release editor's own work ends first, said on its own.
+    await expect.poll(() => daemon.agent(cleanup.notes)?.status).toBe("done");
+    const sentence = log.locator("[data-supervisor-finished]");
+    await expect(sentence).toHaveText(["Release editor finished."], { timeout: 20_000 });
+    // Game QA's test run is allowed elsewhere; it finishes and needs nothing more.
+    const pending = daemon.agent(cleanup.tests)?.pending[0];
+    await daemon.control.requestAgent(
+      {
+        kind: "respond",
+        sessionId: cleanup.tests,
+        pendingId: pending?.id ?? "",
+        decision: "accept",
+      },
+      crypto.randomUUID(),
+    );
+    // Its outcome, from its last message, in one sentence of the Supervisor's own: no card, no
+    // list, no pick, and not folded.
+    await expect(sentence).toHaveText(
+      ["Release editor finished.", "Game QA finished: the tests pass."],
+      {
+        timeout: 20_000,
+      },
+    );
+    await expect(sentence.locator("[data-chat-card], li, [data-supervisor-pick]")).toHaveCount(0);
+    await expect(sentence.last().locator("p")).toHaveClass(/chat-markdown/);
+  } finally {
+    daemon.close();
+    await cleanup();
+  }
+});

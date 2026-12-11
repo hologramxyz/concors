@@ -33,6 +33,12 @@ export const SUPERVISOR_STATUS_TITLE = "Supervisor status";
  * detail is a `SupervisorLeftSchema`.
  */
 export const SUPERVISOR_RESULT_TITLE = "Supervisor result";
+/**
+ * One plain sentence in the Supervisor's conversation when chats it watches finish with nothing
+ * needed from the person: "Game QA finished: the tests pass." No detail; an app that does not know
+ * the title shows its text as any other note.
+ */
+export const SUPERVISOR_FINISHED_TITLE = "Supervisor finished";
 /** The row "Allow all" writes for the risky items it left: "Left for you: … because …". */
 export const SUPERVISOR_LEFT_TITLE = "Left for you";
 /**

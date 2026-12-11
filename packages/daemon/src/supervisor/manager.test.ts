@@ -6,6 +6,7 @@ import { join, relative } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AGENT_SESSION_LIMIT,
+  SUPERVISOR_FINISHED_TITLE,
   SUPERVISOR_LEFT_TITLE,
   SUPERVISOR_RESULT_TITLE,
   SupervisorLeftSchema,
@@ -3236,3 +3237,66 @@ describe("short chat titles", () => {
     );
   });
 });
+
+it("says in one sentence when watched chats finish needing nothing: once, together when close, never when seen or unwatched", async () => {
+  const asked: string[] = [];
+  const model: ExplainModel = async ({ prompt }) => {
+    asked.push(prompt);
+    return {
+      text: prompt.startsWith("A chat called") ? "OUTCOME: the tests pass" : "",
+      model: "small",
+    };
+  };
+  const f = await setup(model);
+  const said = () =>
+    f.store
+      .agentConversation(f.source.id)
+      .items.filter((item) => item.title === SUPERVISOR_FINISHED_TITLE)
+      .map((item) => item.text);
+  const name = (id: string) => {
+    const agent = f.store.agent(id);
+    return agent.paneName || agent.tabName || agent.name;
+  };
+  const watched = async () => {
+    const target = await f.target();
+    await expect.poll(() => f.store.agent(target.id).status).toBe("idle");
+    await f.control({ kind: "watch", sessionId: target.id, enabled: true });
+    return target;
+  };
+  // One chat: its outcome, from its last message.
+  const one = await watched();
+  await f.request({ kind: "send", sessionId: one.id, text: "Run the checks" });
+  await expect.poll(said, { timeout: 8000 }).toEqual([`${name(one.id)} finished: the tests pass.`]);
+  expect(asked.filter((prompt) => prompt.startsWith("A chat called"))).toHaveLength(1);
+  // Two at once: one sentence naming both, with no model call.
+  const [two, three] = [await watched(), await watched()];
+  await Promise.all([
+    f.request({ kind: "send", sessionId: two.id, text: "Check one" }),
+    f.request({ kind: "send", sessionId: three.id, text: "Check two" }),
+  ]);
+  await expect.poll(() => said().length, { timeout: 8000 }).toBe(2);
+  expect([
+    `${name(two.id)} and ${name(three.id)} finished.`,
+    `${name(three.id)} and ${name(two.id)} finished.`,
+  ]).toContain(said()[1]);
+  expect(asked.filter((prompt) => prompt.startsWith("A chat called"))).toHaveLength(1);
+  // Seen at once, as a chat the person is looking at is: nothing. Not watched: nothing.
+  const looked = await watched();
+  const other = await f.target();
+  await f.request({ kind: "send", sessionId: looked.id, text: "Check three" });
+  await f.request({ kind: "send", sessionId: other.id, text: "Check four" });
+  await expect.poll(() => f.store.agent(looked.id).attention?.kind).toBe("done");
+  await f.request({
+    kind: "seen",
+    sessionId: looked.id,
+    attentionId: f.store.agent(looked.id).attention!.id,
+  });
+  await expect.poll(() => f.store.agent(other.id).status).toBe("done");
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  expect(said()).toHaveLength(2);
+  // The same turn is never said again, a restart included.
+  f.restart();
+  f.manager.observe({ type: "agent.state", agent: f.store.agent(one.id) });
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  expect(said()).toHaveLength(2);
+}, 30_000);

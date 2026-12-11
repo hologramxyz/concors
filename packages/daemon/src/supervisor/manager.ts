@@ -6,6 +6,7 @@ import {
   SupervisorHandoffSchema,
   SupervisorStatusSchema,
   SUPERVISOR_RESULT_TITLE,
+  SUPERVISOR_FINISHED_TITLE,
   SUPERVISOR_STATUS_TITLE,
   allowAllItems,
   quickChoices,
@@ -60,6 +61,7 @@ import { LOOKED_RECORD, asksForStatus, overviewContext } from "./status.ts";
 import { fullMessageTitle, parseTitle, titleFallback, titlePrompt } from "../agents/title.ts";
 import { suggestPrompt, suggestionLines, type SuggestContext } from "./suggest.ts";
 import { plainRequest, proseProblems, resultProse, statusProse } from "./answer.ts";
+import { finishedPrompt, finishedSentence, parseOutcome } from "./finished.ts";
 
 const active = busy;
 /** Finished deliveries kept across restarts; status reports the newest 128 of all deliveries. */
@@ -103,6 +105,13 @@ export const HANDOFF_DEDUPE_RECORD = "migration:handoff-dedupe";
  * before it worked from the Overview no longer reach its model; names the conversation it left.
  */
 export const FRESH_CONVERSATION_RECORD = "migration:fresh-conversation";
+/** Where the turn a chat's finished sentence was said for is recorded, so it is said once. */
+export const FINISHED_RECORD = "finished:";
+/**
+ * How long a finish waits before the Supervisor says it: finishes this close together share one
+ * sentence, and a chat the person is looking at is marked seen by then, so it says nothing.
+ */
+export const FINISHED_SETTLE_MS = 2000;
 /** Where a chat's short title is recorded, once it is written or kept, so it is asked for once. */
 export const TITLE_RECORD = "title:";
 /** How long the Overview a message carries waits for a pick still being written. */
@@ -1909,6 +1918,98 @@ export class SupervisorManager {
     }
   }
 
+  /** Watched chats whose turn just finished, by chat, with the turn, waiting to be said. */
+  private readonly finishing = new Map<string, string>();
+  private finishTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * A chat the original Supervisor watches finished its turn with nothing needed from the person:
+   * after a moment, one sentence for it and any other that finished meanwhile (see `sayFinished`).
+   */
+  private noteFinished(agent: AgentInfo): void {
+    if (agent.supervisor || agent.status !== "done" || agent.pending.length || !agent.turnId)
+      return;
+    const heir = this.heir();
+    if (!heir || !this.watches.follows(heir, agent.id)) return;
+    const said = this.store.supervisorRecord(FINISHED_RECORD + agent.id) as
+      { turnId?: string } | undefined;
+    if (said?.turnId === agent.turnId || this.finishing.get(agent.id) === agent.turnId) return;
+    this.finishing.set(agent.id, agent.turnId);
+    clearTimeout(this.finishTimer);
+    this.finishTimer = setTimeout(
+      () => void this.sayFinished().catch(() => undefined),
+      FINISHED_SETTLE_MS,
+    );
+    this.finishTimer.unref?.();
+  }
+
+  /**
+   * One plain sentence in the original Supervisor's chat for the watched chats that finished: each
+   * still finished on the same turn, needing nothing, and not yet seen (one the person is looking
+   * at is seen at once). One chat gets its outcome from its last message, from one small-model
+   * call; several are only named. No card, no list, no pick.
+   */
+  private async sayFinished(): Promise<void> {
+    const finished = [...this.finishing];
+    this.finishing.clear();
+    const heir = this.heir();
+    if (this.closed || !heir) return;
+    const chats: AgentInfo[] = [];
+    for (const [sessionId, turnId] of finished) {
+      let agent: AgentInfo;
+      try {
+        agent = this.store.agent(sessionId);
+      } catch {
+        continue;
+      }
+      this.store.saveSupervisorRecord(FINISHED_RECORD + sessionId, {
+        turnId,
+        at: new Date().toISOString(),
+      });
+      if (
+        agent.status === "done" &&
+        agent.turnId === turnId &&
+        !agent.pending.length &&
+        agent.attention?.kind === "done" &&
+        !agent.attention.seen
+      )
+        chats.push(agent);
+    }
+    if (!chats.length) return;
+    const name = (agent: AgentInfo) => agent.paneName || agent.tabName || agent.name;
+    const [only] = chats;
+    const reply = chats.length === 1 && only ? latestReply(this.store, only)?.text.trim() : "";
+    const outcome =
+      only && reply
+        ? parseOutcome(
+            await this.explanations
+              .ask(only.provider, finishedPrompt(name(only), reply))
+              .catch(() => ""),
+          )
+        : null;
+    if (this.closed) return;
+    try {
+      this.store.agent(heir);
+    } catch {
+      return;
+    }
+    const deliveryId = randomUUID();
+    this.agents.recordSupervisorUpdate(heir, {
+      id: `supervisor-finished:${heir}:${deliveryId}`,
+      sessionId: heir,
+      turnId: `supervisor:${deliveryId}`,
+      position: 0,
+      revision: 0,
+      kind: "system",
+      title: SUPERVISOR_FINISHED_TITLE,
+      text: finishedSentence(chats.map(name), outcome),
+      detail: "",
+      status: "completed",
+      createdAt: new Date().toISOString(),
+      origin: { supervisorId: heir, deliveryId },
+    });
+  }
+
   /** One status message at a time, so two clients opening at once never post it twice. */
   private statusChain: Promise<unknown> = Promise.resolve();
   /** The person's messages already answered with a status message. */
@@ -2325,6 +2426,7 @@ export class SupervisorManager {
   observe(event: AgentEvent): void {
     if (this.closed || (event.type !== "agent.state" && event.type !== "agent.item")) return;
     if (event.type === "agent.state") this.explainWaiting(event.agent);
+    if (event.type === "agent.state") this.noteFinished(event.agent);
     // A chat's first message: its short title, written by the small model.
     if (event.type === "agent.item" && event.item.kind === "user") this.title(event.item.sessionId);
     // The person asking what is going on, in the Supervisor they see: its status message.
@@ -2379,6 +2481,7 @@ export class SupervisorManager {
 
   close(): void {
     this.closed = true;
+    clearTimeout(this.finishTimer);
     this.watches.close();
   }
 }

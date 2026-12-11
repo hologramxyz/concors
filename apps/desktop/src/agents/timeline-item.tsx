@@ -82,6 +82,7 @@ import { Brain, Eye, Globe, Search, Pencil } from "lucide-react";
 import { resolveToolCallIconName } from "./paseo/tool-call-icon-name";
 import {
   SUPERVISOR_LEFT_TITLE,
+  SUPERVISOR_FINISHED_TITLE,
   SUPERVISOR_RESULT_TITLE,
   SUPERVISOR_STATUS_TITLE,
   SupervisorLeftSchema,
@@ -790,7 +791,20 @@ function SupervisorNotice({ item }: { item: TimelineEntry }) {
   if (item.title === SUPERVISOR_STATUS_TITLE) return <StatusMessage item={item} />;
   if (item.title === SUPERVISOR_LEFT_TITLE) return <LeftForYou item={item} />;
   if (item.title === SUPERVISOR_RESULT_TITLE) return <SupervisorResult item={item} />;
+  if (item.title === SUPERVISOR_FINISHED_TITLE) return <FinishedSentence item={item} />;
   return <WatchNotice item={item} />;
+}
+
+/**
+ * What chats the Supervisor watches finished with, in its own one plain sentence ("Game QA
+ * finished: the tests pass."), set as its answers are: no card, no list, no pick.
+ */
+function FinishedSentence({ item }: { item: TimelineEntry }) {
+  return (
+    <article aria-label="Supervisor update" data-supervisor-finished="" className="py-1">
+      <p className="chat-markdown break-words">{item.text}</p>
+    </article>
+  );
 }
 
 function WatchNotice({ item }: { item: TimelineEntry }) {

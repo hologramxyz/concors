@@ -317,6 +317,12 @@ export class SupervisorWatches {
     // Always show an existing blocker, even if the new instruction is only queued behind it.
     if (publishCurrent || target.pending.length) this.notify(watch);
   }
+  /** Whether a Supervisor conversation follows a chat now. */
+  follows(supervisorId: string, sessionId: string): boolean {
+    return this.enabled().some(
+      (watch) => watch.supervisorId === supervisorId && watch.sessionId === sessionId,
+    );
+  }
   /** Every chat a Supervisor conversation follows, for the person's per-bot counts. */
   followed(): { supervisorId: string; sessionId: string }[] {
     return this.records().map(({ supervisorId, sessionId }) => ({ supervisorId, sessionId }));
