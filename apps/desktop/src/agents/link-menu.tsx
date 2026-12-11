@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactElement } from "react";
 import { ContextMenu } from "radix-ui";
-import { Copy, Download, ExternalLink, Link } from "lucide-react";
+import { Copy, Download, ExternalLink, Globe, Link } from "lucide-react";
 import { copyText } from "@/lib/clipboard";
 
 /**
@@ -16,6 +16,7 @@ export function LinkMenu({
   copy,
   copyLabel,
   download,
+  browse,
   disabled = false,
 }: {
   children: ReactElement;
@@ -27,16 +28,19 @@ export function LinkMenu({
   copyLabel: string;
   /** Saves the linked file to the device; absent where there is nothing to save or nowhere to. */
   download?: ((onProgress: (fraction: number) => void) => Promise<void>) | undefined;
+  /** Opens the linked web page in the person's browser; only for pages, where that can work. */
+  browse?: (() => Promise<void>) | undefined;
 }) {
   const [selection, setSelection] = useState("");
   const [status, setStatus] = useState<
     | { kind: "saving"; progress: number }
     | { kind: "saved" }
+    | { kind: "opening" }
     | { kind: "error"; message: string }
     | null
   >(null);
   useEffect(() => {
-    if (!status || status.kind === "saving") return;
+    if (!status || status.kind === "saving" || status.kind === "opening") return;
     const timer = setTimeout(() => setStatus(null), status.kind === "saved" ? 3000 : 8000);
     return () => clearTimeout(timer);
   }, [status]);
@@ -85,6 +89,29 @@ export function LinkMenu({
                 Download
               </ContextMenu.Item>
             )}
+            {browse && (
+              <ContextMenu.Item
+                className={item}
+                disabled={status?.kind === "opening"}
+                onSelect={() => {
+                  setStatus({ kind: "opening" });
+                  void browse().then(
+                    () => setStatus(null),
+                    (cause: unknown) =>
+                      setStatus({
+                        kind: "error",
+                        message:
+                          cause instanceof Error
+                            ? cause.message
+                            : "Could not open this page in your browser.",
+                      }),
+                  );
+                }}
+              >
+                <Globe />
+                Open in browser
+              </ContextMenu.Item>
+            )}
             <ContextMenu.Item className={item} onSelect={() => void copyText(copy)}>
               <Link />
               {copyLabel}
@@ -97,14 +124,16 @@ export function LinkMenu({
           role={status.kind === "error" ? "alert" : "status"}
           className={`ml-1.5 text-xs ${status.kind === "error" ? "text-destructive" : "text-muted-foreground"}`}
         >
-          {status.kind === "saving"
-            ? // A file small enough to arrive in one piece shows no percentage.
-              status.progress > 0 && status.progress < 1
-              ? `Downloading… ${Math.floor(status.progress * 100)}%`
-              : "Downloading…"
-            : status.kind === "saved"
-              ? "Saved to Downloads"
-              : status.message}
+          {status.kind === "opening"
+            ? "Opening page…"
+            : status.kind === "saving"
+              ? // A file small enough to arrive in one piece shows no percentage.
+                status.progress > 0 && status.progress < 1
+                ? `Downloading… ${Math.floor(status.progress * 100)}%`
+                : "Downloading…"
+              : status.kind === "saved"
+                ? "Saved to Downloads"
+                : status.message}
         </span>
       )}
     </>
