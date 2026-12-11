@@ -128,6 +128,8 @@ interface Runtime {
   closed: boolean;
   cancelledTurn: string | null;
   reloadWhenIdle: boolean;
+  /** Whether this CLI has reported its mode yet: its first report is only where it starts. */
+  modeReported?: boolean;
   /** Sub-agent rows still working in the background, by item id; the CLI must stay up for them. */
   background: Set<string>;
   /**
@@ -2532,9 +2534,20 @@ export class AgentManager {
     }
     if (method === "session/controls/updated") {
       const controls = withClear(AgentControlsSchema.parse(params["controls"]), clearKey(info));
+      // A CLI starts in its own default mode (Claude in Always ask, agy in its saved Agent Mode),
+      // and the chat's next turn applies the mode chosen for it. So a freshly started CLI's mode
+      // names the chat's mode only when none was chosen; after that, only a change the agent made
+      // itself does, such as Claude leaving Plan once its plan is approved.
+      const runtime = this.#runtimes.get(id);
+      const started = !runtime?.modeReported;
+      if (runtime && controls.currentMode) runtime.modeReported = true;
+      const adopt =
+        !!controls.currentMode &&
+        (!info.settings?.nativeMode ||
+          (!started && controls.currentMode !== info.controls?.currentMode));
       this.updateQuietly(id, {
         controls,
-        ...(controls.currentMode
+        ...(adopt
           ? {
               settings: { ...(info.settings ?? defaultSettings), nativeMode: controls.currentMode },
             }
