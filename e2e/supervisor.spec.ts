@@ -600,7 +600,10 @@ test("the Supervisor's chat column never overflows, whatever the live line says"
     const column = supervisor.locator(".agent-conversation");
     const overflow = () => column.evaluate((el) => el.scrollHeight - el.clientHeight);
     expect(await overflow()).toBe(0);
-    const liveLine = supervisor.locator("[data-chat-footer] [data-live-line]");
+    // Under its last message, in its timeline, not above the composer.
+    const liveLine = supervisor
+      .getByRole("log", { name: "Chat timeline" })
+      .locator("[data-live-line]");
     // The Supervisor's own line is plain words: "Thinking" while its turn has no step to name.
     await composer.fill("hold the voice line");
     await composer.press("Enter");
@@ -801,7 +804,8 @@ test("the Supervisor's page reads as Overview: plain updates, even edges and its
     await openFolds(log, finished);
     await page.mouse.move(0, 0);
 
-    // Updates in the body size and the small one only, with no folder icons or thread lines.
+    // Updates in the type scale's small sizes and the chat's body size only, with no folder icons
+    // or thread lines.
     const notices = popup.locator("[data-notice]");
     const looks = await notices.evaluateAll((all) => {
       const sizes = new Set<string>();
@@ -819,7 +823,7 @@ test("the Supervisor's page reads as Overview: plain updates, even edges and its
         }
       return { sizes: [...sizes].sort(), rules };
     });
-    expect(looks.sizes.every((size) => ["12px", "13px"].includes(size))).toBe(true);
+    expect(looks.sizes.every((size) => ["12px", "13px", "14px"].includes(size))).toBe(true);
     expect(looks.rules).toBe(0);
     await expect(notices.locator("img, [data-project-image]")).toHaveCount(0);
 

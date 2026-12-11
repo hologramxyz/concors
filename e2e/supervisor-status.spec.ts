@@ -105,7 +105,7 @@ test("opening the Supervisor answers with one Needs you message whose lines open
     // No cards and no words besides: what finished and what runs are said elsewhere.
     await expect(answer.locator("[data-chat-card]")).toHaveCount(0);
     expect(await paragraphsOf(answer)).toEqual([]);
-    // Only 13px type on the lines.
+    // Only the body size on the lines.
     const sizes = await lines.first().evaluate((root) => {
       const found = new Set<string>();
       for (const node of [root, ...root.querySelectorAll("*")])
@@ -113,7 +113,7 @@ test("opening the Supervisor answers with one Needs you message whose lines open
           found.add(getComputedStyle(node).fontSize);
       return [...found];
     });
-    expect(sizes).toEqual(["13px"]);
+    expect(sizes).toEqual(["14px"]);
     // No answers of its own: one suggestion in the reply box, in plain words.
     await expect(answer.getByRole("button", { name: /^Allow/ })).toHaveCount(0);
     await expectSuggestion(popup, "Allow the safe request");
