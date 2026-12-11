@@ -63,6 +63,7 @@
   --color-fill-active: var(--ds-fill-active);
   --color-border-subtle: var(--ds-border-subtle);
   --color-border-control: var(--ds-border-control);
+  --color-border-field: var(--ds-border-field);
   --color-scrim: var(--ds-scrim);
   --color-status-success: var(--ds-status-success);
   --color-status-warning: var(--ds-status-warning);
@@ -1326,9 +1327,10 @@ html[data-pane-resizing="row"] * {
 }
 
 /*
- * The four lines the design system keeps, on --ds-border-subtle (the shared --border is clear):
- * the split-pane seam and the files sidebar's edge, where two scrolling areas meet; table cells in
- * chat (above, with .chat-markdown); and the composer's edge, so it is plain where to type.
+ * The four lines the design system keeps (the shared --border is clear): the split-pane seam and
+ * the files sidebar's edge, where two scrolling areas meet, on --ds-border-subtle; table cells in
+ * chat (above, with .chat-markdown); and the composer's edge, which like every field's outline is
+ * --ds-border-field (3:1), so it is plain where to type.
  */
 .pane-resize-handle {
   background-color: var(--ds-border-subtle);
@@ -1337,7 +1339,7 @@ html[data-pane-resizing="row"] * {
   border-color: var(--ds-border-subtle);
 }
 .agent-composer-form {
-  border-color: var(--ds-border-control);
+  border-color: var(--ds-border-field);
 }
 .agent-composer-form:focus-within,
 .agent-composer-form[data-dropping] {

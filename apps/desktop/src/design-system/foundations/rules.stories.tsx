@@ -41,7 +41,7 @@ const BANNED = [
   "Serif fonts or any font other than Geist and Geist Mono.",
   "Cards inside cards: no filled box, strip or panel inside a card or row.",
   "Tinted greys in dark mode: every dark grey has red = green = blue.",
-  "Lines between groups. Only four lines stay: the split-pane seam, the files sidebar's edge, table cells, the composer's edge.",
+  "Lines between groups. Only four lines stay: the split-pane seam, the files sidebar's edge, table cells, the composer's edge. Fields keep a 3:1 outline; cards, rows and panels have none.",
   "“·” as a separator, and added helper text or labels.",
 ];
 

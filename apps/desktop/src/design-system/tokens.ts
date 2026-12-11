@@ -166,11 +166,15 @@ export const semantic = {
   "fill-control": both(mix("text-primary", "6%")),
   "fill-hover": both(mix("text-primary", "6%")),
   "fill-active": both(mix("text-primary", "10%")),
-  // Lines: none by default. border-subtle is only for the four kept lines (the split-pane seam,
-  // the files sidebar's edge, table cells, the composer's edge).
+  // Lines: none by default. border-subtle is only for the kept lines (the split-pane seam, the
+  // files sidebar's edge, table cells); border-field outlines fields and the composer.
   divider: both("transparent"),
   "border-subtle": both(mix("text-primary", "12%")),
   "border-control": both(mix("text-primary", "16%")),
+  // The outline of a field (input, textarea, input group, the composer): at least 3:1 against
+  // every surface it sits on, so it is plain where to type. A mix of the text colour, so colour
+  // themes keep it in step. Cards, rows and panels have no outline.
+  "border-field": { light: mix("text-primary", "50%"), dark: mix("text-primary", "45%") },
   // Status: a readable foreground and a faint tint behind it.
   "status-success": { light: "{color.success.light}", dark: "{color.success.dark}" },
   "status-warning": { light: "{color.warning.light}", dark: "{color.warning.dark}" },
@@ -191,7 +195,7 @@ export const semantic = {
 export const component = {
   "composer-bg": { light: "rgb(255 255 255 / 0.85)", dark: "rgb(44 44 44 / 0.85)" },
   "composer-bg-solid": { light: "{color.light.0}", dark: "{color.dark.700}" },
-  "composer-edge": both(`0 0 0 1px ${mix("text-primary", "16%")}`),
+  "composer-edge": both("0 0 0 1px var(--ds-border-field)"),
   "composer-radius": both("{radius.lg}"),
   "sidebar-row-height": both("{size.control}"),
   "sidebar-row-radius": both("{radius.pill}"),
@@ -246,6 +250,14 @@ export function resolveSemantic(mode: "light" | "dark"): Record<SemanticToken, s
 }
 
 /** Tokens as CSS variable references, for code: `style={{ color: ds["text-secondary"] }}`. */
+/** Every component token with its references resolved, for one mode. */
+export function resolveComponent(mode: "light" | "dark"): Record<ComponentToken, string> {
+  const out = {} as Record<ComponentToken, string>;
+  for (const [name, pair] of Object.entries(component) as [ComponentToken, Pair][])
+    out[name] = String(pair[mode]).replace(REF, (_, path: string) => lookup(path));
+  return out;
+}
+
 export const ds = Object.fromEntries(
   [...Object.keys(semantic), ...Object.keys(component)].map((name) => [name, `var(--ds-${name})`]),
 ) as Record<SemanticToken | ComponentToken, string>;

@@ -1,7 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 
+import { Search } from "lucide-react";
+
 import { Input } from "./input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "./input-group";
 import { Kbd, KbdGroup } from "./kbd";
 import { Separator } from "./separator";
 import { Textarea } from "./textarea";
@@ -21,6 +24,38 @@ export const TextInput: Story = {
     await userEvent.type(input, "build-box");
     await expect(input).toHaveValue("build-box");
   },
+};
+
+/** Focused: the outline becomes the focus ring, ink in light and yellow in dark. */
+export const FocusedInput: Story = {
+  render: () => <Input aria-label="Machine name" placeholder="my-machine" />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("textbox", { name: "Machine name" }));
+    await expect(canvas.getByRole("textbox", { name: "Machine name" })).toHaveFocus();
+  },
+};
+
+/**
+ * Every field keeps an outline of at least 3:1 on every surface it can sit on (design-system
+ * contrast check: border-field). Cards, rows and panels keep no outline.
+ */
+export const OnEverySurface: Story = {
+  render: () => (
+    <div className="flex flex-col">
+      {(["bg-canvas", "bg-surface", "bg-surface-raised"] as const).map((surface) => (
+        <div key={surface} className={`flex flex-col gap-2 p-4 ${surface}`}>
+          <Input aria-label={`Name on ${surface}`} placeholder="my-machine" />
+          <InputGroup>
+            <InputGroupAddon>
+              <Search aria-hidden="true" />
+            </InputGroupAddon>
+            <InputGroupInput aria-label={`Search on ${surface}`} placeholder="Search" />
+          </InputGroup>
+          <Textarea aria-label={`Prompt on ${surface}`} placeholder="Ask the agent…" />
+        </div>
+      ))}
+    </div>
+  ),
 };
 
 export const InvalidInput: Story = {

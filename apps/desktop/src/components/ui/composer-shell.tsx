@@ -4,8 +4,8 @@ import { cn } from "cn";
 import { Button } from "./button";
 
 /**
- * The box people type into: a glass surface with a visible 1px edge (one of the four lines the
- * design system keeps), the input, a row of controls, and the send button in the brand yellow
+ * The box people type into: a glass surface with a visible 1px edge (the field outline, 3:1; one
+ * of the four lines the design system keeps), the input, a row of controls, and the send button in the brand yellow
  * with an ink arrow. Focus inside turns the edge into the focus ring. The send button is disabled,
  * in neutral grey, until `canSend`.
  */

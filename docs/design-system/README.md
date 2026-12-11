@@ -20,7 +20,9 @@ glass, the ban list, and how yellow is used), then the **UI** components.
    layers. The only shadow is one soft ambient shadow under a floating layer.
 3. **Spacing over lines.** Groups are set apart by space (8px inside a group, 20 to 24px between
    groups) and by a section label. Only four lines stay: the split-pane seam, the files sidebar's
-   edge, table cells, and the composer's edge.
+   edge, table cells, and the composer's edge. Fields (inputs, textareas, input groups and the
+   composer) keep an outline that reaches 3:1 on any surface (`--ds-border-field`), with the focus
+   ring in its place on focus; cards, rows and panels have no outline.
 4. **One brand colour.** Yellow is always a fill with ink on it. Lilac marks the Needs-you count.
    Everything else is neutral grey; dark greys have red = green = blue.
 5. **One yellow action per view.** At most one yellow (primary) action per screen, popup or

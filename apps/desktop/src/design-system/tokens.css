@@ -132,6 +132,7 @@
   --ds-divider: transparent;
   --ds-border-subtle: color-mix(in srgb, var(--ds-text-primary) 12%, transparent);
   --ds-border-control: color-mix(in srgb, var(--ds-text-primary) 16%, transparent);
+  --ds-border-field: color-mix(in srgb, var(--ds-text-primary) 50%, transparent);
   --ds-status-success: var(--ds-color-success-light);
   --ds-status-warning: var(--ds-color-warning-light);
   --ds-status-danger: var(--ds-color-danger-light);
@@ -147,7 +148,7 @@
   --ds-selection: var(--ds-color-lilac-500);
   --ds-composer-bg: rgb(255 255 255 / 0.85);
   --ds-composer-bg-solid: var(--ds-color-light-0);
-  --ds-composer-edge: 0 0 0 1px color-mix(in srgb, var(--ds-text-primary) 16%, transparent);
+  --ds-composer-edge: 0 0 0 1px var(--ds-border-field);
   --ds-composer-radius: var(--ds-radius-lg);
   --ds-sidebar-row-height: var(--ds-size-control);
   --ds-sidebar-row-radius: var(--ds-radius-pill);
@@ -192,6 +193,7 @@
   --ds-divider: transparent;
   --ds-border-subtle: color-mix(in srgb, var(--ds-text-primary) 12%, transparent);
   --ds-border-control: color-mix(in srgb, var(--ds-text-primary) 16%, transparent);
+  --ds-border-field: color-mix(in srgb, var(--ds-text-primary) 45%, transparent);
   --ds-status-success: var(--ds-color-success-dark);
   --ds-status-warning: var(--ds-color-warning-dark);
   --ds-status-danger: var(--ds-color-danger-dark);
@@ -207,7 +209,7 @@
   --ds-selection: var(--ds-color-dark-600);
   --ds-composer-bg: rgb(44 44 44 / 0.85);
   --ds-composer-bg-solid: var(--ds-color-dark-700);
-  --ds-composer-edge: 0 0 0 1px color-mix(in srgb, var(--ds-text-primary) 16%, transparent);
+  --ds-composer-edge: 0 0 0 1px var(--ds-border-field);
   --ds-composer-radius: var(--ds-radius-lg);
   --ds-sidebar-row-height: var(--ds-size-control);
   --ds-sidebar-row-radius: var(--ds-radius-pill);

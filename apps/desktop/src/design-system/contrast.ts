@@ -9,7 +9,13 @@
  * Storybook a11y tests and the app captures do that).
  */
 import { contrastRatio, mixColor } from "@/theme/color-math";
-import { resolveSemantic, semantic, type SemanticToken } from "./tokens";
+import {
+  resolveComponent,
+  resolveSemantic,
+  semantic,
+  type ComponentToken,
+  type SemanticToken,
+} from "./tokens";
 
 export type Mode = "light" | "dark";
 /**
@@ -18,9 +24,12 @@ export type Mode = "light" | "dark";
  */
 export type PairKind = "text" | "control" | "disabled";
 
+/** A semantic token, or a component token where a component has its own background. */
+export type MeasuredToken = SemanticToken | ComponentToken;
+
 export interface ContrastPair {
   fg: SemanticToken;
-  bg: SemanticToken;
+  bg: MeasuredToken;
   kind: PairKind;
   /** What the pair is, in the words a reader of the Foundations page needs. */
   use: string;
@@ -82,6 +91,30 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
   ...onEverySurface("status-neutral", "Neutral status mark", "control"),
   ...onEverySurface("focus-ring", "Focus ring", "control"),
   { fg: "selected", bg: "canvas", kind: "control", use: "Selected pill against the sidebar" },
+  // Field outlines: an input, textarea or input group on any surface, against its own fill, and
+  // the composer's edge on its own background (glass, measured as its solid fallback and as the
+  // translucent glass over the work area).
+  ...onEverySurface("border-field", "Field outline (input, textarea, input group)", "control"),
+  {
+    fg: "border-field",
+    bg: "fill-control",
+    over: "surface",
+    kind: "control",
+    use: "Field outline against the field's own fill",
+  },
+  {
+    fg: "border-field",
+    bg: "composer-bg-solid",
+    kind: "control",
+    use: "Composer edge (solid, reduced transparency)",
+  },
+  {
+    fg: "border-field",
+    bg: "composer-bg",
+    over: "surface",
+    kind: "control",
+    use: "Composer edge (glass over the work area)",
+  },
 ];
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -90,12 +123,14 @@ const RGBA = /^rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\)$/;
 const hex2 = (n: number) => Math.round(n).toString(16).padStart(2, "0");
 
 /** A token as an opaque hex colour, compositing a translucent one over `under`. */
-export function opaqueToken(token: SemanticToken, mode: Mode, under: string): string {
-  const value = resolveSemantic(mode)[token];
+export function opaqueToken(token: MeasuredToken, mode: Mode, under: string): string {
+  const value =
+    (resolveSemantic(mode) as Record<MeasuredToken, string>)[token] ??
+    resolveComponent(mode)[token as ComponentToken];
   if (HEX.test(value)) return value.toLowerCase();
   const mix = MIX.exec(value);
   if (mix) {
-    const base = opaqueToken(mix[1] as SemanticToken, mode, under);
+    const base = opaqueToken(mix[1] as MeasuredToken, mode, under);
     return mixColor(under, base, Number(mix[2]) / 100);
   }
   const rgba = RGBA.exec(value);
