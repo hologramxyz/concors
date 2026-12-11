@@ -178,6 +178,51 @@ in this branch.
 - **Phone, empty project list:** Open folder and Manage machines side by side
   (`mobile/shell.tsx`).
 
+### Watch list: text sizes (Tailwind `text-base`, `text-lg` and `text-xl` are all 15px now)
+
+Page and dialog titles at 15px are the decision, so page titles that used `text-xl` (Schedules,
+Webhooks, Pull requests, Resources) are as meant. What to look at in the polish round is where
+the bigger size was the only thing that made something stand out; it no longer does. No shared
+component in `components/ui` used `text-lg` or `text-xl`, so none needed a fix. Screenshots are in
+`screens/design-system-fixes/app/` (light and dark).
+
+| Where                                                                               | What it was                     | What to look at                                                                                                     | Screenshot                                                        |
+| ----------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Chat empty state, "What should we build?" (`agents/chat.tsx:333`)                   | `text-lg` heading               | Same size as the composer text around it; only weight sets it apart                                                 | `01-chat-empty-composer`                                          |
+| Empty states: Schedules, Webhooks, Pull requests, Resources, Machines, a workspace  | `text-lg` heading under an icon | Same size as the page title above it, so the page title and the empty state read as equals                          | `14-schedules`, `16-webhooks`, `17-resources`, `18-pull-requests` |
+| New schedule form title (`schedules/schedule-form.tsx:429`, the phone form)         | `text-xl`                       | A dialog title at 15px, as decided; on the phone it is the page's only heading, check it there                      | `15-schedule-form` (desktop dialog)                               |
+| Pull request detail title (`pull-requests/detail.tsx:114`)                          | `text-xl`                       | A long PR title at 15px over 13px meta; check it still leads                                                        | none: needs GitHub data                                           |
+| Machine price and "Free" (`machines/create-machine-dialog.tsx:423`, `:429`)         | `text-xl` number                | The price was the largest thing in the plan card; now 15px                                                          | none: needs a signed-in cloud account                             |
+| Machine icon emoji (`machines/machine-icon-picker.tsx:63`, `:154`)                  | `text-xl` emoji                 | The emoji shrinks from 20px to 15px inside a 20px and a 40px box; an icon, not text, so it should keep its own size | none: needs a signed-in cloud account                             |
+| Sign-in screen title (`auth/auth-screen.tsx:95`), card setup result (`App.tsx:122`) | `text-xl` page title            | A standalone page title, now 15px like any page title; check it on the bare sign-in window                          | none: needs a signed-out window                                   |
+
+### Watch list: edges lost with the clear `--border`
+
+`--border` is transparent app-wide (spacing over lines). These screens drew an edge with it that
+told you where something starts or ends; with it gone they rely on space alone, or nothing. No
+shared component needs one back: menus, popovers and dialogs keep the glass edge, fields now keep
+their 3:1 outline, and the kept lines (pane seam, files sidebar edge, chat table cells, composer)
+are untouched. Screens wait for the polish round.
+
+| Where                                                                                          | Lost edge                                                                                 | Why it matters                                                                           | Screenshot                                   |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Sub-agent panel beside the chat (`agents/sub-agent-view.tsx:108`, `border-l`)                  | The split between the chat and the panel, both on the same surface                        | A split between two areas; the panel's header and footer lines (`:116`, `:238`) went too | `13-sub-agent-split`                         |
+| Schedule form selects (Workspace, Agent session, Provider, Model, Repeat)                      | The select's outline; they have no fill either, so they read as plain text with a chevron | Fields: where to click is not plain                                                      | `15-schedule-form`                           |
+| Schedule form At and Time zone fields                                                          | Drawn by the screen with a fill only, so no 3:1 outline beside the Name and Prompt fields | Two field styles in one form                                                             | `15-schedule-form`                           |
+| Tool output box in the timeline (`agents/timeline-item.tsx:842`, `rounded-lg border`, no fill) | The box around scrolling command output                                                   | A scrolling area with no edge: where it starts and stops is not visible                  | not in the fixture's run; file and line only |
+| Timeline step trees (`agents/timeline-item.tsx:1088`, `:1306`, `:1537`, `:1654`, `border-l`)   | The guide line that ties sub-steps to their step                                          | Nesting now shows by indent only                                                         | `12-chat-steps` (Activity, collapsed)        |
+| Code block header in chat markdown (`agents/markdown.tsx:86`, `border-b`)                      | The line between the language label and the code                                          | Minor: the block keeps its fill                                                          | not in the fixture's run                     |
+| Nested blockquote in chat (`styles.css`, `.chat-markdown blockquote blockquote`)               | The 2px bar that marks a quote inside a quote                                             | Nothing else marks the nesting                                                           | not in the fixture's run                     |
+| File viewer (`files/file-tab.tsx:116`, `:239`, `:350`)                                         | The lines between its toolbar, notices, the file and its status footer                    | Toolbar and footer run into the file                                                     | not in this capture                          |
+| Terminal header (`terminal/terminal-surface.tsx:493`)                                          | The line under a terminal's notice bar                                                    | The bar runs into the terminal output                                                    | not in this capture                          |
+| Pull request list and detail (`pull-requests/page.tsx:476`, `detail.tsx:178`, `:318`, `:390`)  | Cards on `bg-background` over the same background, with only a border                     | The cards disappear; the diff card's header keeps its fill                               | none: needs GitHub data                      |
+| Standalone window card and title bar (`App.tsx:722`, `:729`)                                   | The window card's edge and the title bar's bottom line                                    | Title bar runs into the page                                                             | none: separate window                        |
+| Resources process groups (`host/resources-view.tsx:176`, `:184`)                               | Each process group's box and its inner split                                              | A list of boxes with no box                                                              | none: needs a Linux machine                  |
+| Keyboard shortcuts editor (`shortcuts/editor.tsx:106`, `:218`)                                 | Boxes around each shortcut group, with no fill                                            | Groups still read by space; check                                                        | not in this capture                          |
+
+Also seen: on the Pull requests empty state, Clone repository has no visible fill and reads as
+text beside the yellow Open folder (`18-pull-requests`).
+
 ## 4. What this branch did with it
 
 - The token layers (`apps/desktop/src/design-system/tokens.ts`) name every value above that the
