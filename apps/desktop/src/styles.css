@@ -257,6 +257,11 @@
     /* Native-app feel: no page scroll, no text selection on chrome, no rubber-banding. */
     @apply h-dvh overflow-hidden select-none;
     overscroll-behavior: none;
+    letter-spacing: var(--ds-font-tracking-ui);
+  }
+  /* Mono (code, terminals, the editor, keys) keeps its own spacing. */
+  :is(code, kbd, pre, samp, .font-mono, .xterm, .cm-editor) {
+    letter-spacing: var(--ds-font-tracking-mono);
   }
 
   /* Tailwind v4's preflight resets buttons to `cursor: default`. Everything a user can click gets

@@ -22,6 +22,8 @@ describe("semantic token contrast", () => {
       "glass-edge",
       "glass-blur",
       "glass-saturate",
+      // The ink every text strength, fill and line mixes from; the mixes are measured.
+      "text-ink",
       "fill-control",
       "divider",
       "border-subtle",

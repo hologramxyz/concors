@@ -38,6 +38,7 @@ export function colorThemeTokens(
     "ds-surface": c.background,
     "ds-surface-raised": c.surface,
     "ds-glass-solid": c.surface,
+    "ds-text-ink": c.foreground,
     "ds-text-primary": c.foreground,
     "ds-text-secondary": c.mutedForeground,
     "ds-text-tertiary": c.mutedForeground,

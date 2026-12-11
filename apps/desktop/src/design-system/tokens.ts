@@ -107,6 +107,8 @@ export const primitive = {
     size: { 12: "12px", 14: "14px", 16: "16px", 20: "20px", 24: "24px" },
     weight: { regular: 400, medium: 500, semibold: 600 },
     leading: { 12: "16px", 14: "20px", 16: "24px", 20: "28px", 24: "32px" },
+    // A hair tighter for UI text; mono keeps its own spacing.
+    tracking: { ui: "-0.005em", mono: "0em" },
   },
   motion: {
     duration: {
@@ -190,10 +192,14 @@ export const semantic = {
   "glass-blur": both("{blur.glass}"),
   "glass-saturate": both("{saturate.glass}"),
   // Text.
-  "text-primary": { light: "{color.ink}", dark: "{color.dark.100}" },
-  "text-secondary": { light: "{color.light.700}", dark: "{color.dark.300}" },
-  "text-tertiary": { light: "{color.light.600}", dark: "{color.dark.400}" },
-  "text-disabled": { light: "{color.light.400}", dark: "{color.dark.500}" },
+  // Text is one ink (white in dark) at three strengths: primary 90%, secondary 55% (raised to 62%
+  // in light, where 55% falls short of 4.5:1 on every surface), disabled 40%. Tertiary is kept as
+  // a name for secondary. Fills and lines mix from the same ink.
+  "text-ink": { light: "{color.ink}", dark: "{color.white}" },
+  "text-primary": both(mix("text-ink", "90%")),
+  "text-secondary": { light: mix("text-ink", "62%"), dark: mix("text-ink", "55%") },
+  "text-tertiary": { light: mix("text-ink", "62%"), dark: mix("text-ink", "55%") },
+  "text-disabled": both(mix("text-ink", "40%")),
   link: { light: "{color.ink}", dark: "{color.dark.100}" },
   // The primary action: ink with white text in light, white with ink text in dark; hover and
   // pressed one shade off. At most one primary action per screen, popup or dialog; actions on
@@ -218,21 +224,21 @@ export const semantic = {
   "on-needs-you": both("{color.ink}"),
   "focus-ring": { light: "{color.ink}", dark: "{color.dark.100}" },
   // Fills of the text colour, for controls and hover.
-  "fill-control": both(mix("text-primary", "6%")),
-  "fill-hover": both(mix("text-primary", "6%")),
-  "fill-active": both(mix("text-primary", "10%")),
+  "fill-control": both(mix("text-ink", "6%")),
+  "fill-hover": both(mix("text-ink", "6%")),
+  "fill-active": both(mix("text-ink", "10%")),
   // Lines: none by default. border-subtle is only for the kept lines (the split-pane seam, the
   // files sidebar's edge, table cells); border-field outlines fields and the composer.
   divider: both("transparent"),
-  "border-subtle": both(mix("text-primary", "12%")),
-  "border-control": both(mix("text-primary", "16%")),
+  "border-subtle": both(mix("text-ink", "12%")),
+  "border-control": both(mix("text-ink", "16%")),
   // The outline of a field (input, textarea, input group, the composer): at least 3:1 against
   // every surface it sits on, so it is plain where to type. A mix of the text colour, so colour
   // themes keep it in step. Cards, rows and panels have no outline.
-  "border-field": { light: mix("text-primary", "50%"), dark: mix("text-primary", "45%") },
+  "border-field": { light: mix("text-ink", "50%"), dark: mix("text-ink", "45%") },
   // A field focused by a click or by the app: the outline one shade up. The full focus ring is for
   // keyboard focus only (a field reached with Tab).
-  "border-field-focus": { light: mix("text-primary", "70%"), dark: mix("text-primary", "65%") },
+  "border-field-focus": { light: mix("text-ink", "70%"), dark: mix("text-ink", "65%") },
   // Status: a readable foreground and a faint tint behind it.
   "status-success": { light: "{color.success.light}", dark: "{color.success.dark}" },
   "status-warning": { light: "{color.warning.light}", dark: "{color.warning.dark}" },
@@ -266,7 +272,7 @@ export const component = {
   "sidebar-row-height": both("{size.control}"),
   "sidebar-row-radius": both("{radius.pill}"),
   "sidebar-row-text": both("color-mix(in srgb, var(--ds-text-primary) 85%, var(--ds-canvas))"),
-  "segmented-track": both(mix("text-primary", "6%")),
+  "segmented-track": both(mix("text-ink", "6%")),
   "segmented-thumb": both("var(--ds-action)"),
   "segmented-thumb-ink": both("var(--ds-text-on-action)"),
   "segmented-thumb-disabled": both("var(--ds-surface-disabled)"),

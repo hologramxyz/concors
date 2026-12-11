@@ -99,6 +99,13 @@ the sidebar material behind it, and `styles.css` lays the canvas tone over it at
 To check it, run `pnpm desktop:dev` on a Mac and look at the sidebar over a busy wallpaper, in
 light and dark, with the window active and inactive.
 
+### Text strengths
+
+Text is one ink (`--ds-text-ink`: ink in light, white in dark) at three strengths: primary 90%,
+secondary 55% (62% in light, where 55% misses 4.5:1 on every surface) and disabled 40%. Tertiary
+is the same as secondary. Fills and lines mix from the same ink. UI text is spaced -0.005em; mono
+keeps its own spacing.
+
 ### Naming
 
 - Every token is `--ds-` followed by a kebab-case name.
