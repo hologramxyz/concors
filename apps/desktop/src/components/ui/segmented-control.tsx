@@ -11,17 +11,20 @@ export interface SegmentedOption<T extends string> {
  * A choice between a few equal options (List / Board): a radio group whose thumb, the brand
  * yellow with ink on it, slides between equal halves. Arrow keys move the choice, as in any radio
  * group; the thumb slides on the design system's switch timing and jumps under reduced motion.
+ * Disabled, the thumb turns neutral grey, never a faded yellow.
  */
 function SegmentedControl<T extends string>({
   options,
   value,
   onValueChange,
+  disabled = false,
   className,
   ...props
 }: Omit<React.ComponentProps<"div">, "onChange"> & {
   options: SegmentedOption<T>[];
   value: T;
   onValueChange: (value: T) => void;
+  disabled?: boolean;
 }) {
   const index = Math.max(
     0,
@@ -38,12 +41,14 @@ function SegmentedControl<T extends string>({
   return (
     <div
       role="radiogroup"
+      aria-disabled={disabled || undefined}
       data-slot="segmented-control"
       className={cn(
         "relative isolate inline-grid auto-cols-fr grid-flow-col rounded-ds-pill bg-(--ds-segmented-track) p-0.5",
         className,
       )}
       onKeyDown={(event) => {
+        if (disabled) return;
         if (event.key === "ArrowRight" || event.key === "ArrowDown") move(1);
         else if (event.key === "ArrowLeft" || event.key === "ArrowUp") move(-1);
         else return;
@@ -54,7 +59,10 @@ function SegmentedControl<T extends string>({
       <span
         aria-hidden="true"
         data-slot="segmented-control-thumb"
-        className="absolute inset-y-0.5 left-0.5 -z-10 rounded-ds-pill bg-(--ds-segmented-thumb) transition-transform duration-(--ds-motion-duration-enter) ease-ds-standard motion-reduce:transition-none"
+        className={cn(
+          "absolute inset-y-0.5 left-0.5 -z-10 rounded-ds-pill transition-transform duration-(--ds-motion-duration-enter) ease-ds-standard motion-reduce:transition-none",
+          disabled ? "bg-(--ds-segmented-thumb-disabled)" : "bg-(--ds-segmented-thumb)",
+        )}
         style={{
           width: `calc((100% - 4px) / ${options.length})`,
           transform: `translateX(${index * 100}%)`,
@@ -72,12 +80,15 @@ function SegmentedControl<T extends string>({
             role="radio"
             aria-checked={checked}
             tabIndex={checked ? 0 : -1}
+            disabled={disabled}
             onClick={() => onValueChange(option.value)}
             className={cn(
               "inline-flex h-7 items-center justify-center gap-1.5 rounded-ds-pill px-ds-3 text-[length:var(--text-ui)] font-medium transition-colors duration-(--ds-motion-duration-hover) outline-none focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:min-h-(--ds-size-touch) [&_svg:not([class*='size-'])]:size-3.5",
-              checked
-                ? "text-(--ds-segmented-thumb-ink)"
-                : "text-fg-secondary hover:text-fg-primary",
+              disabled
+                ? "cursor-default text-(--ds-segmented-thumb-ink-disabled)"
+                : checked
+                  ? "text-(--ds-segmented-thumb-ink)"
+                  : "text-fg-secondary hover:text-fg-primary",
             )}
           >
             {option.icon}

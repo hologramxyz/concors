@@ -38,8 +38,15 @@ function Example({ onSend, initial = "" }: { onSend: () => void; initial?: strin
   );
 }
 
-/** Empty: the send button waits, disabled. */
-export const Empty: Story = { render: ({ onSend }) => <Example onSend={onSend} /> };
+/** Empty: the send button waits, disabled, in neutral grey. */
+export const Empty: Story = {
+  render: ({ onSend }) => <Example onSend={onSend} />,
+  play: async ({ canvas }) => {
+    const send = canvas.getByRole("button", { name: "Send message" });
+    await expect(send).toBeDisabled();
+    await expect(getComputedStyle(send).backgroundColor).not.toBe("rgb(251, 255, 83)");
+  },
+};
 
 /** With a draft: the yellow send button, ink arrow. */
 export const WithDraft: Story = {

@@ -135,6 +135,8 @@ export const semantic = {
   surface: { light: "{color.light.50}", dark: "{color.dark.850}" },
   "surface-raised": { light: "{color.light.0}", dark: "{color.dark.800}" },
   "surface-sunken": { light: "{color.light.100}", dark: "{color.dark.900}" },
+  // A control that cannot be used: neutral grey with text-disabled on it, never a faded brand.
+  "surface-disabled": { light: "{color.light.100}", dark: "{color.dark.700}" },
   glass: { light: "rgb(255 255 255 / 0.76)", dark: "rgb(38 38 38 / 0.8)" },
   "glass-solid": { light: "{color.light.0}", dark: "{color.dark.750}" },
   "glass-edge": {
@@ -196,6 +198,8 @@ export const component = {
   "segmented-track": both(mix("text-primary", "6%")),
   "segmented-thumb": both("var(--ds-accent)"),
   "segmented-thumb-ink": both("var(--ds-text-on-accent)"),
+  "segmented-thumb-disabled": both("var(--ds-surface-disabled)"),
+  "segmented-thumb-ink-disabled": both("var(--ds-text-disabled)"),
   "toast-bg": both("var(--ds-glass)"),
   "toast-radius": both("{radius.lg}"),
 } as const satisfies Record<string, Pair>;

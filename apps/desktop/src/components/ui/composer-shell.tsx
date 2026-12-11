@@ -6,8 +6,8 @@ import { Button } from "./button";
 /**
  * The box people type into: a glass surface with a visible 1px edge (one of the four lines the
  * design system keeps), the input, a row of controls, and the send button in the brand yellow
- * with an ink arrow. Focus inside turns the edge into the focus ring. The send button is disabled
- * until `canSend`.
+ * with an ink arrow. Focus inside turns the edge into the focus ring. The send button is disabled,
+ * in neutral grey, until `canSend`.
  */
 function ComposerShell({
   children,
@@ -45,7 +45,7 @@ function ComposerShell({
           size="icon"
           aria-label={sendLabel}
           disabled={!canSend}
-          className="rounded-ds-pill! bg-brand text-on-brand hover:bg-brand-hover active:bg-brand-pressed"
+          className="rounded-ds-pill! bg-brand text-on-brand hover:bg-brand-hover active:bg-brand-pressed disabled:bg-surface-disabled disabled:text-fg-disabled disabled:opacity-100"
         >
           <ArrowUp />
         </Button>

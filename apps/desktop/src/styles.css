@@ -42,6 +42,7 @@
   --color-surface: var(--ds-surface);
   --color-surface-raised: var(--ds-surface-raised);
   --color-surface-sunken: var(--ds-surface-sunken);
+  --color-surface-disabled: var(--ds-surface-disabled);
   --color-glass: var(--ds-glass);
   --color-glass-solid: var(--ds-glass-solid);
   --color-fg-primary: var(--ds-text-primary);

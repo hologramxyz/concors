@@ -20,8 +20,10 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        // The primary action: the brand yellow, always with ink on it.
-        default: "bg-brand text-on-brand hover:bg-brand-hover active:bg-brand-pressed",
+        // The primary action: the brand yellow, always with ink on it. Disabled, it turns neutral
+        // grey (never a faded yellow, which reads as olive).
+        default:
+          "bg-brand text-on-brand hover:bg-brand-hover active:bg-brand-pressed disabled:bg-surface-disabled disabled:text-fg-disabled disabled:opacity-100",
         // A faint fill of the text colour, visible on any surface; no outline (spacing over lines).
         outline:
           "bg-fill-control text-fg-primary hover:bg-fill-active aria-expanded:bg-fill-active",

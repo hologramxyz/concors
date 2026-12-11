@@ -12,8 +12,11 @@ import { contrastRatio, mixColor } from "@/theme/color-math";
 import { resolveSemantic, semantic, type SemanticToken } from "./tokens";
 
 export type Mode = "light" | "dark";
-/** WCAG 2: 4.5:1 for text, 3:1 for large text and for the parts of a control that identify it. */
-export type PairKind = "text" | "control";
+/**
+ * WCAG 2: 4.5:1 for text, 3:1 for large text and for the parts of a control that identify it.
+ * Disabled controls are exempt (WCAG 1.4.3); their numbers are reported, not required.
+ */
+export type PairKind = "text" | "control" | "disabled";
 
 export interface ContrastPair {
   fg: SemanticToken;
@@ -58,6 +61,12 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
   { fg: "text-on-accent", bg: "accent", kind: "text", use: "Primary button" },
   { fg: "text-on-accent", bg: "accent-hover", kind: "text", use: "Primary button, hovered" },
   { fg: "text-on-accent", bg: "accent-pressed", kind: "text", use: "Primary button, pressed" },
+  {
+    fg: "text-disabled",
+    bg: "surface-disabled",
+    kind: "disabled",
+    use: "Disabled primary button (neutral, never a faded yellow)",
+  },
   { fg: "on-selected", bg: "selected", kind: "text", use: "Selected sidebar row" },
   { fg: "on-needs-you", bg: "needs-you", kind: "text", use: "Needs-you count" },
   ...(["success", "warning", "danger", "info"] as const).flatMap((status): ContrastPair[] => [
@@ -109,7 +118,7 @@ export function measure(pair: ContrastPair, mode: Mode): ContrastResult {
   const bg = opaqueToken(pair.bg, mode, under);
   const fg = opaqueToken(pair.fg, mode, bg);
   const ratio = Math.round(contrastRatio(fg, bg) * 100) / 100;
-  const needs = pair.kind === "text" ? 4.5 : 3;
+  const needs = pair.kind === "text" ? 4.5 : pair.kind === "control" ? 3 : 1;
   return { ...pair, mode, ratio, needs, passes: ratio >= needs };
 }
 

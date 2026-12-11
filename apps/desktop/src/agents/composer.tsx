@@ -1843,7 +1843,7 @@ export function AgentComposer({
                           (!draft.trim() && !attachments.length) ||
                           !agent.threadId
                         }
-                        className="rounded-lg bg-primary p-2 text-primary-foreground disabled:opacity-30"
+                        className="rounded-lg bg-primary p-2 text-primary-foreground disabled:bg-surface-disabled disabled:text-fg-disabled"
                       >
                         {busy || deferred ? (
                           <LoaderCircle className="size-4 animate-spin" />

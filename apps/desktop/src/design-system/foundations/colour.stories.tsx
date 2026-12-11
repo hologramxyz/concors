@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-import { contrastReport } from "../contrast";
+import { contrastReport, type ContrastResult } from "../contrast";
 import { primitive, resolveSemantic, semantic, type SemanticToken } from "../tokens";
 import { Page } from "./page";
 
@@ -81,13 +81,16 @@ export const Semantic: Story = {
 };
 
 /** Every text and control pair the system promises, measured (the same check runs as a test). */
+const ratio = (result: ContrastResult) =>
+  `${result.ratio.toFixed(2)} (${result.kind === "disabled" ? "exempt" : `needs ${result.needs}`})`;
+
 export const Contrast: Story = {
   render: () => {
     const report = contrastReport();
     return (
       <Page
         title="Colour: contrast"
-        lead="Text needs 4.5:1, controls and large text 3:1, in light and dark. design-system/contrast.test.ts fails if a token change breaks one."
+        lead="Text needs 4.5:1, controls and large text 3:1, in light and dark; disabled controls are exempt. design-system/contrast.test.ts fails if a token change breaks one."
       >
         <table className="w-full text-left text-xs">
           <thead>
@@ -115,10 +118,8 @@ export const Contrast: Story = {
                     <td className="font-mono">
                       {result.fg} on {result.bg}
                     </td>
-                    <td>
-                      {result.ratio.toFixed(2)} (needs {result.needs})
-                    </td>
-                    <td>{dark ? `${dark.ratio.toFixed(2)} (needs ${dark.needs})` : ""}</td>
+                    <td>{ratio(result)}</td>
+                    <td>{dark ? ratio(dark) : ""}</td>
                   </tr>
                 );
               })}

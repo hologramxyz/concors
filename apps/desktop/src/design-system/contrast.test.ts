@@ -21,7 +21,6 @@ describe("semantic token contrast", () => {
       "glass",
       "glass-edge",
       "glass-blur",
-      "text-disabled",
       "fill-control",
       "divider",
       "border-subtle",
@@ -33,6 +32,16 @@ describe("semantic token contrast", () => {
     ]);
     for (const token of ALL_SEMANTIC)
       if (!notMeasured.has(token)) expect(MEASURED, token).toContain(token);
+  });
+
+  it("keeps the disabled fill neutral grey, never a faded brand colour", () => {
+    for (const mode of ["light", "dark"] as const) {
+      const hex = opaqueToken("surface-disabled", mode, "#808080");
+      const channels = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      expect(Math.max(...channels) - Math.min(...channels), `${mode} ${hex}`).toBeLessThanOrEqual(
+        4,
+      );
+    }
   });
 
   it("composites translucent tokens before measuring", () => {

@@ -9,11 +9,18 @@ const meta: Meta = { title: "UI/Segmented control" };
 export default meta;
 type Story = StoryObj;
 
-function ListBoard({ initial = "list" as "list" | "board" }) {
+function ListBoard({
+  initial = "list" as "list" | "board",
+  disabled = false,
+}: {
+  initial?: "list" | "board";
+  disabled?: boolean;
+}) {
   const [value, setValue] = useState(initial);
   return (
     <SegmentedControl
       aria-label="View"
+      disabled={disabled}
       value={value}
       onValueChange={setValue}
       options={[
@@ -44,5 +51,15 @@ export const Keyboard: Story = {
       "aria-checked",
       "true",
     );
+  },
+};
+
+/** Disabled: the thumb turns neutral grey, never a faded yellow, and the choice cannot move. */
+export const Disabled: Story = {
+  render: () => <ListBoard disabled />,
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvas.getByRole("radio", { name: "Board" })).toBeDisabled();
+    const thumb = canvasElement.querySelector('[data-slot="segmented-control-thumb"]');
+    await expect(thumb && getComputedStyle(thumb).backgroundColor).not.toBe("rgb(251, 255, 83)");
   },
 };

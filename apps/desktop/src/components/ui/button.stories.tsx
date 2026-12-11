@@ -64,12 +64,24 @@ export const IconOnly: Story = {
   },
 };
 
+/** Disabled: the primary turns neutral grey with disabled text, never a faded yellow. */
 export const Disabled: Story = {
   args: { disabled: true },
+  render: (args) => (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button {...args}>Button</Button>
+      <Button {...args} variant="secondary">
+        Secondary
+      </Button>
+    </div>
+  ),
   play: async ({ args, canvas }) => {
     const button = canvas.getByRole("button", { name: "Button" });
     await expect(button).toBeDisabled();
     await expect(args.onClick).not.toHaveBeenCalled();
+    const style = getComputedStyle(button);
+    await expect(style.opacity).toBe("1");
+    await expect(style.backgroundColor).not.toBe("rgb(251, 255, 83)");
   },
 };
 
