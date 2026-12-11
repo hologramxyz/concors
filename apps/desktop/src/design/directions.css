@@ -117,6 +117,8 @@
   /* Every surface is solid in v3; reduced.css still pins overlays and the sidebar to these. */
   --dl-overlay-solid: var(--popover);
   --dl-sidebar-solid: var(--sidebar);
+  --dl-composer-bg: var(--background);
+  --dl-composer-solid: var(--background);
 
   /* The List / Board switch: a highlight that slides between its halves. */
   --dl-switch-bg: color-mix(in srgb, var(--muted) 50%, transparent);

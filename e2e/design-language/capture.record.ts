@@ -621,7 +621,43 @@ function contrastProbe(): ContrastMiss[] {
  * The Supervisor's character (its own art) is left out. Runs in the page.
  */
 function banProbe() {
-  const found: Record<string, string[]> = { gradient: [], blur: [], shadow: [], font: [] };
+  // Round 4: shadows up to 16px and 6%; blur only on the glass layers, never inside a scrolling
+  // list, at most three at once; in dark, every colour with a hue is listed (brand and status
+  // marks are expected there, any grey with a hue is not).
+  const found: Record<string, string[]> = {
+    gradient: [],
+    blur: [],
+    shadow: [],
+    font: [],
+    glassCount: [],
+    tint: [],
+  };
+  const GLASS =
+    ".sidebar-shell > nav, .agent-composer-form, [data-slot='dropdown-menu-content'], [data-slot='dropdown-menu-sub-content'], [data-slot='hover-card-content'], [data-slot='popover-content'], [data-slot='toast'], [data-slot='tooltip-content'], [data-needs-you-popup], [data-needs-you-reply] > div";
+  const dark = document.documentElement.classList.contains("dark");
+  let glass = 0;
+  const scrolls = (element: Element) => {
+    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+      const o = getComputedStyle(parent).overflowY;
+      if ((o === "auto" || o === "scroll") && parent.scrollHeight > parent.clientHeight + 1)
+        return true;
+    }
+    return false;
+  };
+  const hue = (color: string) => {
+    if (alpha(color) === 0) return false;
+    const inner = color.slice(color.indexOf("(") + 1, -1).split("/")[0] ?? "";
+    const parts = inner
+      .replace(/^srgb\s+/, "")
+      .split(/[\s,]+/)
+      .filter(Boolean)
+      .map((v) => parseFloat(v));
+    if (color.startsWith("oklch")) return (parts[1] ?? 0) > 0.012;
+    if (color.startsWith("oklab")) return Math.hypot(parts[1] ?? 0, parts[2] ?? 0) > 0.012;
+    const scale = color.startsWith("color(") ? 255 : 1;
+    const [r = 0, g = 0, b = 0] = parts.map((v) => v * scale);
+    return Math.max(r, g, b) - Math.min(r, g, b) > 4;
+  };
   const seen = new Set<string>();
   const note = (kind: string, text: string) => {
     const key = `${kind}:${text}`;
@@ -671,11 +707,16 @@ function banProbe() {
         if (colors.some((c) => alpha(c) > 0) && new Set(colors).size > 1)
           note("gradient", `${name(element)}${pseudo}`);
       }
-      if (s.backdropFilter && !/^(none|blur\(0px\))$/.test(s.backdropFilter))
-        note("blur", `${name(element)}${pseudo}: ${s.backdropFilter}`);
+      if (s.backdropFilter && !/^(none|blur\(0px\))$/.test(s.backdropFilter)) {
+        if (pseudo || !element.matches(GLASS) || scrolls(element))
+          note("blur", `${name(element)}${pseudo}: ${s.backdropFilter}`);
+        else glass++;
+      }
+      if (dark)
+        for (const color of [s.backgroundColor, pseudo ? "" : s.color].filter(Boolean))
+          if (hue(color)) note("tint", `${color}: ${name(element)}${pseudo}`);
       if (s.boxShadow && s.boxShadow !== "none")
         for (const shadow of s.boxShadow.split(/,(?![^(]*\))/)) {
-          if (shadow.includes("inset")) continue;
           const color = shadow.match(COLOR)?.[0] ?? "rgb(0,0,0)";
           const lengths = shadow
             .replace(color, "")
@@ -684,8 +725,8 @@ function banProbe() {
             .map((v) => parseFloat(v));
           const blur = lengths[2] ?? 0;
           const a = alpha(color);
-          // A hairline ring (no blur) is an edge, not a shadow.
-          if (a > 0 && blur > 0 && (blur > 8 || a > 0.081))
+          // A hairline ring (no blur) is an edge, not a shadow; an inner shade is a shadow too.
+          if (a > 0 && blur > 0 && (shadow.includes("inset") || blur > 16 || a > 0.061))
             note("shadow", `${name(element)}${pseudo}: ${shadow.trim()}`);
         }
     }
@@ -697,5 +738,6 @@ function banProbe() {
       if (!/^Geist/.test(family)) note("font", `${family}: ${name(element)}`);
     }
   }
+  if (glass > 3) found["glassCount"]?.push(String(glass));
   return found;
 }

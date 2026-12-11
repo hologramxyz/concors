@@ -4,8 +4,8 @@
  * Last of the design layer, so it wins over every look (doubly specific, and after them).
  *
  * Reduced motion: every look collapses to instant changes; nothing drifts, breathes or sweeps.
- * Reduced transparency: overlays and the sidebar are pinned to their solid colours and the scrim
- * is never blurred. Every v3 surface is already solid; this keeps it so if a look changes.
+ * Reduced transparency: every glass layer (the sidebar, the composer, overlays) is pinned to its
+ * solid colour, nothing is blurred, and the scrim is never blurred.
  */
 @media (prefers-reduced-motion: reduce) {
   :root[data-design][data-design] {
@@ -39,5 +39,22 @@
     --dl-scrim-blur: 0px;
     --dl-overlay-bg: var(--dl-overlay-solid);
     --dl-sidebar-bg: var(--dl-sidebar-solid);
+    --dl-composer-bg: var(--dl-composer-solid);
+    --dl-glass-blur: 0px;
+  }
+  :root[data-design][data-design]
+    :is(
+      .sidebar-shell > nav,
+      .agent-composer-form,
+      [data-slot="dropdown-menu-content"],
+      [data-slot="dropdown-menu-sub-content"],
+      [data-slot="hover-card-content"],
+      [data-slot="popover-content"],
+      [data-slot="toast"],
+      [data-slot="tooltip-content"],
+      [data-needs-you-popup],
+      [data-needs-you-reply] > div
+    ) {
+    backdrop-filter: none;
   }
 }

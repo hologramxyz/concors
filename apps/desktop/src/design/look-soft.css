@@ -1,5 +1,10 @@
 /*
- * EXPLORATION ONLY: branch explore/design-language-v3, never merged.
+ * EXPLORATION ONLY: branches explore/design-language-v3 and -v4, never merged.
+ *
+ * Round 4 refines Soft (see directions-v4.md): no hard shadows, glass on the floating and edge
+ * layers, a monochrome dark mode, spacing instead of lines, and brand palettes (palettes.css).
+ *
+ * The round 3 description follows:
  *
  * SOFT. Light neomorphism, kept clean: one pale tone for the whole window, and surfaces that sit one
  * step lighter with no borders. A raised surface is a 1px top highlight plus one small soft shadow
@@ -30,9 +35,13 @@
   --sidebar-border: transparent;
   --selection: #d6dbe8;
 
-  --dl-raise: inset 0 1px 0 rgb(255 255 255 / 0.85), 0 2px 8px rgb(30 34 48 / 0.06);
-  --dl-raise-hover: inset 0 1px 0 rgb(255 255 255 / 0.85), 0 2px 8px rgb(30 34 48 / 0.08);
-  --dl-press: inset 0 1px 2px rgb(30 34 48 / 0.08);
+  /* Round 4: no raised or pressed shadows. Depth is glass, surface tone and spacing. */
+  --dl-raise: 0 0 #0000;
+  --dl-raise-hover: 0 0 #0000;
+  --dl-press: 0 0 #0000;
+  /* A control's own fill, visible on every surface. */
+  --dl-control-fill: color-mix(in srgb, var(--foreground) 6%, transparent);
+  --dl-control-fill-hover: color-mix(in srgb, var(--foreground) 10%, transparent);
 
   --dl-display-weight: 600;
   --dl-page-title-size: 14px;
@@ -48,15 +57,29 @@
   --dl-sheet-border: transparent;
   --dl-sheet-shadow: 0 0 #0000;
 
-  --dl-overlay-bg: var(--popover);
-  --dl-overlay-edge: 0 0 #0000;
-  --dl-overlay-shadow: var(--dl-raise);
+  /* Glass: a neutral frosted layer, only on floating and edge layers (the sidebar, the composer,
+     menus, popovers, the toast, tooltips, the Needs you popup). Translucent, blurred, a 1px light
+     inner edge and one ambient shadow (16px, 6%), never a coloured backdrop. Reduced transparency
+     makes every one solid (reduced.css). */
+  --dl-glass-blur: 20px;
+  --dl-glass: rgb(255 255 255 / 0.76);
+  --dl-glass-edge: inset 0 0 0 1px rgb(255 255 255 / 0.6);
+  --dl-ambient: 0 6px 16px rgb(0 0 0 / 0.06);
+  --dl-sidebar-bg: rgb(255 255 255 / 0.35);
+  --dl-sidebar-solid: var(--sidebar);
+  --dl-composer-bg: var(--dl-glass);
+  --dl-composer-solid: var(--card);
+
+  --dl-overlay-bg: var(--dl-glass);
+  --dl-overlay-solid: var(--popover);
+  --dl-overlay-edge: var(--dl-glass-edge);
+  --dl-overlay-shadow: var(--dl-ambient);
   --dl-overlay-radius: 16px;
-  --dl-dialog-shadow: var(--dl-raise);
+  --dl-dialog-shadow: var(--dl-ambient);
   --dl-dialog-radius: 20px;
   --dl-scrim: rgb(30 34 48 / 0.12);
   --dl-scrim-blur: 0px;
-  --dl-toast-shadow: var(--dl-raise);
+  --dl-toast-shadow: var(--dl-ambient);
 
   --dl-card-bg: var(--card);
   --dl-card-border: transparent;
@@ -75,9 +98,9 @@
 
   --dl-composer-radius: 22px;
   --dl-composer-border: transparent;
-  --dl-composer-shadow: var(--dl-raise);
-  --dl-composer-shadow-focus:
-    var(--dl-press), 0 0 0 1px color-mix(in srgb, var(--link) 45%, transparent);
+  --dl-composer-shadow: var(--dl-glass-edge), var(--dl-ambient);
+  --dl-small-shadow: 0 0 #0000;
+  --dl-composer-shadow-focus: var(--dl-glass-edge), var(--dl-ambient);
   --dl-control-radius: 999px;
   --dl-item-radius: 10px;
 
@@ -87,7 +110,7 @@
   --dl-switch-pad: 3px;
   --dl-switch-thumb: var(--foreground);
   --dl-switch-thumb-ink: #ffffff;
-  --dl-switch-thumb-shadow: 0 1px 4px rgb(30 34 48 / 0.08);
+  --dl-switch-thumb-shadow: 0 0 #0000;
   --dl-switch-thumb-radius: 999px;
 
   --dl-text-tiny: 11px;
@@ -151,12 +174,11 @@
   --sidebar-accent: #292a2f;
   --selection: #343a4c;
 
-  --dl-raise: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 2px 8px rgb(0 0 0 / 0.08);
-  --dl-raise-hover: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 2px 8px rgb(0 0 0 / 0.08);
-  --dl-press: inset 0 1px 2px rgb(0 0 0 / 0.08);
   --dl-scrim: rgb(0 0 0 / 0.35);
+  --dl-glass: rgb(40 40 40 / 0.8);
+  --dl-glass-edge: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  --dl-sidebar-bg: rgb(255 255 255 / 0.02);
   --dl-switch-thumb-ink: #1b1c20;
-  --dl-switch-thumb-shadow: 0 1px 4px rgb(0 0 0 / 0.08);
   --dl-rule: rgb(255 255 255 / 0.06);
   --dl-hover-fill: rgb(255 255 255 / 0.05);
   --dl-picked-edge: inset 0 0 0 1px rgb(255 255 255 / 0.22);
@@ -173,34 +195,75 @@
 }
 :root[data-design="soft"] nav[aria-label="Primary"] .bg-sidebar-accent {
   background-color: var(--foreground);
-  box-shadow: 0 1px 4px rgb(30 34 48 / 0.08);
 }
 :root[data-design="soft"] nav[aria-label="Primary"] :is(.bg-sidebar-accent, .bg-sidebar-accent *) {
   color: var(--background);
 }
 
-/* The Supervisor's summary: one raised surface, its rows split by hairlines. */
+/* The Supervisor's summary: one surface in the card tone. */
 :root[data-design="soft"] [data-chat-cards] {
   background-color: var(--card);
-  box-shadow: var(--dl-raise);
 }
 
-/* Buttons: pills. Outline ones are light raised pills; any button gives a faint inner shade when
-   pressed. The primary stays the ink pill. */
+/* Buttons: pills. Outline ones are a faint fill of the text colour, so they show on any surface
+   with no shadow; pressed, they shrink a little. The primary is the brand pill. */
 :root[data-design="soft"] [data-slot="button"][data-variant="outline"] {
   border-color: transparent;
-  background-color: var(--card);
-  box-shadow: var(--dl-raise);
+  background-color: var(--dl-control-fill);
+  box-shadow: none;
 }
 :root[data-design="soft"] [data-slot="button"][data-variant="outline"]:hover {
-  box-shadow: var(--dl-raise-hover);
+  background-color: var(--dl-control-fill-hover);
 }
-:root[data-design="soft"] [data-slot="button"]:active:not(:disabled) {
-  box-shadow: var(--dl-press);
-}
-/* Fields sit pressed into their surface. */
+/* Fields: a faint fill, no inner shade. */
 :root[data-design="soft"] :is([data-slot="input"], [data-slot="input-group"]) {
   border-color: transparent;
-  background-color: var(--muted);
-  box-shadow: var(--dl-press);
+  background-color: var(--dl-control-fill);
+  box-shadow: none;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Glass (round 4)
+ *
+ * On the floating and edge layers only. The sidebar's glass shows the canvas behind it. Menus,
+ * popovers, the toast, tooltips and the Needs you popup show the page passing beneath. At most
+ * three layers are blurred at once: the sidebar, the composer and one overlay; while any overlay
+ * is open the composer turns solid, so an overlay and its sub-menu still keep to three. Nothing
+ * inside a scrolling list is ever blurred.
+ * --------------------------------------------------------------------------------------------- */
+:root[data-design="soft"] .sidebar-shell > nav {
+  backdrop-filter: blur(var(--dl-glass-blur));
+}
+:root[data-design="soft"]
+  :is(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="hover-card-content"],
+    [data-slot="popover-content"],
+    [data-slot="toast"],
+    [data-slot="tooltip-content"],
+    [data-needs-you-popup],
+    [data-needs-you-reply] > div
+  ) {
+  background-color: var(--dl-overlay-bg);
+  backdrop-filter: blur(var(--dl-glass-blur));
+}
+:root[data-design="soft"] [data-slot="tooltip-content"] {
+  box-shadow: var(--dl-overlay-edge), var(--dl-overlay-shadow);
+}
+:root[data-design="soft"] .agent-composer-form {
+  background-color: var(--dl-composer-bg);
+  backdrop-filter: blur(var(--dl-glass-blur));
+}
+:root[data-design="soft"]:has(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="popover-content"],
+    [data-slot="hover-card-content"],
+    [data-slot="tooltip-content"],
+    [data-slot="toast"],
+    [data-needs-you-popup]
+  )
+  .agent-composer-form {
+  background-color: var(--dl-composer-solid);
+  backdrop-filter: none;
 }
