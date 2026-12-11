@@ -54,7 +54,8 @@
   --ds-radius-lg: 14px;
   --ds-radius-pill: 999px;
   --ds-font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --ds-font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --ds-font-mono:
+    "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --ds-font-size-12: 12px;
   --ds-font-size-13: 13px;
   --ds-font-size-14: 14px;

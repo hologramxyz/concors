@@ -2,7 +2,8 @@
 
 Settings → Appearance has seven bundled palettes: **Concors, Cobalt, Dusk, Forest,
 Rose, Sand, and Ocean**. Light / Dark / System controls the mode independently of the
-palette. The existing Concors appearance remains the default. Every palette includes
+palette. Concors remains the default; its look is the design system's own tokens (Soft with the Signal
+palette, `docs/design-system/README.md`), and the other palettes map onto the same semantic tokens. Every palette includes
 both modes, and the supplied text and primary-button color pairs have contrast tests.
 
 Colors apply to workspace surfaces, sidebars, agent chats, menus, terminals, and file editors.

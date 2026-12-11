@@ -8,11 +8,19 @@ optional color palettes and custom theme files; see [Color themes](themes.md). S
 Concors restores the original styles. Palette choices preserve the typography, spacing,
 and geometric brand mark.
 
-- Primary actions use ink with white labels in light mode, and light gray with dark labels in dark mode.
-- Selected controls, focus rings, resize handles, badges, and links use neutral foreground colors.
-- Native form controls inherit the same neutral accent. Text selection uses soft gray in both themes.
-- The default application retains its paper surfaces, Geist typography, and geometric brand mark.
-  Cobalt is available as an optional palette inspired by the landing page.
+The default look comes from the design system (`docs/design-system/README.md`): Soft with the
+Signal palette.
+
+- Primary actions are the brand yellow with ink labels, in both modes. Yellow is always a fill with
+  ink on it, never text or a thin line on paper.
+- The selected sidebar row is an ink pill with white text in light, a white pill with ink text in
+  dark. The Needs-you count is a lilac pill with ink text.
+- Focus rings are ink in light and yellow in dark. Links are ink (white in dark) and underlined.
+- Surfaces are neutral greys mixed from ink and paper in light, and neutral greys with red = green =
+  blue in dark. Groups are set apart by space, not lines. Text selection is lilac in light and
+  neutral grey in dark.
+- Geist typography and the geometric brand mark stay. Cobalt and the other palettes remain
+  optional colour themes.
 - Geist and Geist Mono are bundled locally for offline desktop/mobile use.
 - The sign-in wordmark and browser favicon reuse the current geometric brand mark.
 
@@ -29,8 +37,7 @@ Application-specified indexed and true-color values are preserved.
 
 ## Desktop text sizes
 
-The root remains 13px to preserve the compact rem-based spacing. Tailwind text-size tokens use
-explicit pixel values so `text-xs` actually renders at 12px, rather than 9.75px. Both sidebars, tabs,
-and compact navigation use `text-ui` (13px); supporting metadata uses 12px; body controls and code
-use 14px; chat prose uses 16px. Terminal text uses 12px with a block cursor; the code editor uses 14px. Inline code may use a
+The root remains 13px to preserve the compact rem-based spacing. The type scale is four sizes from
+the design system: 12px for metadata, 13px (`text-ui`) for sidebars, tabs and compact navigation,
+14px for body controls, code and chat prose, and 15px for page and dialog titles. Terminal text uses 12px with a block cursor; the code editor uses 14px. Inline code may use a
 relative size, but fenced code inherits its block's full size.

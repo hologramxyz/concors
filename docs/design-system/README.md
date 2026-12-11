@@ -1,0 +1,171 @@
+# The Concors design system
+
+This is the one place the desktop app, the phone layout and the browser build take their look from.
+It has two parts:
+
+- **design tokens**, the single source of truth for every value;
+- **shared components** built only from those tokens, documented and tested in Storybook.
+
+The look is **Soft with the Signal palette**: neutral surfaces, one brand colour (yellow), groups
+set apart by space rather than lines, and glass only on floating layers.
+
+**To open Storybook,** run `pnpm --filter @concors/desktop storybook` and open
+<http://localhost:6006>. Start with **Foundations** (colour, contrast, type, spacing, radii, motion,
+glass, the ban list, and how yellow is used), then the **UI** components.
+
+## Principles
+
+1. **Minimal.** One surface per card and one brand colour. No decoration that carries no meaning.
+2. **Soft.** Depth comes from tone (canvas, surface, raised, sunken) and from glass on floating
+   layers. The only shadow is one soft ambient shadow under a floating layer.
+3. **Spacing over lines.** Groups are set apart by space (8px inside a group, 20 to 24px between
+   groups) and by a section label. Only four lines stay: the split-pane seam, the files sidebar's
+   edge, table cells, and the composer's edge.
+4. **One brand colour.** Yellow is always a fill with ink on it. Lilac marks the Needs-you count.
+   Everything else is neutral grey; dark greys have red = green = blue.
+5. **Readable.** Every text pair reaches 4.5:1 and every control 3:1, in light and dark. A test
+   checks this.
+
+### The ban list
+
+- Gradients and colour washes. The one exception is the 12px edge fade mask on scrolling chat.
+- Big or hard shadows, and glows.
+- Serif fonts, or any font other than Geist and Geist Mono.
+- Cards inside cards.
+- Tinted greys in dark mode.
+- "·" as a separator, and added helper text or labels.
+
+## Token layers
+
+All tokens live in `apps/desktop/src/design-system/tokens.ts`. `tokens.css` is generated from it,
+and `tokens.test.ts` fails if the two differ, so no value is written twice.
+
+| Layer         | What it holds                                                             | Examples                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Primitive** | Raw values. Only semantic and component tokens use them.                  | `--ds-color-yellow-500`, `--ds-color-dark-850`, `--ds-space-2` (8px), `--ds-radius-lg` (14px), `--ds-font-size-14`, `--ds-motion-duration-enter`, `--ds-blur-glass`, `--ds-z-modal`                                                                                                                                                                                                                                                 |
+| **Semantic**  | What a value is for, with a light and a dark value. Components use these. | `--ds-canvas`, `--ds-surface`, `--ds-surface-raised`, `--ds-surface-sunken`, `--ds-glass` and `--ds-glass-solid`, `--ds-text-primary`, `-secondary`, `-tertiary` and `-disabled`, `--ds-accent` (yellow) with `-hover`, `-pressed` and `--ds-text-on-accent`, `--ds-selected` and `--ds-on-selected`, `--ds-needs-you` (lilac), `--ds-focus-ring`, `--ds-border-subtle`, `--ds-status-*` with `-bg`, `--ds-scrim`, `--ds-edge-fade` |
+| **Component** | A value only one component needs.                                         | `--ds-composer-*`, `--ds-sidebar-row-*`, `--ds-segmented-*`, `--ds-toast-*`                                                                                                                                                                                                                                                                                                                                                         |
+
+### Using tokens
+
+- **In CSS:** `var(--ds-surface-raised)`.
+- **In Tailwind:** the semantic colours are Tailwind colours, for example `bg-surface`,
+  `bg-surface-raised`, `text-fg-secondary`, `bg-brand text-on-brand`,
+  `bg-selected text-on-selected`, `bg-needs-you text-on-needs-you`, `ring-focus`,
+  `bg-fill-hover` and `text-status-danger`. The scales are `p-ds-2`, `gap-ds-3`, `rounded-ds-lg`
+  and `text-ds-14`. Timing is `duration-(--ds-motion-duration-hover)` and `ease-ds-standard`.
+  Glass and floating surfaces are `ds-glass` and `ds-floating`.
+- **In TypeScript:** `ds["text-secondary"]` gives `var(--ds-text-secondary)`, and
+  `resolveSemantic("dark")` gives the literal values. The contrast check uses the literal values.
+
+`brand` is the design system's accent, because Tailwind's `accent` is shadcn's hover fill (kept as
+a deprecated alias).
+
+### Naming
+
+- Every token is `--ds-` followed by a kebab-case name.
+- A primitive is named by what it **is**: `color-dark-850`.
+- A semantic token is named by what it is **for**: `surface-raised`.
+- A component token starts with its component: `composer-edge`.
+- Text colours are `text-*` in CSS and `fg-*` in Tailwind, so the class does not read
+  `text-text-primary`.
+
+### Light, dark and colour themes
+
+- Light values sit on `:root` and dark values on `.dark`, the app's existing light/dark switch.
+- Settings → Appearance colour themes map onto the semantic tokens at run time
+  (`theme/color-theme.ts`). Each theme's accent becomes the brand fill and the focus ring.
+- **Concors**, the default, sets nothing: its look is the tokens themselves, which is Signal.
+
+### Old names are aliases
+
+The names the app used before (`--background`, `--foreground`, `--primary`, `--muted-foreground`,
+`--border`, `--sidebar`…) remain in `styles.css` as aliases of the semantic tokens, each marked
+deprecated. Screens that still read them take the new look without changes.
+
+Two of them change meaning:
+
+- `--border` is now `--ds-divider`, which is transparent. That is spacing over lines.
+- `--primary` stays ink, not yellow, because status dots, spinners and avatars draw with it. The
+  primary button reads `--ds-accent`.
+
+### The phone layout
+
+The phone layout uses the same tokens. Shared primitives grow to the 44px touch target
+(`--ds-size-touch`) under a coarse pointer. One exception: the phone's work area colour comes from
+the protocol (`mobileThemeBackground`), so the native shell around it matches, and it is still the
+old warm paper in light until that value changes.
+
+## Components
+
+Everything is in `apps/desktop/src/components/ui`, with a story beside each component. The story
+tests render every story in light and dark and fail on an accessibility violation, contrast
+included.
+
+| Component                          | What it is for                                                                                                                          |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Button                             | Primary (yellow), secondary and outline (a faint fill), ghost, destructive, link. Text actions are pills; icon-only buttons are square. |
+| Badge, Kbd                         | Labels and keys                                                                                                                         |
+| Input, Textarea, Input group       | Fields: a faint fill, no outline; focus draws the ring                                                                                  |
+| Tooltip, Hover card, Dropdown menu | Glass overlays                                                                                                                          |
+| Dialog, Mobile drawer              | Solid floating surface on a flat scrim; a bottom sheet on a phone                                                                       |
+| Command                            | Search and command list                                                                                                                 |
+| Separator                          | Keeps its place, draws nothing                                                                                                          |
+| Surface, Card                      | Tones; one surface per card                                                                                                             |
+| Glass surface                      | A frosted floating layer                                                                                                                |
+| Segmented control                  | List/Board style, with a sliding yellow thumb                                                                                           |
+| Tabs                               | One sliding indicator                                                                                                                   |
+| Sidebar item                       | Icon, label and trailing count. Selected is an ink pill, or white in dark.                                                              |
+| Count mark                         | The lilac Needs-you count, or a neutral count                                                                                           |
+| Status mark                        | Working, needs you, ready, done, failed                                                                                                 |
+| List row, List group               | Rows grouped by space under a section label                                                                                             |
+| Section label                      | The label that replaces a dividing line                                                                                                 |
+| Toast                              | A glass toast with a real exit (it stays mounted while it leaves)                                                                       |
+| Empty state, Skeleton              | Nothing yet; loading                                                                                                                    |
+| Composer shell                     | Glass with a visible edge, and the yellow send button                                                                                   |
+| Scroll area                        | Scrolling with the 12px edge fade                                                                                                       |
+
+## How to add a token
+
+1. Add it to `tokens.ts` in the right layer. Point a semantic or component token at a primitive
+   (`"{color.dark.850}"`), never at a new literal, unless it is a translucency.
+2. Run `pnpm --filter @concors/desktop tokens` to regenerate `tokens.css`.
+3. If text or a control is drawn in it or on it, add the pair to `design-system/contrast.ts`. The
+   contrast test also fails if a new colour token is measured nowhere.
+4. To use it in Tailwind, map it in the `@theme inline` block of `styles.css`.
+
+## How to add a component
+
+1. Build it in `components/ui` from tokens only: no hex, no `rgb()`, no Tailwind default shadow, no
+   arbitrary duration.
+2. Keep every state: hover, pressed, focus (`ring-focus`), selected, disabled, loading where it
+   applies, reduced motion (`motion-reduce:`) and reduced transparency (use `ds-glass`, which turns
+   solid).
+3. Write a story file with every state. The story tests run it in light and dark, with axe.
+4. If a screen already draws its own version, list it in the polish to-do
+   ([audit.md](audit.md)) rather than changing the screen in the same change.
+
+## Do and don't
+
+| Do                                                                        | Don't                                                                         |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Put ink text on a yellow fill.                                            | Use yellow text, a yellow icon or a thin yellow line on light paper (1.01:1). |
+| Show the selected sidebar row as an ink pill, or white in dark.           | Make it yellow beside the yellow Supervisor.                                  |
+| Show the Needs-you count as a lilac pill with ink text.                   | Show the count as a yellow pill.                                              |
+| Give a card one surface and group its contents by space and a label.      | Put a filled box or a strip inside a card.                                    |
+| Separate groups with 20 to 24px of space.                                 | Draw a line between list rows or settings rows.                               |
+| Use glass on menus, popovers, tooltips, toasts and the composer.          | Use glass on cards, rows, the reading area, or inside a scrolling list.       |
+| Read timing from `--ds-motion-*`, and let reduced motion make it instant. | Hard-code `duration-200` or a `cubic-bezier`.                                 |
+| Use the status colours as marks and text.                                 | Fill a row or card with a status colour.                                      |
+| Use Geist, at 12, 13, 14 or 15px.                                         | Add a size or a typeface.                                                     |
+
+## Where things are
+
+|                        |                                                                                              |
+| ---------------------- | -------------------------------------------------------------------------------------------- |
+| Tokens                 | `apps/desktop/src/design-system/tokens.ts`, generating `tokens.css`                          |
+| Contrast check         | `apps/desktop/src/design-system/contrast.ts` and `.test.ts`                                  |
+| Foundations pages      | `apps/desktop/src/design-system/foundations/`                                                |
+| Components and stories | `apps/desktop/src/components/ui/`                                                            |
+| Audit and polish to-do | [audit.md](audit.md)                                                                         |
+| Screenshots            | `screens/design-system/app/` (the app) and `screens/design-system/components/` (every story) |
