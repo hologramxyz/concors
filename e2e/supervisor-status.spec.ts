@@ -796,6 +796,8 @@ test("with no chats at all, Overview shows its four groups at 0, and the Supervi
     }
     await expect(page.locator("[data-overview-list]")).not.toContainText(/sessions/i);
     await supervisorNav(page).click();
+    // Nothing waits: no "Needs you" pill under the Supervisor.
+    await expect(popup.locator("[data-needs-you-label]")).toHaveCount(0);
     const reply = replyOf(popup);
     await reply.waitFor();
     const welcome = popup.locator("[data-bot-welcome]");
