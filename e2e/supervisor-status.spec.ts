@@ -101,6 +101,7 @@ test("opening the Supervisor answers with one Needs you message whose lines open
       await expect(muted).toHaveClass(/text-muted-foreground/);
     await expect(lines.locator("svg").first()).toBeVisible();
     await expect(block).not.toContainText(/My pick|safe|your call|pnpm|git push/i);
+    await expect(answer.locator("[data-supervisor-pick]")).toHaveCount(0);
     // No cards and no sentence about what waits: only what is still running, in words.
     await expect(answer.locator("[data-chat-card]")).toHaveCount(0);
     const paragraphs = await paragraphsOf(answer);
@@ -329,6 +330,9 @@ test('"Allow the 2 safe requests", sent unchanged, answers only the safe approva
     );
     await expect(result.locator("[data-chat-card]")).toHaveCount(1);
     await expect(result.locator(`[data-chat-card="${cleanup.notes}"]`)).toBeVisible();
+    // Its card says where the chat stands; the pick stays in the Needs you dialog.
+    await expect(result.locator("[data-chat-card-state]")).toHaveText("Needs you");
+    await expect(result.locator("[data-supervisor-pick]")).toHaveCount(0);
     await expect(log.locator("[data-left-for-you]")).toHaveCount(0);
   } finally {
     daemon.close();

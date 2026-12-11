@@ -1,6 +1,5 @@
 import { PickLine } from "@/supervisor/pick-line";
 import { answerParts } from "@/supervisor/pick-text";
-import { pickLine } from "@/supervisor/explanation";
 import { copyChips, mentionSegments, splitSupervisorReferences } from "@/supervisor/reference-text";
 import { MentionChip } from "@/supervisor/mention-menu";
 import { failureWords } from "./failure-words";
@@ -1069,8 +1068,6 @@ function ChatCard({
   const state = group === "Needs you" ? "Needs you" : group === "Working" ? "Working" : "Finished";
   const files = entry.files ?? row?.files;
   const line = files ? `${state}, ${files} ${files === 1 ? "file" : "files"} changed` : state;
-  // While it waits, the Supervisor's pick takes the line, said as the popup says it.
-  const pick = group === "Needs you" && entry.pick ? pickLine(entry.pick) : "";
   return (
     <article
       aria-label={workspace ? `${entry.chat}, ${workspace}` : entry.chat}
@@ -1103,13 +1100,7 @@ function ChatCard({
             )}
           </span>
           <span data-chat-card-state="" className="truncate text-xs text-muted-foreground">
-            {pick ? (
-              <span data-supervisor-pick="">
-                My pick: <span className="text-foreground">{pick.replace(/^My pick: /, "")}</span>
-              </span>
-            ) : (
-              line
-            )}
+            {line}
           </span>
         </span>
         <GroupIcon group={group} failed={failed} />
