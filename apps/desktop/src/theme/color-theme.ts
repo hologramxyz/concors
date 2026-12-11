@@ -52,6 +52,7 @@ export function colorThemeTokens(
     "ds-focus-ring": c.accent,
     "ds-selected": c.foreground,
     "ds-on-selected": c.background,
+    "ds-border-default": c.border,
     "ds-border-subtle": c.border,
     "ds-border-control": c.border,
     "ds-fill-hover": c.muted,

@@ -151,8 +151,9 @@
   --ds-fill-hover: color-mix(in srgb, var(--ds-text-ink) 6%, transparent);
   --ds-fill-active: color-mix(in srgb, var(--ds-text-ink) 10%, transparent);
   --ds-divider: transparent;
-  --ds-border-subtle: color-mix(in srgb, var(--ds-text-ink) 12%, transparent);
-  --ds-border-control: color-mix(in srgb, var(--ds-text-ink) 16%, transparent);
+  --ds-border-default: color-mix(in srgb, var(--ds-text-ink) 8%, transparent);
+  --ds-border-subtle: color-mix(in srgb, var(--ds-text-ink) 4%, transparent);
+  --ds-border-control: color-mix(in srgb, var(--ds-text-ink) 8%, transparent);
   --ds-border-field: color-mix(in srgb, var(--ds-text-ink) 50%, transparent);
   --ds-border-field-focus: color-mix(in srgb, var(--ds-text-ink) 70%, transparent);
   --ds-status-success: var(--ds-color-success-light);
@@ -172,7 +173,7 @@
   --ds-page-title-leading: var(--ds-font-leading-16);
   --ds-page-title-weight: var(--ds-font-weight-medium);
   --ds-composer-bg: var(--ds-surface-raised);
-  --ds-composer-edge: 0 0 0 1px var(--ds-border-subtle);
+  --ds-composer-edge: 0 0 0 1px var(--ds-border-default);
   --ds-composer-radius: var(--ds-radius-xl);
   --ds-composer-padding: var(--ds-space-3);
   --ds-sidebar-row-height: var(--ds-size-control);
@@ -221,8 +222,9 @@
   --ds-fill-hover: color-mix(in srgb, var(--ds-text-ink) 6%, transparent);
   --ds-fill-active: color-mix(in srgb, var(--ds-text-ink) 10%, transparent);
   --ds-divider: transparent;
-  --ds-border-subtle: color-mix(in srgb, var(--ds-text-ink) 12%, transparent);
-  --ds-border-control: color-mix(in srgb, var(--ds-text-ink) 16%, transparent);
+  --ds-border-default: color-mix(in srgb, var(--ds-text-ink) 8%, transparent);
+  --ds-border-subtle: color-mix(in srgb, var(--ds-text-ink) 4%, transparent);
+  --ds-border-control: color-mix(in srgb, var(--ds-text-ink) 8%, transparent);
   --ds-border-field: color-mix(in srgb, var(--ds-text-ink) 45%, transparent);
   --ds-border-field-focus: color-mix(in srgb, var(--ds-text-ink) 65%, transparent);
   --ds-status-success: var(--ds-color-success-dark);
@@ -242,7 +244,7 @@
   --ds-page-title-leading: var(--ds-font-leading-16);
   --ds-page-title-weight: var(--ds-font-weight-medium);
   --ds-composer-bg: var(--ds-surface-raised);
-  --ds-composer-edge: 0 0 0 1px var(--ds-border-subtle);
+  --ds-composer-edge: 0 0 0 1px var(--ds-border-default);
   --ds-composer-radius: var(--ds-radius-xl);
   --ds-composer-padding: var(--ds-space-3);
   --ds-sidebar-row-height: var(--ds-size-control);

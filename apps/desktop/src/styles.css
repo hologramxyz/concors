@@ -72,6 +72,7 @@
   --color-fill-control: var(--ds-fill-control);
   --color-fill-hover: var(--ds-fill-hover);
   --color-fill-active: var(--ds-fill-active);
+  --color-border-default: var(--ds-border-default);
   --color-border-subtle: var(--ds-border-subtle);
   --color-border-control: var(--ds-border-control);
   --color-border-field: var(--ds-border-field);
@@ -495,7 +496,7 @@
 .chat-markdown th,
 .chat-markdown td {
   /* One of the four lines the design system keeps: a table needs its columns. */
-  border: 1px solid var(--ds-border-subtle);
+  border: 1px solid var(--ds-border-default);
   padding: 0.4rem 0.6rem;
 }
 
@@ -1376,14 +1377,14 @@ html[data-pane-resizing="row"] * {
 
 /*
  * The four lines the design system keeps (the shared --border is clear): the split-pane seam and
- * the files sidebar's edge, where two scrolling areas meet, on --ds-border-subtle; table cells in
+ * the files sidebar's edge, where two scrolling areas meet, on --ds-border-default; table cells in
  * chat (above, with .chat-markdown); and the composer's faint edge (below).
  */
 .pane-resize-handle {
-  background-color: var(--ds-border-subtle);
+  background-color: var(--ds-border-default);
 }
 .files-sidebar-content {
-  border-color: var(--ds-border-subtle);
+  border-color: var(--ds-border-default);
 }
 /* The app's composer, as the design system's Composer shell: the raised surface, 24px corners,
    12px padding, one faint 1px edge and no shadow. No focus treatment at all (the caret shows
@@ -1396,7 +1397,7 @@ html[data-pane-resizing="row"] * {
 }
 .agent-composer-form,
 .agent-composer-form:focus-within {
-  border-color: var(--ds-border-subtle);
+  border-color: var(--ds-border-default);
 }
 .agent-composer-form[data-dropping] {
   border-color: var(--ds-focus-ring);

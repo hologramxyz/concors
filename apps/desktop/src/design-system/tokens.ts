@@ -227,11 +227,13 @@ export const semantic = {
   "fill-control": both(mix("text-ink", "6%")),
   "fill-hover": both(mix("text-ink", "6%")),
   "fill-active": both(mix("text-ink", "10%")),
-  // Lines: none by default. border-subtle is only for the kept lines (the split-pane seam, the
-  // files sidebar's edge, table cells); border-field outlines fields and the composer.
+  // Lines: none by default. Where a line stays it is 1px and faint: border-default (8% of the
+  // ink) for the kept lines (the split-pane seam, the files sidebar's edge, table cells, the
+  // composer's edge), border-subtle (4%) for quieter splits. Field outlines keep their own 3:1.
   divider: both("transparent"),
-  "border-subtle": both(mix("text-ink", "12%")),
-  "border-control": both(mix("text-ink", "16%")),
+  "border-default": both(mix("text-ink", "8%")),
+  "border-subtle": both(mix("text-ink", "4%")),
+  "border-control": both(mix("text-ink", "8%")),
   // The outline of a field (input, textarea, input group, the composer): at least 3:1 against
   // every surface it sits on, so it is plain where to type. A mix of the text colour, so colour
   // themes keep it in step. Cards, rows and panels have no outline.
@@ -266,7 +268,7 @@ export const component = {
   // treatment (the caret shows focus). Exempt from the field outline's 3:1: the raised surface
   // already sets it apart from the page.
   "composer-bg": both("var(--ds-surface-raised)"),
-  "composer-edge": both("0 0 0 1px var(--ds-border-subtle)"),
+  "composer-edge": both("0 0 0 1px var(--ds-border-default)"),
   "composer-radius": both("{radius.xl}"),
   "composer-padding": both("{space.3}"),
   "sidebar-row-height": both("{size.control}"),

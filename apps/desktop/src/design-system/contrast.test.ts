@@ -26,6 +26,7 @@ describe("semantic token contrast", () => {
       "text-ink",
       "fill-control",
       "divider",
+      "border-default",
       "border-subtle",
       "border-control",
       "scrim",
