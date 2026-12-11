@@ -151,6 +151,15 @@ test("design system fixes capture", async ({ page }, info) => {
       await expect(page.getByRole("heading", { level: 2, name: "Pull requests" })).toBeVisible();
       await away();
     });
+    await shot("07-sidebar", async () => {
+      await sidebar.getByText("Star Catcher").first().hover();
+    });
+    await shot("08-menu", async () => {
+      await page.getByRole("button", { name: /^Account:/ }).click();
+      await expect(page.getByRole("menu")).toBeVisible();
+      await page.waitForTimeout(300);
+    });
+    await page.keyboard.press("Escape");
     await shot("06-settings", async () => {
       await page.getByRole("button", { name: /^Account:/ }).click();
       await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
