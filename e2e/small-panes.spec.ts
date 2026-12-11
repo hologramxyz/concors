@@ -200,7 +200,9 @@ test("the wheel over a short pane's composer scrolls the pane, unless a long dra
   }
 });
 
-test("the agent chips show whole or not at all", async ({ page }) => {
+test("the agent chips show with their words, then as their marks alone, then not at all", async ({
+  page,
+}) => {
   test.setTimeout(60_000);
   const { directory, pane } = await chatOverAnotherPane(page, "Chip row");
   try {
@@ -208,6 +210,8 @@ test("the agent chips show whole or not at all", async ({ page }) => {
     const chips = pane.locator('[aria-label="Start with"]');
     await expect(chips).toBeVisible();
     const first = chips.locator("button").first();
+    const names = await chips.locator("[data-start-label]").allTextContents();
+    expect(names.length).toBeGreaterThan(0);
     await page.getByRole("button", { name: "Pane actions", exact: true }).first().click();
     await page.getByRole("menuitem", { name: "Split horizontally", exact: true }).click();
     // The closed menu gives focus back to its button, which the split keeps; then the divider
@@ -216,11 +220,12 @@ test("the agent chips show whole or not at all", async ({ page }) => {
     await expect(pane.getByRole("button", { name: "Pane actions", exact: true })).toBeFocused();
     const handle = page.getByRole("separator", { name: "Resize split" });
     await handle.focus();
-    let sawHidden = false;
-    for (let step = 0; step < 8; step++) {
+    const ways: string[] = [];
+    for (let step = 0; step < 9; step++) {
       const state = await chips.evaluate((row) => {
         const area = row.getBoundingClientRect();
         const space = row.closest(".start-space")?.getBoundingClientRect();
+        const labels = [...row.querySelectorAll("[data-start-label]")];
         return {
           visible: getComputedStyle(row).visibility === "visible",
           inside:
@@ -231,19 +236,33 @@ test("the agent chips show whole or not at all", async ({ page }) => {
           oneRow:
             new Set([...row.children].map((chip) => Math.round(chip.getBoundingClientRect().top)))
               .size === 1,
+          // A word that is only said, not shown, is laid out at 1px.
+          words: labels.every((label) => label.getBoundingClientRect().width > 1),
+          marks: [...row.querySelectorAll("button svg")].every(
+            (mark) => mark.getBoundingClientRect().width > 0,
+          ),
         };
       });
       expect(state.oneRow).toBe(true);
+      expect(state.marks).toBe(true);
+      const way = !state.visible ? "none" : state.words ? "words" : "marks";
+      if (ways.at(-1) !== way) ways.push(way);
       if (state.visible) expect(state.inside).toBe(true);
-      else {
-        sawHidden = true;
+      else
         // Out of sight is out of the Tab order too.
         await expect(first).toBeHidden();
+      if (way === "marks") {
+        // Each still says its name, and shows it as its tooltip.
+        for (const name of names)
+          await expect(chips.getByRole("button", { name, exact: true })).toBeVisible();
+        await first.hover();
+        await expect(page.getByRole("tooltip")).toHaveText(names[0] ?? "");
+        await handle.focus();
       }
       await page.keyboard.press("ArrowLeft");
       await page.waitForTimeout(150);
     }
-    expect(sawHidden).toBe(true);
+    expect(ways).toEqual(["words", "marks", "none"]);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
