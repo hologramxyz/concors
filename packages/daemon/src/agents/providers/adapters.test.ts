@@ -1480,6 +1480,53 @@ it("says why an Antigravity turn ended without a reply, instead of ending in sil
   ]);
 });
 
+it("gives up an Antigravity session whose process exited, so the next prompt resumes it", async () => {
+  const process = child();
+  new AgentSideConnection(
+    () => ({
+      initialize: async () => ({
+        protocolVersion: PROTOCOL_VERSION,
+        agentCapabilities: {},
+        authMethods: [],
+      }),
+      authenticate: async () => ({}),
+      newSession: async () => ({ sessionId: "s1" }),
+      cancel: async () => {
+        /* Not exercised. */
+      },
+      // As agy's front answers once the worker serving the session dies.
+      prompt: async () => {
+        throw new RequestError(
+          -32603,
+          "The Antigravity process serving this session exited unexpectedly",
+        );
+      },
+    }),
+    ndJsonStream(
+      Writable.toWeb(process.stdout as PassThrough),
+      Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+    ),
+  );
+  const provider = new AcpProvider(
+    tmpdir(),
+    async () => ({ decision: "decline" }),
+    { id: "antigravity", label: "Antigravity", engine: "acp", command: ["fixture"], enabled: true },
+    () => process,
+  );
+  const failures: string[] = [];
+  provider.onFailure((error) => failures.push(error.message));
+  const { notifications } = observe(provider);
+  await provider.initialize();
+  await provider.request("thread/start", {});
+  await provider.request("turn/start", turn);
+  await expect
+    .poll(() => failures)
+    .toEqual(["The Antigravity process serving this session exited unexpectedly"]);
+  expect(
+    object(notifications.find((n) => n.method === "turn/completed")!.params["turn"])["status"],
+  ).toBe("failed");
+});
+
 it("learns every Antigravity model's efforts, not only the one agy starts on", async () => {
   const process = child();
   const efforts: Record<string, { options: string[]; current: string }> = {

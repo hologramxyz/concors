@@ -980,6 +980,11 @@ export class AcpProvider extends EventProvider {
       })
       .catch((error: Error) => {
         if (current()) this.finish(error.message);
+        // agy's process for this session exited (as when it runs out of memory): the session is
+        // gone from this connection, and every later prompt would fail with "Session not found".
+        // Ending this agent lets the chat's next prompt resume the session in a fresh one.
+        if (/exited unexpectedly|Session not found/i.test(String(error.message)))
+          this.fail(new Error(error.message));
       });
   }
   /**
