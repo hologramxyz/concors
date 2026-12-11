@@ -2772,22 +2772,21 @@ describe("status message and Allow all", () => {
     const tests = await waiting(f, "Please approve the test command");
     const push = await waiting(f, "Please approve the push");
     const question = await waiting(f, "I have a question");
-    for (const text of [
-      "Why does the test run need my call?",
-      "What needs me?",
-      "Why is the push waiting?",
-      "Is anything waiting on me?",
-    ]) {
+    for (const text of ["Why does the test run need my call?", "Why is the push waiting?"]) {
       const answer = await reply(text);
       expect(answer, text).not.toMatch(/nothing (?:is )?waiting/i);
       expect(answer, text).toContain("3 things need you");
       for (const id of [tests.id, push.id, question.id])
         expect(answer, text).toContain(`concors://session/${id}`);
-      // The picks are on the cards, so the list leaves them out, as the instructions ask.
-      expect(answer, text).toContain("wants to run its tests. Safe to allow.\n");
-      expect(answer, text).not.toContain("My pick");
+      expect(answer, text).toContain("wants to run its tests. Safe to allow.");
       expect(answer, text).toContain("Your call");
     }
+    // Asked what needs them, it lists nothing: the Needs you message above already does, as the
+    // instructions say. One short sentence with the count.
+    for (const text of ["What needs me?", "Is anything waiting on me?"])
+      expect(await reply(text), text).toBe(
+        "3 things need you, listed in the Needs you message above.",
+      );
     // What the model read is the Overview of the moment, never saved in the chat.
     // The Supervisor's own provider, the first started.
     const input = f.providers[0]!.requests.filter((request) => request.method === "turn/start").map(
@@ -2807,9 +2806,12 @@ describe("status message and Allow all", () => {
       decision: "decline",
     });
     await expect.poll(() => f.store.agent(tests.id).pending.length).toBe(0);
-    const after = await reply("What needs me?");
+    const after = await reply("Why is the push waiting?");
     expect(after).toContain("2 things need you");
     expect(after).not.toContain(`concors://session/${tests.id}`);
+    expect(await reply("What needs me?")).toBe(
+      "2 things need you, listed in the Needs you message above.",
+    );
     // Nothing is approved or declined for the person by the Supervisor.
     expect(f.store.agent(push.id).pending).toHaveLength(1);
     expect(f.store.agent(question.id).pending).toHaveLength(1);

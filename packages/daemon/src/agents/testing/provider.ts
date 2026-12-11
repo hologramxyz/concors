@@ -359,21 +359,23 @@ export class TestAgentProvider implements AgentProvider {
       const from = lines.findIndex((line) => line.startsWith("Waiting on the person ("));
       const after = from < 0 ? [] : lines.slice(from + 1);
       const end = after.findIndex((entry) => !entry.startsWith("- "));
-      // Its instructions ask it to leave the picks out of such a list, as each card shows its own.
-      const withoutPicks = /leave out the picks/i.test(
-        (input["input"] as { text: string }[])[0]?.text ?? "",
-      );
-      const waiting = (end < 0 ? after : after.slice(0, end)).map((line) =>
-        withoutPicks ? line.replace(/ My pick: [^\n]*$/, "") : line,
-      );
+      const waiting = end < 0 ? after : after.slice(0, end);
+      const count = `${waiting.length === 1 ? "One thing needs" : `${waiting.length} things need`} you`;
+      // Its instructions say the Needs you message already lists what waits: asked what needs the
+      // person, it says how many in one sentence and points there; asked why, it explains.
+      const pointsUp =
+        !/\bwhy\b/i.test(text) &&
+        /don't list those items again/i.test((input["input"] as { text: string }[])[0]?.text ?? "");
       const turnId = this.turnId;
       setTimeout(
         () =>
           this.reply(
             turnId,
-            waiting.length
-              ? `${waiting.length === 1 ? "One thing needs" : `${waiting.length} things need`} you:\n\n${waiting.join("\n")}`
-              : "Nothing is waiting on you right now.",
+            !waiting.length
+              ? "Nothing is waiting on you right now."
+              : pointsUp
+                ? `${count}, listed in the Needs you message above.`
+                : `${count}:\n\n${waiting.join("\n")}`,
           ),
         5,
       );

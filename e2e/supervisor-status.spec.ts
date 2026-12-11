@@ -175,6 +175,18 @@ test("opening the Supervisor answers with one Needs you message whose lines open
     await expect(log.locator("[data-status-message]")).toHaveCount(messages + 1, {
       timeout: 20_000,
     });
+    // Asked what needs them, the Supervisor lists nothing again: one short sentence with the
+    // count, pointing to the Needs you message above.
+    await composer.fill("What needs me?");
+    await composer.press("Enter");
+    const said = log.getByText("2 things need you, listed in the Needs you message above.", {
+      exact: true,
+    });
+    await expect(said).toBeVisible({ timeout: 20_000 });
+    await expect(said.locator("xpath=ancestor::article[1]")).not.toContainText(/Game QA|\n- /);
+    await expect(
+      log.locator("li", { hasText: "wants to run its tests. Safe to allow." }),
+    ).toHaveCount(0);
   } finally {
     daemon.close();
     await cleanup();
