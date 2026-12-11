@@ -202,6 +202,12 @@ function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) {
           )}
         >
           <span className="block font-medium break-words">{t.title}</span>
+          {t.assigneeId && (
+            <span className="block truncate text-xs text-muted-foreground">
+              Assigned to{" "}
+              {view.members.find((m) => m.id === t.assigneeId)?.name ?? "a former member"}
+            </span>
+          )}
           {t.description && (
             <span className="mt-1 line-clamp-2 block text-xs text-muted-foreground">
               {t.description}
@@ -210,6 +216,7 @@ function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) {
           {author && (
             <span className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
               <AuthorAvatar author={author} size={14} />
+              {t.assigneeId ? "Created by " : ""}
               {author.kind === "bot" ? "@" + author.name : author.name}
             </span>
           )}
@@ -254,7 +261,15 @@ function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) {
         )}
         {!tasks.length && (
           <p className="px-4 pt-3 text-ui text-muted-foreground">
-            No tasks yet. Ask a bot in a channel to create one, or add one here.
+            Start with{" "}
+            <button
+              type="button"
+              className="font-medium text-foreground hover:underline"
+              onClick={() => setCreating("todo")}
+            >
+              a new task
+            </button>{" "}
+            or ask a bot to add one from chat.
           </p>
         )}
         {layout === "board" ? (
@@ -272,7 +287,7 @@ function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) {
                   onDragLeave={() => setOver((o) => (o === s.id ? null : o))}
                   onDrop={drop(s.id)}
                   className={cn(
-                    "flex w-[min(18rem,82vw)] shrink-0 snap-start flex-col rounded-xl p-1.5 transition-colors",
+                    "flex w-[min(18rem,82vw)] shrink-0 snap-start flex-col rounded-xl p-1.5 transition-colors sm:min-w-[12.5rem] sm:flex-1",
                     over === s.id && "bg-muted/60",
                   )}
                 >
@@ -292,7 +307,9 @@ function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) {
                       <Plus className="size-3.5" />
                     </button>
                   </h3>
-                  <ul className="min-h-12 space-y-2 pt-1">{rows.map(card)}</ul>
+                  <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto pt-1">
+                    {rows.map(card)}
+                  </ul>
                 </section>
               );
             })}
@@ -321,6 +338,13 @@ function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) {
                           >
                             <StageIcon stage={t.stage} />
                             <span className="min-w-0 flex-1 truncate">{t.title}</span>
+                            {t.assigneeId && (
+                              <span className="block truncate text-xs text-muted-foreground">
+                                Assigned to{" "}
+                                {view.members.find((m) => m.id === t.assigneeId)?.name ??
+                                  "a former member"}
+                              </span>
+                            )}
                             {author && <AuthorAvatar author={author} size={18} />}
                           </button>
                         </li>
@@ -348,7 +372,8 @@ function TaskPanel({
   view: TeamView;
   onMove: (s: TaskStage) => void;
 }) {
-  const { go } = useTeam();
+  const { go, team } = useTeam();
+  const [editing, setEditing] = useState(false);
   const author = authorOf(view, task);
   const stage = STAGES.find((s) => s.id === task.stage) ?? STAGES[0];
   return (
@@ -358,6 +383,17 @@ function TaskPanel({
     >
       <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
         <span className="flex-1 text-xs font-medium text-muted-foreground">Task</span>
+        <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
+          Edit task
+        </Button>
+        {editing && team && (
+          <NewTask
+            task={task}
+            teamId={team.id}
+            stage={task.stage}
+            onClose={() => setEditing(false)}
+          />
+        )}
         <Button variant="ghost" size="icon-sm" aria-label="Close task" onClick={() => go("tasks")}>
           <X />
         </Button>
@@ -390,6 +426,8 @@ function TaskPanel({
               </DropdownMenuContent>
             </DropdownMenu>
           </dd>
+          <dt className="text-muted-foreground">Assignee</dt>
+          <dd>{view.members.find((m) => m.id === task.assigneeId)?.name ?? "Unassigned"}</dd>
           <dt className="text-muted-foreground">Created by</dt>
           <dd className="flex items-center gap-2">
             {author ? (
@@ -412,12 +450,14 @@ function TaskPanel({
 }
 
 function NewTask({
+  task,
   teamId,
   stage,
   onClose,
 }: {
   teamId: string;
   stage: TaskStage;
+  task?: Task;
   onClose: () => void;
 }) {
   const { data, go } = useTeam();
@@ -435,12 +475,30 @@ function NewTask({
             setError("");
             try {
               const description = String(f.get("description") ?? "").trim();
-              const r = await api.teamCommand(teamId, {
-                kind: "task",
-                title: String(f.get("title") ?? "").trim(),
-                ...(description ? { description } : {}),
-                stage,
-              });
+              const title = String(f.get("title") ?? "").trim();
+              const assigneeId = String(f.get("assignee") ?? "") || null;
+              if (!title) throw new Error("Enter a title");
+              if (
+                task &&
+                title === task.title &&
+                description === (task.description ?? "") &&
+                assigneeId === (task.assigneeId ?? null)
+              ) {
+                onClose();
+                return;
+              }
+              const r = await api.teamCommand(
+                teamId,
+                task
+                  ? {
+                      kind: "update_task",
+                      id: task.id,
+                      ...(title !== task.title && { title }),
+                      ...(description !== (task.description ?? "") && { description }),
+                      ...(assigneeId !== (task.assigneeId ?? null) && { assigneeId }),
+                    }
+                  : { kind: "task", title, description, stage, assigneeId },
+              );
               await data.refresh();
               onClose();
               go("tasks", undefined, r.id);
@@ -452,18 +510,38 @@ function NewTask({
           }}
         >
           <DialogHeader>
-            <DialogTitle>New task</DialogTitle>
+            <DialogTitle>{task ? "Edit task" : "New task"}</DialogTitle>
             <DialogDescription>
               On the team’s board, in {STAGES.find((s) => s.id === stage)?.name}.
             </DialogDescription>
           </DialogHeader>
           <label className="grid gap-1.5 text-ui">
             Task title
-            <Input name="title" required maxLength={120} />
+            <Input defaultValue={task?.title} name="title" required maxLength={120} />
           </label>
           <label className="grid gap-1.5 text-ui">
             Description
-            <Textarea name="description" rows={3} maxLength={4000} />
+            <Textarea
+              defaultValue={task?.description ?? ""}
+              name="description"
+              rows={3}
+              maxLength={4000}
+            />
+          </label>
+          <label className="grid gap-1.5 text-ui">
+            Assignee
+            <select
+              name="assignee"
+              className="h-9 rounded-md border bg-background px-2"
+              defaultValue={task?.assigneeId ?? ""}
+            >
+              <option value="">Unassigned</option>
+              {data.data?.members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
           </label>
           {error && (
             <p role="alert" className="text-ui text-destructive">
@@ -475,7 +553,7 @@ function NewTask({
               Cancel
             </Button>
             <Button type="submit" disabled={busy}>
-              Create task
+              {task ? "Save changes" : "Create task"}
             </Button>
           </DialogFooter>
         </form>
