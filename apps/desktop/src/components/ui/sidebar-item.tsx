@@ -4,8 +4,8 @@ import { Slot } from "radix-ui";
 
 /**
  * A sidebar row: an icon, a label and an optional trailing count or mark. Selected, it is an ink
- * pill with white text in light and a white pill with ink text in dark (never yellow, which means attention);
- * hovered, a faint pill. 28px tall, 44px under a coarse pointer (the phone layout).
+ * pill with white text in light and a lighter neutral grey pill with white text in dark, so a
+ * yellow count keeps a clear edge (never yellow, which means attention); hovered, a faint pill. 28px tall, 44px under a coarse pointer (the phone layout).
  */
 function SidebarItem({
   icon,

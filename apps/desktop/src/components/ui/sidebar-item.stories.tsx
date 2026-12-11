@@ -8,7 +8,7 @@ const meta: Meta = { title: "UI/Sidebar item" };
 export default meta;
 type Story = StoryObj;
 
-/** Rows as the sidebar shows them: one selected (ink, or white in dark), one with a count. */
+/** Rows as the sidebar shows them: one selected (ink, or a lighter grey in dark), one with a count. */
 export const Rows: Story = {
   render: () => (
     <nav aria-label="Example sidebar" className="flex w-56 flex-col gap-0.5 bg-canvas p-2">

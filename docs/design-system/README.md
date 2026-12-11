@@ -30,8 +30,9 @@ glass, the ban list, attention and the primary action), then the **UI** componen
    (`--ds-attention-mark`, 3:1); on dark they are the yellow. Lilac is only for text selection.
    Everything else is neutral grey; dark greys have red = green = blue.
 5. **A monochrome primary, one per view.** The primary action is ink with white text in light and
-   white with ink text in dark; the send button, the List/Board thumb, the selected sidebar row
-   and the focus ring follow it. No button, switch, focus ring or selection is ever yellow. At
+   white with ink text in dark; the send button, the List/Board thumb and the focus ring follow
+   it. The selected sidebar row is an ink pill in light and a lighter grey pill with white text in
+   dark. No button, switch, focus ring or selection is ever yellow. At
    most one primary action per screen, popup or dialog. Actions on rows and cards are secondary
    (neutral) by default, and so are the answer buttons on Needs-you rows and cards. Foundations →
    Rules → Primary shows right and wrong side by side.
@@ -152,7 +153,7 @@ included.
 | Glass surface                      | A frosted floating layer                                                                                                                            |
 | Segmented control                  | List/Board style, with a sliding ink thumb (white in dark)                                                                                          |
 | Tabs                               | One sliding indicator                                                                                                                               |
-| Sidebar item                       | Icon, label and trailing count. Selected is an ink pill, or white in dark.                                                                          |
+| Sidebar item                       | Icon, label and trailing count. Selected is an ink pill, or a lighter grey pill with white text in dark.                                            |
 | Count mark                         | The yellow Needs-you count, or a neutral count                                                                                                      |
 | Status mark                        | Working, needs you, ready, done, failed                                                                                                             |
 | List row, List group               | Rows grouped by space under a section label                                                                                                         |
@@ -187,7 +188,7 @@ included.
 | Do                                                                                         | Don't                                                                         |
 | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
 | Put ink text on a yellow fill; use the amber for small marks on light.                     | Use yellow text, a yellow icon or a thin yellow line on light paper (1.01:1). |
-| Show the selected sidebar row as an ink pill, or white in dark.                            | Make it, or any button, switch or focus ring, yellow.                         |
+| Show the selected sidebar row as an ink pill, or a lighter grey pill in dark.              | Make it, or any button, switch or focus ring, yellow.                         |
 | Give a view one primary action; make row and card actions secondary.                       | Put a primary button on every row or card, or two in one dialog.              |
 | Show the Needs-you count, needs-you marks and attention notices in yellow, with ink on it. | Use yellow on a button, link, focus ring, switch or selection.                |
 | Show a disabled primary in neutral grey (`bg-surface-disabled text-fg-disabled`).          | Fade or dim the primary.                                                      |

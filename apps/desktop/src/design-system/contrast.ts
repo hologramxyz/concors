@@ -105,6 +105,12 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
   ...onEverySurface("status-neutral", "Neutral status mark", "control"),
   ...onEverySurface("focus-ring", "Focus ring", "control"),
   { fg: "selected", bg: "canvas", kind: "control", use: "Selected pill against the sidebar" },
+  {
+    fg: "needs-you",
+    bg: "selected",
+    kind: "control",
+    use: "Needs-you count against the selected pill",
+  },
   // Field outlines: an input, textarea or input group on any surface, against its own fill, and
   // the composer's edge on its own background (glass, measured as its solid fallback and as the
   // translucent glass over the work area).

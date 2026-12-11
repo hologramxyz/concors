@@ -318,8 +318,8 @@ function HeaderButton({
                   ...(content.icon === "account"
                     ? [
                         frame({ width: 28, height: 28 }),
-                        foregroundStyle(dark ? "#141414" : "#ffffff"),
-                        background(dark ? "#ededed" : "#20211f"),
+                        foregroundStyle(dark ? "#121212" : "#ffffff"),
+                        background(dark ? "#ededed" : "#121212"),
                         clipShape(...nativeButtonShape(corners)),
                       ]
                     : []),
@@ -441,8 +441,8 @@ function ControlFace({
         frame({ width: 44, height: 44 }),
         ...(primary
           ? [
-              foregroundStyle(dark ? "#141414" : "#ffffff"),
-              background(dark ? "#ededed" : "#20211f"),
+              foregroundStyle(dark ? "#121212" : "#ffffff"),
+              background(dark ? "#ededed" : "#121212"),
               clipShape(...nativeButtonShape(corners)),
               opacity(blocked ? 0.3 : 1),
             ]
@@ -515,7 +515,7 @@ function Control({
     <Host
       style={styles.control}
       colorScheme={dark ? "dark" : "light"}
-      seedColor={dark ? "#ededed" : "#20211f"}
+      seedColor={dark ? "#ededed" : "#121212"}
       ignoreSafeArea="all"
     >
       {id && options ? (
@@ -811,7 +811,7 @@ function Composer({
         accessibilityLabel={content.placeholder}
         placeholder={content.placeholder}
         placeholderTextColor={dark ? "#a3a3a3" : "#666"}
-        selectionColor={dark ? "#ededed" : "#20211f"}
+        selectionColor={dark ? "#ededed" : "#121212"}
         value={draft}
         editable={content.editable}
         multiline
@@ -820,7 +820,7 @@ function Composer({
         textAlignVertical="top"
         style={[
           styles.input,
-          { color: dark ? "#f5f5f5" : "#20211f" },
+          { color: dark ? "#f5f5f5" : "#121212" },
           expanded ? { height: height - toolbarHeight } : styles.collapsedInput,
         ]}
         onContentSizeChange={(event) => setTextHeight(event.nativeEvent.contentSize.height)}
@@ -965,7 +965,7 @@ function BillingControl({
     <Host
       style={styles.control}
       colorScheme={dark ? "dark" : "light"}
-      seedColor={dark ? "#ededed" : "#20211f"}
+      seedColor={dark ? "#ededed" : "#121212"}
       ignoreSafeArea="all"
     >
       <Button
@@ -1005,7 +1005,7 @@ function ContextControl({
     <Host
       style={styles.control}
       colorScheme={dark ? "dark" : "light"}
-      seedColor={dark ? "#ededed" : "#20211f"}
+      seedColor={dark ? "#ededed" : "#121212"}
       ignoreSafeArea="all"
     >
       <BottomSheet

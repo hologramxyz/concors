@@ -57,6 +57,7 @@ export const primitive = {
       200: "#d6d6d6",
       300: "#a6a6a6",
       400: "#8f8f8f",
+      450: "#666666",
       500: "#5e5e5e",
       600: "#3a3a3a",
       700: "#2c2c2c",
@@ -204,9 +205,11 @@ export const semantic = {
   attention: both("{color.yellow.500}"),
   "text-on-attention": both("{color.ink}"),
   "attention-mark": { light: "{color.amber.light}", dark: "{color.yellow.500}" },
-  // Selection: an ink pill in light, a white pill in dark; never the brand.
-  selected: { light: "{color.ink}", dark: "{color.dark.100}" },
-  "on-selected": { light: "{color.white}", dark: "{color.ink}" },
+  // Selection: an ink pill with white text in light; in dark a lighter neutral grey pill with
+  // white text, so it reads against the sidebar (3:1) and the yellow count keeps a clear edge.
+  // Never yellow.
+  selected: { light: "{color.ink}", dark: "{color.dark.450}" },
+  "on-selected": { light: "{color.white}", dark: "{color.white}" },
   "needs-you": both("{color.yellow.500}"),
   "on-needs-you": both("{color.ink}"),
   "focus-ring": { light: "{color.ink}", dark: "{color.dark.100}" },

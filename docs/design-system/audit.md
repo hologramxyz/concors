@@ -190,6 +190,13 @@ notices), through `CountMark tone="needs-you"`, `StatusMark status="needs-you"` 
   colour. Adopt `CountMark` and the attention fill.
 - **Phone workspace switcher** (`mobile/workspace-switcher.tsx`): the same `AttentionBadge`.
 
+### Composer: "API key" in amber
+
+The composer's provider control shows "API key" in amber text (`styles.css`,
+`.agent-control.agent-control-warning`, Tailwind amber 600 and 400). Polish round: make it neutral
+(`text-fg-secondary`), or, if it asks for the user's action, follow the attention rule (a yellow
+fill with ink text). Never amber or yellow text.
+
 ### Focus rings thicker than 1px
 
 Every edge in the design system is 1px, focus included: shared components, the composer and

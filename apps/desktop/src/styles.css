@@ -181,7 +181,7 @@
   /* Ink (white in dark): status dots, spinners and avatars draw with it. The primary button reads
      --ds-action. */
   --primary: var(--ds-text-primary); /* deprecated: --ds-text-primary or --ds-selected */
-  --primary-foreground: var(--ds-on-selected); /* deprecated: --ds-on-selected */
+  --primary-foreground: var(--ds-text-on-action); /* deprecated: --ds-text-on-action */
   --secondary: var(--raised-fill); /* deprecated: --ds-fill-active */
   --secondary-foreground: var(--ds-text-primary); /* deprecated */
   --muted: var(--raised-fill); /* deprecated: --ds-fill-active */

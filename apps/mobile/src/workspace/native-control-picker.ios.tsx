@@ -48,7 +48,7 @@ type Option = NonNullable<NativeControl["options"]>[number];
 type Page = Pick<NativeControl, "id" | "title" | "options"> & { disabled?: boolean };
 
 /** The sidebar's dot colors: destructive for a question or failure, primary for a finish. */
-const DOT = { attention: "#e5484d", done: { light: "#20211f", dark: "#ededed" } } as const;
+const DOT = { attention: "#e5484d", done: { light: "#121212", dark: "#ededed" } } as const;
 
 /**
  * A workspace's mark as the sidebar draws it without a favicon: its initial on a tile, or a folder;
@@ -212,7 +212,7 @@ function SheetPage({
   blocked: boolean;
   onChoose(option: Option): void;
 }) {
-  const text = dark ? "#ededed" : "#20211f";
+  const text = dark ? "#ededed" : "#121212";
   const muted = dark ? "#a3a3a3" : "#646464";
   const row = [listRowBackground(dark ? "#292929" : "#e8e8e3")];
   return (

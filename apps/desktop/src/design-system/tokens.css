@@ -24,6 +24,7 @@
   --ds-color-dark-200: #d6d6d6;
   --ds-color-dark-300: #a6a6a6;
   --ds-color-dark-400: #8f8f8f;
+  --ds-color-dark-450: #666666;
   --ds-color-dark-500: #5e5e5e;
   --ds-color-dark-600: #3a3a3a;
   --ds-color-dark-700: #2c2c2c;
@@ -204,8 +205,8 @@
   --ds-attention: var(--ds-color-yellow-500);
   --ds-text-on-attention: var(--ds-color-ink);
   --ds-attention-mark: var(--ds-color-yellow-500);
-  --ds-selected: var(--ds-color-dark-100);
-  --ds-on-selected: var(--ds-color-ink);
+  --ds-selected: var(--ds-color-dark-450);
+  --ds-on-selected: var(--ds-color-white);
   --ds-needs-you: var(--ds-color-yellow-500);
   --ds-on-needs-you: var(--ds-color-ink);
   --ds-focus-ring: var(--ds-color-dark-100);

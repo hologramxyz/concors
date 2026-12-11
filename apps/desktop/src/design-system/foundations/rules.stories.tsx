@@ -179,7 +179,7 @@ export const Primary: Story = {
   render: () => (
     <Page
       title="Primary action"
-      lead="Ink with white text in light, white with ink text in dark; hover and pressed one shade off; neutral grey when disabled. The send button, the List/Board thumb, the selected sidebar row and the focus ring follow the same rule. Never yellow."
+      lead="Ink with white text in light, white with ink text in dark; hover and pressed one shade off; neutral grey when disabled. The send button, the List/Board thumb and the focus ring follow the same rule; the selected sidebar row is ink in light and a lighter grey pill in dark. Never yellow."
     >
       <Section title="Controls">
         <div className="flex flex-wrap items-center gap-ds-4">

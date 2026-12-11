@@ -145,7 +145,7 @@ it("keeps the presented sheet's background and color scheme in sync with the app
         { name: "preferredColorScheme", value: dark ? "dark" : "light" },
       ]),
     );
-    expect(modifier(page(), "foregroundStyle")).toBe(dark ? "#ededed" : "#20211f");
+    expect(modifier(page(), "foregroundStyle")).toBe(dark ? "#ededed" : "#121212");
     expect(sheet().props.isPresented).toBe(true);
   }
   expect(initial.onPresent).toHaveBeenCalledExactlyOnceWith(true);
