@@ -3,7 +3,13 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { ScheduleRequestSchema, type AgentInfo, type ScheduleResult } from "@concors/protocol";
+import {
+  KanbanInputSchema,
+  type KanbanInput,
+  ScheduleRequestSchema,
+  type AgentInfo,
+  type ScheduleResult,
+} from "@concors/protocol";
 import type { ScheduleManager } from "./manager.ts";
 import { runsUnattended, type TriggerManager } from "../triggers/manager.ts";
 import type { AgentToolContext } from "../agents/providers/index.ts";
@@ -11,6 +17,12 @@ import type { AgentToolContext } from "../agents/providers/index.ts";
 /** A separate, loopback-only, session-scoped credential. Never exposes the gateway bearer.
  * MCP-capable providers get a native tool; shell-based adapters use the same JSON endpoint. */
 export class ScheduleTools {
+  private readonly board:
+    | ((sessionId: string, input: KanbanInput) => Promise<{ text: string; isError: boolean }>)
+    | undefined;
+  constructor(board?: ScheduleTools["board"]) {
+    this.board = board;
+  }
   private readonly tokens = new Map<string, { sessionId: string; projectId: string }>();
   private readonly sessions = new Map<string, string>();
   private origin = "";
@@ -55,8 +67,12 @@ export class ScheduleTools {
         url: this.origin + "/mcp",
         headers: { Authorization: `Bearer ${token}` },
       },
-      env: { CONCORS_SCHEDULE_URL: this.origin + "/schedules", CONCORS_SCHEDULE_TOKEN: token },
-      instructions: `Concors schedules are available on this machine. Only create or change schedules when the user asks. Use the concors_schedules MCP tool if available. Otherwise, send JSON with curl to "$CONCORS_SCHEDULE_URL" using the Authorization header "Bearer $CONCORS_SCHEDULE_TOKEN" and Content-Type: application/json. Never print the token. Request shape: {"type":"schedule.request","requestId":"<new UUID; reuse for retries>","operation":{"kind":"list"}}. To create, operation is {"kind":"create","schedule":{"name":"...","projectId":"${agent.projectId}","prompt":"...","target":{"kind":"session","sessionId":"${agent.id}"},"cadence":{"kind":"daily","time":"09:00","timezone":"<user's IANA timezone>"},"enabled":true}}. Cadence may instead be {"kind":"interval","minutes":60} (minimum 15), or weekly with time, timezone and days [0-6; Sunday=0]. List before creating to avoid duplicates. Ask if the cadence or timezone is unclear. A schedule reuses its session, runs only while this machine is on, skips busy sessions and never replays missed runs. Native provider cron tools do not register Concors schedules.${this.triggers ? WEBHOOK_INSTRUCTIONS : ""}`,
+      env: {
+        CONCORS_KANBAN_URL: this.origin + "/kanban",
+        CONCORS_SCHEDULE_URL: this.origin + "/schedules",
+        CONCORS_SCHEDULE_TOKEN: token,
+      },
+      instructions: `Team sessions can use concors_kanban, or POST JSON to "$CONCORS_KANBAN_URL" with the same authorization as schedules. ${BOARD_DESCRIPTION} Concors schedules are available on this machine. Only create or change schedules when the user asks. Use the concors_schedules MCP tool if available. Otherwise, send JSON with curl to "$CONCORS_SCHEDULE_URL" using the Authorization header "Bearer $CONCORS_SCHEDULE_TOKEN" and Content-Type: application/json. Never print the token. Request shape: {"type":"schedule.request","requestId":"<new UUID; reuse for retries>","operation":{"kind":"list"}}. To create, operation is {"kind":"create","schedule":{"name":"...","projectId":"${agent.projectId}","prompt":"...","target":{"kind":"session","sessionId":"${agent.id}"},"cadence":{"kind":"daily","time":"09:00","timezone":"<user's IANA timezone>"},"enabled":true}}. Cadence may instead be {"kind":"interval","minutes":60} (minimum 15), or weekly with time, timezone and days [0-6; Sunday=0]. List before creating to avoid duplicates. Ask if the cadence or timezone is unclear. A schedule reuses its session, runs only while this machine is on, skips busy sessions and never replays missed runs. Native provider cron tools do not register Concors schedules.${this.triggers ? WEBHOOK_INSTRUCTIONS : ""}`,
     };
   }
   private async handle(req: IncomingMessage, res: ServerResponse) {
@@ -70,7 +86,10 @@ export class ScheduleTools {
         send(401, { error: "Unauthorized" });
         return;
       }
-      if (req.method !== "POST" || !["/mcp", "/schedules", "/webhooks"].includes(req.url ?? "")) {
+      if (
+        req.method !== "POST" ||
+        !["/mcp", "/schedules", "/webhooks", "/kanban"].includes(req.url ?? "")
+      ) {
         send(405, { error: "POST required" });
         return;
       }
@@ -85,6 +104,15 @@ export class ScheduleTools {
         chunks.push(Buffer.from(chunk));
       }
       const body: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      const board = (input: KanbanInput) =>
+        this.board?.(scope.sessionId, input) ??
+        Promise.resolve({ text: "No team board is connected.", isError: true });
+      if (req.url === "/kanban") {
+        const result = await board(KanbanInputSchema.parse(body));
+        if (result.isError) send(400, { error: result.text });
+        else send(200, JSON.parse(result.text));
+        return;
+      }
       const execute = (raw: unknown): ScheduleResult => {
         const request = ScheduleRequestSchema.parse(raw),
           op = request.operation;
@@ -140,6 +168,14 @@ export class ScheduleTools {
               isError: true,
             };
           }
+        },
+      );
+      mcp.registerTool(
+        "concors_kanban",
+        { description: BOARD_DESCRIPTION, inputSchema: KanbanInputSchema },
+        async (args) => {
+          const result = await board(args);
+          return { content: [{ type: "text", text: result.text }], isError: result.isError };
         },
       );
       if (this.triggers)
@@ -281,4 +317,6 @@ const WebhookRequestSchema = z.object({
 });
 const WEBHOOK_TOOL_DESCRIPTION =
   "Create, list, disable, enable or delete webhooks that deliver to this chat, when the person asks for one (a URL another service can post events to). Each event arrives in this chat as untrusted data, after the optional prompt. The secret is never shown to you: after creating, tell the person to take the URL and secret from Concors → Webhooks. Never ask for the secret in chat.";
+const BOARD_DESCRIPTION =
+  'Use {"action":"list"} to find team tasks by query or stage, follow nextOffset with offset. Use get by id, or members to resolve assigneeId. Only change the shared board when requested. Create with title, update by id with title, description or assigneeId (null to clear), or move by id and stage (backlog, todo, working, review, done). Check for duplicates before creating.';
 const WEBHOOK_INSTRUCTIONS = ` Webhooks: when the person asks for a URL another service can post to (to reach this chat), use the concors_webhooks MCP tool, or POST to "$CONCORS_SCHEDULE_URL" with its path changed to /webhooks, the same Authorization header, and a body like {"action":"create","name":"ChatGPT inbound","prompt":"Act on the request below."}; actions are list, create, disable, enable, delete (with "id"). Webhooks deliver only to this chat. You never see a webhook's secret: tell the person to copy its URL and take its secret in Concors → Webhooks, never in chat.`;

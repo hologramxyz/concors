@@ -5,6 +5,7 @@ import {
   DictationRequestSchema,
   DictationResultSchema,
 } from "./dictation.ts";
+import { KanbanBindSchema, KanbanCallSchema, KanbanResultSchema } from "./kanban.ts";
 import { ScheduleRequestSchema, ScheduleResultSchema, ScheduleListSchema } from "./schedules.ts";
 import { TriggerRequestSchema, TriggerResultSchema, TriggerListSchema } from "./triggers.ts";
 import { ThemeRequestSchema, ThemeResultSchema } from "./themes.ts";
@@ -78,6 +79,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   FileRequestSchema,
   ProviderRequestSchema,
   ThemeRequestSchema,
+  KanbanBindSchema,
+  KanbanResultSchema,
   ScheduleRequestSchema,
   TriggerRequestSchema,
   SupervisorRequestSchema,
@@ -118,6 +121,7 @@ export const DaemonMessageSchema = z.discriminatedUnion("type", [
   FileResultSchema,
   ProviderResultSchema,
   ThemeResultSchema,
+  KanbanCallSchema,
   ScheduleResultSchema,
   TriggerResultSchema,
   TriggerListSchema,

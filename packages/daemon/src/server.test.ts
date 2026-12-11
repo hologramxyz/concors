@@ -145,6 +145,7 @@ describe("WebSocket handshake", () => {
         capabilities: [
           "agent-schedules-v1",
           "webhook-triggers-v1",
+          "team-kanban-v1",
           "schedule-files",
           "supervisor-v1",
           "supervisor-briefs-v1",
