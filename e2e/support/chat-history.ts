@@ -9,6 +9,8 @@ export async function mockChatHistory(
 ) {
   let count = 640;
   let revision = 0;
+  // A replay changes the history's revision but keeps its messages; a truncation changes both.
+  let historyRevision = 0;
   let agent: AgentInfo | undefined;
   let client: WebSocketRoute | undefined;
   let paused: { direction: string; promise: Promise<void>; release: () => void } | undefined;
@@ -66,11 +68,11 @@ export async function mockChatHistory(
             })),
           hasMore: start > 0,
         };
-        message.outcome.conversation.agent.historyRevision = revision;
+        message.outcome.conversation.agent.historyRevision = historyRevision;
       }
       if (cursor && message.type === "agent.result" && message.outcome.status === "ok") {
         reads.delete(message.requestId);
-        agent = { ...message.outcome.conversation.agent, historyRevision: revision };
+        agent = { ...message.outcome.conversation.agent, historyRevision };
         const all = Array.from({ length: count }, (_, position) => item(position));
         const matching = all.filter(
           (item) =>
@@ -104,7 +106,7 @@ export async function mockChatHistory(
     failNext(direction: "earlier" | "newer") {
       failure = direction;
     },
-    pauseNext(direction: "earlier" | "newer") {
+    pauseNext(direction: "latest" | "earlier" | "newer") {
       let release!: () => void;
       const promise = new Promise<void>((resolve) => {
         release = resolve;
@@ -121,10 +123,22 @@ export async function mockChatHistory(
       if (!client || !agent) throw new Error("History fixture is not connected");
       count = 120;
       revision++;
+      historyRevision++;
       client.send(
         JSON.stringify({
           type: "agent.state",
-          agent: { ...agent, revision: agent.revision + 100, historyRevision: revision },
+          agent: { ...agent, revision: agent.revision + 100, historyRevision },
+        }),
+      );
+    },
+    /** The machine re-imported the chat's history (a resumed agent replayed it): same messages. */
+    replay() {
+      if (!client || !agent) throw new Error("History fixture is not connected");
+      historyRevision++;
+      client.send(
+        JSON.stringify({
+          type: "agent.state",
+          agent: { ...agent, revision: agent.revision + 100, historyRevision },
         }),
       );
     },

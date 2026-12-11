@@ -33,7 +33,10 @@ export function OverlayScrollbar({ target }: { target: RefObject<HTMLElement | n
     let frame = 0;
     let linger = 0;
     let near = false;
-    let drag: { y: number; top: number; ratio: number } | null = null;
+    let drag: { y: number; top: number; ratio: number; set: number; last: number } | null = null;
+    const ratio = () =>
+      (scroller.scrollHeight - scroller.clientHeight) /
+      Math.max(1, scroller.offsetHeight - INSET * 2 - bar.offsetHeight);
     const place = () => {
       frame = 0;
       const { scrollTop, scrollHeight, clientHeight, offsetHeight, offsetTop } = scroller;
@@ -78,12 +81,12 @@ export function OverlayScrollbar({ target }: { target: RefObject<HTMLElement | n
       if (event.button !== 0) return;
       event.preventDefault();
       bar.setPointerCapture(event.pointerId);
-      const track = scroller.offsetHeight - INSET * 2;
-      const range = scroller.scrollHeight - scroller.clientHeight;
       drag = {
         y: event.clientY,
         top: scroller.scrollTop,
-        ratio: range / (track - bar.offsetHeight),
+        ratio: ratio(),
+        set: scroller.scrollTop,
+        last: event.clientY,
       };
       // The chat's follow logic counts a press in the timeline as the reader taking over, as
       // dragging its own scrollbar did; tell it the same, so it does not pull back to the bottom.
@@ -91,7 +94,15 @@ export function OverlayScrollbar({ target }: { target: RefObject<HTMLElement | n
       show();
     };
     const pull = (event: PointerEvent) => {
-      if (drag) scroller.scrollTop = drag.top + (event.clientY - drag.y) * drag.ratio;
+      if (!drag) return;
+      // The chat moved under the drag (a page of history loaded and the window shifted to keep
+      // the reader's message in place): carry on from there, not from where the drag began,
+      // which threw the view thousands of pixels each time.
+      if (Math.abs(scroller.scrollTop - drag.set) > 1)
+        drag = { ...drag, y: drag.last, top: scroller.scrollTop, ratio: ratio() };
+      scroller.scrollTop = drag.top + (event.clientY - drag.y) * drag.ratio;
+      drag.set = scroller.scrollTop;
+      drag.last = event.clientY;
     };
     const drop = () => {
       drag = null;
