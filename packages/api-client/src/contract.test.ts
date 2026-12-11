@@ -14,6 +14,7 @@ import {
   SshKeyListSchema,
   SshKeyResponseSchema,
   ProviderSubscriptionListSchema,
+  ProviderSubscriptionSchema,
   ProviderSubscriptionResponseSchema,
 } from "./schemas.ts";
 
@@ -83,6 +84,10 @@ function clientPaths(schema: z.ZodType, prefix = ""): string[] {
   if (schema instanceof z.ZodNullable || schema instanceof z.ZodOptional) {
     return clientPaths(schema.unwrap() as z.ZodType, prefix);
   }
+  // The subscription transform accepts unknown rows for forward compatibility
+  // and validates each known row with ProviderSubscriptionSchema.
+  if (schema === ProviderSubscriptionListSchema.shape.subscriptions)
+    return clientPaths(z.array(ProviderSubscriptionSchema), prefix);
   if (schema instanceof z.ZodPipe) return clientPaths(schema.in as z.ZodType, prefix);
   if (schema instanceof z.ZodArray) return clientPaths(schema.element as z.ZodType, `${prefix}[]`);
   if (schema instanceof z.ZodObject) {
