@@ -1,8 +1,8 @@
 /*
  * EXPLORATION ONLY: branches explore/design-language*, never merged.
  *
- * The shared layer under the three bold looks (Glass, Midnight studio, Bright workbench), each
- * switched on by `data-design="glass" | "midnight" | "bright"` on the root (see direction.ts;
+ * The shared layer under the three v3 looks (Linear, Terminal, Soft), each switched on by
+ * `data-design="linear" | "terminal" | "soft"` on the root (see direction.ts;
  * `?design=` in the browser build). Without the attribute none of this applies and the app looks as
  * it does today. Each look is its own file beside this one (`look-*.css`), and `reduced.css` comes
  * last: reduced motion and reduced transparency win over every look.
@@ -43,7 +43,7 @@
   --dl-press-scale: 1;
   --dl-press-shift: 1px;
   --dl-done-scale: 1;
-  --dl-done-glow: transparent;
+  --dl-done-mark: transparent;
   /* Status: the "Working…" breath. */
   --dl-working-period: 2s;
   --dl-working-dim: 0.45;
@@ -106,19 +106,15 @@
 
   /* The window: its canvas behind everything, and the panels on it. */
   --dl-canvas: var(--sidebar);
-  --dl-canvas-image: none;
   --dl-body-bg: var(--background); /* for what measures contrast against the page */
   --dl-sidebar-bg: var(--sidebar);
-  --dl-sidebar-filter: none;
   --dl-sidebar-edge: 0 0 #0000;
   --dl-sidebar-radius: 0px;
   --dl-sidebar-inset: 0px; /* the sidebar as a panel inset in the window */
   --dl-sheet-radius: var(--radius-lg);
   --dl-sheet-inset: 0.5rem; /* the gap around the work area */
 
-  /* Glass on floating surfaces. Without it, a surface is its solid colour. A look that makes a
-     surface translucent names its solid colour too, for reduced transparency (reduced.css). */
-  --dl-glass-filter: none;
+  /* Every surface is solid in v3; reduced.css still pins overlays and the sidebar to these. */
   --dl-overlay-solid: var(--popover);
   --dl-sidebar-solid: var(--sidebar);
 
@@ -134,8 +130,7 @@
   --dl-dur-switch: var(--dl-dur-hover);
   --dl-ease-switch: var(--dl-ease-standard);
 
-  /* Status and featured surfaces. */
-  --dl-featured-glow: 0 0 #0000; /* behind Needs you cards and the Supervisor's waiting rows */
+  /* Status and inner surfaces. */
   --dl-chat-card-bg: color-mix(in srgb, var(--muted) 50%, transparent);
   --dl-chat-card-shadow: 0 0 #0000;
   --dl-inset-bg: color-mix(in srgb, var(--muted) 60%, transparent); /* a card's inner line */
@@ -397,20 +392,19 @@
     scale: var(--dl-done-scale);
     box-shadow:
       var(--dl-card-shadow),
-      0 0 0 1px var(--dl-done-glow),
-      0 0 0 5px color-mix(in srgb, var(--dl-done-glow) 30%, transparent);
+      0 0 0 1px var(--dl-done-mark);
   }
 }
 @keyframes dl-done-text {
   0% {
     opacity: 0;
     translate: 0 var(--dl-list-rise);
-    color: var(--dl-done-glow);
+    color: var(--dl-done-mark);
   }
   45% {
     opacity: 1;
     translate: 0 0;
-    color: var(--dl-done-glow);
+    color: var(--dl-done-mark);
   }
 }
 
@@ -499,8 +493,7 @@
 :root[data-design] body {
   background-color: var(--dl-body-bg);
 }
-/* The canvas behind everything. Its image (a wash, in Glass) is a layer of its own under the
-   panels, so moving it never repaints them. */
+/* The canvas behind everything. */
 :root[data-design] .app-frame {
   position: relative;
   isolation: isolate;
@@ -512,14 +505,6 @@
 :root[data-design] .app-frame.overflow-hidden {
   overflow: clip;
 }
-:root[data-design] .app-frame::before {
-  content: "";
-  position: absolute;
-  inset: -12%;
-  z-index: -1;
-  pointer-events: none;
-  background: var(--dl-canvas-image);
-}
 /* The sidebar as a panel inset in the window, when a look gives it an inset. */
 :root[data-design] .sidebar-shell > nav {
   margin: var(--dl-sidebar-inset) 0 var(--dl-sidebar-inset) var(--dl-sidebar-inset);
@@ -527,7 +512,6 @@
   height: calc(100% - 2 * var(--dl-sidebar-inset));
   border-radius: var(--dl-sidebar-radius);
   background-color: var(--dl-sidebar-bg);
-  backdrop-filter: var(--dl-sidebar-filter);
   box-shadow: var(--dl-sidebar-edge);
 }
 :root[data-design] .workspace-surface {
@@ -537,20 +521,8 @@
 }
 
 /* ------------------------------------------------------------------------------------------------
- * Shared layer: floating surfaces as glass (a look sets --dl-glass-filter; reduced.css removes it)
+ * Shared layer: the Needs you popup and the toast, on the overlay tokens
  * --------------------------------------------------------------------------------------------- */
-:root[data-design]
-  :is(
-    [data-slot="dropdown-menu-content"],
-    [data-slot="dropdown-menu-sub-content"],
-    [data-slot="hover-card-content"],
-    [data-slot="popover-content"],
-    [data-slot="toast"],
-    [data-needs-you-popup],
-    [data-needs-you-reply] > div
-  ) {
-  backdrop-filter: var(--dl-glass-filter);
-}
 /* The Needs you popup and its reply line: two overlays, on the overlay tokens. */
 :root[data-design] :is([data-needs-you-popup], [data-needs-you-reply] > div) {
   background-color: var(--dl-overlay-bg);
@@ -607,20 +579,18 @@
 /* ------------------------------------------------------------------------------------------------
  * Shared layer: featured and inner surfaces
  * --------------------------------------------------------------------------------------------- */
-/* Needs you cards on the Board and the Supervisor's waiting rows carry the look's featured glow. */
+/* Needs you cards keep their edge on hover, like every other card. */
 :root[data-design] [data-board-column="Needs you"] [data-board-card] {
   box-shadow:
     0 0 0 1px var(--dl-card-border),
-    var(--dl-card-shadow),
-    var(--dl-featured-glow);
+    var(--dl-card-shadow);
 }
 :root[data-design]
   [data-board-column="Needs you"]
   [data-board-card]:is(:hover, :has(:focus-visible)) {
   box-shadow:
     0 0 0 1px var(--dl-card-border),
-    var(--dl-card-shadow-hover),
-    var(--dl-featured-glow);
+    var(--dl-card-shadow-hover);
 }
 :root[data-design] [data-chat-card] {
   background-color: var(--dl-chat-card-bg);
@@ -628,7 +598,7 @@
   border-radius: var(--dl-card-radius);
 }
 :root[data-design] :is([data-chat-card-group="need-you"], [data-chat-card-group="your-call"]) {
-  box-shadow: var(--dl-chat-card-shadow), var(--dl-featured-glow);
+  box-shadow: var(--dl-chat-card-shadow);
 }
 /* A Board card's inner line (what it is waiting for, its last words). */
 :root[data-design] [data-board-card] .bg-muted\/60 {

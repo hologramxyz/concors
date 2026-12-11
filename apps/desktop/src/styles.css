@@ -5,11 +5,7 @@
 @import "@fontsource-variable/geist-mono";
 /* EXPLORATION ONLY (explore/design-language*): the design language looks, each switched on by
    data-design on the root. With no attribute, nothing in them applies. */
-@import "./design/fonts.css";
 @import "./design/directions.css";
-@import "./design/look-glass.css";
-@import "./design/look-midnight.css";
-@import "./design/look-bright.css";
 @import "./design/reduced.css";
 
 @custom-variant dark (&:is(.dark *));

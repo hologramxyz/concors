@@ -6,24 +6,24 @@ import { signedIn } from "../signed-in.ts";
 import { SCENE_HOME, holdSupervisorTurn, seedScene } from "./scene.ts";
 
 /**
- * EXPLORATION ONLY (explore/design-language-v2 and -bold, never merged). One take per look and theme: the
+ * EXPLORATION ONLY (explore/design-language-v2, -bold and -v3, never merged). One take per look and theme: the
  * key screens as screenshots, the new screens first (Overview, the Needs you dialog, the Supervisor
  * page, Customize, the sidebar, the activity row and a split), then the same short walkthrough
  * recorded as video in a second window, then the screens that come after it. Every take starts a
  * fresh daemon (`daemon.ts`) and seeds the same scene (`scene.ts`), at the same window size, so the
  * pictures and videos compare like for like. See `playwright.config.ts` beside it for how to run it.
  */
-const design = (process.env["DESIGN"] ?? "off") as "off" | "glass" | "midnight" | "bright";
+const design = (process.env["DESIGN"] ?? "off") as "off" | "linear" | "terminal" | "soft";
 const folder = design === "off" ? "baseline" : design;
-const shotsDir = join(import.meta.dirname, "../../screens/design-language-bold", folder);
-const videosDir = join(import.meta.dirname, "../../../design-language-videos/bold");
+const shotsDir = join(import.meta.dirname, "../../screens/design-language-v3", folder);
+const videosDir = join(import.meta.dirname, "../../../design-language-videos/v3");
 /** DL_ONLY=n2,n3 takes only those screens, and no walkthrough: for trying a look while building it. */
 const only = process.env["DL_ONLY"]?.split(",").map((name) => name.trim());
 const DAEMON = "http://127.0.0.1:7459";
 const WS = "ws://127.0.0.1:7459/ws";
 const DATA = "/tmp/concors-design-language-v2/daemon";
 const START = `/?design=${design}`;
-const checksDir = join(import.meta.dirname, "../../test-results/design-language-bold-checks");
+const checksDir = join(import.meta.dirname, "../../test-results/design-language-v3-checks");
 
 test("design language capture", async ({ page, browser }, info) => {
   test.setTimeout(15 * 60_000);
