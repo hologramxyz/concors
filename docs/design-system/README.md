@@ -113,6 +113,13 @@ list rows with an avatar 52px (avatar 36, medium title, one-line preview in seco
 labels are the size of the rows under them, medium weight and primary text: hierarchy comes from
 weight and text strength, not size.
 
+### Motion
+
+Menus, popovers, hover cards and tooltips open in 80ms (from 0.98 scale and a fade) and close in
+60ms (`--ds-motion-duration-menu-in`, `-menu-out`). Hover colours change in 150ms. Expanding and
+collapsing is 200ms ease-out on height with a fade (`ds-expand`). Under reduced motion every
+duration is 0.
+
 ### Naming
 
 - Every token is `--ds-` followed by a kebab-case name.

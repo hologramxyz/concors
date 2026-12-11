@@ -31,10 +31,16 @@ const CARDS: [string, string, Status, number][] = [
  * A Board-like page to put glass over: columns of cards with text, yellow counts and status
  * marks, taller than the frame so it scrolls under the glass.
  */
-function Board({ children }: { children?: React.ReactNode }) {
+function Board({ children, toolbar }: { children?: React.ReactNode; toolbar?: React.ReactNode }) {
   return (
-    <div className="relative h-[520px] w-[760px] overflow-hidden bg-canvas">
-      <div className="h-full overflow-y-auto p-ds-4" tabIndex={0} role="region" aria-label="Board">
+    <div className="relative flex h-[520px] w-[760px] flex-col overflow-hidden bg-canvas">
+      {toolbar && <div className="flex shrink-0 items-center px-ds-4 pt-ds-4">{toolbar}</div>}
+      <div
+        className="min-h-0 flex-1 overflow-y-auto p-ds-4"
+        tabIndex={0}
+        role="region"
+        aria-label="Board"
+      >
         <div className="grid grid-cols-3 gap-ds-3">
           {Array.from({ length: 4 }, (_, round) =>
             CARDS.map(([title, line, status, count]) => (
@@ -75,8 +81,8 @@ export const OverContent: Story = {
 /** A menu, open over the Board: the same glass. */
 export const MenuOverContent: Story = {
   render: () => (
-    <Board>
-      <div className="absolute top-ds-4 left-ds-4">
+    <Board
+      toolbar={
         <DropdownMenu open modal={false}>
           <DropdownMenuTrigger asChild>
             <Button variant="secondary">Board options</Button>
@@ -89,8 +95,8 @@ export const MenuOverContent: Story = {
             <DropdownMenuItem>Show finished chats</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-      </div>
-    </Board>
+      }
+    />
   ),
   play: async () => {
     await expect(document.querySelector('[data-slot="dropdown-menu-content"]')).not.toBeNull();

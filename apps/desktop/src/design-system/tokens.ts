@@ -111,12 +111,18 @@ export const primitive = {
     tracking: { ui: "-0.005em", mono: "0em" },
   },
   motion: {
+    // Menus and popovers open fast (80ms, from 0.98 scale and a fade) and close faster (60ms);
+    // hovers change colour calmly (150ms); expanding and collapsing takes 200ms on its height.
+    // Under reduced motion every duration is 0 (styles.css).
     duration: {
       instant: "0ms",
+      "menu-out": "60ms",
+      "menu-in": "80ms",
       fast: "120ms",
-      hover: "180ms",
+      hover: "150ms",
       exit: "180ms",
       pane: "200ms",
+      expand: "200ms",
       enter: "220ms",
       done: "700ms",
     },
@@ -124,6 +130,7 @@ export const primitive = {
       standard: "cubic-bezier(0, 0, 0.2, 1)",
       enter: "cubic-bezier(0, 0, 0.2, 1)",
       exit: "cubic-bezier(0.4, 0, 1, 1)",
+      out: "cubic-bezier(0, 0, 0.2, 1)",
     },
   },
   blur: { none: "0px", glass: "24px" },

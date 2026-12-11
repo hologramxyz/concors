@@ -321,6 +321,29 @@
 }
 /* A page or dialog title (design-system/tokens.ts: page-title-*). A utility, not a text-* size,
    so the app's class merge never mistakes it for a colour. */
+/* Reduced motion: every design system duration is 0. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ds-motion-duration-menu-out: 0ms;
+    --ds-motion-duration-menu-in: 0ms;
+    --ds-motion-duration-fast: 0ms;
+    --ds-motion-duration-hover: 0ms;
+    --ds-motion-duration-exit: 0ms;
+    --ds-motion-duration-pane: 0ms;
+    --ds-motion-duration-expand: 0ms;
+    --ds-motion-duration-enter: 0ms;
+    --ds-motion-duration-done: 0ms;
+  }
+}
+
+/* Expanding and collapsing: 200ms ease-out on height, with a fade. Put it on the element whose
+   height changes (with interpolate-size, or an explicit height). */
+@utility ds-expand {
+  transition-property: height, opacity;
+  transition-duration: var(--ds-motion-duration-expand);
+  transition-timing-function: var(--ds-motion-easing-out);
+}
+
 @utility ds-page-title {
   font-size: var(--ds-page-title-size);
   line-height: var(--ds-page-title-leading);
