@@ -14,7 +14,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { supervisorExplainKey } from "@concors/protocol";
-import { pickOf, plainParagraphs, useExplanation, withoutFiller } from "./explanation";
+import {
+  pickLine as sayPick,
+  pickOf,
+  plainParagraphs,
+  useExplanation,
+  withoutFiller,
+} from "./explanation";
 import type { OverviewRow } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
 import { quickChoices } from "./quick-choices";
@@ -99,7 +105,7 @@ export function OverviewReview({
   const marked =
     !!recommended &&
     !!pending?.questions[0]?.options?.some((option) => option.label === recommended);
-  const pickLine = !inline && pick && !marked ? `My pick: ${pick}` : "";
+  const pickLine = !inline && pick && !marked ? sayPick(pick) : "";
   // Instructions still queued, in full as they were queued; one sent with only files is named by
   // them. A paused queue is about them, and a failed turn leaves them waiting behind it.
   const waiting =
@@ -322,7 +328,7 @@ export function OverviewReview({
           person. */}
         {inline && pick && (
           <p data-supervisor-pick="" className="shrink-0 text-xs break-words text-muted-foreground">
-            My pick: {pick}
+            {sayPick(pick)}
           </p>
         )}
         {/* The request itself (a command, a change, a file, what waits in a paused queue) and a

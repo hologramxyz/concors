@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { plainParagraphs, withoutFiller } from "./explanation";
+import { pickLine, plainParagraphs, withoutFiller } from "./explanation";
 
 describe("plainParagraphs", () => {
   it("keeps the words and paragraphs, never headings, lists, emphasis or links", () => {
@@ -39,5 +39,18 @@ describe("withoutFiller", () => {
     expect(withoutFiller("Its last turn stopped with an error.")).toBe(
       "Its last turn stopped with an error.",
     );
+  });
+});
+
+describe("pickLine", () => {
+  it("says allow and decline in lower case, with no full stop", () => {
+    expect(pickLine("allow")).toBe("My pick: allow");
+    expect(pickLine("Decline.")).toBe("My pick: decline");
+    expect(pickLine(" Allow ")).toBe("My pick: allow");
+  });
+
+  it("keeps a question's choice in its own words, without a trailing stop", () => {
+    expect(pickLine("Blue")).toBe("My pick: Blue");
+    expect(pickLine("Use the Dark theme.")).toBe("My pick: Use the Dark theme");
   });
 });

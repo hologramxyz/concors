@@ -101,6 +101,16 @@ export function pickOf(explanation: Explanation): string | undefined {
 }
 
 /**
+ * The pick as the app says it: "My pick: allow", "My pick: decline", in lower case and with no full
+ * stop, the same in the popup and under a Supervisor update. A question's choice keeps the agent's
+ * own wording ("My pick: Blue"), only without a trailing stop.
+ */
+export function pickLine(pick: string): string {
+  const said = pick.trim().replace(/\.+$/, "");
+  return `My pick: ${/^(?:allow|decline)$/i.test(said) ? said.toLowerCase() : said}`;
+}
+
+/**
  * The generic sentences an explanation can say about any item: that it asks, or wants an OK, and
  * that it carries on once answered. They say nothing of the item itself.
  */
