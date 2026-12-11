@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { oklch } from "./oklch";
+import { maxChroma, oklch } from "./oklch";
 import { STATUS_SCALE, ds, primitive, resolveSemantic, semantic, tokensCss } from "./tokens";
 
 describe("design tokens", () => {
@@ -23,35 +23,49 @@ describe("design tokens", () => {
     }
   });
 
-  it("status colours, tints and the amber sit on one OKLCH scale per theme", () => {
-    const close = (actual: number, expected: number, within: number) =>
-      Math.abs(actual - expected) <= within;
+  it("status colours and tints share one lightness per theme and look equally vivid", () => {
     const statuses = ["success", "warning", "danger", "info"] as const;
-    for (const mode of ["light", "dark"] as const) {
-      const text = STATUS_SCALE.text[mode];
-      const tint = STATUS_SCALE.tint[mode];
-      const colours: [string, string, { l: number; c: number }][] = [
-        ...statuses.map((s): [string, string, { l: number; c: number }] => [
-          s,
-          primitive.color[s][mode],
-          text,
-        ]),
-        ...statuses.map((s): [string, string, { l: number; c: number }] => [
-          s,
-          primitive.color.tint[s][mode],
-          tint,
-        ]),
-      ];
-      if (mode === "light") colours.push(["amber", primitive.color.amber.light, text]);
-      for (const [name, hex, target] of colours) {
-        const value = oklch(hex);
-        // 8-bit hex rounds each channel, so allow a hair either way.
-        expect(close(value.l, target.l, 0.006), `${mode} ${name} ${hex} L ${value.l}`).toBe(true);
-        expect(close(value.c, target.c, 0.006), `${mode} ${name} ${hex} C ${value.c}`).toBe(true);
-        const hue = STATUS_SCALE.hue[name as keyof typeof STATUS_SCALE.hue];
-        expect(close(value.h, hue, 3), `${mode} ${name} ${hex} h ${value.h}`).toBe(true);
+    const check = (
+      label: string,
+      hex: string,
+      lightness: number,
+      hue: number,
+      share: readonly [number, number],
+      hueSlack: number,
+    ) => {
+      const value = oklch(hex);
+      // 8-bit hex rounds each channel, so allow a hair either way.
+      expect(Math.abs(value.l - lightness), `${label} ${hex} L ${value.l}`).toBeLessThanOrEqual(
+        0.006,
+      );
+      expect(Math.abs(value.h - hue), `${label} ${hex} h ${value.h}`).toBeLessThanOrEqual(hueSlack);
+      const ratio = value.c / maxChroma(lightness, hue);
+      expect(ratio, `${label} ${hex} chroma share ${ratio}`).toBeGreaterThanOrEqual(share[0]);
+      expect(ratio, `${label} ${hex} chroma share ${ratio}`).toBeLessThanOrEqual(share[1]);
+    };
+    for (const mode of ["light", "dark"] as const)
+      for (const status of statuses) {
+        const hue = STATUS_SCALE.hue[status];
+        check(
+          `${mode} ${status}`,
+          primitive.color[status][mode],
+          STATUS_SCALE.text[mode],
+          hue,
+          STATUS_SCALE.text.share,
+          2,
+        );
+        // A tint has little chroma, so its hue rounds further in 8 bits.
+        check(
+          `${mode} ${status} tint`,
+          primitive.color.tint[status][mode],
+          STATUS_SCALE.tint[mode],
+          hue,
+          STATUS_SCALE.tint.share,
+          5,
+        );
       }
-    }
+    const { amber } = STATUS_SCALE;
+    check("amber", primitive.color.amber.light, amber.l, amber.h, amber.share, 2);
   });
 
   it("spacing sits on a 4px grid", () => {

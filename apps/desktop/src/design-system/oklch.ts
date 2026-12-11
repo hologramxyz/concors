@@ -20,3 +20,30 @@ export function formatOklch(hex: string): string {
   const { l, c, h } = oklch(hex);
   return `oklch(${(l * 100).toFixed(1)}% ${c.toFixed(3)} ${Math.round(h)})`;
 }
+
+/** OKLCH to linear sRGB; a channel outside 0 to 1 means the colour is out of the sRGB gamut. */
+function toLinearSrgb(l: number, c: number, h: number): [number, number, number] {
+  const a = c * Math.cos((h * Math.PI) / 180);
+  const b = c * Math.sin((h * Math.PI) / 180);
+  const l1 = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m1 = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s1 = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [
+    4.0767416621 * l1 - 3.3077115913 * m1 + 0.2309699292 * s1,
+    -1.2684380046 * l1 + 2.6097574011 * m1 - 0.3413193965 * s1,
+    -0.0041960863 * l1 - 0.7034186147 * m1 + 1.707614701 * s1,
+  ];
+}
+
+/** The most chroma a hue can have at a lightness and stay inside sRGB. */
+export function maxChroma(l: number, h: number): number {
+  let low = 0;
+  let high = 0.4;
+  for (let step = 0; step < 30; step++) {
+    const mid = (low + high) / 2;
+    if (toLinearSrgb(l, mid, h).every((channel) => channel >= -1e-4 && channel <= 1 + 1e-4))
+      low = mid;
+    else high = mid;
+  }
+  return low;
+}

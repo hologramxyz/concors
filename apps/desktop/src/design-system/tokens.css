@@ -6,7 +6,7 @@
 /* Primitive tokens. */
 :root {
   --ds-color-yellow-500: #fbff53;
-  --ds-color-amber-light: #626410;
+  --ds-color-amber-light: #a46e01;
   --ds-color-lilac-500: #c1b7fe;
   --ds-color-ink: #121212;
   --ds-color-paper: #f5f6f8;
@@ -33,22 +33,22 @@
   --ds-color-dark-850: #1a1a1a;
   --ds-color-dark-900: #161616;
   --ds-color-dark-950: #121212;
-  --ds-color-success-light: #2c6f41;
-  --ds-color-success-dark: #4db26c;
-  --ds-color-warning-light: #7f5605;
-  --ds-color-warning-dark: #cb8c12;
-  --ds-color-danger-light: #8f4645;
-  --ds-color-danger-dark: #e37372;
-  --ds-color-info-light: #435d98;
-  --ds-color-info-dark: #6f96f0;
-  --ds-color-tint-success-light: #daeede;
+  --ds-color-success-light: #24703b;
+  --ds-color-success-dark: #3fba65;
+  --ds-color-warning-light: #82531e;
+  --ds-color-warning-dark: #d68b37;
+  --ds-color-danger-light: #a92724;
+  --ds-color-danger-dark: #f27165;
+  --ds-color-info-light: #1e5cb2;
+  --ds-color-info-dark: #689ff1;
+  --ds-color-tint-success-light: #d5f5da;
   --ds-color-tint-success-dark: #1e3423;
-  --ds-color-tint-warning-light: #f4e6d2;
-  --ds-color-tint-warning-dark: #392b16;
-  --ds-color-tint-danger-light: #fce1df;
-  --ds-color-tint-danger-dark: #402625;
-  --ds-color-tint-info-light: #dee8fd;
-  --ds-color-tint-info-dark: #242d42;
+  --ds-color-tint-warning-light: #f5e9de;
+  --ds-color-tint-warning-dark: #392a1c;
+  --ds-color-tint-danger-light: #f5e8e6;
+  --ds-color-tint-danger-dark: #48201d;
+  --ds-color-tint-info-light: #e5ecf5;
+  --ds-color-tint-info-dark: #1c2e49;
   --ds-space-1: 4px;
   --ds-space-2: 8px;
   --ds-space-3: 12px;

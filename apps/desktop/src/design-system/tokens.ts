@@ -32,9 +32,9 @@ export const primitive = {
     // Signal (brand, kept as is): the yellow (attention), the lilac of text selection, ink, paper
     // and the board's neutral (never used for text: 4.2:1).
     yellow: { 500: "#fbff53" },
-    // The amber of small attention marks on light: the yellow's own hue on the light status scale
-    // (STATUS_SCALE below). On dark, marks are the yellow itself.
-    amber: { light: "#626410" },
+    // The amber of small attention marks on light: a golden orange (STATUS_SCALE.amber) that
+    // reaches 3:1 on every light surface. On dark, marks are the yellow itself.
+    amber: { light: "#a46e01" },
     lilac: { 500: "#c1b7fe" },
     ink: "#121212",
     paper: "#f5f6f8",
@@ -67,19 +67,20 @@ export const primitive = {
       900: "#161616",
       950: "#121212",
     },
-    // Status colours on one OKLCH scale (STATUS_SCALE below): in each theme every status colour
-    // has the same lightness and chroma and only the hue changes. Readable as text (4.5:1) on every
-    // surface of its theme and on its own tint.
-    success: { light: "#2c6f41", dark: "#4db26c" },
-    warning: { light: "#7f5605", dark: "#cb8c12" },
-    danger: { light: "#8f4645", dark: "#e37372" },
-    info: { light: "#435d98", dark: "#6f96f0" },
-    // Status tints (the backgrounds behind status text), on one OKLCH scale of their own.
+    // Status colours (STATUS_SCALE below): in each theme every status colour has the same OKLCH
+    // lightness, and each takes the same share (85%) of the most chroma its hue allows there, so
+    // all look equally vivid. Readable as text (4.5:1) on every surface and on its own tint.
+    success: { light: "#24703b", dark: "#3fba65" },
+    warning: { light: "#82531e", dark: "#d68b37" },
+    danger: { light: "#a92724", dark: "#f27165" },
+    info: { light: "#1e5cb2", dark: "#689ff1" },
+    // Status tints (the backgrounds behind status text): one lightness per theme, 50% of each
+    // hue's most chroma.
     tint: {
-      success: { light: "#daeede", dark: "#1e3423" },
-      warning: { light: "#f4e6d2", dark: "#392b16" },
-      danger: { light: "#fce1df", dark: "#402625" },
-      info: { light: "#dee8fd", dark: "#242d42" },
+      success: { light: "#d5f5da", dark: "#1e3423" },
+      warning: { light: "#f5e9de", dark: "#392a1c" },
+      danger: { light: "#f5e8e6", dark: "#48201d" },
+      info: { light: "#e5ecf5", dark: "#1c2e49" },
     },
   },
   space: {
@@ -158,13 +159,16 @@ const mix = (token: string, amount: string) =>
   `color-mix(in srgb, var(--ds-${token}) ${amount}, transparent)`;
 
 /**
- * The OKLCH scale the status colours, their tints and the amber are built on: one lightness and
- * one chroma per theme, a hue per colour. tokens.test.ts checks every hex above against it.
+ * The OKLCH scale of the status colours and their tints: one lightness per theme, and for each hue
+ * a share of the most chroma that hue allows at that lightness (in sRGB), so every colour looks
+ * equally vivid and none muddy. The amber is a mark, not text: its own lightness, to stay golden
+ * at 3:1. tokens.test.ts checks every hex against this.
  */
 export const STATUS_SCALE = {
-  hue: { danger: 22, warning: 76, success: 151, info: 265, amber: 111 },
-  text: { light: { l: 0.485, c: 0.1 }, dark: { l: 0.685, c: 0.14 } },
-  tint: { light: { l: 0.93, c: 0.03 }, dark: { l: 0.3, c: 0.04 } },
+  hue: { danger: 27, warning: 65, success: 150, info: 258 },
+  text: { light: 0.485, dark: 0.7, share: [0.8, 0.9] },
+  tint: { light: 0.94, dark: 0.3, share: [0.4, 0.6] },
+  amber: { l: 0.58, h: 75, share: [0.9, 1] },
 } as const;
 
 export const semantic = {

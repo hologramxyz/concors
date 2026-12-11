@@ -45,7 +45,7 @@ const GROUPS: [string, string, [string, string][]][] = [
   ],
   [
     "Attention",
-    "The yellow, kept as is, and the amber of small marks on light: the yellow's hue on the light status scale.",
+    "The yellow, kept as is, and the amber of small marks on light: a golden orange (OKLCH hue 75) that reaches 3:1 on every light surface.",
     [
       ["yellow.500", color.yellow[500]],
       ["amber.light", color.amber.light],
@@ -53,7 +53,7 @@ const GROUPS: [string, string, [string, string][]][] = [
   ],
   [
     "Status",
-    "One OKLCH lightness and chroma per theme; only the hue changes.",
+    "One OKLCH lightness per theme (48.5% light, 70% dark). Each hue takes 85% of the most chroma it allows there, so all look equally vivid.",
     STATUSES.flatMap((s): [string, string][] => [
       [`${s}.light`, color[s].light],
       [`${s}.dark`, color[s].dark],
@@ -61,7 +61,7 @@ const GROUPS: [string, string, [string, string][]][] = [
   ],
   [
     "Status tints",
-    "The backgrounds behind status text, on one lightness and chroma per theme of their own.",
+    "The backgrounds behind status text: one lightness per theme (94% light, 30% dark), 50% of each hue's most chroma.",
     STATUSES.flatMap((s): [string, string][] => [
       [`tint.${s}.light`, color.tint[s].light],
       [`tint.${s}.dark`, color.tint[s].dark],
