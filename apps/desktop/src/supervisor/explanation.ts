@@ -22,6 +22,8 @@ export interface Judged {
   pick?: string;
   risk?: "safe" | "risky";
   why?: string;
+  /** For a question with no choices, the answer the Supervisor suggests; from newer daemons. */
+  answer?: string;
 }
 
 export type Explanation =
@@ -64,6 +66,7 @@ export function useExplanation(agent: AgentInfo, item: SupervisorExplainItem): E
               ...(explanation?.pick ? { pick: explanation.pick } : {}),
               ...(explanation?.risk ? { risk: explanation.risk } : {}),
               ...(explanation?.why ? { why: explanation.why } : {}),
+              ...(explanation?.answer ? { answer: explanation.answer } : {}),
             };
             if (explanation?.status === "skipped") return { status: "skipped", ...judged };
             return explanation?.status === "ready" && explanation.text

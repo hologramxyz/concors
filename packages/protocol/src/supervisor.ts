@@ -407,6 +407,11 @@ export const SupervisorResultSchema = z.object({
           risk: z.enum(["safe", "risky"]).optional(),
           /** One line: why it is risky, or why the pick. */
           why: z.string().max(400).optional(),
+          /**
+           * For a question with no choices, the answer Supervisor would give, which the Needs you
+           * dialog's answer box starts with. Absent from older daemons and when it has none.
+           */
+          answer: z.string().max(400).optional(),
         })
         .optional(),
       /** What "suggest" asked for: failed when the small model gave none in time. */

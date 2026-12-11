@@ -345,6 +345,7 @@ export function OverviewReview({
             frameless={inline}
             plain={!inline}
             recommended={recommended}
+            suggested={explanation.status === "pending" ? undefined : explanation.answer}
           />
         )}
         {/* Under a row, a question's answer right under its choices; asking is on the row's line. */}
@@ -434,6 +435,7 @@ function QuestionAnswer({
   frameless = false,
   plain = false,
   recommended,
+  suggested,
 }: {
   sessionId: string;
   pending: AgentPending;
@@ -447,6 +449,8 @@ function QuestionAnswer({
   plain?: boolean;
   /** The Supervisor's pick among its choices. */
   recommended?: string | undefined;
+  /** The Supervisor's suggested answer, for a question with no choices. */
+  suggested?: string | undefined;
 }) {
   const connection = useContext(TerminalConnectionContext);
   const [busy, setBusy] = useState(false);
@@ -461,6 +465,7 @@ function QuestionAnswer({
         frameless={frameless}
         plain={plain}
         recommended={recommended}
+        suggested={suggested}
         disabled={busy || connection?.state.status !== "ready"}
         onRespond={async (value) => {
           if (!connection || busy) return;

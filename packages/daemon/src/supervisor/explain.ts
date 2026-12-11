@@ -26,7 +26,9 @@ export const EXPLANATION_MAX_WORDS = EXPLANATION_WORDS + 5;
  * written again the next time its item is asked for. Above both 2 (main's, without a pick) and 8
  * (the Overview prototype's), so neither is reused.
  */
-export const EXPLANATION_VERSION = 9;
+export const EXPLANATION_VERSION = 10;
+/** How long Supervisor's suggested answer to a question with no choices may be. */
+export const ANSWER_LIMIT = 300;
 /** How long one may take before the card shows what it shows without one. */
 export const EXPLAIN_TIMEOUT_MS = 20_000;
 
@@ -195,7 +197,7 @@ export function explainPrompt(context: ExplainContext): string {
         ]
       : []),
     ...(context.kind === "approval" || context.kind === "question"
-      ? [pickRules(context.kind)]
+      ? [pickRules(context.kind, openQuestion(context))]
       : []),
     "",
     unnamed ? `Chat: no name of its own; call it "This chat"` : `Chat: ${name}`,
@@ -206,13 +208,22 @@ export function explainPrompt(context: ExplainContext): string {
   ].join("\n");
 }
 
-/** The two lines an approval's or a question's answer ends with: the pick, and safe or risky. */
-export function pickRules(kind: "approval" | "question"): string {
+/** Whether a question offers no choices: the person types the answer, which Supervisor suggests. */
+export const openQuestion = (context: Pick<ExplainContext, "kind" | "waiting">) =>
+  context.kind === "question" && !context.waiting.includes("(options:");
+
+/**
+ * The two lines an approval's or a question's answer ends with: the pick (for a question with no
+ * choices, the answer Supervisor would give), and safe or risky.
+ */
+export function pickRules(kind: "approval" | "question", open = false): string {
   return [
     "After your sentences, add exactly two lines, and nothing after them:",
     kind === "approval"
       ? "PICK: allow or decline, whichever you would choose"
-      : "PICK: the exact label of the choice you would pick",
+      : open
+        ? `ANSWER: the answer you would give, in the person's own words and at most ${ANSWER_LIMIT} characters, or NONE if the facts don't tell you`
+        : "PICK: the exact label of the choice you would pick",
     "RISK: safe or risky, then a dash and why in under 15 words",
     "Risky means it deletes files or folders, reaches anything outside the chat's workspace, goes online, downloads or installs anything, merges, pushes, force-pushes or resets in git or deletes a branch, changes credentials, settings or permissions, or you are not sure. Safe means running tests, linters, type-checks or builds in the workspace, reading files, editing files in the workspace, or answering with one of the choices offered. When in doubt, risky.",
   ].join("\n");
@@ -224,12 +235,14 @@ export function pickLines(raw: string): {
   pick?: string;
   risk?: "safe" | "risky";
   why?: string;
+  answer?: string;
 } {
   const pickLine = /^\s*\**PICK\**\s*:\s*(.+?)\s*$/im.exec(raw);
+  const answerLine = /^\s*\**ANSWER\**\s*:\s*(.+?)\s*$/im.exec(raw);
   const riskLine = /^\s*\**RISK\**\s*:\s*(safe|risky)\b\s*[-–—:,.]?\s*(.*?)\s*$/im.exec(raw);
   const text = raw
     .split("\n")
-    .filter((line) => !/^\s*\**(?:PICK|RISK)\**\s*:/i.test(line))
+    .filter((line) => !/^\s*\**(?:PICK|RISK|ANSWER)\**\s*:/i.test(line))
     .join("\n")
     .trim();
   const said = pickLine?.[1]?.replace(/^["'“`]+|["'”`.]+$/g, "").trim();
@@ -249,11 +262,16 @@ export function pickLines(raw: string): {
         .replace(/([^.!?])$/, "$1.")
         .slice(0, 200)
     : undefined;
+  const answer = answerLine?.[1]
+    ?.replace(/^["'“`]+|["'”`]+$/g, "")
+    .trim()
+    .slice(0, ANSWER_LIMIT);
   return {
     text,
     ...(pick ? { pick } : {}),
     ...(riskLine?.[1] ? { risk: riskLine[1].toLowerCase() as "safe" | "risky" } : {}),
     ...(why ? { why } : {}),
+    ...(answer && !/^none$/i.test(answer) ? { answer } : {}),
   };
 }
 
@@ -520,6 +538,8 @@ export interface ExplanationRead {
   pick?: string;
   risk?: "safe" | "risky";
   why?: string;
+  /** For a question with no choices, the answer Supervisor would give (see `pickRules`). */
+  answer?: string;
 }
 
 /** An explanation as the daemon keeps it, under `explanation:<key>`. */
@@ -542,6 +562,8 @@ export interface ExplanationRecord {
   pick?: string;
   risk?: "safe" | "risky";
   why?: string;
+  /** For a question with no choices, the answer Supervisor would give, from version 10. */
+  answer?: string;
   at: string;
 }
 
@@ -659,6 +681,7 @@ export class Explanations {
           ...(judged.pick ? { pick: judged.pick } : {}),
           ...(judged.risk ? { risk: judged.risk } : {}),
           ...(judged.why ? { why: judged.why } : {}),
+          ...(judged.answer ? { answer: judged.answer } : {}),
         });
         // Checked as the model wrote it: the provider's name is a rule broken, which the final
         // clean-up below only papers over.
@@ -758,6 +781,7 @@ export class Explanations {
       ...(record?.pick ? { pick: record.pick } : {}),
       ...(record?.risk ? { risk: record.risk } : {}),
       ...(record?.why ? { why: record.why } : {}),
+      ...(record?.answer ? { answer: record.answer } : {}),
     };
     if (record?.status === "skipped") return { status: "skipped", ...judged };
     return record?.status === "ready" && record.text

@@ -23,6 +23,7 @@ export function PendingInput({
   plain = false,
   asker,
   recommended,
+  suggested,
   onRespond,
 }: {
   pending: AgentPending;
@@ -49,8 +50,9 @@ export function PendingInput({
   frameless?: boolean;
   /**
    * An embedded question in the Needs you dialog: no frame, no group header, its choices plain rows
-   * each with a letter key, and "Something else" the last row, a text field once chosen. Up and
-   * Down move the choice, a letter picks one, Enter confirms; its button is "Confirm".
+   * each with a letter key, and "Something else" the last row, which opens an answer box under them
+   * once chosen; a question with no choices has the answer box alone. Up and Down move the choice,
+   * a letter picks one, Enter confirms; its button is "Confirm".
    */
   plain?: boolean;
   /**
@@ -60,6 +62,11 @@ export function PendingInput({
   asker?: string | undefined;
   /** The Supervisor's pick among an embedded question's choices, marked "Recommended". */
   recommended?: string | undefined;
+  /**
+   * The Supervisor's suggested answer to an embedded question with no choices, which its answer
+   * box starts with until the person types.
+   */
+  suggested?: string | undefined;
   onRespond: (value: {
     decision?: "accept" | "decline" | "cancel";
     actionId?: string;
@@ -83,10 +90,23 @@ export function PendingInput({
   const [other, setOther] = useState<Record<string, string>>(() =>
     Object.fromEntries(pending.questions.map((q) => [q.id, q.defaultValue ?? ""])),
   );
-  // As plain rows, which questions' "Something else" row is a text field: one with words already.
+  // As plain rows, which questions' "Something else" row is chosen, its answer box open: one with
+  // words already.
   const [otherOpen, setOtherOpen] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(pending.questions.map((q) => [q.id, !!q.defaultValue])),
   );
+  // The Supervisor's suggested answer fills the first question with no choices and no words of its
+  // own, also when it is written after the dialog opened, until the person types there.
+  const [typed, setTyped] = useState(false);
+  const [otherFocus, setOtherFocus] = useState(false);
+  const [filled, setFilled] = useState<string | undefined>(undefined);
+  const open = plain
+    ? pending.questions.find((q) => !q.options?.length && !q.defaultValue)
+    : undefined;
+  if (open && suggested && suggested !== filled && !typed) {
+    setFilled(suggested);
+    setOther((current) => ({ ...current, [open.id]: suggested }));
+  }
   const heading =
     asker && pending.kind === "questions" ? `${asker} needs your input` : pending.title;
   const label = (decision: "accept" | "decline" | "cancel") =>
@@ -346,6 +366,7 @@ export function PendingInput({
             )}
             {pending.questions.map((q, questionIndex) => {
               const changeText = (value: string) => {
+                setTyped(true);
                 setOther((current) => ({ ...current, [q.id]: value }));
                 if (!q.multiSelect) setAnswers((current) => ({ ...current, [q.id]: [] }));
               };
@@ -429,8 +450,9 @@ export function PendingInput({
                           setOtherOpen((current) => ({ ...current, [q.id]: false }));
                         }
                       }}
-                      onOther={() => {
+                      onOther={(clicked) => {
                         setChose(true);
+                        setOtherFocus(clicked);
                         setOtherOpen((current) => ({ ...current, [q.id]: true }));
                         setAnswers(q.multiSelect ? answers : { ...answers, [q.id]: [] });
                       }}
@@ -544,21 +566,47 @@ export function PendingInput({
                       </div>
                     )
                   )}
-                  {(plain ? !q.options?.length : q.allowOther !== false || !q.options?.length) &&
-                    (q.multiline && !q.isSecret ? (
-                      <textarea
-                        {...field}
-                        rows={3}
-                        className={`${field.className} max-h-64 resize-y`}
-                        onChange={(e) => changeText(e.target.value)}
-                      />
-                    ) : (
-                      <input
-                        {...field}
-                        type={q.isSecret ? "password" : "text"}
-                        onChange={(e) => changeText(e.target.value)}
-                      />
-                    ))}
+                  {plain && !q.isSecret
+                    ? // The answer box: under the choices once "Something else" is chosen, or alone
+                      // for a question with no choices. Enter sends it; Shift+Enter starts a line.
+                      (!q.options?.length || otherOpen[q.id]) && (
+                        <textarea
+                          {...field}
+                          data-answer-box=""
+                          rows={q.multiline ? 3 : 2}
+                          // Opened by a click on "Something else": focused to type in. Chosen from
+                          // the keyboard, focus stays on the rows, so Up and Down still move.
+                          autoFocus={!!q.options?.length && otherFocus}
+                          // Under the choices, as far from them as they are from each other.
+                          className={`${field.className} max-h-64 resize-y ${q.options?.length ? "mt-2" : ""}`}
+                          onChange={(e) => changeText(e.target.value)}
+                          onKeyDown={(event) => {
+                            if (
+                              event.key !== "Enter" ||
+                              event.shiftKey ||
+                              event.nativeEvent.isComposing
+                            )
+                              return;
+                            event.preventDefault();
+                            if (!disabled && !unanswered) event.currentTarget.form?.requestSubmit();
+                          }}
+                        />
+                      )
+                    : (plain ? !q.options?.length : q.allowOther !== false || !q.options?.length) &&
+                      (q.multiline && !q.isSecret ? (
+                        <textarea
+                          {...field}
+                          rows={3}
+                          className={`${field.className} max-h-64 resize-y`}
+                          onChange={(e) => changeText(e.target.value)}
+                        />
+                      ) : (
+                        <input
+                          {...field}
+                          type={q.isSecret ? "password" : "text"}
+                          onChange={(e) => changeText(e.target.value)}
+                        />
+                      ))}
                 </fieldset>
               );
             })}
@@ -593,7 +641,8 @@ function pickRow(row: HTMLElement) {
  * Supervisor's pick marked "Recommended", and a choice's description muted under its label, on
  * as many lines as it needs. The chosen row keeps a quiet fill and its letter key is the marker, in the primary colour
  * at full contrast; nothing is drawn as a line. "Something else" is the last row,
- * with its own letter, and turns into a text field when chosen. Up and Down move the choice and
+ * with its own letter; chosen, the answer box opens under the rows (a secret answer is typed in
+ * the row itself). Up and Down move the choice and
  * Enter confirms it.
  */
 function PlainChoices({
@@ -618,7 +667,8 @@ function PlainChoices({
   /** Whether Enter may confirm now: every required question has an answer. */
   ready: boolean;
   onChoose: (label: string) => void;
-  onOther: () => void;
+  /** "Something else" chosen: by a click (true), or from the keyboard. */
+  onOther: (clicked: boolean) => void;
   onOtherText: (value: string) => void;
 }) {
   const options = q.options ?? [];
@@ -695,7 +745,8 @@ function PlainChoices({
         );
       })}
       {q.allowOther !== false &&
-        (otherOpen ? (
+        // A secret answer is typed in the row itself; any other opens the answer box under them.
+        (otherOpen && q.isSecret ? (
           <div data-choice-row="" data-other-row="" className={`${row} items-center bg-muted`}>
             {key(options.length, true)}
             <input
@@ -712,14 +763,15 @@ function PlainChoices({
           <button
             type="button"
             role={q.multiSelect ? "checkbox" : "radio"}
-            aria-checked={false}
+            aria-checked={otherOpen}
             data-choice-row=""
-            tabIndex={q.multiSelect ? 0 : -1}
+            data-other-row={otherOpen ? "" : undefined}
+            tabIndex={q.multiSelect || otherOpen ? 0 : -1}
             disabled={disabled}
-            className={`${row} hover:bg-muted/60`}
-            onClick={onOther}
+            className={`${row} ${otherOpen ? "bg-muted" : "hover:bg-muted/60"}`}
+            onClick={(event) => onOther(event.detail > 0)}
           >
-            {key(options.length, false)}
+            {key(options.length, otherOpen)}
             <span className="min-w-0 flex-1 text-ui font-medium text-foreground">
               Something else
             </span>

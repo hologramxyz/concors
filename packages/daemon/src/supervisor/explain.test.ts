@@ -785,8 +785,32 @@ describe("the pick and the judgement", () => {
       said: "",
     };
     expect(explainPrompt(context)).toContain(pickRules("approval"));
-    expect(explainPrompt({ ...context, kind: "question" })).toContain(pickRules("question"));
+    // A question with choices: the pick among them. One with none: the answer Supervisor would give.
+    const choices = "Question for the person: Which color? (options: Blue, Red)";
+    expect(explainPrompt({ ...context, kind: "question", waiting: choices })).toContain(
+      pickRules("question"),
+    );
+    const open = {
+      ...context,
+      kind: "question" as const,
+      waiting: "Question for the person: Which branch name?",
+    };
+    expect(explainPrompt(open)).toContain(pickRules("question", true));
+    expect(explainPrompt(open)).toContain("ANSWER:");
+    expect(explainPrompt(open)).not.toContain("PICK:");
     expect(explainPrompt({ ...context, kind: "failure" })).not.toContain("PICK:");
     expect(explainPrompt({ ...context, kind: "paused" })).not.toContain("PICK:");
+  });
+  it("read a suggested answer off its own line, never NONE", () => {
+    expect(
+      pickLines("It needs a branch name.\nANSWER: feature/cart-total\nRISK: safe - an answer"),
+    ).toEqual({
+      text: "It needs a branch name.",
+      answer: "feature/cart-total",
+      risk: "safe",
+      why: "An answer.",
+    });
+    expect(pickLines("Hm.\nANSWER: NONE")).toEqual({ text: "Hm." });
+    expect(pickLines(`ANSWER: ${"x".repeat(400)}`).answer).toHaveLength(300);
   });
 });

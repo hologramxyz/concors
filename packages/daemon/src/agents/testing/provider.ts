@@ -756,6 +756,22 @@ export class TestAgentProvider implements AgentProvider {
           } else this.finish();
         })
         .catch(() => undefined);
+    } else if (text === "primitive-open-question") {
+      // A question with no choices: the person types the answer.
+      void this.onRequest(
+        "item/tool/requestUserInput",
+        {
+          threadId: this.threadId,
+          turnId: this.turnId,
+          itemId: "open-question",
+          questions: [
+            { id: "name", header: "Name", question: "What should the release be called?" },
+          ],
+        },
+        "open-question-1",
+      )
+        .then(() => this.finish())
+        .catch(() => undefined);
     } else if (text.includes("question")) {
       void this.onRequest(
         "item/tool/requestUserInput",

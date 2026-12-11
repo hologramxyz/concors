@@ -327,17 +327,23 @@ test("Needs you reviews and answers approvals and questions in a dialog from the
     });
     expect(keys.selected).toBe(keys.primary);
     expect(keys.other).not.toBe(keys.primary);
-    // "Something else" chosen instead leaves nothing to confirm until it has words.
+    // "Something else" chosen instead opens the answer box under the choices, focused, and leaves
+    // nothing to confirm until it has words.
+    const box = card.getByRole("textbox", { name: "Other answer: Which color?" });
     await card.getByRole("radio", { name: "Something else" }).click();
-    await expect(card.getByRole("radio", { checked: true })).toHaveCount(0);
+    await expect(card.getByRole("radio", { checked: true })).toHaveAccessibleName("Something else");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveAttribute("data-answer-box", "");
     await expect(card.getByRole("button", { name: "Confirm" })).toBeDisabled();
     await card.getByRole("radio", { name: /Blue/ }).click();
-    // The letter picks its row; Down moves to the next, which for "Something else" is its field.
+    await expect(box).toHaveCount(0);
+    // The letter picks its row; Down moves to the next, which for "Something else" opens its box.
     await page.keyboard.press("a");
     await expect(card.getByRole("radio", { name: /Blue/ })).toHaveAttribute("aria-checked", "true");
     await expect(card.getByRole("button", { name: "Confirm" })).toBeEnabled();
     await page.keyboard.press("ArrowDown");
-    await expect(card.getByRole("textbox", { name: "Other answer: Which color?" })).toBeFocused();
+    await expect(card.getByRole("radio", { name: "Something else" })).toBeFocused();
+    await expect(box).toBeVisible();
     await expect(card.getByRole("button", { name: "Confirm" })).toBeDisabled();
     await page.keyboard.press("ArrowUp");
     await expect(card.getByRole("radio", { name: /Blue/ })).toBeFocused();

@@ -960,3 +960,54 @@ test("a watched chat that finishes needing nothing gets one plain sentence, in t
     await cleanup();
   }
 });
+
+test("in the Needs you dialog, a question with no choices has an answer box with the Supervisor's suggestion, and Something else opens one", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const cleanup = await seedSupervisorWorkspaces(url, { delegate: false });
+  const daemon = await connect();
+  try {
+    await daemon.send(cleanup.notes, "primitive-open-question");
+    await daemon.send(cleanup.ui, "I have a question");
+    for (const id of [cleanup.notes, cleanup.ui])
+      await expect.poll(() => daemon.agent(id)?.status).toBe("needs_input");
+    const popup = await openPopup(page);
+    const log = popup.getByRole("log", { name: "Chat timeline" });
+    const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
+    const message = log.locator("[data-needs-you-message]").last();
+    await expect(message.locator("[data-needs-you-line]")).toHaveCount(2, { timeout: 20_000 });
+    // No choices: the answer box, filled with the suggestion once it is written, all editable.
+    await lineOf(message, cleanup.notes).click();
+    const box = dialog.getByRole("textbox", { name: "What should the release be called?" });
+    await expect(box).toHaveValue("Winter update", { timeout: 20_000 });
+    await expect(dialog.getByRole("button", { name: "Confirm" })).toBeEnabled();
+    await box.fill("Winter update, part two");
+    await expect(box).toHaveValue("Winter update, part two");
+    // The "Ask Supervisor about this" composer stays as it is.
+    await expect(dialog.getByRole("textbox", { name: /^Ask .* about this$/ })).toBeVisible();
+    // The primary button sends it as the answer.
+    await dialog.getByRole("button", { name: "Confirm" }).click();
+    await expect.poll(() => daemon.agent(cleanup.notes)?.pending.length).toBe(0);
+    const answered = await daemon.control.requestAgent(
+      { kind: "read", sessionId: cleanup.notes },
+      crypto.randomUUID(),
+    );
+    expect(JSON.stringify(answered)).toContain("Winter update, part two");
+    // With choices: the pick preselected; "Something else" opens the box under them.
+    await expect(dialog).toContainText("Which color?");
+    await expect(dialog.getByRole("radio", { name: /Blue/ })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await dialog.getByRole("radio", { name: "Something else" }).click();
+    const other = dialog.getByRole("textbox", { name: "Other answer: Which color?" });
+    await expect(other).toBeFocused();
+    await other.fill("Green");
+    await other.press("Enter");
+    await expect.poll(() => daemon.agent(cleanup.ui)?.pending.length).toBe(0);
+  } finally {
+    daemon.close();
+    await cleanup();
+  }
+});

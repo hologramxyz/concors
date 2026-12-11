@@ -68,14 +68,17 @@ export const fixtureExplainModel: ExplainModel = async ({ prompt, signal }) => {
   // The pick and the judgement, as the prompt asks for them on two last lines: a push is risky
   // and declined, a question gets its first choice, anything else is a safe check to allow.
   const choice = /\(options: ([^,)]+)/.exec(prompt)?.[1]?.trim();
+  // A question with no choices gets the answer Supervisor would give instead of a pick.
   const judgedFor = (waiting: string) =>
-    !prompt.includes("PICK:")
-      ? ""
-      : prompt.includes("git push")
-        ? "\nPICK: decline\nRISK: risky - it pushes to the remote"
-        : waiting.startsWith("Question for the person:")
-          ? `\nPICK: ${choice ?? "none"}\nRISK: safe - one of the choices it offered`
-          : "\nPICK: allow\nRISK: safe - it only runs a check in its workspace";
+    prompt.includes("ANSWER: the answer you would give")
+      ? "\nANSWER: Winter update\nRISK: safe - an answer to its question"
+      : !prompt.includes("PICK:")
+        ? ""
+        : prompt.includes("git push")
+          ? "\nPICK: decline\nRISK: risky - it pushes to the remote"
+          : waiting.startsWith("Question for the person:")
+            ? `\nPICK: ${choice ?? "none"}\nRISK: safe - one of the choices it offered`
+            : "\nPICK: allow\nRISK: safe - it only runs a check in its workspace";
   // A trigger that says EXPLAIN-OK, EXPLAIN-FAIL or EXPLAIN-SKIP asks for the Needs you card's own
   // cases: one written a moment late from the chat's name, none, or a question's that would only
   // restate it.
