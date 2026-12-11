@@ -306,7 +306,7 @@
  */
 @utility ds-glass {
   background-color: var(--ds-glass);
-  backdrop-filter: blur(var(--ds-glass-blur));
+  backdrop-filter: blur(var(--ds-glass-blur)) saturate(var(--ds-glass-saturate));
   box-shadow: var(--ds-glass-edge), var(--ds-shadow-floating);
   @media (prefers-reduced-transparency: reduce) {
     background-color: var(--ds-glass-solid);
@@ -506,16 +506,25 @@
   display: none;
 }
 
-/* On macOS the window is transparent with the system sidebar blur behind it
-   (tauri.macos.conf.json), and the frame around the content lets it show through. */
+/* Native sidebar blur, macOS desktop only. The window is transparent with the system sidebar
+   material behind it (tauri.macos.conf.json: transparent, windowEffects ["sidebar"]); the frame
+   lays the canvas tone over it at 55% and the sidebar paints nothing of its own, so the material
+   shows through. The work area stays solid. With reduced transparency, and everywhere without
+   the inset (the browser build, Windows, Linux, the phone), the canvas is solid. */
 :root[data-window-inset] body {
   background: transparent;
 }
 :root[data-window-inset] .app-frame {
-  background-color: color-mix(in srgb, var(--sidebar) 60%, transparent);
+  background-color: color-mix(in srgb, var(--ds-canvas) 55%, transparent);
 }
 :root[data-window-inset] .sidebar-shell > nav {
   background-color: transparent;
+  backdrop-filter: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-window-inset] .app-frame {
+    background-color: var(--ds-canvas);
+  }
 }
 
 /* Collapsing keeps a navigable icon rail; only its footprint changes. */

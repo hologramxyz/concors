@@ -54,7 +54,7 @@ function Toast({
         setPhase("gone");
       }}
       className={cn(
-        "pointer-events-auto flex w-[min(360px,calc(100vw-32px))] items-start gap-ds-3 rounded-(--ds-toast-radius) bg-(--ds-toast-bg) p-ds-3 text-fg-primary [box-shadow:var(--ds-glass-edge),var(--ds-shadow-floating)] backdrop-blur-(--ds-glass-blur) data-[state=closed]:animate-out data-[state=closed]:duration-(--ds-motion-duration-exit) data-[state=closed]:ease-ds-exit data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:animate-in data-[state=open]:duration-(--ds-motion-duration-enter) data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-top-2 motion-reduce:animate-none",
+        "pointer-events-auto flex w-[min(360px,calc(100vw-32px))] items-start gap-ds-3 rounded-(--ds-toast-radius) bg-(--ds-toast-bg) p-ds-3 text-fg-primary [box-shadow:var(--ds-glass-edge),var(--ds-shadow-floating)] backdrop-blur-(--ds-glass-blur) backdrop-saturate-(--ds-glass-saturate) data-[state=closed]:animate-out data-[state=closed]:duration-(--ds-motion-duration-exit) data-[state=closed]:ease-ds-exit data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:animate-in data-[state=open]:duration-(--ds-motion-duration-enter) data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-top-2 motion-reduce:animate-none",
         "[@media(prefers-reduced-transparency:reduce)]:bg-glass-solid [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none",
         className,
       )}

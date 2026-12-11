@@ -32,7 +32,7 @@ function ComposerShell({
         if (canSend) onSend?.();
       }}
       className={cn(
-        "flex flex-col gap-ds-2 rounded-(--ds-composer-radius) bg-(--ds-composer-bg) p-ds-2 text-fg-primary [box-shadow:var(--ds-composer-edge),var(--ds-glass-edge),var(--ds-shadow-floating)] backdrop-blur-(--ds-glass-blur) transition-shadow duration-(--ds-motion-duration-hover) focus-within:[box-shadow:0_0_0_1px_var(--ds-border-field-focus),var(--ds-glass-edge),var(--ds-shadow-floating)] has-[[data-keyboard-focus]]:[box-shadow:0_0_0_1px_var(--ds-focus-ring),var(--ds-glass-edge),var(--ds-shadow-floating)]",
+        "flex flex-col gap-ds-2 rounded-(--ds-composer-radius) bg-(--ds-composer-bg) p-ds-2 text-fg-primary [box-shadow:var(--ds-composer-edge),var(--ds-glass-edge),var(--ds-shadow-floating)] backdrop-blur-(--ds-glass-blur) backdrop-saturate-(--ds-glass-saturate) transition-shadow duration-(--ds-motion-duration-hover) focus-within:[box-shadow:0_0_0_1px_var(--ds-border-field-focus),var(--ds-glass-edge),var(--ds-shadow-floating)] has-[[data-keyboard-focus]]:[box-shadow:0_0_0_1px_var(--ds-focus-ring),var(--ds-glass-edge),var(--ds-shadow-floating)]",
         "[@media(prefers-reduced-transparency:reduce)]:bg-(--ds-composer-bg-solid) [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none",
         className,
       )}

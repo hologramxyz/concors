@@ -84,6 +84,20 @@ popovers, toasts), 24 (dialogs, sheets, the phone drawer) and a pill (buttons, s
 counts). Tailwind's `rounded-*` names map onto them: `xs`, `sm` and `md` 8, `lg` 12, `xl` 16, `2xl`
 and up 24. Square corners set them all to 0; rounded moves each one step up (xl to 32).
 
+### Glass and the native sidebar blur
+
+Glass (`ds-glass`, `--ds-glass`) is a translucent surface (white at 60% in light, near-black at
+80% in dark) with a 24px backdrop blur, a 120% saturation lift and a light 1px inner edge. The
+contrast check measures text on it over busy content (the surface with 25% of the text colour on
+it): every text level stays at 4.5:1 or more. With reduced transparency it is solid
+(`--ds-glass-solid`).
+
+On the macOS desktop app the sidebar uses the system's own blur: the window is transparent with
+the sidebar material behind it, and `styles.css` lays the canvas tone over it at 55% when
+`data-window-inset` is set. Everywhere else, and with reduced transparency, the canvas is solid.
+To check it, run `pnpm desktop:dev` on a Mac and look at the sidebar over a busy wallpaper, in
+light and dark, with the window active and inactive.
+
 ### Naming
 
 - Every token is `--ds-` followed by a kebab-case name.

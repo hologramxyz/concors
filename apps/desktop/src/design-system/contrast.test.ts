@@ -21,6 +21,7 @@ describe("semantic token contrast", () => {
       "glass",
       "glass-edge",
       "glass-blur",
+      "glass-saturate",
       "fill-control",
       "divider",
       "border-subtle",

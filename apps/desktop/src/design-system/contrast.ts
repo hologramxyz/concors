@@ -35,6 +35,11 @@ export interface ContrastPair {
   use: string;
   /** A translucent foreground or background sits on this surface first. */
   over?: SemanticToken;
+  /**
+   * The background is glass over busy content: the surface with 25% of the text colour on it,
+   * about what a dense block of text averages to once blurred.
+   */
+  busy?: boolean;
 }
 
 const SURFACES: SemanticToken[] = [
@@ -79,6 +84,12 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
     kind: "disabled",
     use: "Disabled primary button (neutral grey)",
   },
+  ...(["text-primary", "text-secondary", "text-tertiary"] as const).flatMap(
+    (fg): ContrastPair[] => [
+      { fg, bg: "glass", kind: "text", use: "Text on glass over the work area" },
+      { fg, bg: "glass", busy: true, kind: "text", use: "Text on glass over busy content" },
+    ],
+  ),
   { fg: "on-selected", bg: "selected", kind: "text", use: "Selected sidebar row" },
   { fg: "on-needs-you", bg: "needs-you", kind: "text", use: "Needs-you count" },
   ...(["success", "warning", "danger", "info"] as const).flatMap((status): ContrastPair[] => [
@@ -183,7 +194,10 @@ export interface ContrastResult extends ContrastPair {
 }
 
 export function measure(pair: ContrastPair, mode: Mode): ContrastResult {
-  const under = opaqueToken(pair.over ?? "surface", mode, "#808080");
+  const surface = opaqueToken(pair.over ?? "surface", mode, "#808080");
+  const under = pair.busy
+    ? mixColor(surface, opaqueToken("text-primary", mode, surface), 0.25)
+    : surface;
   const bg = opaqueToken(pair.bg, mode, under);
   const fg = opaqueToken(pair.fg, mode, bg);
   const ratio = Math.round(contrastRatio(fg, bg) * 100) / 100;

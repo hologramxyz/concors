@@ -89,7 +89,8 @@
   --ds-motion-easing-enter: cubic-bezier(0, 0, 0.2, 1);
   --ds-motion-easing-exit: cubic-bezier(0.4, 0, 1, 1);
   --ds-blur-none: 0px;
-  --ds-blur-glass: 20px;
+  --ds-blur-glass: 24px;
+  --ds-saturate-glass: 120%;
   --ds-opacity-4: 4%;
   --ds-opacity-6: 6%;
   --ds-opacity-10: 10%;
@@ -120,10 +121,11 @@
   --ds-surface-raised: var(--ds-color-light-0);
   --ds-surface-sunken: var(--ds-color-light-100);
   --ds-surface-disabled: var(--ds-color-light-100);
-  --ds-glass: rgb(255 255 255 / 0.76);
+  --ds-glass: rgb(255 255 255 / 0.6);
   --ds-glass-solid: var(--ds-color-light-0);
-  --ds-glass-edge: inset 0 0 0 1px rgb(255 255 255 / 0.6);
+  --ds-glass-edge: inset 0 0 0 1px rgb(255 255 255 / 0.7);
   --ds-glass-blur: var(--ds-blur-glass);
+  --ds-glass-saturate: var(--ds-saturate-glass);
   --ds-text-primary: var(--ds-color-ink);
   --ds-text-secondary: var(--ds-color-light-700);
   --ds-text-tertiary: var(--ds-color-light-600);
@@ -185,10 +187,11 @@
   --ds-surface-raised: var(--ds-color-dark-800);
   --ds-surface-sunken: var(--ds-color-dark-900);
   --ds-surface-disabled: var(--ds-color-dark-700);
-  --ds-glass: rgb(38 38 38 / 0.8);
+  --ds-glass: rgb(30 30 30 / 0.8);
   --ds-glass-solid: var(--ds-color-dark-750);
-  --ds-glass-edge: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  --ds-glass-edge: inset 0 0 0 1px rgb(255 255 255 / 0.1);
   --ds-glass-blur: var(--ds-blur-glass);
+  --ds-glass-saturate: var(--ds-saturate-glass);
   --ds-text-primary: var(--ds-color-dark-100);
   --ds-text-secondary: var(--ds-color-dark-300);
   --ds-text-tertiary: var(--ds-color-dark-400);
