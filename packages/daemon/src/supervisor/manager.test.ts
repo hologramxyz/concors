@@ -3339,11 +3339,12 @@ it("says in one sentence when watched chats finish needing nothing: once, togeth
     f.request({ kind: "send", sessionId: three.id, text: "Check two" }),
   ]);
   await expect.poll(() => said().length, { timeout: 8000 }).toBe(2);
+  // Finished together: one sentence, each with what came of it.
   expect([
-    `${name(two.id)} and ${name(three.id)} finished.`,
-    `${name(three.id)} and ${name(two.id)} finished.`,
+    `${name(two.id)} and ${name(three.id)} finished: the tests pass and the tests pass.`,
+    `${name(three.id)} and ${name(two.id)} finished: the tests pass and the tests pass.`,
   ]).toContain(said()[1]);
-  expect(asked.filter((prompt) => prompt.startsWith("A chat called"))).toHaveLength(1);
+  expect(asked.filter((prompt) => prompt.startsWith("A chat called"))).toHaveLength(3);
   // Seen at once, as a chat the person is looking at is: nothing. Not watched: nothing.
   const looked = await watched();
   const other = await f.target();

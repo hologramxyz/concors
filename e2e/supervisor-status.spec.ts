@@ -933,7 +933,9 @@ test("a watched chat that finishes needing nothing gets one plain sentence, in t
     // Release editor's own work ends first, said on its own.
     await expect.poll(() => daemon.agent(cleanup.notes)?.status).toBe("done");
     const sentence = log.locator("[data-supervisor-finished]");
-    await expect(sentence).toHaveText(["Release editor finished."], { timeout: 20_000 });
+    await expect(sentence).toHaveText(["Release editor finished with no changes."], {
+      timeout: 20_000,
+    });
     // Game QA's test run is allowed elsewhere; it finishes and needs nothing more.
     const pending = daemon.agent(cleanup.tests)?.pending[0];
     await daemon.control.requestAgent(
@@ -948,7 +950,7 @@ test("a watched chat that finishes needing nothing gets one plain sentence, in t
     // Its outcome, from its last message, in one sentence of the Supervisor's own: no card, no
     // list, no pick, and not folded.
     await expect(sentence).toHaveText(
-      ["Release editor finished.", "Game QA finished: the tests pass."],
+      ["Release editor finished with no changes.", "Game QA finished: the tests pass."],
       {
         timeout: 20_000,
       },

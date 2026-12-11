@@ -1,7 +1,8 @@
 /**
  * The Supervisor's one sentence when chats it watches finish with nothing needed from the person:
- * "Game QA finished: the tests pass.", or for several at once "Game QA and HUD polish finished.".
- * The short outcome comes from the small model, asked once, from the chat's own last message.
+ * "Game QA finished: the tests pass.", or for several at once "Release editor and Game QA finished:
+ * the notes are drafted and the tests pass.". Each chat's short outcome comes from the small model,
+ * asked once per chat, from the chat's own last message.
  */
 
 /** How many words the outcome may take after "finished:". */
@@ -19,8 +20,16 @@ export function finishedPrompt(chat: string, reply: string): string {
   ].join("\n");
 }
 
-/** The model's outcome, or null when it gave none that fits. */
-export function parseOutcome(text: string): string | null {
+/**
+ * What came of a chat: a few plain words, `NO_CHANGES` when its last message says nothing useful,
+ * or null when that could not be learnt (the small model failed or answered off form), which only
+ * names it.
+ */
+export const NO_CHANGES: unique symbol = Symbol("no changes");
+export type Outcome = string | typeof NO_CHANGES | null;
+
+/** The model's outcome: its words, `NO_CHANGES` for NONE, or null when it gave none that fits. */
+export function parseOutcome(text: string): Outcome {
   const line = text
     .split("\n")
     .map((entry) => entry.trim())
@@ -32,20 +41,40 @@ export function parseOutcome(text: string): string | null {
     .replace(/[.!;:,]+$/, "")
     .replace(/\s+/g, " ")
     .trim();
-  if (!outcome || /^none$/i.test(outcome) || /[`\\/<>]/.test(outcome)) return null;
+  if (/^none$/i.test(outcome)) return NO_CHANGES;
+  if (!outcome || /[`\\/<>]/.test(outcome)) return null;
   if (outcome.split(" ").length > OUTCOME_WORDS) return null;
   return outcome.replace(/^./, (c) => c.toLowerCase());
 }
 
+/** "a", "a and b", "a, b and c". */
+function list(parts: readonly string[]): string {
+  if (parts.length <= 1) return parts[0] ?? "";
+  return `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+}
+
 /** "Game QA", "Game QA and HUD polish", "Game QA, HUD polish and 2 more". */
 function names(chats: readonly string[]): string {
-  if (chats.length <= 1) return chats[0] ?? "";
-  if (chats.length <= 3) return `${chats.slice(0, -1).join(", ")} and ${chats.at(-1)}`;
+  if (chats.length <= MOST_SAID) return list(chats);
   return `${chats.slice(0, 2).join(", ")} and ${chats.length - 2} more`;
 }
 
-/** The sentence: the outcome only when one chat finished. */
-export function finishedSentence(chats: readonly string[], outcome?: string | null): string {
-  if (chats.length === 1 && outcome) return `${chats[0]} finished: ${outcome}.`;
-  return `${names(chats)} finished.`;
+/** Up to this many chats finishing together are each said with what came of them; more are named. */
+export const MOST_SAID = 3;
+
+/**
+ * One sentence for chats that finished together, each with what came of it: "Game QA finished: the
+ * tests pass.", "Release editor and Game QA finished: the notes are drafted and the tests pass.",
+ * "HUD polish finished with no changes.", "Release editor and HUD polish finished: the notes are
+ * drafted, and HUD polish with no changes.". A chat whose outcome is unknown is only named.
+ */
+export function finishedSentence(chats: readonly { name: string; outcome: Outcome }[]): string {
+  const all = names(chats.map((chat) => chat.name));
+  if (chats.length > MOST_SAID) return `${all} finished.`;
+  const said = chats.flatMap((chat) => (typeof chat.outcome === "string" ? [chat.outcome] : []));
+  const quiet = chats.filter((chat) => chat.outcome === NO_CHANGES).map((chat) => chat.name);
+  if (!said.length)
+    return quiet.length === chats.length ? `${all} finished with no changes.` : `${all} finished.`;
+  const rest = quiet.length ? `, and ${list(quiet)} with no changes` : "";
+  return `${all} finished: ${list(said)}${rest}.`;
 }

@@ -62,7 +62,14 @@ import { LOOKED_RECORD, asksForStatus, overviewContext } from "./status.ts";
 import { fullMessageTitle, parseTitle, titleFallback, titlePrompt } from "../agents/title.ts";
 import { suggestPrompt, suggestionLines, type SuggestContext } from "./suggest.ts";
 import { plainRequest, proseProblems, resultProse, statusProse } from "./answer.ts";
-import { finishedPrompt, finishedSentence, parseOutcome } from "./finished.ts";
+import {
+  finishedPrompt,
+  finishedSentence,
+  MOST_SAID,
+  NO_CHANGES,
+  parseOutcome,
+  type Outcome,
+} from "./finished.ts";
 
 const active = busy;
 /** Finished deliveries kept across restarts; status reports the newest 128 of all deliveries. */
@@ -1993,8 +2000,8 @@ export class SupervisorManager {
   /**
    * One plain sentence in the original Supervisor's chat for the watched chats that finished: each
    * still finished on the same turn, needing nothing, and not yet seen (one the person is looking
-   * at is seen at once). One chat gets its outcome from its last message, from one small-model
-   * call; several are only named. No card, no list, no pick.
+   * at is seen at once). Each gets what came of it from its last message, one small-model call
+   * per chat; more than `MOST_SAID` are only named. No card, no list, no pick.
    */
   private async sayFinished(): Promise<void> {
     const finished = [...this.finishing];
@@ -2024,16 +2031,22 @@ export class SupervisorManager {
     }
     if (!chats.length) return;
     const name = (agent: AgentInfo) => agent.paneName || agent.tabName || agent.name;
-    const [only] = chats;
-    const reply = chats.length === 1 && only ? latestReply(this.store, only)?.text.trim() : "";
-    const outcome =
-      only && reply
-        ? parseOutcome(
-            await this.explanations
-              .ask(only.provider, finishedPrompt(name(only), reply))
-              .catch(() => ""),
-          )
-        : null;
+    // What came of each, from its last message: one small-model call per chat, all at once. A chat
+    // with no last message changed nothing worth saying; more than a sentence holds are only named.
+    const said = await Promise.all(
+      chats.map(async (agent): Promise<{ name: string; outcome: Outcome }> => {
+        if (chats.length > MOST_SAID) return { name: name(agent), outcome: null };
+        const reply = latestReply(this.store, agent)?.text.trim();
+        const outcome: Outcome = !reply
+          ? NO_CHANGES
+          : parseOutcome(
+              await this.explanations
+                .ask(agent.provider, finishedPrompt(name(agent), reply))
+                .catch(() => ""),
+            );
+        return { name: name(agent), outcome };
+      }),
+    );
     if (this.closed) return;
     try {
       this.store.agent(heir);
@@ -2049,7 +2062,7 @@ export class SupervisorManager {
       revision: 0,
       kind: "system",
       title: SUPERVISOR_FINISHED_TITLE,
-      text: finishedSentence(chats.map(name), outcome),
+      text: finishedSentence(said),
       detail: "",
       status: "completed",
       createdAt: new Date().toISOString(),
