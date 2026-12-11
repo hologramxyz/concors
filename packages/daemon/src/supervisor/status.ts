@@ -5,6 +5,7 @@ import {
   type SupervisorStatus,
   type SupervisorStatusItem,
 } from "@concors/protocol";
+import { PLAN_REVIEW, endSentence } from "./answer.ts";
 
 /*
  * The Supervisor's status message: what needs the person, what needs their call, and what finished,
@@ -117,8 +118,7 @@ export const OVERVIEW_HEADING = "Current Overview";
 export function overviewContext(items: readonly SupervisorStatusItem[]): string {
   const chat = (item: SupervisorStatusItem) =>
     `[${escape(item.chat)}](concors://session/${item.sessionId})${item.workspace ? ` in ${escape(item.workspace)}` : ""}`;
-  const sentence = (item: SupervisorStatusItem) =>
-    (item.plain ? `${item.plain}.` : item.text).replace(/\.\.$/, ".");
+  const sentence = (item: SupervisorStatusItem) => endSentence(item.plain ?? item.text);
   const waiting = items.filter((item) => item.group === "need-you" || item.group === "your-call");
   const working = items.filter((item) => item.group === "working");
   const ready = items.filter((item) => item.group === "finished");
@@ -129,8 +129,9 @@ export function overviewContext(items: readonly SupervisorStatusItem[]): string 
       ? `Waiting on the person (${waiting.length}):`
       : "Waiting on the person: nothing.",
     ...waiting.map((item) => {
-      // A question is never safe to allow nor the person's call: what it asks, and the pick.
-      if (item.kind === "question")
+      // A question is never safe to allow nor the person's call: what it asks, and the pick. A
+      // plan's sentence already says it is decided in its chat.
+      if (item.kind === "question" || item.plain === PLAN_REVIEW)
         return `- ${chat(item)} ${sentence(item)}${item.pick ? ` ${pickLine(item.pick)}` : ""}`;
       const judged =
         item.group === "need-you"

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AgentPending, SupervisorStatusItem } from "@concors/protocol";
 import { answerText } from "./manager.ts";
 import {
+  PLAN_REVIEW,
   TOPIC_SENTENCES,
   plainRequest,
   proseProblems,
@@ -129,8 +130,9 @@ describe("a question's wording", () => {
       why: group === "your-call" ? "It needs an answer in your own words." : undefined,
     });
   it("says what it asks and the pick, never safe to allow or the person's call", () => {
-    expect(statusProse([question("need-you", "Blue")])).toBe('Colour choice asks "Which color?".');
-    expect(statusProse([question("your-call")])).toBe('Colour choice asks "Which color?".');
+    // The quoted question's own mark ends the sentence: no full stop after it.
+    expect(statusProse([question("need-you", "Blue")])).toBe('Colour choice asks "Which color?"');
+    expect(statusProse([question("your-call")])).toBe('Colour choice asks "Which color?"');
     for (const group of ["need-you", "your-call"] as const) {
       const said = [
         statusProse([question(group, "Blue")]),
@@ -142,7 +144,7 @@ describe("a question's wording", () => {
       }
     }
     expect(overviewContext([question("need-you", "Blue")])).toContain(
-      `- [Colour choice](concors://session/00000000-0000-4000-8000-000000000002) in Star Catcher asks "Which color?". My pick: Blue`,
+      `- [Colour choice](concors://session/00000000-0000-4000-8000-000000000002) in Star Catcher asks "Which color?" My pick: Blue`,
     );
   });
   it("leaves every pick to the cards", () => {
@@ -154,15 +156,9 @@ describe("a question's wording", () => {
   it("leaves approvals their safe to allow and your call", () => {
     expect(statusProse([item({})])).toBe("Game QA wants to run its tests, safe to allow.");
     expect(overviewContext([item({})])).toContain("Safe to allow. My pick: allow\n");
-    const plan = item({
-      ...push,
-      pick: undefined,
-      why: "It needs you to read its plan, so decide in its chat.",
-    });
+    const risky = item({ ...push, pick: undefined, why: "It changes the remote, so check first." });
     // Said to the person, with no capital after the colon.
-    expect(overviewContext([plan])).toContain(
-      "Your call: it needs you to read its plan, so decide in its chat.",
-    );
+    expect(overviewContext([risky])).toContain("Your call: it changes the remote, so check first.");
     expect(overviewContext([push])).not.toMatch(/the person's call/);
   });
 });
@@ -172,5 +168,36 @@ describe("the status message as text", () => {
     const text = statusMarkdown({ items: [item({ pick: "allow" }), push] });
     expect(text).toMatch(/wants to run pnpm test\. My pick: allow$/m);
     expect(text).toMatch(/check the branch before you answer\. My pick: decline$/m);
+  });
+});
+
+describe("a plan's wording", () => {
+  const plan = item({
+    chat: "Release editor",
+    group: "your-call",
+    text: "wants you to review its plan in its chat.",
+    plain: PLAN_REVIEW,
+    noun: "the plan",
+    pick: undefined,
+    why: "It needs you to read its plan, so decide in its chat.",
+  });
+  it("says it is reviewed in its chat, and nothing more, wherever it is said", () => {
+    expect(statusProse([plan])).toBe("Release editor wants you to review its plan in its chat.");
+    expect(overviewContext([plan])).toContain(
+      "- [Release editor](concors://session/00000000-0000-4000-8000-000000000002) in Star Catcher wants you to review its plan in its chat.\n",
+    );
+    for (const text of [statusProse([plan]), overviewContext([plan])])
+      expect(text).not.toMatch(/your call|needs you to read/i);
+  });
+  it("is what a waiting plan is called", () => {
+    const pending: AgentPending = {
+      ...base,
+      kind: "approval",
+      approvalKind: "plan",
+      title: "Review plan",
+      detail: "",
+      plan: "## Plan",
+    };
+    expect(plainRequest(pending, "codex").verb).toBe(PLAN_REVIEW);
   });
 });

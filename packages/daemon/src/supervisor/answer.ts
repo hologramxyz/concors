@@ -12,6 +12,16 @@ import { requestShape, shellCommand } from "./risk.ts";
  * risky request safe; `proseProblems` checks that it does not.
  */
 
+/** What a plan waiting for its review wants, after the chat's name: it is read in its chat. */
+export const PLAN_REVIEW = "wants you to review its plan in its chat";
+
+/**
+ * A sentence with its full stop, unless it already ends with one of its own, as a quoted question
+ * does: 'asks "Which color?"', never 'asks "Which color?".'.
+ */
+export const endSentence = (text: string) =>
+  /[.!?…]["'”’)]*$/.test(text.trim()) ? text.trim() : `${text.trim()}.`;
+
 /** At most this many sentences per topic. */
 export const TOPIC_SENTENCES = 3;
 
@@ -149,7 +159,7 @@ export function plainRequest(
   }
   if (pending.kind === "elicitation") return say("needs details for a tool");
   if (pending.approvalKind === "plan" || pending.plan !== undefined)
-    return say("wants you to review its plan", "the plan");
+    return say(PLAN_REVIEW, "the plan");
   if (pending.approvalKind === "mode") return say("wants to change its mode", "the mode change");
   const shape = requestShape(pending, engine, files);
   if (shape.kind === "command") return plainCommand(shape.command);
@@ -202,9 +212,11 @@ export const requestNoun = (item: SupervisorStatusItem) =>
 function waitingSentence(item: SupervisorStatusItem): string {
   const what = `${item.chat} ${item.plain ?? item.text.replace(/\.$/, "")}`;
   if (item.kind === "failure") return `${item.chat} stopped with an error.`;
-  if (item.kind === "paused") return `${what.replace(/\.$/, "")}.`;
+  if (item.kind === "paused") return endSentence(what);
   // A question is never "safe to allow" nor "your call": what it asks.
-  if (item.kind === "question") return `${what}.`;
+  if (item.kind === "question") return endSentence(what);
+  // A plan is read and decided in its chat, which the sentence already says.
+  if (item.plain === PLAN_REVIEW) return endSentence(what);
   if (item.group === "need-you") return `${what}, safe to allow.`;
   // Risky: never called safe, with why in words.
   return `${what}, which needs your call${item.why ? `: ${clause(item.why)}` : ""}.`;
