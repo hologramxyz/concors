@@ -210,6 +210,10 @@ test("the agent chips show whole or not at all", async ({ page }) => {
     const first = chips.locator("button").first();
     await page.getByRole("button", { name: "Pane actions", exact: true }).first().click();
     await page.getByRole("menuitem", { name: "Split horizontally", exact: true }).click();
+    // The closed menu gives focus back to its button, which the split keeps; then the divider
+    // takes it.
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(pane.getByRole("button", { name: "Pane actions", exact: true })).toBeFocused();
     const handle = page.getByRole("separator", { name: "Resize split" });
     await handle.focus();
     let sawHidden = false;

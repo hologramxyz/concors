@@ -316,8 +316,10 @@ test("a late terminal claim leaves the pane name editor focused", async ({ page 
     holding = true;
     await page.getByRole("menuitem", { name: "Split horizontally" }).click();
     await expect(panes).toHaveCount(2);
-    const pane = panes.first();
-    await expect.poll(() => held.length).toBe(2);
+    // The split's new pane claims its terminal late; the pane beside it stays mounted and keeps
+    // the terminal it already has, so it claims nothing.
+    const pane = panes.last();
+    await expect.poll(() => held.length).toBe(1);
     await pane.getByRole("textbox", { name: "Terminal input" }).focus();
     await page.keyboard.type("queued");
     expect(sent).toBe("");

@@ -2,6 +2,7 @@ import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import type { paneProfiles } from "./tab-profiles";
+import { useSteadyInSave } from "./steady-save";
 
 type Option = ReturnType<typeof paneProfiles>[number];
 
@@ -21,6 +22,8 @@ export function StartOptions({
   onOpen: (option: Option) => void;
 }) {
   const compact = useContext(CompactLayoutContext);
+  // A split's new pane shows these during the split's own save (see `useSteadyInSave`).
+  const steadyInSave = useSteadyInSave();
   const box = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLDivElement>(null);
   const [fits, setFits] = useState(true);
@@ -60,6 +63,7 @@ export function StartOptions({
               // half-width split pane still shows it, as it did with 13px text.
               className={compact ? "text-muted-foreground" : "gap-[4px] text-muted-foreground"}
               data-steady-while-creating
+              {...steadyInSave}
               disabled={disabled}
               onClick={() => onOpen(option)}
             >

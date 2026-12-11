@@ -71,6 +71,7 @@ import { CompactLayoutContext } from "@/components/compact-layout";
 import { ComposerSurfaceContext, useComposerExpansion } from "./composer-expansion";
 import { useComposerMotion } from "./composer-motion";
 import { NativeSurfaceContext, useNativeSurface } from "@/components/native-surface";
+import { useShownThroughQuickSave } from "@/workspace/steady-save";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { matchCommands, needsArguments, slashQuery } from "./slash-commands";
 import { McpStatusDialog } from "./mcp-status-dialog";
@@ -243,6 +244,8 @@ export function AgentComposer({
     (!!text.trim() || files > 0) &&
     !text.trim().startsWith("/") &&
     (!files || !!agent.controls.steerAttachments);
+  // A quick workspace save leaves a queued message's Steer in place, unusable, rather than hiding it.
+  const steerShown = useShownThroughQuickSave(connected);
   const showStop = looksActive && (!compact || (!draft.trim() && !attachments.length));
   const sendLabel = !looksActive
     ? "Send message"
@@ -1188,7 +1191,7 @@ export function AgentComposer({
                     Send now
                   </button>
                 )}
-                {connected &&
+                {steerShown &&
                   !busy &&
                   !uncertain &&
                   canSteer(entry.message, entry.attachments.length) && (
@@ -1199,6 +1202,7 @@ export function AgentComposer({
                       <button
                         type="button"
                         className="mobile-tap-target text-primary"
+                        disabled={!connected}
                         onClick={() => void submit(entry, true, true)}
                       >
                         Steer
