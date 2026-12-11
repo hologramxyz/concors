@@ -4,7 +4,7 @@ import { managedHost } from "../../../e2e/support/managed-host.ts";
 
 test("the signed-in phone opens a team board and sends a channel message through its host", async ({
   page,
-}) => {
+}, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signedIn(page);
   await managedHost(page, true);
@@ -77,4 +77,28 @@ test("the signed-in phone opens a team board and sends a channel message through
   await expect(ui.getByRole("log", { name: "Conversation" })).toContainText(
     "Phone review complete",
   );
+  await ui.getByRole("button", { name: "Search conversation" }).click();
+  await ui.getByLabel("Search messages").fill("Phone review");
+  await expect(ui.locator("[data-team-search]")).toContainText("1 match");
+  await ui.getByRole("button", { name: "Close search" }).click();
+  await ui.getByRole("button", { name: "Channel settings", exact: true }).click();
+  await expect(ui.locator("[data-team-channel-settings]")).toBeVisible();
+  await ui
+    .locator("[data-team-channel-settings]")
+    .getByRole("button", { name: "Close", exact: true })
+    .first()
+    .click();
+  await ui.getByRole("button", { name: "Message actions" }).click();
+  await expect(ui.getByRole("menuitem", { name: "React with 👍" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("phone-actions.png") });
+  await ui.getByRole("menuitem", { name: "Reply in thread" }).click();
+  await expect(ui.getByLabel("Thread reply", { exact: true })).toBeVisible();
+  const thread = ui
+    .locator("[data-team-thread-panel]")
+    .getByRole("heading", { name: "Thread", exact: true });
+  const title = await thread.boundingBox(),
+    menu = await sidebar.boundingBox();
+  if (!title || !menu) throw new Error("The thread title or sidebar control is missing");
+  expect(title.y).toBeGreaterThanOrEqual(menu.y + menu.height);
+  await page.screenshot({ path: testInfo.outputPath("phone-thread.png") });
 });
