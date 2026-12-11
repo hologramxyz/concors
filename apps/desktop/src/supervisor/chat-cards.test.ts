@@ -62,7 +62,7 @@ describe("the Supervisor's earlier results", () => {
       title: "Agent result",
     }) as AgentItem;
   const message = (id: string) => ({ id, kind: "assistant", title: "" }) as AgentItem;
-  it("folds every run of update rows, its latest too, and nothing else", () => {
+  it("folds every run of two update rows or more, its latest too, and nothing else", () => {
     type Row = AgentItem & { earlierResults?: Row[] };
     const rows = noticeFolds<Row>([
       notice("a"),
@@ -71,8 +71,9 @@ describe("the Supervisor's earlier results", () => {
       notice("c"),
       message("m2"),
     ]);
+    // A single update row is its own line, never a fold of one.
     expect(rows.map((row) => [row.id.split(":").at(-1), row.earlierResults?.length ?? 0])).toEqual([
-      ["a", 1],
+      ["a", 0],
       ["m1", 0],
       ["b", 2],
       ["m2", 0],

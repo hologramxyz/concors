@@ -1,5 +1,19 @@
 import { createContext } from "react";
+import {
+  SUPERVISOR_FINISHED_TITLE,
+  SUPERVISOR_LEFT_TITLE,
+  SUPERVISOR_RESULT_TITLE,
+  SUPERVISOR_STATUS_TITLE,
+} from "@concors/protocol";
 import type { TimelineEntry } from "./thinking";
+
+/** The Supervisor's own updates, said as its messages; any other notice is a chat's raw update row. */
+const SAID = new Set([
+  SUPERVISOR_STATUS_TITLE,
+  SUPERVISOR_LEFT_TITLE,
+  SUPERVISOR_RESULT_TITLE,
+  SUPERVISOR_FINISHED_TITLE,
+]);
 
 /**
  * The Supervisor's chat, on its page and the phone's sheet, reads as a conversation of bubbles: its
@@ -31,13 +45,13 @@ export const GROUP_GAP_MS = 5 * 60_000;
 /**
  * What a row is in the Supervisor's chat: the person's message, one of the Supervisor's messages
  * (its replies and its updates: Needs you, a finished chat, what an answer did), or a quiet row
- * between them (folds, steps, how long it worked), which neither starts nor ends a group.
+ * between them (folds, a single chat's update row, steps, how long it worked), which neither starts nor ends a group.
  */
 export function bubbleKind(item: TimelineEntry): BubbleRow["kind"] {
   if (item.quiet || item.group || item.answered || item.earlierResults) return "quiet";
   if (item.kind === "user") return "user";
   if (item.kind === "assistant") return item.text.trim() ? "bubble" : "quiet";
-  if (item.kind === "system" && item.origin) return "bubble";
+  if (item.kind === "system" && item.origin && SAID.has(item.title)) return "bubble";
   return "quiet";
 }
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SUPERVISOR_FINISHED_TITLE } from "@concors/protocol";
 import { bubbleKind, bubblePlaces, bubbleRows, type BubbleRow } from "./bubbles";
 import type { TimelineEntry } from "./thinking";
 
@@ -24,7 +25,11 @@ describe("bubbleKind", () => {
     expect(bubbleKind(entry({ kind: "assistant" }))).toBe("bubble");
     expect(bubbleKind(entry({ kind: "assistant", text: " " }))).toBe("quiet");
     const origin = { supervisorId: "s", deliveryId: "d" };
-    expect(bubbleKind(entry({ kind: "system", origin }))).toBe("bubble");
+    expect(bubbleKind(entry({ kind: "system", origin, title: SUPERVISOR_FINISHED_TITLE }))).toBe(
+      "bubble",
+    );
+    // A chat's raw update row, shown on its own when there is just one, is a quiet line.
+    expect(bubbleKind(entry({ kind: "system", origin, title: "Agent result" }))).toBe("quiet");
     expect(bubbleKind(entry({ kind: "system" }))).toBe("quiet");
     expect(bubbleKind(entry({ kind: "system", earlierResults: [] }))).toBe("quiet");
     expect(bubbleKind(entry({ kind: "tool" }))).toBe("quiet");

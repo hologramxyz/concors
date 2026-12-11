@@ -135,6 +135,9 @@ export function finishedRuns<T extends AgentItem & { finishedLater?: true }>(
 /** A run of this many result rows shows only its latest; two stay as they are. */
 export const FOLD_FROM = 3;
 
+/** The Supervisor's own chat folds a run of this many update rows; a single one shows as is. */
+export const NOTICE_FOLD_FROM = 2;
+
 /** "8 earlier results", "1 earlier result". */
 export const earlierResults = (count: number) =>
   `${count} earlier ${count === 1 ? "result" : "results"}`;
@@ -200,9 +203,10 @@ export function finishedFolds<T extends AgentItem & { earlierResults?: T[]; paus
 }
 
 /**
- * The Supervisor gives answers, not a raw feed: every run of its per-chat update rows (waiting,
- * finished, stopped, declined, answered), its latest among them, sits in one "N earlier results" fold,
- * keyed by the run's first, which opens to the rows themselves. What waits is reached through its
+ * The Supervisor gives answers, not a raw feed: every run of two or more of its per-chat update rows
+ * (waiting, finished, stopped, declined, answered), its latest among them, sits in one "N earlier
+ * results" fold, keyed by the run's first, which opens to the rows themselves. A single row is its
+ * own line: a fold of one hides nothing. What waits is reached through its
  * answers' cards, the reply box's suggestion, or Overview.
  */
 export function noticeFolds<T extends AgentItem & { earlierResults?: T[] }>(
@@ -212,7 +216,8 @@ export function noticeFolds<T extends AgentItem & { earlierResults?: T[] }>(
   let run: T[] = [];
   const flush = () => {
     const [first] = run;
-    if (first) out.push({ ...first, earlierResults: run } as T);
+    if (first && run.length >= NOTICE_FOLD_FROM) out.push({ ...first, earlierResults: run } as T);
+    else out.push(...run);
     run = [];
   };
   for (const entry of view) {
