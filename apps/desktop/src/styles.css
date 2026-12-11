@@ -277,6 +277,26 @@
   background-image: linear-gradient(var(--raised-fill), var(--raised-fill));
 }
 
+/*
+ * Design system surfaces (docs/design-system/README.md). Glass: a neutral frosted layer for
+ * floating and edge layers only (menus, popovers, tooltips, toasts, the composer, the sidebar),
+ * translucent, blurred, with a 1px light inner edge and one ambient shadow. With reduced
+ * transparency it is solid. Floating: the same edge and shadow on a solid surface (dialogs).
+ */
+@utility ds-glass {
+  background-color: var(--ds-glass);
+  backdrop-filter: blur(var(--ds-glass-blur));
+  box-shadow: var(--ds-glass-edge), var(--ds-shadow-floating);
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--ds-glass-solid);
+    backdrop-filter: none;
+  }
+}
+@utility ds-floating {
+  background-color: var(--ds-glass-solid);
+  box-shadow: var(--ds-glass-edge), var(--ds-shadow-floating);
+}
+
 @layer utilities {
   /* Content areas where text should be selectable again. */
   .selectable {

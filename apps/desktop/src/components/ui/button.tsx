@@ -5,29 +5,32 @@ import { Slot } from "radix-ui";
 
 // Every text action uses the same spacing, regardless of its color variant.
 // Use pixels because the app's 13px root makes rem-based heights smaller than expected.
+// Text actions are pills (design system: radius pill); icon-only ones keep the medium radius.
 const actionSize =
-  "h-auto min-h-[28px] max-w-full gap-[6px] rounded-[min(var(--radius-md),12px)] px-[8px] py-[4px] text-[length:var(--text-ui)] leading-[18px] text-center whitespace-normal in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5";
+  "h-auto min-h-[28px] max-w-full gap-[6px] rounded-ds-pill px-[8px] py-[4px] text-[length:var(--text-ui)] leading-[18px] text-center whitespace-normal in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5";
 const compactIconSize =
-  "size-[28px] rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5";
+  "size-[28px] rounded-ds-md in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5";
 
+// Only colors, the focus ring and the press scale animate, on the design system's hover timing.
 // Only colors and the focus ring animate. Fading the disabled opacity while a busy label resizes
 // its neighbour (Not now beside Update and restart → Installing…) left a full-opacity copy of the
 // neighbour at its old place in the Mac app's WebKit, over the dialog's blurred backdrop.
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow] outline-none select-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,scale] duration-(--ds-motion-duration-hover) ease-ds-standard outline-none select-none focus-visible:ring-2 focus-visible:ring-focus active:not-aria-[haspopup]:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 aria-busy:cursor-progress aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 motion-reduce:active:scale-100 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/80",
+        // The primary action: the brand yellow, always with ink on it.
+        default: "bg-brand text-on-brand hover:bg-brand-hover active:bg-brand-pressed",
+        // A faint fill of the text colour, visible on any surface; no outline (spacing over lines).
         outline:
-          "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
+          "bg-fill-control text-fg-primary hover:bg-fill-active aria-expanded:bg-fill-active",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
-        ghost:
-          "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
+          "bg-fill-control text-fg-primary hover:bg-fill-active aria-expanded:bg-fill-active",
+        ghost: "text-fg-primary hover:bg-fill-hover aria-expanded:bg-fill-hover",
         destructive:
-          "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
-        link: "text-primary underline-offset-4 hover:underline",
+          "bg-status-danger-bg text-status-danger hover:bg-status-danger/20 focus-visible:ring-status-danger",
+        link: "text-fg-primary underline decoration-fg-tertiary underline-offset-4 hover:decoration-fg-primary",
       },
       size: {
         default: actionSize,
