@@ -25,6 +25,11 @@ export function useOutcome(id: string) {
   return useSyncExternalStore(subscribe, () => outcomes.get(id));
 }
 
+export function needsConfirmation(action: TeamAction, now = Date.now()) {
+  const at = Date.parse(action.createdAt ?? "");
+  return action.operation.kind === "merge_pr" || !Number.isFinite(at) || now - at >= 15 * 60_000;
+}
+
 /** Whether this app can run the request: it was sent from this machine, for one of its projects. */
 export function runsHere(
   action: TeamAction,
@@ -51,13 +56,14 @@ export function runOnce(
   machine: string,
   connection: DaemonConnection,
   then: () => unknown,
+  manual = false,
 ) {
   if (outcomes.has(action.id)) return;
   settle(action.id, { status: "running" });
   const key = `${machine}:${action.project}`;
   const prior = queues.get(key) ?? Promise.resolve();
   const next = prior.then(() =>
-    runPersonalAction(action, machine, connection)
+    runPersonalAction(action, machine, connection, manual)
       .then((result) => settle(action.id, { status: "done", result }))
       .catch((error: unknown) =>
         settle(

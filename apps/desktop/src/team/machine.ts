@@ -20,7 +20,12 @@ export function workspaceContext(project: WorkspaceProject) {
  * only to them and only one of their apps can claim it, so it runs once, on its own. What a read
  * returns goes back to the agent, which answers from it; nothing else that runs is reported.
  */
-export async function runPersonalAction(action: TeamAction, machine: string, c: DaemonConnection) {
+export async function runPersonalAction(
+  action: TeamAction,
+  machine: string,
+  c: DaemonConnection,
+  manual = false,
+) {
   const workspace = c.workspace;
   const project = workspace?.projects.find((p) => p.id === action.project);
   if (c.state.status !== "ready" || !workspace || !project || action.machine !== machine)
@@ -48,7 +53,11 @@ export async function runPersonalAction(action: TeamAction, machine: string, c: 
     if (result.outcome.status === "error") throw new Error(result.outcome.message);
     return result.outcome.conversation;
   };
-  const { operation: op } = await api.teamAction(action.id, machine, project.id, "claimed");
+  const {
+    operation: op,
+    teamId,
+    userId,
+  } = await api.teamAction(action.id, machine, project.id, manual ? "manual" : "claimed");
   let detail = "";
   try {
     const target = { projectId: project.id, expectedVersion: current().version };
@@ -68,6 +77,7 @@ export async function runPersonalAction(action: TeamAction, machine: string, c: 
         ...place,
         provider,
       });
+      if (teamId && userId) c.bindTeamBoard(started.agent.id, teamId, userId);
       await agent({ kind: "queue-add", sessionId: started.agent.id, text });
       return "Started " + name + " in " + project.name;
     };

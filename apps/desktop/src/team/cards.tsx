@@ -15,7 +15,7 @@ import {
 import { cn } from "cn";
 import { openExternal } from "@/tauri";
 import { StageIcon } from "./parts";
-import { runOnce, runsHere, useOutcome } from "./actions";
+import { needsConfirmation, runOnce, runsHere, useOutcome } from "./actions";
 import { describeOperation } from "./machine";
 import { STAGES, useTeam } from "./state";
 
@@ -136,9 +136,6 @@ export function MessageCards({
   );
 }
 
-/** A request older than this is not run by itself; the server stops offering it too. */
-const FRESH_MS = 15 * 60_000;
-
 /**
  * A bot's request of your machine, as one quiet line only you see: it runs by itself in your
  * workspace. What a read returns goes to the agent, which answers from it; anything else it
@@ -159,11 +156,9 @@ function ActionLine({
 }) {
   const outcome = useOutcome(action.id);
   const [open, setOpen] = useState(false);
-  // When the line first showed: enough to tell an old request from one about to run.
-  const [shownAt] = useState(Date.now);
   const project = workspace?.projects.find((p) => p.id === action.project);
   const here = runsHere(action, machine, workspace, connection);
-  const stale = !!action.createdAt && shownAt - Date.parse(action.createdAt) > FRESH_MS && !outcome;
+  const stale = action.status === "pending" && needsConfirmation(action) && !outcome;
   const state =
     outcome?.status ??
     (action.status === "claimed"
@@ -181,7 +176,7 @@ function ActionLine({
     running: "Running…",
     done: "Done",
     failed: "Couldn’t finish",
-    stale: "Didn’t run",
+    stale: "Waiting for approval",
     away: "Waiting for the machine you asked from",
   }[state];
   const result = outcome?.status === "done" ? outcome.result : "";
@@ -205,9 +200,9 @@ function ActionLine({
           <button
             type="button"
             className="text-[var(--link)] hover:underline"
-            onClick={() => runOnce(action, machine, connection, onSettled)}
+            onClick={() => runOnce(action, machine, connection, onSettled, true)}
           >
-            Run now
+            {action.operation.kind === "merge_pr" ? "Confirm merge" : "Run now"}
           </button>
         )}
         {result && (
