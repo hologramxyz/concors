@@ -24,7 +24,8 @@
   --muted-foreground: #5d5f68;
   /* A shade darker than today's red: it sits on tinted surfaces, not white. */
   --destructive: oklch(0.55 0.2 25);
-  --border: rgb(30 34 48 / 0.08);
+  /* Round 4: no dividers. The shared border is clear; the few lines kept use --dl-seam. */
+  --border: transparent;
   --input: rgb(30 34 48 / 0.1);
   --raised-fill: rgb(30 34 48 / 0.05);
   --accent: rgb(30 34 48 / 0.04);
@@ -128,7 +129,9 @@
   --dl-weight-title: 600;
   --dl-weight-strong: 500;
 
-  --dl-rule: rgb(30 34 48 / 0.07);
+  --dl-rule: transparent;
+  /* The lines kept: where two scrolling areas meet, and table cells. */
+  --dl-seam: color-mix(in srgb, var(--foreground) 12%, transparent);
   --dl-hover-fill: rgb(255 255 255 / 0.6);
   --dl-picked-edge: inset 0 0 0 1px rgb(30 34 48 / 0.22);
 
@@ -167,7 +170,7 @@
   --muted: #262626;
   --muted-foreground: #a6a6a6;
   --destructive: oklch(0.68 0.19 25);
-  --border: rgb(255 255 255 / 0.07);
+  --border: transparent;
   --input: rgb(255 255 255 / 0.1);
   --raised-fill: rgb(255 255 255 / 0.06);
   --accent: rgb(255 255 255 / 0.05);
@@ -183,7 +186,6 @@
   --dl-glass-edge: inset 0 0 0 1px rgb(255 255 255 / 0.08);
   --dl-sidebar-bg: rgb(255 255 255 / 0.02);
   --dl-switch-thumb-ink: #121212;
-  --dl-rule: rgb(255 255 255 / 0.06);
   --dl-hover-fill: rgb(255 255 255 / 0.05);
   --dl-picked-edge: inset 0 0 0 1px rgb(255 255 255 / 0.22);
 }
@@ -270,4 +272,47 @@
   .agent-composer-form {
   background-color: var(--dl-composer-solid);
   backdrop-filter: none;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Spacing over lines (round 4)
+ *
+ * The shared border is clear, so dividers between list rows, sidebar groups, card sections,
+ * settings rows, the title bar and the status bar are gone; menu separators keep their space. Groups
+ * are set apart by space instead: 8px inside a group, 20 to 24px between groups. Three lines stay,
+ * on --dl-seam: the split panes' seam and the files sidebar's edge (two scrolling areas meet), and
+ * table cells (a table needs its columns). The composer's edge is the fourth (review fixes).
+ * --------------------------------------------------------------------------------------------- */
+:root[data-design="soft"] .pane-resize-handle {
+  background-color: var(--dl-seam);
+}
+:root[data-design="soft"] .files-sidebar-content {
+  border-color: var(--dl-seam);
+}
+:root[data-design="soft"] .chat-markdown :is(th, td) {
+  border-color: var(--dl-seam);
+}
+/* The List: groups apart by 24px, no hairline under their headers. */
+:root[data-design="soft"] [data-overview-list] .sticky.z-10 {
+  box-shadow: none;
+}
+:root[data-design="soft"] [data-overview-list] .sticky.z-10:not(:first-child) {
+  margin-top: 16px;
+}
+/* The Supervisor's summary: items 8px apart on its one surface, no rules between them. */
+:root[data-design="soft"] [data-chat-cards] {
+  box-shadow: none;
+  padding-block: 4px;
+}
+:root[data-design="soft"] [data-chat-cards] > [data-chat-card] + [data-chat-card] {
+  box-shadow: none;
+  margin-top: 4px;
+}
+:root[data-design="soft"] [data-chat-cards-more] {
+  box-shadow: none;
+}
+/* A question's letter keys: a faint fill instead of an outline. */
+:root[data-design="soft"] [data-choice-row] > span[aria-hidden]:first-child {
+  background-color: var(--dl-control-fill);
+  box-shadow: none;
 }
