@@ -147,11 +147,11 @@ test("a saved session opens its account, and without one the app runs as a guest
   expect(emailBounds?.y).toBeGreaterThan(nameBounds?.y ?? 0);
   await expect(menu.getByRole("menuitem", { name: "Settings", exact: true })).toHaveCSS(
     "font-size",
-    "13px",
+    "14px",
   );
   await expect(menu.getByRole("menuitem", { name: "Sign out", exact: true })).toHaveCSS(
     "font-size",
-    "13px",
+    "14px",
   );
 
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();

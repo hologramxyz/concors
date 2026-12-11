@@ -13,7 +13,7 @@ export function Page({
   return (
     <article className="flex w-[880px] max-w-full flex-col gap-ds-6 bg-surface p-ds-8 text-fg-primary">
       <header className="flex flex-col gap-ds-1">
-        <h1 className="text-base font-semibold">{title}</h1>
+        <h1 className="text-lg font-semibold">{title}</h1>
         <p className="text-[length:var(--text-ui)] text-fg-secondary">{lead}</p>
       </header>
       {children}

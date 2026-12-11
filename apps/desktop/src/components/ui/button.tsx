@@ -7,7 +7,7 @@ import { Slot } from "radix-ui";
 // Use pixels because the app's 13px root makes rem-based heights smaller than expected.
 // Text actions are pills (design system: radius pill); icon-only ones keep the medium radius.
 const actionSize =
-  "h-auto min-h-[28px] max-w-full gap-[6px] rounded-ds-pill px-[8px] py-[4px] text-[length:var(--text-ui)] leading-[18px] text-center whitespace-normal in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5";
+  "h-auto min-h-[28px] max-w-full gap-[6px] rounded-ds-pill px-[8px] py-[4px] text-[length:var(--text-ui)] leading-[20px] text-center whitespace-normal in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5";
 const compactIconSize =
   "size-[28px] rounded-ds-md in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5";
 

@@ -86,9 +86,12 @@ export const primitive = {
   font: {
     sans: '"Geist Variable", ui-sans-serif, system-ui, -apple-system, sans-serif',
     mono: '"Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace',
-    size: { 12: "12px", 13: "13px", 14: "14px", 15: "15px" },
+    // Even sizes only. 12: meta, counts, timestamps, captions. 14: UI text, buttons, inputs, the
+    // sidebar and chat. 16: page and dialog titles. 20 and 24: page and empty-state headings.
+    // Line heights sit on the 4px grid.
+    size: { 12: "12px", 14: "14px", 16: "16px", 20: "20px", 24: "24px" },
     weight: { regular: 400, medium: 500, semibold: 600 },
-    leading: { 12: "16px", 13: "18px", 14: "22px", 15: "20px" },
+    leading: { 12: "16px", 14: "20px", 16: "24px", 20: "28px", 24: "32px" },
   },
   motion: {
     duration: {

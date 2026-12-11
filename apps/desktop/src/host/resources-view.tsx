@@ -84,7 +84,7 @@ function ResourceContent() {
             <Cpu className="size-6 text-muted-foreground" />
           </div>
           <div className="flex max-w-xl flex-col items-center">
-            <h3 className="text-lg font-medium">
+            <h3 className="text-xl font-medium">
               Process details aren&rsquo;t available on this computer
             </h3>
             <p className="mt-2 text-ui leading-relaxed text-muted-foreground">

@@ -57,16 +57,18 @@
   --ds-font-mono:
     "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --ds-font-size-12: 12px;
-  --ds-font-size-13: 13px;
   --ds-font-size-14: 14px;
-  --ds-font-size-15: 15px;
+  --ds-font-size-16: 16px;
+  --ds-font-size-20: 20px;
+  --ds-font-size-24: 24px;
   --ds-font-weight-regular: 400;
   --ds-font-weight-medium: 500;
   --ds-font-weight-semibold: 600;
   --ds-font-leading-12: 16px;
-  --ds-font-leading-13: 18px;
-  --ds-font-leading-14: 22px;
-  --ds-font-leading-15: 20px;
+  --ds-font-leading-14: 20px;
+  --ds-font-leading-16: 24px;
+  --ds-font-leading-20: 28px;
+  --ds-font-leading-24: 32px;
   --ds-motion-duration-instant: 0ms;
   --ds-motion-duration-fast: 120ms;
   --ds-motion-duration-hover: 180ms;

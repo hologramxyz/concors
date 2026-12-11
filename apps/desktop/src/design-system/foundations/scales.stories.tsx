@@ -11,26 +11,50 @@ export default meta;
 type Story = StoryObj;
 
 const USES: Record<string, string> = {
-  12: "Small: meta, counts, labels",
-  13: "UI: sidebars, tabs, buttons, body of the interface",
-  14: "Reading: chat text, fields, dialog bodies",
-  15: "Titles: page and dialog titles only",
+  12: "Meta, counts, timestamps, captions",
+  14: "UI text, buttons, inputs, the sidebar and chat",
+  16: "Page and dialog titles",
+  20: "Page and empty-state headings",
+  24: "Large page headings",
 };
+
+/** Tailwind's size names and the step each one resolves to, so screens follow without edits. */
+const TAILWIND: [string, string][] = [
+  ["text-xs", "12"],
+  ["text-ui, text-sm, text-base", "14"],
+  ["text-lg", "16"],
+  ["text-xl", "20"],
+  ["text-2xl, text-3xl", "24"],
+];
 
 export const Type: Story = {
   render: () => (
     <Page
       title="Type"
-      lead="Geist and Geist Mono only. Four sizes; weights 400, 500 and 600. Never a serif or another display face."
+      lead="Geist and Geist Mono only. Five even sizes, 12, 14, 16, 20 and 24, with line heights on the 4px grid; weights 400, 500 and 600. Never a serif or another display face."
     >
       {Object.entries(primitive.font.size).map(([step, size]) => (
         <div key={step} className="flex items-baseline gap-ds-4">
           <span className="w-28 shrink-0 font-mono text-xs text-fg-secondary">
             {size} / {(primitive.font.leading as Record<string, string>)[step]}
           </span>
-          <span style={{ fontSize: size }}>{USES[step]}</span>
+          <span
+            style={{
+              fontSize: size,
+              lineHeight: (primitive.font.leading as Record<string, string>)[step],
+            }}
+          >
+            {USES[step]}
+          </span>
         </div>
       ))}
+      <Section title="Tailwind names">
+        {TAILWIND.map(([names, step]) => (
+          <p key={names} className="text-xs text-fg-secondary">
+            <span className="font-mono text-fg-primary">{names}</span> → {step}px
+          </p>
+        ))}
+      </Section>
       <Section title="Weights">
         {Object.entries(primitive.font.weight).map(([name, weight]) => (
           <p key={name} className="text-sm" style={{ fontWeight: weight }}>

@@ -258,7 +258,7 @@ export function ProjectWorkspace({
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
         <FolderOpen className="size-10 text-muted-foreground/50" />
-        <h2 className="text-lg font-medium">Start working on this machine</h2>
+        <h2 className="text-xl font-medium">Start working on this machine</h2>
         <Button onClick={onAddProject} disabled={!canEdit}>
           <Plus />
           New workspace

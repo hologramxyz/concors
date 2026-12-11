@@ -1,6 +1,6 @@
 # Dialog titles
 
-Dialogs use a 15px, semibold title (the design system's title size) through the shared `DialogTitle` component. Mobile drawers use the same size. Keep title text separate from supporting descriptions and do not add larger local heading overrides.
+Dialogs use a 16px, semibold title (the design system's title size) through the shared `DialogTitle` component. Mobile drawers use the same size. Keep title text separate from supporting descriptions and do not add larger local heading overrides.
 
 The title audit covers shared workspace forms and confirmations, pane/tab shortcuts, command search, machine creation and editing, provider and terminal settings, account/settings drawers, files, attachments, message history, and session pickers. The separate React Native profile/sign-in sheet uses `Screen presentation="dialog"`; ordinary full-page screens keep their larger headings. Native OS alerts retain system-managed typography.
 

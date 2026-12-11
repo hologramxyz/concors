@@ -834,7 +834,7 @@ function Empty({ title, children }: { title: string; children: ReactNode }) {
         <GitPullRequest className="size-6 text-muted-foreground" />
       </div>
       <div className="flex max-w-sm flex-col items-center">
-        <h3 className="text-lg font-medium">{title}</h3>
+        <h3 className="text-xl font-medium">{title}</h3>
         <div className="mt-2 text-ui leading-relaxed text-muted-foreground">{children}</div>
       </div>
     </div>

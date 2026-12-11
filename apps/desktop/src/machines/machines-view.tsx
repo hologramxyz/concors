@@ -425,7 +425,7 @@ export function MachinesEmptyState({
   return (
     <div className="flex min-h-80 flex-col items-center justify-center gap-4 rounded-xl border border-dashed bg-card/40 p-8 text-center">
       <Cloud className="size-10 text-muted-foreground/50" aria-hidden="true" />
-      <h3 className="text-lg font-medium">{title}</h3>
+      <h3 className="text-xl font-medium">{title}</h3>
       {children}
     </div>
   );

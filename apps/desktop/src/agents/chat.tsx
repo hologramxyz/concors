@@ -330,7 +330,7 @@ function StartHeading({ provider, listing }: { provider: string | null; listing?
           <MessageSquare className="size-10" aria-hidden="true" />
         )}
       </span>
-      <h2 className="text-lg font-medium text-foreground">What should we build?</h2>
+      <h2 className="text-xl font-medium text-foreground">What should we build?</h2>
     </div>
   );
 }

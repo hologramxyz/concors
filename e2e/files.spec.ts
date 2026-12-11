@@ -610,8 +610,8 @@ test("files behave as a full-height resizable sidebar with readable type", async
       await tree
         .getByRole("button", { name: "src", exact: true })
         .evaluate((node) => getComputedStyle(node).fontSize),
-    ).toBe("13px");
-    expect(await fontSize('[aria-label="Project tabs"] button')).toBe("13px");
+    ).toBe("14px");
+    expect(await fontSize('[aria-label="Project tabs"] button')).toBe("14px");
     expect(await fontSize(".cm-content")).toBe("14px");
     await page.screenshot({ path: "test-results/files-sidebar.png" });
     const handle = page.getByRole("separator", { name: "Resize files sidebar" });

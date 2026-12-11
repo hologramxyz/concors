@@ -143,7 +143,7 @@ export function SchedulesPage({
           <div className="flex size-14 items-center justify-center rounded-xl border bg-muted/50">
             <Clock className="size-6 text-muted-foreground" />
           </div>
-          <h3 className="text-lg font-medium">No schedules yet</h3>
+          <h3 className="text-xl font-medium">No schedules yet</h3>
           <Button disabled={!canCreate} onClick={() => setEditing("new")}>
             <Plus className="size-4" />
             New schedule

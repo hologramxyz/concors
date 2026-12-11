@@ -38,7 +38,8 @@ Application-specified indexed and true-color values are preserved.
 
 ## Desktop text sizes
 
-The root remains 13px to preserve the compact rem-based spacing. The type scale is four sizes from
-the design system: 12px for metadata, 13px (`text-ui`) for sidebars, tabs and compact navigation,
-14px for body controls, code and chat prose, and 15px for page and dialog titles. Terminal text uses 12px with a block cursor; the code editor uses 14px. Inline code may use a
+The root remains 13px to preserve the compact rem-based spacing. The type scale is five even sizes
+from the design system: 12px for metadata, counts and captions; 14px (`text-ui`, `text-sm`) for UI
+text, buttons, inputs, the sidebar and chat; 16px for page and dialog titles; 20 and 24px for page
+and empty-state headings. Line heights sit on the 4px grid. Terminal text uses 12px with a block cursor; the code editor uses 14px. Inline code may use a
 relative size, but fenced code inherits its block's full size.

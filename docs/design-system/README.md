@@ -64,8 +64,9 @@ and `tokens.test.ts` fails if the two differ, so no value is written twice.
   `bg-surface-raised`, `text-fg-secondary`, `bg-action text-on-action` (the primary), `bg-attention text-on-attention`, `bg-attention-mark`,
   `bg-selected text-on-selected`, `bg-needs-you text-on-needs-you`, `ring-focus`,
   `bg-fill-hover` and `text-status-danger`. The scales are `p-ds-2`, `gap-ds-3` and `rounded-ds-lg`.
-  Type sizes use Tailwind's own names, which resolve to the four token sizes: `text-xs` (12),
-  `text-[length:var(--text-ui)]` (13), `text-sm` (14) and `text-base` (15). The app's `cn`
+  Type sizes use Tailwind's own names, which resolve to the five even token sizes: `text-xs` (12),
+  `text-ui`, `text-sm` and `text-base` (14), `text-lg` (16, titles), `text-xl` (20) and `text-2xl`
+  (24, headings); line heights sit on the 4px grid. The app's `cn`
   merges Tailwind classes and does not know custom size or radius names: it reads a class such as
   `text-ds-14` as a colour and drops it beside `text-fg-secondary`, and it keeps two radius
   classes side by side instead of letting the later one win. To override a radius, use `!`
@@ -175,7 +176,7 @@ included.
 | Use glass on menus, popovers, tooltips, toasts and the composer.                           | Use glass on cards, rows, the reading area, or inside a scrolling list.       |
 | Read timing from `--ds-motion-*`, and let reduced motion make it instant.                  | Hard-code `duration-200` or a `cubic-bezier`.                                 |
 | Use the status colours as marks and text.                                                  | Fill a row or card with a status colour.                                      |
-| Use Geist, at 12, 13, 14 or 15px.                                                          | Add a size or a typeface.                                                     |
+| Use Geist, at 12, 14, 16, 20 or 24px.                                                      | Add a size or a typeface.                                                     |
 
 ## Where things are
 
