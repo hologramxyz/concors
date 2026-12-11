@@ -21,7 +21,10 @@ export const Tones: Story = {
   ),
 };
 
-/** A card is one surface: what is inside is grouped by space and a label, never by a nested box. */
+/**
+ * A card is one surface: what is inside is grouped by space and a label, never by a nested box.
+ * Its actions are secondary; the view's one yellow action is not on a card.
+ */
 export const CardOnSurface: Story = {
   render: () => (
     <Surface padding="lg" className="w-96">
@@ -32,8 +35,8 @@ export const CardOnSurface: Story = {
           Two agents running, one waiting for you.
         </p>
         <div className="mt-2 flex gap-2">
-          <Button>Open</Button>
-          <Button variant="outline">Rename</Button>
+          <Button variant="secondary">Open</Button>
+          <Button variant="secondary">Rename</Button>
         </div>
       </Card>
     </Surface>

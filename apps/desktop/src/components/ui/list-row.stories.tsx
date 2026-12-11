@@ -8,7 +8,10 @@ const meta: Meta = { title: "UI/List row" };
 export default meta;
 type Story = StoryObj;
 
-/** Two groups set 24px apart under labels; no lines between rows. */
+/**
+ * Two groups set 24px apart under labels; no lines between rows. Actions on rows are secondary,
+ * including the answer buttons on Needs-you rows: the view's one yellow action lives elsewhere.
+ */
 export const Grouped: Story = {
   render: () => (
     <div className="w-[520px] bg-surface p-3">
@@ -17,13 +20,13 @@ export const Grouped: Story = {
           leading={<StatusMark status="needs-you" label="Needs you" />}
           title="Save system"
           meta="now"
-          actions={<Button variant="outline">Open chat</Button>}
+          actions={<Button variant="secondary">Open chat</Button>}
         />
         <ListRow
           leading={<StatusMark status="needs-you" label="Needs you" />}
           title="Level select"
           meta="2m"
-          actions={<Button>Blue</Button>}
+          actions={<Button variant="secondary">Blue</Button>}
         />
       </ListGroup>
       <ListGroup label="Working">

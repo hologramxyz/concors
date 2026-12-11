@@ -4,8 +4,10 @@ import { ArrowUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CountMark } from "@/components/ui/count-mark";
 import { GlassSurface } from "@/components/ui/glass-surface";
+import { ListGroup, ListRow } from "@/components/ui/list-row";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SidebarItem } from "@/components/ui/sidebar-item";
+import { StatusMark } from "@/components/ui/status-mark";
 import { Page, Section } from "./page";
 
 const meta: Meta = { title: "Foundations/Rules", parameters: { layout: "fullscreen" } };
@@ -83,6 +85,10 @@ export const Yellow: Story = {
             The primary button, the composer's send button, the List/Board thumb, brand marks.
           </li>
           <li>The focus ring in dark only. In light the focus ring is ink.</li>
+          <li>
+            At most one yellow action per screen, popup or dialog. Actions on rows and cards,
+            including the answers on Needs-you rows, are secondary.
+          </li>
         </ul>
       </Section>
       <Section title="Not yellow">
@@ -104,6 +110,57 @@ export const Yellow: Story = {
           <li>The Supervisor character keeps its own colour and animation.</li>
         </ul>
       </Section>
+    </Page>
+  ),
+};
+
+function NeedsYouView({ yellowRows }: { yellowRows: boolean }) {
+  const answer = yellowRows ? "default" : "secondary";
+  return (
+    <div className="flex w-80 flex-col gap-ds-3 bg-surface p-ds-3">
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-semibold">Overview</span>
+        <Button>New chat</Button>
+      </div>
+      <ListGroup
+        label="Needs you"
+        // Two copies of the same view sit side by side: name each group apart.
+        aria-labelledby={undefined}
+        aria-label={yellowRows ? "Needs you, don't" : "Needs you, do"}
+      >
+        <ListRow
+          leading={<StatusMark status="needs-you" label="Needs you" />}
+          title="Save system"
+          actions={<Button variant={answer}>Allow</Button>}
+        />
+        <ListRow
+          leading={<StatusMark status="needs-you" label="Needs you" />}
+          title="Level select"
+          actions={<Button variant={answer}>Blue</Button>}
+        />
+      </ListGroup>
+    </div>
+  );
+}
+
+/**
+ * At most one yellow (primary) action per screen, popup or dialog. Row and card actions,
+ * including the answers on Needs-you rows, are secondary.
+ */
+export const OneYellowAction: Story = {
+  render: () => (
+    <Page
+      title="One yellow action per view"
+      lead="At most one yellow (primary) action per screen, popup or dialog. Actions on rows and cards are secondary, including the answers on Needs-you rows."
+    >
+      <div className="flex flex-wrap gap-ds-6">
+        <Section title="Do">
+          <NeedsYouView yellowRows={false} />
+        </Section>
+        <Section title="Don't">
+          <NeedsYouView yellowRows />
+        </Section>
+      </div>
     </Page>
   ),
 };

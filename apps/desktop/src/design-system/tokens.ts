@@ -151,7 +151,8 @@ export const semantic = {
   "text-disabled": { light: "{color.light.400}", dark: "{color.dark.500}" },
   "text-on-accent": both("{color.ink}"),
   link: { light: "{color.ink}", dark: "{color.dark.100}" },
-  // The brand: yellow is always a fill with ink on it.
+  // The brand: yellow is always a fill with ink on it. At most one yellow (primary) action per
+  // screen, popup or dialog; actions on rows and cards, Needs-you answers included, are secondary.
   accent: both("{color.yellow.500}"),
   "accent-hover": both("{color.yellow.300}"),
   "accent-pressed": both("{color.yellow.600}"),

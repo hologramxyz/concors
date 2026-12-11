@@ -154,6 +154,30 @@ provides.
 - Shadows come from Tailwind's defaults, up to 25px and 25%.
 - `font-medium` is used as the default emphasis 172 times.
 
+### More than one yellow action on screen (rule: one per view)
+
+Every `Button` without a variant is now yellow, so these views show more than one yellow action
+today. Polish round: keep one primary per view and make the rest `secondary`. Do not change them
+in this branch.
+
+- **Overview (Supervisor):** every Needs-you card has a yellow Allow (`supervisor/overview.tsx`
+  via `QuickApproval`), so a board with three waiting chats shows three. The review pane adds the
+  pending input's yellow accept beside its own (`supervisor/overview-review.tsx`).
+- **Chat, pending input:** the accept answer is yellow on the Needs-you card
+  (`agents/pending-input.tsx`); answers should be secondary.
+- **Schedules:** the header's New schedule, and in the form every chosen weekday is a yellow pill
+  plus Save (`schedules/schedule-form.tsx`).
+- **Webhooks:** the header's New webhook plus a yellow Get secret on each agent-made row
+  (`webhooks/page.tsx`).
+- **Pull request detail:** Merge and Comment both yellow (`pull-requests/detail.tsx`).
+- **Settings, SSH keys:** Set up SSH on this computer beside the add-key form's submit
+  (`settings/ssh-keys-section.tsx`).
+- **Model picker:** a provider can show a yellow Update and a yellow Connect in the same popup
+  (`agents/provider-update.tsx`, `agents/provider-account-footer.tsx`).
+- **Sign-in screen:** Continue with Apple and Continue with email (`auth/auth-screen.tsx`).
+- **Phone, empty project list:** Open folder and Manage machines side by side
+  (`mobile/shell.tsx`).
+
 ## 4. What this branch did with it
 
 - The token layers (`apps/desktop/src/design-system/tokens.ts`) name every value above that the

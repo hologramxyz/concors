@@ -23,7 +23,11 @@ glass, the ban list, and how yellow is used), then the **UI** components.
    edge, table cells, and the composer's edge.
 4. **One brand colour.** Yellow is always a fill with ink on it. Lilac marks the Needs-you count.
    Everything else is neutral grey; dark greys have red = green = blue.
-5. **Readable.** Every text pair reaches 4.5:1 and every control 3:1, in light and dark. A test
+5. **One yellow action per view.** At most one yellow (primary) action per screen, popup or
+   dialog. Actions on rows and cards are secondary (neutral) by default, and so are the answer
+   buttons on Needs-you rows and cards. Foundations → Rules → One yellow action shows right and
+   wrong side by side.
+6. **Readable.** Every text pair reaches 4.5:1 and every control 3:1, in light and dark. A test
    checks this.
 
 ### The ban list
@@ -156,6 +160,7 @@ included.
 | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | Put ink text on a yellow fill.                                                           | Use yellow text, a yellow icon or a thin yellow line on light paper (1.01:1). |
 | Show the selected sidebar row as an ink pill, or white in dark.                          | Make it yellow beside the yellow Supervisor.                                  |
+| Give a view one yellow action; make row and card actions secondary.                      | Put a yellow button on every row or card, or two in one dialog.               |
 | Show the Needs-you count as a lilac pill with ink text.                                  | Show the count as a yellow pill.                                              |
 | Show a disabled yellow control in neutral grey (`bg-surface-disabled text-fg-disabled`). | Fade or dim the yellow: it turns olive.                                       |
 | Give a card one surface and group its contents by space and a label.                     | Put a filled box or a strip inside a card.                                    |
