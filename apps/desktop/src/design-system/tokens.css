@@ -165,6 +165,9 @@
   --ds-shadow-floating: var(--ds-shadow-floating-light);
   --ds-edge-fade: var(--ds-size-edge-fade);
   --ds-selection: var(--ds-color-lilac-500);
+  --ds-page-title-size: var(--ds-font-size-16);
+  --ds-page-title-leading: var(--ds-font-leading-16);
+  --ds-page-title-weight: var(--ds-font-weight-medium);
   --ds-composer-bg: rgb(255 255 255 / 0.85);
   --ds-composer-bg-solid: var(--ds-color-light-0);
   --ds-composer-edge: 0 0 0 1px var(--ds-border-field);
@@ -231,6 +234,9 @@
   --ds-shadow-floating: var(--ds-shadow-floating-dark);
   --ds-edge-fade: var(--ds-size-edge-fade);
   --ds-selection: var(--ds-color-dark-600);
+  --ds-page-title-size: var(--ds-font-size-16);
+  --ds-page-title-leading: var(--ds-font-leading-16);
+  --ds-page-title-weight: var(--ds-font-weight-medium);
   --ds-composer-bg: rgb(44 44 44 / 0.85);
   --ds-composer-bg-solid: var(--ds-color-dark-700);
   --ds-composer-edge: 0 0 0 1px var(--ds-border-field);

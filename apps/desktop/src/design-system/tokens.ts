@@ -252,6 +252,10 @@ export const semantic = {
 } as const satisfies Record<string, Pair>;
 
 export const component = {
+  // Page and dialog titles: 16 on a 24px line, medium weight. Empty-state headings stay 20.
+  "page-title-size": both("{font.size.16}"),
+  "page-title-leading": both("{font.leading.16}"),
+  "page-title-weight": both("{font.weight.medium}"),
   "composer-bg": { light: "rgb(255 255 255 / 0.85)", dark: "rgb(44 44 44 / 0.85)" },
   "composer-bg-solid": { light: "{color.light.0}", dark: "{color.dark.700}" },
   "composer-edge": both("0 0 0 1px var(--ds-border-field)"),

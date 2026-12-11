@@ -67,7 +67,7 @@ and `tokens.test.ts` fails if the two differ, so no value is written twice.
   `bg-selected text-on-selected`, `bg-needs-you text-on-needs-you`, `ring-focus`,
   `bg-fill-hover` and `text-status-danger`. The scales are `p-ds-2`, `gap-ds-3` and `rounded-ds-lg`.
   Type sizes use Tailwind's own names, which resolve to the five even token sizes: `text-xs` (12),
-  `text-ui`, `text-sm` and `text-base` (14), `text-lg` (16, titles), `text-xl` (20) and `text-2xl`
+  `text-ui`, `text-sm` and `text-base` (14), `text-lg` (16; page and dialog titles use `ds-page-title`, 16 medium), `text-xl` (20) and `text-2xl`
   (24, headings); line heights sit on the 4px grid. The app's `cn`
   merges Tailwind classes and does not know custom size or radius names: it reads a class such as
   `text-ds-14` as a colour and drops it beside `text-fg-secondary`, and it keeps two radius

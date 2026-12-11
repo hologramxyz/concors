@@ -13,7 +13,7 @@ type Story = StoryObj;
 const USES: Record<string, string> = {
   12: "Meta, counts, timestamps, captions",
   14: "UI text, buttons, inputs, the sidebar and chat",
-  16: "Page and dialog titles",
+  16: "Page and dialog titles (ds-page-title: 16, medium)",
   20: "Page and empty-state headings",
   24: "Large page headings",
 };

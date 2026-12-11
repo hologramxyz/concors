@@ -190,6 +190,22 @@ notices), through `CountMark tone="needs-you"`, `StatusMark status="needs-you"` 
   colour. Adopt `CountMark` and the attention fill.
 - **Phone workspace switcher** (`mobile/workspace-switcher.tsx`): the same `AttentionBadge`.
 
+### Page titles drawn with `text-xl` (now 20, should be 16)
+
+Page and dialog titles are 16, medium weight: the `ds-page-title` utility
+(`--ds-page-title-*`). `DialogTitle` uses it. These screens draw their own title with Tailwind's
+`text-xl`, which is 20 on the even scale; polish round: use `ds-page-title`. Empty-state
+headings stay at 20 (`text-xl`) and are not listed.
+
+- `schedules/page.tsx:113`: Schedules
+- `webhooks/page.tsx:108`: Webhooks
+- `pull-requests/page.tsx:192`: Pull requests
+- `host/resources-view.tsx:71`: Resources
+- `pull-requests/detail.tsx:114`: a pull request's title
+- `schedules/schedule-form.tsx:429`: the schedule form's title on the phone
+- `auth/auth-screen.tsx:95`: Sign in to Concors
+- `App.tsx:122`: the card setup result window
+
 ### Composer: "API key" in amber
 
 The composer's provider control shows "API key" in amber text (`styles.css`,

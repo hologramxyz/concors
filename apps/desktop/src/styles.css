@@ -313,6 +313,14 @@
     backdrop-filter: none;
   }
 }
+/* A page or dialog title (design-system/tokens.ts: page-title-*). A utility, not a text-* size,
+   so the app's class merge never mistakes it for a colour. */
+@utility ds-page-title {
+  font-size: var(--ds-page-title-size);
+  line-height: var(--ds-page-title-leading);
+  font-weight: var(--ds-page-title-weight);
+}
+
 @utility ds-floating {
   background-color: var(--ds-glass-solid);
   box-shadow: var(--ds-glass-edge), var(--ds-shadow-floating);
