@@ -144,6 +144,8 @@
   --dl-picked-fill: transparent; /* a picked option in a question */
   --dl-picked-edge: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 35%, transparent);
   --dl-status-mark-radius: 999px; /* dots; Terminal makes them squares */
+  --dl-notice-bg: transparent;
+  --dl-notice-shadow: 0 0 #0000;
 }
 
 /* ------------------------------------------------------------------------------------------------
@@ -665,6 +667,14 @@
 /* The request card's footer and the machine status bar: no tinted strip, the hairline above stays. */
 :root[data-design] :is([data-pending-input] footer, [data-usage-status]) {
   background-color: transparent;
+}
+
+/* The sign-in notice in a chat: one surface with a hairline, on the look's notice colour. */
+:root[data-design] .account-prompt {
+  background-color: var(--dl-notice-bg);
+  border-color: var(--dl-rule);
+  border-radius: var(--dl-card-radius);
+  box-shadow: var(--dl-notice-shadow);
 }
 
 /* The Supervisor's summary: one group of rows split by hairlines, not a stack of filled boxes. */
