@@ -45,7 +45,7 @@ function ComposerShell({
           size="icon"
           aria-label={sendLabel}
           disabled={!canSend}
-          className="rounded-ds-pill bg-brand text-on-brand hover:bg-brand-hover active:bg-brand-pressed"
+          className="rounded-ds-pill! bg-brand text-on-brand hover:bg-brand-hover active:bg-brand-pressed"
         >
           <ArrowUp />
         </Button>

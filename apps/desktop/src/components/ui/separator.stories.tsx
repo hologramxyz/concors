@@ -10,7 +10,7 @@ type Story = StoryObj;
  * nothing; the groups either side are told apart by the space. */
 export const BetweenGroups: Story = {
   render: () => (
-    <div className="flex w-64 flex-col gap-3 bg-surface p-3 text-ds-13">
+    <div className="flex w-64 flex-col gap-3 bg-surface p-3 text-[length:var(--text-ui)]">
       <p>Pin</p>
       <p>Fork chat</p>
       <Separator className="my-1" />

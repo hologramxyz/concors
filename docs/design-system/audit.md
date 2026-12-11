@@ -163,3 +163,59 @@ provides.
 - The new primitives exist, with stories.
 
 The screens listed in section 3 are **not** changed; that is the polish round.
+
+## 5. App check (browser build, after tokens and shared components)
+
+Screens in `screens/design-system/app/`, light and dark: empty chat, chat running, chat finished,
+model picker, sidebar, menu, search, dialog, toast, Settings, and the phone layout. Every story is
+in `screens/design-system/components/`. The screens were captured with
+`e2e/design-system/capture.record.ts` against the acceptance daemons, and with `mobile.record.ts`
+for the phone demo.
+
+### What the app inherited
+
+These came through without touching a screen:
+
+- Neutral surfaces: the canvas, the work area one step lighter, and raised cards.
+- Dark mode with r = g = b everywhere.
+- No dividers: the title bar, settings and menu rules are gone. The composer's edge stays.
+- Chat text at 14px.
+- The yellow primary button with ink text (Connect, Allow once).
+- Pill buttons, and the fields' faint fill.
+- Glass menus, the hover card and the tooltip.
+- Solid dialogs on a flat dim.
+- Lilac text selection, and the 15px dialog titles.
+- The chat's 12px edge fade.
+
+### Looks broken or wrong
+
+- **Fixed in this branch:** the desktop terminal pane was still the protocol's old warm paper. For the
+  default theme it now takes the design system's surface (`theme/color-theme.ts`), which also keeps
+  the acceptance test "terminal and chat share one surface" true.
+- **Still open: the phone's canvas** is the old warm paper (`#f4f3ef`) in light. It comes from the
+  protocol (`mobileThemeBackground`), so that the native shell around the web view matches.
+  Changing it is a protocol change, so it is a proposal, not done here.
+- **Found by the story tests:** the two `Command` defects listed in section 3.
+- **Found by the app check and fixed:**
+  - The app's `cn` (a tailwind-merge) did not know custom size names (`text-ds-14`). It dropped
+    them beside a text colour, so dialogs, fields and badges lost their size. Components now use
+    Tailwind's own size names, which resolve to the token sizes.
+  - The user's square-corner setting no longer squared dialogs and menus, until the `--ds-radius-*`
+    tokens were made to follow it.
+
+### Still drawn by the screen itself (adopt the shared primitive in the polish round)
+
+- **Sidebar:** the selected row is the grey fill (`bg-sidebar-accent`), not the ink pill. Adopt
+  SidebarItem.
+- **Settings sidebar:** the same. Adopt SidebarItem.
+- **Composer:** the send button is the old ink square (`bg-primary`), not the yellow pill. Adopt
+  ComposerShell.
+- **Delete toast** (`agents/deferred-delete.tsx`): its own white card with a Tailwind shadow, not
+  glass. Adopt Toast, which also gives it a real exit.
+- **Status bar** (`host/resource-status.tsx`): a darker strip at the foot of the window. Make it the
+  surface tone, with spacing.
+- **Phone approval card:** its button row is a filled strip inside the card (a card inside a card).
+- **The model picker and other pickers** (`control-picker.tsx`): their own popover with
+  `shadow-lg`. Adopt DropdownMenu or GlassSurface.
+- **Message bubbles:** their own fill, which is fine as a tone. Check them against the
+  surface-raised token in the polish round.

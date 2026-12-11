@@ -23,7 +23,7 @@ function ListRow({
     <div
       data-slot="list-row"
       className={cn(
-        "flex min-h-9 items-center gap-ds-3 rounded-ds-md px-ds-2 py-ds-1 text-ds-13 transition-colors duration-(--ds-motion-duration-hover) hover:bg-fill-hover pointer-coarse:min-h-(--ds-size-touch)",
+        "flex min-h-9 items-center gap-ds-3 rounded-ds-md px-ds-2 py-ds-1 text-[length:var(--text-ui)] transition-colors duration-(--ds-motion-duration-hover) hover:bg-fill-hover pointer-coarse:min-h-(--ds-size-touch)",
         className,
       )}
       {...props}

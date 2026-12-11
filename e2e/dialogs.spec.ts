@@ -31,9 +31,9 @@ async function expectModalLayout(
       );
     })
     .toBe(true);
-  await expect(dialog.getByRole("heading")).toHaveCSS("font-size", "16px");
+  await expect(dialog.getByRole("heading")).toHaveCSS("font-size", "15px");
   if (!search)
-    await expect(dialog.locator('[data-slot="dialog-description"]')).toHaveCSS("font-size", "15px");
+    await expect(dialog.locator('[data-slot="dialog-description"]')).toHaveCSS("font-size", "14px");
   await expect(dialog.getByRole("button", { name: "Close", exact: true })).toHaveCSS(
     "width",
     "28px",

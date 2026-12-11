@@ -34,14 +34,6 @@
   --text-3xl: 30px;
   --font-sans: var(--ds-font-sans);
   --font-mono: var(--ds-font-mono);
-  --text-ds-12: var(--ds-font-size-12);
-  --text-ds-12--line-height: var(--ds-font-leading-12);
-  --text-ds-13: var(--ds-font-size-13);
-  --text-ds-13--line-height: var(--ds-font-leading-13);
-  --text-ds-14: var(--ds-font-size-14);
-  --text-ds-14--line-height: var(--ds-font-leading-14);
-  --text-ds-15: var(--ds-font-size-15);
-  --text-ds-15--line-height: var(--ds-font-leading-15);
 
   /* Design system colours (semantic tokens), as Tailwind colours: bg-surface, text-fg-secondary,
      bg-brand text-on-brand, bg-selected text-on-selected, ring-focus… `brand` is the design
@@ -203,6 +195,11 @@
 :root[data-corner-style="square"] {
   --corner-radius: 0rem;
   --concentric: 0;
+  /* The user's square-corner preference wins over the design system's radii (pills included, as
+     before: rounded-full controls stay round). */
+  --ds-radius-sm: 0px;
+  --ds-radius-md: 0px;
+  --ds-radius-lg: 0px;
 }
 
 :root[data-corner-style="rounded"] {

@@ -33,7 +33,7 @@ export const Durations: Story = {
             <Button onClick={() => setMoved((value) => !value)}>{moved ? "Back" : "Play"}</Button>
           </div>
           {Object.entries(primitive.motion.duration).map(([name, duration]) => (
-            <div key={name} className="flex items-center gap-ds-4 text-ds-12">
+            <div key={name} className="flex items-center gap-ds-4 text-xs">
               <span className="w-56 shrink-0">
                 <span className="font-mono">{name}</span> {duration}
                 <br />
@@ -51,7 +51,7 @@ export const Durations: Story = {
               </span>
             </div>
           ))}
-          <p className="text-ds-12 text-fg-secondary">
+          <p className="text-xs text-fg-secondary">
             Easings: standard and enter {primitive.motion.easing.standard}; exit{" "}
             {primitive.motion.easing.exit}.
           </p>

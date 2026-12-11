@@ -6,7 +6,8 @@ it("preserves desktop theme surfaces", () => {
   const original = colorThemeTokens(DEFAULT_COLOR_THEME, "light");
   expect(original["ds-surface"]).toBeUndefined();
   expect(original["ds-accent"]).toBeUndefined();
-  expect(original["terminal-background"]).toBe(DEFAULT_COLOR_THEME.light.background);
+  // Concors terminals share the design system's work-area surface.
+  expect(original["terminal-background"]).toBe("#eaebed");
   expect(original["terminal-selection"]).toBe("#00000020");
   expect(original["syntax-keyword"]).toBe("#cf222e");
   for (const theme of COLOR_THEMES.filter((theme) => theme.id !== "concors")) {

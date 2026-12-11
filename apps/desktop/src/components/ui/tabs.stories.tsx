@@ -16,10 +16,10 @@ const Example = ({ initial = "general" }) => (
         Shortcuts
       </TabsTrigger>
     </TabsList>
-    <TabsContent value="general" className="text-ds-13 text-fg-secondary">
+    <TabsContent value="general" className="text-[length:var(--text-ui)] text-fg-secondary">
       General settings.
     </TabsContent>
-    <TabsContent value="appearance" className="text-ds-13 text-fg-secondary">
+    <TabsContent value="appearance" className="text-[length:var(--text-ui)] text-fg-secondary">
       Appearance settings.
     </TabsContent>
   </Tabs>

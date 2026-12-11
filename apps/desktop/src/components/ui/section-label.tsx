@@ -6,7 +6,7 @@ function SectionLabel({ className, ...props }: React.ComponentProps<"h3">) {
   return (
     <h3
       data-slot="section-label"
-      className={cn("px-ds-2 text-ds-12 font-medium text-fg-secondary", className)}
+      className={cn("px-ds-2 text-xs font-medium text-fg-secondary", className)}
       {...props}
     />
   );

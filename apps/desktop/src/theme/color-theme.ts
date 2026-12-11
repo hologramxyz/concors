@@ -1,4 +1,5 @@
 import { mobileThemeBackground, type ColorTheme } from "@concors/protocol";
+import { resolveSemantic } from "@/design-system/tokens";
 import { syntaxPalette } from "./syntax-palette";
 import { terminalPalette } from "./terminal-palette";
 
@@ -26,7 +27,11 @@ export function colorThemeTokens(
           // The phone's work area matches the native shell around it (a protocol value).
           "ds-surface": mobileThemeBackground(theme, mode),
         }
-      : codeTokens;
+      : {
+          ...codeTokens,
+          // Terminals share the chat's surface: the design system's, not the protocol's older paper.
+          "terminal-background": resolveSemantic(mode).surface,
+        };
   const c = theme[mode];
   const tokens: Record<string, string> = {
     "ds-canvas": c.sidebar,
@@ -49,6 +54,10 @@ export function colorThemeTokens(
     "ds-border-control": c.border,
     "ds-fill-hover": c.muted,
     "ds-selection": c.selection,
+    // A theme's accent also stays the older primary pair, so everything that drew in a theme's
+    // accent before (status marks, links in some screens) still does.
+    primary: c.accent,
+    "primary-foreground": c.accentForeground,
     ...codeTokens,
   };
   return tokens;

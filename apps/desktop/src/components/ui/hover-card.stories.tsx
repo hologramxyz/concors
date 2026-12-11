@@ -15,7 +15,7 @@ export const Open: Story = {
       <HoverCardTrigger asChild>
         <Button variant="link">Studio Mac</Button>
       </HoverCardTrigger>
-      <HoverCardContent className="p-3 text-ds-13">
+      <HoverCardContent className="p-3 text-[length:var(--text-ui)]">
         <p className="font-medium">Studio Mac</p>
         <p className="text-fg-secondary">Two agents running.</p>
       </HoverCardContent>

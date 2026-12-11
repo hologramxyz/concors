@@ -8,7 +8,7 @@ import { cn } from "cn";
  * saying what it counts when the surrounding text does not.
  */
 const countVariants = cva(
-  "inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-ds-pill px-1.5 text-ds-12 font-medium tabular-nums",
+  "inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-ds-pill px-1.5 text-xs font-medium tabular-nums",
   {
     variants: {
       tone: {

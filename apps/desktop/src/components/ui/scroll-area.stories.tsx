@@ -12,7 +12,7 @@ export const EdgeFade: Story = {
     <ScrollArea
       tabIndex={0}
       aria-label="Messages"
-      className="h-48 w-80 rounded-ds-lg bg-surface px-4 text-ds-14"
+      className="h-48 w-80 rounded-ds-lg bg-surface px-4 text-sm"
       ref={(node) => {
         if (node) node.scrollTop = 60;
       }}

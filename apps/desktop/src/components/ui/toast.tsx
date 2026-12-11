@@ -61,8 +61,10 @@ function Toast({
       {...props}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <p className="text-ds-13 font-medium">{title}</p>
-        {description && <p className="text-ds-13 text-fg-secondary">{description}</p>}
+        <p className="text-[length:var(--text-ui)] font-medium">{title}</p>
+        {description && (
+          <p className="text-[length:var(--text-ui)] text-fg-secondary">{description}</p>
+        )}
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </div>

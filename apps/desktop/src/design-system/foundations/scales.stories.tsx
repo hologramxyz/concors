@@ -25,7 +25,7 @@ export const Type: Story = {
     >
       {Object.entries(primitive.font.size).map(([step, size]) => (
         <div key={step} className="flex items-baseline gap-ds-4">
-          <span className="w-28 shrink-0 font-mono text-ds-12 text-fg-secondary">
+          <span className="w-28 shrink-0 font-mono text-xs text-fg-secondary">
             {size} / {(primitive.font.leading as Record<string, string>)[step]}
           </span>
           <span style={{ fontSize: size }}>{USES[step]}</span>
@@ -33,13 +33,15 @@ export const Type: Story = {
       ))}
       <Section title="Weights">
         {Object.entries(primitive.font.weight).map(([name, weight]) => (
-          <p key={name} className="text-ds-14" style={{ fontWeight: weight }}>
+          <p key={name} className="text-sm" style={{ fontWeight: weight }}>
             {name} {weight}: The quick review is ready.
           </p>
         ))}
       </Section>
       <Section title="Mono">
-        <p className="font-mono text-ds-13">pnpm --filter @concors/desktop tokens</p>
+        <p className="font-mono text-[length:var(--text-ui)]">
+          pnpm --filter @concors/desktop tokens
+        </p>
       </Section>
     </Page>
   ),
@@ -52,7 +54,7 @@ export const Spacing: Story = {
       lead="A 4px scale. Group with space instead of lines: 8px inside a group, 20 to 24px between groups."
     >
       {Object.entries(primitive.space).map(([step, size]) => (
-        <div key={step} className="flex items-center gap-ds-4 text-ds-12">
+        <div key={step} className="flex items-center gap-ds-4 text-xs">
           <span className="w-24 font-mono text-fg-secondary">
             ds-{step} {size}
           </span>
@@ -75,7 +77,7 @@ export const Radii: Story = {
     >
       <div className="flex gap-ds-6">
         {Object.entries(primitive.radius).map(([name, radius]) => (
-          <div key={name} className="flex flex-col items-center gap-ds-2 text-ds-12">
+          <div key={name} className="flex flex-col items-center gap-ds-2 text-xs">
             <span
               aria-hidden="true"
               className="h-14 w-24 bg-surface-raised"

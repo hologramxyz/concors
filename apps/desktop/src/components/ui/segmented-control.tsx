@@ -74,7 +74,7 @@ function SegmentedControl<T extends string>({
             tabIndex={checked ? 0 : -1}
             onClick={() => onValueChange(option.value)}
             className={cn(
-              "inline-flex h-7 items-center justify-center gap-1.5 rounded-ds-pill px-ds-3 text-ds-13 font-medium transition-colors duration-(--ds-motion-duration-hover) outline-none focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:min-h-(--ds-size-touch) [&_svg:not([class*='size-'])]:size-3.5",
+              "inline-flex h-7 items-center justify-center gap-1.5 rounded-ds-pill px-ds-3 text-[length:var(--text-ui)] font-medium transition-colors duration-(--ds-motion-duration-hover) outline-none focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:min-h-(--ds-size-touch) [&_svg:not([class*='size-'])]:size-3.5",
               checked
                 ? "text-(--ds-segmented-thumb-ink)"
                 : "text-fg-secondary hover:text-fg-primary",

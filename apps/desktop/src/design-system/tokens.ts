@@ -245,6 +245,10 @@ export const ds = Object.fromEntries(
   [...Object.keys(semantic), ...Object.keys(component)].map((name) => [name, `var(--ds-${name})`]),
 ) as Record<SemanticToken | ComponentToken, string>;
 
+/** One declaration, wrapped the way Prettier wraps a long one, so the file stays format-clean. */
+const declaration = (name: string, value: string) =>
+  `  ${name}: ${value};`.length > 100 ? `  ${name}:\n    ${value};` : `  ${name}: ${value};`;
+
 /** The generated stylesheet; `tokens.css` must equal this (tokens.test.ts). */
 export function tokensCss(): string {
   const lines = [
@@ -255,7 +259,7 @@ export function tokensCss(): string {
     "",
     "/* Primitive tokens. */",
     ":root {",
-    ...primitiveEntries().map(([name, value]) => `  ${name}: ${value};`),
+    ...primitiveEntries().map(([name, value]) => declaration(name, value)),
     "}",
     "",
   ];
@@ -265,7 +269,7 @@ export function tokensCss(): string {
       mode === "light" ? ":root {" : ".dark {",
     );
     for (const [name, pair] of Object.entries({ ...semantic, ...component }) as [string, Pair][])
-      lines.push(`  --ds-${name}: ${cssValue(pair[mode])};`);
+      lines.push(declaration(`--ds-${name}`, cssValue(pair[mode])));
     lines.push("}", "");
   }
   return lines.join("\n");

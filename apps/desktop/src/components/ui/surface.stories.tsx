@@ -13,7 +13,7 @@ export const Tones: Story = {
   render: () => (
     <Surface tone="canvas" padding="lg" className="flex gap-3">
       {(["surface", "raised", "sunken"] as const).map((tone) => (
-        <Surface key={tone} tone={tone} padding="lg" className="w-40 text-ds-13">
+        <Surface key={tone} tone={tone} padding="lg" className="w-40 text-[length:var(--text-ui)]">
           {tone}
         </Surface>
       ))}
@@ -27,8 +27,10 @@ export const CardOnSurface: Story = {
     <Surface padding="lg" className="w-96">
       <Card>
         <SectionLabel className="px-0">Machine</SectionLabel>
-        <p className="text-ds-14 font-medium">Studio Mac</p>
-        <p className="text-ds-13 text-fg-secondary">Two agents running, one waiting for you.</p>
+        <p className="text-sm font-medium">Studio Mac</p>
+        <p className="text-[length:var(--text-ui)] text-fg-secondary">
+          Two agents running, one waiting for you.
+        </p>
         <div className="mt-2 flex gap-2">
           <Button>Open</Button>
           <Button variant="outline">Rename</Button>

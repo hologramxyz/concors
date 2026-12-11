@@ -15,4 +15,3 @@ apps/mobile/assets/workspace-html.ts
 apps/mobile/release/marketing/campaign.html
 **/test-results
 **/playwright-report
-apps/desktop/src/design-system/tokens.css

@@ -19,7 +19,7 @@ test("appearance follows the system and uses a shared neutral terminal/chat surf
     await page.getByRole("menuitem", { name: "Terminal", exact: true }).click();
     const terminal = page.getByRole("region", { name: "Terminal pane", exact: true });
     await expect(terminal.locator("textarea")).toBeVisible();
-    await expect(terminal).toHaveCSS("background-color", "rgb(17, 17, 17)");
+    await expect(terminal).toHaveCSS("background-color", "rgb(26, 26, 26)");
     await expect
       .poll(() =>
         page.evaluate(() => {
@@ -39,9 +39,9 @@ test("appearance follows the system and uses a shared neutral terminal/chat surf
     // Native theme changes should recolor an already mounted terminal without restarting it.
     await page.emulateMedia({ colorScheme: "light" });
     await expect(page.locator("html")).not.toHaveClass(/dark/);
-    await expect(terminal).toHaveCSS("background-color", "rgb(238, 237, 232)");
+    await expect(terminal).toHaveCSS("background-color", "rgb(234, 235, 237)");
     await page.emulateMedia({ colorScheme: "dark" });
-    await expect(terminal).toHaveCSS("background-color", "rgb(17, 17, 17)");
+    await expect(terminal).toHaveCSS("background-color", "rgb(26, 26, 26)");
     await terminal.locator("textarea").focus();
     await page.keyboard.type("seq 1 100");
     await page.keyboard.press("Enter");

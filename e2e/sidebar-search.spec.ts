@@ -48,6 +48,10 @@ test("Search finds duplicate workspaces, ranks tabs and focuses the exact agent 
       "Search Hologram",
     );
     await expect(dialog.locator('[data-search-result="pane"]').first()).not.toContainText("Tab");
+    // Measured once the dialog has finished arriving (its enter animation scales it).
+    await dialog.evaluate((element) =>
+      Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+    );
     const top = (await dialog.boundingBox())?.y;
     await input.fill("no such thing anywhere");
     await expect(dialog.getByRole("status")).toHaveText("No results.");

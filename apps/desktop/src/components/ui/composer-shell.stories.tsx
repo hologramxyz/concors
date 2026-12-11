@@ -31,7 +31,7 @@ function Example({ onSend, initial = "" }: { onSend: () => void; initial?: strin
           placeholder="Message Codex"
           value={text}
           onChange={(event) => setText(event.target.value)}
-          className="min-h-12 w-full resize-none bg-transparent px-2 py-1 text-ds-14 outline-none placeholder:text-fg-tertiary"
+          className="min-h-12 w-full resize-none bg-transparent px-2 py-1 text-sm outline-none placeholder:text-fg-tertiary"
         />
       </ComposerShell>
     </div>

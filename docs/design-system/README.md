@@ -52,8 +52,13 @@ and `tokens.test.ts` fails if the two differ, so no value is written twice.
 - **In Tailwind:** the semantic colours are Tailwind colours, for example `bg-surface`,
   `bg-surface-raised`, `text-fg-secondary`, `bg-brand text-on-brand`,
   `bg-selected text-on-selected`, `bg-needs-you text-on-needs-you`, `ring-focus`,
-  `bg-fill-hover` and `text-status-danger`. The scales are `p-ds-2`, `gap-ds-3`, `rounded-ds-lg`
-  and `text-ds-14`. Timing is `duration-(--ds-motion-duration-hover)` and `ease-ds-standard`.
+  `bg-fill-hover` and `text-status-danger`. The scales are `p-ds-2`, `gap-ds-3` and `rounded-ds-lg`.
+  Type sizes use Tailwind's own names, which resolve to the four token sizes: `text-xs` (12),
+  `text-[length:var(--text-ui)]` (13), `text-sm` (14) and `text-base` (15). The app's `cn`
+  merges Tailwind classes and does not know custom size or radius names: it reads a class such as
+  `text-ds-14` as a colour and drops it beside `text-fg-secondary`, and it keeps two radius
+  classes side by side instead of letting the later one win. To override a radius, use `!`
+  (`rounded-ds-pill!`). Timing is `duration-(--ds-motion-duration-hover)` and `ease-ds-standard`.
   Glass and floating surfaces are `ds-glass` and `ds-floating`.
 - **In TypeScript:** `ds["text-secondary"]` gives `var(--ds-text-secondary)`, and
   `resolveSemantic("dark")` gives the literal values. The contrast check uses the literal values.

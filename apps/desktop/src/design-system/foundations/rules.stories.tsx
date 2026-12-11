@@ -20,12 +20,12 @@ export const GlassAndElevation: Story = {
       lead="Canvas, surface, raised and sunken are tones, not borders. Glass is for floating and edge layers only, at most three at once, never inside a scrolling list, solid with reduced transparency."
     >
       <div className="relative flex gap-ds-3 rounded-ds-lg bg-canvas p-ds-4">
-        <div className="flex-1 rounded-ds-lg bg-surface p-ds-4 text-ds-13">
+        <div className="flex-1 rounded-ds-lg bg-surface p-ds-4 text-[length:var(--text-ui)]">
           Surface (the work area)
           <div className="mt-ds-3 rounded-ds-lg bg-surface-raised p-ds-4">Raised (a card)</div>
           <div className="mt-ds-3 rounded-ds-md bg-surface-sunken p-ds-3">Sunken (a field)</div>
         </div>
-        <GlassSurface className="absolute top-ds-8 right-ds-8 w-56 p-ds-3 text-ds-13">
+        <GlassSurface className="absolute top-ds-8 right-ds-8 w-56 p-ds-3 text-[length:var(--text-ui)]">
           Glass: a menu floating over the page, with one ambient shadow (16px, 6%).
         </GlassSurface>
       </div>
@@ -46,7 +46,7 @@ const BANNED = [
 export const BanList: Story = {
   render: () => (
     <Page title="The ban list" lead="What the design system never does, and the one exception.">
-      <ul className="flex list-disc flex-col gap-ds-2 pl-ds-5 text-ds-14">
+      <ul className="flex list-disc flex-col gap-ds-2 pl-ds-5 text-sm">
         {BANNED.map((rule) => (
           <li key={rule}>{rule}</li>
         ))}
@@ -65,7 +65,7 @@ export const Yellow: Story = {
       <Section title="Do">
         <div className="flex flex-wrap items-center gap-ds-4">
           <Button>Primary action</Button>
-          <Button size="icon" aria-label="Send message" className="rounded-ds-pill">
+          <Button size="icon" aria-label="Send message" className="rounded-ds-pill!">
             <ArrowUp />
           </Button>
           <SegmentedControl
@@ -78,7 +78,7 @@ export const Yellow: Story = {
             ]}
           />
         </div>
-        <ul className="list-disc pl-ds-5 text-ds-13 text-fg-secondary">
+        <ul className="list-disc pl-ds-5 text-[length:var(--text-ui)] text-fg-secondary">
           <li>
             The primary button, the composer's send button, the List/Board thumb, brand marks.
           </li>
@@ -94,7 +94,7 @@ export const Yellow: Story = {
           />
           <SidebarItem label="Schedules" />
         </div>
-        <ul className="list-disc pl-ds-5 text-ds-13 text-fg-secondary">
+        <ul className="list-disc pl-ds-5 text-[length:var(--text-ui)] text-fg-secondary">
           <li>
             The selected sidebar row is an ink pill (a white pill in dark), so no yellow block sits
             beside the yellow Supervisor character.

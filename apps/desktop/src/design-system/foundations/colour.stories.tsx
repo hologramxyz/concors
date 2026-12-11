@@ -10,7 +10,7 @@ type Story = StoryObj;
 
 function Swatch({ color, name }: { color: string; name: string }) {
   return (
-    <div className="flex items-center gap-ds-2 text-ds-12">
+    <div className="flex items-center gap-ds-2 text-xs">
       <span
         aria-hidden="true"
         className="size-8 shrink-0 rounded-ds-sm"
@@ -63,7 +63,7 @@ export const Semantic: Story = {
         title="Colour: semantic"
         lead="What a colour is for. Components use only these. Colour themes in Settings map onto them; Signal is the default."
       >
-        <div className="grid grid-cols-[200px_1fr_1fr] gap-x-ds-4 gap-y-ds-2 text-ds-12">
+        <div className="grid grid-cols-[200px_1fr_1fr] gap-x-ds-4 gap-y-ds-2 text-xs">
           <span className="font-semibold">Token</span>
           <span className="font-semibold">Light</span>
           <span className="font-semibold">Dark</span>
@@ -89,7 +89,7 @@ export const Contrast: Story = {
         title="Colour: contrast"
         lead="Text needs 4.5:1, controls and large text 3:1, in light and dark. design-system/contrast.test.ts fails if a token change breaks one."
       >
-        <table className="w-full text-left text-ds-12">
+        <table className="w-full text-left text-xs">
           <thead>
             <tr className="text-fg-secondary">
               <th className="py-1 font-medium">Use</th>
