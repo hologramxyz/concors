@@ -36,8 +36,6 @@ export const TextArea: Story = {
 };
 
 export const Keys: Story = {
-  // Known issue: Kbd's muted text is 4.43:1, just under the 4.5:1 WCAG AA contrast minimum. Reported in the a11y panel without failing the run until fixed.
-  parameters: { a11y: { test: "todo" } },
   render: () => (
     <div className="flex items-center gap-3">
       <KbdGroup>

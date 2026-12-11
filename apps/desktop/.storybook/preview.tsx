@@ -4,9 +4,13 @@ import { useEffect } from "react";
 import { TooltipProvider } from "../src/components/ui/tooltip";
 import "../src/styles.css";
 
-/** Light or dark, switched the way the app does it: a `dark` class on the root element. */
+/**
+ * Light or dark, switched the way the app does it: a `dark` class on the root element. The story
+ * tests run once per mode; their setup file (dark-mode.setup.ts) picks dark over the toolbar.
+ */
 const withTheme: Decorator = (Story, context) => {
-  const dark = context.globals["theme"] === "dark";
+  const forced = (globalThis as { __STORYBOOK_THEME__?: string }).__STORYBOOK_THEME__;
+  const dark = (forced ?? context.globals["theme"]) === "dark";
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
   }, [dark]);
