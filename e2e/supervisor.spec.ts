@@ -601,18 +601,17 @@ test("the Supervisor's chat column never overflows, whatever the live line says"
     const overflow = () => column.evaluate((el) => el.scrollHeight - el.clientHeight);
     expect(await overflow()).toBe(0);
     const liveLine = supervisor.locator("[data-chat-footer] [data-live-line]");
-    // The voice line: the chat's own words while the turn has no step to name.
+    // The Supervisor's own line is plain words: "Thinking" while its turn has no step to name.
     await composer.fill("hold the voice line");
     await composer.press("Enter");
-    await expect(liveLine).toContainText(/\w…/);
-    await expect(liveLine).not.toContainText("Running");
+    await expect(liveLine.getByRole("status")).toHaveText("Thinking");
     expect(await overflow()).toBe(0);
     await interrupt.click();
     await expect(liveLine).toHaveCount(0);
-    // The dock names the running tool once it has one.
+    // A step that is not its own tool reads as "Working", never the tool or the command.
     await composer.fill("rich hold");
     await composer.press("Enter");
-    await expect(liveLine).toContainText("Running echo fixture");
+    await expect(liveLine.getByRole("status")).toHaveText("Working");
     expect(await overflow()).toBe(0);
   } finally {
     // The Supervisor outlives each spec's cleanup; a turn left holding would refuse the next one.
@@ -729,9 +728,11 @@ test("the Supervisor's sidebar row opens its page, and its count circle opens th
     });
     expect(backing?.below).toBe(true);
     expect(backing?.colour).toBe(backing?.page);
+    // Its composer asks to message it; once the safe request's pick is in, the box offers the
+    // suggestion to allow it instead, which may come first.
     await expect(main.getByRole("textbox", { name: /^Message / })).toHaveAttribute(
       "placeholder",
-      "Message Supervisor",
+      /^(?:Message Supervisor|Allow the safe request)$/,
     );
     // The label on its page opens the dialog too, over the page.
     await main.locator("[data-supervisor-header] [data-needs-you-label]").click();

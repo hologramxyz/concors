@@ -299,12 +299,21 @@ test("Needs you reviews and answers approvals and questions in a dialog from the
       )
       .toBe(true);
     if (!(await card.count())) await question.click({ position: { x: 8, y: 6 } });
-    // One row of actions: the question's answer; asking is the reply box under it. Dismissing and
-    // cancelling stay in the chat's own form.
-    await expect(card.locator("[data-overview-review-actions]").getByRole("button")).toHaveText([
-      "Confirm",
-    ]);
-    await expect(card.getByRole("button", { name: /Dismiss|Cancel turn/ })).toHaveCount(0);
+    // One row of actions: Dismiss with its snooze menu at the left, then the question's answer;
+    // asking is the reply box under it. Answering "dismissed" and cancelling stay in the chat's form.
+    const dismiss = card.locator("[data-overview-review-actions] [data-needs-you-dismiss]");
+    await expect(dismiss.getByRole("button").first()).toHaveAccessibleName("Dismiss");
+    await expect(dismiss.getByRole("button").last()).toHaveAccessibleName("Snooze");
+    await expect(
+      card.locator("[data-overview-review-actions] button:not([data-needs-you-dismiss] button)"),
+    ).toHaveText(["Confirm"]);
+    // The question's own "Dismiss" answer and "Cancel turn" are not here; the Dismiss at the left
+    // puts the item away without answering it.
+    await expect(
+      card.locator("button:not([data-needs-you-dismiss] button)", {
+        hasText: /^(?:Dismiss|Cancel turn)$/,
+      }),
+    ).toHaveCount(0);
     // The recommended choice starts selected, so "Confirm" can be pressed at once.
     await expect(card.locator("[data-recommended]")).toHaveText("Recommended");
     await expect(card.getByRole("radio", { name: /Blue/ })).toHaveAttribute("aria-checked", "true");
@@ -512,8 +521,11 @@ test("a Needs you card on the Board opens its review from anywhere but its butto
     ).toBeVisible();
     await expect(status).toHaveText(/^Needs you [123] of 3$/);
     await expect(card.getByRole("button", { name: "Open chat" })).toHaveCount(0);
-    // Its one action is its row's "Review queue", at the bottom right, as every answer there is.
-    const actions = card.locator("[data-overview-review-actions]").getByRole("button");
+    // Its one action is its row's "Review queue", at the bottom right, as every answer there is;
+    // Dismiss sits apart at the left.
+    const actions = card.locator(
+      "[data-overview-review-actions] button:not([data-needs-you-dismiss] button)",
+    );
     await expect(actions).toHaveText(["Review queue"]);
     const sides = await card.evaluate((el) => {
       const named = (name: string) =>
@@ -656,9 +668,11 @@ test("the review card says what the agent last said, and nothing twice", async (
       })),
     ).toEqual({ clamp: "none", cut: false });
     await expect(message).toContainText("The last part needs the network.");
-    // The only thing that opens is the header's menu, where "Show command" is.
-    await expect(card.locator("[aria-expanded]")).toHaveCount(1);
-    await expect(card.locator("[aria-expanded]")).toHaveAccessibleName("More actions");
+    // The only thing that opens, besides Dismiss's snooze menu, is the header's menu, where "Show
+    // command" is.
+    const opens = card.locator("[aria-expanded]:not([data-needs-you-dismiss] *)");
+    await expect(opens).toHaveCount(1);
+    await expect(opens).toHaveAccessibleName("More actions");
     await expect(card.getByRole("button", { name: /message|show more|read more/i })).toHaveCount(0);
     // The agent's words start where the title does, with no rule or indent of their own.
     await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
@@ -674,7 +688,10 @@ test("the review card says what the agent last said, and nothing twice", async (
       }),
     ).toEqual({ rule: "0px", indent: "0px", edge: 0 });
     await expect(card.getByRole("heading")).toHaveText("Wants to run a command");
-    const actions = card.locator("[data-overview-review-actions]").getByRole("button");
+    // Its answers, apart from Dismiss at the left.
+    const actions = card.locator(
+      "[data-overview-review-actions] button:not([data-needs-you-dismiss] button)",
+    );
     const order = ["Decline", "Allow once"];
     await expect(actions).toHaveText(order);
     // "Allow once" is the primary one.
@@ -860,9 +877,9 @@ test("the review card says what the agent last said, and nothing twice", async (
     await boardNeeds(page);
     // A failed card has nothing to answer: it tries again.
     await open("Release editor");
-    await expect(card.locator("[data-overview-review-actions]").getByRole("button")).toHaveText([
-      "Try again",
-    ]);
+    await expect(
+      card.locator("[data-overview-review-actions] button:not([data-needs-you-dismiss] button)"),
+    ).toHaveText(["Try again"]);
     await page.keyboard.press("Escape");
   } finally {
     off();

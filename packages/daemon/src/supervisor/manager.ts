@@ -2086,7 +2086,8 @@ export class SupervisorManager {
     // the page and then asking never posts it twice.
     if (this.liveMessage(heir)?.open) {
       await this.refreshLiveNow(heir);
-      return false;
+      // Still open: it is the round's message. Its last line just answered: a new round may start.
+      if (this.liveMessage(heir)?.open) return false;
     }
     const items = (await this.statusItems()).filter(waits);
     if (this.closed) return false;
