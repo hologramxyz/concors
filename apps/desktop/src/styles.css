@@ -843,10 +843,11 @@ html[data-pane-resizing="row"] * {
 }
 /* A control a workspace save disables keeps its look until the save has taken half a second
    (see `markSteadyControls`). It is disabled all the same. */
-:root[data-quick-save] [data-steady-while-saving]:is(:disabled, [aria-disabled="true"]) {
+:root[data-quick-save]
+  :is([data-steady-while-saving], [data-steady-in-save]):is(:disabled, [aria-disabled="true"]) {
   opacity: 1;
 }
-:root[data-quick-save] button[data-steady-while-saving]:disabled {
+:root[data-quick-save] button:is([data-steady-while-saving], [data-steady-in-save]):disabled {
   cursor: pointer;
 }
 .agent-control:focus-visible:not([data-pointer-focus]) {

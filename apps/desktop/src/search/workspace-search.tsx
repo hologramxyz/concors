@@ -12,6 +12,7 @@ import { ProviderIcon } from "@/agents/provider-icon";
 import { PaneProfileIcon } from "@/workspace/profile-icon";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { useHomePath } from "@/workspace/home-path";
+import { useShownThroughQuickSave, useSteadyInSave } from "@/workspace/steady-save";
 import type { SessionPane } from "@/workspace/session-pane";
 import {
   Command,
@@ -61,6 +62,9 @@ export function WorkspaceSearch(props: WorkspaceSearchProps) {
   const returnFocus = useRef<HTMLElement | null>(null);
   const ranAction = useRef(false);
   const pendingAction = useRef<(() => void) | null>(null);
+  // Held here, where it outlives the dialog: a search opened during a quick save says to reconnect
+  // only if it would have before the save.
+  const reconnect = useShownThroughQuickSave(!props.canSelectProject);
   return (
     <CommandDialog
       open={props.open}
@@ -100,6 +104,7 @@ export function WorkspaceSearch(props: WorkspaceSearchProps) {
     >
       <SearchContent
         {...props}
+        reconnect={reconnect}
         run={(action, ownsFocus = true) => {
           if (pendingAction.current) return;
           ranAction.current = ownsFocus;
@@ -114,8 +119,13 @@ export function WorkspaceSearch(props: WorkspaceSearchProps) {
 /** Mounted with the dialog: queries and filters never leak into the next search. */
 function SearchContent({
   run,
+  reconnect,
   ...props
-}: WorkspaceSearchProps & { run(action: () => void, ownsFocus?: boolean): void }) {
+}: WorkspaceSearchProps & {
+  run(action: () => void, ownsFocus?: boolean): void;
+  /** Whether to say that the results open once reconnected. */
+  reconnect: boolean;
+}) {
   const compact = useContext(CompactLayoutContext);
   const connection = useContext(TerminalConnectionContext);
   const supportsWebhooks =
@@ -125,6 +135,9 @@ function SearchContent({
   const homePath = useHomePath();
   const agents = useAgents();
   const openAgent = useContext(AgentStartedContext);
+  // A quick workspace save (a split or a resize just before the search opened) neither dims the
+  // results nor says to reconnect (see `steady-save.ts`); they still cannot be opened until it ends.
+  const steadyInSave = useSteadyInSave();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<SearchCategory>("all");
   const [limit, setLimit] = useState(30);
@@ -276,6 +289,7 @@ function SearchContent({
                     data-search-result={entry.kind}
                     data-search-project-id={entry.projectId}
                     data-search-pane-id={entry.target?.paneId}
+                    {...steadyInSave}
                     disabled={!props.canSelectProject}
                     onSelect={() =>
                       run(() =>
@@ -350,7 +364,7 @@ function SearchContent({
           </div>
         )}
       </CommandList>
-      {!props.canSelectProject && (
+      {reconnect && (
         <p className="shrink-0 px-2 pt-3 text-xs text-muted-foreground">
           Reconnect to open workspace results.
         </p>

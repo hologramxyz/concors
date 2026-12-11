@@ -30,10 +30,13 @@ import {
   Fragment,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { createPortal } from "react-dom";
+import { useSteadyInSave } from "./steady-save";
 import { AgentPaneIcon, AgentStatusIcon } from "@/agents/activity";
 import { useTerminalSessions } from "@/terminal/use-terminal-sessions";
 import { isLiveTerminalAgent, terminalAgentStatus } from "@/agents/agent-status";
@@ -171,9 +174,9 @@ export function PaneLayout(props: Props) {
     if (!targetId) return;
     const pane = container.current?.querySelector<HTMLElement>(`[data-pane-id="${targetId}"]`);
     if (!pane) return;
-    // Marks where focus is going while this pane's input is still arriving. A split remounts the
-    // sibling terminal, and when it re-claims its session it would otherwise take focus in the
-    // moment no pane has it, after which this pane would see another pane focused and give up.
+    // Marks where focus is going while this pane's input is still arriving. A terminal that
+    // re-claims its session would otherwise take focus in the moment no pane has it, after which
+    // this pane would see another pane focused and give up.
     pane.dataset.focusPending = "";
     let initial = true;
     // Focus that moves to another pane meanwhile was asked for, by a click or by a dialog giving it
@@ -352,6 +355,27 @@ export function PaneLayout(props: Props) {
     };
   }, [props.focusRequest, props.project.id, props.tab.id]);
   const nodes = new Map(props.tab.nodes.map((node) => [node.id, node]));
+  // Each pane draws into an element of its own, kept for as long as the pane is, and the tree of
+  // splits only places those elements. Drawn in place, a split, a close or a drag (which give the
+  // tree a new shape) unmounted the pane that stayed and mounted it again under its new parent: it
+  // blinked as its chat and account card loaded again, and its controls lost their steady look for
+  // the save (see `steady-save.ts`).
+  const [hosts] = useState(() => new Map<string, HTMLElement>());
+  const hostOf = (id: string) => {
+    let host = hosts.get(id);
+    if (!host) {
+      host = document.createElement("div");
+      // No box of its own: the pane fills its place in the split as before.
+      host.style.display = "contents";
+      hosts.set(id, host);
+    }
+    return host;
+  };
+  const placed: Extract<LayoutNode, { kind: "pane" }>[] = [];
+  useEffect(() => {
+    const ids = new Set(props.tab.nodes.map((node) => node.id));
+    for (const id of hosts.keys()) if (!ids.has(id)) hosts.delete(id);
+  }, [hosts, props.tab.nodes]);
   const render = (id: string): React.ReactNode => {
     const node = nodes.get(id);
     if (!node) return null;
@@ -376,17 +400,10 @@ export function PaneLayout(props: Props) {
           second={render(node.second)}
         />
       );
-    return (
-      <Pane
-        key={id}
-        {...props}
-        node={node}
-        dragged={draggedPaneId === id}
-        scheduled={scheduledChats.has(node.sessionId ?? "")}
-        onHeaderPress={(event) => startDrag(event, id)}
-      />
-    );
+    placed.push(node);
+    return <PaneSlot key={id} host={hostOf(id)} />;
   };
+  const tree = render(props.tab.root);
   // Pointer events, not HTML drag and drop: a native drag ignores CSS, so it could never show the
   // grabbing cursor. Listening on the window sees a quick flick that leaves the header before the
   // threshold; capture starts only past it, because a captured press loses the title's double-click.
@@ -546,7 +563,20 @@ export function PaneLayout(props: Props) {
       data-testid="pane-workspace"
       className="relative h-full min-h-[220px] min-w-[320px]"
     >
-      {render(props.tab.root)}
+      {tree}
+      {placed.map((node) =>
+        createPortal(
+          <Pane
+            {...props}
+            node={node}
+            dragged={draggedPaneId === node.id}
+            scheduled={scheduledChats.has(node.sessionId ?? "")}
+            onHeaderPress={(event) => startDrag(event, node.id)}
+          />,
+          hostOf(node.id),
+          node.id,
+        ),
+      )}
       {draggedPaneId && drop && (
         <div
           aria-hidden="true"
@@ -641,6 +671,8 @@ function Pane({
     node.profile !== "chat" && terminal && isLiveTerminalAgent(terminal) ? terminal : null;
   const [mcpOpen, setMcpOpen] = useState(false);
   const forkChat = useForkChat();
+  // A split's new pane arrives during the split's own save: its controls keep their look for it.
+  const steadyInSave = useSteadyInSave();
   // Offered whenever the chat can be forked at all; greyed out while it is busy.
   const forkOffered = !!agent?.controls?.fork && !agent.supervisor;
   const forkable = canEdit && connection?.state.status === "ready" && canFork(agent);
@@ -915,6 +947,7 @@ function Pane({
             type="button"
             aria-label="Close pane"
             data-steady-while-creating
+            {...steadyInSave}
             disabled={!canEdit}
             onClick={() => onCommand({ kind: "pane.close", ...target })}
             className="rounded p-1 hover:bg-muted disabled:opacity-40"
@@ -965,6 +998,38 @@ function Pane({
     </section>
   );
 }
+
+/**
+ * Where a pane sits in the tree of splits: it holds the pane's own element (see `hostOf`), moved
+ * here from its last place when the tree changes shape. Moving an element out of the page loses
+ * the scroll of what is inside it, so that is kept and put back.
+ */
+function PaneSlot({ host }: { host: HTMLElement }) {
+  const slot = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const parent = slot.current;
+    if (!parent) return;
+    parent.appendChild(host);
+    const scrolled = scrolls.get(host);
+    scrolls.delete(host);
+    for (const [element, top, left] of scrolled ?? []) {
+      element.scrollTop = top;
+      element.scrollLeft = left;
+    }
+    return () => {
+      const kept: [Element, number, number][] = [];
+      for (const element of host.querySelectorAll("*"))
+        if (element.scrollTop || element.scrollLeft)
+          kept.push([element, element.scrollTop, element.scrollLeft]);
+      if (kept.length) scrolls.set(host, kept);
+      if (host.parentNode === parent) host.remove();
+    };
+  }, [host]);
+  return <div ref={slot} className="h-full min-h-0 min-w-0" />;
+}
+
+/** Scroll positions inside a pane's element while it moves to its new place. */
+const scrolls = new WeakMap<HTMLElement, [Element, number, number][]>();
 
 function Split({
   node,
