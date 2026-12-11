@@ -31,8 +31,6 @@ export const Default: Story = {
 };
 
 export const Variants: Story = {
-  // Known issue: the destructive variant's red text on its pink fill is 3.26:1, under the 4.5:1 WCAG AA minimum. Reported in the a11y panel without failing the run until fixed.
-  parameters: { a11y: { test: "todo" } },
   render: (args) => (
     <div className="flex flex-wrap items-center gap-2">
       {(["default", "outline", "secondary", "ghost", "destructive", "link"] as const).map(

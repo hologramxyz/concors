@@ -40,8 +40,6 @@ type Story = StoryObj<Args>;
 // Overlays render in a portal outside the story's canvas, so they are found through `screen`.
 
 export const ConfirmDialog: Story = {
-  // Known issue: the destructive button's text contrast is 3.26:1 (see UI/Button Variants). Reported in the a11y panel without failing the run until fixed.
-  parameters: { a11y: { test: "todo" } },
   render: ({ onConfirm }) => (
     <Dialog>
       <DialogTrigger asChild>

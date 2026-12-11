@@ -10,9 +10,6 @@ const meta = {
     endpoint: { url: "ws://127.0.0.1:7420/ws", kind: "local" },
     onReconnect: fn(),
   },
-  // Known issue: the pill's aria-label leaves out its visible LOCAL/REMOTE badge
-  // (label-content-name-mismatch). Reported in the a11y panel without failing the run until fixed.
-  parameters: { a11y: { test: "todo" } },
 } satisfies Meta<typeof ConnectionStatus>;
 
 export default meta;
@@ -26,7 +23,8 @@ export const Connected: Story = {
     },
   },
   play: async ({ args, canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Daemon connection: Connected" }));
+    const pill = canvas.getByRole("button", { name: "Daemon connection: Connected local" });
+    await userEvent.click(pill);
     // The menu fades in, so wait for it to finish rather than checking mid-animation.
     await waitFor(() => expect(screen.getByText("0.20.13")).toBeVisible());
     // Reconnecting a healthy connection is not offered.
@@ -35,6 +33,11 @@ export const Connected: Story = {
       "true",
     );
     await expect(args.onReconnect).not.toHaveBeenCalled();
+
+    // Escape closes the menu and hands focus back to the pill.
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await expect(pill).toHaveFocus();
   },
 };
 
@@ -49,6 +52,7 @@ export const Disconnected: Story = {
     await waitFor(() => expect(screen.getByText("The machine went to sleep")).toBeVisible());
     await userEvent.click(screen.getByRole("menuitem", { name: "Reconnect" }));
     await expect(args.onReconnect).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   },
 };
 

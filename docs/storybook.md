@@ -15,8 +15,8 @@ on the root element.
 
 ## Stories are tests
 
-`test:stories` (the **Storybook stories** job in `heavy-tests.yml`) renders every story and fails
-when:
+`test:stories` (the **Storybook stories** job in `heavy-tests.yml`) renders every story twice, in
+light and in dark, and fails when:
 
 - the story throws while rendering;
 - its `play` function fails. `play` drives the component like a user (click, type, press Escape)
@@ -26,7 +26,9 @@ when:
 
 Overlays (dialogs, menus, tooltips) render in a portal outside the story, so find them with
 `screen` rather than `canvas`. They also fade in: wrap visibility checks in `waitFor`, or the check
-lands mid-animation and fails at random.
+lands mid-animation and fails at random. Close a menu or dialog before `play` ends: while one is
+open, Radix hides the rest of the page from assistive technology, and the accessibility check that
+runs after `play` reports the hidden trigger.
 
 ## Writing a story
 
