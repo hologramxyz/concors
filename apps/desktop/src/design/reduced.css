@@ -27,6 +27,10 @@
   :root[data-design] .agent-shimmer {
     animation: none;
   }
+  /* Dialogs carry a 100ms transition of their own; under reduced motion it takes no time. */
+  :root[data-design] [data-slot="dialog-content"] {
+    transition-duration: 0s;
+  }
   :root[data-design] .app-frame::before {
     animation: none;
   }

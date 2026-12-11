@@ -1,4 +1,15 @@
-# Status: phase 1 done on the new screens
+# Status: bold round built, captured and audited
+
+**Bold round** (branch `explore/design-language-bold`, from `explore/design-language-v2`, never
+merged; 2026-12-10): looks A, B and C are replaced by Glass, Midnight studio and Bright workbench,
+`?design=glass | midnight | bright | off`. See [directions-bold.md](directions-bold.md) and
+[references-bold.md](references-bold.md); comparison page `screens/design-language-bold/index.html`;
+videos in `../design-language-videos/bold/`. Re-run with `DESIGN=glass|midnight|bright|off` as below;
+`DL_ONLY=n2,n3` takes only those screens.
+
+The rest of this page is the v2 round, kept as it was.
+
+## v2: phase 1 done on the new screens
 
 Exploration only (branch `explore/design-language-v2`, from `feat/supervisor-customize`, never
 merged). Finished on 2026-12-10.

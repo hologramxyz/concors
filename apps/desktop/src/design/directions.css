@@ -506,6 +506,12 @@
   isolation: isolate;
   background-color: var(--dl-canvas);
 }
+/* The window never scrolls. With inset panels a few pixels can overflow it, and a hidden overflow
+   can still be scrolled by focus or scrollIntoView (opening a Settings page did), shifting the whole
+   window; clip cannot be scrolled. The sign-in screen's frame scrolls on purpose and is left alone. */
+:root[data-design] .app-frame.overflow-hidden {
+  overflow: clip;
+}
 :root[data-design] .app-frame::before {
   content: "";
   position: absolute;

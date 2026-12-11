@@ -21,6 +21,8 @@
   --card: #ffffff;
   --popover: #ffffff;
   --muted-foreground: #5b5e6c;
+  /* A shade darker than today's red: it sits on translucent white, not opaque white. */
+  --destructive: oklch(0.55 0.2 25);
   --border: rgb(30 40 80 / 0.1);
   --input: rgb(30 40 80 / 0.15);
   --raised-fill: rgb(30 40 80 / 0.07);
@@ -165,6 +167,7 @@
   --card: #161a26;
   --popover: #1a1e2c;
   --muted-foreground: #9da1b3;
+  --destructive: oklch(0.68 0.19 25); /* today's dark red: the darker one is for light glass */
   --border: rgb(255 255 255 / 0.08);
   --input: rgb(255 255 255 / 0.12);
   --raised-fill: rgb(255 255 255 / 0.07);

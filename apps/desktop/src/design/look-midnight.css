@@ -23,14 +23,14 @@
   --foreground: #1b1a17;
   --card: #ffffff;
   --popover: #ffffff;
-  --muted-foreground: #615f58;
+  --muted-foreground: #57554e;
   --border: rgb(40 30 10 / 0.1);
   --input: rgb(40 30 10 / 0.14);
   --raised-fill: rgb(40 30 10 / 0.07);
   --accent: rgb(40 30 10 / 0.06);
   --ring: color-mix(in srgb, #6a5cf0 70%, transparent);
-  --sidebar: #ebe7de;
-  --sidebar-foreground: #4a4840;
+  --sidebar: #ddd6c9;
+  --sidebar-foreground: #3b3a33;
   --sidebar-accent: rgb(40 30 10 / 0.08);
   --sidebar-border: transparent;
   --selection: #dcd6f5;
@@ -44,17 +44,17 @@
   --dl-font-display: "DL Bricolage Grotesque", "DL Figtree", ui-sans-serif, sans-serif;
   --dl-display-weight: 650;
   --dl-display-tracking: -0.02em;
-  --dl-page-title-size: 20px;
-  --dl-lane-title-size: 16px;
+  --dl-page-title-size: 26px;
+  --dl-lane-title-size: 21px;
   --dl-popup-title-size: 26px;
   --dl-start-size: 46px;
   --dl-bot-name-size: 18px;
 
-  --dl-canvas: #e9e5dc;
-  --dl-body-bg: #e9e5dc;
+  --dl-canvas: #ddd6c9;
+  --dl-body-bg: #ddd6c9;
   --dl-sidebar-bg: transparent;
-  --dl-sheet-radius: 22px;
-  --dl-sheet-inset: 10px;
+  --dl-sheet-radius: 26px;
+  --dl-sheet-inset: 12px;
   --dl-sheet-border: transparent;
   --dl-sheet-shadow:
     0 0 0 1px rgb(40 30 10 / 0.07), 0 1px 2px rgb(40 30 10 / 0.05),
@@ -160,7 +160,7 @@
   --foreground: #efeff3;
   --card: #15151b;
   --popover: #17171e;
-  --muted-foreground: #9c9ca8;
+  --muted-foreground: #a8a8b4;
   --border: rgb(255 255 255 / 0.08);
   --input: rgb(255 255 255 / 0.12);
   --raised-fill: rgb(255 255 255 / 0.07);
@@ -217,6 +217,33 @@
   --dl-switch-thumb: #efeff3;
   --dl-switch-thumb-ink: #0d0d11;
   --dl-switch-thumb-shadow: 0 4px 14px -4px rgb(0 0 0 / 0.6);
+}
+
+/* The studio light: a violet glow in the panel's top-left corner and a blue one in its bottom-right,
+   blended over the content (screen in dark, multiply in light) so it tints the ground without
+   covering anything. Kept off the top centre, where the Supervisor's character sits. */
+:root[data-design="midnight"] .workspace-surface::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    radial-gradient(38% 42% at 0% 0%, var(--dl-studio-light-a), transparent 72%),
+    radial-gradient(36% 40% at 100% 100%, var(--dl-studio-light-b), transparent 72%);
+  mix-blend-mode: multiply;
+}
+:root[data-design="midnight"] {
+  --dl-studio-light-a: rgb(196 182 255 / 0.55);
+  --dl-studio-light-b: rgb(178 204 255 / 0.5);
+}
+:root[data-design="midnight"].dark {
+  --dl-studio-light-a: rgb(124 92 255 / 0.2);
+  --dl-studio-light-b: rgb(70 110 255 / 0.17);
+}
+:root[data-design="midnight"].dark .workspace-surface::after {
+  mix-blend-mode: screen;
 }
 
 /* The sidebar sits on the canvas, not in a panel; its selected row is a pill. */

@@ -28,6 +28,7 @@
   --dl-vivid: #2450f0;
   --dl-vivid-ink: #1a3cc4;
   --dl-vivid-soft: color-mix(in srgb, var(--dl-vivid) 10%, white);
+  --dl-vivid-hover: #1a3cc4; /* a hovered primary darkens; it never fades */
   --primary: var(--dl-vivid);
   --primary-foreground: #ffffff;
   --ring: var(--dl-vivid);
@@ -151,28 +152,29 @@
 }
 
 :root[data-design="bright"].dark {
-  --background: #16181d;
+  --background: #1a1d23;
   --foreground: #f1f3f7;
-  --card: #1c1f25;
+  --card: #20242b;
   --popover: #1f2228;
   --muted: #23262d;
   --muted-foreground: #a3a9b5;
-  --border: #353a44;
+  --border: #3b414c;
   --input: #414754;
   --raised-fill: rgb(255 255 255 / 0.07);
   --accent: #232a3f;
-  --dl-vivid: #5b7cff;
+  --dl-vivid: #6b89ff;
   --dl-vivid-ink: #9db1ff;
-  --dl-vivid-soft: color-mix(in srgb, #5b7cff 18%, #16181d);
+  --dl-vivid-soft: color-mix(in srgb, #6b89ff 18%, #1a1d23);
+  --dl-vivid-hover: #87a0ff;
   --primary-foreground: #0b0d12;
-  --sidebar: #16181d;
+  --sidebar: #1a1d23;
   --sidebar-foreground: #c3c8d2;
   --selection: #2b3866;
   --dl-lane-review: #a183ff;
   --dl-hard: rgb(0 0 0 / 0.55);
 
-  --dl-canvas: #0d0e11;
-  --dl-body-bg: #0d0e11;
+  --dl-canvas: #08090b;
+  --dl-body-bg: #08090b;
   --dl-overlay-edge: 0 0 0 var(--dl-edge) #464c59;
   --dl-scrim: rgb(10 11 14 / 0.6);
   --dl-inset-bg: #23262d;
@@ -257,6 +259,9 @@
 }
 :root[data-design="bright"] [data-slot="button"][data-variant="default"] {
   box-shadow: 0 2px 0 var(--dl-vivid-ink);
+}
+:root[data-design="bright"] [data-slot="button"][data-variant="default"]:hover {
+  background-color: var(--dl-vivid-hover);
 }
 :root[data-design="bright"] [data-slot="button"][data-variant="default"]:active:not(:disabled) {
   box-shadow: 0 0 0 var(--dl-vivid-ink);

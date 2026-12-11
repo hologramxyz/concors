@@ -373,10 +373,40 @@ async function capture(page: Page, browser: Browser, theme: "light" | "dark", su
     };
   });
   await page.keyboard.press("Escape");
+  await page.emulateMedia({ reducedMotion: null });
+
+  // Reduced transparency: every glass surface is solid and nothing is blurred (the sidebar, a menu
+  // and the Needs you popup). Playwright has no switch for it; Chromium's own emulation does.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
+  });
+  await home();
+  await openOverview(page, "Board");
+  // Level select was answered in the walkthrough; Save system's plan still waits.
+  await $.reviewRow("Save system").click({ position: { x: 8, y: 6 } });
+  await expect($.review).toBeVisible();
+  const solid = await page.evaluate(() => {
+    const read = (selector: string) => {
+      const element = document.querySelector(selector);
+      if (!element) return null;
+      const style = getComputedStyle(element);
+      return { background: style.backgroundColor, backdropFilter: style.backdropFilter };
+    };
+    return {
+      matches: matchMedia("(prefers-reduced-transparency: reduce)").matches,
+      sidebar: read("#app-sidebar"),
+      popup: read("[data-needs-you-popup]"),
+      reply: read("[data-needs-you-reply] > div"),
+    };
+  });
+  await page.keyboard.press("Escape");
+  await cdp.send("Emulation.setEmulatedMedia", { features: [] });
+
   mkdirSync(checksDir, { recursive: true });
   writeFileSync(
-    join(checksDir, `${folder}-${theme}.json`),
-    JSON.stringify({ failures, reduced, contrast }, null, 2),
+    join(checksDir, `${folder}-${theme}${only ? "-quick" : ""}.json`),
+    JSON.stringify({ failures, reduced, solid, contrast }, null, 2),
   );
 
   if (failures.length)
