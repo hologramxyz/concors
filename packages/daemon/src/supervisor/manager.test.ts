@@ -77,7 +77,8 @@ async function setup(model?: ExplainModel, overview = false) {
             preapproved: true,
             ...(overview
               ? {
-                  instructions: "You are Supervisor in Concors.",
+                  // What the original Supervisor is told about the Overview, as it really is.
+                  instructions: `You are Supervisor in Concors.${OVERVIEW_SOURCE}`,
                   turnContext: () => manager!.overviewContext(),
                 }
               : {}),
@@ -2782,7 +2783,9 @@ describe("status message and Allow all", () => {
       expect(answer, text).toContain("3 things need you");
       for (const id of [tests.id, push.id, question.id])
         expect(answer, text).toContain(`concors://session/${id}`);
-      expect(answer, text).toContain("wants to run its tests. Safe to allow. My pick: allow\n");
+      // The picks are on the cards, so the list leaves them out, as the instructions ask.
+      expect(answer, text).toContain("wants to run its tests. Safe to allow.\n");
+      expect(answer, text).not.toContain("My pick");
       expect(answer, text).toContain("Your call");
     }
     // What the model read is the Overview of the moment, never saved in the chat.

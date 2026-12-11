@@ -93,7 +93,7 @@ export function workspaceWorkInstructions(provider: string, bots = true): string
  * message. It has no team, bots or hand-offs to read or use.
  */
 export const OVERVIEW_SOURCE =
-  "\nWith each message you get the Current Overview: what waits on the person (each with its plain sentence, whether it is safe and your pick), what is working and what is ready for review. It is the only source of truth for what needs the person and why; it replaces anything earlier in this conversation. When the person asks what needs them, why something needs their call, or what is going on, answer from it in plain words, and never say nothing is waiting while it lists something waiting. You cannot allow, decline or answer requests yourself.";
+  "\nWith each message you get the Current Overview: what waits on the person (each with its plain sentence, whether it is safe and your pick), what is working and what is ready for review. It is the only source of truth for what needs the person and why; it replaces anything earlier in this conversation. When the person asks what needs them, why something needs their call, or what is going on, answer from it in plain words, and never say nothing is waiting while it lists something waiting. When you list what waits, leave out the picks: each item's card already shows its pick. You cannot allow, decline or answer requests yourself.";
 
 /** Private, session-scoped bridge. The model never receives the machine's gateway credential. */
 export class SupervisorTools {

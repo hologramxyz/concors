@@ -359,7 +359,13 @@ export class TestAgentProvider implements AgentProvider {
       const from = lines.findIndex((line) => line.startsWith("Waiting on the person ("));
       const after = from < 0 ? [] : lines.slice(from + 1);
       const end = after.findIndex((entry) => !entry.startsWith("- "));
-      const waiting = end < 0 ? after : after.slice(0, end);
+      // Its instructions ask it to leave the picks out of such a list, as each card shows its own.
+      const withoutPicks = /leave out the picks/i.test(
+        (input["input"] as { text: string }[])[0]?.text ?? "",
+      );
+      const waiting = (end < 0 ? after : after.slice(0, end)).map((line) =>
+        withoutPicks ? line.replace(/ My pick: [^\n]*$/, "") : line,
+      );
       const turnId = this.turnId;
       setTimeout(
         () =>
