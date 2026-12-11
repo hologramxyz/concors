@@ -8,6 +8,7 @@
 @import "./design/directions.css";
 @import "./design/look-linear.css";
 @import "./design/look-terminal.css";
+@import "./design/look-soft.css";
 @import "./design/reduced.css";
 
 @custom-variant dark (&:is(.dark *));

@@ -1,0 +1,203 @@
+/*
+ * EXPLORATION ONLY: branch explore/design-language-v3, never merged.
+ *
+ * SOFT. Light neomorphism, kept clean: one pale tone for the whole window, and surfaces that sit one
+ * step lighter with no borders. A raised surface is a 1px top highlight plus one small soft shadow
+ * (8px, 6%); a pressed one a faint inner shade. The selected item is a solid ink pill with white text,
+ * a hovered or sub-selected one a light pill. Generous padding, rounded panels (14 to 18), pills on
+ * controls, the thin line icons as today. Dark is the same idea in charcoal, never glowing. One
+ * accent, Concors blue, only for focus; the primary stays ink. Gentle motion (200ms ease-out), no
+ * bounce.
+ */
+:root[data-design="soft"] {
+  --corner-radius: 12px;
+  --background: #f1f2f5; /* the work area: one step lighter than the window */
+  --foreground: #1c1d22;
+  --card: #f9f9fb; /* raised: one more step */
+  --popover: #f9f9fb;
+  --muted: #e8e9ed;
+  --muted-foreground: #5d5f68;
+  --border: rgb(30 34 48 / 0.08);
+  --input: rgb(30 34 48 / 0.1);
+  --raised-fill: rgb(30 34 48 / 0.05);
+  --accent: rgb(30 34 48 / 0.04);
+  --ring: var(--link);
+  --sidebar: #e8e9ed;
+  --sidebar-foreground: #3a3c44;
+  --sidebar-accent: #f9f9fb;
+  --sidebar-border: transparent;
+  --selection: #d6dbe8;
+
+  --dl-raise: inset 0 1px 0 rgb(255 255 255 / 0.85), 0 2px 8px rgb(30 34 48 / 0.06);
+  --dl-raise-hover: inset 0 1px 0 rgb(255 255 255 / 0.85), 0 2px 8px rgb(30 34 48 / 0.08);
+  --dl-press: inset 0 1px 2px rgb(30 34 48 / 0.08);
+
+  --dl-display-weight: 600;
+  --dl-page-title-size: 14px;
+  --dl-lane-title-size: 13px;
+  --dl-popup-title-size: 16px;
+  --dl-start-size: 18px;
+  --dl-bot-name-size: 13px;
+
+  --dl-canvas: var(--sidebar);
+  --dl-body-bg: var(--sidebar);
+  --dl-sheet-radius: 18px;
+  --dl-sheet-inset: 10px;
+  --dl-sheet-border: transparent;
+  --dl-sheet-shadow: 0 0 #0000;
+
+  --dl-overlay-bg: var(--popover);
+  --dl-overlay-edge: 0 0 #0000;
+  --dl-overlay-shadow: var(--dl-raise);
+  --dl-overlay-radius: 16px;
+  --dl-dialog-shadow: var(--dl-raise);
+  --dl-dialog-radius: 20px;
+  --dl-scrim: rgb(30 34 48 / 0.12);
+  --dl-scrim-blur: 0px;
+  --dl-toast-shadow: var(--dl-raise);
+
+  --dl-card-bg: var(--card);
+  --dl-card-border: transparent;
+  --dl-card-shadow: var(--dl-raise);
+  --dl-card-shadow-hover: var(--dl-raise-hover);
+  --dl-card-radius: 14px;
+  --dl-card-pad: 14px;
+  --dl-card-gap: 6px;
+  --dl-card-lift: 0px;
+  --dl-lane-gap: 12px;
+  --dl-chat-card-bg: transparent;
+  --dl-inset-bg: transparent;
+  --dl-skeleton: var(--muted);
+  --dl-notice-bg: var(--card);
+  --dl-notice-shadow: var(--dl-raise);
+
+  --dl-composer-radius: 22px;
+  --dl-composer-border: transparent;
+  --dl-composer-shadow: var(--dl-raise);
+  --dl-composer-shadow-focus:
+    var(--dl-press), 0 0 0 1px color-mix(in srgb, var(--link) 45%, transparent);
+  --dl-control-radius: 999px;
+  --dl-item-radius: 10px;
+
+  --dl-switch-bg: var(--muted);
+  --dl-switch-edge: var(--dl-press);
+  --dl-switch-radius: 999px;
+  --dl-switch-pad: 3px;
+  --dl-switch-thumb: var(--foreground);
+  --dl-switch-thumb-ink: #ffffff;
+  --dl-switch-thumb-shadow: 0 1px 4px rgb(30 34 48 / 0.08);
+  --dl-switch-thumb-radius: 999px;
+
+  --dl-text-tiny: 11px;
+  --dl-text-xs: 12px;
+  --dl-text-ui: 13px;
+  --dl-text-sm: 13px;
+  --dl-text-md: 14px;
+  --dl-text-base: 14px;
+  --dl-text-lg: 16px;
+  --dl-text-xl: 18px;
+  --dl-text-prose: 14px;
+  --dl-leading-prose: 23px;
+  --dl-text-composer: 14px;
+  --dl-text-title: 16px;
+  --dl-weight-title: 600;
+  --dl-weight-strong: 500;
+
+  --dl-rule: rgb(30 34 48 / 0.07);
+  --dl-hover-fill: rgb(255 255 255 / 0.6);
+  --dl-picked-edge: inset 0 0 0 1px rgb(30 34 48 / 0.22);
+
+  --dl-dur-hover: 180ms;
+  --dl-dur-enter: 220ms;
+  --dl-dur-exit: 180ms;
+  --dl-dur-list: 220ms;
+  --dl-dur-pane: 200ms;
+  --dl-dur-done: 700ms;
+  --dl-dur-switch: 220ms;
+  --dl-ease-standard: cubic-bezier(0, 0, 0.2, 1);
+  --dl-ease-enter: cubic-bezier(0, 0, 0.2, 1);
+  --dl-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --dl-ease-done: cubic-bezier(0, 0, 0.2, 1);
+  --dl-ease-switch: cubic-bezier(0, 0, 0.2, 1);
+  --dl-enter-scale: 0.98;
+  --dl-exit-scale: 0.99;
+  --dl-pop-shift: 4px;
+  --dl-dialog-rise: 6px;
+  --dl-list-rise: 4px;
+  --dl-press-scale: 0.98;
+  --dl-press-shift: 0px;
+  --dl-done-scale: 0.98;
+  --dl-done-mark: var(--success);
+  --dl-working-period: 2.2s;
+  --dl-working-dim: 0.5;
+}
+
+:root[data-design="soft"].dark {
+  --background: #212226;
+  --foreground: #ececef;
+  --card: #292a2f;
+  --popover: #292a2f;
+  --muted: #1b1c20;
+  --muted-foreground: #9d9fa8;
+  --border: rgb(255 255 255 / 0.07);
+  --input: rgb(255 255 255 / 0.1);
+  --raised-fill: rgb(255 255 255 / 0.06);
+  --accent: rgb(255 255 255 / 0.05);
+  --sidebar: #1b1c20;
+  --sidebar-foreground: #b9bbc3;
+  --sidebar-accent: #292a2f;
+  --selection: #343a4c;
+
+  --dl-raise: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 2px 8px rgb(0 0 0 / 0.08);
+  --dl-raise-hover: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 2px 8px rgb(0 0 0 / 0.08);
+  --dl-press: inset 0 1px 2px rgb(0 0 0 / 0.08);
+  --dl-scrim: rgb(0 0 0 / 0.35);
+  --dl-switch-thumb-ink: #1b1c20;
+  --dl-switch-thumb-shadow: 0 1px 4px rgb(0 0 0 / 0.08);
+  --dl-rule: rgb(255 255 255 / 0.06);
+  --dl-hover-fill: rgb(255 255 255 / 0.05);
+  --dl-picked-edge: inset 0 0 0 1px rgb(255 255 255 / 0.22);
+}
+
+/* The work area's own border gives way to tone. */
+:root[data-design="soft"] .workspace-surface {
+  border-width: 0;
+}
+
+/* The sidebar: rows are pills; hovered a light pill, the selected one a solid ink pill. */
+:root[data-design="soft"] nav[aria-label="Primary"] .rounded-md {
+  border-radius: 999px;
+}
+:root[data-design="soft"] nav[aria-label="Primary"] .bg-sidebar-accent {
+  background-color: var(--foreground);
+  box-shadow: 0 1px 4px rgb(30 34 48 / 0.08);
+}
+:root[data-design="soft"] nav[aria-label="Primary"] :is(.bg-sidebar-accent, .bg-sidebar-accent *) {
+  color: var(--background);
+}
+
+/* The Supervisor's summary: one raised surface, its rows split by hairlines. */
+:root[data-design="soft"] [data-chat-cards] {
+  background-color: var(--card);
+  box-shadow: var(--dl-raise);
+}
+
+/* Buttons: pills. Outline ones are light raised pills; any button gives a faint inner shade when
+   pressed. The primary stays the ink pill. */
+:root[data-design="soft"] [data-slot="button"][data-variant="outline"] {
+  border-color: transparent;
+  background-color: var(--card);
+  box-shadow: var(--dl-raise);
+}
+:root[data-design="soft"] [data-slot="button"][data-variant="outline"]:hover {
+  box-shadow: var(--dl-raise-hover);
+}
+:root[data-design="soft"] [data-slot="button"]:active:not(:disabled) {
+  box-shadow: var(--dl-press);
+}
+/* Fields sit pressed into their surface. */
+:root[data-design="soft"] :is([data-slot="input"], [data-slot="input-group"]) {
+  border-color: transparent;
+  background-color: var(--muted);
+  box-shadow: var(--dl-press);
+}
