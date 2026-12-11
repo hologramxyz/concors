@@ -16,7 +16,8 @@
     "test": "vitest run",
     "storybook": "storybook dev -p 6006",
     "storybook:build": "storybook build -o dist/storybook",
-    "test:stories": "vitest run --config vitest.storybook.config.ts"
+    "test:stories": "vitest run --config vitest.storybook.config.ts",
+    "tokens": "node scripts/design-tokens.ts"
   },
   "dependencies": {
     "@codemirror/commands": "6.10.4",

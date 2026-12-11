@@ -1,0 +1,272 @@
+/**
+ * The Concors design tokens: the one source of truth for every design value the shared UI uses.
+ *
+ * Three layers:
+ * - **primitive**: raw values (the palette, the 4px spacing scale, radii, type, motion, blur,
+ *   opacity, z-index layers). Nothing in the app should use a primitive directly, except a
+ *   semantic or component token.
+ * - **semantic**: what a value is for (canvas, surface, text, accent, selected, focus ring…), with
+ *   a light and a dark value each. This is what components use.
+ * - **component**: only where one component needs a value of its own (the composer, the sidebar
+ *   row, the segmented control's thumb, the toast).
+ *
+ * `tokens.css` is generated from this file (`pnpm --filter @concors/desktop tokens`), and a test
+ * fails if the two differ, so no value is written twice. Code reads tokens through `ds` (CSS
+ * variable references, so colour themes and light/dark keep working) and, where it needs the
+ * actual value (the contrast check, canvas drawing), through `resolveSemantic`.
+ *
+ * What this module does not do: it holds no Tailwind config (styles.css maps these variables into
+ * Tailwind's theme) and no colour-theme data (theme/color-theme.ts maps a theme onto the semantic
+ * tokens at run time).
+ */
+
+/** A reference to another token, written `{group.path}`; resolved for the CSS and the TS map. */
+type Ref = `{${string}}`;
+type Value = string | number | Ref;
+interface Tree {
+  [key: string]: Value | Tree;
+}
+
+export const primitive = {
+  color: {
+    // Signal: the brand yellow, its hover and pressed shades (12% toward white, 10% toward ink),
+    // the lilac secondary, ink, paper and the board's neutral (never used for text: 4.2:1).
+    yellow: { 300: "#fcff75", 500: "#fbff53", 600: "#e4e74d" },
+    lilac: { 500: "#c1b7fe" },
+    ink: "#121212",
+    paper: "#f5f6f8",
+    neutral: "#737780",
+    white: "#ffffff",
+    black: "#000000",
+    // Light greys, mixed from ink and paper.
+    light: {
+      0: "#f5f6f8",
+      50: "#eaebed",
+      100: "#e2e3e5",
+      150: "#dedfe1",
+      400: "#9b9c9e",
+      600: "#5c5d60",
+      700: "#565657",
+    },
+    // Dark greys: red = green = blue for every one.
+    dark: {
+      100: "#ededed",
+      300: "#a6a6a6",
+      400: "#8f8f8f",
+      500: "#5e5e5e",
+      600: "#3a3a3a",
+      700: "#2c2c2c",
+      750: "#262626",
+      800: "#222222",
+      850: "#1a1a1a",
+      900: "#161616",
+      950: "#121212",
+    },
+    // Status colours, each readable as text (4.5:1) on every surface of its theme.
+    success: { light: "#1c6b38", dark: "#4cc274" },
+    warning: { light: "#7a5200", dark: "#e0b04a" },
+    danger: { light: "#b42332", dark: "#ff7b72" },
+    info: { light: "#2b56c4", dark: "#8aa4ff" },
+  },
+  space: {
+    1: "4px",
+    2: "8px",
+    3: "12px",
+    4: "16px",
+    5: "20px",
+    6: "24px",
+    8: "32px",
+    10: "40px",
+    12: "48px",
+  },
+  radius: { sm: "6px", md: "10px", lg: "14px", pill: "999px" },
+  font: {
+    sans: '"Geist Variable", ui-sans-serif, system-ui, -apple-system, sans-serif',
+    mono: '"Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace',
+    size: { 12: "12px", 13: "13px", 14: "14px", 15: "15px" },
+    weight: { regular: 400, medium: 500, semibold: 600 },
+    leading: { 12: "16px", 13: "18px", 14: "22px", 15: "20px" },
+  },
+  motion: {
+    duration: {
+      instant: "0ms",
+      fast: "120ms",
+      hover: "180ms",
+      exit: "180ms",
+      pane: "200ms",
+      enter: "220ms",
+      done: "700ms",
+    },
+    easing: {
+      standard: "cubic-bezier(0, 0, 0.2, 1)",
+      enter: "cubic-bezier(0, 0, 0.2, 1)",
+      exit: "cubic-bezier(0.4, 0, 1, 1)",
+    },
+  },
+  blur: { none: "0px", glass: "20px" },
+  opacity: { 4: "4%", 6: "6%", 10: "10%", 12: "12%", 16: "16%", 50: "50%" },
+  z: {
+    base: 0,
+    raised: 10,
+    sticky: 20,
+    dock: 30,
+    overlay: 40,
+    modal: 50,
+    popover: 60,
+    toast: 70,
+    tooltip: 80,
+  },
+  shadow: { none: "0 0 #0000", ambient: "0 6px 16px rgb(0 0 0 / 0.06)" },
+  size: { touch: "44px", control: "28px", "edge-fade": "12px" },
+} as const satisfies Tree;
+
+/** A semantic token: one value for light and one for dark. */
+interface Pair {
+  light: Value;
+  dark: Value;
+}
+const both = (value: Value): Pair => ({ light: value, dark: value });
+const mix = (token: string, amount: string) =>
+  `color-mix(in srgb, var(--ds-${token}) ${amount}, transparent)`;
+
+export const semantic = {
+  // Surfaces, from the window's canvas up.
+  canvas: { light: "{color.light.150}", dark: "{color.dark.950}" },
+  surface: { light: "{color.light.50}", dark: "{color.dark.850}" },
+  "surface-raised": { light: "{color.light.0}", dark: "{color.dark.800}" },
+  "surface-sunken": { light: "{color.light.100}", dark: "{color.dark.900}" },
+  glass: { light: "rgb(255 255 255 / 0.76)", dark: "rgb(38 38 38 / 0.8)" },
+  "glass-solid": { light: "{color.light.0}", dark: "{color.dark.750}" },
+  "glass-edge": {
+    light: "inset 0 0 0 1px rgb(255 255 255 / 0.6)",
+    dark: "inset 0 0 0 1px rgb(255 255 255 / 0.08)",
+  },
+  "glass-blur": both("{blur.glass}"),
+  // Text.
+  "text-primary": { light: "{color.ink}", dark: "{color.dark.100}" },
+  "text-secondary": { light: "{color.light.700}", dark: "{color.dark.300}" },
+  "text-tertiary": { light: "{color.light.600}", dark: "{color.dark.400}" },
+  "text-disabled": { light: "{color.light.400}", dark: "{color.dark.500}" },
+  "text-on-accent": both("{color.ink}"),
+  link: { light: "{color.ink}", dark: "{color.dark.100}" },
+  // The brand: yellow is always a fill with ink on it.
+  accent: both("{color.yellow.500}"),
+  "accent-hover": both("{color.yellow.300}"),
+  "accent-pressed": both("{color.yellow.600}"),
+  // Selection: an ink pill in light, a white pill in dark; never the brand.
+  selected: { light: "{color.ink}", dark: "{color.dark.100}" },
+  "on-selected": { light: "{color.white}", dark: "{color.ink}" },
+  "needs-you": both("{color.lilac.500}"),
+  "on-needs-you": both("{color.ink}"),
+  "focus-ring": { light: "{color.ink}", dark: "{color.yellow.500}" },
+  // Fills of the text colour, for controls and hover.
+  "fill-control": both(mix("text-primary", "6%")),
+  "fill-hover": both(mix("text-primary", "6%")),
+  "fill-active": both(mix("text-primary", "10%")),
+  // Lines: none by default. border-subtle is only for the four kept lines (the split-pane seam,
+  // the files sidebar's edge, table cells, the composer's edge).
+  divider: both("transparent"),
+  "border-subtle": both(mix("text-primary", "12%")),
+  "border-control": both(mix("text-primary", "16%")),
+  // Status: a readable foreground and a faint tint behind it.
+  "status-success": { light: "{color.success.light}", dark: "{color.success.dark}" },
+  "status-warning": { light: "{color.warning.light}", dark: "{color.warning.dark}" },
+  "status-danger": { light: "{color.danger.light}", dark: "{color.danger.dark}" },
+  "status-info": { light: "{color.info.light}", dark: "{color.info.dark}" },
+  "status-success-bg": both(mix("status-success", "12%")),
+  "status-warning-bg": both(mix("status-warning", "12%")),
+  "status-danger-bg": both(mix("status-danger", "12%")),
+  "status-info-bg": both(mix("status-info", "12%")),
+  "status-neutral": { light: "{color.light.600}", dark: "{color.dark.400}" },
+  // Overlays and edges.
+  scrim: { light: "rgb(0 0 0 / 0.16)", dark: "rgb(0 0 0 / 0.5)" },
+  "shadow-floating": both("{shadow.ambient}"),
+  "edge-fade": both("{size.edge-fade}"),
+  selection: { light: "{color.lilac.500}", dark: "{color.dark.600}" },
+} as const satisfies Record<string, Pair>;
+
+export const component = {
+  "composer-bg": { light: "rgb(255 255 255 / 0.85)", dark: "rgb(44 44 44 / 0.85)" },
+  "composer-bg-solid": { light: "{color.light.0}", dark: "{color.dark.700}" },
+  "composer-edge": both(`0 0 0 1px ${mix("text-primary", "16%")}`),
+  "composer-radius": both("{radius.lg}"),
+  "sidebar-row-height": both("{size.control}"),
+  "sidebar-row-radius": both("{radius.pill}"),
+  "sidebar-row-text": both("color-mix(in srgb, var(--ds-text-primary) 85%, var(--ds-canvas))"),
+  "segmented-track": both(mix("text-primary", "6%")),
+  "segmented-thumb": both("var(--ds-accent)"),
+  "segmented-thumb-ink": both("var(--ds-text-on-accent)"),
+  "toast-bg": both("var(--ds-glass)"),
+  "toast-radius": both("{radius.lg}"),
+} as const satisfies Record<string, Pair>;
+
+export type SemanticToken = keyof typeof semantic;
+export type ComponentToken = keyof typeof component;
+
+const kebab = (path: string[]) => path.join("-");
+
+/** Every primitive as `[css name, value]`. */
+export function primitiveEntries(): [string, string][] {
+  const out: [string, string][] = [];
+  const walk = (node: Tree, path: string[]) => {
+    for (const [key, value] of Object.entries(node)) {
+      if (typeof value === "object") walk(value, [...path, key]);
+      else out.push([`--ds-${kebab([...path, key])}`, String(value)]);
+    }
+  };
+  walk(primitive as unknown as Tree, []);
+  return out;
+}
+
+const REF = /\{([^}]+)\}/g;
+
+/** A semantic or component value with its references as CSS variables. */
+export function cssValue(value: Value): string {
+  return String(value).replace(REF, (_, path: string) => `var(--ds-${path.replaceAll(".", "-")})`);
+}
+
+function lookup(path: string): string {
+  let node: unknown = primitive;
+  for (const key of path.split(".")) node = (node as Record<string, unknown>)[key];
+  if (node === undefined || typeof node === "object") throw new Error(`Unknown token {${path}}`);
+  return String(node);
+}
+
+/** The literal value of every semantic token in one mode, references followed. */
+export function resolveSemantic(mode: "light" | "dark"): Record<SemanticToken, string> {
+  const out = {} as Record<SemanticToken, string>;
+  for (const [name, pair] of Object.entries(semantic) as [SemanticToken, Pair][])
+    out[name] = String(pair[mode]).replace(REF, (_, path: string) => lookup(path));
+  return out;
+}
+
+/** Tokens as CSS variable references, for code: `style={{ color: ds["text-secondary"] }}`. */
+export const ds = Object.fromEntries(
+  [...Object.keys(semantic), ...Object.keys(component)].map((name) => [name, `var(--ds-${name})`]),
+) as Record<SemanticToken | ComponentToken, string>;
+
+/** The generated stylesheet; `tokens.css` must equal this (tokens.test.ts). */
+export function tokensCss(): string {
+  const lines = [
+    "/*",
+    " * GENERATED from tokens.ts by `pnpm --filter @concors/desktop tokens`. Do not edit by hand:",
+    " * change tokens.ts and regenerate; tokens.test.ts fails if this file is out of date.",
+    " */",
+    "",
+    "/* Primitive tokens. */",
+    ":root {",
+    ...primitiveEntries().map(([name, value]) => `  ${name}: ${value};`),
+    "}",
+    "",
+  ];
+  for (const mode of ["light", "dark"] as const) {
+    lines.push(
+      mode === "light" ? "/* Semantic and component tokens, light. */" : "/* … and dark. */",
+      mode === "light" ? ":root {" : ".dark {",
+    );
+    for (const [name, pair] of Object.entries({ ...semantic, ...component }) as [string, Pair][])
+      lines.push(`  --ds-${name}: ${cssValue(pair[mode])};`);
+    lines.push("}", "");
+  }
+  return lines.join("\n");
+}

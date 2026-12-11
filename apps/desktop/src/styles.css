@@ -3,6 +3,9 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
+/* The design tokens (primitive, semantic, component), generated from design-system/tokens.ts.
+   Everything below reads them; the older names further down are aliases kept so nothing breaks. */
+@import "./design-system/tokens.css";
 
 @custom-variant dark (&:is(.dark *));
 /* See markPointerFocus: focus that followed a click shows no ring, in any browser. */
@@ -17,19 +20,84 @@
   /* Keep compact rem-based spacing, but give text sizes explicit, readable values. */
   /* The chat's reading width, shared by its messages and prompt box. */
   --container-chat: 768px;
-  --text-ui: 13px;
+  /* The type scale is four sizes (design-system/tokens.ts): 12, 13, 14 and 15px. `base`, `lg` and
+     `xl` were 16, 18 and 20px and now resolve to 15px, the title size; `2xl` and `3xl` remain for
+     the few marketing-sized headings until the polish round (docs/design-system/audit.md). */
+  --text-ui: var(--ds-font-size-13);
   --text-ui--line-height: 1.4;
-  --text-xs: 12px;
-  --text-sm: 14px;
-  --text-base: 16px;
-  --text-lg: 18px;
-  --text-xl: 20px;
+  --text-xs: var(--ds-font-size-12);
+  --text-sm: var(--ds-font-size-14);
+  --text-base: var(--ds-font-size-15);
+  --text-lg: var(--ds-font-size-15);
+  --text-xl: var(--ds-font-size-15);
   --text-2xl: 24px;
   --text-3xl: 30px;
-  --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono:
-    "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono",
-    "DejaVu Sans Mono", monospace;
+  --font-sans: var(--ds-font-sans);
+  --font-mono: var(--ds-font-mono);
+  --text-ds-12: var(--ds-font-size-12);
+  --text-ds-12--line-height: var(--ds-font-leading-12);
+  --text-ds-13: var(--ds-font-size-13);
+  --text-ds-13--line-height: var(--ds-font-leading-13);
+  --text-ds-14: var(--ds-font-size-14);
+  --text-ds-14--line-height: var(--ds-font-leading-14);
+  --text-ds-15: var(--ds-font-size-15);
+  --text-ds-15--line-height: var(--ds-font-leading-15);
+
+  /* Design system colours (semantic tokens), as Tailwind colours: bg-surface, text-fg-secondary,
+     bg-brand text-on-brand, bg-selected text-on-selected, ring-focus… `brand` is the design
+     system's accent (yellow); `accent` stays shadcn's hover fill. */
+  --color-canvas: var(--ds-canvas);
+  --color-surface: var(--ds-surface);
+  --color-surface-raised: var(--ds-surface-raised);
+  --color-surface-sunken: var(--ds-surface-sunken);
+  --color-glass: var(--ds-glass);
+  --color-glass-solid: var(--ds-glass-solid);
+  --color-fg-primary: var(--ds-text-primary);
+  --color-fg-secondary: var(--ds-text-secondary);
+  --color-fg-tertiary: var(--ds-text-tertiary);
+  --color-fg-disabled: var(--ds-text-disabled);
+  --color-brand: var(--ds-accent);
+  --color-brand-hover: var(--ds-accent-hover);
+  --color-brand-pressed: var(--ds-accent-pressed);
+  --color-on-brand: var(--ds-text-on-accent);
+  --color-selected: var(--ds-selected);
+  --color-on-selected: var(--ds-on-selected);
+  --color-needs-you: var(--ds-needs-you);
+  --color-on-needs-you: var(--ds-on-needs-you);
+  --color-focus: var(--ds-focus-ring);
+  --color-fill-control: var(--ds-fill-control);
+  --color-fill-hover: var(--ds-fill-hover);
+  --color-fill-active: var(--ds-fill-active);
+  --color-border-subtle: var(--ds-border-subtle);
+  --color-border-control: var(--ds-border-control);
+  --color-scrim: var(--ds-scrim);
+  --color-status-success: var(--ds-status-success);
+  --color-status-warning: var(--ds-status-warning);
+  --color-status-danger: var(--ds-status-danger);
+  --color-status-info: var(--ds-status-info);
+  --color-status-neutral: var(--ds-status-neutral);
+  --color-status-success-bg: var(--ds-status-success-bg);
+  --color-status-warning-bg: var(--ds-status-warning-bg);
+  --color-status-danger-bg: var(--ds-status-danger-bg);
+  --color-status-info-bg: var(--ds-status-info-bg);
+
+  /* The 4px spacing scale and the radii, as p-ds-2, gap-ds-3, rounded-ds-md… Tailwind's own
+     spacing (0.25rem on a 13px root, so 3.25px a step) stays for existing screens. */
+  --spacing-ds-1: var(--ds-space-1);
+  --spacing-ds-2: var(--ds-space-2);
+  --spacing-ds-3: var(--ds-space-3);
+  --spacing-ds-4: var(--ds-space-4);
+  --spacing-ds-5: var(--ds-space-5);
+  --spacing-ds-6: var(--ds-space-6);
+  --spacing-ds-8: var(--ds-space-8);
+  --spacing-ds-10: var(--ds-space-10);
+  --spacing-ds-12: var(--ds-space-12);
+  --radius-ds-sm: var(--ds-radius-sm);
+  --radius-ds-md: var(--ds-radius-md);
+  --radius-ds-lg: var(--ds-radius-lg);
+  --radius-ds-pill: var(--ds-radius-pill);
+  --ease-ds-standard: var(--ds-motion-easing-standard);
+  --ease-ds-exit: var(--ds-motion-easing-exit);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -80,52 +148,56 @@
   /* Room macOS keeps at the left of the unified title bar for its traffic lights, plus a gap
      before the controls that follow them. */
   --traffic-lights-width: 84px;
-  --corner-radius: 0.375rem;
+  /* 10px, the design system's middle radius; rounded-md and rounded-xl land near 8 and 14. */
+  --corner-radius: var(--ds-radius-md);
   /* The corner radius macOS gives a window with a title bar and no toolbar. */
   --window-corner-radius: 16px;
   /* A container whose rounded items sit a small, even gap inside it takes the items' radius plus
      that gap times this, so their corners are concentric. Square corners have no gap to add. */
   --concentric: 1;
   color-scheme: light;
-  --selection: #deded9;
 
-  --background: #eeede8;
-  --foreground: #20211f;
-  --card: #ffffff;
-  --card-foreground: var(--foreground);
-  --popover: oklch(1 0 0);
-  --popover-foreground: var(--foreground);
-  --primary: var(--foreground);
-  --primary-foreground: #ffffff;
-  --secondary: var(--raised-fill);
-  --secondary-foreground: var(--foreground);
-  --muted: var(--raised-fill);
-  /* At least 4.5:1 (WCAG AA) on the page, the sidebar and the raised fills over both; the Storybook
-     story tests check it. */
-  --muted-foreground: #545550;
-  /* Selected and raised surfaces. Tinted from the theme's own text color, so any theme and surface works. */
-  --raised-fill: color-mix(in srgb, var(--foreground) 12%, transparent);
-  --accent: oklch(0.955 0 0);
-  --accent-foreground: var(--foreground);
-  /* Dark enough for 4.5:1 as text on its own 10% tint (destructive buttons and badges) and on the
-     page; oklch(0.6 …) read 3.3:1 there. */
-  --destructive: oklch(0.5 0.2 25);
-  --border: #d3d3cb;
-  --input: #d3d3cb;
-  --ring: var(--foreground);
-  /* Concors blue: links are the one place prose gets color, so they read as clickable. */
-  --link: #335dce;
-  --success: oklch(0.7 0.17 150);
-  --warning: oklch(0.78 0.16 75);
+  /*
+   * DEPRECATED aliases. These are the names the app used before the design system; each now
+   * points at a semantic token (design-system/tokens.ts) so every screen keeps working and takes
+   * the new look. New code uses the --ds-* tokens (or their Tailwind colours) instead.
+   */
+  --selection: var(--ds-selection); /* deprecated: --ds-selection */
+  --background: var(--ds-surface); /* deprecated: --ds-surface (the work area) */
+  --foreground: var(--ds-text-primary); /* deprecated: --ds-text-primary */
+  --card: var(--ds-surface-raised); /* deprecated: --ds-surface-raised */
+  --card-foreground: var(--ds-text-primary); /* deprecated */
+  --popover: var(--ds-glass-solid); /* deprecated: --ds-glass-solid (or --ds-glass) */
+  --popover-foreground: var(--ds-text-primary); /* deprecated */
+  /* Ink, not the brand: status dots, spinners and avatars draw with it. The primary button reads
+     --ds-accent. */
+  --primary: var(--ds-text-primary); /* deprecated: --ds-text-primary or --ds-selected */
+  --primary-foreground: var(--ds-on-selected); /* deprecated: --ds-on-selected */
+  --secondary: var(--raised-fill); /* deprecated: --ds-fill-active */
+  --secondary-foreground: var(--ds-text-primary); /* deprecated */
+  --muted: var(--raised-fill); /* deprecated: --ds-fill-active */
+  --muted-foreground: var(--ds-text-secondary); /* deprecated: --ds-text-secondary */
+  --raised-fill: var(--ds-fill-active); /* deprecated: --ds-fill-active */
+  --accent: var(--ds-fill-hover); /* deprecated: --ds-fill-hover (shadcn's hover fill) */
+  --accent-foreground: var(--ds-text-primary); /* deprecated */
+  --destructive: var(--ds-status-danger); /* deprecated: --ds-status-danger */
+  /* Spacing over lines: the shared border is clear. The four lines that stay use
+     --ds-border-subtle. */
+  --border: var(--ds-divider); /* deprecated: --ds-divider or --ds-border-subtle */
+  --input: var(--ds-border-control); /* deprecated: --ds-border-control */
+  --ring: var(--ds-focus-ring); /* deprecated: --ds-focus-ring */
+  --link: var(--ds-link); /* deprecated: --ds-link */
+  --success: var(--ds-status-success); /* deprecated: --ds-status-success */
+  --warning: var(--ds-status-warning); /* deprecated: --ds-status-warning */
 
-  --sidebar: #e2e1db;
-  --sidebar-foreground: oklch(0.4 0 0);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: var(--raised-fill);
-  --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: var(--border);
-  --sidebar-ring: var(--ring);
+  --sidebar: var(--ds-canvas); /* deprecated: --ds-canvas */
+  --sidebar-foreground: var(--ds-sidebar-row-text); /* deprecated: --ds-sidebar-row-text */
+  --sidebar-primary: var(--ds-selected); /* deprecated: --ds-selected */
+  --sidebar-primary-foreground: var(--ds-on-selected); /* deprecated: --ds-on-selected */
+  --sidebar-accent: var(--raised-fill); /* deprecated: --ds-fill-active */
+  --sidebar-accent-foreground: var(--ds-text-primary); /* deprecated */
+  --sidebar-border: var(--ds-divider); /* deprecated: --ds-divider */
+  --sidebar-ring: var(--ds-focus-ring); /* deprecated: --ds-focus-ring */
 }
 
 :root[data-corner-style="square"] {
@@ -134,44 +206,13 @@
 }
 
 :root[data-corner-style="rounded"] {
-  --corner-radius: 0.75rem;
+  --corner-radius: var(--ds-radius-lg);
 }
 
 .dark {
+  /* Dark values come from the semantic tokens' own .dark block (design-system/tokens.css); the
+     aliases above follow them. */
   color-scheme: dark;
-  --selection: #3b3b3b;
-  --background: #111111;
-  --foreground: #ededed;
-  --card: #1b1b1b;
-  --card-foreground: var(--foreground);
-  --popover: #1f1f1f;
-  --popover-foreground: var(--foreground);
-  --primary: var(--foreground);
-  --primary-foreground: var(--background);
-  --secondary: var(--raised-fill);
-  --secondary-foreground: var(--foreground);
-  --muted: var(--raised-fill);
-  --muted-foreground: #a0a0a0;
-  --raised-fill: color-mix(in srgb, var(--foreground) 10%, transparent);
-  --accent: #292929;
-  --accent-foreground: var(--foreground);
-  --destructive: oklch(0.68 0.19 25);
-  --border: oklch(1 0 0 / 8%);
-  --input: oklch(1 0 0 / 10%);
-  --ring: var(--foreground);
-  /* Concors blue lifted for dark surfaces; the base shade is too dim to read as body text. */
-  --link: #7d98e3;
-  --success: oklch(0.72 0.16 150);
-  --warning: oklch(0.8 0.15 75);
-
-  --sidebar: #0b0b0b;
-  --sidebar-foreground: #b0b0b0;
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: var(--raised-fill);
-  --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: oklch(1 0 0 / 7%);
-  --sidebar-ring: var(--ring);
 }
 
 @layer base {
@@ -400,7 +441,8 @@
 }
 .chat-markdown th,
 .chat-markdown td {
-  border: 1px solid var(--border);
+  /* One of the four lines the design system keeps: a table needs its columns. */
+  border: 1px solid var(--ds-border-subtle);
   padding: 0.4rem 0.6rem;
 }
 
@@ -841,13 +883,13 @@ html[data-pane-resizing="row"] * {
 }
 .chat-markdown,
 .agent-composer-input {
-  /* Paseo's default content typography: 15px. */
-  font-size: 15px;
-  line-height: 21px;
+  /* Chat text: 14px (the design system's reading size). */
+  font-size: var(--ds-font-size-14);
+  line-height: 20px;
 }
 .chat-markdown {
-  /* Replies are read at length, so they get more line spacing than the composer's 1.4. */
-  line-height: 24px;
+  /* Replies are read at length, so they get more line spacing than the composer. */
+  line-height: var(--ds-font-leading-14);
 }
 .chat-markdown pre {
   line-height: 21px;
@@ -1008,21 +1050,19 @@ html[data-pane-resizing="row"] * {
   container-type: inline-size;
 }
 /*
- * The timeline runs down to the prompts and composer and fades out into the page there, so a line
- * scrolling under them is never sliced by a hard edge. It sits in the timeline's bottom padding, so
- * scrolled to the end nothing is under it; the scrollbar thumb and Latest stay above it.
+ * The chat's edge fade: a 12px mask at the top and bottom of the scrolling timeline, so a line
+ * leaving the view fades instead of being cut mid-line. A mask, so transparency only, no colour; it
+ * sits in the timeline's own padding, so at rest nothing is faded. The one gradient the design
+ * system allows (docs/design-system/README.md); ScrollArea uses the same token.
  */
-.chat-timeline-shell::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  bottom: 0;
-  z-index: 5;
-  /* The timeline's bottom padding (pb-6), so the fade is exactly the gap below the last message. */
-  height: 1.5rem;
-  max-height: 100%;
-  background: linear-gradient(to bottom, transparent, var(--background));
-  pointer-events: none;
+.chat-timeline-shell > .chat-scroll {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--ds-edge-fade),
+    #000 calc(100% - var(--ds-edge-fade)),
+    transparent
+  );
 }
 .message-rail {
   display: none;
@@ -1265,4 +1305,23 @@ html[data-pane-resizing="row"] * {
   .sidebar-collapse {
     transition: none;
   }
+}
+
+/*
+ * The four lines the design system keeps, on --ds-border-subtle (the shared --border is clear):
+ * the split-pane seam and the files sidebar's edge, where two scrolling areas meet; table cells in
+ * chat (above, with .chat-markdown); and the composer's edge, so it is plain where to type.
+ */
+.pane-resize-handle {
+  background-color: var(--ds-border-subtle);
+}
+.files-sidebar-content {
+  border-color: var(--ds-border-subtle);
+}
+.agent-composer-form {
+  border-color: var(--ds-border-control);
+}
+.agent-composer-form:focus-within,
+.agent-composer-form[data-dropping] {
+  border-color: var(--ds-focus-ring);
 }

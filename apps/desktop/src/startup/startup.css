@@ -1,10 +1,12 @@
-/* Also loaded by index.html, before React, so the first paint matches the app splash. */
+/* Also loaded by index.html, before React, so the first paint matches the app splash. Literal on
+   purpose (the tokens are not loaded yet): the work area's surface and text from
+   design-system/tokens.ts, light and dark. */
 :root {
-  --startup-background: #eeede8;
-  --startup-foreground: #20211f;
+  --startup-background: #eaebed;
+  --startup-foreground: #121212;
 }
 :root.dark {
-  --startup-background: #111111;
+  --startup-background: #1a1a1a;
   --startup-foreground: #ededed;
 }
 body {
