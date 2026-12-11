@@ -63,18 +63,25 @@ function names(chats: readonly string[]): string {
 export const MOST_SAID = 3;
 
 /**
- * One sentence for chats that finished together, each with what came of it: "Game QA finished: the
- * tests pass.", "Release editor and Game QA finished: the notes are drafted and the tests pass.",
- * "HUD polish finished with no changes.", "Release editor and HUD polish finished: the notes are
- * drafted, and HUD polish with no changes.". A chat whose outcome is unknown is only named.
+ * What the Supervisor says for chats that finished together. One chat: "Game QA finished: the tests
+ * pass.", "HUD polish finished with no changes.", or "Game QA finished." when its outcome is unknown.
+ * Several with the same outcome, or none known, share one sentence: "Game QA and HUD polish
+ * finished: the tests pass.", "Game QA and Release editor finished.". Several with different
+ * outcomes get a short sentence each, in the same message: "Game QA finished: the tests pass.
+ * Release editor finished with no changes.". More than `MOST_SAID` are only named.
  */
 export function finishedSentence(chats: readonly { name: string; outcome: Outcome }[]): string {
   const all = names(chats.map((chat) => chat.name));
   if (chats.length > MOST_SAID) return `${all} finished.`;
-  const said = chats.flatMap((chat) => (typeof chat.outcome === "string" ? [chat.outcome] : []));
-  const quiet = chats.filter((chat) => chat.outcome === NO_CHANGES).map((chat) => chat.name);
-  if (!said.length)
-    return quiet.length === chats.length ? `${all} finished with no changes.` : `${all} finished.`;
-  const rest = quiet.length ? `, and ${list(quiet)} with no changes` : "";
-  return `${all} finished: ${list(said)}${rest}.`;
+  const one = (who: string, outcome: Outcome) =>
+    typeof outcome === "string"
+      ? `${who} finished: ${outcome}.`
+      : outcome === NO_CHANGES
+        ? `${who} finished with no changes.`
+        : `${who} finished.`;
+  const [first] = chats;
+  if (!first) return "";
+  const shared = chats.every((chat) => chat.outcome === first.outcome);
+  if (shared) return one(all, first.outcome);
+  return chats.map((chat) => one(chat.name, chat.outcome)).join(" ");
 }

@@ -13,21 +13,13 @@ describe("the finished sentence", () => {
     expect(finishedSentence([{ name: "Game QA", outcome: null }])).toBe("Game QA finished.");
   });
 
-  it("says chats that finished together in one sentence, each with what came of it", () => {
+  it("joins chats that finished together with the same outcome, or none known", () => {
     expect(
       finishedSentence([
-        { name: "Release editor", outcome: "the notes are drafted" },
         { name: "Game QA", outcome: "the tests pass" },
+        { name: "HUD polish", outcome: "the tests pass" },
       ]),
-    ).toBe("Release editor and Game QA finished: the notes are drafted and the tests pass.");
-    expect(
-      finishedSentence([
-        { name: "Release editor", outcome: "the notes are drafted" },
-        { name: "HUD polish", outcome: NO_CHANGES },
-      ]),
-    ).toBe(
-      "Release editor and HUD polish finished: the notes are drafted, and HUD polish with no changes.",
-    );
+    ).toBe("Game QA and HUD polish finished: the tests pass.");
     expect(
       finishedSentence([
         { name: "Game QA", outcome: NO_CHANGES },
@@ -36,13 +28,37 @@ describe("the finished sentence", () => {
     ).toBe("Game QA and HUD polish finished with no changes.");
     expect(
       finishedSentence([
-        { name: "Game QA", outcome: NO_CHANGES },
-        { name: "HUD polish", outcome: null },
+        { name: "Game QA", outcome: null },
+        { name: "Release editor", outcome: null },
       ]),
-    ).toBe("Game QA and HUD polish finished.");
+    ).toBe("Game QA and Release editor finished.");
     expect(
       finishedSentence(["A", "B", "C", "D", "E"].map((name) => ({ name, outcome: "done" }))),
     ).toBe("A, B and 3 more finished.");
+    expect(
+      finishedSentence(["A", "B", "C", "D"].map((name, index) => ({ name, outcome: `o${index}` }))),
+    ).toBe("A, B and 2 more finished.");
+  });
+
+  it("gives each chat its own short sentence when their outcomes differ", () => {
+    expect(
+      finishedSentence([
+        { name: "Game QA", outcome: "the tests pass" },
+        { name: "Release editor", outcome: NO_CHANGES },
+      ]),
+    ).toBe("Game QA finished: the tests pass. Release editor finished with no changes.");
+    expect(
+      finishedSentence([
+        { name: "Release editor", outcome: "the notes are drafted" },
+        { name: "Game QA", outcome: "the tests pass" },
+      ]),
+    ).toBe("Release editor finished: the notes are drafted. Game QA finished: the tests pass.");
+    expect(
+      finishedSentence([
+        { name: "Game QA", outcome: NO_CHANGES },
+        { name: "HUD polish", outcome: null },
+      ]),
+    ).toBe("Game QA finished with no changes. HUD polish finished.");
   });
 
   it("keeps an outcome only when it is a few plain words", () => {
