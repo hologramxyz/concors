@@ -49,8 +49,8 @@ it("cleans up all palette overrides before restoring Concors", () => {
 
 it("keeps the original phone canvas in both modes", () => {
   for (const [mode, background] of [
-    ["light", "#f4f3ef"],
-    ["dark", "#141414"],
+    ["light", "#eaebed"],
+    ["dark", "#1a1a1a"],
   ] as const) {
     const tokens = colorThemeTokens(DEFAULT_COLOR_THEME, mode, true);
     expect(tokens["ds-surface"]).toBe(background);

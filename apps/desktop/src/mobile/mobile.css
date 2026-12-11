@@ -2,11 +2,11 @@
    Keep this on the root so xterm's theme and its surrounding CSS resolve the same color. */
 :root:not(.dark) {
   /* Match the native host's paper surface, independently of desktop inset colors. */
-  --background: #f4f3ef;
+  --background: #eaebed;
 }
 :root.dark {
   /* Match the native host independently of the desktop dark surface. */
-  --background: #141414;
+  --background: #1a1a1a;
 }
 /* Mobile points stay in sync with the native host, independently of desktop rem scaling. */
 :root {
