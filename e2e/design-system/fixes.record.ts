@@ -11,9 +11,16 @@ import { seedProject } from "../support/projects.ts";
  * model picker, Settings, a dialog, fields) and the screens on the polish watch list (text sizes
  * and lost edges), light and dark, in screens/design-system-fixes/app/. Run with
  * DS_CAPTURE=fixes.record.ts and playwright.config.ts. A step that fails is noted in
- * test-results/design-system/fixes-failures-<theme>.json and the take goes on.
+ * test-results/design-system/fixes-failures-<theme>.json and the take goes on. DS_SHOTS (relative
+ * to the repo) changes the folder; DS_ONLY, a comma-separated list of shot names, saves only those
+ * (every step still runs, since later ones build on earlier ones).
  */
-const shots = join(import.meta.dirname, "../../screens/design-system-fixes/app");
+const shots = join(
+  import.meta.dirname,
+  "../..",
+  process.env["DS_SHOTS"] ?? "screens/design-system-fixes/app",
+);
+const only = process.env["DS_ONLY"]?.split(",").filter(Boolean);
 const checks = join(import.meta.dirname, "../../test-results/design-system");
 
 test("design system fixes capture", async ({ page }, info) => {
@@ -24,7 +31,8 @@ test("design system fixes capture", async ({ page }, info) => {
     try {
       await step();
       await page.waitForTimeout(500);
-      await page.screenshot({ path: join(shots, `${name}-${theme}.png`) });
+      if (!only || only.includes(name))
+        await page.screenshot({ path: join(shots, `${name}-${theme}.png`) });
     } catch (error) {
       failures.push(`${name}: ${String(error).split("\n")[0]}`);
       await page.keyboard.press("Escape").catch(() => undefined);
@@ -58,6 +66,14 @@ test("design system fixes capture", async ({ page }, info) => {
     await shot("02-chat-draft", async () => {
       await composer.fill("Run the tests again and tell me what failed");
       await expect(send).toBeEnabled();
+      await away();
+    });
+    await shot("02-chat-keyboard-focus", async () => {
+      // Tab back into the composer from the control after it: keyboard focus draws the full ring.
+      await page.locator(".agent-composer-form button:visible").first().focus();
+      await page.keyboard.press("Shift+Tab");
+      await expect(composer).toBeFocused();
+      await expect(composer).toHaveAttribute("data-keyboard-focus");
       await away();
     });
     await shot("03-model-picker", async () => {
