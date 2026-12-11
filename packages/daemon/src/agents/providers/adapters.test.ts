@@ -5,6 +5,7 @@ import {
   PROTOCOL_VERSION,
   RequestError,
   type PromptRequest,
+  type SessionNotification,
   type StopReason,
 } from "@agentclientprotocol/sdk";
 import { AcpProvider } from "./acp.ts";
@@ -1525,6 +1526,117 @@ it("gives up an Antigravity session whose process exited, so the next prompt res
   expect(
     object(notifications.find((n) => n.method === "turn/completed")!.params["turn"])["status"],
   ).toBe("failed");
+});
+
+it("shows Antigravity's sub-agents as sub-agent rows holding the steps each one took", async () => {
+  // As agy 1.5.28 reports them: `invoke_subagent` returns at once, and each sub-agent's steps
+  // come through the session under IDs prefixed with its own conversation's.
+  const process = child();
+  new AgentSideConnection(
+    (client) => {
+      const update = (u: Record<string, unknown>) =>
+        client.sessionUpdate({ sessionId: "s1", update: u as SessionNotification["update"] });
+      const invoke = async (id: string, role: string) => {
+        const call = {
+          toolCallId: id,
+          kind: "other",
+          title: "Run invoke_subagent",
+          name: "invoke_subagent",
+          rawInput: { Prompt: `${role}: count the files`, Role: role, TypeName: "self" },
+        };
+        await update({ ...call, sessionUpdate: "tool_call", status: "in_progress" });
+        await update({ ...call, sessionUpdate: "tool_call_update", status: "completed" });
+      };
+      const step = async (id: string, command: string, status: string) =>
+        update({
+          sessionUpdate: status === "pending" ? "tool_call" : "tool_call_update",
+          toolCallId: id,
+          kind: "execute",
+          name: "run_command",
+          title: command,
+          rawInput: { CommandLine: command },
+          status,
+        });
+      return {
+        initialize: async () => ({
+          protocolVersion: PROTOCOL_VERSION,
+          agentCapabilities: {},
+          authMethods: [],
+        }),
+        authenticate: async () => ({}),
+        newSession: async () => ({ sessionId: "s1" }),
+        cancel: async () => {
+          /* Not exercised. */
+        },
+        prompt: async () => {
+          await invoke("call_a", "File Counter");
+          await invoke("call_b", "Reviewer");
+          await step("conv-a:call_1", "ls -la", "pending");
+          await step("conv-b:call_1", "git diff", "pending");
+          await step("conv-a:call_1", "ls -la", "completed");
+          await step("conv-b:call_1", "git diff", "failed");
+          await step("call_main", "echo main", "pending");
+          await step("call_main", "echo main", "completed");
+          await update({
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "There are 0 files." },
+          });
+          return { stopReason: "end_turn" as const };
+        },
+      };
+    },
+    ndJsonStream(
+      Writable.toWeb(process.stdout as PassThrough),
+      Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+    ),
+  );
+  const provider = new AcpProvider(
+    tmpdir(),
+    async () => ({ decision: "accept" }),
+    { id: "antigravity", label: "Antigravity", engine: "acp", command: ["fixture"], enabled: true },
+    () => process,
+  );
+  const { notifications } = observe(provider);
+  await provider.initialize();
+  await provider.request("thread/start", {});
+  await provider.request("turn/start", turn);
+  await expect
+    .poll(() => notifications.filter((n) => n.method === "turn/completed").length)
+    .toBe(1);
+  const items = notifications
+    .filter((n) => n.method === "item/started" || n.method === "item/completed")
+    .map((n) => object(n.params["item"]));
+  const last = (id: string) => items.findLast((item) => item["id"] === id);
+  // The main agent's own command stays in the conversation; the sub-agents' do not.
+  expect(items.map((item) => item["id"])).not.toContain("conv-a:call_1");
+  expect(items.map((item) => item["id"])).not.toContain("conv-b:call_1");
+  expect(last("call_main")).toMatchObject({ type: "commandExecution" });
+  // While they run, the row is live although each call returned at once.
+  expect(items.find((item) => item["id"] === "call_a")).toMatchObject({
+    type: "collabAgentToolCall",
+    status: "inProgress",
+    agentType: "File Counter",
+  });
+  // Nothing says which conversation a call started, so the turn's sub-agents share one row,
+  // each conversation with the steps it took.
+  expect(items.map((item) => item["id"])).not.toContain("call_b");
+  expect(last("call_a")).toMatchObject({
+    type: "collabAgentToolCall",
+    agentType: "2 sub-agents",
+    prompt: "File Counter, Reviewer",
+    receiverThreadIds: ["conv-a", "conv-b"],
+    agentsStates: { "conv-a": { status: "completed" }, "conv-b": { status: "completed" } },
+    activity: [
+      { title: "run_command", text: "ls -la", status: "completed", childId: "conv-a" },
+      { title: "run_command", text: "git diff", status: "failed", childId: "conv-b" },
+    ],
+    status: "completed",
+  });
+  expect(
+    notifications.filter(
+      (n) => n.method === "item/completed" && object(n.params["item"])["id"] === "call_a",
+    ),
+  ).toHaveLength(1);
 });
 
 it("learns every Antigravity model's efforts, not only the one agy starts on", async () => {

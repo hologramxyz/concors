@@ -17,8 +17,10 @@ import {
   type StopReason,
 } from "@agentclientprotocol/sdk";
 import {
+  SUB_AGENT_STEPS,
   subscriptionEngine,
   unsupportedPlanUsage,
+  type AgentActivityStep,
   type AgentBilling,
   type AgentPlanUsage,
   type ProviderConfig,
@@ -105,6 +107,116 @@ export class AcpProvider extends EventProvider {
     this.messageIndex = 0;
     this.thoughtIndex = 0;
     this.tools.clear();
+    this.subAgents = null;
+  }
+  /**
+   * The sub-agents agy started in this turn. `invoke_subagent` returns at once, as each works in
+   * the background, and the steps they take come through this session under tool call IDs
+   * prefixed with their own conversation's (`<conversation>:call_…`). Nothing ties a conversation
+   * to the call that started it, so the turn's sub-agents share one row, each conversation with
+   * its own steps, rather than a guess at which step belongs to which role.
+   */
+  private subAgents: {
+    id: string;
+    launched: { call: string; role: string; prompt: string }[];
+    conversations: string[];
+    steps: AgentActivityStep[];
+    failed: boolean;
+  } | null = null;
+  /** Routes agy's sub-agent calls and steps to the turn's sub-agent row; false for other tools. */
+  private subAgentUpdate(
+    id: string,
+    tool: Record<string, unknown>,
+    emit: (item: Record<string, unknown>, done?: boolean) => void,
+  ): boolean {
+    if (!this.antigravity) return false;
+    if (tool["name"] === "invoke_subagent") {
+      const input = object(tool["rawInput"] ?? {});
+      this.subAgents ??= { id, launched: [], conversations: [], steps: [], failed: false };
+      if (!this.subAgents.launched.some((a) => a.call === id))
+        this.subAgents.launched.push({
+          call: id,
+          role: string(input["Role"]),
+          prompt: string(input["Prompt"]),
+        });
+      if (tool["status"] === "failed") this.subAgents.failed = true;
+      this.showSubAgents(emit);
+      return true;
+    }
+    const split = id.lastIndexOf(":");
+    const group = this.subAgents;
+    if (split <= 0 || !group) return false;
+    const conversation = id.slice(0, split);
+    if (!group.conversations.includes(conversation)) group.conversations.push(conversation);
+    const input = object(tool["rawInput"] ?? {});
+    const step: AgentActivityStep = {
+      id: id.slice(-200),
+      title: (string(tool["name"]) || string(tool["kind"]) || "Tool").slice(0, 100),
+      text: (
+        string(input["CommandLine"]) ||
+        string(input["command"]) ||
+        string(input["path"]) ||
+        string(tool["title"])
+      ).slice(0, 300),
+      status:
+        tool["status"] === "completed"
+          ? "completed"
+          : tool["status"] === "failed"
+            ? "failed"
+            : "running",
+      childId: conversation.slice(0, 200),
+    };
+    const known = group.steps.find((s) => s.id === step.id);
+    if (known) Object.assign(known, step);
+    else group.steps = [...group.steps, step].slice(-SUB_AGENT_STEPS);
+    this.showSubAgents(emit);
+    return true;
+  }
+  private showSubAgents(
+    emit: (item: Record<string, unknown>, done?: boolean) => void,
+    end?: "completed" | "failed" | "interrupted",
+  ) {
+    const group = this.subAgents;
+    if (!group) return;
+    // A replayed sub-agent is one that has finished.
+    const status = end ?? (group.failed ? "failed" : this.loading ? "completed" : undefined);
+    // Sub-agents that have taken no step yet are listed too, under the call that started them.
+    const children = [
+      ...group.conversations,
+      ...group.launched.slice(group.conversations.length).map((a) => a.call),
+    ];
+    const single = group.launched.length === 1 ? group.launched[0] : undefined;
+    emit(
+      {
+        id: group.id,
+        type: "collabAgentToolCall",
+        tool: "invoke_subagent",
+        agentType: (single ? single.role : `${group.launched.length} sub-agents`).slice(0, 100),
+        prompt: single
+          ? single.prompt
+          : group.launched.map((a) => a.role || "Sub-agent").join(", "),
+        receiverThreadIds: children.map((child) => child.slice(0, 200)),
+        agentsStates: Object.fromEntries(
+          children.map((child) => [
+            child.slice(0, 200),
+            { status: status ?? "running", message: null },
+          ]),
+        ),
+        activity: group.steps,
+        status: status ?? "inProgress",
+      },
+      !!status,
+    );
+  }
+  /** agy waits for its sub-agents before it ends a turn, so they are done when it ends. */
+  protected override finish(error?: string) {
+    if (this.turnId)
+      this.showSubAgents(
+        (item, done) => this.item(item, done),
+        error ? "failed" : this.interrupted ? "interrupted" : "completed",
+      );
+    this.subAgents = null;
+    super.finish(error);
   }
   private terminals = new Map<
     string,
@@ -580,6 +692,7 @@ export class AcpProvider extends EventProvider {
       this.responseText = "";
       const tool = { ...this.tools.get(update.toolCallId), ...object(update) };
       this.tools.set(update.toolCallId, tool);
+      if (this.subAgentUpdate(update.toolCallId, tool, emit)) return;
       const content = array(tool["content"]).map(object),
         done = tool["status"] === "completed" || tool["status"] === "failed";
       const diffs = content.filter((c) => c["type"] === "diff");
