@@ -14,6 +14,7 @@ import {
   type SessionNotification,
   type Client,
   type RequestPermissionRequest,
+  type StopReason,
 } from "@agentclientprotocol/sdk";
 import {
   subscriptionEngine,
@@ -83,6 +84,11 @@ export class AcpProvider extends EventProvider {
   private history: NativeTurn[] = [];
   private turnIndex = 0;
   private messageIndex = 0;
+  /**
+   * Whether this turn wrote a message or ran a tool, so one that ends with neither says so. Unset
+   * for a slash command, which may rightly answer with nothing.
+   */
+  private replied = true;
   private thoughtIndex = 0;
   private lastUpdate = "";
   private commandsReceived = false;
@@ -558,6 +564,7 @@ export class AcpProvider extends EventProvider {
       } else this.item(item, done);
     };
     if (update.sessionUpdate === "agent_message_chunk" && update.content.type === "text") {
+      if (update.content.text.trim()) this.replied = true;
       this.responseId ||= this.identity("message", ++this.messageIndex);
       this.responseText += update.content.text;
       emit({ id: this.responseId, type: "agentMessage", text: this.responseText }, false);
@@ -568,6 +575,7 @@ export class AcpProvider extends EventProvider {
       emit({ id: this.thoughtId, type: "reasoning", summary: [this.thoughtText] }, false);
     }
     if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") {
+      this.replied = true;
       this.responseId = "";
       this.responseText = "";
       const tool = { ...this.tools.get(update.toolCallId), ...object(update) };
@@ -913,6 +921,7 @@ export class AcpProvider extends EventProvider {
     }
     const prompt = await this.promptBlocks(p);
     this.resetText();
+    this.replied = method !== "turn/start";
     this.turnIndex++;
     const result = this.begin(),
       turnId = this.turnId;
@@ -967,11 +976,28 @@ export class AcpProvider extends EventProvider {
         if (!current()) return;
         if (response.stopReason === "cancelled") this.interrupted = true;
         this.flushText();
-        this.finish();
+        this.finish(this.interrupted ? undefined : this.silence(response.stopReason));
       })
       .catch((error: Error) => {
         if (current()) this.finish(error.message);
       });
+  }
+  /**
+   * Why a turn ended short of the reply it was asked for. The model can decline, run out of output
+   * or send back nothing at all (as Gemini sometimes does); the turn otherwise ends in silence,
+   * which looks like the chat hanging.
+   */
+  private silence(stop: StopReason): string | undefined {
+    const name = this.config.label;
+    if (stop === "refusal")
+      return `${name}'s model declined to answer. Rephrase the message, or try another model.`;
+    if (stop === "max_tokens")
+      return `${name} stopped because the reply reached the model's output limit. Send "continue" to carry on.`;
+    if (stop === "max_turn_requests")
+      return `${name} stopped because this turn reached its limit of model requests. Send "continue" to carry on.`;
+    if (!this.replied)
+      return `${name}'s model sent back an empty reply. This is usually temporary on the model's side: send the message again, or switch model.`;
+    return undefined;
   }
   /** Completes the message and thought being written, so what follows starts new ones. */
   private flushText() {

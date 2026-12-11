@@ -5,6 +5,7 @@ import {
   PROTOCOL_VERSION,
   RequestError,
   type PromptRequest,
+  type StopReason,
 } from "@agentclientprotocol/sdk";
 import { AcpProvider } from "./acp.ts";
 import { EventEmitter } from "node:events";
@@ -1406,6 +1407,79 @@ it("steers Antigravity's running turn with a message sent while it works", async
     ]);
   }
 });
+it("says why an Antigravity turn ended without a reply, instead of ending in silence", async () => {
+  // Gemini sometimes ends a turn with only a thought, or declines: the chat looked like it hung.
+  const process = child();
+  const replies: (() => Promise<StopReason>)[] = [];
+  new AgentSideConnection(
+    (client) => {
+      const update = (sessionUpdate: "agent_message_chunk" | "agent_thought_chunk", text: string) =>
+        client.sessionUpdate({
+          sessionId: "s1",
+          update: { sessionUpdate, content: { type: "text", text } },
+        });
+      replies.push(
+        async () => (await update("agent_thought_chunk", "Considering the request."), "end_turn"),
+        async () => "refusal",
+        async () => (await update("agent_message_chunk", "Part of an answer"), "max_tokens"),
+        async () => (await update("agent_message_chunk", "Hello!"), "end_turn"),
+      );
+      return {
+        initialize: async () => ({
+          protocolVersion: PROTOCOL_VERSION,
+          agentCapabilities: {},
+          authMethods: [],
+        }),
+        authenticate: async () => ({}),
+        newSession: async () => ({ sessionId: "s1" }),
+        cancel: async () => {
+          /* Not exercised. */
+        },
+        prompt: async () => ({ stopReason: await replies.shift()!() }),
+      };
+    },
+    ndJsonStream(
+      Writable.toWeb(process.stdout as PassThrough),
+      Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+    ),
+  );
+  const provider = new AcpProvider(
+    tmpdir(),
+    async () => ({ decision: "decline" }),
+    { id: "antigravity", label: "Antigravity", engine: "acp", command: ["fixture"], enabled: true },
+    () => process,
+  );
+  const { notifications } = observe(provider);
+  await provider.initialize();
+  await provider.request("thread/start", {});
+  const ends: unknown[] = [];
+  for (let i = 0; i < 4; i++) {
+    await provider.request("turn/start", turn);
+    await expect
+      .poll(() => notifications.filter((n) => n.method === "turn/completed").length)
+      .toBe(i + 1);
+    const ended = object(
+      notifications.filter((n) => n.method === "turn/completed")[i]!.params["turn"],
+    );
+    ends.push([ended["status"], object(ended["error"] ?? {})["message"]]);
+  }
+  expect(ends).toEqual([
+    [
+      "failed",
+      "Antigravity's model sent back an empty reply. This is usually temporary on the model's side: send the message again, or switch model.",
+    ],
+    [
+      "failed",
+      "Antigravity's model declined to answer. Rephrase the message, or try another model.",
+    ],
+    [
+      "failed",
+      'Antigravity stopped because the reply reached the model\'s output limit. Send "continue" to carry on.',
+    ],
+    ["completed", undefined],
+  ]);
+});
+
 it("learns every Antigravity model's efforts, not only the one agy starts on", async () => {
   const process = child();
   const efforts: Record<string, { options: string[]; current: string }> = {
