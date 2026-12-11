@@ -235,22 +235,124 @@ test("Supervisor exposes its composer to the native mobile host", async ({ page 
 test("the Supervisor's sheet keeps its messages button in its header and its updates compact", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
-  // The Supervisor starts the chats, so its conversation holds its message and their updates.
-  const cleanup = await seedSupervisorWorkspaces(mobileDesktopSocket, { work: true });
+  test.setTimeout(150_000);
+  const cleanup = await seedSupervisorWorkspaces(mobileDesktopSocket);
+  const control = new DaemonConnection({
+    endpoint: describeDaemonEndpoint(mobileDesktopSocket),
+    client: { kind: "test", name: "phone updates", version: "0.0.0" },
+  });
+  const off = control.subscribeWorkspace(() => undefined);
   try {
+    await control.connect();
+    await expect.poll(() => control.workspace).not.toBeNull();
+    const run = async (operation: Parameters<typeof control.requestAgent>[0]) => {
+      const sent = await control.requestAgent(operation, crypto.randomUUID());
+      expect(sent.outcome.status).toBe("ok");
+    };
+    const tests = () => control.agents.find((a) => a.id === cleanup.tests);
+    const notes = () => control.agents.find((a) => a.id === cleanup.notes);
+    // Updates enough for a fold: a decline, a failure, a reply, then a new request.
+    await expect.poll(() => tests()?.status).toBe("needs_input");
+    await run({
+      kind: "respond",
+      sessionId: cleanup.tests,
+      pendingId: tests()?.pending[0]?.id ?? "",
+      decision: "decline",
+    });
+    await run({ kind: "send", sessionId: cleanup.notes, text: "fail now" });
+    await expect.poll(() => notes()?.status).toBe("failed");
+    await run({ kind: "send", sessionId: cleanup.notes, text: "long-reply 1" });
+    await expect.poll(() => notes()?.status, { timeout: 15_000 }).not.toBe("working");
+    await run({ kind: "send", sessionId: cleanup.tests, text: "Please approve the test command" });
+    await expect.poll(() => tests()?.status).toBe("needs_input");
     await page.goto("/");
     await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
     const ui = page.frameLocator('iframe[title="Concors workspace"]');
     await ui.locator("[data-supervisor-button]").click();
     const sheet = ui.locator("[data-supervisor-sheet]");
-    // The updates sit in "earlier results" folds: opened, as a tap would.
-    await expect(async () => {
-      await sheet
-        .locator('article[aria-label="Earlier results"] > button[aria-expanded="false"]')
-        .evaluateAll((toggles) => toggles.forEach((toggle) => (toggle as HTMLElement).click()));
-      await expect(sheet.locator("[data-notice]").nth(1)).toBeVisible({ timeout: 1000 });
-    }).toPass({ timeout: 20_000 });
+    const timeline = sheet.locator('[aria-label="Chat timeline"]');
+    // One Needs you message, a line per waiting item, Game QA's new request among them (lines
+    // already answered or dismissed stay, crossed out, and are not counted).
+    const needs = sheet.locator("[data-needs-you-message]:not([data-needs-you-done])");
+    await expect(needs).toHaveCount(1, { timeout: 30_000 });
+    const lines = needs.locator("[data-needs-you-line]:not([data-needs-you-outcome])");
+    await expect(needs.locator("h3")).toHaveText(`Needs you${await lines.count()}`);
+    const waiting = await lines.evaluateAll((items) =>
+      items.map((item) => item.getAttribute("data-needs-you-line")),
+    );
+    expect(new Set(waiting).size).toBe(waiting.length);
+    await expect(lines.and(needs.locator(`[data-needs-you-line="${cleanup.tests}"]`))).toHaveText(
+      /Game QA wants to run its tests$/,
+    );
+    // What finished is said in a sentence; no lone "finished" row beside one naming its chat.
+    const sentences = sheet.locator("[data-supervisor-finished]");
+    await expect(sentences.filter({ hasText: /^Release editor finished/ }).last()).toBeVisible({
+      timeout: 20_000,
+    });
+    const covered = await sheet.evaluate((root) => {
+      const said = [...root.querySelectorAll("[data-supervisor-finished]")].map(
+        (sentence) => sentence.textContent ?? "",
+      );
+      return [...root.querySelectorAll("[data-lone-result] article[aria-label$=' finished']")]
+        .map((row) => (row.getAttribute("aria-label") ?? "").replace(/ finished$/, ""))
+        .filter((chat) => said.some((sentence) => sentence.includes(`${chat} finished`)));
+    });
+    expect(covered).toEqual([]);
+    // The rest sit in one "N earlier results" fold, closed, which a tap opens and a second closes
+    // (earlier ones are from before this conversation's latest answers).
+    const fold = sheet.getByRole("article", { name: "Earlier results", exact: true }).last();
+    const toggle = fold.locator(":scope > button");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle).toHaveText(/^\d+ earlier results/);
+    const held = Number((await toggle.innerText()).match(/^(\d+)/)?.[1]);
+    expect(held).toBeGreaterThanOrEqual(2);
+    const rows = fold.locator("[data-notice]");
+    await expect(rows.first()).toBeHidden();
+    // Scrolled as the person would: the chat takes a script's scroll back to its latest.
+    const box = await timeline.boundingBox();
+    if (!box) throw new Error("Missing the sheet's timeline");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const reach = async () => {
+      await expect
+        .poll(async () => {
+          const at = await toggle.boundingBox();
+          if (at && at.y > box.y + 40 && at.y + at.height < box.y + box.height - 40) return true;
+          await page.mouse.wheel(0, at && at.y > box.y + box.height / 2 ? 150 : -150);
+          return false;
+        })
+        .toBe(true);
+    };
+    await reach();
+    await toggle.tap();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(rows).toHaveCount(held);
+    for (const row of await rows.all()) await expect(row).toBeVisible();
+    // Compact: each update is one line of a row, no card, and has no answers of its own.
+    await expect(sheet.locator("[data-chat-card]")).toHaveCount(0);
+    await expect(
+      sheet
+        .locator('[aria-label="Earlier results"], [data-lone-result]')
+        .getByRole("button", { name: /^(Allow once|Decline)$/ }),
+    ).toHaveCount(0);
+    // Each update is one tap target at least 44pt tall, its second line 4px under its first.
+    for (const row of await rows.all()) {
+      expect((await row.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+      const gap = await row.evaluate((article) => {
+        const [first, second] = article.children;
+        if (!first || !second) return null;
+        return second.getBoundingClientRect().top - first.getBoundingClientRect().bottom;
+      });
+      if (gap === null) continue;
+      expect(gap).toBeGreaterThanOrEqual(0);
+      expect(gap).toBeLessThanOrEqual(4.5);
+    }
+    // The copy button keeps its own 44pt target.
+    const copy = await fold.locator("[data-notice-copy] button").first().boundingBox();
+    expect(copy && Math.min(copy.width, copy.height)).toBeGreaterThanOrEqual(44);
+    await reach();
+    await toggle.tap();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(rows.first()).toBeHidden();
     // "Your messages" is a round header button left of "…", as tall and wide as the header's
     // others, and nothing floats over the sheet's content.
     const button = ui.locator("[data-message-list-button]");
@@ -261,7 +363,6 @@ test("the Supervisor's sheet keeps its messages button in its header and its upd
       .getByRole("button", { name: "Close Supervisor", exact: true })
       .boundingBox();
     const more = await ui.getByRole("button", { name: "Supervisor actions" }).boundingBox();
-    // The three header buttons are one round button, in one size.
     for (const other of [own, more]) {
       expect(other && close && [other.width, other.height]).toEqual(
         close && [close.width, close.height],
@@ -272,7 +373,6 @@ test("the Supervisor's sheet keeps its messages button in its header and its upd
     expect(own && more && own.x + own.width).toBeLessThanOrEqual(more?.x ?? 0);
     // Nothing shows through the header: its band beside the title looks the same with one part of
     // the conversation scrolled under it as with another.
-    const timeline = sheet.locator('[aria-label="Chat timeline"]');
     const title = await ui.getByRole("heading", { name: "Supervisor" }).boundingBox();
     if (!title || !own || !close) throw new Error("Missing the sheet's header");
     const band = {
@@ -282,9 +382,6 @@ test("the Supervisor's sheet keeps its messages button in its header and its upd
       height: close.height,
     };
     const shot = () => page.screenshot({ clip: band, animations: "disabled" });
-    // A wheel, as the person scrolls: the chat takes a script's scroll up back to its latest.
-    const box = await timeline.boundingBox();
-    if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     const position = () => timeline.evaluate((el) => el.scrollTop);
     await expect
       .poll(async () => {
@@ -295,42 +392,22 @@ test("the Supervisor's sheet keeps its messages button in its header and its upd
     const bottom = await position();
     expect(bottom).toBeGreaterThan(200);
     const under = await shot();
-    // Further up, other rows sit under the header.
     await page.mouse.wheel(0, -160);
     await expect.poll(position).toBeLessThan(bottom - 100);
     const stopped = await position();
     await expect.poll(position).toBe(stopped);
     expect((await shot()).equals(under)).toBe(true);
-    await page.mouse.wheel(0, 4000);
-    // Each update is one tap target at least 44pt tall, its second line 4px under its first.
-    const notices = await sheet.locator("[data-notice]").all();
-    expect(notices.length).toBeGreaterThan(1);
-    for (const notice of notices) {
-      const box = await notice.boundingBox();
-      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
-      const gap = await notice.evaluate((article) => {
-        const [first, second] = article.children;
-        if (!first || !second) return null;
-        return second.getBoundingClientRect().top - first.getBoundingClientRect().bottom;
-      });
-      if (gap === null) continue;
-      expect(gap).toBeGreaterThanOrEqual(0);
-      expect(gap).toBeLessThanOrEqual(4.5);
-    }
-    // The copy button keeps its own 44pt target; a waiting item's answers stay 44pt tall.
-    const copy = await sheet.locator("[data-notice-copy] button").first().boundingBox();
-    expect(copy && Math.min(copy.width, copy.height)).toBeGreaterThanOrEqual(44);
-    for (const answer of await sheet.getByRole("button", { name: /^(Allow once|Decline)$/ }).all())
-      expect((await answer.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     // The button opens the list, as the floating one did.
     await button.click();
     const list = ui.getByRole("dialog", { name: "Your messages" });
     await expect(list).toBeVisible();
-    await expect(list.getByRole("button", { name: /Check the game/ })).toBeVisible();
+    await expect(list.getByRole("button", { name: /Check the game/ }).last()).toBeVisible();
     // The title and the list, with no line under the title.
     await expect(list).not.toContainText("Jump to a message");
     await expect(list).not.toHaveAttribute("aria-describedby", /./);
   } finally {
+    off();
+    control.disconnect();
     await cleanup();
   }
 });
