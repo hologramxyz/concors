@@ -18,6 +18,8 @@ export const SUPERVISOR_LOOK_CAPABILITY = "supervisor-look-v1";
  * and answer "allow-all" under a status message.
  */
 export const SUPERVISOR_STATUS_CAPABILITY = "supervisor-status-v1";
+/** Daemons that keep Needs you items the person snoozed (see the "snooze" operation). */
+export const SUPERVISOR_SNOOZE_CAPABILITY = "supervisor-snooze-v1";
 /**
  * Daemons that answer "decline-item" (declines one request a status message listed), "suggest"
  * (messages the person might send next, and the one most likely), and record the suggestion the
@@ -353,6 +355,18 @@ export const SupervisorRequestSchema = z.object({
      * messages, and the one most likely when there is one. Failed when the model gave none in time.
      */
     z.object({ kind: z.literal("suggest") }),
+    /**
+     * Snoozes a Needs you item (`key`: its request's ID, or "session:turn" for a failure or a
+     * paused queue) until `until`, or with `until` null until its chat changes; `clear` brings it
+     * back at once, which Undo does. Kept by the daemon, so it survives a restart.
+     */
+    z.object({
+      kind: z.literal("snooze"),
+      sessionId: Id,
+      key: z.string().min(1).max(300),
+      until: z.string().datetime().nullable(),
+      clear: z.boolean().optional(),
+    }),
   ]),
 });
 export type SupervisorRequest = z.infer<typeof SupervisorRequestSchema>;
@@ -416,6 +430,14 @@ export const SupervisorResultSchema = z.object({
         .optional(),
       /** What "suggest" asked for: failed when the small model gave none in time. */
       suggestions: SupervisorSuggestionsSchema.optional(),
+      /**
+       * The Needs you items snoozed now, each until its time or, with none, until its chat
+       * changes. Absent from daemons without snoozing.
+       */
+      snoozed: z
+        .array(z.object({ sessionId: Id, key: z.string().max(300), until: z.string().nullable() }))
+        .max(256)
+        .optional(),
     }),
     z.object({ status: z.literal("error"), message: z.string() }),
   ]),

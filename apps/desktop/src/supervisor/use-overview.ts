@@ -9,7 +9,13 @@ import {
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { useAgents } from "@/agents/context";
 import { supervisorSessions } from "./bot-counts";
-import { overviewChats, overviewRows, workspaceAgents, type OverviewRow } from "./overview-model";
+import {
+  overviewChats,
+  overviewRows,
+  reviewKey,
+  workspaceAgents,
+  type OverviewRow,
+} from "./overview-model";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
 
 interface SupervisorStatus {
@@ -20,6 +26,16 @@ interface SupervisorStatus {
   latest: { projectId: string; text: string }[];
   /** Which Supervisor's container each chat belongs to. */
   owners: { sessionId: string; projectId: string }[];
+  /** Needs you items the person snoozed. Empty from daemons without snoozing. */
+  snoozed: { sessionId: string; key: string; until: string | null }[];
+}
+
+/** Asked for when the daemon's Supervisor state changed without a chat changing: a snooze. */
+const STATUS_CHANGED = "concors:supervisor-status";
+
+/** Reads the daemon's Supervisor records again now, as a snooze or its Undo needs. */
+export function refreshSupervisorStatus() {
+  window.dispatchEvent(new Event(STATUS_CHANGED));
 }
 
 /**
@@ -52,6 +68,7 @@ function useSupervisorStatus() {
             watches: result.outcome.watches ?? [],
             latest: result.outcome.latest ?? [],
             owners: result.outcome.owners ?? [],
+            snoozed: result.outcome.snoozed ?? [],
           },
           warning: null,
         });
@@ -72,10 +89,13 @@ function useSupervisorStatus() {
         void read();
       }, 150);
     });
+    const changed = () => void read();
+    window.addEventListener(STATUS_CHANGED, changed);
     return () => {
       disposed = true;
       clearTimeout(timer);
       off();
+      window.removeEventListener(STATUS_CHANGED, changed);
     };
   }, [connection]);
   const current = loaded?.connection === connection ? loaded : null;
@@ -84,6 +104,25 @@ function useSupervisorStatus() {
     error: current?.warning ?? null,
     loading: !!connection && !current,
   };
+}
+
+/** The snoozed items still away at `now`, as "session key". */
+export function snoozedKeys(
+  snoozed: readonly { sessionId: string; key: string; until: string | null }[],
+  now: number,
+): Set<string> {
+  return new Set(
+    snoozed
+      .filter((item) => !item.until || Date.parse(item.until) > now)
+      .map((item) => `${item.sessionId} ${item.key}`),
+  );
+}
+
+/** The Needs you items snoozed now, as "session key", for a Needs you message to leave out. */
+export function useSnoozed(): Set<string> {
+  const { status } = useSupervisorStatus();
+  const now = useMinuteClock();
+  return snoozedKeys(status?.snoozed ?? [], now);
 }
 
 /** What this Supervisor conversation has sent, newest first. */
@@ -121,9 +160,11 @@ export function useNeedsYou(workspace: WorkspaceSnapshot | null): OverviewRow[] 
   const { shown, closed } = overviewChats(workspace, all);
   const now = useMinuteClock();
   const deliveries = status?.deliveries ?? [];
+  // A snoozed item leaves every list and count until its time, or until its chat changes.
+  const snoozed = snoozedKeys(status?.snoozed ?? [], now);
   const waiting = (briefs: Parameters<typeof overviewRows>[3]) =>
     overviewRows(agents, deliveries, shown, briefs, now, closed, own).filter(
-      (row) => row.group === "Needs you",
+      (row) => row.group === "Needs you" && !snoozed.has(`${row.agent.id} ${reviewKey(row)}`),
     );
   const briefs = useSupervisorBriefs(waiting(null).map((row) => row.agent));
   return waiting(briefs);

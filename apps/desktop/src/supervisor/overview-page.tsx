@@ -1,4 +1,12 @@
-import { useCallback, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { ChatFrameContext } from "@/agents/chat-frame";
 import { SupervisorActions } from "./actions";
 import { NeedsYouLabel } from "./nav";
@@ -8,15 +16,19 @@ import { CustomizeSupervisorDialog, SupervisorMark } from "./supervisor-look";
 import { SupervisorTurnContext, type SupervisorTurn } from "./bot-turn-state";
 import { SupervisorChat } from "./supervisor-chat";
 import { OpenOverviewContext } from "./open-overview";
-import { NeedsYouOrderContext, ReviewChatContext } from "./chat-cards";
+import { NeedsYouOrderContext, ReviewChatContext, SnoozedContext } from "./chat-cards";
 import { useStatusOnOpen } from "./use-status-on-open";
-import type { WorkspaceSnapshot } from "@concors/protocol";
+import { SUPERVISOR_SNOOZE_CAPABILITY, type WorkspaceSnapshot } from "@concors/protocol";
+import { UndoToast } from "@/components/undo-toast";
+import { UNDO_MS } from "@/agents/deferred-delete";
+import { SNOOZE_CHOICES, snoozeUntil, type SnoozeChoice } from "./snooze";
+import { refreshSupervisorStatus, useSnoozed } from "./use-overview";
 import { CompactLayoutContext, PaneVisibilityContext } from "@/components/compact-layout";
 import { SupervisorBoard } from "./board";
 import { NeedsYouDialog } from "./needs-you-dialog";
 import { OverviewList } from "./overview";
 import { orderedRows, toggleReview, useNeedsYouRows, type ReviewState } from "./needs-you-rows";
-import { reviewKey, severalWorkspaces } from "./overview-model";
+import { reviewKey, severalWorkspaces, type OverviewRow } from "./overview-model";
 import {
   ALL_WORKSPACES,
   OVERVIEW_VIEWS,
@@ -183,6 +195,52 @@ export function Overview({
     if (key) setReview(toggleReview(null, reviewRows, key, sessions.flatMap(keyOf)));
     return !!key;
   };
+  // Dismissing or snoozing an item, which the daemon keeps; then the app's toast with Undo, which
+  // brings it back where it was.
+  const connection = useContext(TerminalConnectionContext);
+  const snoozable =
+    connection?.state.status === "ready" &&
+    !!connection.state.daemon.capabilities?.includes(SUPERVISOR_SNOOZE_CAPABILITY);
+  const [snoozeNotice, setSnoozeNotice] = useState<{
+    said: string;
+    undo?: () => void;
+  } | null>(null);
+  useEffect(() => {
+    if (!snoozeNotice) return;
+    const timer = setTimeout(() => setSnoozeNotice(null), UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [snoozeNotice]);
+  const dismiss = (row: OverviewRow, choice: SnoozeChoice) => {
+    if (!connection) return;
+    const sessionId = row.agent.id;
+    const key = reviewKey(row);
+    const snooze = (until: string | null, clear = false) =>
+      connection
+        .requestSupervisor(
+          { kind: "snooze", sessionId, key, until, ...(clear ? { clear } : {}) },
+          crypto.randomUUID(),
+        )
+        .then((result) => {
+          if (result.outcome.status === "error") throw new Error(result.outcome.message);
+          refreshSupervisorStatus();
+        });
+    const said = SNOOZE_CHOICES.find((item) => item.choice === choice)?.said ?? "Dismissed";
+    void snooze(snoozeUntil(choice, new Date()))
+      .then(() =>
+        setSnoozeNotice({
+          said,
+          undo: () => {
+            setSnoozeNotice(null);
+            void snooze(null, true).catch(() => undefined);
+          },
+        }),
+      )
+      .catch((cause: unknown) =>
+        setSnoozeNotice({
+          said: `Couldn’t dismiss it. ${cause instanceof Error ? cause.message : ""}`.trim(),
+        }),
+      );
+  };
   const showSupervisor = () => {
     if (onOpenSupervisor) onOpenSupervisor();
     else onShowSupervisor?.();
@@ -210,6 +268,7 @@ export function Overview({
         showSupervisor();
       }}
       onOpenAgent={onOpenAgent}
+      onDismiss={snoozable ? dismiss : undefined}
     />
   );
   // The Supervisor's page stays mounted while Overview shows, as its chat keeps its place, its
@@ -287,6 +346,11 @@ export function Overview({
         )}
       </div>
       {dialog}
+      {snoozeNotice && (
+        <UndoToast onUndo={snoozeNotice.undo} onClose={() => setSnoozeNotice(null)}>
+          {snoozeNotice.said}
+        </UndoToast>
+      )}
     </>
   );
 }
@@ -330,6 +394,7 @@ function SupervisorMain({
 }) {
   // Opening it shows what changed since the person last looked, once.
   useStatusOnOpen(!hidden);
+  const snoozed = useSnoozed();
   // Where the chat puts its message list's button: at the page's top right, before its menu.
   const [messageList, setMessageList] = useState<HTMLSpanElement | null>(null);
   const name = useSupervisorName();
@@ -396,14 +461,16 @@ function SupervisorMain({
               <OpenOverviewContext value={onShowOverview ?? null}>
                 <ReviewChatContext value={onReviewChat}>
                   <NeedsYouOrderContext value={onMessageOrder}>
-                    <SupervisorChat
-                      workspace={workspace}
-                      connected={connected}
-                      session={session}
-                      onOpenAgent={onOpenAgent}
-                      onOpenProject={onOpenProject}
-                      topInset={floatHeight}
-                    />
+                    <SnoozedContext value={snoozed}>
+                      <SupervisorChat
+                        workspace={workspace}
+                        connected={connected}
+                        session={session}
+                        onOpenAgent={onOpenAgent}
+                        onOpenProject={onOpenProject}
+                        topInset={floatHeight}
+                      />
+                    </SnoozedContext>
                   </NeedsYouOrderContext>
                 </ReviewChatContext>
               </OpenOverviewContext>

@@ -15,6 +15,8 @@ import {
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { supervisorExplainKey } from "@concors/protocol";
 import { pickOf, plainParagraphs, useExplanation, withoutFiller } from "./explanation";
+import { DismissButton } from "./dismiss-button";
+import type { SnoozeChoice } from "./snooze";
 import type { OverviewRow } from "./overview-model";
 import { QuickApproval } from "./quick-approval";
 import { quickChoices } from "./quick-choices";
@@ -46,6 +48,7 @@ export function OverviewReview({
   inline = false,
   quiet = false,
   showPick = true,
+  onDismiss,
 }: {
   row: OverviewRow;
   workspace?: string;
@@ -65,6 +68,11 @@ export function OverviewReview({
   quiet?: boolean;
   /** The Supervisor's pick on its own line; left out where the row above already says it. */
   showPick?: boolean;
+  /**
+   * In the dialog, puts the item away without answering it: until its chat changes, or snoozed
+   * until a time. Absent where the daemon cannot keep it.
+   */
+  onDismiss?: ((choice: SnoozeChoice) => void) | undefined;
   /** Opens the item's chat, from its name. */
   onOpen: () => void;
   /** In the dialog, how long it has waited, after the chat's name. */
@@ -359,6 +367,7 @@ export function OverviewReview({
             data-overview-review-actions=""
             className="flex shrink-0 flex-wrap items-center justify-end gap-2"
           >
+            {onDismiss && <DismissButton onDismiss={onDismiss} />}
             {/* A paused queue is resumed in its chat, which this opens, as its row's button does. */}
             {paused && (
               <Button variant="outline" onClick={onOpen}>

@@ -51,6 +51,7 @@ import {
   LatestAnswerContext,
   NeedsYouOrderContext,
   ReviewChatContext,
+  SnoozedContext,
 } from "@/supervisor/chat-cards";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { cn } from "cn";
@@ -947,38 +948,45 @@ function NeedsYouMessage({
   at: string;
   items: readonly SupervisorStatusItem[];
 }) {
-  const several = new Set(items.map((entry) => entry.workspace)).size > 1;
-  // What is still open: an answered or dismissed line has its outcome, set in place by the daemon.
-  const open = items.filter((entry) => !entry.outcome);
+  // A snoozed item is left out until it is back; an answered or dismissed line has its outcome,
+  // set in place by the daemon.
+  const snoozed = useContext(SnoozedContext);
+  const shown = items.filter(
+    (entry) => entry.outcome || !snoozed.has(`${entry.sessionId} ${entry.pendingId ?? ""}`),
+  );
+  const several = new Set(shown.map((entry) => entry.workspace)).size > 1;
+  const open = shown.filter((entry) => !entry.outcome);
+  // Done once every line is answered; a snoozed one is not.
+  const done = items.every((entry) => entry.outcome);
   // Its open chats in its order: the dialog steps through them so, and the page's pill follows the
   // newest message still listing something.
-  const sessionKey = open.map((entry) => entry.sessionId).join(" ");
-  const sessions = useMemo(() => (sessionKey ? sessionKey.split(" ") : []), [sessionKey]);
+  const sessions = open.map((entry) => entry.sessionId);
+  const sessionKey = sessions.join(" ");
   const register = useContext(NeedsYouOrderContext);
   useEffect(() => {
-    register?.(itemId, at, sessions.length ? sessions : null);
+    register?.(itemId, at, sessionKey ? sessionKey.split(" ") : null);
     return () => register?.(itemId, at, null);
-  }, [register, itemId, at, sessions]);
+  }, [register, itemId, at, sessionKey]);
   return (
     <section
-      aria-label={open.length ? "Needs you" : "Done"}
+      aria-label={done ? "Done" : "Needs you"}
       data-needs-you-message=""
-      data-needs-you-done={open.length ? undefined : ""}
+      data-needs-you-done={done ? "" : undefined}
       className="text-ui"
     >
       {/* Once every line is answered, "Done" in the success colour, with no count. */}
       <h3 className="mb-1 flex items-center gap-1.5 font-medium text-foreground">
-        {open.length ? (
+        {done ? (
+          <span className="text-success">Done</span>
+        ) : (
           <>
             <span>Needs you</span>
-            <NeedsYouCount count={open.length} />
+            {open.length > 0 && <NeedsYouCount count={open.length} />}
           </>
-        ) : (
-          <span className="text-success">Done</span>
         )}
       </h3>
       <ul className="-mx-2">
-        {items.map((entry) => (
+        {shown.map((entry) => (
           <NeedsYouLine
             key={entry.id}
             entry={entry}

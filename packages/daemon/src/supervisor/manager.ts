@@ -113,6 +113,8 @@ export const FINISHED_RECORD = "finished:";
  * sentence, and a chat the person is looking at is marked seen by then, so it says nothing.
  */
 export const FINISHED_SETTLE_MS = 2000;
+/** Where a chat's snoozed Needs you item is kept, by chat: its key and until when. */
+export const SNOOZE_RECORD = "snooze:";
 /** The round's Needs you message in the original Supervisor's chat, updated in place. */
 export const LIVE_RECORD = "status:live";
 /** How long a chat's change settles before the round's message follows it. */
@@ -326,6 +328,18 @@ export class SupervisorManager {
       } else if (request.operation.kind === "delete-bot") {
         this.deleteBot(request.operation.botId);
         this.changed();
+      } else if (request.operation.kind === "snooze") {
+        const op = request.operation;
+        const key = SNOOZE_RECORD + op.sessionId;
+        if (op.clear) this.store.deleteSupervisorRecords([key]);
+        else {
+          this.store.agent(op.sessionId);
+          this.store.saveSupervisorRecord(key, {
+            key: op.key,
+            until: op.until,
+            at: new Date().toISOString(),
+          });
+        }
       } else if (request.operation.kind === "revoke-sharing") {
         for (const info of this.store.agents().filter((a) => a.supervisor))
           this.store.saveAgent({ ...info, supervisorSharing: null });
@@ -341,6 +355,7 @@ export class SupervisorManager {
           latest: this.latest(),
           owners: this.owners(),
           handoffs: this.handoffs(),
+          snoozed: this.snoozed(),
         },
       };
     } catch (error) {
@@ -353,6 +368,33 @@ export class SupervisorManager {
         },
       };
     }
+  }
+
+  /**
+   * The Needs you items snoozed now. One whose time has come, or whose chat moved on to something
+   * else (answered, or asking anew), is back, and its record goes.
+   */
+  private snoozed(): { sessionId: string; key: string; until: string | null }[] {
+    const now = Date.now();
+    const kept: { sessionId: string; key: string; until: string | null }[] = [];
+    const gone: string[] = [];
+    for (const { key, value } of this.store.supervisorRecordEntries(SNOOZE_RECORD)) {
+      const record = value as { key?: string; until?: string | null };
+      const sessionId = key.slice(SNOOZE_RECORD.length);
+      let current: string | undefined;
+      try {
+        const agent = this.store.agent(sessionId);
+        current = agent.pending[0]?.id ?? `${agent.id}:${agent.turnId ?? ""}`;
+      } catch {
+        current = undefined;
+      }
+      const until = record.until ?? null;
+      if (!record.key || record.key !== current || (until && Date.parse(until) <= now))
+        gone.push(key);
+      else kept.push({ sessionId, key: record.key, until });
+    }
+    if (gone.length) this.store.deleteSupervisorRecords(gone);
+    return kept.slice(0, 256);
   }
 
   /**

@@ -1011,3 +1011,81 @@ test("in the Needs you dialog, a question with no choices has an answer box with
     await cleanup();
   }
 });
+
+test("Dismiss puts a Needs you item away until its chat changes, its menu snoozes it, and the toast's Undo brings it back", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const cleanup = await seedSupervisorWorkspaces(url, { delegate: false });
+  const daemon = await connect();
+  try {
+    await daemon.send(cleanup.tests, "Please approve the test command");
+    await daemon.send(cleanup.ui, "I have a question");
+    for (const id of [cleanup.tests, cleanup.ui])
+      await expect.poll(() => daemon.agent(id)?.status).toBe("needs_input");
+    await page.addInitScript(() => localStorage.setItem("concors.supervisor-open", "closed"));
+    await signedIn(page, undefined, undefined, { supervisorLanding: true });
+    await page.goto("/");
+    const needsYou = page
+      .locator("[data-overview-list]")
+      .getByRole("region", { name: "Needs you" });
+    // Behind the open dialog the page is hidden from assistive tech: rows are found by their markup.
+    const rows = page.locator("[data-overview-list] [data-overview-needs-row]");
+    const count = page.locator("[data-supervisor-nav] [data-needs-you-count]");
+    const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
+    const toast = page.getByRole("status").filter({ hasText: /Dismissed|Snoozed/ });
+    await expect(rows).toHaveCount(2, { timeout: 20_000 });
+    const order = await rows
+      .locator("[data-overview-review]")
+      .evaluateAll((buttons) => buttons.map((b) => b.getAttribute("aria-label")));
+    // Dismiss: away from the list and the count, nothing answered; the toast says so.
+    await needsYou
+      .getByRole("button", { name: "Review Game QA" })
+      .click({ position: { x: 8, y: 6 } });
+    await dialog.getByRole("button", { name: "Dismiss", exact: true }).click();
+    // The dialog goes on to the next item still waiting.
+    await expect(dialog).toContainText("Which color?");
+    await expect(rows).toHaveCount(1);
+    await expect(count).toHaveText("1");
+    await expect(toast).toContainText("Dismissed");
+    expect(daemon.agent(cleanup.tests)?.pending).toHaveLength(1);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    // Undo: back where it was.
+    await toast.getByRole("button", { name: "Undo" }).click();
+    await expect(rows).toHaveCount(2);
+    await expect(toast).toHaveCount(0);
+    expect(
+      await rows
+        .locator("[data-overview-review]")
+        .evaluateAll((buttons) => buttons.map((b) => b.getAttribute("aria-label"))),
+    ).toEqual(order);
+    // The menu: snoozed for an hour, kept by the daemon across a reload.
+    await needsYou
+      .getByRole("button", { name: "Review Game QA" })
+      .click({ position: { x: 8, y: 6 } });
+    await dialog.getByRole("button", { name: "Snooze" }).click();
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem")).toHaveText([
+      "In one hour",
+      "Tomorrow morning",
+      "Next Monday morning",
+      "Until I bring it back",
+    ]);
+    await menu.getByRole("menuitem", { name: "In one hour" }).click();
+    await expect(toast).toContainText("Snoozed for an hour");
+    await expect(rows).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await page.reload();
+    await expect(rows).toHaveCount(1, { timeout: 20_000 });
+    await expect(needsYou.getByRole("button", { name: "Review Game QA" })).toHaveCount(0);
+    // On the Supervisor's page, its Needs you message leaves it out too.
+    await supervisorNav(page).click();
+    const message = page.locator("[data-supervisor-main] [data-needs-you-message]").last();
+    await expect(message.locator("[data-needs-you-line]")).toHaveCount(1, { timeout: 20_000 });
+    await expect(message.locator(`[data-needs-you-line="${cleanup.tests}"]`)).toHaveCount(0);
+  } finally {
+    daemon.close();
+    await cleanup();
+  }
+});

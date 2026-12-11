@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { UndoToast } from "@/components/undo-toast";
 import type { ChatActions, TabPlace } from "./chat-actions";
 import type { ChatToDelete } from "./chat-limit";
 
@@ -147,31 +146,14 @@ export function useDeferredDelete({
   }, [notice]);
 
   const toast = notice && (
-    <div
-      role="status"
-      className="fixed top-14 left-1/2 z-50 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-md border bg-popover p-3 text-ui shadow-md duration-200 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2"
+    <UndoToast
+      onUndo={notice.kind === "deleted" ? () => undo(notice.id) : undefined}
+      onClose={() => (notice.kind === "deleted" ? commit(notice.id) : setNotice(null))}
     >
-      <span className="min-w-0 truncate">
-        {notice.kind === "deleted"
-          ? "Chat deleted"
-          : `Couldn’t delete “${notice.name}”. ${notice.message}`}
-      </span>
-      {notice.kind === "deleted" && (
-        <Button type="button" variant="ghost" onClick={() => undo(notice.id)}>
-          Undo
-        </Button>
-      )}
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Dismiss"
-        className="text-muted-foreground"
-        onClick={() => (notice.kind === "deleted" ? commit(notice.id) : setNotice(null))}
-      >
-        <X />
-      </Button>
-    </div>
+      {notice.kind === "deleted"
+        ? "Chat deleted"
+        : `Couldn’t delete “${notice.name}”. ${notice.message}`}
+    </UndoToast>
   );
 
   return { hidden, remove, toast };

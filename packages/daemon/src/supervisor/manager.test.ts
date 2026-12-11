@@ -16,6 +16,7 @@ import {
   supervisorExplainKey,
   type AgentOperation,
   type SupervisorDelivery,
+  type SupervisorRequest,
 } from "@concors/protocol";
 import type { z } from "zod";
 import { WorkspaceStore } from "../workspace/store.ts";
@@ -3363,3 +3364,37 @@ it("says in one sentence when watched chats finish needing nothing: once, togeth
   await new Promise((resolve) => setTimeout(resolve, 2500));
   expect(said()).toHaveLength(2);
 }, 30_000);
+
+it("keeps a snoozed Needs you item across a restart, until its time, its chat changes or Undo", async () => {
+  const f = await setup();
+  const target = await f.target();
+  await f.request({ kind: "send", sessionId: target.id, text: "Please approve the test command" });
+  await expect.poll(() => f.store.agent(target.id).pending.length).toBe(1);
+  const key = f.store.agent(target.id).pending[0]!.id;
+  const ask = (operation: SupervisorRequest["operation"]) =>
+    f.manager.request({ type: "supervisor.request", requestId: randomUUID(), operation });
+  const snoozed = () => {
+    const result = ask({ kind: "status" });
+    return result.outcome.status === "ok" ? result.outcome.snoozed : undefined;
+  };
+  expect(snoozed()).toEqual([]);
+  // Until its chat changes: kept, also after a restart.
+  ask({ kind: "snooze", sessionId: target.id, key, until: null });
+  expect(snoozed()).toEqual([{ sessionId: target.id, key, until: null }]);
+  f.restart();
+  expect(snoozed()).toEqual([{ sessionId: target.id, key, until: null }]);
+  // Undo brings it back at once.
+  ask({ kind: "snooze", sessionId: target.id, key, until: null, clear: true });
+  expect(snoozed()).toEqual([]);
+  // Until a time: back once it has passed.
+  const soon = new Date(Date.now() + 300).toISOString();
+  ask({ kind: "snooze", sessionId: target.id, key, until: soon });
+  expect(snoozed()).toEqual([{ sessionId: target.id, key, until: soon }]);
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(snoozed()).toEqual([]);
+  // Its chat moves on (answered): back, whatever the time.
+  ask({ kind: "snooze", sessionId: target.id, key, until: null });
+  await f.request({ kind: "respond", sessionId: target.id, pendingId: key, decision: "accept" });
+  await expect.poll(() => f.store.agent(target.id).pending.length).toBe(0);
+  expect(snoozed()).toEqual([]);
+});
