@@ -184,7 +184,8 @@ export function OverviewReview({
           >
             <ChevronDown />
           </Button>
-          {(hasDetails || !agent.supervisor) && (
+          {/* Only the raw request: the chat's name under the title already opens the chat. */}
+          {hasDetails && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon-sm" aria-label="More actions">
@@ -192,14 +193,9 @@ export function OverviewReview({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
-                {hasDetails && (
-                  <DropdownMenuItem onSelect={() => setShownFor(shown ? null : itemKey)}>
-                    {shown ? detailsLabel.replace(/^Show/, "Hide") : detailsLabel}
-                  </DropdownMenuItem>
-                )}
-                {!agent.supervisor && (
-                  <DropdownMenuItem onSelect={onOpen}>Open chat</DropdownMenuItem>
-                )}
+                <DropdownMenuItem onSelect={() => setShownFor(shown ? null : itemKey)}>
+                  {shown ? detailsLabel.replace(/^Show/, "Hide") : detailsLabel}
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           )}

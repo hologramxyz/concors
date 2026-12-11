@@ -1966,7 +1966,8 @@ test("every Needs you item offers its next step as a button, with commands and c
     await expect(dialog.locator("pre")).toHaveCount(0);
     await dialog.getByRole("button", { name: "More actions" }).click();
     await expect(page.getByRole("menuitem", { name: "Show command" })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "Open chat" })).toBeVisible();
+    // The chat's name under the title opens the chat, so the menu does not.
+    await expect(page.getByRole("menuitem", { name: "Open chat" })).toHaveCount(0);
     // The first Escape closes the menu, the next the dialog.
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
@@ -1977,6 +1978,7 @@ test("every Needs you item offers its next step as a button, with commands and c
     await expect(dialog).not.toContainText("night arrives sooner");
     await dialog.getByRole("button", { name: "More actions" }).click();
     await expect(page.getByRole("menuitem", { name: "Show changes" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Open chat" })).toHaveCount(0);
     // A question with choices: its choice answers it from the row, the chat never opened.
     // The first Escape closes the menu, the next the dialog.
     await page.keyboard.press("Escape");
