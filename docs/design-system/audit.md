@@ -190,6 +190,42 @@ notices), through `CountMark tone="needs-you"`, `StatusMark status="needs-you"` 
   colour. Adopt `CountMark` and the attention fill.
 - **Phone workspace switcher** (`mobile/workspace-switcher.tsx`): the same `AttentionBadge`.
 
+### Focus rings thicker than 1px
+
+Every edge in the design system is 1px, focus included: shared components, the composer and
+fields follow it. These screens still draw their own 2px (or 3px) focus ring with
+`focus-visible:ring-2` and similar. Polish round: drop to `ring-1`, or use the shared control.
+
+- `agents/attachment-preview.tsx`
+- `agents/composer.tsx`
+- `agents/control-picker.tsx`
+- `agents/pending-input.tsx`
+- `agents/resume-chat.tsx`
+- `agents/timeline-item.tsx`
+- `components/mobile-app.tsx`
+- `components/sidebar-tooltip.tsx`
+- `github/repository-picker.tsx`
+- `host/previews-sidebar.tsx`
+- `host/process-row.tsx`
+- `host/resource-status.tsx`
+- `host/resources-view.tsx`
+- `machines/connect-server-dialog.tsx`
+- `machines/create-machine-dialog.tsx`
+- `machines/development-tool-picker.tsx`
+- `machines/machine-icon-picker.tsx`
+- `machines/machines-view.tsx`
+- `schedules/page.tsx`
+- `schedules/schedule-form.tsx`
+- `search/workspace-search.tsx`
+- `settings/appearance-settings.tsx`
+- `settings/color-theme-settings.tsx`
+- `setup/where-step.tsx`
+- `supervisor/overview-review.tsx`
+- `supervisor/overview.tsx`
+- `window/controls.tsx`
+- `workspace/machine-switcher.tsx`
+- `workspace/sidebar-tabs.tsx`
+
 ### Watch list: text sizes (Tailwind `text-base`, `text-lg` and `text-xl` are all 15px now)
 
 Page and dialog titles at 15px are the decision, so page titles that used `text-xl` (Schedules,

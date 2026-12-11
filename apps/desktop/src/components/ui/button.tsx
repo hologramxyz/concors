@@ -16,15 +16,15 @@ const compactIconSize =
 // its neighbour (Not now beside Update and restart → Installing…) left a full-opacity copy of the
 // neighbour at its old place in the Mac app's WebKit, over the dialog's blurred backdrop.
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,scale] duration-(--ds-motion-duration-hover) ease-ds-standard outline-none select-none focus-visible:ring-2 focus-visible:ring-focus active:not-aria-[haspopup]:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 aria-busy:cursor-progress aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 motion-reduce:active:scale-100 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,scale] duration-(--ds-motion-duration-hover) ease-ds-standard outline-none select-none focus-visible:ring-1 focus-visible:ring-focus active:not-aria-[haspopup]:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 aria-busy:cursor-progress aria-invalid:border-destructive aria-invalid:ring-1 aria-invalid:ring-destructive/20 motion-reduce:active:scale-100 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         // The primary action: ink with white text (white with ink text in dark), never yellow.
-        // Disabled, it turns neutral grey. Its focus ring stands 2px off, so an ink ring does not
+        // Disabled, it turns neutral grey. Its 1px focus edge stands 2px off, so an ink edge does not
         // merge into an ink button.
         default:
-          "bg-action text-on-action hover:bg-action-hover focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus focus-visible:outline-solid active:bg-action-pressed disabled:bg-surface-disabled disabled:text-fg-disabled disabled:opacity-100",
+          "bg-action text-on-action hover:bg-action-hover focus-visible:ring-0 focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-focus focus-visible:outline-solid active:bg-action-pressed disabled:bg-surface-disabled disabled:text-fg-disabled disabled:opacity-100",
         // A faint fill of the text colour, visible on any surface; no outline (spacing over lines).
         outline:
           "bg-fill-control text-fg-primary hover:bg-fill-active aria-expanded:bg-fill-active",

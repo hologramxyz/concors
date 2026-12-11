@@ -30,7 +30,7 @@ function SidebarItem({
       data-selected={selected || undefined}
       aria-current={selected ? "page" : undefined}
       className={cn(
-        "flex h-(--ds-sidebar-row-height) w-full min-w-0 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-2 text-left text-[length:var(--text-ui)] text-(--ds-sidebar-row-text) transition-colors duration-(--ds-motion-duration-hover) outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50 pointer-coarse:min-h-(--ds-size-touch) [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "flex h-(--ds-sidebar-row-height) w-full min-w-0 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-2 text-left text-[length:var(--text-ui)] text-(--ds-sidebar-row-text) transition-colors duration-(--ds-motion-duration-hover) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-50 pointer-coarse:min-h-(--ds-size-touch) [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         selected && "bg-selected text-on-selected hover:bg-selected",
         className,
       )}

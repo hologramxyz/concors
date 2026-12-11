@@ -104,6 +104,26 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
     "control",
   ),
   {
+    fg: "focus-ring",
+    bg: "fill-control",
+    over: "surface",
+    kind: "control",
+    use: "Field edge on keyboard focus, against the field",
+  },
+  {
+    fg: "focus-ring",
+    bg: "composer-bg-solid",
+    kind: "control",
+    use: "Composer edge on keyboard focus (solid)",
+  },
+  {
+    fg: "status-danger",
+    bg: "fill-control",
+    over: "surface",
+    kind: "control",
+    use: "Invalid field edge, against the field",
+  },
+  {
     fg: "border-field-focus",
     bg: "composer-bg-solid",
     kind: "control",

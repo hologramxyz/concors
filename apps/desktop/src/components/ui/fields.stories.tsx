@@ -45,6 +45,8 @@ export const KeyboardFocusedInput: Story = {
     const input = canvas.getByRole("textbox", { name: "Machine name" });
     await expect(input).toHaveFocus();
     await expect(input).toHaveAttribute("data-keyboard-focus");
+    await expect(getComputedStyle(input).borderTopWidth).toBe("1px");
+    await expect(getComputedStyle(input).boxShadow).toBe("none");
   },
 };
 
@@ -69,6 +71,25 @@ export const OnEverySurface: Story = {
       ))}
     </div>
   ),
+};
+
+/** Invalid and reached with Tab: the edge stays the 1px danger edge, with no ring. */
+export const InvalidKeyboardFocus: Story = {
+  render: () => <Input aria-label="Machine name" aria-invalid defaultValue="no spaces allowed" />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.tab();
+    const input = canvas.getByRole("textbox", { name: "Machine name" });
+    await expect(input).toHaveAttribute("data-keyboard-focus");
+    const probe = document.createElement("span");
+    probe.style.color = "var(--ds-status-danger)";
+    document.body.append(probe);
+    const danger = getComputedStyle(probe).color;
+    probe.remove();
+    const style = getComputedStyle(input);
+    await expect(style.borderTopColor).toBe(danger);
+    await expect(style.borderTopWidth).toBe("1px");
+    await expect(style.boxShadow).toBe("none");
+  },
 };
 
 export const InvalidInput: Story = {
