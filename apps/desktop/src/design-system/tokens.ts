@@ -160,7 +160,7 @@ export const primitive = {
   size: {
     touch: "44px",
     control: "28px",
-    "menu-item": "30px",
+    "menu-item": "32px",
     row: "36px",
     avatar: "36px",
     "row-avatar": "52px",

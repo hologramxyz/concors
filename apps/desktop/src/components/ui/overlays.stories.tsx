@@ -83,24 +83,26 @@ export const ConfirmDialog: Story = {
   },
 };
 
+const ActionsMenu = ({ onRename, modal = true }: { onRename: () => void; modal?: boolean }) => (
+  <DropdownMenu modal={modal}>
+    <DropdownMenuTrigger asChild>
+      <Button variant="outline">Actions</Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent>
+      <DropdownMenuLabel>Chat</DropdownMenuLabel>
+      <DropdownMenuItem onSelect={onRename}>
+        Rename
+        <DropdownMenuShortcut>⌘R</DropdownMenuShortcut>
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled>Archive</DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem variant="destructive">Delete</DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu>
+);
+
 export const Menu: Story = {
-  render: ({ onRename }) => (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline">Actions</Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent>
-        <DropdownMenuLabel>Chat</DropdownMenuLabel>
-        <DropdownMenuItem onSelect={onRename}>
-          Rename
-          <DropdownMenuShortcut>⌘R</DropdownMenuShortcut>
-        </DropdownMenuItem>
-        <DropdownMenuItem disabled>Archive</DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive">Delete</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  ),
+  render: ({ onRename }) => <ActionsMenu onRename={onRename} />,
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Actions" }));
     await screen.findByRole("menu");
@@ -111,6 +113,26 @@ export const Menu: Story = {
     await userEvent.click(screen.getByRole("menuitem", { name: /Rename/ }));
     await expect(args.onRename).toHaveBeenCalledOnce();
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  },
+};
+
+// The same menu left open, so its 32px items show in captures and their height is checked.
+// Not modal: a modal menu hides the page from screen readers, which axe flags once the menu stays open.
+export const MenuOpen: Story = {
+  render: ({ onRename }) => <ActionsMenu onRename={onRename} modal={false} />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Actions" }));
+    const menu = await screen.findByRole("menu");
+    await waitFor(() => expect(menu).toBeVisible());
+    for (const item of screen.getAllByRole("menuitem"))
+      await expect((item as HTMLElement).offsetHeight).toBe(32);
+    await expect(getComputedStyle(menu).paddingTop).toBe("4px");
+    const rename = getComputedStyle(screen.getByRole("menuitem", { name: /Rename/ }));
+    await expect([rename.paddingTop, rename.paddingLeft, rename.lineHeight]).toEqual([
+      "6px",
+      "8px",
+      "20px",
+    ]);
   },
 };
 

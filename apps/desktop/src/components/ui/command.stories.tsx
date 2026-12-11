@@ -36,7 +36,14 @@ const Example = () => (
   </Command>
 );
 
-export const Default: Story = { render: () => <Example /> };
+export const Default: Story = {
+  render: () => <Example />,
+  play: async ({ canvas }) => {
+    // Items match menu items: 32px, a 20px line with 6px above and below.
+    for (const item of canvas.getAllByRole("option"))
+      await expect((item as HTMLElement).offsetHeight).toBe(32);
+  },
+};
 
 /** Typing filters; arrow keys select. */
 export const Filtered: Story = {
