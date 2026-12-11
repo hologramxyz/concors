@@ -5,7 +5,7 @@ import {
   type SupervisorStatus,
   type SupervisorStatusItem,
 } from "@concors/protocol";
-import { PLAN_REVIEW, endSentence } from "./answer.ts";
+import { PLAN_REVIEW, PLAN_WHERE, endSentence } from "./answer.ts";
 
 /*
  * The Supervisor's status message: what needs the person, what needs their call, and what finished,
@@ -118,7 +118,10 @@ export const OVERVIEW_HEADING = "Current Overview";
 export function overviewContext(items: readonly SupervisorStatusItem[]): string {
   const chat = (item: SupervisorStatusItem) =>
     `[${escape(item.chat)}](concors://session/${item.sessionId})${item.workspace ? ` in ${escape(item.workspace)}` : ""}`;
-  const sentence = (item: SupervisorStatusItem) => endSentence(item.plain ?? item.text);
+  const sentence = (item: SupervisorStatusItem) =>
+    endSentence(
+      item.plain === PLAN_REVIEW ? `${PLAN_REVIEW} ${PLAN_WHERE}` : (item.plain ?? item.text),
+    );
   const waiting = items.filter((item) => item.group === "need-you" || item.group === "your-call");
   const working = items.filter((item) => item.group === "working");
   const ready = items.filter((item) => item.group === "finished");

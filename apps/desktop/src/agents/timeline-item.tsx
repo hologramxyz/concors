@@ -46,7 +46,14 @@ import { Button } from "@/components/ui/button";
 import { SupervisorReferences, type SupervisorReference } from "@/supervisor/reference-context";
 import { SessionLinkContext } from "@/supervisor/session-link";
 import { OpenOverviewContext } from "@/supervisor/open-overview";
-import { cardChats, cardWorkspace, LatestAnswerContext } from "@/supervisor/chat-cards";
+import {
+  cardChats,
+  cardWorkspace,
+  LatestAnswerContext,
+  ReviewChatContext,
+} from "@/supervisor/chat-cards";
+import { CompactLayoutContext } from "@/components/compact-layout";
+import { cn } from "cn";
 import { ProviderIcon } from "./provider-icon";
 import { MessageAttachments } from "./attachment-preview";
 import {
@@ -856,13 +863,12 @@ function WatchNotice({ item }: { item: TimelineEntry }) {
 }
 
 /**
- * The Supervisor's answer to "what's going on": a few plain sentences on what needs the person, its
- * pick and why, what finished and what is still running (written by the daemon from its fixed rules
- * and pick step), then a compact card for each chat it mentions.
+ * The Supervisor's answer to "what's going on": what needs the person as one "Needs you N" block,
+ * a line per waiting item that opens the Needs you dialog on it, then what finished and what is
+ * still running in a few plain words (written by the daemon from its fixed rules). With nothing
+ * waiting, its words alone.
  */
 function StatusMessage({ item }: { item: TimelineEntry }) {
-  // Only the newest answer keeps its cards; an older one keeps its words.
-  const latest = useContext(LatestAnswerContext) === item.id;
   const status = useMemo(() => {
     try {
       return SupervisorStatusSchema.parse(JSON.parse(item.detail));
@@ -870,19 +876,113 @@ function StatusMessage({ item }: { item: TimelineEntry }) {
       return null;
     }
   }, [item.detail]);
+  const waiting = (status?.items ?? []).filter(
+    (entry) => entry.group === "need-you" || entry.group === "your-call",
+  );
+  // The block says what waits; the words keep only what finished and what is still running. Every
+  // sentence about a waiting item starts with its chat's name, and a pick has its own paragraph.
+  const rest = waiting.length
+    ? answerParts(item.text)
+        .filter((part) => !part.pick)
+        .flatMap((part) => part.text.split(/\n\s*\n/))
+        .filter(
+          (paragraph) =>
+            paragraph.trim() &&
+            !waiting.some((entry) => paragraph.trim().startsWith(`${entry.chat} `)),
+        )
+    : [];
   return (
     <article aria-label="Supervisor status" data-status-message="" className="space-y-2.5 py-1">
-      <div data-answer-text="" className="chat-markdown break-words">
-        {answerParts(item.text).map((part, index) =>
-          part.pick ? (
-            <PickLine key={index} pick={part.pick} />
-          ) : (
-            <AgentMarkdown key={index}>{part.text}</AgentMarkdown>
-          ),
-        )}
-      </div>
-      {status && latest && <ChatCards items={status.items} />}
+      {waiting.length ? (
+        <>
+          <NeedsYouMessage items={waiting} />
+          {rest.length > 0 && (
+            <div data-answer-text="" className="chat-markdown break-words">
+              <AgentMarkdown>{rest.join("\n\n")}</AgentMarkdown>
+            </div>
+          )}
+        </>
+      ) : (
+        <div data-answer-text="" className="chat-markdown break-words">
+          {answerParts(item.text).map((part, index) =>
+            part.pick ? (
+              <PickLine key={index} pick={part.pick} />
+            ) : (
+              <AgentMarkdown key={index}>{part.text}</AgentMarkdown>
+            ),
+          )}
+        </div>
+      )}
     </article>
+  );
+}
+
+/**
+ * What waits on the person, as the popup's header and the sidebar count say it: "Needs you" with
+ * its count, then one line per item, its provider's mark and a short sentence starting with its
+ * chat ("Workspace / Chat", the workspace muted, when the items come from more than one). Each
+ * line is one button, tinted on hover and focus as a List row is: it opens the Needs you dialog on
+ * that item, or its chat once it no longer waits, and on a phone, which has no dialog.
+ */
+function NeedsYouMessage({ items }: { items: readonly SupervisorStatusItem[] }) {
+  const several = new Set(items.map((entry) => entry.workspace)).size > 1;
+  return (
+    <section aria-label="Needs you" data-needs-you-message="" className="text-ui">
+      <h3 className="mb-1 flex items-center gap-1.5 font-medium text-foreground">
+        <span>Needs you</span>
+        <NeedsYouCount count={items.length} />
+      </h3>
+      <ul className="-mx-2">
+        {items.map((entry) => (
+          <NeedsYouLine key={entry.id} entry={entry} workspace={several ? entry.workspace : ""} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** A waiting item's sentence after its chat's name, without its full stop: "asks "Which color?"". */
+const lineWords = (entry: SupervisorStatusItem) =>
+  (entry.plain ?? entry.text).trim().replace(/\.$/, "");
+
+function NeedsYouLine({ entry, workspace }: { entry: SupervisorStatusItem; workspace: string }) {
+  const agent = useAgents().find((a) => a.id === entry.sessionId);
+  const review = useContext(ReviewChatContext);
+  const openChat = useContext(SessionLinkContext);
+  const compact = useContext(CompactLayoutContext);
+  return (
+    <li data-needs-you-line={entry.sessionId}>
+      <button
+        type="button"
+        aria-haspopup={review ? "dialog" : undefined}
+        onClick={() => {
+          if (!review?.(entry.sessionId)) openChat?.(entry.sessionId);
+        }}
+        className={cn(
+          "mobile-tap-target flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1.5 text-left outline-none",
+          compact
+            ? "hover:bg-sidebar-accent/70 focus-visible:bg-sidebar-accent/70"
+            : "hover:bg-sidebar-accent focus-visible:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring",
+        )}
+      >
+        <span aria-hidden="true" className="flex h-lh shrink-0 items-center">
+          <ProviderIcon provider={agent?.provider ?? "codex"} />
+        </span>
+        <span className="min-w-0 flex-1 break-words text-foreground">
+          {workspace && (
+            <>
+              <span data-needs-you-workspace="" className="text-muted-foreground">
+                {workspace}
+              </span>
+              <span aria-hidden="true" className="px-1 text-muted-foreground">
+                /
+              </span>
+            </>
+          )}
+          <span className="font-medium">{entry.chat}</span> {lineWords(entry)}
+        </span>
+      </button>
+    </li>
   );
 }
 

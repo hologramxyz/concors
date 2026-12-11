@@ -49,3 +49,9 @@ export function cardWorkspace(
   );
   return twin && entry.workspace ? entry.workspace : null;
 }
+
+/**
+ * Opens the Needs you dialog on a chat's waiting item, from a line of the Supervisor's Needs you
+ * message; false when that chat no longer waits. Absent on a phone, which has no dialog.
+ */
+export const ReviewChatContext = createContext<((sessionId: string) => boolean) | null>(null);

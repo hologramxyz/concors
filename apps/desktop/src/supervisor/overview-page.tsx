@@ -8,6 +8,7 @@ import { CustomizeSupervisorDialog, SupervisorMark } from "./supervisor-look";
 import { SupervisorTurnContext, type SupervisorTurn } from "./bot-turn-state";
 import { SupervisorChat } from "./supervisor-chat";
 import { OpenOverviewContext } from "./open-overview";
+import { ReviewChatContext } from "./chat-cards";
 import { useStatusOnOpen } from "./use-status-on-open";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import { CompactLayoutContext, PaneVisibilityContext } from "@/components/compact-layout";
@@ -134,6 +135,12 @@ export function Overview({
   const openFirst = () => {
     if (firstWaiting) setReview(toggleReview(null, reviewRows, reviewKey(firstWaiting)));
   };
+  // A line of the Supervisor's Needs you message: the dialog on that chat's item, while it waits.
+  const reviewChat = (sessionId: string) => {
+    const row = reviewRows.find((item) => item.agent.id === sessionId);
+    if (row) setReview(toggleReview(null, reviewRows, reviewKey(row)));
+    return !!row;
+  };
   const showSupervisor = () => {
     if (onOpenSupervisor) onOpenSupervisor();
     else onShowSupervisor?.();
@@ -174,6 +181,7 @@ export function Overview({
       session={session}
       count={waiting.length}
       onNeedsYou={openFirst}
+      onReviewChat={reviewChat}
       onOpenAgent={onOpenAgent}
       onOpenProject={onOpenProject}
     />
@@ -257,6 +265,7 @@ function SupervisorMain({
   session,
   count,
   onNeedsYou,
+  onReviewChat,
   onOpenAgent,
   onOpenProject,
 }: {
@@ -268,6 +277,8 @@ function SupervisorMain({
   session: SupervisorSession;
   count: number;
   onNeedsYou: () => void;
+  /** Opens the Needs you dialog on a chat's waiting item; false when it no longer waits. */
+  onReviewChat: (sessionId: string) => boolean;
   onOpenAgent: (id: string) => void;
   onOpenProject: (projectId: string) => void;
 }) {
@@ -337,14 +348,16 @@ function SupervisorMain({
           >
             <SupervisorTurnContext value={setTurn}>
               <OpenOverviewContext value={onShowOverview ?? null}>
-                <SupervisorChat
-                  workspace={workspace}
-                  connected={connected}
-                  session={session}
-                  onOpenAgent={onOpenAgent}
-                  onOpenProject={onOpenProject}
-                  topInset={floatHeight}
-                />
+                <ReviewChatContext value={onReviewChat}>
+                  <SupervisorChat
+                    workspace={workspace}
+                    connected={connected}
+                    session={session}
+                    onOpenAgent={onOpenAgent}
+                    onOpenProject={onOpenProject}
+                    topInset={floatHeight}
+                  />
+                </ReviewChatContext>
               </OpenOverviewContext>
             </SupervisorTurnContext>
           </ChatFrameContext>

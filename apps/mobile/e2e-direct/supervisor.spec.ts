@@ -335,7 +335,7 @@ test("the Supervisor's sheet keeps its messages button in its header and its upd
   }
 });
 
-test("the phone's Supervisor sheet answers in plain words with chat cards and one suggestion, at 44pt", async ({
+test("the phone's Supervisor sheet answers with one Needs you message and one suggestion, at 44pt", async ({
   page,
 }) => {
   test.setTimeout(150_000);
@@ -360,21 +360,26 @@ test("the phone's Supervisor sheet answers in plain words with chat cards and on
     await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
     const ui = page.frameLocator('iframe[title="Concors workspace"]');
     await ui.locator("[data-supervisor-button]").click();
-    // The answer this open posted: the one with a card for this spec's push.
+    // The answer this open posted: the one with a Needs you line for this spec's push.
     const status = ui
       .locator("[data-supervisor-sheet] [data-status-message]")
-      .filter({
-        has: ui.locator(`[data-chat-card="${cleanup.notes}"][data-chat-card-group="your-call"]`),
-      })
+      .filter({ has: ui.locator(`[data-needs-you-line="${cleanup.notes}"]`) })
       .last();
     await expect(status).toBeVisible({ timeout: 20_000 });
-    // In plain words, with a card per chat; each card a 44pt target.
-    const said = status.locator("[data-answer-text] p").first();
-    await expect(said).toContainText("Game QA wants to run its tests, safe to allow.");
-    await expect(said).toContainText("Release editor wants to push to main, which needs your call");
-    const qa = status.locator(`[data-chat-card="${cleanup.tests}"]`);
-    const card = qa.getByRole("button", { name: /Game QA/ });
-    expect((await card.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    // One Needs you message, as on a desktop: its count, then a line per waiting item, each one
+    // 44pt target; no cards.
+    const block = status.locator("[data-needs-you-message]");
+    const lines = block.locator("[data-needs-you-line]");
+    await expect(block.locator("h3")).toHaveText(`Needs you${await lines.count()}`);
+    await expect(block.locator(`[data-needs-you-line="${cleanup.tests}"]`)).toHaveText(
+      /Game QA wants to run its tests$/,
+    );
+    await expect(block.locator(`[data-needs-you-line="${cleanup.notes}"]`)).toHaveText(
+      /Release editor wants to push to main$/,
+    );
+    await expect(status.locator("[data-chat-card]")).toHaveCount(0);
+    const qa = status.locator(`[data-needs-you-line="${cleanup.tests}"]`).getByRole("button");
+    expect((await qa.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     // No button in the message and no pills: one suggestion in the reply box, in plain words,
     // without the desktop's Tab hint; the box is a 44pt target.
     await expect(status.getByRole("button", { name: /^Allow/ })).toHaveCount(0);
@@ -386,16 +391,13 @@ test("the phone's Supervisor sheet answers in plain words with chat cards and on
     });
     await expect(sheet.locator("[data-suggestion-key]")).toHaveCount(0);
     expect((await composer.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
-    // Opened as a tap would (the chat keeps its latest message in view while it is followed),
-    // its answers 44pt targets.
-    await card.dispatchEvent("click");
-    for (const name of ["Allow once", "Decline"])
-      expect(
-        (await qa.getByRole("button", { name, exact: true }).boundingBox())?.height ?? 0,
-      ).toBeGreaterThanOrEqual(44);
     // A tap on the suggestion fills it in; nothing is sent or answered until the person sends it.
     await composer.tap();
     await expect(composer).toHaveValue("Allow the safe request");
+    // The phone has no Needs you dialog: a line opens its chat, as an Overview row does there.
+    await qa.dispatchEvent("click");
+    await expect(sheet).toHaveCount(0);
+    await expect(ui.locator(".mobile-pane")).toBeVisible();
     expect(control.agents.find((a) => a.id === cleanup.tests)?.pending).toHaveLength(1);
   } finally {
     off();

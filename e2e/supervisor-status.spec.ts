@@ -56,21 +56,21 @@ async function openPopup(page: Page) {
   return popup;
 }
 
-/** The latest answer in the popup's conversation with a card for `sessionId`'s chat waiting. */
+/** The latest answer in the popup's conversation with a Needs you line for `sessionId`'s chat. */
 const answerAbout = (page: Page, log: Locator, sessionId: string) =>
   log
     .locator("[data-status-message]")
-    .filter({
-      has: page.locator(
-        `[data-chat-card="${sessionId}"]:is([data-chat-card-group="need-you"], [data-chat-card-group="your-call"])`,
-      ),
-    })
+    .filter({ has: page.locator(`[data-needs-you-line="${sessionId}"]`) })
     .last();
+
+/** A Needs you message's line for a chat: the one button that opens the dialog on its item. */
+const lineOf = (answer: Locator, sessionId: string) =>
+  answer.locator(`[data-needs-you-line="${sessionId}"]`).getByRole("button");
 
 /** An answer's prose, paragraph by paragraph. */
 const paragraphsOf = (answer: Locator) => answer.locator("[data-answer-text] p").allTextContents();
 
-test("opening the Supervisor answers in plain words with chat cards, answers nothing, and keeps raw rows in the fold", async ({
+test("opening the Supervisor answers with one Needs you message whose lines open the dialog, answers nothing, and keeps raw rows in the fold", async ({
   page,
 }) => {
   test.setTimeout(150_000);
@@ -86,65 +86,56 @@ test("opening the Supervisor answers in plain words with chat cards, answers not
     const log = popup.getByRole("log", { name: "Chat timeline" });
     const answer = answerAbout(page, log, cleanup.notes);
     await expect(answer).toBeVisible({ timeout: 20_000 });
-    // Prose: what needs the person and why, then what is still running; at most three sentences a
-    // topic, never a command, never a risky request called safe, and never a pick: each card says
-    // its own.
+    // One Needs you message: "Needs you" and its count, then a line per waiting item, its
+    // provider's mark and a short sentence starting with its chat; two workspaces are listed, so
+    // each line names its own first, muted. No pick, no judgement, never a command.
+    const block = answer.locator("[data-needs-you-message]");
+    await expect(block.locator("h3")).toHaveText("Needs you2");
+    await expect(block.locator("h3 [data-needs-you-count]")).toHaveText("2");
+    const lines = block.locator("[data-needs-you-line]");
+    await expect(lines).toHaveText([
+      /^Star Catcher.*\/Game QA wants to run its tests$/,
+      /^Release Notes.*\/Release editor wants to push to main$/,
+    ]);
+    for (const muted of await block.locator("[data-needs-you-workspace]").all())
+      await expect(muted).toHaveClass(/text-muted-foreground/);
+    await expect(lines.locator("svg").first()).toBeVisible();
+    await expect(block).not.toContainText(/My pick|safe|your call|pnpm|git push/i);
+    // No cards and no sentence about what waits: only what is still running, in words.
+    await expect(answer.locator("[data-chat-card]")).toHaveCount(0);
     const paragraphs = await paragraphsOf(answer);
-    expect(paragraphs[0]).toBe(
-      "Game QA wants to run its tests, safe to allow. Release editor wants to push to main, which needs your call: it changes git history or the remote, so check the branch before you answer.",
-    );
-    await expect(answer.locator("[data-answer-text]")).not.toContainText("My pick");
     expect(paragraphs.at(-1)).toMatch(/HUD polish is still working\.$/);
-    for (const paragraph of paragraphs)
-      expect(paragraph.split(/(?<=[.!?])\s+/).length).toBeLessThanOrEqual(3);
-    const prose = paragraphs.join(" ");
-    expect(prose).not.toMatch(/pnpm|git push|`/);
-    expect(
-      prose
-        .split(/(?<=[.!?])\s+/)
-        .filter((sentence) => sentence.includes("Release editor"))
-        .some((sentence) => /\bsafe\b/.test(sentence)),
-    ).toBe(false);
-    // One compact card per chat it mentions: name, where it stands, Overview's mark.
-    const cards = answer.locator("[data-chat-card]");
-    await expect(cards).toHaveCount(3);
-    const qa = answer.locator(`[data-chat-card="${cleanup.tests}"]`);
-    await expect(qa.getByRole("button").first()).toContainText("Game QA");
-    // Its pick on its second line, once the Supervisor has one; until then, where it stands.
-    await expect(qa.locator("[data-chat-card-state]")).toHaveText(/^(?:Needs you|My pick: allow)$/);
-    await expect(
-      answer.locator(`[data-chat-card="${cleanup.ui}"] [data-chat-card-state]`),
-    ).toHaveText("Working");
-    // Only 12px and 13px type in the cards.
-    const sizes = await cards.first().evaluate((root) => {
+    expect(paragraphs.some((p) => /^(?:Game QA|Release editor) /.test(p))).toBe(false);
+    // Only 13px type on the lines.
+    const sizes = await lines.first().evaluate((root) => {
       const found = new Set<string>();
       for (const node of [root, ...root.querySelectorAll("*")])
         if ([...node.childNodes].some((c) => c.nodeType === 3 && c.textContent?.trim()))
           found.add(getComputedStyle(node).fontSize);
       return [...found];
     });
-    expect(sizes.every((size) => ["12px", "13px"].includes(size))).toBe(true);
+    expect(sizes).toEqual(["13px"]);
     // No answers of its own: one suggestion in the reply box, in plain words.
     await expect(answer.getByRole("button", { name: /^Allow/ })).toHaveCount(0);
     await expectSuggestion(popup, "Allow the safe request");
 
-    // A card that waits on the person opens in place as an open Overview row: the command behind
-    // "Show command", its answers in outline with the pick's subtle emphasis; pressed again, it
-    // shuts.
-    const toggle = qa.getByRole("button", { name: /Game QA/ });
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    const body = qa.locator("[data-status-body]");
-    await expect(body.locator("pre")).toHaveCount(0);
-    await body.getByRole("button", { name: "Show command" }).click();
-    await expect(body.locator("pre")).toHaveText("pnpm test");
-    await expect(body.getByRole("button", { name: "Allow once", exact: true })).toHaveAttribute(
-      "data-variant",
-      "secondary",
-    );
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(body).toBeHidden();
+    // A line is one button: hovered, the List row's tint; pressed, the Needs you dialog on its
+    // item, which gives focus back to it as it closes.
+    const qa = lineOf(answer, cleanup.tests);
+    const ground = await qa.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await qa.hover();
+    await expect
+      .poll(() => qa.evaluate((el) => getComputedStyle(el).backgroundColor))
+      .not.toBe(ground);
+    await expect(qa.locator("a")).toHaveCount(0);
+    await qa.click();
+    const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("Game QA");
+    await expect(dialog.getByRole("button", { name: "Allow once", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(qa).toBeFocused();
 
     // No raw rows in the flow: the per-chat updates sit in the "earlier results" fold, and the
     // waiting rows in it have no answers of their own.
@@ -189,7 +180,7 @@ test("opening the Supervisor answers in plain words with chat cards, answers not
   }
 });
 
-test("while open, a batch of changes makes one answer, and answering from a card works", async ({
+test("while open, a batch of changes makes one answer, and answering from its line works", async ({
   page,
 }) => {
   test.setTimeout(150_000);
@@ -214,16 +205,17 @@ test("while open, a batch of changes makes one answer, and answering from a card
       timeout: 20_000,
     });
     const answer = log.locator("[data-status-message]").last();
-    await expect(answer.locator(`[data-chat-card="${cleanup.notes}"]`)).toBeVisible();
-    await expect(answer.locator(`[data-chat-card="${cleanup.ui}"]`)).toBeVisible();
+    await expect(answer.locator(`[data-needs-you-line="${cleanup.notes}"]`)).toBeVisible();
+    await expect(answer.locator(`[data-needs-you-line="${cleanup.ui}"]`)).toBeVisible();
     // Nothing more while nothing changes: no timer.
     await page.waitForTimeout(4000);
     await expect(log.locator("[data-status-message]")).toHaveCount(before + 1);
 
-    // Answering from a card: its "Allow once" answers that request alone.
-    const lint = answer.locator(`[data-chat-card="${cleanup.ui}"]`);
-    await lint.getByRole("button", { name: /HUD polish/ }).click();
-    await lint.getByRole("button", { name: "Allow once", exact: true }).click();
+    // Answering from its line: the dialog on that item, whose "Allow once" answers it alone.
+    await lineOf(answer, cleanup.ui).click();
+    const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
+    await expect(dialog).toContainText("HUD polish");
+    await dialog.getByRole("button", { name: "Allow once", exact: true }).click();
     await expect.poll(() => daemon.agent(cleanup.ui)?.pending.length).toBe(0);
     expect(daemon.agent(cleanup.notes)?.pending).toHaveLength(1);
     expect(daemon.agent(cleanup.tests)?.pending).toHaveLength(1);
@@ -529,7 +521,7 @@ test("while the Supervisor works, one button where send sits: stop with an empty
   }
 });
 
-test("only the newest answer keeps its chat cards: an older one keeps its words, its open card closes", async ({
+test("an older Needs you message keeps its lines, which still open the dialog while their item waits", async ({
   page,
 }) => {
   test.setTimeout(150_000);
@@ -544,30 +536,25 @@ test("only the newest answer keeps its chat cards: an older one keeps its words,
       el.closest("[data-message-id]")?.getAttribute("data-message-id"),
     );
     const older = log.locator(`[data-message-id="${firstId}"]`);
-    const words = await older.locator("[data-answer-text]").textContent();
-    // An open card on it.
-    const qa = older.locator(`[data-chat-card="${cleanup.tests}"]`);
-    await qa.getByRole("button", { name: /Game QA/ }).click();
-    await expect(qa).toHaveAttribute("data-chat-card-open", "true");
+    const words = await older.locator("[data-needs-you-message]").textContent();
     // Something changes: a newer answer.
     await daemon.send(cleanup.notes, "Please approve the push");
     await expect(answerAbout(page, log, cleanup.notes)).toBeVisible({ timeout: 20_000 });
-    const newest = log.locator("[data-status-message]").last();
-    await expect(newest.locator("[data-chat-card]").first()).toBeVisible();
-    // The older answer keeps its words and drops its cards, the open one with them.
-    await expect(older.locator("[data-answer-text]")).toHaveText(words ?? "");
-    await expect(older.locator("[data-chat-card]")).toHaveCount(0);
-    // Every card in the conversation is the newest answer's.
-    expect(await log.locator("[data-chat-card]").count()).toBe(
-      await newest.locator("[data-chat-card]").count(),
-    );
+    // The older one is as it was, and its line still opens the dialog on its item.
+    await expect(older.locator("[data-needs-you-message]")).toHaveText(words ?? "");
+    await lineOf(older, cleanup.tests).click();
+    const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
+    await expect(dialog).toContainText("Game QA");
+    await page.keyboard.press("Escape");
+    // No cards anywhere in the conversation's status messages.
+    await expect(log.locator("[data-status-message] [data-chat-card]")).toHaveCount(0);
   } finally {
     daemon.close();
     await cleanup();
   }
 });
 
-test("cards with the same chat name say which workspace each is in, after the name and muted", async ({
+test("Needs you lines name the workspace before the chat, muted, when the items come from more than one", async ({
   page,
 }) => {
   test.setTimeout(150_000);
@@ -585,21 +572,18 @@ test("cards with the same chat name say which workspace each is in, after the na
       const project = daemon.agent(sessionId)?.projectId;
       return daemon.control.workspace?.projects.find((p) => p.id === project)?.name ?? "";
     };
-    for (const sessionId of [cleanup.notes, cleanup.ui]) {
-      const card = answer.locator(`[data-chat-card="${sessionId}"]`);
+    for (const [sessionId, chat] of [
+      [cleanup.notes, "Release editor"],
+      [cleanup.tests, "Game QA"],
+    ] as const) {
+      const line = lineOf(answer, sessionId);
       const workspace = await workspaceOf(sessionId);
       expect(workspace).not.toBe("");
-      await expect(card.locator("[data-chat-card-name]")).toHaveText(`Release editor${workspace}`);
-      const muted = card.locator("[data-chat-card-workspace]");
+      await expect(line).toContainText(`${workspace}/${chat} `);
+      const muted = line.locator("[data-needs-you-workspace]");
       await expect(muted).toHaveText(workspace);
       await expect(muted).toHaveClass(/text-muted-foreground/);
-      await expect(card).not.toContainText(" / ");
-      await expect(card).toHaveAttribute("aria-label", `Release editor, ${workspace}`);
     }
-    // A name no other card has stays alone.
-    await expect(
-      answer.locator(`[data-chat-card="${cleanup.tests}"] [data-chat-card-name]`),
-    ).toHaveText("Game QA");
   } finally {
     daemon.close();
     await cleanup();
@@ -650,7 +634,7 @@ test("an empty Supervisor's welcome sits in the middle above its composer, which
   ).toBeLessThanOrEqual(1);
 });
 
-test("a 90-character chat name: its mention chip stays inside, two mentions share a line, the List row keeps its sentence, cards stay inside", async ({
+test("a 90-character chat name: its mention chip stays inside, two mentions share a line, the List row keeps its sentence, its Needs you line stays inside", async ({
   page,
 }) => {
   test.setTimeout(150_000);
@@ -743,25 +727,23 @@ test("a 90-character chat name: its mention chip stays inside, two mentions shar
     await expect(bubble.locator("p")).toHaveText(`@${long} @HUD polish`);
     if (chips[0]?.top !== chips[1]?.top)
       expect((chips[0]?.room ?? 0) < (chips[1]?.width ?? 0)).toBe(true);
-    // The Supervisor's cards: the long name on one line, never wider than its card.
+    // The Supervisor's Needs you line: the long name wraps as its words do, never wider than the
+    // page; both items are in one workspace, so no line names it.
     await page.evaluate(() => localStorage.setItem("concors.supervisor-open", "open"));
     await page.reload();
-    const card = log.locator(`[data-chat-card="${cleanup.tests}"]`).last();
-    await expect(card).toBeVisible({ timeout: 20_000 });
-    const fit = await card.evaluate((el) => {
+    const longLine = log.locator(`[data-needs-you-line="${cleanup.tests}"]`).last();
+    await expect(longLine).toBeVisible({ timeout: 20_000 });
+    await expect(longLine).toContainText(`${long} wants to run its tests`);
+    const fit = await longLine.evaluate((el) => {
       const box = el.getBoundingClientRect();
-      const name = el.querySelector<HTMLElement>("[data-chat-card-name]");
-      const r = name?.getBoundingClientRect();
       return {
-        inside: !!r && r.right <= box.right + 0.5,
-        oneLine: !!name && !!r && r.height < parseFloat(getComputedStyle(name).lineHeight) * 1.5,
-        cut: !!name && [...name.children].some((c) => c.scrollWidth > c.clientWidth),
-        popup:
+        overflow: el.scrollWidth > el.clientWidth + 0.5,
+        page:
           (el.closest("[data-supervisor-main]")?.getBoundingClientRect().right ?? 0) >= box.right,
       };
     });
-    // The page is wide enough that the name may fit whole.
-    expect(fit).toMatchObject({ inside: true, oneLine: true, popup: true });
+    expect(fit).toMatchObject({ overflow: false, page: true });
+    await expect(log.locator("[data-needs-you-workspace]")).toHaveCount(0);
   } finally {
     daemon.close();
     await cleanup();

@@ -12,8 +12,11 @@ import { requestShape, shellCommand } from "./risk.ts";
  * risky request safe; `proseProblems` checks that it does not.
  */
 
-/** What a plan waiting for its review wants, after the chat's name: it is read in its chat. */
-export const PLAN_REVIEW = "wants you to review its plan in its chat";
+/** What a plan waiting for its review wants, after the chat's name, as its Needs you line says it. */
+export const PLAN_REVIEW = "wants you to review its plan";
+
+/** Where a plan is read and decided: the status text and the model's Overview say it after it. */
+export const PLAN_WHERE = "in its chat";
 
 /**
  * A sentence with its full stop, unless it already ends with one of its own, as a quoted question
@@ -207,7 +210,7 @@ export const requestNoun = (item: SupervisorStatusItem) =>
 
 /**
  * One sentence about an item that waits on the person: what it wants, and why when it is their
- * call. Never the pick: each item's card under the message shows its own.
+ * call. Never the pick: the Needs you dialog says it.
  */
 function waitingSentence(item: SupervisorStatusItem): string {
   const what = `${item.chat} ${item.plain ?? item.text.replace(/\.$/, "")}`;
@@ -216,7 +219,7 @@ function waitingSentence(item: SupervisorStatusItem): string {
   // A question is never "safe to allow" nor "your call": what it asks.
   if (item.kind === "question") return endSentence(what);
   // A plan is read and decided in its chat, which the sentence already says.
-  if (item.plain === PLAN_REVIEW) return endSentence(what);
+  if (item.plain === PLAN_REVIEW) return endSentence(`${what} ${PLAN_WHERE}`);
   if (item.group === "need-you") return `${what}, safe to allow.`;
   // Risky: never called safe, with why in words.
   return `${what}, which needs your call${item.why ? `: ${clause(item.why)}` : ""}.`;
@@ -235,7 +238,8 @@ function topic(sentences: string[], more: (n: number) => string): string[] {
 
 /**
  * The status answer: what needs the person (each with why when it is their call), what finished,
- * and what is still running, one short paragraph each. The picks are on the cards under it.
+ * and what is still running, one short paragraph each. The app shows what waits as its Needs you
+ * lines, which open the dialog with the pick.
  */
 export function statusProse(items: readonly SupervisorStatusItem[]): string {
   const waiting = items.filter((item) => item.group === "need-you" || item.group === "your-call");
