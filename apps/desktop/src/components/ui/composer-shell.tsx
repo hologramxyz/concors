@@ -1,0 +1,57 @@
+import * as React from "react";
+import { ArrowUp } from "lucide-react";
+import { cn } from "cn";
+import { Button } from "./button";
+
+/**
+ * The box people type into: a glass surface with a visible 1px edge (one of the four lines the
+ * design system keeps), the input, a row of controls, and the send button in the brand yellow
+ * with an ink arrow. Focus inside turns the edge into the focus ring. The send button is disabled
+ * until `canSend`.
+ */
+function ComposerShell({
+  children,
+  controls,
+  canSend = true,
+  sendLabel = "Send message",
+  onSend,
+  className,
+  ...props
+}: React.ComponentProps<"form"> & {
+  controls?: React.ReactNode;
+  canSend?: boolean;
+  sendLabel?: string;
+  onSend?: () => void;
+}) {
+  return (
+    <form
+      data-slot="composer-shell"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (canSend) onSend?.();
+      }}
+      className={cn(
+        "flex flex-col gap-ds-2 rounded-(--ds-composer-radius) bg-(--ds-composer-bg) p-ds-2 text-fg-primary [box-shadow:var(--ds-composer-edge),var(--ds-glass-edge),var(--ds-shadow-floating)] backdrop-blur-(--ds-glass-blur) transition-shadow duration-(--ds-motion-duration-hover) focus-within:[box-shadow:0_0_0_1px_var(--ds-focus-ring),var(--ds-glass-edge),var(--ds-shadow-floating)]",
+        "[@media(prefers-reduced-transparency:reduce)]:bg-(--ds-composer-bg-solid) [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      <div className="flex items-center gap-ds-1">
+        <div className="flex min-w-0 flex-1 items-center gap-ds-1">{controls}</div>
+        <Button
+          type="submit"
+          size="icon"
+          aria-label={sendLabel}
+          disabled={!canSend}
+          className="rounded-ds-pill bg-brand text-on-brand hover:bg-brand-hover active:bg-brand-pressed"
+        >
+          <ArrowUp />
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export { ComposerShell };

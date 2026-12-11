@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Plus, Trash2 } from "lucide-react";
+import { LoaderCircle, Plus, Trash2 } from "lucide-react";
 import { expect, fn } from "storybook/test";
 
 import { Button } from "./button";
@@ -87,4 +87,45 @@ export const LongLabel: Story = {
     const button = canvas.getByRole("button");
     await expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
   },
+};
+
+/** Keyboard focus draws the focus ring: ink in light, yellow in dark. */
+export const Focused: Story = {
+  args: { children: "Save" },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.tab();
+    await expect(canvas.getByRole("button", { name: "Save" })).toHaveFocus();
+  },
+};
+
+/** Busy: the label says what is happening, the button is disabled and marked busy. */
+export const Loading: Story = {
+  args: {
+    disabled: true,
+    "aria-busy": true,
+    children: (
+      <>
+        <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        Installing…
+      </>
+    ),
+  },
+};
+
+/** Every size, the text sizes sharing one set of dimensions. */
+export const Sizes: Story = {
+  render: (args) => (
+    <div className="flex flex-wrap items-center gap-2">
+      {(["xs", "sm", "default", "lg"] as const).map((size) => (
+        <Button key={size} {...args} size={size}>
+          {size}
+        </Button>
+      ))}
+      {(["icon-xs", "icon-sm", "icon", "icon-lg"] as const).map((size) => (
+        <Button key={size} {...args} size={size} variant="ghost" aria-label={`Add (${size})`}>
+          <Plus aria-hidden="true" />
+        </Button>
+      ))}
+    </div>
+  ),
 };

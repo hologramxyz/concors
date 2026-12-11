@@ -142,6 +142,12 @@ provides.
   non-interactive (spacers, indicators); each needs checking in the polish round.
 - `select.tsx`, `workspace-switcher.tsx`, `shell.tsx`: raw buttons and their own listbox.
 
+**Shared components (accessibility defects found by the new stories)**
+
+- `components/ui/command.tsx`: `CommandSeparator` inside the list puts a separator in a listbox,
+  and an empty result leaves a listbox with no options. Axe flags both (`aria-required-children`).
+  The Command stories document them and turn off only that rule on the empty story.
+
 **Everywhere**
 
 - Overlays are all `z-50` with no layer scale.
