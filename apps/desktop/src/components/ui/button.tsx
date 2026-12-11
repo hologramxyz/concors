@@ -5,11 +5,11 @@ import { Slot } from "radix-ui";
 
 // Every text action uses the same spacing, regardless of its color variant.
 // Use pixels because the app's 13px root makes rem-based heights smaller than expected.
-// Text actions are pills (design system: radius pill); icon-only ones keep the medium radius.
+// Every button is a pill (design system: radius pill), icon-only ones included.
 const actionSize =
   "h-auto min-h-[28px] max-w-full gap-[6px] rounded-ds-pill px-[8px] py-[4px] text-[length:var(--text-ui)] leading-[20px] text-center whitespace-normal in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5";
 const compactIconSize =
-  "size-[28px] rounded-ds-md in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5";
+  "size-[28px] rounded-ds-pill in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5";
 
 // Only colors, the focus ring and the press scale animate, on the design system's hover timing.
 // Only colors and the focus ring animate. Fading the disabled opacity while a busy label resizes
@@ -42,7 +42,7 @@ const buttonVariants = cva(
         lg: actionSize,
         icon: compactIconSize,
         "icon-xs":
-          "size-6 rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",
+          "size-6 rounded-ds-pill in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",
         "icon-sm": compactIconSize,
         "icon-lg": "size-9",
       },

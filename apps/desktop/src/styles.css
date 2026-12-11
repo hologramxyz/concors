@@ -101,6 +101,7 @@
   --radius-ds-sm: var(--ds-radius-sm);
   --radius-ds-md: var(--ds-radius-md);
   --radius-ds-lg: var(--ds-radius-lg);
+  --radius-ds-xl: var(--ds-radius-xl);
   --radius-ds-pill: var(--ds-radius-pill);
   --ease-ds-standard: var(--ds-motion-easing-standard);
   --ease-ds-exit: var(--ds-motion-easing-exit);
@@ -138,15 +139,17 @@
   --color-warning: var(--warning);
 
   /* The unsuffixed rounded utility must follow the same preference as every sized radius. */
-  --radius: var(--corner-radius);
-  --radius-xs: calc(var(--radius) * 0.4);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  /* Tailwind's radius names read the design system's four radii (8, 12, 16, 24), so screens
+     follow without edits and the corner-style preference (below) changes them all. */
+  --radius: var(--ds-radius-md);
+  --radius-xs: var(--ds-radius-sm);
+  --radius-sm: var(--ds-radius-sm);
+  --radius-md: var(--ds-radius-sm);
+  --radius-lg: var(--ds-radius-md);
+  --radius-xl: var(--ds-radius-lg);
+  --radius-2xl: var(--ds-radius-xl);
+  --radius-3xl: var(--ds-radius-xl);
+  --radius-4xl: var(--ds-radius-xl);
 }
 
 :root {
@@ -154,7 +157,7 @@
   /* Room macOS keeps at the left of the unified title bar for its traffic lights, plus a gap
      before the controls that follow them. */
   --traffic-lights-width: 84px;
-  /* 10px, the design system's middle radius; rounded-md and rounded-xl land near 8 and 14. */
+  /* 12px, the design system's field radius; older CSS that reads it follows the preference. */
   --corner-radius: var(--ds-radius-md);
   /* The corner radius macOS gives a window with a title bar and no toolbar. */
   --window-corner-radius: 16px;
@@ -214,10 +217,17 @@
   --ds-radius-sm: 0px;
   --ds-radius-md: 0px;
   --ds-radius-lg: 0px;
+  --ds-radius-xl: 0px;
 }
 
+/* The rounded preference moves every radius one step up the same scale; xl, already at the top,
+   goes to 32px so every surface still gets rounder (the only value off the scale, and only when
+   someone chooses rounded). */
 :root[data-corner-style="rounded"] {
-  --corner-radius: var(--ds-radius-lg);
+  --ds-radius-sm: 12px;
+  --ds-radius-md: 16px;
+  --ds-radius-lg: 24px;
+  --ds-radius-xl: 32px;
 }
 
 .dark {
@@ -1126,7 +1136,7 @@ html[data-pane-resizing="row"] * {
 }
 .message-rail-tick {
   flex-shrink: 0;
-  border-radius: calc(var(--corner-radius) * 3);
+  border-radius: var(--ds-radius-pill);
   background: color-mix(in srgb, var(--muted-foreground) 35%, transparent);
   transition:
     width 140ms ease-out,

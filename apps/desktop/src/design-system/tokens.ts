@@ -82,7 +82,10 @@ export const primitive = {
     10: "40px",
     12: "48px",
   },
-  radius: { sm: "6px", md: "10px", lg: "14px", pill: "999px" },
+  // sm: small parts (kbd, chips, checkboxes, small marks, tooltips). md: fields, the composer, the
+  // segmented track. lg: cards, menus, popovers, toasts, hover cards. xl: dialogs, sheets, the
+  // phone drawer. pill: buttons, sidebar rows, counts, the segmented thumb. No other values.
+  radius: { sm: "8px", md: "12px", lg: "16px", xl: "24px", pill: "999px" },
   font: {
     sans: '"Geist Variable", ui-sans-serif, system-ui, -apple-system, sans-serif',
     mono: '"Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace',
@@ -213,7 +216,7 @@ export const component = {
   "composer-bg": { light: "rgb(255 255 255 / 0.85)", dark: "rgb(44 44 44 / 0.85)" },
   "composer-bg-solid": { light: "{color.light.0}", dark: "{color.dark.700}" },
   "composer-edge": both("0 0 0 1px var(--ds-border-field)"),
-  "composer-radius": both("{radius.lg}"),
+  "composer-radius": both("{radius.md}"),
   "sidebar-row-height": both("{size.control}"),
   "sidebar-row-radius": both("{radius.pill}"),
   "sidebar-row-text": both("color-mix(in srgb, var(--ds-text-primary) 85%, var(--ds-canvas))"),

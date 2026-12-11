@@ -34,7 +34,7 @@ function StatusMark({
       aria-hidden={label ? undefined : true}
       className={cn(
         "inline-block size-1.5 shrink-0",
-        shape === "dot" ? "rounded-ds-pill" : "rounded-[1px]",
+        shape === "dot" ? "rounded-ds-pill" : "rounded-none",
         COLOR[status],
         status === "working" && "animate-pulse motion-reduce:animate-none",
         className,

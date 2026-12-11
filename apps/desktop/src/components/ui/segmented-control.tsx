@@ -44,7 +44,7 @@ function SegmentedControl<T extends string>({
       aria-disabled={disabled || undefined}
       data-slot="segmented-control"
       className={cn(
-        "relative isolate inline-grid auto-cols-fr grid-flow-col rounded-ds-pill bg-(--ds-segmented-track) p-0.5",
+        "relative isolate inline-grid auto-cols-fr grid-flow-col rounded-ds-md bg-(--ds-segmented-track) p-0.5",
         className,
       )}
       onKeyDown={(event) => {

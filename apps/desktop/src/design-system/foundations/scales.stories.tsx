@@ -97,7 +97,7 @@ export const Radii: Story = {
   render: () => (
     <Page
       title="Radii"
-      lead="6px for small parts, 10px for controls and fields, 14px for cards and floating layers, a pill for buttons, sidebar rows and counts."
+      lead="8px for small parts (kbd, chips, checkboxes, small marks, tooltips), 12px for fields, the composer and the segmented track, 16px for cards, menus, popovers, toasts and hover cards, 24px for dialogs, sheets and the phone drawer, a pill for buttons, sidebar rows, counts and the segmented thumb. Square corners set them all to 0; rounded moves each one step up."
     >
       <div className="flex gap-ds-6">
         {Object.entries(primitive.radius).map(([name, radius]) => (

@@ -10,7 +10,7 @@
 }
 /* Mobile points stay in sync with the native host, independently of desktop rem scaling. */
 :root {
-  --corner-radius: 6px;
+  --corner-radius: var(--ds-radius-sm);
   --mobile-safe-top: env(safe-area-inset-top, 0px);
   --mobile-safe-bottom: env(safe-area-inset-bottom, 0px);
   --mobile-safe-left: env(safe-area-inset-left, 0px);
@@ -41,10 +41,11 @@
 :root.dark {
   --terminal-background: var(--background);
   --mobile-round-radius: var(--radius-lg);
-  --mobile-workspace-radius: min(32px, calc(var(--corner-radius) * 4));
+  /* The phone's workspace sheet is a drawer: the design system's xl radius (0 when square). */
+  --mobile-workspace-radius: var(--ds-radius-xl);
 }
 :root[data-corner-style="rounded"] {
-  --corner-radius: 12px;
+  --corner-radius: var(--ds-radius-sm);
   --mobile-round-radius: 9999px;
 }
 /* Shared desktop badges, avatars and progress bars also follow the mobile shape theme.
@@ -778,7 +779,7 @@ body {
   display: none;
 }
 .mobile-pane [data-schedule-card] {
-  border-radius: calc(var(--corner-radius) * 2);
+  border-radius: var(--ds-radius-lg);
   background: var(--card);
   box-shadow: none;
 }
@@ -804,7 +805,7 @@ body {
   min-height: 46px;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: calc(var(--corner-radius) * 2.4);
+  border-radius: var(--ds-radius-lg);
   background: var(--background);
   color: var(--foreground);
   text-align: left;
@@ -898,7 +899,7 @@ body {
   overscroll-behavior: contain;
   padding: 6px;
   border: 1px solid var(--border);
-  border-radius: calc(var(--corner-radius) * 2.8);
+  border-radius: var(--ds-radius-xl);
   background: var(--popover);
   color: var(--popover-foreground);
   box-shadow: 0 12px 36px #00000024;
@@ -970,14 +971,14 @@ body {
 .mobile-pane-picker .mobile-select-option {
   width: calc(100% - 8px);
   margin-left: 8px;
-  border-radius: calc(var(--corner-radius) * 1.6);
+  border-radius: var(--ds-radius-md);
 }
 .mobile-pane-picker .mobile-select-icon {
   display: grid;
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: calc(var(--corner-radius) * 1.2);
+  border-radius: var(--ds-radius-sm);
   background: var(--muted);
 }
 .mobile-pane-picker .mobile-select-group + .mobile-select-group {
@@ -1240,7 +1241,7 @@ body {
   width: 100% !important;
   max-width: none !important;
   max-height: min(calc(100dvh - var(--mobile-safe-top) - 8px), 960px) !important;
-  border-radius: calc(var(--corner-radius) * 4) calc(var(--corner-radius) * 4) 0 0 !important;
+  border-radius: var(--ds-radius-xl) var(--ds-radius-xl) 0 0 !important;
   gap: 20px;
   padding: 34px max(20px, var(--mobile-safe-right)) max(20px, var(--mobile-safe-bottom))
     max(20px, var(--mobile-safe-left)) !important;
@@ -1519,7 +1520,7 @@ body {
   max-width: calc(100vw - 24px);
   padding: 12px;
   border: 1px solid var(--border);
-  border-radius: calc(var(--corner-radius) * 3);
+  border-radius: var(--ds-radius-xl);
   background: var(--popover);
   color: var(--popover-foreground);
   box-shadow: 0 8px 28px #00000020;
@@ -1687,7 +1688,7 @@ body {
 }
 .mobile-settings-body [data-settings-card] {
   background: var(--card);
-  border-radius: calc(var(--corner-radius) * 2);
+  border-radius: var(--ds-radius-lg);
 }
 .mobile-settings-body [data-settings-section] > p {
   line-height: 1.5;
@@ -1729,7 +1730,7 @@ body {
   align-items: center;
   padding: 32px 22px;
   border: 1px solid var(--border);
-  border-radius: calc(var(--corner-radius) * 2);
+  border-radius: var(--ds-radius-lg);
   background: var(--card);
   text-align: center;
 }
@@ -1743,7 +1744,7 @@ body {
   height: 52px;
   margin-bottom: 16px;
   border: 1px solid var(--border);
-  border-radius: calc(var(--corner-radius) * 1.5);
+  border-radius: var(--ds-radius-md);
   color: var(--muted-foreground);
   background: var(--background);
 }
@@ -1853,7 +1854,7 @@ body {
 [role="menu"] {
   max-width: calc(100vw - 20px);
   padding: 6px;
-  border-radius: calc(var(--corner-radius) * 2.8);
+  border-radius: var(--ds-radius-xl);
 }
 [role="menuitem"],
 [role="menuitemradio"] {
