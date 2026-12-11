@@ -171,7 +171,7 @@ export function TeamConversations({ active }: { active: boolean }) {
                   label={bot.name}
                   icon={<BotAvatar name={bot.name} size={18} />}
                   current={!!room && on(room.id)}
-                  unread={!!room && !on(room.id) && isUnread(room, seen)}
+                  unread={!!room && !on(room.id) && isUnread(room, seen, user)}
                   onClick={() => void openBot(bot.id)}
                 />
               );
@@ -195,7 +195,7 @@ export function TeamConversations({ active }: { active: boolean }) {
                   )
                 }
                 current={on(room.id)}
-                unread={!on(room.id) && isUnread(room, seen)}
+                unread={!on(room.id) && isUnread(room, seen, user)}
                 onClick={() => go("room", room.id)}
               />
             ))}
@@ -215,7 +215,7 @@ export function TeamConversations({ active }: { active: boolean }) {
                   label={label}
                   icon={<PersonAvatar id={peerId} name={label} size={18} />}
                   current={on(room.id)}
-                  unread={!on(room.id) && isUnread(room, seen)}
+                  unread={!on(room.id) && isUnread(room, seen, user)}
                   onClick={() => go("room", room.id)}
                 />
               );

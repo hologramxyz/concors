@@ -122,26 +122,29 @@ export function TeamComposer({
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [showFormat, setShowFormat] = useState(mode === "slack" && !compact);
 
-  // Include both agents in this room AND all teammates in the room (or whole team in channels)
-  // so anyone can @mention teammates as effortlessly as in Slack.
+  const roomMembers = view.members.filter(
+    (m) => (room.kind === "channel" && room.visibility === "public") || room.people.includes(m.id),
+  );
   const candidates: Candidate[] = [
-    ...view.bots
-      .filter((b) => room.bots.includes(b.id))
-      .map((b) => ({
-        kind: "bot" as const,
-        id: b.id,
-        name: b.name,
-        handle: b.name.toLowerCase(),
-        detail: b.instructions,
-      })),
-    ...view.members
-      .filter((m) => m.id !== user && (room.kind === "channel" || room.people.includes(m.id)))
+    ...roomMembers
+      .filter((m) => m.id !== user)
       .map((m) => ({
         kind: "person" as const,
         id: m.id,
         name: m.name,
         handle: (m.name.trim().split(/\s+/)[0] ?? m.name).toLowerCase(),
         detail: "Teammate",
+      })),
+    ...view.bots
+      .filter((b) => room.bots.includes(b.id))
+      .map((b) => ({
+        kind: "bot" as const,
+        id: b.id,
+        name: b.name,
+        handle: roomMembers.some((m) => m.name.trim().split(/\s+/)[0]?.toLowerCase() === b.name)
+          ? "bot:" + b.name
+          : b.name,
+        detail: b.instructions,
       })),
   ];
 
@@ -157,7 +160,7 @@ export function TeamComposer({
           .slice(0, 8);
 
   const choose = (c: Candidate) => {
-    const tag = c.kind === "bot" ? c.name : (c.name.trim().split(/\s+/)[0] ?? c.name);
+    const tag = c.kind === "bot" ? c.handle : (c.name.trim().split(/\s+/)[0] ?? c.name);
     const before = draft.slice(0, caret).replace(/@([\w-]*)$/, "@" + tag + " ");
     const next = before + draft.slice(caret);
     onDraft(next);
@@ -223,7 +226,7 @@ export function TeamComposer({
               ) : (
                 <PersonAvatar id={c.id} name={c.name} size={20} />
               )}
-              <span className="font-medium">{c.kind === "bot" ? "@" + c.name : c.name}</span>
+              <span className="font-medium">{c.kind === "bot" ? "@" + c.handle : c.name}</span>
               <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
                 {c.detail}
               </span>

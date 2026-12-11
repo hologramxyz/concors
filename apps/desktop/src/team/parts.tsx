@@ -116,7 +116,7 @@ function safeHttpUrl(raw: string): string | null {
 }
 
 function renderMentions(text: string, names: Set<string>, keyPrefix: string): ReactNode[] {
-  const parts = text.split(/(@[\w-]+)/g);
+  const parts = text.split(/(@(?:bot:)?[\p{L}\p{M}\p{N}_'-]+)/giu);
   return parts.map((part, i) =>
     part.startsWith("@") && names.has(part.slice(1).toLowerCase()) ? (
       <span
@@ -222,7 +222,7 @@ function renderInline(line: string, names: Set<string>, keyPrefix: string): Reac
 /** Message text rendered with Slack-style markdown (code blocks, quotes, lists, inline) and @mentions. */
 export function MentionText({ text, view }: { text: string; view: TeamView }) {
   const names = new Set([
-    ...view.bots.map((b) => b.name.toLowerCase()),
+    ...view.bots.flatMap((b) => [b.name.toLowerCase(), "bot:" + b.name.toLowerCase()]),
     ...view.members.map((m) => m.name.toLowerCase().split(/\s+/)[0] ?? ""),
   ]);
   const segments = text.split(/(```[\s\S]*?```)/g);
