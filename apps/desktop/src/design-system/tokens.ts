@@ -148,7 +148,17 @@ export const primitive = {
     "floating-light": "0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px rgb(0 0 0 / 0.06)",
     "floating-dark": "0 1px 2px rgb(0 0 0 / 0.08), 0 12px 32px rgb(0 0 0 / 0.04)",
   },
-  size: { touch: "44px", control: "28px", "edge-fade": "12px" },
+  // Density: icon buttons 28, menu items 30, nav and sidebar rows 36, list rows with an avatar 52
+  // (the avatar 36), and 44 under a coarse pointer.
+  size: {
+    touch: "44px",
+    control: "28px",
+    "menu-item": "30px",
+    row: "36px",
+    avatar: "36px",
+    "row-avatar": "52px",
+    "edge-fade": "12px",
+  },
 } as const satisfies Tree;
 
 /** A semantic token: one value for light and one for dark. */
@@ -271,7 +281,7 @@ export const component = {
   "composer-edge": both("0 0 0 1px var(--ds-border-default)"),
   "composer-radius": both("{radius.xl}"),
   "composer-padding": both("{space.3}"),
-  "sidebar-row-height": both("{size.control}"),
+  "sidebar-row-height": both("{size.row}"),
   "sidebar-row-radius": both("{radius.pill}"),
   "sidebar-row-text": both("color-mix(in srgb, var(--ds-text-primary) 85%, var(--ds-canvas))"),
   "segmented-track": both(mix("text-ink", "6%")),

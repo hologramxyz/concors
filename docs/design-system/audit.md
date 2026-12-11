@@ -190,6 +190,17 @@ notices), through `CountMark tone="needs-you"`, `StatusMark status="needs-you"` 
   colour. Adopt `CountMark` and the attention fill.
 - **Phone workspace switcher** (`mobile/workspace-switcher.tsx`): the same `AttentionBadge`.
 
+### Density: rows the screens draw themselves
+
+The design system's density: icon buttons 28, menu items 30 (padding 6 by 8, inside a 4px menu
+padding), nav and sidebar rows 36, list rows with an avatar 52, section labels at row size in
+medium weight. Shared menus follow it already. These screens draw their own rows at 28px and wait
+for the polish round (adopt `SidebarItem`, `ListRow` and `SectionLabel`):
+
+- the app sidebar's rows and section headers (`workspace/sidebar-item.tsx`,
+  `workspace/sidebar-tabs.tsx`, `components/sidebar-section.tsx`)
+- the Settings sidebar (`views/settings-view.tsx` and its navigation)
+
 ### Page titles drawn with `text-xl` (now 20, should be 16)
 
 Page and dialog titles are 16, medium weight: the `ds-page-title` utility

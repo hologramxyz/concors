@@ -106,6 +106,13 @@ secondary 55% (62% in light, where 55% misses 4.5:1 on every surface) and disabl
 is the same as secondary. Fills and lines mix from the same ink. UI text is spaced -0.005em; mono
 keeps its own spacing.
 
+### Density
+
+Icon buttons 28px; menu items 30px (padding 6 by 8, menus padded 4); nav and sidebar rows 36px;
+list rows with an avatar 52px (avatar 36, medium title, one-line preview in secondary). Section
+labels are the size of the rows under them, medium weight and primary text: hierarchy comes from
+weight and text strength, not size.
+
 ### Naming
 
 - Every token is `--ds-` followed by a kebab-case name.
