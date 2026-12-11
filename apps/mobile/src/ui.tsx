@@ -17,9 +17,10 @@ import type { ReactNode } from "react";
 import { useAppearance } from "./appearance-provider";
 import { cornerRadius } from "./appearance";
 
+// Backgrounds are the protocol's Concors values (packages/protocol, mobileThemeBackground).
 const light = {
-  background: "#f4f3ef",
-  surface: "#ffffff",
+  background: "#eaebed",
+  surface: "#f5f6f8",
   text: "#20211f",
   muted: "#65665f",
   border: "#d3d3cb",
@@ -32,8 +33,8 @@ const light = {
   warning: "#946615",
 };
 const dark: typeof light = {
-  background: "#141414",
-  surface: "#1b1b1b",
+  background: "#1a1a1a",
+  surface: "#222222",
   text: "#ededed",
   muted: "#a0a0a0",
   border: "#3c3c3c",

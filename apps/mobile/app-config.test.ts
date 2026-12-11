@@ -141,7 +141,7 @@ it("uses the production identity for candidates without a development launcher s
   expect(config.plugins).toContainEqual([
     "expo-splash-screen",
     expect.objectContaining({
-      dark: { image: "./assets/splash-dark.png", backgroundColor: "#141414" },
+      dark: { image: "./assets/splash-dark.png", backgroundColor: "#1a1a1a" },
     }),
   ]);
 });
