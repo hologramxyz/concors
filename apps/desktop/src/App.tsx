@@ -728,20 +728,20 @@ function AppContent() {
                             className={cn(
                               "title-bar-row flex shrink-0 items-center gap-2 border-b select-none",
                               view === "supervisor" ? "px-2" : "border-transparent pr-2 pl-4",
-                              windowChrome.inset ? "h-11" : "min-h-9 py-1",
+                              windowChrome.inset ? "h-11" : "h-(--ds-size-tab-strip)",
                             )}
                           >
                             {titleBarToggle}
                             {view === "supervisor" ? (
-                              <h1 className="min-w-0 truncate border border-transparent px-2 py-0.5 text-ui">
+                              <h1 className="flex h-(--ds-size-tab) min-w-0 items-center truncate border border-transparent px-2 text-ui">
                                 Supervisor
                               </h1>
                             ) : (
                               <>
-                                {/* Match the tab bar's height on pages that title themselves. */}
+                                {/* A tab's height, as in the tab strip, on pages that title themselves. */}
                                 <span
                                   aria-hidden="true"
-                                  className="invisible border py-0.5 text-ui"
+                                  className="invisible h-(--ds-size-tab) border text-ui"
                                 >
                                   &nbsp;
                                 </span>

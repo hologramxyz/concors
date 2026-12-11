@@ -337,7 +337,7 @@ export function ProjectWorkspace({
           data-tauri-drag-region={titleBar ? "true" : undefined}
           className={cn(
             "flex shrink-0 items-center gap-2 border-b px-2 select-none",
-            windowChrome.inset ? "title-bar-row h-11" : "min-h-9 py-1",
+            windowChrome.inset ? "title-bar-row h-11" : "h-(--ds-size-tab-strip)",
           )}
         >
           {sidebarToggle}
@@ -442,7 +442,7 @@ export function ProjectWorkspace({
                         } as React.CSSProperties
                       }
                       className={cn(
-                        "project-tab group flex shrink-0 items-center rounded-md border",
+                        "project-tab group flex h-(--ds-size-tab) shrink-0 items-center rounded-md border",
                         !activeFile && selected?.id === tab.id && tabDrag?.tabId !== tab.id
                           ? "border-transparent bg-raised-fill"
                           : "border-transparent",

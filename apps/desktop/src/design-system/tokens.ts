@@ -155,12 +155,14 @@ export const primitive = {
     "floating-light": "0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px rgb(0 0 0 / 0.06)",
     "floating-dark": "0 1px 2px rgb(0 0 0 / 0.08), 0 12px 32px rgb(0 0 0 / 0.04)",
   },
-  // Density: icon buttons 28, menu items 30, nav and sidebar rows 36, list rows with an avatar 52
+  // Density: icon buttons 28, menu items 32, the tab strip 28 (tabs 24 in it), nav and sidebar rows 36, list rows with an avatar 52
   // (the avatar 36), and 44 under a coarse pointer.
   size: {
     touch: "44px",
     control: "28px",
     "menu-item": "32px",
+    "tab-strip": "28px",
+    tab: "24px",
     row: "36px",
     avatar: "36px",
     "row-avatar": "52px",
