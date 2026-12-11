@@ -17,10 +17,12 @@ import { useShownThroughQuickSave } from "@/workspace/steady-save";
 import { AgentComposer } from "./composer";
 import { TimelineItem } from "./timeline-item";
 import { TurnActivity } from "./turn-activity";
+import { bubblePlaces, bubbleRows, SupervisorBubblesContext } from "./bubbles";
+import { useSentAnswers, type SentAnswer } from "@/supervisor/sent-answers";
 import { activeTurnPlan, currentToolLabel, supervisorLiveLine } from "./turn-status";
 import { TurnStatusDock } from "./turn-status-dock";
 import { HIDE_NATIVE_SCROLLBAR, OverlayScrollbar } from "./overlay-scrollbar";
-import { activitySteps, groupTurnActivity } from "./step-groups";
+import { activitySteps, groupTurnActivity, isActivityStep } from "./step-groups";
 import { answeredRuns } from "@/supervisor/answered-notice";
 import { finishedFolds, finishedRuns, noticeFolds } from "@/supervisor/finished-notice";
 import { pausedRuns, queueNeedsReview } from "@/supervisor/paused-notice";
@@ -558,6 +560,16 @@ export function Chat({
   const forkChat = useForkChat();
   const references = useContext(SupervisorReferences);
   const view = useTimelineRows(conversation.items, agent, references);
+  // The Supervisor's chat as bubbles, with what the person answered from its popup as their own.
+  const bubbles = useContext(SupervisorBubblesContext);
+  const sentAnswers = useSentAnswers();
+  const shown = useMemo(
+    () =>
+      bubbles
+        ? withSentAnswers(view, sentAnswers, conversation.items, conversation.hasNewer)
+        : view,
+    [bubbles, view, sentAnswers, conversation.items, conversation.hasNewer],
+  );
   // The Supervisor's newest answer, the only one that keeps its chat cards.
   const answer = useMemo(() => latestAnswer(view), [view]);
   // Supervisor's updates sit closer to each other than to messages, as rows do.
@@ -586,6 +598,10 @@ export function Chat({
           sameSet(a.interrupted, b.interrupted),
       ),
     [conversation.history, conversation.items, activityByTurn],
+  );
+  const places = useMemo(
+    () => (bubbles ? bubblePlaces(bubbleRows(shown, footers.hidden)) : null),
+    [bubbles, shown, footers.hidden],
   );
   const subAgentRows = useMemo(
     () => knownSubAgentRows(conversation.items, conversation.subAgents),
@@ -830,6 +846,24 @@ export function Chat({
   const renderRow = useCallback(
     (item: TimelineEntry) => {
       if (footers.hidden.has(item.id)) return null;
+      const place = places?.get(item.id);
+      // As bubbles: a group's messages close together, groups and the person's messages further
+      // apart, and the rows between them in line with the bubbles, past the Supervisor's mark.
+      const spacing = !places
+        ? tight.has(item.id)
+          ? "mb-3.5"
+          : ""
+        : place
+          ? place.first
+            ? "mt-6"
+            : place.close
+              ? "-mt-4"
+              : ""
+          : item.kind === "user"
+            ? "mt-6"
+            : isActivityStep(item)
+              ? ""
+              : "pl-7";
       return (
         <div
           key={item.id}
@@ -837,7 +871,7 @@ export function Chat({
           data-message-position={item.position}
           data-user-message={item.kind === "user" ? item.id : undefined}
           tabIndex={item.kind === "user" ? -1 : undefined}
-          className={`outline-none ${tight.has(item.id) ? "mb-3.5" : ""}`}
+          className={`outline-none ${spacing}`}
         >
           <TimelineItem
             item={item}
@@ -855,11 +889,12 @@ export function Chat({
                 : undefined
             }
             forkDisabled={!forkReady}
+            bubble={place}
           />
         </div>
       );
     },
-    [footers, active, agent, forkShown, forkReady, replies, latestReply, forkFrom, tight],
+    [footers, active, agent, forkShown, forkReady, replies, latestReply, forkFrom, tight, places],
   );
   return (
     <SubAgentViewContext value={agent?.controls?.childHistory ? setSubAgent : null}>
@@ -914,7 +949,7 @@ export function Chat({
                   />
                 )}
                 <LatestAnswerContext value={answer}>
-                  {view.map((item) =>
+                  {shown.map((item) =>
                     item.activity ? (
                       <TurnActivity
                         key={item.id}
@@ -924,12 +959,15 @@ export function Chat({
                         duration={footers.durations.get(item.id)}
                         interrupted={footers.interrupted.has(item.id)}
                         renderRow={renderRow}
+                        inset={bubbles}
                       />
                     ) : (
                       renderRow(item)
                     ),
                   )}
                 </LatestAnswerContext>
+                {/* As bubbles, what the Supervisor is doing reads right under its last message. */}
+                {bubbles && statusDock && <div className="pl-7">{statusDock}</div>}
                 {conversation.hasNewer && (
                   <div className="h-5 text-center text-xs text-muted-foreground" role="status">
                     {conversation.loading === "newer" ? "Loading newer messages…" : ""}
@@ -989,7 +1027,7 @@ export function Chat({
             <div data-chat-footer className="shrink-0 px-3 pb-3">
               <div className="mx-auto flex min-h-0 w-full max-w-chat flex-col gap-3">
                 <div className="min-h-0 space-y-3 overflow-y-auto empty:hidden">{prompts}</div>
-                {statusDock}
+                {!bubbles && statusDock}
                 {composer}
               </div>
             </div>
@@ -1013,7 +1051,7 @@ export function Chat({
                 className={`agent-composer-dock sticky bottom-0 z-10 shrink-0 ${popup ? `${framePage ? "bg-background" : "bg-popover"} px-3.5 pb-3.5` : "bg-background px-[24px] pb-3"}`}
               >
                 <div className="mx-auto w-full max-w-chat space-y-2">
-                  {statusDock}
+                  {!bubbles && statusDock}
                   {composer}
                 </div>
               </div>
@@ -1108,4 +1146,40 @@ function isNotice(item: TimelineEntry | undefined) {
     !!item &&
     (!!item.answered || !!item.earlierResults || (item.kind === "system" && !!item.origin))
   );
+}
+
+/**
+ * The person's answers from the Needs you popup, as their own messages among the Supervisor's, each
+ * where it was sent. Only those within the loaded messages: one sent before the first loaded, or
+ * after the last while newer ones wait to load, shows once its place is loaded.
+ */
+function withSentAnswers(
+  view: TimelineEntry[],
+  answers: readonly SentAnswer[],
+  items: readonly AgentItem[],
+  hasNewer: boolean,
+): TimelineEntry[] {
+  const from = items[0]?.createdAt;
+  const to = hasNewer ? items.at(-1)?.createdAt : undefined;
+  const placed = answers.filter((answer) => from && answer.at >= from && (!to || answer.at <= to));
+  if (!placed.length) return view;
+  const rows = [...view];
+  for (const answer of placed) {
+    const row: TimelineEntry = {
+      id: `sent-answer:${answer.id}`,
+      sessionId: items[0]?.sessionId ?? "",
+      turnId: "",
+      position: 0,
+      revision: 0,
+      kind: "user",
+      title: "",
+      text: answer.text,
+      detail: "",
+      status: "completed",
+      createdAt: answer.at,
+    };
+    const next = rows.findIndex((entry) => entry.createdAt > answer.at);
+    rows.splice(next < 0 ? rows.length : next, 0, row);
+  }
+  return rows;
 }

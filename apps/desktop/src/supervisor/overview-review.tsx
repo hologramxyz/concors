@@ -5,6 +5,7 @@ import { cn } from "cn";
 import { approvalDetails } from "@/agents/approval-details";
 import { approvalParts, approvalSummary } from "@/agents/approval-summary";
 import { ApprovalDetailsView, ApprovalReview, PendingInput } from "@/agents/pending-input";
+import { rememberSentAnswer, typedAnswer } from "./sent-answers";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -486,6 +487,8 @@ function QuestionAnswer({
               crypto.randomUUID(),
             );
             if (result.outcome.status === "error") throw new Error(result.outcome.message);
+            // What the person typed shows in the Supervisor's chat as their own message.
+            if (plain) rememberSentAnswer(typedAnswer(pending.questions, value.answers));
           } catch (cause) {
             setError(cause instanceof Error ? cause.message : "Could not answer");
             setBusy(false);

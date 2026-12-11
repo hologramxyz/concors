@@ -3,6 +3,16 @@ import type { AgentPlanUsage } from "@concors/protocol";
 import type { AgentProvider, AgentProviderFactory } from "../manager.ts";
 
 /**
+ * Plain questions a person asks the Supervisor that take its slow steps, and its replies: screens
+ * of its chat read as a real conversation, with no fixture words.
+ */
+export const SUPERVISOR_PLAIN_REPLIES: Record<string, string> = {
+  "Can you keep an eye on Star Catcher and Release Notes?":
+    "Will do. Game QA and HUD polish are in Star Catcher, the Release editor in Release Notes. I'll tell you when one needs you.",
+  "What's still running?": "Nothing else is running. Everything has finished.",
+};
+
+/**
  * The command a fixture asks to run: one short, one long enough to wrap, a risky push, a second
  * safe check, any other a stand-in.
  */
@@ -497,9 +507,14 @@ export class TestAgentProvider implements AgentProvider {
       void this.supervisorExplainedApproval(turnId).catch(() => this.finish("failed", turnId));
       return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
-    if (this.tools?.env?.CONCORS_CONTROL_URL && text === "primitive-supervisor-steps") {
+    if (
+      this.tools?.env?.CONCORS_CONTROL_URL &&
+      (text === "primitive-supervisor-steps" || Object.hasOwn(SUPERVISOR_PLAIN_REPLIES, text))
+    ) {
       const turnId = this.turnId;
-      void this.supervisorSlowSteps(turnId).catch(() => this.finish("failed", turnId));
+      void this.supervisorSlowSteps(turnId, SUPERVISOR_PLAIN_REPLIES[text]).catch(() =>
+        this.finish("failed", turnId),
+      );
       return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
     if (this.tools?.env?.CONCORS_CONTROL_URL && text === "primitive-control-run") {
@@ -1219,7 +1234,7 @@ export class TestAgentProvider implements AgentProvider {
    * A Supervisor turn whose steps take a moment each, so its live line can be read as it goes:
    * thinking, then reading what waits, then checking Game QA, then its reply.
    */
-  private async supervisorSlowSteps(turnId: string) {
+  private async supervisorSlowSteps(turnId: string, said = "Game QA is waiting on its tests.") {
     const { sessions } = (await this.supervisorControl({ kind: "sessions" })) as {
       sessions: { id: string; name: string }[];
     };
@@ -1239,7 +1254,13 @@ export class TestAgentProvider implements AgentProvider {
       await pause(2500);
       this.emit("item/completed", { item: { ...item, status: "completed", result: "ok" } });
     }
-    this.reply(turnId, "Game QA is waiting on its tests.");
+    // Asked to keep an eye on chats, it watches them, so it says when each one finishes.
+    if (said.startsWith("Will do."))
+      for (const name of ["Game QA", "HUD polish", "Release editor"]) {
+        const watched = sessions.find((session) => session.name === name);
+        if (watched) await this.supervisorControl({ kind: "watch", sessionId: watched.id });
+      }
+    this.reply(turnId, said);
   }
   private reply(turnId: string, text: string) {
     if (this.turnId !== turnId || this.closed) return;

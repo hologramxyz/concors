@@ -7,6 +7,7 @@ import { AgentMarkdown } from "@/agents/markdown";
 import { ChatStartContext } from "@/agents/start-note";
 import { ChatTopInsetContext } from "@/agents/top-inset";
 import { ChatFrameContext } from "@/agents/chat-frame";
+import { SupervisorBubblesContext } from "@/agents/bubbles";
 import { closedChatIds } from "@/agents/closed-chats";
 import { Button } from "@/components/ui/button";
 import { CompactLayoutContext } from "@/components/compact-layout";
@@ -158,15 +159,17 @@ export function SupervisorChat({
                       <ChatItemsListener value={hearItems}>
                         <ComposerSuggestionContext value={suggestion}>
                           <OneSendButtonContext value={popup}>
-                            <ChatPane
-                              key={project.id}
-                              project={project}
-                              tab={tab}
-                              node={pane}
-                              canEdit={connected}
-                              // The desktop's new-chat layout, and the phone's bottom composer.
-                              start={compact ? undefined : <></>}
-                            />
+                            <SupervisorBubblesContext value>
+                              <ChatPane
+                                key={project.id}
+                                project={project}
+                                tab={tab}
+                                node={pane}
+                                canEdit={connected}
+                                // The desktop's new-chat layout, and the phone's bottom composer.
+                                start={compact ? undefined : <></>}
+                              />
+                            </SupervisorBubblesContext>
                           </OneSendButtonContext>
                         </ComposerSuggestionContext>
                       </ChatItemsListener>

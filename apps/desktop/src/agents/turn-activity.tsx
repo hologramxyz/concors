@@ -37,7 +37,8 @@ export const TurnActivity = memo(
     before.history === next.history &&
     before.duration === next.duration &&
     before.interrupted === next.interrupted &&
-    before.renderRow === next.renderRow,
+    before.renderRow === next.renderRow &&
+    before.inset === next.inset,
 );
 function TurnActivityGroup({
   item,
@@ -46,6 +47,7 @@ function TurnActivityGroup({
   duration,
   interrupted = false,
   renderRow,
+  inset = false,
 }: {
   item: TimelineEntry;
   history: ConversationHistory;
@@ -54,6 +56,8 @@ function TurnActivityGroup({
   /** The turn was stopped before it ended. */
   interrupted?: boolean;
   renderRow: (row: TimelineEntry) => ReactNode;
+  /** In the Supervisor's bubbles: its rows in line with the bubbles, past the Supervisor's mark. */
+  inset?: boolean;
 }) {
   const [open, toggle] = useDisclosure(history, item.id);
   const failure = activityFailureLabel(rows);
@@ -77,7 +81,11 @@ function TurnActivityGroup({
   );
   return (
     <article aria-label="Turn activity" className="text-sm">
-      <div data-message-id={item.id} data-message-position={item.position}>
+      <div
+        data-message-id={item.id}
+        data-message-position={item.position}
+        className={inset ? "pl-7" : undefined}
+      >
         {/* Nothing done yet, so nothing to open: the header waits for the first call. */}
         {(label || failure) && (
           <button
@@ -101,13 +109,15 @@ function TurnActivityGroup({
       {sections.map(({ id, folded, rows: section }) =>
         folded ? (
           <Collapse key={id} open={open}>
-            <StepRun
-              id={id}
-              history={history}
-              rows={section}
-              renderRow={renderRow}
-              summed={split}
-            />
+            <div className={inset ? "pl-7" : undefined}>
+              <StepRun
+                id={id}
+                history={history}
+                rows={section}
+                renderRow={renderRow}
+                summed={split}
+              />
+            </div>
           </Collapse>
         ) : (
           <div key={id} className="my-5 space-y-5">

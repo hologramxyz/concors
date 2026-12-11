@@ -54,6 +54,10 @@ import {
   SnoozedContext,
 } from "@/supervisor/chat-cards";
 import { CompactLayoutContext } from "@/components/compact-layout";
+import { SidebarDot } from "@/workspace/sidebar-tabs";
+import { SupervisorMark } from "@/supervisor/supervisor-look";
+import { useSupervisorName } from "@/supervisor/supervisor-identity";
+import { samePlace, type BubblePlace } from "./bubbles";
 import { cn } from "cn";
 import { ProviderIcon } from "./provider-icon";
 import { MessageAttachments } from "./attachment-preview";
@@ -66,6 +70,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { FileLinkContext } from "@/files/context";
@@ -133,7 +138,8 @@ export const TimelineItem = memo(
     before.animate === next.animate &&
     before.final === next.final &&
     before.onFork === next.onFork &&
-    before.forkDisabled === next.forkDisabled,
+    before.forkDisabled === next.forkDisabled &&
+    samePlace(before.bubble, next.bubble),
 );
 function TimelineItemRow({
   item,
@@ -143,6 +149,7 @@ function TimelineItemRow({
   final = true,
   onFork,
   forkDisabled = false,
+  bubble,
 }: {
   item: TimelineEntry;
   workedFor?: string | undefined;
@@ -159,6 +166,8 @@ function TimelineItemRow({
   onFork?: ((turnId: string) => void) | undefined;
   /** The fork button stays in place but can't be used, as during a quick workspace save. */
   forkDisabled?: boolean;
+  /** In the Supervisor's chat, one of its messages: drawn as a bubble in its group. */
+  bubble?: BubblePlace | undefined;
 }) {
   const [open, setOpen] = useState(false);
   // A tool card's summary line, to tell when its command is cut off (set only for a tool card).
@@ -175,6 +184,35 @@ function TimelineItemRow({
     const message = item.kind === "user" ? splitSupervisorReferences(item.text) : null;
     // A turn under a second has no time worth showing; the activity row drops "0s" the same way.
     const worked = workedFor === "0s" ? undefined : workedFor;
+    const actions = item.kind === "assistant" && !running && (final || onFork || worked) && (
+      <div className="mt-2 flex items-center gap-2">
+        {final && <CopyButton text={item.text} />}
+        {onFork && (
+          <SidebarTooltip place="above" content="Fork from here">
+            <button
+              type="button"
+              aria-label="Fork from here"
+              disabled={forkDisabled}
+              className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+              onClick={() => onFork(item.turnId)}
+            >
+              <GitFork className="size-3.5" />
+            </button>
+          </SidebarTooltip>
+        )}
+        {worked && <span className="text-xs text-muted-foreground">Worked for {worked}</span>}
+      </div>
+    );
+    if (item.kind === "assistant" && bubble)
+      return (
+        <SupervisorBubble place={bubble} footer={actions}>
+          <article className="py-1">
+            <div className="chat-markdown break-words">
+              <AgentMarkdown item={item}>{item.text}</AgentMarkdown>
+            </div>
+          </article>
+        </SupervisorBubble>
+      );
     return (
       <article
         className={
@@ -221,25 +259,7 @@ function TimelineItemRow({
             <AgentMarkdown item={item}>{item.text}</AgentMarkdown>
           )}
         </div>
-        {item.kind === "assistant" && !running && (final || onFork || worked) && (
-          <div className="mt-2 flex items-center gap-2">
-            {final && <CopyButton text={item.text} />}
-            {onFork && (
-              <SidebarTooltip place="above" content="Fork from here">
-                <button
-                  type="button"
-                  aria-label="Fork from here"
-                  disabled={forkDisabled}
-                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                  onClick={() => onFork(item.turnId)}
-                >
-                  <GitFork className="size-3.5" />
-                </button>
-              </SidebarTooltip>
-            )}
-            {worked && <span className="text-xs text-muted-foreground">Worked for {worked}</span>}
-          </div>
-        )}
+        {actions}
       </article>
     );
   }
@@ -264,7 +284,14 @@ function TimelineItemRow({
         named
       />
     );
-  if (item.kind === "system" && item.origin) return <SupervisorNotice item={item} />;
+  if (item.kind === "system" && item.origin)
+    return bubble ? (
+      <SupervisorBubble place={bubble}>
+        <SupervisorNotice item={item} />
+      </SupervisorBubble>
+    ) : (
+      <SupervisorNotice item={item} />
+    );
   if (item.kind === "system") {
     const worked =
       item.id === `turn:${item.turnId}` && item.status === "completed" && /^\d+s$/.test(item.text)
@@ -783,6 +810,57 @@ function StepRow({
 }
 
 /**
+ * One of the Supervisor's messages in its chat: a bubble on the raised surface at the left, at most
+ * about two thirds of the column wide (the phone's whole width). The first of a group has the
+ * Supervisor's name and the time above it; the last has its small character beside it, at its
+ * foot. Its own controls, as a reply's Copy, sit under it.
+ */
+function SupervisorBubble({
+  place,
+  footer,
+  children,
+}: {
+  place: BubblePlace;
+  footer?: ReactNode;
+  children: ReactNode;
+}) {
+  const name = useSupervisorName();
+  const compact = useContext(CompactLayoutContext);
+  return (
+    <div
+      data-supervisor-bubble=""
+      data-bubble-first={place.first ? "" : undefined}
+      data-bubble-last={place.last ? "" : undefined}
+    >
+      <div className="flex items-end gap-2">
+        <span aria-hidden="true" className="flex w-5 shrink-0 justify-center">
+          {place.last && <SupervisorMark size={20} className="text-foreground" />}
+        </span>
+        <div className={cn("min-w-0", compact ? "flex-1" : "max-w-[70%]")}>
+          {place.first && (
+            <p className="mb-1 flex gap-2 text-xs text-muted-foreground">
+              <span>{name}</span>
+              <time dateTime={place.at}>{bubbleTime(place.at)}</time>
+            </p>
+          )}
+          <div className="rounded-lg bg-card px-3.5 py-1.5">{children}</div>
+        </div>
+      </div>
+      {footer && <div className="pl-7">{footer}</div>}
+    </div>
+  );
+}
+
+/** A bubble group's time: the clock today, the day and the clock before. */
+function bubbleTime(at: string) {
+  const date = new Date(at);
+  const clock = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return date.toDateString() === new Date().toDateString()
+    ? clock
+    : `${date.toLocaleDateString([], { month: "short", day: "numeric" })} ${clock}`;
+}
+
+/**
  * Supervisor's notice about a chat it watches, as the daemon wrote it. A request still open, one
  * answered since, a turn that ended, or a paused queue reads as one block or row instead, when its
  * chat and its shape can be read (see `pendingNotice`, `answeredNotice`, `finishedNotice` and
@@ -980,6 +1058,7 @@ function NeedsYouMessage({
           <span className="text-success">Done</span>
         ) : (
           <>
+            <SidebarDot dot="attention" />
             <span>Needs you</span>
             {open.length > 0 && <NeedsYouCount count={open.length} />}
           </>
