@@ -541,7 +541,11 @@ function SupervisorFloat({
           />
         </div>
       </div>
-      <div className="pointer-events-auto relative flex max-w-full min-w-0 flex-col items-center gap-1.5">
+      <div
+        // A toast drops below its name and avatar rather than cover them (see `UndoToast`).
+        data-toast-clear=""
+        className="pointer-events-auto relative flex max-w-full min-w-0 flex-col items-center gap-1.5"
+      >
         {avatar}
         <div className="flex max-w-full min-w-0 flex-col items-center rounded-lg border bg-popover/60 px-3 py-1 text-popover-foreground shadow-md backdrop-blur-md">
           <h1 data-bot-name="" className="max-w-full truncate text-sm font-medium">
