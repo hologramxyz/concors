@@ -1,0 +1,112 @@
+/*
+ * EXPLORATION ONLY: branch explore/design-language-v4, never merged.
+ *
+ * Brand palettes on Soft, switched by `?palette=` (direction.ts) as `data-palette` on the root.
+ * Mono is look-soft.css itself. Colours come only from the reference boards; a shade marked
+ * "derived" is the board colour moved in lightness until it passes contrast (references-v4.md).
+ *
+ * Each palette sets, for light: ink, paper (every light surface is mixed from these two), the
+ * brand fill and the text on it, and the brand line (focus rings and links, 4.5:1 on paper). For
+ * dark: the brand fill, the text on it and the line. Dark greys are the same neutral greys for
+ * every palette, so the brand is the only colour in dark mode besides the status marks.
+ */
+
+/* Signal: yellow, a fill with ink on it; the line is ink. Lilac is the text selection. */
+:root[data-design="soft"][data-palette="signal"] {
+  --dl-ink: #121212;
+  --dl-paper: #f5f6f8;
+  --dl-brand: #fbff53;
+  --dl-brand-ink: #121212;
+  --dl-brand-lift: #ffffff;
+  --dl-brand-line: var(--dl-ink);
+  --selection: #c1b7fe;
+}
+:root[data-design="soft"][data-palette="signal"].dark {
+  --dl-brand: #fbff53;
+  --dl-brand-ink: #121212;
+  --dl-brand-lift: #ffffff;
+  --dl-brand-line: #fbff53;
+}
+
+/* Cobalt: cobalt with white on it, and cobalt as the line; dark lifts it (derived #7a90ff). */
+:root[data-design="soft"][data-palette="cobalt"] {
+  --dl-ink: #121212;
+  --dl-paper: #f5f7ff;
+  --dl-brand: #002fa7;
+  --dl-brand-ink: #ffffff;
+  --dl-brand-lift: #000000;
+  --dl-brand-line: #002fa7;
+}
+:root[data-design="soft"][data-palette="cobalt"].dark {
+  --dl-brand: #7a90ff;
+  --dl-brand-ink: #121212;
+  --dl-brand-lift: #ffffff;
+  --dl-brand-line: #7a90ff;
+}
+
+/* Morph: lime, a fill with ink on it; the line is ink. Sage tints the text selection. */
+:root[data-design="soft"][data-palette="morph"] {
+  --dl-ink: #121212;
+  --dl-paper: #ffffff;
+  --dl-brand: #c9f34f;
+  --dl-brand-ink: #121212;
+  --dl-brand-lift: #ffffff;
+  --dl-brand-line: var(--dl-ink);
+  --selection: color-mix(in srgb, #95a175 55%, var(--dl-paper));
+}
+:root[data-design="soft"][data-palette="morph"].dark {
+  --dl-brand: #c9f34f;
+  --dl-brand-ink: #121212;
+  --dl-brand-lift: #ffffff;
+  --dl-brand-line: #c9f34f;
+}
+
+/* Petrol: lime, a fill with ink on it; petrol is the line (14.9:1 on its paper). */
+:root[data-design="soft"][data-palette="petrol"] {
+  --dl-ink: #121212;
+  --dl-paper: #edf7f5;
+  --dl-brand: #d0ff71;
+  --dl-brand-ink: #121212;
+  --dl-brand-lift: #ffffff;
+  --dl-brand-line: #092426;
+}
+:root[data-design="soft"][data-palette="petrol"].dark {
+  --dl-brand: #d0ff71;
+  --dl-brand-ink: #121212;
+  --dl-brand-lift: #ffffff;
+  --dl-brand-line: #d0ff71;
+}
+
+/* Vermilion: a fill with ink on it (white misses 4.5:1); the line is derived: #c4300e in light,
+   #fb5a3a in dark (the board shade reads 4.2:1 on menus). */
+:root[data-design="soft"][data-palette="vermilion"] {
+  --dl-ink: #181818;
+  --dl-paper: #f8f8f9;
+  --dl-brand: #fb401b;
+  --dl-brand-ink: #181818;
+  --dl-brand-lift: #ffffff;
+  --dl-brand-line: #c4300e;
+}
+:root[data-design="soft"][data-palette="vermilion"].dark {
+  --dl-brand: #fb401b;
+  --dl-brand-ink: #121212;
+  --dl-brand-lift: #ffffff;
+  --dl-brand-line: #fb5a3a;
+}
+
+/* Fine: periwinkle, deepened for light (derived #5560a8, white on it) and lifted for dark
+   (derived #8a93d6, ink on it); the board's own shade misses 4.5:1 both ways. */
+:root[data-design="soft"][data-palette="fine"] {
+  --dl-ink: #121212;
+  --dl-paper: #f7f7f7;
+  --dl-brand: #5560a8;
+  --dl-brand-ink: #ffffff;
+  --dl-brand-lift: #000000;
+  --dl-brand-line: #5560a8;
+}
+:root[data-design="soft"][data-palette="fine"].dark {
+  --dl-brand: #8a93d6;
+  --dl-brand-ink: #121212;
+  --dl-brand-lift: #ffffff;
+  --dl-brand-line: #8a93d6;
+}

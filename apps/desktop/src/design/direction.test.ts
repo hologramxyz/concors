@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pickDesignDirection } from "./direction";
+import { pickDesignDirection, pickDesignPalette } from "./direction";
 
 // EXPLORATION ONLY: the design language switch on explore/design-language*.
 describe("pickDesignDirection", () => {
@@ -25,5 +25,22 @@ describe("pickDesignDirection", () => {
     expect(pickDesignDirection(null, "terminal")).toEqual({ direction: null, remember: undefined });
     expect(pickDesignDirection(null, "glass")).toEqual({ direction: null, remember: undefined });
     expect(pickDesignDirection(null, "z")).toEqual({ direction: null, remember: undefined });
+  });
+});
+
+describe("pickDesignPalette", () => {
+  it("is mono when nothing was picked", () => {
+    expect(pickDesignPalette(null, null)).toEqual({ palette: "mono", remember: undefined });
+  });
+  it("switches to and remembers a palette from the address", () => {
+    expect(pickDesignPalette(" Signal ", "cobalt")).toEqual({
+      palette: "signal",
+      remember: "signal",
+    });
+  });
+  it("keeps the remembered palette, and ignores unknown values", () => {
+    expect(pickDesignPalette(null, "petrol")).toEqual({ palette: "petrol", remember: undefined });
+    expect(pickDesignPalette("teal", "fine")).toEqual({ palette: "fine", remember: undefined });
+    expect(pickDesignPalette(null, "teal")).toEqual({ palette: "mono", remember: undefined });
   });
 });

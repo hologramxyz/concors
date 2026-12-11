@@ -21,6 +21,13 @@
      window's canvas one more. */
   --dl-ink: #1c1c1e;
   --dl-paper: #ffffff;
+  /* The brand (palettes.css; mono is ink): a fill with --dl-brand-ink text on it, and a line
+     (focus rings, links) that reads on paper. A light brand's line is the ink. */
+  --dl-brand: var(--dl-ink);
+  --dl-brand-ink: var(--dl-paper);
+  --dl-brand-line: var(--dl-ink);
+  --dl-brand-lift: #000000; /* white text on the brand: hover darkens */
+  --link: var(--dl-brand-line);
   --background: color-mix(in srgb, var(--dl-ink) 5%, var(--dl-paper)); /* the work area */
   --foreground: var(--dl-ink);
   --card: var(--dl-paper);
@@ -34,7 +41,7 @@
   --input: color-mix(in srgb, var(--dl-ink) 10%, transparent);
   --raised-fill: color-mix(in srgb, var(--dl-ink) 5%, transparent);
   --accent: color-mix(in srgb, var(--dl-ink) 4%, transparent);
-  --ring: var(--link);
+  --ring: var(--dl-brand-line);
   --sidebar: color-mix(in srgb, var(--dl-ink) 10%, var(--dl-paper)); /* the window's canvas */
   --sidebar-foreground: color-mix(in srgb, var(--dl-ink) 85%, var(--dl-paper));
   --sidebar-accent: var(--dl-paper);
@@ -117,8 +124,8 @@
   --dl-switch-edge: var(--dl-press);
   --dl-switch-radius: 999px;
   --dl-switch-pad: 3px;
-  --dl-switch-thumb: var(--foreground);
-  --dl-switch-thumb-ink: #ffffff;
+  --dl-switch-thumb: var(--dl-brand);
+  --dl-switch-thumb-ink: var(--dl-brand-ink);
   --dl-switch-thumb-shadow: 0 0 #0000;
   --dl-switch-thumb-radius: 999px;
 
@@ -182,8 +189,12 @@
   --input: rgb(255 255 255 / 0.1);
   --raised-fill: rgb(255 255 255 / 0.06);
   --accent: rgb(255 255 255 / 0.05);
-  --ring: var(--foreground);
-  --link: var(--foreground);
+  --dl-brand: #ededed;
+  --dl-brand-ink: #121212;
+  --dl-brand-line: #ededed;
+  --dl-brand-lift: #ffffff;
+  --ring: var(--dl-brand-line);
+  --link: var(--dl-brand-line);
   --sidebar: #121212; /* the window's canvas */
   --sidebar-foreground: #b8b8b8;
   --sidebar-accent: #262626;
@@ -196,7 +207,6 @@
   --dl-composer-bg: rgb(44 44 44 / 0.85);
   --dl-composer-solid: #2c2c2c;
   --dl-composer-edge: 0 0 0 1px rgb(255 255 255 / 0.14);
-  --dl-switch-thumb-ink: #121212;
   --dl-hover-fill: rgb(255 255 255 / 0.05);
   --dl-picked-edge: inset 0 0 0 1px rgb(255 255 255 / 0.22);
 }
@@ -211,10 +221,18 @@
   border-radius: 999px;
 }
 :root[data-design="soft"] nav[aria-label="Primary"] .bg-sidebar-accent {
-  background-color: var(--foreground);
+  background-color: var(--dl-brand);
 }
 :root[data-design="soft"] nav[aria-label="Primary"] :is(.bg-sidebar-accent, .bg-sidebar-accent *) {
-  color: var(--background);
+  color: var(--dl-brand-ink);
+}
+/* Settings' own sidebar: its current page is the same brand pill. */
+:root[data-design="soft"] nav[aria-label="Settings"] .rounded-md {
+  border-radius: 999px;
+}
+:root[data-design="soft"] nav[aria-label="Settings"] [aria-current="page"] {
+  background-color: var(--dl-brand);
+  color: var(--dl-brand-ink);
 }
 
 /* The Supervisor's summary: one surface in the card tone. */
@@ -348,4 +366,39 @@
 }
 :root[data-design="soft"] .chat-markdown :is(h1, h2, h3, h4) {
   font-size: var(--dl-text-ui);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Brand (round 4)
+ *
+ * The brand colour is the primary action, the selected sidebar pill, the List/Board switch, focus
+ * rings, links and the Needs you count, and nothing else: the shared primary token stays ink, as
+ * status dots, spinners and avatars draw with it and a light brand cannot be a mark on paper. The count is a small brand pill with the number on it,
+ * so a light brand (yellow, lime) is always a fill with ink on it, never a thin mark on paper. In
+ * the selected sidebar pill the count turns over: the brand's ink with the brand on it.
+ * --------------------------------------------------------------------------------------------- */
+:root[data-design="soft"] [data-slot="button"][data-variant="default"] {
+  background-color: var(--dl-brand);
+  color: var(--dl-brand-ink);
+}
+:root[data-design="soft"] [data-slot="button"][data-variant="default"]:hover:not(:disabled) {
+  /* Hovered, the fill moves away from its text colour, so the pair only gains contrast. */
+  background-color: color-mix(in srgb, var(--dl-brand) 88%, var(--dl-brand-lift));
+}
+:root[data-design="soft"] :is([data-needs-you-count], [data-needs-you-label]) {
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding-inline: 6px;
+  border-radius: 999px;
+  background-color: var(--dl-brand);
+  color: var(--dl-brand-ink);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-design="soft"] :is([data-needs-you-count], [data-needs-you-label])::before {
+  display: none;
+}
+:root[data-design="soft"] nav[aria-label="Primary"] .bg-sidebar-accent [data-needs-you-count] {
+  background-color: var(--dl-brand-ink);
+  color: var(--dl-brand);
 }

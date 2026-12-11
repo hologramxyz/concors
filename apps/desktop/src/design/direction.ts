@@ -8,6 +8,10 @@
  * remembered from an earlier round (a, b, c, glass, midnight, bright, linear, terminal) is ignored, so it falls back
  * to today's.
  *
+ * Round 4 adds brand palettes on Soft: `?palette=mono`, `signal`, `cobalt`, `morph`, `petrol`,
+ * `vermilion` or `fine` sets `data-palette` on the root and is remembered the same way; mono is the
+ * default.
+ *
  * A look is a token, type and motion layer: it changes no behaviour, copy or layout logic. Once one
  * is picked this module and the attribute go away, and the winning values move into the real
  * tokens in styles.css.
@@ -36,24 +40,65 @@ export function pickDesignDirection(
   return { direction: isDirection(stored) ? stored : null, remember: undefined };
 }
 
-/** Sets the root attribute from the address and local storage. */
-export function applyDesignDirection() {
-  let stored: string | null = null;
+export const DESIGN_PALETTES = [
+  "mono",
+  "signal",
+  "cobalt",
+  "morph",
+  "petrol",
+  "vermilion",
+  "fine",
+] as const;
+export type DesignPalette = (typeof DESIGN_PALETTES)[number];
+
+export const DESIGN_PALETTE_KEY = "concors.design-palette.explore";
+
+const isPalette = (value: string | null | undefined): value is DesignPalette =>
+  DESIGN_PALETTES.some((palette) => palette === value);
+
+/** The palette to show, and what to remember, the same way as the direction; mono by default. */
+export function pickDesignPalette(
+  param: string | null,
+  stored: string | null,
+): { palette: DesignPalette; remember: DesignPalette | undefined } {
+  const asked = param?.trim().toLowerCase();
+  if (isPalette(asked)) return { palette: asked, remember: asked };
+  return { palette: isPalette(stored) ? stored : "mono", remember: undefined };
+}
+
+const read = (key: string) => {
   try {
-    stored = window.localStorage.getItem(DESIGN_DIRECTION_KEY);
+    return window.localStorage.getItem(key);
   } catch {
     // Storage can be unavailable; the address alone still picks for this load.
+    return null;
   }
-  const { direction, remember } = pickDesignDirection(
-    new URLSearchParams(window.location.search).get("design"),
-    stored,
-  );
+};
+const write = (key: string, value: string | null | undefined) => {
   try {
-    if (remember === null) window.localStorage.removeItem(DESIGN_DIRECTION_KEY);
-    else if (remember) window.localStorage.setItem(DESIGN_DIRECTION_KEY, remember);
+    if (value === null) window.localStorage.removeItem(key);
+    else if (value) window.localStorage.setItem(key, value);
   } catch {
     // As above.
   }
-  if (direction) document.documentElement.dataset["design"] = direction;
-  else delete document.documentElement.dataset["design"];
+};
+
+/** Sets the root attributes from the address and local storage. */
+export function applyDesignDirection() {
+  const search = new URLSearchParams(window.location.search);
+  const { direction, remember } = pickDesignDirection(
+    search.get("design"),
+    read(DESIGN_DIRECTION_KEY),
+  );
+  write(DESIGN_DIRECTION_KEY, remember);
+  const picked = pickDesignPalette(search.get("palette"), read(DESIGN_PALETTE_KEY));
+  write(DESIGN_PALETTE_KEY, picked.remember);
+  const root = document.documentElement;
+  if (direction) {
+    root.dataset["design"] = direction;
+    root.dataset["palette"] = picked.palette;
+  } else {
+    delete root.dataset["design"];
+    delete root.dataset["palette"];
+  }
 }

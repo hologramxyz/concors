@@ -26,6 +26,7 @@ for (const colorScheme of ["light", "dark"] as const)
       if (design !== "off")
         await frame.locator("html").evaluate((root, value) => {
           root.dataset["design"] = value;
+          root.dataset["palette"] = "mono";
         }, design);
       await page.waitForTimeout(800);
       const folder = design === "off" ? "baseline" : "soft-mono";
