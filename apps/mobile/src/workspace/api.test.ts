@@ -34,6 +34,7 @@ it("dispatches only the explicit GitHub and machine metadata methods", async () 
   const calls: MobileApiCall[] = [
     { method: "teamHome", args: [] },
     { method: "teamRoom", args: ["team", "room"] },
+    { method: "teamKanban", args: ["team", { action: "list" }] },
     {
       method: "sendTeamMessage",
       args: ["team", "room", { id: "id", text: "hello", binding: null }],

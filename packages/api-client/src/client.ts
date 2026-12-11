@@ -16,7 +16,7 @@ import {
   GitHubPreparedSchema,
 } from "./github.ts";
 import type { DesktopUpdate, DevelopmentTools } from "./schemas.ts";
-import type { z } from "zod";
+import { z } from "zod";
 
 import { ApiError, ApiNetworkError } from "./errors.ts";
 import {
@@ -753,8 +753,22 @@ export class ApiClient {
       })
     ).data;
   }
-  async teamRoom(id: string, room: string) {
-    return (await this.#request("GET", this.teamRoomPath(id, room), { schema: roomView })).data;
+  async teamKanban(id: string, input: unknown) {
+    return (
+      await this.#request("POST", "/api/v1/team/" + encodeURIComponent(id) + "/kanban", {
+        body: input,
+        schema: z.record(z.string(), z.unknown()),
+      })
+    ).data;
+  }
+  async teamRoom(id: string, room: string, before?: string | null) {
+    return (
+      await this.#request(
+        "GET",
+        this.teamRoomPath(id, room) + (before ? "?before=" + encodeURIComponent(before) : ""),
+        { schema: roomView },
+      )
+    ).data;
   }
   async sendTeamMessage(
     id: string,
@@ -768,14 +782,18 @@ export class ApiClient {
     id: string,
     machine: string,
     project: string,
-    state: "claimed" | "done" | "failed",
+    state: "claimed" | "manual" | "done" | "failed",
     /** What a read returned, or why it failed, for the agent to answer from. */
     result?: string | null,
   ) {
     return (
       await this.#request("POST", "/api/v1/team/actions/" + encodeURIComponent(id), {
         body: { machine, project, state, ...(result == null ? {} : { result }) },
-        schema: teamReceipt.extend({ operation: teamOperation }),
+        schema: teamReceipt.extend({
+          operation: teamOperation,
+          teamId: z.uuid().optional(),
+          userId: z.string().optional(),
+        }),
       })
     ).data;
   }

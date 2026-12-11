@@ -70,6 +70,7 @@ export const teamView = z.object({
       people: id.array(),
       bots: id.array(),
       // When its latest message arrived; older servers leave it out.
+      lastMentionAt: z.string().nullish(),
       lastAt: z.string().nullable().default(null),
     }),
   ),
@@ -89,6 +90,7 @@ export const teamView = z.object({
       botId: id.nullable(),
       userId: id.nullable().default(null),
       description: z.string().nullable(),
+      assigneeId: id.nullish(),
       stage: taskStage,
       createdAt: z.string().optional(),
     }),
@@ -132,6 +134,7 @@ export const teamReaction = z.object({
 });
 export type TeamReaction = z.infer<typeof teamReaction>;
 export const roomView = z.object({
+  before: z.uuid().nullish(),
   messages: z.array(
     z.object({
       id,
@@ -196,6 +199,14 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
     title: z.string().min(1).max(120),
     description: z.string().max(4000).optional(),
     stage: taskStage,
+    assigneeId: id.nullish(),
+  }),
+  z.object({
+    kind: z.literal("update_task"),
+    id: z.uuid(),
+    title: z.string().min(1).max(120).optional(),
+    description: z.string().max(4000).optional(),
+    assigneeId: id.nullish(),
   }),
   z.object({ kind: z.literal("move_task"), id: z.uuid(), stage: taskStage }),
   z.object({
