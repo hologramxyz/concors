@@ -4,10 +4,9 @@ import {
   type SupervisorStatusItem,
 } from "@concors/protocol";
 import { requestShape, shellCommand } from "./risk.ts";
-import { pickLine } from "./status.ts";
 
 /*
- * The Supervisor's answers in plain words: what needs the person, its pick and why, what finished and
+ * The Supervisor's answers in plain words: what needs the person and why, what finished and
  * what is still running, a few sentences per topic and never a command. Written from the daemon's
  * own facts (the fixed rules' safe or risky, the pick step's pick), so an answer can never call a
  * risky request safe; `proseProblems` checks that it does not.
@@ -197,39 +196,23 @@ export const requestNoun = (item: SupervisorStatusItem) =>
   item.noun ?? (item.kind === "question" ? `${item.chat}'s question` : `${item.chat}'s request`);
 
 /**
- * One sentence about an item that waits on the person: what it wants, the pick and why. The pick
- * is the Supervisor's own word, not the agent's: a paragraph of its own after the sentence, which
- * the app shows as a line of its own (see `pickLine`).
+ * One sentence about an item that waits on the person: what it wants, and why when it is their
+ * call. Never the pick: each item's card under the message shows its own.
  */
 function waitingSentence(item: SupervisorStatusItem): string {
   const what = `${item.chat} ${item.plain ?? item.text.replace(/\.$/, "")}`;
   if (item.kind === "failure") return `${item.chat} stopped with an error.`;
   if (item.kind === "paused") return `${what.replace(/\.$/, "")}.`;
-  // A question is never "safe to allow" nor "your call": what it asks, and the pick.
-  if (item.kind === "question") return `${what}.${item.pick ? `\n\n${pickLine(item.pick)}` : ""}`;
+  // A question is never "safe to allow" nor "your call": what it asks.
+  if (item.kind === "question") return `${what}.`;
   if (item.group === "need-you") return `${what}, safe to allow.`;
-  // Risky: never called safe. The pick, when it is to decline, with why in words.
-  if (item.pick === "decline")
-    return `${what}; I'd decline${item.why ? `, ${clause(item.why)}` : ""}.`;
+  // Risky: never called safe, with why in words.
   return `${what}, which needs your call${item.why ? `: ${clause(item.why)}` : ""}.`;
 }
 
 /** "Game QA and HUD polish", "Game QA, HUD polish and Notes". */
 const names = (list: readonly string[]) =>
   list.length <= 1 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
-
-/** Whether a sentence ends with the Supervisor's pick, a paragraph of its own. */
-const endsWithPick = (sentence: string) => /\n\nMy pick: [^\n]*$/.test(sentence);
-
-/** A topic's sentences as text: one paragraph, broken after each that ends with the pick. */
-const paragraph = (sentences: readonly string[]) =>
-  sentences.reduce(
-    (text, sentence, index) =>
-      index === 0
-        ? sentence
-        : `${text}${endsWithPick(sentences[index - 1] ?? "") ? "\n\n" : " "}${sentence}`,
-    "",
-  );
 
 /** A topic's sentences, at most `TOPIC_SENTENCES`: the first ones, then how many more. */
 function topic(sentences: string[], more: (n: number) => string): string[] {
@@ -239,8 +222,8 @@ function topic(sentences: string[], more: (n: number) => string): string[] {
 }
 
 /**
- * The status answer: what needs the person (each with the pick and why), what finished, and what
- * is still running, one short paragraph each.
+ * The status answer: what needs the person (each with why when it is their call), what finished,
+ * and what is still running, one short paragraph each. The picks are on the cards under it.
  */
 export function statusProse(items: readonly SupervisorStatusItem[]): string {
   const waiting = items.filter((item) => item.group === "need-you" || item.group === "your-call");
@@ -275,7 +258,7 @@ export function statusProse(items: readonly SupervisorStatusItem[]): string {
       `${names(rest ? [...shown, `${rest} more`] : shown)} ${working.length === 1 ? "is" : "are"} still working.`,
     ]);
   }
-  return paragraphs.map(paragraph).join("\n\n");
+  return paragraphs.map((sentences) => sentences.join(" ")).join("\n\n");
 }
 
 /**

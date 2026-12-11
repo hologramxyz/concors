@@ -86,12 +86,14 @@ test("opening the Supervisor answers in plain words with chat cards, answers not
     const log = popup.getByRole("log", { name: "Chat timeline" });
     const answer = answerAbout(page, log, cleanup.notes);
     await expect(answer).toBeVisible({ timeout: 20_000 });
-    // Prose: what needs the person with the pick and why, then what is still running; at most
-    // three sentences a topic, never a command, never a risky request called safe.
+    // Prose: what needs the person and why, then what is still running; at most three sentences a
+    // topic, never a command, never a risky request called safe, and never a pick: each card says
+    // its own.
     const paragraphs = await paragraphsOf(answer);
     expect(paragraphs[0]).toBe(
-      "Game QA wants to run its tests, safe to allow. Release editor wants to push to main; I'd decline, it changes git history or the remote, so check the branch before you answer.",
+      "Game QA wants to run its tests, safe to allow. Release editor wants to push to main, which needs your call: it changes git history or the remote, so check the branch before you answer.",
     );
+    await expect(answer.locator("[data-answer-text]")).not.toContainText("My pick");
     expect(paragraphs.at(-1)).toMatch(/HUD polish is still working\.$/);
     for (const paragraph of paragraphs)
       expect(paragraph.split(/(?<=[.!?])\s+/).length).toBeLessThanOrEqual(3);
@@ -108,7 +110,8 @@ test("opening the Supervisor answers in plain words with chat cards, answers not
     await expect(cards).toHaveCount(3);
     const qa = answer.locator(`[data-chat-card="${cleanup.tests}"]`);
     await expect(qa.getByRole("button").first()).toContainText("Game QA");
-    await expect(qa.locator("[data-chat-card-state]")).toHaveText("Needs you");
+    // Its pick on its second line, once the Supervisor has one; until then, where it stands.
+    await expect(qa.locator("[data-chat-card-state]")).toHaveText(/^(?:Needs you|My pick: allow)$/);
     await expect(
       answer.locator(`[data-chat-card="${cleanup.ui}"] [data-chat-card-state]`),
     ).toHaveText("Working");

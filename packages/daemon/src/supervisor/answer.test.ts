@@ -61,7 +61,7 @@ describe("plain words for a request", () => {
 });
 
 describe("the status answer", () => {
-  it("says what needs the person, the pick and why, what finished and what still runs", () => {
+  it("says what needs the person and why, what finished and what still runs, never the pick", () => {
     const text = statusProse([
       item({}),
       push,
@@ -70,7 +70,7 @@ describe("the status answer", () => {
     ]);
     expect(text).toBe(
       [
-        "Game QA wants to run its tests, safe to allow. Release editor wants to push to main; I'd decline, it changes git history or the remote, so check the branch before you answer.",
+        "Game QA wants to run its tests, safe to allow. Release editor wants to push to main, which needs your call: it changes git history or the remote, so check the branch before you answer.",
         "Notes finished, 2 files changed.",
         "HUD polish is still working.",
       ].join("\n\n"),
@@ -129,9 +129,7 @@ describe("a question's wording", () => {
       why: group === "your-call" ? "It needs an answer in your own words." : undefined,
     });
   it("says what it asks and the pick, never safe to allow or the person's call", () => {
-    expect(statusProse([question("need-you", "Blue")])).toBe(
-      'Colour choice asks "Which color?".\n\nMy pick: Blue',
-    );
+    expect(statusProse([question("need-you", "Blue")])).toBe('Colour choice asks "Which color?".');
     expect(statusProse([question("your-call")])).toBe('Colour choice asks "Which color?".');
     for (const group of ["need-you", "your-call"] as const) {
       const said = [
@@ -147,13 +145,10 @@ describe("a question's wording", () => {
       `- [Colour choice](concors://session/00000000-0000-4000-8000-000000000002) in Star Catcher asks "Which color?". My pick: Blue`,
     );
   });
-  it("gives the pick a paragraph of its own, which has no full stop", () => {
+  it("leaves every pick to the cards", () => {
     const tests = item({});
-    expect(statusProse([question("need-you", "Blue"), tests])).toBe(
-      'Colour choice asks "Which color?".\n\nMy pick: Blue\n\nGame QA wants to run its tests, safe to allow.',
-    );
-    expect(statusProse([tests, question("need-you", "Blue")])).toBe(
-      'Game QA wants to run its tests, safe to allow. Colour choice asks "Which color?".\n\nMy pick: Blue',
+    expect(statusProse([question("need-you", "Blue"), tests, push])).not.toMatch(
+      /my pick|I'd decline/i,
     );
   });
   it("leaves approvals their safe to allow and your call", () => {

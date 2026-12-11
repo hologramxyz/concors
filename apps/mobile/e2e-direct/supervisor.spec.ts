@@ -371,7 +371,7 @@ test("the phone's Supervisor sheet answers in plain words with chat cards and on
     // In plain words, with a card per chat; each card a 44pt target.
     const said = status.locator("[data-answer-text] p").first();
     await expect(said).toContainText("Game QA wants to run its tests, safe to allow.");
-    await expect(said).toContainText("Release editor wants to push to main; I'd decline");
+    await expect(said).toContainText("Release editor wants to push to main, which needs your call");
     const qa = status.locator(`[data-chat-card="${cleanup.tests}"]`);
     const card = qa.getByRole("button", { name: /Game QA/ });
     expect((await card.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
