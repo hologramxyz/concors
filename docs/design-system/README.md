@@ -117,7 +117,8 @@ weight and text strength, not size.
 
 Menus, popovers, hover cards and tooltips open in 80ms (from 0.98 scale and a fade) and close in
 60ms (`--ds-motion-duration-menu-in`, `-menu-out`). Hover colours change in 150ms. Expanding and
-collapsing is 200ms ease-out on height with a fade (`ds-expand`). Under reduced motion every
+collapsing is 200ms ease-out on height with a fade (`ds-expand`). Dialogs open in 220ms and close
+in 120ms, so a shortcut pressed right after closing one still lands. Under reduced motion every
 duration is 0.
 
 ### Naming
