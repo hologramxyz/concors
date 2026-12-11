@@ -452,8 +452,8 @@ test("a Needs you card on the Board opens its review from anywhere but its butto
     await page.keyboard.press("Tab");
     await expect(row.getByRole("button", { name: "Decline", exact: true })).toBeFocused();
 
-    // The card counts what the group does, and its arrows reach every row, oldest first: the
-    // list's last row is its first.
+    // The card counts what the group does, and its arrows reach every row in the List's order:
+    // the list's first row is its first.
     await expect(needsYou.getByText("3", { exact: true })).toBeVisible();
     await expect(needsYou.locator("[data-overview-needs-row]")).toHaveCount(3);
     const listed = await needsYou
@@ -462,7 +462,7 @@ test("a Needs you card on the Board opens its review from anywhere but its butto
         rows.map((row) => row.querySelector("[data-overview-review]")?.getAttribute("aria-label")),
       );
     await needsYou
-      .getByRole("button", { name: listed.at(-1) ?? "" })
+      .getByRole("button", { name: listed[0] ?? "" })
       .click({ position: { x: 8, y: 6 } });
     const status = card.getByRole("status");
     const next = card.getByRole("button", { name: "Next item" });
@@ -473,7 +473,7 @@ test("a Needs you card on the Board opens its review from anywhere but its butto
       if (i < 3) await next.click();
     }
     await expect(next).toBeDisabled();
-    expect(reached.map((line) => `Review ${line}`)).toEqual([...listed].reverse());
+    expect(reached.map((line) => `Review ${line}`)).toEqual(listed);
     for (let i = 2; i >= 1; i--) {
       await card.getByRole("button", { name: "Previous item" }).click();
       await expect(status).toHaveText(`Needs you ${i} of 3`);

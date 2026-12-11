@@ -49,6 +49,7 @@ import {
   cardChats,
   cardWorkspace,
   LatestAnswerContext,
+  NeedsYouOrderContext,
   ReviewChatContext,
 } from "@/supervisor/chat-cards";
 import { CompactLayoutContext } from "@/components/compact-layout";
@@ -894,7 +895,7 @@ function StatusMessage({ item }: { item: TimelineEntry }) {
     <article aria-label="Supervisor status" data-status-message="" className="space-y-2.5 py-1">
       {waiting.length ? (
         <>
-          <NeedsYouMessage items={waiting} />
+          <NeedsYouMessage itemId={item.id} at={item.createdAt} items={waiting} />
           {rest.length > 0 && (
             <div data-answer-text="" className="chat-markdown break-words">
               <AgentMarkdown>{rest.join("\n\n")}</AgentMarkdown>
@@ -923,8 +924,24 @@ function StatusMessage({ item }: { item: TimelineEntry }) {
  * line is one button, tinted on hover and focus as a List row is: it opens the Needs you dialog on
  * that item, or its chat once it no longer waits, and on a phone, which has no dialog.
  */
-function NeedsYouMessage({ items }: { items: readonly SupervisorStatusItem[] }) {
+function NeedsYouMessage({
+  itemId,
+  at,
+  items,
+}: {
+  itemId: string;
+  at: string;
+  items: readonly SupervisorStatusItem[];
+}) {
   const several = new Set(items.map((entry) => entry.workspace)).size > 1;
+  // Its chats in its order: the dialog steps through them so, and the page's pill follows the
+  // newest message.
+  const sessions = useMemo(() => items.map((entry) => entry.sessionId), [items]);
+  const register = useContext(NeedsYouOrderContext);
+  useEffect(() => {
+    register?.(itemId, at, sessions);
+    return () => register?.(itemId, at, null);
+  }, [register, itemId, at, sessions]);
   return (
     <section aria-label="Needs you" data-needs-you-message="" className="text-ui">
       <h3 className="mb-1 flex items-center gap-1.5 font-medium text-foreground">
@@ -933,7 +950,12 @@ function NeedsYouMessage({ items }: { items: readonly SupervisorStatusItem[] }) 
       </h3>
       <ul className="-mx-2">
         {items.map((entry) => (
-          <NeedsYouLine key={entry.id} entry={entry} workspace={several ? entry.workspace : ""} />
+          <NeedsYouLine
+            key={entry.id}
+            entry={entry}
+            order={sessions}
+            workspace={several ? entry.workspace : ""}
+          />
         ))}
       </ul>
     </section>
@@ -944,7 +966,15 @@ function NeedsYouMessage({ items }: { items: readonly SupervisorStatusItem[] }) 
 const lineWords = (entry: SupervisorStatusItem) =>
   (entry.plain ?? entry.text).trim().replace(/\.$/, "");
 
-function NeedsYouLine({ entry, workspace }: { entry: SupervisorStatusItem; workspace: string }) {
+function NeedsYouLine({
+  entry,
+  order,
+  workspace,
+}: {
+  entry: SupervisorStatusItem;
+  order: readonly string[];
+  workspace: string;
+}) {
   const agent = useAgents().find((a) => a.id === entry.sessionId);
   const review = useContext(ReviewChatContext);
   const openChat = useContext(SessionLinkContext);
@@ -955,7 +985,7 @@ function NeedsYouLine({ entry, workspace }: { entry: SupervisorStatusItem; works
         type="button"
         aria-haspopup={review ? "dialog" : undefined}
         onClick={() => {
-          if (!review?.(entry.sessionId)) openChat?.(entry.sessionId);
+          if (!review?.(entry.sessionId, order)) openChat?.(entry.sessionId);
         }}
         className={cn(
           "mobile-tap-target flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1.5 text-left outline-none",

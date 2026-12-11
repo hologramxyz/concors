@@ -52,6 +52,17 @@ export function cardWorkspace(
 
 /**
  * Opens the Needs you dialog on a chat's waiting item, from a line of the Supervisor's Needs you
- * message; false when that chat no longer waits. Absent on a phone, which has no dialog.
+ * message, stepping through the message's chats in its order; false when that chat no longer
+ * waits. Absent on a phone, which has no dialog.
  */
-export const ReviewChatContext = createContext<((sessionId: string) => boolean) | null>(null);
+export const ReviewChatContext = createContext<
+  ((sessionId: string, order: readonly string[]) => boolean) | null
+>(null);
+
+/**
+ * Tells the Supervisor's page what a Needs you message lists, its chats in order (null once it is
+ * gone), so its "Needs you N" pill opens the dialog on the first item of the newest one.
+ */
+export const NeedsYouOrderContext = createContext<
+  ((itemId: string, at: string, sessions: readonly string[] | null) => void) | null
+>(null);

@@ -813,3 +813,71 @@ test("with no chats at all, Overview shows its four groups at 0, and the Supervi
     daemon.close();
   }
 });
+
+test("the Needs you dialog steps through items in the order of the list it was opened from", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const cleanup = await seedSupervisorWorkspaces(url, { delegate: false });
+  const daemon = await connect();
+  try {
+    // A permission, a plan and a question wait, in two workspaces.
+    for (const [sessionId, text] of [
+      [cleanup.tests, "Please approve the test command"],
+      [cleanup.notes, "primitive-plan"],
+      [cleanup.ui, "I have a question"],
+    ] as const) {
+      await daemon.send(sessionId, text);
+      await expect.poll(() => daemon.agent(sessionId)?.status).toBe("needs_input");
+    }
+    const popup = await openPopup(page);
+    const log = popup.getByRole("log", { name: "Chat timeline" });
+    const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
+    const position = dialog.getByRole("status");
+    // The Supervisor's Needs you message: line N of 3 opens "N of 3", on that line's chat.
+    const message = log.locator("[data-needs-you-message]").last();
+    const lines = message.locator("[data-needs-you-line]");
+    await expect(lines).toHaveCount(3, { timeout: 20_000 });
+    for (let index = 0; index < 3; index += 1) {
+      const line = lines.nth(index);
+      const chat = (await line.locator(".font-medium").textContent()) ?? "";
+      await line.getByRole("button").click();
+      await expect(position).toHaveText(`Needs you ${index + 1} of 3`);
+      await expect(dialog).toContainText(chat);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+    }
+    // Next from line 1 goes to line 2's chat.
+    const second = (await lines.nth(1).locator(".font-medium").textContent()) ?? "";
+    await lines.first().getByRole("button").click();
+    await dialog.getByRole("button", { name: "Next item" }).click();
+    await expect(position).toHaveText("Needs you 2 of 3");
+    await expect(dialog).toContainText(second);
+    await page.keyboard.press("Escape");
+    // The pill under the avatar opens it on the message's first line.
+    const first = (await lines.first().locator(".font-medium").textContent()) ?? "";
+    await popup.locator("[data-needs-you-label]").click();
+    await expect(position).toHaveText("Needs you 1 of 3");
+    await expect(dialog).toContainText(first);
+    await page.keyboard.press("Escape");
+    // Overview's List: row N of its Needs you group opens "N of 3", on that row's chat.
+    await overviewNav(page).click();
+    const rows = page
+      .locator("[data-overview-list]")
+      .getByRole("region", { name: "Needs you" })
+      .locator("[data-overview-needs-row]");
+    await expect(rows).toHaveCount(3);
+    for (let index = 0; index < 3; index += 1) {
+      const review = rows.nth(index).locator("[data-overview-review]");
+      const name = ((await review.getAttribute("aria-label")) ?? "").replace(/^Review /, "");
+      await review.click({ position: { x: 8, y: 6 } });
+      await expect(position).toHaveText(`Needs you ${index + 1} of 3`);
+      await expect(dialog).toContainText(name);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+    }
+  } finally {
+    daemon.close();
+    await cleanup();
+  }
+});

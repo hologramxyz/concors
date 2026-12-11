@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChatFrameContext } from "@/agents/chat-frame";
 import { SupervisorActions } from "./actions";
 import { NeedsYouLabel } from "./nav";
@@ -8,14 +8,14 @@ import { CustomizeSupervisorDialog, SupervisorMark } from "./supervisor-look";
 import { SupervisorTurnContext, type SupervisorTurn } from "./bot-turn-state";
 import { SupervisorChat } from "./supervisor-chat";
 import { OpenOverviewContext } from "./open-overview";
-import { ReviewChatContext } from "./chat-cards";
+import { NeedsYouOrderContext, ReviewChatContext } from "./chat-cards";
 import { useStatusOnOpen } from "./use-status-on-open";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import { CompactLayoutContext, PaneVisibilityContext } from "@/components/compact-layout";
 import { SupervisorBoard } from "./board";
 import { NeedsYouDialog } from "./needs-you-dialog";
 import { OverviewList } from "./overview";
-import { toggleReview, useNeedsYouRows, type ReviewState } from "./needs-you-rows";
+import { orderedRows, toggleReview, useNeedsYouRows, type ReviewState } from "./needs-you-rows";
 import { reviewKey, severalWorkspaces } from "./overview-model";
 import {
   ALL_WORKSPACES,
@@ -119,27 +119,69 @@ export function Overview({
   const view = compact ? "list" : chosenView;
   const rows =
     filter === ALL_WORKSPACES ? all : all.filter((row) => row.agent.projectId === filter);
-  // The review works through what waits oldest first, so it opens on "1 of N" and Next goes newer.
+  // The review steps through what waits in the order of the list it was opened from; without
+  // one, the List's own, newest first.
   const waiting = useNeedsYouRows(workspace);
-  const reviewRows = [...waiting].reverse();
+  const reviewRows = waiting;
   const [review, setReview] = useState<ReviewState | null>(null);
-  const onReview = (key: string) => setReview(toggleReview(review, reviewRows, key));
-  // The Supervisor's label opens the dialog on the first waiting item.
-  const firstWaiting = reviewRows[0];
+  const dialogRows = orderedRows(reviewRows, review?.order);
+  // The List's and the Board's Needs you items, as they show them.
+  const listOrder = rows.filter((row) => row.group === "Needs you").map(reviewKey);
+  const onReview = (key: string) => setReview(toggleReview(review, reviewRows, key, listOrder));
+  const keyOf = (sessionId: string) => {
+    const row = reviewRows.find((item) => item.agent.id === sessionId);
+    return row ? [reviewKey(row)] : [];
+  };
+  // What each Needs you message on the Supervisor's page lists, so its pill follows the newest.
+  const [messages, setMessages] = useState<
+    ReadonlyMap<string, { at: string; sessions: readonly string[] }>
+  >(new Map());
+  const onMessageOrder = useCallback(
+    (itemId: string, at: string, sessions: readonly string[] | null) =>
+      setMessages((current) => {
+        const known = current.get(itemId);
+        if (!sessions) {
+          if (!known) return current;
+          const next = new Map(current);
+          next.delete(itemId);
+          return next;
+        }
+        if (known && known.at === at && known.sessions.join(" ") === sessions.join(" "))
+          return current;
+        return new Map(current).set(itemId, { at, sessions });
+      }),
+    [],
+  );
+  // On the Supervisor's page, the newest message still listing something that waits; anywhere
+  // else, the List.
+  const pageOrder = () => {
+    if (page === "supervisor") {
+      const newest = [...messages.values()]
+        .map((message) => ({ ...message, keys: message.sessions.flatMap(keyOf) }))
+        .filter((message) => message.keys.length)
+        .sort((a, b) => b.at.localeCompare(a.at))[0];
+      if (newest) return newest.keys;
+    }
+    return listOrder;
+  };
+  // The Supervisor's label and its sidebar count open the dialog on the first waiting item.
+  const openFirst = () => {
+    const order = pageOrder();
+    const first = orderedRows(reviewRows, order)[0];
+    if (first) setReview(toggleReview(null, reviewRows, reviewKey(first), order));
+  };
   // Only a new request opens it, once.
   const [handled, setHandled] = useState(needsYouRequest);
   if (handled !== needsYouRequest) {
     setHandled(needsYouRequest);
-    if (firstWaiting) setReview(toggleReview(null, reviewRows, reviewKey(firstWaiting)));
+    openFirst();
   }
-  const openFirst = () => {
-    if (firstWaiting) setReview(toggleReview(null, reviewRows, reviewKey(firstWaiting)));
-  };
-  // A line of the Supervisor's Needs you message: the dialog on that chat's item, while it waits.
-  const reviewChat = (sessionId: string) => {
-    const row = reviewRows.find((item) => item.agent.id === sessionId);
-    if (row) setReview(toggleReview(null, reviewRows, reviewKey(row)));
-    return !!row;
+  // A line of the Supervisor's Needs you message: the dialog on that chat's item, while it waits,
+  // stepping through the message's chats in its order.
+  const reviewChat = (sessionId: string, sessions: readonly string[]) => {
+    const key = keyOf(sessionId)[0];
+    if (key) setReview(toggleReview(null, reviewRows, key, sessions.flatMap(keyOf)));
+    return !!key;
   };
   const showSupervisor = () => {
     if (onOpenSupervisor) onOpenSupervisor();
@@ -154,7 +196,7 @@ export function Overview({
   const dialog = !compact && (
     <NeedsYouDialog
       workspace={workspace}
-      rows={reviewRows}
+      rows={dialogRows}
       // The page's items and the dialog's own: either can bring a second workspace on screen.
       several={severalWorkspaces([...rows, ...reviewRows])}
       review={review}
@@ -182,6 +224,7 @@ export function Overview({
       count={waiting.length}
       onNeedsYou={openFirst}
       onReviewChat={reviewChat}
+      onMessageOrder={onMessageOrder}
       onOpenAgent={onOpenAgent}
       onOpenProject={onOpenProject}
     />
@@ -266,6 +309,7 @@ function SupervisorMain({
   count,
   onNeedsYou,
   onReviewChat,
+  onMessageOrder,
   onOpenAgent,
   onOpenProject,
 }: {
@@ -278,7 +322,9 @@ function SupervisorMain({
   count: number;
   onNeedsYou: () => void;
   /** Opens the Needs you dialog on a chat's waiting item; false when it no longer waits. */
-  onReviewChat: (sessionId: string) => boolean;
+  onReviewChat: (sessionId: string, order: readonly string[]) => boolean;
+  /** What each Needs you message lists, for the pill to follow the newest. */
+  onMessageOrder: (itemId: string, at: string, sessions: readonly string[] | null) => void;
   onOpenAgent: (id: string) => void;
   onOpenProject: (projectId: string) => void;
 }) {
@@ -349,14 +395,16 @@ function SupervisorMain({
             <SupervisorTurnContext value={setTurn}>
               <OpenOverviewContext value={onShowOverview ?? null}>
                 <ReviewChatContext value={onReviewChat}>
-                  <SupervisorChat
-                    workspace={workspace}
-                    connected={connected}
-                    session={session}
-                    onOpenAgent={onOpenAgent}
-                    onOpenProject={onOpenProject}
-                    topInset={floatHeight}
-                  />
+                  <NeedsYouOrderContext value={onMessageOrder}>
+                    <SupervisorChat
+                      workspace={workspace}
+                      connected={connected}
+                      session={session}
+                      onOpenAgent={onOpenAgent}
+                      onOpenProject={onOpenProject}
+                      topInset={floatHeight}
+                    />
+                  </NeedsYouOrderContext>
                 </ReviewChatContext>
               </OpenOverviewContext>
             </SupervisorTurnContext>
