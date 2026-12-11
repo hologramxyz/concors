@@ -15,14 +15,14 @@ import { completedTurnFooters } from "./duration";
 import { canFork, forkReplies, useForkChat } from "./fork";
 import { useShownThroughQuickSave } from "@/workspace/steady-save";
 import { AgentComposer } from "./composer";
-import { TimelineItem } from "./timeline-item";
 import { TurnActivity } from "./turn-activity";
+import { BubbleName, TimelineItem } from "./timeline-item";
 import { bubblePlaces, bubbleRows, SupervisorBubblesContext } from "./bubbles";
 import { useSentAnswers, type SentAnswer } from "@/supervisor/sent-answers";
 import { activeTurnPlan, currentToolLabel, supervisorLiveLine } from "./turn-status";
 import { TurnStatusDock } from "./turn-status-dock";
 import { HIDE_NATIVE_SCROLLBAR, OverlayScrollbar } from "./overlay-scrollbar";
-import { activitySteps, groupTurnActivity, isActivityStep } from "./step-groups";
+import { activityHeading, activitySteps, groupTurnActivity, isActivityStep } from "./step-groups";
 import { answeredRuns } from "@/supervisor/answered-notice";
 import { finishedFolds, finishedRuns, noticeFolds } from "@/supervisor/finished-notice";
 import { pausedRuns, queueNeedsReview } from "@/supervisor/paused-notice";
@@ -599,10 +599,29 @@ export function Chat({
       ),
     [conversation.history, conversation.items, activityByTurn],
   );
-  const places = useMemo(
-    () => (bubbles ? bubblePlaces(bubbleRows(shown, footers.hidden)) : null),
-    [bubbles, shown, footers.hidden],
-  );
+  // As bubbles: each message's place in its group, and the turns whose fold carries the name and
+  // time of the group their reply starts, over the fold rather than under it.
+  const { places, headings, under } = useMemo(() => {
+    const none = { places: null, headings: new Map<string, string>(), under: new Set<string>() };
+    if (!bubbles) return none;
+    const placed = bubblePlaces(bubbleRows(shown, footers.hidden));
+    const headed = new Map<string, string>();
+    const below = new Set<string>();
+    shown.forEach((entry, index) => {
+      if (!entry.activity || !activityHeading(entry.activity, footers.durations.get(entry.id)))
+        return;
+      // The group's first message: in the turn's activity, or the reply right after it.
+      const inside = entry.activity.find((row) => placed.get(row.id)?.first);
+      const next = shown[index + 1];
+      const start = inside ?? (next && !next.activity ? next : undefined);
+      const place = start && placed.get(start.id);
+      if (!start || !place?.first) return;
+      headed.set(entry.id, place.at);
+      placed.set(start.id, { ...place, named: false });
+      if (!inside) below.add(start.id);
+    });
+    return { places: placed, headings: headed, under: below };
+  }, [bubbles, shown, footers.hidden, footers.durations]);
   const subAgentRows = useMemo(
     () => knownSubAgentRows(conversation.items, conversation.subAgents),
     [conversation.items, conversation.subAgents],
@@ -855,7 +874,11 @@ export function Chat({
           : ""
         : place
           ? place.first
-            ? "mt-6"
+            ? place.named
+              ? "mt-6"
+              : under.has(item.id)
+                ? "-mt-3.5"
+                : ""
             : place.close
               ? "-mt-4"
               : ""
@@ -894,7 +917,19 @@ export function Chat({
         </div>
       );
     },
-    [footers, active, agent, forkShown, forkReady, replies, latestReply, forkFrom, tight, places],
+    [
+      footers,
+      active,
+      agent,
+      forkShown,
+      forkReady,
+      replies,
+      latestReply,
+      forkFrom,
+      tight,
+      places,
+      under,
+    ],
   );
   return (
     <SubAgentViewContext value={agent?.controls?.childHistory ? setSubAgent : null}>
@@ -960,6 +995,9 @@ export function Chat({
                         interrupted={footers.interrupted.has(item.id)}
                         renderRow={renderRow}
                         inset={bubbles}
+                        heading={
+                          headings.has(item.id) && <BubbleName at={headings.get(item.id) ?? ""} />
+                        }
                       />
                     ) : (
                       renderRow(item)
@@ -987,6 +1025,9 @@ export function Chat({
                 it scrolls by wheel, trackpad and keys alone. */}
             {!framePage && <OverlayScrollbar target={scroll} />}
             <MessageNavigation
+              // The Supervisor's page and sheet browse messages from their header's button alone:
+              // a rail beside its bubbles read as a stray mark.
+              rail={!bubbles}
               entries={messageIndex.entries}
               viewport={scroll}
               onJump={jumpToMessage}

@@ -54,10 +54,28 @@ describe("bubblePlaces", () => {
       row("answer", "user", 2),
       row("finished", "bubble", 3),
     ]);
-    expect(places.get("reply")).toEqual({ first: true, last: false, close: false, at: at(0) });
+    expect(places.get("reply")).toEqual({
+      first: true,
+      last: false,
+      close: false,
+      at: at(0),
+      named: true,
+    });
     // A fold between them: in one group, but not close.
-    expect(places.get("needs")).toEqual({ first: false, last: true, close: false, at: at(1) });
-    expect(places.get("finished")).toEqual({ first: true, last: true, close: false, at: at(3) });
+    expect(places.get("needs")).toEqual({
+      first: false,
+      last: true,
+      close: false,
+      at: at(1),
+      named: false,
+    });
+    expect(places.get("finished")).toEqual({
+      first: true,
+      last: true,
+      close: false,
+      at: at(3),
+      named: true,
+    });
     expect(places.has("fold")).toBe(false);
     expect(places.has("ask")).toBe(false);
   });

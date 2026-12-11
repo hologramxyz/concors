@@ -387,3 +387,13 @@ export function stepTarget(
   if (kind === "tool") return toolDisplayName(item.title);
   return item.text;
 }
+
+/** Whether a turn's activity row shows its header line ("Worked for 7s", "Used 1 tool"). */
+export function activityHeading(
+  rows: readonly TimelineEntry[],
+  duration: string | undefined,
+): boolean {
+  const said = onlyFailedCommands(rows) ? null : stepSummary(rows);
+  const label = duration && duration !== "0s" ? `Worked for ${duration}` : said || null;
+  return !!(label || activityFailureLabel(rows));
+}

@@ -176,6 +176,7 @@ function TimelineItemRow({
   const nameOf = useNameOf();
   const data = item.presentation;
   const bubbles = useContext(SupervisorBubblesContext);
+  const compact = useContext(CompactLayoutContext);
   const running = live && item.status === "running";
   const animated = running && animate;
   if (item.quiet) return <StepRow item={item} live={live} animate={animate} />;
@@ -218,7 +219,11 @@ function TimelineItemRow({
       <article
         className={
           item.kind === "user"
-            ? "mobile-user-bubble ml-auto max-w-[90%] rounded-2xl bg-raised-fill px-4 py-3"
+            ? cn(
+                "mobile-user-bubble ml-auto rounded-2xl bg-raised-fill px-4 py-3",
+                // Among the Supervisor's bubbles, it hugs its words, as narrow as they allow.
+                !bubbles ? "max-w-[90%]" : compact ? "w-fit max-w-[80%]" : "w-fit max-w-[70%]",
+              )
             : "py-1"
         }
       >
@@ -830,7 +835,6 @@ function SupervisorBubble({
   footer?: ReactNode;
   children: ReactNode;
 }) {
-  const name = useSupervisorName();
   const compact = useContext(CompactLayoutContext);
   return (
     <div
@@ -843,17 +847,23 @@ function SupervisorBubble({
           {place.last && <SupervisorMark size={20} className="text-foreground" />}
         </span>
         <div className={cn("min-w-0", compact ? "flex-1" : "max-w-[70%]")}>
-          {place.first && (
-            <p className="mb-1 flex gap-2 text-xs text-muted-foreground">
-              <span>{name}</span>
-              <time dateTime={place.at}>{bubbleTime(place.at)}</time>
-            </p>
-          )}
+          {place.named && <BubbleName at={place.at} />}
           <div className="rounded-lg bg-card px-3.5 py-1.5">{children}</div>
         </div>
       </div>
       {footer && <div className="pl-7">{footer}</div>}
     </div>
+  );
+}
+
+/** Over a group of the Supervisor's bubbles: its name and the group's time, small and muted. */
+export function BubbleName({ at }: { at: string }) {
+  const name = useSupervisorName();
+  return (
+    <p data-bubble-name="" className="mb-1 flex gap-2 text-xs text-muted-foreground">
+      <span>{name}</span>
+      <time dateTime={at}>{bubbleTime(at)}</time>
+    </p>
   );
 }
 

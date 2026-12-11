@@ -31,6 +31,8 @@ export interface BubblePlace {
   last: boolean;
   close: boolean;
   at: string;
+  /** Its group's name and time are over it; not when its turn's fold carries them above itself. */
+  named: boolean;
 }
 
 export interface BubbleRow {
@@ -45,7 +47,8 @@ export const GROUP_GAP_MS = 5 * 60_000;
 /**
  * What a row is in the Supervisor's chat: the person's message, one of the Supervisor's messages
  * (its replies and its updates: Needs you, a finished chat, what an answer did), or a quiet row
- * between them (folds, a single chat's update row, steps, how long it worked), which neither starts nor ends a group.
+ * between them (folds, a single chat's update row, steps, how long it worked), which neither
+ * starts nor ends a group.
  */
 export function bubbleKind(item: TimelineEntry): BubbleRow["kind"] {
   if (item.quiet || item.group || item.answered || item.earlierResults) return "quiet";
@@ -97,6 +100,7 @@ export function bubblePlaces(rows: readonly BubbleRow[]) {
       last: true,
       close: !!joins && above === previous?.id,
       at: row.at,
+      named: !joins,
     });
     previous = { id: row.id, at };
   }
@@ -106,4 +110,10 @@ export function bubblePlaces(rows: readonly BubbleRow[]) {
 /** Whether two places draw the same, so a row keeps its memo while the rest of the chat streams. */
 export const samePlace = (a: BubblePlace | undefined, b: BubblePlace | undefined) =>
   a === b ||
-  (!!a && !!b && a.first === b.first && a.last === b.last && a.close === b.close && a.at === b.at);
+  (!!a &&
+    !!b &&
+    a.first === b.first &&
+    a.last === b.last &&
+    a.close === b.close &&
+    a.named === b.named &&
+    a.at === b.at);

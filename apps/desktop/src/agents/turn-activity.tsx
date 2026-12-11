@@ -38,7 +38,8 @@ export const TurnActivity = memo(
     before.duration === next.duration &&
     before.interrupted === next.interrupted &&
     before.renderRow === next.renderRow &&
-    before.inset === next.inset,
+    before.inset === next.inset &&
+    before.heading === next.heading,
 );
 function TurnActivityGroup({
   item,
@@ -48,6 +49,7 @@ function TurnActivityGroup({
   interrupted = false,
   renderRow,
   inset = false,
+  heading,
 }: {
   item: TimelineEntry;
   history: ConversationHistory;
@@ -58,6 +60,11 @@ function TurnActivityGroup({
   renderRow: (row: TimelineEntry) => ReactNode;
   /** In the Supervisor's bubbles: its rows in line with the bubbles, past the Supervisor's mark. */
   inset?: boolean;
+  /**
+   * In the Supervisor's bubbles, the name and time of the group its reply starts: over the header,
+   * so the fold sits inside the group, and its reply close under it.
+   */
+  heading?: ReactNode;
 }) {
   const [open, toggle] = useDisclosure(history, item.id);
   const failure = activityFailureLabel(rows);
@@ -86,6 +93,7 @@ function TurnActivityGroup({
         data-message-position={item.position}
         className={inset ? "pl-7" : undefined}
       >
+        {heading}
         {/* Nothing done yet, so nothing to open: the header waits for the first call. */}
         {(label || failure) && (
           <button
@@ -106,7 +114,7 @@ function TurnActivityGroup({
           </button>
         )}
       </div>
-      {sections.map(({ id, folded, rows: section }) =>
+      {sections.map(({ id, folded, rows: section }, index) =>
         folded ? (
           <Collapse key={id} open={open}>
             <div className={inset ? "pl-7" : undefined}>
@@ -120,7 +128,11 @@ function TurnActivityGroup({
             </div>
           </Collapse>
         ) : (
-          <div key={id} className="my-5 space-y-5">
+          <div
+            key={id}
+            // Under a group's name and its fold, the reply that starts the group sits close.
+            className={`${heading && sections.slice(0, index).every((before) => before.folded) ? "mt-1.5 mb-5" : "my-5"} space-y-5`}
+          >
             {section.map(renderRow)}
           </div>
         ),

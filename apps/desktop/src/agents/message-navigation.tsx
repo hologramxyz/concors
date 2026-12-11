@@ -25,7 +25,10 @@ export function MessageNavigation({
   onRetry,
   hasEarlier,
   hasNewer,
+  rail: railShown = true,
 }: {
+  /** The rail of ticks at the chat's left edge; off where the list's button is the only way in. */
+  rail?: boolean;
   entries: MessageEntry[];
   viewport: RefObject<HTMLDivElement | null>;
   onJump: (entry: MessageEntry) => Promise<void>;
@@ -184,7 +187,7 @@ export function MessageNavigation({
     <>
       <nav
         ref={rail}
-        hidden={!scrolls || entries.length < 2}
+        hidden={!railShown || !scrolls || entries.length < 2}
         aria-label="Your messages"
         aria-busy={loading || jumping}
         className="message-rail"
