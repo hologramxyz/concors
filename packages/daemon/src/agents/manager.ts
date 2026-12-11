@@ -700,11 +700,26 @@ export class AgentManager {
       // session). The first read of a chat starts its provider, so it replays before answering.
       const replay = { changed: false };
       this.#quiet.set(id, replay);
+      // ACP has no turn or message IDs, so both are numbered by counting (see the ACP provider),
+      // and a count can drift from the agent's own: agy ends a prompt as soon as a steer arrives,
+      // streams both answers as one, then saves them as two turns. Matched by number, a replay
+      // copied old answers to the bottom of the chat and wrote over the latest ones. A turn this
+      // chat recorded as it happened keeps what it showed; the replay only completes a message
+      // the chat never saw finish.
+      const counted = (info.engine ?? info.provider) === "acp";
       try {
         this.#store.transaction(() => {
-          for (const turn of response.thread.turns)
-            for (const raw of turn.items)
-              this.lifecycle(id, this.#store.nativeTurn(id, turn.id), raw, true);
+          for (const turn of response.thread.turns) {
+            const turnId = this.#store.nativeTurn(id, turn.id);
+            const recorded = counted && turnId !== turn.id;
+            for (const raw of turn.items) {
+              if (recorded) {
+                const saved = this.#store.agentItem(id, String(ObjectValue.parse(raw)["id"]));
+                if (!saved || saved.status === "completed") continue;
+              }
+              this.lifecycle(id, turnId, raw, true);
+            }
+          }
         });
       } finally {
         this.#quiet.delete(id);
