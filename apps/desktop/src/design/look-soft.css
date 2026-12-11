@@ -158,27 +158,31 @@
 }
 
 :root[data-design="soft"].dark {
-  --background: #212226;
-  --foreground: #ececef;
-  --card: #292a2f;
-  --popover: #292a2f;
-  --muted: #1b1c20;
-  --muted-foreground: #acaeb6;
+  /* Round 4: monochrome. Every grey has r = g = b; the only colours are the palette's brand
+     (palettes.css) and the status marks. */
+  --background: #1a1a1a; /* the work area */
+  --foreground: #ededed;
+  --card: #222222;
+  --popover: #262626;
+  --muted: #262626;
+  --muted-foreground: #a6a6a6;
   --destructive: oklch(0.68 0.19 25);
   --border: rgb(255 255 255 / 0.07);
   --input: rgb(255 255 255 / 0.1);
   --raised-fill: rgb(255 255 255 / 0.06);
   --accent: rgb(255 255 255 / 0.05);
-  --sidebar: #1b1c20;
-  --sidebar-foreground: #b9bbc3;
-  --sidebar-accent: #292a2f;
-  --selection: #343a4c;
+  --ring: var(--foreground);
+  --link: var(--foreground);
+  --sidebar: #121212; /* the window's canvas */
+  --sidebar-foreground: #b8b8b8;
+  --sidebar-accent: #262626;
+  --selection: #3a3a3a;
 
-  --dl-scrim: rgb(0 0 0 / 0.35);
-  --dl-glass: rgb(40 40 40 / 0.8);
+  --dl-scrim: rgb(0 0 0 / 0.5);
+  --dl-glass: rgb(38 38 38 / 0.8);
   --dl-glass-edge: inset 0 0 0 1px rgb(255 255 255 / 0.08);
   --dl-sidebar-bg: rgb(255 255 255 / 0.02);
-  --dl-switch-thumb-ink: #1b1c20;
+  --dl-switch-thumb-ink: #121212;
   --dl-rule: rgb(255 255 255 / 0.06);
   --dl-hover-fill: rgb(255 255 255 / 0.05);
   --dl-picked-edge: inset 0 0 0 1px rgb(255 255 255 / 0.22);
