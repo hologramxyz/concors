@@ -47,3 +47,25 @@
   font-weight: 300 900;
   src: url("./fonts/figtree/figtree-latin-wght-normal.woff2") format("woff2-variations");
 }
+@font-face {
+  font-family: "DL Space Grotesk";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 700;
+  src: url("./fonts/space-grotesk/space-grotesk-latin-wght-normal.woff2") format("woff2-variations");
+}
+@font-face {
+  font-family: "DL Hanken Grotesk";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("./fonts/hanken-grotesk/hanken-grotesk-latin-wght-normal.woff2")
+    format("woff2-variations");
+}
+@font-face {
+  font-family: "DL Martian Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("./fonts/martian-mono/martian-mono-latin-wght-normal.woff2") format("woff2-variations");
+}

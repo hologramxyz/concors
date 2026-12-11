@@ -621,7 +621,7 @@
   box-shadow: var(--dl-chat-card-shadow);
   border-radius: var(--dl-card-radius);
 }
-:root[data-design] [data-chat-card-group="Needs you"] {
+:root[data-design] :is([data-chat-card-group="need-you"], [data-chat-card-group="your-call"]) {
   box-shadow: var(--dl-chat-card-shadow), var(--dl-featured-glow);
 }
 /* A Board card's inner line (what it is waiting for, its last words). */
