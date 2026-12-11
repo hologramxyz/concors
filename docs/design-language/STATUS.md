@@ -1,4 +1,11 @@
-# Status: round 4 built, captured and audited
+# Status: round 5 built, captured and audited
+
+**Round 5** (branch `explore/design-language-v5`, from `-v4`, never merged; 2026-12-11): Soft with
+Signal as the default, mono and cobalt for comparison (`?design=soft&palette=signal | mono |
+cobalt`). See [directions-v5.md](directions-v5.md); comparison page
+`screens/design-language-v5/index.html`, also copied to `../design-review/v5/`; videos in
+`../design-language-videos/v5/`. These values are what `feat/design-system` builds the design system
+from.
 
 **Round 4** (branch `explore/design-language-v4`, from `explore/design-language-v3`, never merged;
 2026-12-10): Soft is the only look, refined with glass, a monochrome dark mode, spacing instead of
