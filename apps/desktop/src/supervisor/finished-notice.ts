@@ -206,10 +206,11 @@ export function finishedFolds<T extends AgentItem & { earlierResults?: T[]; paus
  * The Supervisor gives answers, not a raw feed: every run of two or more of its per-chat update rows
  * (waiting, finished, stopped, declined, answered), its latest among them, sits in one "N earlier
  * results" fold, keyed by the run's first, which opens to the rows themselves. A single row is its
- * own line: a fold of one hides nothing. What waits is reached through its
+ * own line, marked `lone`: drawn as it would be in a fold, only not hidden, since a fold of one hides
+ * nothing. What waits is reached through its
  * answers' cards, the reply box's suggestion, or Overview.
  */
-export function noticeFolds<T extends AgentItem & { earlierResults?: T[] }>(
+export function noticeFolds<T extends AgentItem & { earlierResults?: T[]; lone?: true }>(
   view: readonly T[],
 ): T[] {
   const out: T[] = [];
@@ -217,7 +218,7 @@ export function noticeFolds<T extends AgentItem & { earlierResults?: T[] }>(
   const flush = () => {
     const [first] = run;
     if (first && run.length >= NOTICE_FOLD_FROM) out.push({ ...first, earlierResults: run } as T);
-    else out.push(...run);
+    else if (first) out.push({ ...first, lone: true } as T);
     run = [];
   };
   for (const entry of view) {

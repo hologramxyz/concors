@@ -290,6 +290,16 @@ function TimelineItemRow({
         named
       />
     );
+  // A lone update row in the Supervisor's chat is drawn as the rows in its folds are: a line, with no
+  // answers of its own.
+  if (item.lone)
+    return (
+      <div data-lone-result="">
+        <FoldedNotices value>
+          <SupervisorNotice item={item} />
+        </FoldedNotices>
+      </div>
+    );
   if (item.kind === "system" && item.origin)
     return bubble ? (
       <SupervisorBubble place={bubble}>

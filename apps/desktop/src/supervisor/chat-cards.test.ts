@@ -63,7 +63,7 @@ describe("the Supervisor's earlier results", () => {
     }) as AgentItem;
   const message = (id: string) => ({ id, kind: "assistant", title: "" }) as AgentItem;
   it("folds every run of two update rows or more, its latest too, and nothing else", () => {
-    type Row = AgentItem & { earlierResults?: Row[] };
+    type Row = AgentItem & { earlierResults?: Row[]; lone?: true };
     const rows = noticeFolds<Row>([
       notice("a"),
       message("m1"),
@@ -78,6 +78,9 @@ describe("the Supervisor's earlier results", () => {
       ["b", 2],
       ["m2", 0],
     ]);
+    // Marked, so it is drawn as the rows in a fold are.
+    expect(rows[0]?.lone).toBe(true);
+    expect(rows[2]?.lone).toBeUndefined();
     expect(earlierResults(1)).toBe("1 earlier result");
     expect(earlierResults(2)).toBe("2 earlier results");
   });

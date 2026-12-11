@@ -491,7 +491,7 @@ test("a finished chat's reply folds to three lines in Supervisor, and opens in p
   }
 });
 
-test("every update row sits in an earlier results fold: finished, failed, stopped, waiting and answered", async ({
+test("every update row sits in an earlier results fold, or alone as a line: finished, failed, stopped, waiting and answered", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -535,7 +535,8 @@ test("every update row sits in an earlier results fold: finished, failed, stoppe
     const finished = log
       .getByRole("article", { name: "Release editor finished" })
       .filter({ hasText: "Release notes reviewed" });
-    // Not one update row outside a fold: only the folds' own lines, naming the chats.
+    // Not one update row outside a fold, but one alone, which has no fold of one: drawn as a line,
+    // as in a fold, with no answers of its own.
     const outside = () =>
       log.evaluate(
         (root) =>
@@ -543,10 +544,15 @@ test("every update row sits in an earlier results fold: finished, failed, stoppe
             (row) =>
               /(needs your (approval|input)|finished|failed|stopped|queue paused)$/.test(
                 row.getAttribute("aria-label") ?? "",
-              ) && !row.closest('[aria-label="Earlier results"]'),
+              ) &&
+              !row.closest('[aria-label="Earlier results"]') &&
+              !row.closest("[data-lone-result]"),
           ).length,
       );
     await expect.poll(outside, { timeout: 20_000 }).toBe(0);
+    await expect(
+      log.locator("[data-lone-result]").getByRole("button", { name: /^(Allow once|Decline)$/ }),
+    ).toHaveCount(0);
     const fold = log.getByRole("article", { name: "Earlier results", exact: true }).last();
     await expect(fold.getByRole("button").first()).toHaveText(/^\d+ earlier results? .*Game QA/);
     // Opened, the rows themselves, as they always were; a waiting one has no answers here.

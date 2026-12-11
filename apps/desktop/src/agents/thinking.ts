@@ -20,6 +20,8 @@ export type TimelineEntry = AgentItem & {
   pausedLater?: true;
   finishedLater?: true;
   earlierResults?: TimelineEntry[];
+  /** In the Supervisor's own chat, an update row with none beside it to fold with (see `noticeFolds`). */
+  lone?: true;
 };
 
 /**

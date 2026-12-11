@@ -136,11 +136,10 @@ test("opening the Supervisor answers with one Needs you message whose lines open
     await expect(dialog).toHaveCount(0);
     await expect(qa).toBeFocused();
 
-    // No raw rows in the flow: the per-chat updates sit in the "earlier results" fold, and the
-    // waiting rows in it have no answers of their own.
+    // No raw rows in the flow: the per-chat updates sit in an "earlier results" fold, or, one
+    // alone, as a line drawn as in a fold; a waiting row has no answers of its own either way.
     const folds = log.getByRole("article", { name: "Earlier results" });
-    await expect(folds.last().getByRole("button").first()).toHaveText(/^\d+ earlier results?/);
-    await expect(log.locator("[data-folded-waiting]").filter({ visible: true })).toHaveCount(0);
+    await expect(folds.locator("[data-folded-waiting]").filter({ visible: true })).toHaveCount(0);
     const waitingRow = log.getByRole("article", { name: "Game QA needs your approval" });
     await expect(async () => {
       await log
