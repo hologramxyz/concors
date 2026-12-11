@@ -39,6 +39,7 @@ import type { AgentManager } from "../agents/manager.ts";
 import { defaultSettings } from "../agents/controls.ts";
 import {
   SupervisorWatches,
+  answerOutcome,
   busy,
   latestReply,
   permissionMode,
@@ -112,6 +113,10 @@ export const FINISHED_RECORD = "finished:";
  * sentence, and a chat the person is looking at is marked seen by then, so it says nothing.
  */
 export const FINISHED_SETTLE_MS = 2000;
+/** The round's Needs you message in the original Supervisor's chat, updated in place. */
+export const LIVE_RECORD = "status:live";
+/** How long a chat's change settles before the round's message follows it. */
+export const LIVE_SETTLE_MS = 150;
 /** Where a chat's short title is recorded, once it is written or kept, so it is asked for once. */
 export const TITLE_RECORD = "title:";
 /** How long the Overview a message carries waits for a pick still being written. */
@@ -2016,8 +2021,9 @@ export class SupervisorManager {
   private readonly asked = new Set<string>();
 
   /**
-   * Posts the status message in the original Supervisor's shown conversation. Opening posts it only
-   * when something is listed that the last look did not show; asking always posts it.
+   * The round's Needs you message in the original Supervisor's shown conversation. While a line of
+   * it is open, opening or asking updates it in place; otherwise a new one is posted for what waits,
+   * on opening only when something is listed that the last look did not show.
    */
   postStatus(asked: boolean): Promise<boolean> {
     const run = this.statusChain.then(() => this.statusNow(asked));
@@ -2034,7 +2040,13 @@ export class SupervisorManager {
     } catch {
       return false;
     }
-    const items = await this.statusItems();
+    // A round still open takes what arrived and crosses out what was answered, in place: opening
+    // the page and then asking never posts it twice.
+    if (this.liveMessage(heir)?.open) {
+      await this.refreshLiveNow(heir);
+      return false;
+    }
+    const items = (await this.statusItems()).filter(waits);
     if (this.closed) return false;
     const looked = this.store.supervisorRecord(LOOKED_RECORD) as { ids?: string[] } | undefined;
     const seen = new Set(looked?.ids ?? []);
@@ -2042,13 +2054,14 @@ export class SupervisorManager {
       ids: items.map((item) => item.id),
       at: new Date().toISOString(),
     });
-    // Only what needs the person or finished is news; a chat starting work is not.
-    if (!asked && !items.some((item) => item.group !== "working" && !seen.has(item.id)))
-      return false;
+    // A new round only for something waiting; on opening, only for something new since the last
+    // look. What finished has its own sentence (see `sayFinished`).
+    if (!items.length || (!asked && !items.some((item) => !seen.has(item.id)))) return false;
     const status: SupervisorStatus = { items };
     const deliveryId = randomUUID();
+    const id = `supervisor-status:${heir}:${deliveryId}`;
     this.agents.recordSupervisorUpdate(heir, {
-      id: `supervisor-status:${heir}:${deliveryId}`,
+      id,
       sessionId: heir,
       turnId: `supervisor:${deliveryId}`,
       position: 0,
@@ -2061,7 +2074,102 @@ export class SupervisorManager {
       createdAt: new Date().toISOString(),
       origin: { supervisorId: heir, deliveryId },
     });
+    this.store.saveSupervisorRecord(LIVE_RECORD, { heir, itemId: id });
     return true;
+  }
+
+  /**
+   * The round's Needs you message in the original Supervisor's chat, and whether any of its lines
+   * is still open; none once it was cleared, moved or never posted.
+   */
+  private liveMessage(heir: string) {
+    const record = this.store.supervisorRecord(LIVE_RECORD) as
+      { heir?: string; itemId?: string } | undefined;
+    if (!record?.itemId || record.heir !== heir) return null;
+    const item = this.store.agentItem(heir, record.itemId);
+    if (!item || item.title !== SUPERVISOR_STATUS_TITLE) return null;
+    try {
+      const status = SupervisorStatusSchema.parse(JSON.parse(item.detail));
+      return { item, status, open: status.items.some((entry) => waits(entry) && !entry.outcome) };
+    } catch {
+      return null;
+    }
+  }
+
+  /** The ids of what waits on the person now, as `statusItems` keys them, read without a model. */
+  private waitingIds(): Set<string> {
+    const open = new Set(this.store.snapshot().projects.map((p) => p.id));
+    const ids = new Set<string>();
+    for (const agent of this.store.agents()) {
+      if (agent.supervisor || !open.has(agent.projectId)) continue;
+      const pending = agent.pending[0];
+      if (pending) ids.add(`${agent.id}:${pending.id}`);
+      else if (agent.status === "failed") ids.add(`${agent.id}:failed:${agent.turnId ?? "none"}`);
+      else if (agent.queuePaused && agent.queue?.length)
+        ids.add(`${agent.id}:paused:${agent.queue.map((q) => q.id).join(",")}`);
+    }
+    return ids;
+  }
+
+  /** How a line that no longer waits was answered, from the response its chat saved. */
+  private outcomeOf(entry: SupervisorStatusItem): NonNullable<SupervisorStatusItem["outcome"]> {
+    if (!entry.pendingId) return "answered";
+    const said = answerOutcome(
+      this.store.agentItem(entry.sessionId, `response:${entry.pendingId}`),
+    );
+    return said === "Allowed once" ? "allowed" : said === "Declined" ? "declined" : "answered";
+  }
+
+  private liveTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** A chat's state changed: the round's message follows it in a moment, in turn with the rest. */
+  private followLive(): void {
+    clearTimeout(this.liveTimer);
+    this.liveTimer = setTimeout(() => {
+      const heir = this.heir();
+      if (!heir || this.closed) return;
+      const run = this.statusChain.then(() => this.refreshLiveNow(heir));
+      this.statusChain = run.catch(() => undefined);
+    }, LIVE_SETTLE_MS);
+    this.liveTimer.unref?.();
+  }
+
+  /**
+   * Updates the round's message in place: a line whose item no longer waits gets how it was
+   * answered (the app crosses it out), at once; then, while a line is still open, what has started
+   * waiting since is added at its end. Once every line is answered it is done, and the next item
+   * that waits starts a new round.
+   */
+  private async refreshLiveNow(heir: string): Promise<void> {
+    const live = this.liveMessage(heir);
+    if (!live?.open || this.closed) return;
+    const save = (items: SupervisorStatusItem[]) => {
+      const current = this.liveMessage(heir);
+      if (!current) return;
+      this.agents.recordSupervisorUpdate(heir, {
+        ...current.item,
+        text: answerText(items),
+        detail: JSON.stringify({ ...current.status, items }),
+      });
+    };
+    const now = this.waitingIds();
+    let items = live.status.items.map((entry) =>
+      !waits(entry) || entry.outcome || now.has(entry.id)
+        ? entry
+        : { ...entry, outcome: this.outcomeOf(entry) },
+    );
+    if (items.some((entry, index) => entry !== live.status.items[index])) save(items);
+    if (!items.some((entry) => waits(entry) && !entry.outcome)) return;
+    const listed = new Set(items.map((entry) => entry.id));
+    const arrived = (await this.statusItems(OVERVIEW_PATIENCE_MS)).filter(
+      (entry) => waits(entry) && !listed.has(entry.id),
+    );
+    if (!arrived.length || this.closed) return;
+    // Answered meanwhile, as read again: the lines it had then, with anything crossed out since.
+    const again = this.liveMessage(heir);
+    if (!again?.open) return;
+    items = [...again.status.items, ...arrived].slice(0, 64);
+    save(items);
   }
 
   /** The person opened the Supervisor: its status message, when something is new since they looked. */
@@ -2427,6 +2535,7 @@ export class SupervisorManager {
     if (this.closed || (event.type !== "agent.state" && event.type !== "agent.item")) return;
     if (event.type === "agent.state") this.explainWaiting(event.agent);
     if (event.type === "agent.state") this.noteFinished(event.agent);
+    if (event.type === "agent.state" && !event.agent.supervisor) this.followLive();
     // A chat's first message: its short title, written by the small model.
     if (event.type === "agent.item" && event.item.kind === "user") this.title(event.item.sessionId);
     // The person asking what is going on, in the Supervisor they see: its status message.
@@ -2482,6 +2591,7 @@ export class SupervisorManager {
   close(): void {
     this.closed = true;
     clearTimeout(this.finishTimer);
+    clearTimeout(this.liveTimer);
     this.watches.close();
   }
 }
@@ -2505,6 +2615,10 @@ export function changedFiles(items: readonly AgentItem[]): number {
       for (const file of item.presentation.files ?? []) paths.add(file.path);
   return paths.size;
 }
+
+/** Whether a status item waits on the person: what the Needs you message lists. */
+const waits = (item: SupervisorStatusItem) =>
+  item.group === "need-you" || item.group === "your-call";
 
 /**
  * The status answer's text (see `statusProse`), checked: should it ever call a risky request safe,

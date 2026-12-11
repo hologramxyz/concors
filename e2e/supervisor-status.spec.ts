@@ -102,11 +102,9 @@ test("opening the Supervisor answers with one Needs you message whose lines open
     await expect(lines.locator("svg").first()).toBeVisible();
     await expect(block).not.toContainText(/My pick|safe|your call|pnpm|git push/i);
     await expect(answer.locator("[data-supervisor-pick]")).toHaveCount(0);
-    // No cards and no sentence about what waits: only what is still running, in words.
+    // No cards and no words besides: what finished and what runs are said elsewhere.
     await expect(answer.locator("[data-chat-card]")).toHaveCount(0);
-    const paragraphs = await paragraphsOf(answer);
-    expect(paragraphs.at(-1)).toMatch(/HUD polish is still working\.$/);
-    expect(paragraphs.some((p) => /^(?:Game QA|Release editor) /.test(p))).toBe(false);
+    expect(await paragraphsOf(answer)).toEqual([]);
     // Only 13px type on the lines.
     const sizes = await lines.first().evaluate((root) => {
       const found = new Set<string>();
@@ -168,15 +166,9 @@ test("opening the Supervisor answers with one Needs you message whose lines open
     await expect(popup).toBeVisible();
     await page.waitForTimeout(3000);
     await expect(log.locator("[data-status-message]")).toHaveCount(messages);
-    // Asking what is going on answers again, at once.
+    // Asking what needs them while the round is open: still the one message, and the Supervisor
+    // lists nothing again: one short sentence with the count, pointing to the message above.
     const composer = replyOf(popup);
-    await composer.fill("What's going on?");
-    await composer.press("Enter");
-    await expect(log.locator("[data-status-message]")).toHaveCount(messages + 1, {
-      timeout: 20_000,
-    });
-    // Asked what needs them, the Supervisor lists nothing again: one short sentence with the
-    // count, pointing to the Needs you message above.
     await composer.fill("What needs me?");
     await composer.press("Enter");
     const said = log.getByText("2 things need you, listed in the Needs you message above.", {
@@ -187,13 +179,15 @@ test("opening the Supervisor answers with one Needs you message whose lines open
     await expect(
       log.locator("li", { hasText: "wants to run its tests. Safe to allow." }),
     ).toHaveCount(0);
+    await page.waitForTimeout(1000);
+    await expect(log.locator("[data-status-message]")).toHaveCount(messages);
   } finally {
     daemon.close();
     await cleanup();
   }
 });
 
-test("while open, a batch of changes makes one answer, and answering from its line works", async ({
+test("while open, new items join the open Needs you message, and answering from its line crosses it out", async ({
   page,
 }) => {
   test.setTimeout(150_000);
@@ -204,7 +198,7 @@ test("while open, a batch of changes makes one answer, and answering from its li
     const log = popup.getByRole("log", { name: "Chat timeline" });
     await page.waitForTimeout(3000);
     const before = await log.locator("[data-status-message]").count();
-    // Two chats ask, one right after the other, while the popup is open: one answer for both.
+    // Game QA's round is open. Two chats ask, one right after the other: both join its message.
     await daemon.send(cleanup.notes, "Please approve the push");
     await daemon.control.requestAgent(
       { kind: "interrupt", sessionId: cleanup.ui, turnId: daemon.agent(cleanup.ui)?.turnId ?? "" },
@@ -214,15 +208,16 @@ test("while open, a batch of changes makes one answer, and answering from its li
     await daemon.send(cleanup.ui, "Please approve the lint");
     await expect.poll(() => daemon.agent(cleanup.notes)?.pending.length).toBe(1);
     await expect.poll(() => daemon.agent(cleanup.ui)?.pending.length).toBe(1);
-    await expect(log.locator("[data-status-message]")).toHaveCount(before + 1, {
+    const answer = log.locator("[data-status-message]").last();
+    await expect(answer.locator(`[data-needs-you-line="${cleanup.notes}"]`)).toBeVisible({
       timeout: 20_000,
     });
-    const answer = log.locator("[data-status-message]").last();
-    await expect(answer.locator(`[data-needs-you-line="${cleanup.notes}"]`)).toBeVisible();
     await expect(answer.locator(`[data-needs-you-line="${cleanup.ui}"]`)).toBeVisible();
-    // Nothing more while nothing changes: no timer.
+    await expect(answer.locator("[data-needs-you-line]")).toHaveCount(3);
+    await expect(answer.locator("h3")).toHaveText("Needs you3");
+    // No second message, now or while nothing changes: no timer.
     await page.waitForTimeout(4000);
-    await expect(log.locator("[data-status-message]")).toHaveCount(before + 1);
+    await expect(log.locator("[data-status-message]")).toHaveCount(before);
 
     // Answering from its line: the dialog on that item, whose "Allow once" answers it alone.
     await lineOf(answer, cleanup.ui).click();
@@ -232,6 +227,13 @@ test("while open, a batch of changes makes one answer, and answering from its li
     await expect.poll(() => daemon.agent(cleanup.ui)?.pending.length).toBe(0);
     expect(daemon.agent(cleanup.notes)?.pending).toHaveLength(1);
     expect(daemon.agent(cleanup.tests)?.pending).toHaveLength(1);
+    // Its line is crossed out and muted, the count one less; it now opens its chat.
+    const lint = answer.locator(`[data-needs-you-line="${cleanup.ui}"]`).first();
+    await expect(lint).toHaveAttribute("data-needs-you-outcome", "allowed", { timeout: 1000 });
+    await expect(lint.locator(".line-through")).toHaveClass(/text-muted-foreground/);
+    const open = answer.locator("[data-needs-you-line]:not([data-needs-you-outcome])");
+    await expect(answer.locator("h3")).toHaveText(`Needs you${await open.count()}`);
+    await expect(lint.getByRole("button")).not.toHaveAttribute("aria-haspopup");
   } finally {
     daemon.close();
     await cleanup();
@@ -537,33 +539,66 @@ test("while the Supervisor works, one button where send sits: stop with an empty
   }
 });
 
-test("an older Needs you message keeps its lines, which still open the dialog while their item waits", async ({
+test("a Needs you message follows its round: answered lines cross out within a second, all answered reads Done, and only then a new message starts", async ({
   page,
 }) => {
   test.setTimeout(150_000);
   const cleanup = await seedSupervisorWorkspaces(url);
   const daemon = await connect();
   try {
+    await daemon.send(cleanup.notes, "Please approve the push");
+    await expect.poll(() => daemon.agent(cleanup.notes)?.status).toBe("needs_input");
     const popup = await openPopup(page);
     const log = popup.getByRole("log", { name: "Chat timeline" });
-    const first = answerAbout(page, log, cleanup.tests);
-    await expect(first).toBeVisible({ timeout: 20_000 });
-    const firstId = await first.evaluate((el) =>
-      el.closest("[data-message-id]")?.getAttribute("data-message-id"),
-    );
-    const older = log.locator(`[data-message-id="${firstId}"]`);
-    const words = await older.locator("[data-needs-you-message]").textContent();
-    // Something changes: a newer answer.
-    await daemon.send(cleanup.notes, "Please approve the push");
-    await expect(answerAbout(page, log, cleanup.notes)).toBeVisible({ timeout: 20_000 });
-    // The older one is as it was, and its line still opens the dialog on its item.
-    await expect(older.locator("[data-needs-you-message]")).toHaveText(words ?? "");
-    await lineOf(older, cleanup.tests).click();
+    const message = answerAbout(page, log, cleanup.notes);
+    await expect(message).toBeVisible({ timeout: 20_000 });
+    const messages = await log.locator("[data-status-message]").count();
+    const respond = async (sessionId: string, decision: "accept" | "decline") => {
+      const pending = daemon.agent(sessionId)?.pending[0];
+      await daemon.control.requestAgent(
+        { kind: "respond", sessionId, pendingId: pending?.id ?? "", decision },
+        crypto.randomUUID(),
+      );
+    };
+    // One answered elsewhere: its line crosses out within a second, and still opens its chat.
+    await respond(cleanup.tests, "accept");
+    const qa = message.locator(`[data-needs-you-line="${cleanup.tests}"]`);
+    await expect(qa).toHaveAttribute("data-needs-you-outcome", "allowed", { timeout: 1000 });
+    await expect(qa.locator(".line-through")).toBeVisible();
+    await expect(qa.getByRole("button")).toHaveAccessibleName(/, allowed$/);
+    await expect(message.locator("h3")).toHaveText("Needs you1");
+    // The pill follows what is still open.
+    await popup.locator("[data-needs-you-label]").click();
     const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
-    await expect(dialog).toContainText("Game QA");
+    await expect(dialog).toContainText("Release editor");
+    await expect(dialog.getByRole("status")).toHaveText("Needs you 1 of 1");
     await page.keyboard.press("Escape");
-    // No cards anywhere in the conversation's status messages.
-    await expect(log.locator("[data-status-message] [data-chat-card]")).toHaveCount(0);
+    // All answered (the push dismissed): "Done" in the success colour, with no count.
+    await respond(cleanup.notes, "decline");
+    await expect(message.locator(`[data-needs-you-line="${cleanup.notes}"]`)).toHaveAttribute(
+      "data-needs-you-outcome",
+      "declined",
+      { timeout: 1000 },
+    );
+    await expect(message.locator("h3")).toHaveText("Done");
+    await expect(message.locator("h3 span")).toHaveClass(/text-success/);
+    await expect(message.locator("[data-needs-you-count]")).toHaveCount(0);
+    await expect(popup.locator("[data-needs-you-label]")).toHaveCount(0);
+    await expect(log.locator("[data-status-message]")).toHaveCount(messages);
+    // Something new waits: a new round, a new message; the done one stays as it is.
+    await daemon.control.requestAgent(
+      { kind: "interrupt", sessionId: cleanup.ui, turnId: daemon.agent(cleanup.ui)?.turnId ?? "" },
+      crypto.randomUUID(),
+    );
+    await expect.poll(() => daemon.agent(cleanup.ui)?.status).not.toBe("working");
+    await daemon.send(cleanup.ui, "Please approve the lint");
+    await expect(log.locator("[data-status-message]")).toHaveCount(messages + 1, {
+      timeout: 20_000,
+    });
+    const next = log.locator("[data-status-message]").last();
+    await expect(next.locator("[data-needs-you-line]")).toHaveCount(1);
+    await expect(next.locator("h3")).toHaveText("Needs you1");
+    await expect(message.locator("h3")).toHaveText("Done");
   } finally {
     daemon.close();
     await cleanup();

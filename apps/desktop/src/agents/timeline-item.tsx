@@ -948,19 +948,34 @@ function NeedsYouMessage({
   items: readonly SupervisorStatusItem[];
 }) {
   const several = new Set(items.map((entry) => entry.workspace)).size > 1;
-  // Its chats in its order: the dialog steps through them so, and the page's pill follows the
-  // newest message.
-  const sessions = useMemo(() => items.map((entry) => entry.sessionId), [items]);
+  // What is still open: an answered or dismissed line has its outcome, set in place by the daemon.
+  const open = items.filter((entry) => !entry.outcome);
+  // Its open chats in its order: the dialog steps through them so, and the page's pill follows the
+  // newest message still listing something.
+  const sessionKey = open.map((entry) => entry.sessionId).join(" ");
+  const sessions = useMemo(() => (sessionKey ? sessionKey.split(" ") : []), [sessionKey]);
   const register = useContext(NeedsYouOrderContext);
   useEffect(() => {
-    register?.(itemId, at, sessions);
+    register?.(itemId, at, sessions.length ? sessions : null);
     return () => register?.(itemId, at, null);
   }, [register, itemId, at, sessions]);
   return (
-    <section aria-label="Needs you" data-needs-you-message="" className="text-ui">
+    <section
+      aria-label={open.length ? "Needs you" : "Done"}
+      data-needs-you-message=""
+      data-needs-you-done={open.length ? undefined : ""}
+      className="text-ui"
+    >
+      {/* Once every line is answered, "Done" in the success colour, with no count. */}
       <h3 className="mb-1 flex items-center gap-1.5 font-medium text-foreground">
-        <span>Needs you</span>
-        <NeedsYouCount count={items.length} />
+        {open.length ? (
+          <>
+            <span>Needs you</span>
+            <NeedsYouCount count={open.length} />
+          </>
+        ) : (
+          <span className="text-success">Done</span>
+        )}
       </h3>
       <ul className="-mx-2">
         {items.map((entry) => (
@@ -993,13 +1008,17 @@ function NeedsYouLine({
   const review = useContext(ReviewChatContext);
   const openChat = useContext(SessionLinkContext);
   const compact = useContext(CompactLayoutContext);
+  // Answered or dismissed: crossed out and muted, and it opens its chat, never the dialog.
+  const done = !!entry.outcome;
+  const words = `${workspace ? `${workspace} / ` : ""}${entry.chat} ${lineWords(entry)}`;
   return (
-    <li data-needs-you-line={entry.sessionId}>
+    <li data-needs-you-line={entry.sessionId} data-needs-you-outcome={entry.outcome}>
       <button
         type="button"
-        aria-haspopup={review ? "dialog" : undefined}
+        aria-haspopup={review && !done ? "dialog" : undefined}
+        aria-label={done ? `${words}, ${entry.outcome}` : undefined}
         onClick={() => {
-          if (!review?.(entry.sessionId, order)) openChat?.(entry.sessionId);
+          if (done || !review?.(entry.sessionId, order)) openChat?.(entry.sessionId);
         }}
         className={cn(
           "mobile-tap-target flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1.5 text-left outline-none",
@@ -1011,7 +1030,12 @@ function NeedsYouLine({
         <span aria-hidden="true" className="flex h-lh shrink-0 items-center">
           <ProviderIcon provider={agent?.provider ?? "codex"} />
         </span>
-        <span className="min-w-0 flex-1 break-words text-foreground">
+        <span
+          className={cn(
+            "min-w-0 flex-1 break-words",
+            done ? "text-muted-foreground line-through" : "text-foreground",
+          )}
+        >
           {workspace && (
             <>
               <span data-needs-you-workspace="" className="text-muted-foreground">

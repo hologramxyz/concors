@@ -2878,12 +2878,75 @@ describe("status message and Allow all", () => {
     await opened(f);
     await opened(f);
     expect(statuses(f)).toHaveLength(1);
-    // Something new, then opened twice at once: one more message, not two.
-    await waiting(f, "Please approve the push");
+    // Something new while the round is open, then opened twice at once: added to the same message.
+    const push = await waiting(f, "Please approve the push");
     await Promise.all([opened(f), opened(f)]);
-    expect(statuses(f)).toHaveLength(2);
+    expect(statuses(f)).toHaveLength(1);
+    expect(detail(statuses(f)[0]!).items.map((item) => item.sessionId)).toEqual([
+      tests.id,
+      push.id,
+    ]);
     // Nothing is answered for the person.
     expect(f.store.agent(tests.id).pending).toHaveLength(1);
+  });
+
+  it("keeps one live Needs you message per round: answered lines get their outcome in place, a new round only once all are done", async () => {
+    const f = await setup(picker, true);
+    const tests = await waiting(f, "Please approve the test command");
+    const push = await waiting(f, "Please approve the push");
+    await opened(f);
+    expect(statuses(f)).toHaveLength(1);
+    // Asking what needs them after opening: still the one message.
+    await f.request({ kind: "send", sessionId: f.source.id, text: "What needs me?" });
+    await expect.poll(() => f.store.agent(f.source.id).status).toBe("done");
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(statuses(f)).toHaveLength(1);
+    const outcomes = () =>
+      Object.fromEntries(
+        detail(statuses(f)[0]!).items.map((item) => [item.sessionId, item.outcome ?? null]),
+      );
+    // Answered in its chat: its line says so within a moment, with no one asking.
+    await f.request({
+      kind: "respond",
+      sessionId: tests.id,
+      pendingId: f.store.agent(tests.id).pending[0]!.id,
+      decision: "accept",
+    });
+    await expect
+      .poll(outcomes, { timeout: 1000 })
+      .toEqual({ [tests.id]: "allowed", [push.id]: null });
+    // A new item while a line is still open joins the same message.
+    const question = await waiting(f, "I have a question");
+    await expect
+      .poll(() => detail(statuses(f)[0]!).items.map((item) => item.sessionId), { timeout: 5000 })
+      .toEqual([tests.id, push.id, question.id]);
+    expect(statuses(f)).toHaveLength(1);
+    // Every line answered: the round is done.
+    await f.request({
+      kind: "respond",
+      sessionId: push.id,
+      pendingId: f.store.agent(push.id).pending[0]!.id,
+      decision: "decline",
+    });
+    await f.request({
+      kind: "respond",
+      sessionId: question.id,
+      pendingId: f.store.agent(question.id).pending[0]!.id,
+      decision: "decline",
+    });
+    await expect.poll(outcomes, { timeout: 1000 }).toEqual({
+      [tests.id]: "allowed",
+      [push.id]: "declined",
+      [question.id]: "declined",
+    });
+    // Nothing waits: opening or asking posts nothing more.
+    await opened(f);
+    expect(statuses(f)).toHaveLength(1);
+    // The next item that waits starts a new round.
+    await waiting(f, "Please approve the lint");
+    await opened(f);
+    expect(statuses(f)).toHaveLength(2);
+    expect(detail(statuses(f)[1]!).items).toHaveLength(1);
   });
 
   it("posts when the person asks what is going on, and the rules make a risky request their call", async () => {
