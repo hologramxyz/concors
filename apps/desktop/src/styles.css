@@ -44,6 +44,12 @@
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-raised-fill: var(--raised-fill);
+  /* Mixed where it is drawn, from `--supervisor-color` set there (see `useSupervisorTint`). */
+  --color-own-bubble: color-mix(
+    in srgb,
+    var(--supervisor-color, var(--foreground)) var(--own-bubble-tint),
+    color-mix(in srgb, var(--foreground) var(--own-bubble-fill), var(--background))
+  );
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
@@ -104,6 +110,10 @@
   --muted-foreground: #65665f;
   /* Selected and raised surfaces. Tinted from the theme's own text color, so any theme and surface works. */
   --raised-fill: color-mix(in srgb, var(--foreground) 12%, transparent);
+  /* The person's bubble on the Supervisor's page (`bg-own-bubble`): the raised fill, made opaque,
+     with this share of the Supervisor's character colour mixed in. */
+  --own-bubble-fill: 12%;
+  --own-bubble-tint: 24%;
   --accent: oklch(0.955 0 0);
   --accent-foreground: var(--foreground);
   --destructive: oklch(0.6 0.2 25);
@@ -152,6 +162,8 @@
   --muted: var(--raised-fill);
   --muted-foreground: #a0a0a0;
   --raised-fill: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --own-bubble-fill: 10%;
+  --own-bubble-tint: 24%;
   --accent: #292929;
   --accent-foreground: var(--foreground);
   --destructive: oklch(0.68 0.19 25);

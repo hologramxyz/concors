@@ -117,6 +117,8 @@ export default defineConfig(({ mode }) => {
     test: {
       environment: "node",
       include: ["src/**/*.test.ts", "scripts/**/*.test.ts"],
+      // The stylesheet as written, for tests that check its colours (`?raw`).
+      css: { include: [/styles\.css/] },
     },
   };
 });

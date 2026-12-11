@@ -1,4 +1,5 @@
 import { PickLine } from "@/supervisor/pick-line";
+import { useSupervisorTint } from "@/supervisor/own-bubble";
 import { answerParts } from "@/supervisor/pick-text";
 import { copyChips, mentionSegments, splitSupervisorReferences } from "@/supervisor/reference-text";
 import { MentionChip } from "@/supervisor/mention-menu";
@@ -177,6 +178,7 @@ function TimelineItemRow({
   const data = item.presentation;
   const bubbles = useContext(SupervisorBubblesContext);
   const compact = useContext(CompactLayoutContext);
+  const tint = useSupervisorTint();
   const running = live && item.status === "running";
   const animated = running && animate;
   if (item.quiet) return <StepRow item={item} live={live} animate={animate} />;
@@ -220,17 +222,20 @@ function TimelineItemRow({
         className={
           item.kind === "user"
             ? cn(
-                "mobile-user-bubble ml-auto rounded-2xl bg-raised-fill px-4 py-3",
+                "mobile-user-bubble ml-auto rounded-2xl px-4 py-3",
                 // Among the Supervisor's bubbles, it hugs its words, as narrow as they allow, with
-                // the smallest radius at the foot of the person's side.
+                // the smallest radius at the foot of the person's side, tinted with the
+                // Supervisor's colour.
                 !bubbles
-                  ? "max-w-[90%]"
+                  ? "max-w-[90%] bg-raised-fill"
                   : compact
-                    ? "w-fit max-w-[80%] rounded-br-xs"
-                    : "w-fit max-w-[70%] rounded-br-xs",
+                    ? "w-fit max-w-[80%] rounded-br-xs bg-own-bubble"
+                    : "w-fit max-w-[70%] rounded-br-xs bg-own-bubble",
               )
             : "py-1"
         }
+        style={item.kind === "user" && bubbles ? tint : undefined}
+        data-own-bubble={item.kind === "user" && bubbles ? "" : undefined}
       >
         {promptSourceLabel(item) && (
           <p className="mb-1 text-xs text-muted-foreground">{promptSourceLabel(item)}</p>

@@ -53,7 +53,9 @@ export function useSupervisorName(): string {
 
 /** The Supervisor's saved look as the workspace keeps it, unchecked; the character package checks it. */
 export function useSupervisorAppearance(): unknown {
-  return useSyncExternalStore(subscribe, () => current.appearance);
+  // The same look when rendered to markup, as the timeline's tests do.
+  const get = () => current.appearance;
+  return useSyncExternalStore(subscribe, get, get);
 }
 
 /** Whether this machine's daemon keeps the Supervisor's name and look, so they can be changed. */
