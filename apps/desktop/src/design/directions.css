@@ -1,8 +1,8 @@
 /*
  * EXPLORATION ONLY: branches explore/design-language*, never merged.
  *
- * The shared layer under the three v3 looks (Linear, Terminal, Soft), each switched on by
- * `data-design="linear" | "terminal" | "soft"` on the root (see direction.ts;
+ * The shared layer under the look (Soft, round 4), switched on by
+ * `data-design="soft"` on the root (see direction.ts;
  * `?design=` in the browser build). Without the attribute none of this applies and the app looks as
  * it does today. Each look is its own file beside this one (`look-*.css`), and `reduced.css` comes
  * last: reduced motion and reduced transparency win over every look.
