@@ -47,8 +47,14 @@ export function fingerprint(items: readonly SupervisorStatusItem[]): string {
 
 const escape = (text: string) => text.replace(/[[\]*_`\\]/g, "");
 
-/** "My pick: allow", "My pick: Blue". */
+/**
+ * "My pick: allow", "My pick: Blue": lower case for the two answers, a choice in its own words, and
+ * no full stop, as the app says it. So it always ends what it is in, with nothing after it.
+ */
 export const pickLine = (pick: string) => `My pick: ${pick}`;
+
+/** A reason after "Your call:": no capital after the colon. */
+const afterColon = (text: string) => text.replace(/^./, (c) => c.toLowerCase());
 
 /**
  * The message as text: its headings with their counts, numbered items with the Supervisor's pick,
@@ -77,9 +83,9 @@ export function statusMarkdown(status: SupervisorStatus): string {
             : item.outcome === "declined"
               ? " Declined."
               : "";
-      const pick = item.pick ? ` ${pickLine(item.pick)}.` : "";
       const why = item.why ? ` ${item.why}` : "";
-      lines.push(`${number}. ${chat} ${item.text}${pick}${why}${outcome}`);
+      const pick = item.pick ? ` ${pickLine(item.pick)}` : "";
+      lines.push(`${number}. ${chat} ${item.text}${why}${outcome}${pick}`);
     }
     lines.push("");
   }
@@ -125,12 +131,12 @@ export function overviewContext(items: readonly SupervisorStatusItem[]): string 
     ...waiting.map((item) => {
       // A question is never safe to allow nor the person's call: what it asks, and the pick.
       if (item.kind === "question")
-        return `- ${chat(item)} ${sentence(item)}${item.pick ? ` ${pickLine(item.pick)}.` : ""}`;
+        return `- ${chat(item)} ${sentence(item)}${item.pick ? ` ${pickLine(item.pick)}` : ""}`;
       const judged =
         item.group === "need-you"
           ? "Safe to allow."
-          : `Needs the person's call${item.why ? `: ${item.why}` : "."}`;
-      const pick = item.pick ? ` ${pickLine(item.pick)}.` : "";
+          : `Your call${item.why ? `: ${afterColon(item.why)}` : "."}`;
+      const pick = item.pick ? ` ${pickLine(item.pick)}` : "";
       return `- ${chat(item)} ${sentence(item)} ${judged}${pick}`;
     }),
     working.length ? `Working (${working.length}):` : "Working: nothing.",

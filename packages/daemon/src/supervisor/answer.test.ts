@@ -8,7 +8,7 @@ import {
   resultProse,
   statusProse,
 } from "./answer.ts";
-import { overviewContext } from "./status.ts";
+import { overviewContext, statusMarkdown } from "./status.ts";
 
 const base = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -130,7 +130,7 @@ describe("a question's wording", () => {
     });
   it("says what it asks and the pick, never safe to allow or the person's call", () => {
     expect(statusProse([question("need-you", "Blue")])).toBe(
-      'Colour choice asks "Which color?". My pick: Blue.',
+      'Colour choice asks "Which color?". My pick: Blue',
     );
     expect(statusProse([question("your-call")])).toBe('Colour choice asks "Which color?".');
     for (const group of ["need-you", "your-call"] as const) {
@@ -144,12 +144,35 @@ describe("a question's wording", () => {
       }
     }
     expect(overviewContext([question("need-you", "Blue")])).toContain(
-      `- [Colour choice](concors://session/00000000-0000-4000-8000-000000000002) in Star Catcher asks "Which color?". My pick: Blue.`,
+      `- [Colour choice](concors://session/00000000-0000-4000-8000-000000000002) in Star Catcher asks "Which color?". My pick: Blue`,
+    );
+  });
+  it("ends its paragraph with the pick, which has no full stop", () => {
+    const tests = item({});
+    expect(statusProse([question("need-you", "Blue"), tests])).toBe(
+      'Colour choice asks "Which color?". My pick: Blue\n\nGame QA wants to run its tests, safe to allow.',
     );
   });
   it("leaves approvals their safe to allow and your call", () => {
     expect(statusProse([item({})])).toBe("Game QA wants to run its tests, safe to allow.");
-    expect(overviewContext([item({})])).toContain("Safe to allow. My pick: allow.");
-    expect(overviewContext([push])).toContain("Needs the person's call");
+    expect(overviewContext([item({})])).toContain("Safe to allow. My pick: allow\n");
+    const plan = item({
+      ...push,
+      pick: undefined,
+      why: "It needs you to read its plan, so decide in its chat.",
+    });
+    // Said to the person, with no capital after the colon.
+    expect(overviewContext([plan])).toContain(
+      "Your call: it needs you to read its plan, so decide in its chat.",
+    );
+    expect(overviewContext([push])).not.toMatch(/the person's call/);
+  });
+});
+
+describe("the status message as text", () => {
+  it("ends each item with the pick, with no full stop", () => {
+    const text = statusMarkdown({ items: [item({ pick: "allow" }), push] });
+    expect(text).toMatch(/wants to run pnpm test\. My pick: allow$/m);
+    expect(text).toMatch(/check the branch before you answer\. My pick: decline$/m);
   });
 });

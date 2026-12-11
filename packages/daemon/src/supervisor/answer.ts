@@ -196,13 +196,16 @@ const clause = (text: string) =>
 export const requestNoun = (item: SupervisorStatusItem) =>
   item.noun ?? (item.kind === "question" ? `${item.chat}'s question` : `${item.chat}'s request`);
 
-/** One sentence about an item that waits on the person: what it wants, the pick and why. */
+/**
+ * One sentence about an item that waits on the person: what it wants, the pick and why. The pick
+ * ends it with no full stop (see `pickLine`), so it also ends its paragraph.
+ */
 function waitingSentence(item: SupervisorStatusItem): string {
   const what = `${item.chat} ${item.plain ?? item.text.replace(/\.$/, "")}`;
   if (item.kind === "failure") return `${item.chat} stopped with an error.`;
   if (item.kind === "paused") return `${what.replace(/\.$/, "")}.`;
   // A question is never "safe to allow" nor "your call": what it asks, and the pick.
-  if (item.kind === "question") return `${what}.${item.pick ? ` ${pickLine(item.pick)}.` : ""}`;
+  if (item.kind === "question") return `${what}.${item.pick ? ` ${pickLine(item.pick)}` : ""}`;
   if (item.group === "need-you") return `${what}, safe to allow.`;
   // Risky: never called safe. The pick, when it is to decline, with why in words.
   if (item.pick === "decline")
@@ -213,6 +216,20 @@ function waitingSentence(item: SupervisorStatusItem): string {
 /** "Game QA and HUD polish", "Game QA, HUD polish and Notes". */
 const names = (list: readonly string[]) =>
   list.length <= 1 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
+
+/** Whether a sentence ends with the Supervisor's pick, which has no full stop to end it. */
+const endsWithPick = (sentence: string) =>
+  /(?:^|\s)My pick: [^\n]*$/.test(sentence) && !/[.!?]$/.test(sentence);
+
+/** A topic's sentences as text: one paragraph, broken after each that ends with the pick. */
+const paragraph = (sentences: readonly string[]) =>
+  sentences.reduce(
+    (text, sentence, index) =>
+      index === 0
+        ? sentence
+        : `${text}${endsWithPick(sentences[index - 1] ?? "") ? "\n\n" : " "}${sentence}`,
+    "",
+  );
 
 /** A topic's sentences, at most `TOPIC_SENTENCES`: the first ones, then how many more. */
 function topic(sentences: string[], more: (n: number) => string): string[] {
@@ -258,7 +275,7 @@ export function statusProse(items: readonly SupervisorStatusItem[]): string {
       `${names(rest ? [...shown, `${rest} more`] : shown)} ${working.length === 1 ? "is" : "are"} still working.`,
     ]);
   }
-  return paragraphs.map((sentences) => sentences.join(" ")).join("\n\n");
+  return paragraphs.map(paragraph).join("\n\n");
 }
 
 /**

@@ -2782,8 +2782,8 @@ describe("status message and Allow all", () => {
       expect(answer, text).toContain("3 things need you");
       for (const id of [tests.id, push.id, question.id])
         expect(answer, text).toContain(`concors://session/${id}`);
-      expect(answer, text).toContain("wants to run its tests. Safe to allow. My pick: allow.");
-      expect(answer, text).toContain("Needs the person's call");
+      expect(answer, text).toContain("wants to run its tests. Safe to allow. My pick: allow\n");
+      expect(answer, text).toContain("Your call");
     }
     // What the model read is the Overview of the moment, never saved in the chat.
     // The Supervisor's own provider, the first started.
