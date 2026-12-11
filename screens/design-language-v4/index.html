@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Design language v4: comparison</title>
+    <!--
+      EXPLORATION ONLY (explore/design-language-v4). A local page: open it from disk. It shows today's
+      look and Soft in its seven palettes side by side for every key screen, the screens the brief
+      puts first (Board, List, the Needs you popup, the Supervisor page, a finished chat, Settings),
+      then the rest, in light, dark or both. Mono has every screen; the six other palettes have the
+      first ones. The palette filter picks the columns.
+      Pictures come from e2e/design-language/capture.record.ts and mobile.record.ts.
+    -->
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f4f3ef;
+        --fg: #20211f;
+        --muted: #65665f;
+        --line: rgb(0 0 0 / 0.1);
+        font-family:
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          sans-serif;
+        font-size: 13px;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #111;
+          --fg: #ededed;
+          --muted: #a0a0a0;
+          --line: rgb(255 255 255 / 0.1);
+        }
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+      }
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 20px;
+        background: var(--bg);
+        border-bottom: 1px solid var(--line);
+      }
+      h1 {
+        margin: 0 12px 0 0;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      fieldset {
+        display: flex;
+        gap: 4px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+      }
+      label {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 8px;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      label:has(input:checked) {
+        background: var(--line);
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 10px;
+        padding: 8px 20px 0;
+      }
+      nav a {
+        color: var(--muted);
+        text-decoration: none;
+      }
+      nav a:hover {
+        color: var(--fg);
+      }
+      section {
+        padding: 24px 20px 8px;
+      }
+      h2 {
+        margin: 0 0 12px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      h2 span {
+        color: var(--muted);
+        font-weight: 400;
+      }
+      .row + .row {
+        margin-top: 12px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+        gap: 12px;
+      }
+      figure {
+        margin: 0;
+      }
+      figcaption {
+        margin-bottom: 6px;
+        color: var(--muted);
+      }
+      figcaption b {
+        color: var(--fg);
+        font-weight: 600;
+      }
+      img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-radius: 6px;
+        box-shadow: 0 0 0 1px var(--line);
+        cursor: zoom-in;
+      }
+      .missing {
+        margin: 0;
+        padding: 24px 8px;
+        border-radius: 6px;
+        color: var(--muted);
+        box-shadow: 0 0 0 1px var(--line);
+        text-align: center;
+      }
+      .phone img {
+        max-width: 260px;
+      }
+      dialog {
+        width: min(96vw, 1440px);
+        padding: 0;
+        border: 0;
+        background: transparent;
+      }
+      dialog img {
+        cursor: zoom-out;
+      }
+      dialog::backdrop {
+        background: rgb(0 0 0 / 0.6);
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Design language v4</h1>
+      <fieldset aria-label="Theme">
+        <label><input type="radio" name="theme" value="light" checked /> Light</label>
+        <label><input type="radio" name="theme" value="dark" /> Dark</label>
+        <label><input type="radio" name="theme" value="both" /> Both</label>
+      </fieldset>
+      <fieldset aria-label="Palettes" id="palettes"></fieldset>
+    </header>
+    <nav id="toc"></nav>
+    <main id="screens"></main>
+    <dialog id="zoom"><img alt="" /></dialog>
+    <script>
+      const screens = [
+        ["n2-overview-board", "First: Overview, Board"],
+        ["n1-overview-list", "First: Overview, List"],
+        ["n3-needs-you-question", "First: Needs you, a question with an option picked"],
+        ["c1-sidebar-supervisor", "First: Supervisor page"],
+        ["n11-supervisor-running", "First: Supervisor page, a turn running"],
+        ["a2-chat-finished", "First: A finished chat"],
+        ["d1-settings", "First: Settings"],
+        ["n4-needs-you-permission", "Needs you, a permission"],
+        ["n5-needs-you-plan", "Needs you, a plan"],
+        ["n8-customize", "Customize Supervisor, look and name"],
+        ["n6-sidebar", "Sidebar, the Supervisor row, its count, grouped rows"],
+        ["n7-workspace-ask", "Workspace / chat with Ask"],
+        ["n9-activity-row", "Activity row during a turn"],
+        ["n10-split-resize", "A split pane being resized"],
+        ["a1-chat-running", "Chat with a command waiting"],
+        ["b1-model-picker", "Composer with the model picker open"],
+        ["b2-composer-menu", "Composer with the thinking menu open"],
+        ["c2-switched-chat", "Switched to another chat"],
+        ["d2-dialog", "A dialog: Open folder"],
+        ["d3-menu", "A menu"],
+        ["d4-toast", "A toast"],
+        ["e1-search", "Search"],
+        ["h2-empty-chat", "Empty chat"],
+        ["i1-phone", "Phone width"],
+      ];
+      const designs = [
+        ["baseline", "Today"],
+        ["soft-mono", "Mono"],
+        ["soft-signal", "Signal"],
+        ["soft-cobalt", "Cobalt"],
+        ["soft-morph", "Morph"],
+        ["soft-petrol", "Petrol"],
+        ["soft-vermilion", "Vermilion"],
+        ["soft-fine", "Fine"],
+      ];
+      const picker = document.getElementById("palettes");
+      for (const [id, label] of designs) {
+        const option = document.createElement("label");
+        option.innerHTML = `<input type="checkbox" value="${id}" ${["baseline", "soft-mono", "soft-signal", "soft-cobalt"].includes(id) ? "checked" : ""} /> ${label}`;
+        picker.append(option);
+      }
+      const main = document.getElementById("screens");
+      const toc = document.getElementById("toc");
+      const zoom = document.getElementById("zoom");
+      const render = () => {
+        const theme = document.querySelector('input[name="theme"]:checked').value;
+        const shown = designs.filter(
+          ([id]) => document.querySelector(`input[type="checkbox"][value="${id}"]`).checked,
+        );
+        main.replaceChildren();
+        toc.replaceChildren();
+        for (const [file, title] of screens) {
+          const section = document.createElement("section");
+          section.id = file;
+          if (file.startsWith("i1")) section.className = "phone";
+          section.innerHTML = `<h2>${title} <span>${theme === "both" ? "light and dark" : theme}</span></h2>`;
+          for (const each of theme === "both" ? ["light", "dark"] : [theme]) {
+            const row = document.createElement("div");
+            row.className = "row";
+            row.style.setProperty("--cols", String(shown.length));
+            for (const [id, label] of shown) {
+              const figure = document.createElement("figure");
+              const src = `${id}/${file}-${each}.png`;
+              figure.innerHTML = `<figcaption><b>${label}</b> ${each}</figcaption><img loading="lazy" src="${src}" alt="${title}, ${label}, ${each}" />`;
+              // The six brand palettes have the first screens only.
+              figure.querySelector("img").addEventListener("error", () => {
+                figure.querySelector("img").replaceWith(
+                  Object.assign(document.createElement("p"), {
+                    className: "missing",
+                    textContent: "Not captured for this palette",
+                  }),
+                );
+              });
+              row.append(figure);
+            }
+            section.append(row);
+          }
+          main.append(section);
+          const link = document.createElement("a");
+          link.href = `#${file}`;
+          link.textContent = title;
+          toc.append(link);
+        }
+      };
+      document.querySelector("header").addEventListener("change", render);
+      main.addEventListener("click", (event) => {
+        if (!(event.target instanceof HTMLImageElement)) return;
+        zoom.querySelector("img").src = event.target.src;
+        zoom.showModal();
+      });
+      zoom.addEventListener("click", () => zoom.close());
+      render();
+    </script>
+  </body>
+</html>

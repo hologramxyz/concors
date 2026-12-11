@@ -47,15 +47,15 @@ Cobalt, Vermilion and Fine need one. The neutral swatch is never used for text: 
 paper it misses 4.5:1. It sets nothing in dark mode either, because dark greys are neutral greys
 shared by all palettes.
 
-| Palette   | Light: fill / text on it          | Light: line (focus, links)                                  | Dark: fill / text on it         | Dark: line                  |
-| --------- | --------------------------------- | ----------------------------------------------------------- | ------------------------------- | --------------------------- |
-| Mono      | ink `#1c1c1e` / white             | ink, links underlined                                       | `#ededed` / `#121212`           | `#ededed`, links underlined |
-| Signal    | yellow / ink                      | ink, links underlined (yellow can never be a line on paper) | yellow / ink                    | yellow                      |
-| Cobalt    | cobalt / white                    | cobalt                                                      | _derived_ `#7a90ff` / ink (6.5) | `#7a90ff` (6.0)             |
-| Morph     | lime / ink                        | ink, links underlined                                       | lime / ink                      | lime                        |
-| Petrol    | lime / ink; links in petrol       | petrol `#092426` (14.9)                                     | lime / ink                      | lime                        |
-| Vermilion | vermilion / ink (4.95)            | _derived_ `#c4300e` (5.2)                                   | vermilion / ink (5.2)           | vermilion (4.85)            |
-| Fine      | _derived_ `#5560a8` / white (5.8) | _derived_ `#5560a8`                                         | _derived_ `#8a93d6` / ink (6.5) | `#8a93d6` (5.9)             |
+| Palette   | Light: fill / text on it          | Light: line (focus, links)                                  | Dark: fill / text on it         | Dark: line                                                    |
+| --------- | --------------------------------- | ----------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------- |
+| Mono      | ink `#1c1c1e` / white             | ink, links underlined                                       | `#ededed` / `#121212`           | `#ededed`, links underlined                                   |
+| Signal    | yellow / ink                      | ink, links underlined (yellow can never be a line on paper) | yellow / ink                    | yellow                                                        |
+| Cobalt    | cobalt / white                    | cobalt                                                      | _derived_ `#7a90ff` / ink (6.5) | `#7a90ff` (6.0)                                               |
+| Morph     | lime / ink                        | ink, links underlined                                       | lime / ink                      | lime                                                          |
+| Petrol    | lime / ink; links in petrol       | petrol `#092426` (14.9)                                     | lime / ink                      | lime                                                          |
+| Vermilion | vermilion / ink (4.95)            | _derived_ `#c4300e` (5.2)                                   | vermilion / ink (5.2)           | _derived_ `#fb5a3a` (4.8 on menus; the board shade reads 4.2) |
+| Fine      | _derived_ `#5560a8` / white (5.8) | _derived_ `#5560a8`                                         | _derived_ `#8a93d6` / ink (6.5) | `#8a93d6` (5.9)                                               |
 
 Secondary colours are used only where they pass. Signal's lilac and Morph's sage tint the text
 selection highlight, with ink text on it. Petrol's petrol is the light theme's link and focus colour.

@@ -1,4 +1,13 @@
-# Status: round 3 built, captured and audited
+# Status: round 4 built, captured and audited
+
+**Round 4** (branch `explore/design-language-v4`, from `explore/design-language-v3`, never merged;
+2026-12-10): Soft is the only look, refined with glass, a monochrome dark mode, spacing instead of
+lines, the review fixes, and seven brand palettes: `?design=soft&palette=mono | signal | cobalt |
+morph | petrol | vermilion | fine` (`?design=off` for today). See
+[directions-v4.md](directions-v4.md) and [references-v4.md](references-v4.md); comparison page
+`screens/design-language-v4/index.html`; videos in `../design-language-videos/v4/`. Re-run with
+`DESIGN=soft PALETTE=<palette>` or `DESIGN=off`; checks land in
+`test-results/design-language-v4-checks/`.
 
 **Round 3** (branch `explore/design-language-v3`, from `explore/design-language-bold`, never merged;
 2026-12-10): Glass, Midnight and Bright are removed, with their fonts, screenshots and videos. Three
