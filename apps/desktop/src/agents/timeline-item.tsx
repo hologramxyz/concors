@@ -57,7 +57,7 @@ import { CompactLayoutContext } from "@/components/compact-layout";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { SupervisorMark } from "@/supervisor/supervisor-look";
 import { useSupervisorName } from "@/supervisor/supervisor-identity";
-import { samePlace, type BubblePlace } from "./bubbles";
+import { samePlace, SupervisorBubblesContext, type BubblePlace } from "./bubbles";
 import { cn } from "cn";
 import { ProviderIcon } from "./provider-icon";
 import { MessageAttachments } from "./attachment-preview";
@@ -175,6 +175,7 @@ function TimelineItemRow({
   const cut = useCutOff(summary, open);
   const nameOf = useNameOf();
   const data = item.presentation;
+  const bubbles = useContext(SupervisorBubblesContext);
   const running = live && item.status === "running";
   const animated = running && animate;
   if (item.quiet) return <StepRow item={item} live={live} animate={animate} />;
@@ -302,7 +303,12 @@ function TimelineItemRow({
     // A stopped turn with no activity row to say so says only that: its seconds are not a result.
     const stopped = item.id === `turn:${item.turnId}` && item.status === "interrupted";
     return (
-      <article className="flex items-center gap-2 text-sm text-muted-foreground">
+      <article
+        className={cn(
+          "flex items-center gap-2 text-muted-foreground",
+          bubbles ? "text-xs" : "text-sm",
+        )}
+      >
         <span className="min-w-0 break-words whitespace-pre-wrap">
           {worked
             ? `Worked for ${worked}`
@@ -1050,10 +1056,10 @@ function NeedsYouMessage({
       aria-label={done ? "Done" : "Needs you"}
       data-needs-you-message=""
       data-needs-you-done={done ? "" : undefined}
-      className="text-ui"
+      className="text-sm"
     >
       {/* Once every line is answered, "Done" in the success colour, with no count. */}
-      <h3 className="mb-1 flex items-center gap-1.5 font-medium text-foreground">
+      <h3 className="mb-1 flex items-center gap-1.5 text-xs font-medium text-foreground">
         {done ? (
           <span className="text-success">Done</span>
         ) : (

@@ -870,6 +870,13 @@ html[data-pane-resizing="row"] * {
   font-size: var(--text-ui);
   line-height: var(--text-ui--line-height);
 }
+/* The Supervisor's chat, on its page and the phone's sheet, reads in three sizes of the type scale:
+   its messages and the person's at the body size and line height; names, times, folds and its live
+   line at the small size (see `SupervisorBubble`). Its Needs you popup keeps its own. */
+[data-supervisor-chat] .chat-markdown {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+}
 .chat-markdown pre {
   line-height: 21px;
 }

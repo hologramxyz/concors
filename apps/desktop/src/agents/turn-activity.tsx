@@ -80,7 +80,7 @@ function TurnActivityGroup({
     (section) => !section.folded && section.rows.some((row) => row.kind === "assistant"),
   );
   return (
-    <article aria-label="Turn activity" className="text-sm">
+    <article aria-label="Turn activity" className={inset ? "text-xs" : "text-sm"}>
       <div
         data-message-id={item.id}
         data-message-position={item.position}
