@@ -3,7 +3,9 @@ import type { ComponentType } from "react";
 import { CodexIcon } from "@/agents/paseo/codex-icon";
 import { ClaudeIcon } from "@/agents/paseo/claude-icon";
 import { OpenCodeIcon } from "@/agents/paseo/opencode-icon";
+import { AntigravityIcon } from "@/agents/antigravity-icon";
 import {
+  terminalProfileCli,
   terminalProfileKind,
   type PaneProfile,
   type SavedTerminalProfile,
@@ -21,9 +23,18 @@ export const TAB_PROFILES: {
   { profile: "opencode", label: "OpenCode", icon: OpenCodeIcon },
 ];
 
+/** The agents' own marks, as the model picker and the tabs show them. */
+const AGENT_MARKS = {
+  codex: CodexIcon,
+  claude: ClaudeIcon,
+  opencode: OpenCodeIcon,
+  antigravity: AntigravityIcon,
+} satisfies Record<string, ComponentType<{ className?: string }>>;
+
 /**
  * What a new tab or a pane can open, in menu order: the chat, then everything that runs in a
- * terminal. The icon says where you work, so every terminal option uses the terminal mark.
+ * terminal. An agent's terminal shows that agent's mark, as its tab does once it is open; a plain
+ * shell, or a command that runs no agent we know, shows the terminal mark.
  */
 export function paneProfiles(profiles: readonly SavedTerminalProfile[]) {
   return [
@@ -35,7 +46,12 @@ export function paneProfiles(profiles: readonly SavedTerminalProfile[]) {
       terminalProfileId: item.id,
       profile: terminalProfileKind(item.command),
       label: item.name,
-      icon: Terminal,
+      icon: agentMark(item.command),
     })),
   ];
+}
+
+function agentMark(command: string): ComponentType<{ className?: string }> {
+  const cli = terminalProfileCli(command);
+  return cli ? AGENT_MARKS[cli] : Terminal;
 }
