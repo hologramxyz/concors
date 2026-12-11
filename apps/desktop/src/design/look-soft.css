@@ -16,25 +16,30 @@
  */
 :root[data-design="soft"] {
   --corner-radius: 12px;
-  --background: #f1f2f5; /* the work area: one step lighter than the window */
-  --foreground: #1c1d22;
-  --card: #f9f9fb; /* raised: one more step */
-  --popover: #f9f9fb;
-  --muted: #e8e9ed;
-  --muted-foreground: #5d5f68;
+  /* Round 4: every light surface comes from two colours, ink and paper (a palette sets both; mono
+     is near-black on white). Cards and panels are paper, the work area one clear step darker, the
+     window's canvas one more. */
+  --dl-ink: #1c1c1e;
+  --dl-paper: #ffffff;
+  --background: color-mix(in srgb, var(--dl-ink) 5%, var(--dl-paper)); /* the work area */
+  --foreground: var(--dl-ink);
+  --card: var(--dl-paper);
+  --popover: var(--dl-paper);
+  --muted: color-mix(in srgb, var(--dl-ink) 8%, var(--dl-paper));
+  --muted-foreground: color-mix(in srgb, var(--dl-ink) 70%, var(--dl-paper));
   /* A shade darker than today's red: it sits on tinted surfaces, not white. */
   --destructive: oklch(0.55 0.2 25);
   /* Round 4: no dividers. The shared border is clear; the few lines kept use --dl-seam. */
   --border: transparent;
-  --input: rgb(30 34 48 / 0.1);
-  --raised-fill: rgb(30 34 48 / 0.05);
-  --accent: rgb(30 34 48 / 0.04);
+  --input: color-mix(in srgb, var(--dl-ink) 10%, transparent);
+  --raised-fill: color-mix(in srgb, var(--dl-ink) 5%, transparent);
+  --accent: color-mix(in srgb, var(--dl-ink) 4%, transparent);
   --ring: var(--link);
-  --sidebar: #e8e9ed;
-  --sidebar-foreground: #3a3c44;
-  --sidebar-accent: #f9f9fb;
+  --sidebar: color-mix(in srgb, var(--dl-ink) 10%, var(--dl-paper)); /* the window's canvas */
+  --sidebar-foreground: color-mix(in srgb, var(--dl-ink) 85%, var(--dl-paper));
+  --sidebar-accent: var(--dl-paper);
   --sidebar-border: transparent;
-  --selection: #d6dbe8;
+  --selection: color-mix(in srgb, var(--dl-ink) 14%, var(--dl-paper));
 
   /* Round 4: no raised or pressed shadows. Depth is glass, surface tone and spacing. */
   --dl-raise: 0 0 #0000;
@@ -45,11 +50,11 @@
   --dl-control-fill-hover: color-mix(in srgb, var(--foreground) 10%, transparent);
 
   --dl-display-weight: 600;
-  --dl-page-title-size: 14px;
+  --dl-page-title-size: 15px;
   --dl-lane-title-size: 13px;
-  --dl-popup-title-size: 16px;
-  --dl-start-size: 18px;
-  --dl-bot-name-size: 13px;
+  --dl-popup-title-size: 15px;
+  --dl-start-size: 15px;
+  --dl-bot-name-size: 15px;
 
   --dl-canvas: var(--sidebar);
   --dl-body-bg: var(--sidebar);
@@ -68,7 +73,7 @@
   --dl-ambient: 0 6px 16px rgb(0 0 0 / 0.06);
   --dl-sidebar-bg: rgb(255 255 255 / 0.35);
   --dl-sidebar-solid: var(--sidebar);
-  --dl-composer-bg: var(--dl-glass);
+  --dl-composer-bg: rgb(255 255 255 / 0.85);
   --dl-composer-solid: var(--card);
 
   --dl-overlay-bg: var(--dl-glass);
@@ -78,7 +83,8 @@
   --dl-overlay-radius: 16px;
   --dl-dialog-shadow: var(--dl-ambient);
   --dl-dialog-radius: 20px;
-  --dl-scrim: rgb(30 34 48 / 0.12);
+  /* A plain flat dim behind dialogs and the Needs you popup: no blur, no gradient. */
+  --dl-scrim: rgb(0 0 0 / 0.16);
   --dl-scrim-blur: 0px;
   --dl-toast-shadow: var(--dl-ambient);
 
@@ -99,9 +105,11 @@
 
   --dl-composer-radius: 22px;
   --dl-composer-border: transparent;
-  --dl-composer-shadow: var(--dl-glass-edge), var(--dl-ambient);
+  /* The composer's edge: the fourth line kept, so where to type is plain on any surface. */
+  --dl-composer-edge: 0 0 0 1px color-mix(in srgb, var(--foreground) 16%, transparent);
+  --dl-composer-shadow: var(--dl-composer-edge), var(--dl-glass-edge), var(--dl-ambient);
   --dl-small-shadow: 0 0 #0000;
-  --dl-composer-shadow-focus: var(--dl-glass-edge), var(--dl-ambient);
+  --dl-composer-shadow-focus: 0 0 0 1px var(--ring), var(--dl-glass-edge), var(--dl-ambient);
   --dl-control-radius: 999px;
   --dl-item-radius: 10px;
 
@@ -114,18 +122,18 @@
   --dl-switch-thumb-shadow: 0 0 #0000;
   --dl-switch-thumb-radius: 999px;
 
-  --dl-text-tiny: 11px;
+  --dl-text-tiny: 12px;
   --dl-text-xs: 12px;
   --dl-text-ui: 13px;
   --dl-text-sm: 13px;
-  --dl-text-md: 14px;
-  --dl-text-base: 14px;
-  --dl-text-lg: 16px;
-  --dl-text-xl: 18px;
-  --dl-text-prose: 14px;
-  --dl-leading-prose: 23px;
-  --dl-text-composer: 14px;
-  --dl-text-title: 16px;
+  --dl-text-md: 13px;
+  --dl-text-base: 13px;
+  --dl-text-lg: 13px;
+  --dl-text-xl: 13px;
+  --dl-text-prose: 13px;
+  --dl-leading-prose: 21px;
+  --dl-text-composer: 13px;
+  --dl-text-title: 15px;
   --dl-weight-title: 600;
   --dl-weight-strong: 500;
 
@@ -185,6 +193,9 @@
   --dl-glass: rgb(38 38 38 / 0.8);
   --dl-glass-edge: inset 0 0 0 1px rgb(255 255 255 / 0.08);
   --dl-sidebar-bg: rgb(255 255 255 / 0.02);
+  --dl-composer-bg: rgb(44 44 44 / 0.85);
+  --dl-composer-solid: #2c2c2c;
+  --dl-composer-edge: 0 0 0 1px rgb(255 255 255 / 0.14);
   --dl-switch-thumb-ink: #121212;
   --dl-hover-fill: rgb(255 255 255 / 0.05);
   --dl-picked-edge: inset 0 0 0 1px rgb(255 255 255 / 0.22);
@@ -315,4 +326,26 @@
 :root[data-design="soft"] [data-choice-row] > span[aria-hidden]:first-child {
   background-color: var(--dl-control-fill);
   box-shadow: none;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Review fixes (round 4)
+ *
+ * a. The composer: a lighter surface than the page and a visible 1px edge (tokens above).
+ * b. A plain flat dim behind the Needs you popup and every dialog (--dl-scrim, never blurred).
+ * c. The Supervisor page: the chat starts below its header instead of under it, so no line scrolls
+ *    beneath the name; it already ends above the composer. The chat's top inset arrives as
+ *    --chat-top-inset (agents/chat.tsx) and becomes a margin instead of a padding.
+ * d. Light: paper cards on a work area one clear step darker (the surface tokens above).
+ * e. Three text sizes: 15px for page and dialog titles only, 13px and 12px for everything else.
+ * --------------------------------------------------------------------------------------------- */
+:root[data-design="soft"] .chat-timeline-shell > .chat-scroll[style*="--chat-top-inset"] {
+  margin-top: var(--chat-top-inset);
+  padding-top: 16px !important;
+}
+:root[data-design="soft"] [data-supervisor-header] [data-supervisor-backing] {
+  background-color: transparent;
+}
+:root[data-design="soft"] .chat-markdown :is(h1, h2, h3, h4) {
+  font-size: var(--dl-text-ui);
 }

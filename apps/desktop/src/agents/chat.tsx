@@ -33,6 +33,7 @@ import { ChatItemsListener } from "./composer-extras";
 import { ChatStartContext } from "./start-note";
 import { ChatTopInsetContext } from "./top-inset";
 import {
+  type CSSProperties,
   type ReactNode,
   useCallback,
   useContext,
@@ -870,7 +871,12 @@ export function Chat({
               aria-label="Chat timeline"
               aria-live="off"
               className={`chat-scroll selectable relative min-h-0 min-w-0 flex-1 overflow-y-auto ${side} pt-4 pb-6 [overflow-anchor:none] ${HIDE_NATIVE_SCROLLBAR}`}
-              style={topInset ? { paddingTop: topInset } : undefined}
+              // The custom property is read only by the design language exploration (design/).
+              style={
+                topInset
+                  ? ({ paddingTop: topInset, "--chat-top-inset": `${topInset}px` } as CSSProperties)
+                  : undefined
+              }
               onScroll={onScroll}
             >
               <div className="mx-auto max-w-chat space-y-5">
