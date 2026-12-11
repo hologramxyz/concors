@@ -963,7 +963,7 @@ test("a watched chat that finishes needing nothing gets one plain sentence, in t
   }
 });
 
-test("in the Needs you dialog, a question with no choices has an answer box with the Supervisor's suggestion, and Something else opens one", async ({
+test("in the Needs you dialog, a question with no choices offers the Supervisor's suggestion to fill in with Tab, and Something else opens a box", async ({
   page,
 }) => {
   test.setTimeout(150_000);
@@ -979,17 +979,48 @@ test("in the Needs you dialog, a question with no choices has an answer box with
     const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
     const message = log.locator("[data-needs-you-message]").last();
     await expect(message.locator("[data-needs-you-line]")).toHaveCount(2, { timeout: 20_000 });
-    // No choices: the answer box, filled with the suggestion once it is written, all editable.
+    // No choices: the answer box starts empty, the suggestion its placeholder with the Tab key
+    // beside it, as the main composer offers its own; nothing to confirm until it has words.
     await lineOf(message, cleanup.notes).click();
     const box = dialog.getByRole("textbox", { name: "What should the release be called?" });
-    await expect(box).toHaveValue("Winter update", { timeout: 20_000 });
-    await expect(dialog.getByRole("button", { name: "Confirm" })).toBeEnabled();
-    await box.fill("Winter update, part two");
+    const tab = dialog.locator("[data-suggestion-key]");
+    const confirm = dialog.getByRole("button", { name: "Confirm" });
+    await expect(box).toHaveAttribute("placeholder", "Winter update", { timeout: 20_000 });
+    await expect(box).toHaveValue("");
+    await expect(tab).toHaveText("Tab");
+    await expect(box).toHaveAccessibleDescription("Tab");
+    await expect(confirm).toBeDisabled();
+    // Typing anything else replaces it; clearing the box brings it back.
+    await box.fill("Spring");
+    await expect(tab).toHaveCount(0);
+    await expect(confirm).toBeEnabled();
+    await box.fill("");
+    await expect(tab).toBeVisible();
+    await expect(confirm).toBeDisabled();
+    // Shift+Tab moves focus away and fills nothing.
+    await box.focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(box).not.toBeFocused();
+    await expect(box).toHaveValue("");
+    // Tab in the empty box fills it in as text, the caret at its end.
+    await box.focus();
+    await page.keyboard.press("Tab");
+    await expect(box).toHaveValue("Winter update");
+    await expect(box).toBeFocused();
+    expect(await box.evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(
+      "Winter update".length,
+    );
+    await expect(tab).toHaveCount(0);
+    // With words in it, Tab moves focus as ever.
+    await page.keyboard.type(", part two");
+    await expect(box).toHaveValue("Winter update, part two");
+    await page.keyboard.press("Tab");
+    await expect(box).not.toBeFocused();
     await expect(box).toHaveValue("Winter update, part two");
     // The "Ask Supervisor about this" composer stays as it is.
     await expect(dialog.getByRole("textbox", { name: /^Ask .* about this$/ })).toBeVisible();
     // The primary button sends it as the answer.
-    await dialog.getByRole("button", { name: "Confirm" }).click();
+    await confirm.click();
     await expect.poll(() => daemon.agent(cleanup.notes)?.pending.length).toBe(0);
     const answered = await daemon.control.requestAgent(
       { kind: "read", sessionId: cleanup.notes },
@@ -1005,6 +1036,9 @@ test("in the Needs you dialog, a question with no choices has an answer box with
     await dialog.getByRole("radio", { name: "Something else" }).click();
     const other = dialog.getByRole("textbox", { name: "Other answer: Which color?" });
     await expect(other).toBeFocused();
+    // No suggestion for it: a plain empty box, no Tab key.
+    await expect(other).toHaveValue("");
+    await expect(dialog.locator("[data-suggestion-key]")).toHaveCount(0);
     await other.fill("Green");
     await other.press("Enter");
     await expect.poll(() => daemon.agent(cleanup.ui)?.pending.length).toBe(0);

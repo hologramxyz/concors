@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { useShortPath } from "./short-path";
 import { withoutRecommended } from "./choice-label";
+import { Kbd } from "@/components/ui/kbd";
 export function PendingInput({
   pending,
   item,
@@ -63,8 +64,9 @@ export function PendingInput({
   /** The Supervisor's pick among an embedded question's choices, marked "Recommended". */
   recommended?: string | undefined;
   /**
-   * The Supervisor's suggested answer to an embedded question with no choices, which its answer
-   * box starts with until the person types.
+   * The Supervisor's suggested answer, offered in the dialog's answer box as the main composer
+   * offers its suggestion: as the empty box's placeholder with the Tab key beside it, which fills
+   * it in. It is never typed for the person.
    */
   suggested?: string | undefined;
   onRespond: (value: {
@@ -95,18 +97,13 @@ export function PendingInput({
   const [otherOpen, setOtherOpen] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(pending.questions.map((q) => [q.id, !!q.defaultValue])),
   );
-  // The Supervisor's suggested answer fills the first question with no choices and no words of its
-  // own, also when it is written after the dialog opened, until the person types there.
-  const [typed, setTyped] = useState(false);
   const [otherFocus, setOtherFocus] = useState(false);
-  const [filled, setFilled] = useState<string | undefined>(undefined);
-  const open = plain
-    ? pending.questions.find((q) => !q.options?.length && !q.defaultValue)
-    : undefined;
-  if (open && suggested && suggested !== filled && !typed) {
-    setFilled(suggested);
-    setOther((current) => ({ ...current, [open.id]: suggested }));
-  }
+  // As plain rows, the answer boxes showing: a question with no choices, or "Something else" chosen.
+  // The Supervisor's suggestion is offered in the first of them that is not secret.
+  const boxShown = (q: AgentPending["questions"][number]) =>
+    plain && !q.isSecret && (!q.options?.length || !!otherOpen[q.id]);
+  const offeredIn = suggested ? pending.questions.find(boxShown)?.id : undefined;
+  const hintId = useId();
   const heading =
     asker && pending.kind === "questions" ? `${asker} needs your input` : pending.title;
   const label = (decision: "accept" | "decline" | "cancel") =>
@@ -166,8 +163,11 @@ export function PendingInput({
   // outline answer every answer there is.
   // Embedded on an Overview card or in the Needs you dialog, the body size those use.
   const textSize = frameless || embeddedQuestion ? "text-ui" : "text-sm";
+  // An answer box that shows is answered only with words in it: an empty one leaves Confirm off.
   const unanswered = pending.questions.some(
-    (q) => q.required !== false && !answers[q.id]?.length && !other[q.id]?.trim(),
+    (q) =>
+      (q.required !== false && !answers[q.id]?.length && !other[q.id]?.trim()) ||
+      (boxShown(q) && !other[q.id]?.trim()),
   );
   const submitButton = (
     <Button
@@ -366,7 +366,6 @@ export function PendingInput({
             )}
             {pending.questions.map((q, questionIndex) => {
               const changeText = (value: string) => {
-                setTyped(true);
                 setOther((current) => ({ ...current, [q.id]: value }));
                 if (!q.multiSelect) setAnswers((current) => ({ ...current, [q.id]: [] }));
               };
@@ -569,29 +568,67 @@ export function PendingInput({
                   {plain && !q.isSecret
                     ? // The answer box: under the choices once "Something else" is chosen, or alone
                       // for a question with no choices. Enter sends it; Shift+Enter starts a line.
-                      (!q.options?.length || otherOpen[q.id]) && (
-                        <textarea
-                          {...field}
-                          data-answer-box=""
-                          rows={q.multiline ? 3 : 2}
-                          // Opened by a click on "Something else": focused to type in. Chosen from
-                          // the keyboard, focus stays on the rows, so Up and Down still move.
-                          autoFocus={!!q.options?.length && otherFocus}
-                          // Under the choices, as far from them as they are from each other.
-                          className={`${field.className} max-h-64 resize-y ${q.options?.length ? "mt-2" : ""}`}
-                          onChange={(e) => changeText(e.target.value)}
-                          onKeyDown={(event) => {
-                            if (
-                              event.key !== "Enter" ||
-                              event.shiftKey ||
-                              event.nativeEvent.isComposing
-                            )
-                              return;
-                            event.preventDefault();
-                            if (!disabled && !unanswered) event.currentTarget.form?.requestSubmit();
-                          }}
-                        />
-                      )
+                      (!q.options?.length || otherOpen[q.id]) &&
+                      (() => {
+                        // The Supervisor's suggestion, while the box is empty: the main composer's
+                        // look, its words as the placeholder and Tab beside them to fill them in.
+                        const hint = offeredIn === q.id && !other[q.id] ? suggested : undefined;
+                        return (
+                          <div className={`relative ${q.options?.length ? "mt-2" : ""}`}>
+                            <textarea
+                              {...field}
+                              data-answer-box=""
+                              data-suggestion={hint}
+                              placeholder={hint ?? field.placeholder}
+                              aria-describedby={hint ? hintId : undefined}
+                              rows={q.multiline ? 3 : 2}
+                              // Opened by a click on "Something else": focused to type in. Chosen
+                              // from the keyboard, focus stays on the rows, so Up and Down still move.
+                              autoFocus={!!q.options?.length && otherFocus}
+                              className={`${field.className} block max-h-64 resize-y ${hint ? "pr-12" : ""}`}
+                              onChange={(e) => changeText(e.target.value)}
+                              onKeyDown={(event) => {
+                                const box = event.currentTarget;
+                                // Tab in the empty box fills in the suggestion, the caret at its
+                                // end; with words in it, or with Shift, Tab moves focus as ever.
+                                if (
+                                  hint &&
+                                  event.key === "Tab" &&
+                                  !event.shiftKey &&
+                                  !event.altKey &&
+                                  !event.metaKey &&
+                                  !event.ctrlKey &&
+                                  !event.nativeEvent.isComposing
+                                ) {
+                                  event.preventDefault();
+                                  changeText(hint);
+                                  requestAnimationFrame(() =>
+                                    box.setSelectionRange(hint.length, hint.length),
+                                  );
+                                  return;
+                                }
+                                if (
+                                  event.key !== "Enter" ||
+                                  event.shiftKey ||
+                                  event.nativeEvent.isComposing
+                                )
+                                  return;
+                                event.preventDefault();
+                                if (!disabled && !unanswered) box.form?.requestSubmit();
+                              }}
+                            />
+                            {hint && (
+                              <Kbd
+                                id={hintId}
+                                data-suggestion-key=""
+                                className="absolute top-2 right-2"
+                              >
+                                Tab
+                              </Kbd>
+                            )}
+                          </div>
+                        );
+                      })()
                     : (plain ? !q.options?.length : q.allowOther !== false || !q.options?.length) &&
                       (q.multiline && !q.isSecret ? (
                         <textarea
