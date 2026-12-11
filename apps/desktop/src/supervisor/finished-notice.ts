@@ -1,4 +1,4 @@
-import type { AgentItem } from "@concors/protocol";
+import { SUPERVISOR_FINISHED_TITLE, type AgentItem } from "@concors/protocol";
 import { answeredNotice } from "./answered-notice";
 import { pausedNotice } from "./paused-notice";
 
@@ -426,4 +426,48 @@ export function trimClampEnd(element: HTMLElement, count = 2): (() => void) | nu
     return null;
   }
   return restore;
+}
+
+/**
+ * The chats a Supervisor finished sentence names: "Game QA finished: the tests pass." names Game QA;
+ * "Game QA and HUD polish finished." both; "Game QA finished: the tests pass. Release editor
+ * finished with no changes." both. "A, B and 2 more finished." names only A and B.
+ */
+export function finishedSentenceChats(text: string): string[] {
+  return text
+    .split(/(?<=\.)\s+/)
+    .flatMap((sentence) => {
+      const end = sentence.indexOf(" finished");
+      return end < 0 ? [] : sentence.slice(0, end).split(/, | and /);
+    })
+    .filter((name) => name && !/^\d+ more$/.test(name));
+}
+
+/**
+ * In the Supervisor's own chat, a lone finished row says no more than the finished sentence that
+ * follows it for the same chat ("HUD polish finished with no changes."): that row is left out. One
+ * the sentence does not name, a failed or stopped turn's, and every row in a fold of two or more
+ * stay. `nameOf` gives a chat's name as the Supervisor says it.
+ */
+export function withoutCoveredFinishes<T extends AgentItem & { lone?: true }>(
+  view: readonly T[],
+  nameOf: (sessionId: string) => string | undefined,
+): T[] {
+  return view.filter((entry, index) => {
+    if (!entry.lone) return true;
+    const notice = finishedNotice(entry);
+    const name = notice?.state === "done" ? nameOf(notice.sessionId) : undefined;
+    if (!notice || !name) return true;
+    for (const later of view.slice(index + 1)) {
+      if (
+        later.kind === "system" &&
+        later.title === SUPERVISOR_FINISHED_TITLE &&
+        finishedSentenceChats(later.text).includes(name)
+      )
+        return false;
+      // It finished again before any sentence named it: this row is the only word on that turn.
+      if (finishedNotice(later)?.sessionId === notice.sessionId) return true;
+    }
+    return true;
+  });
 }

@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
-import type { AgentInfo, AgentItem } from "@concors/protocol";
+import { SUPERVISOR_FINISHED_TITLE, type AgentInfo, type AgentItem } from "@concors/protocol";
 import { AgentsContext } from "@/agents/context";
 import { TimelineItem } from "@/agents/timeline-item";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -18,6 +18,8 @@ import {
   quoteImages,
   quotePreview,
   ellipsisTrim,
+  finishedSentenceChats,
+  withoutCoveredFinishes,
 } from "./finished-notice";
 import { answeredRuns, ANSWERED_TITLE } from "./answered-notice";
 import { PAUSED_TITLE } from "./paused-notice";
@@ -670,5 +672,66 @@ describe("earlierChats", () => {
     const names: Record<string, string> = { a: "design 2", b: "Note 3", c: "design 2" };
     const rows = [row("a", 1), row("b", 2), row("a", 3), row("c", 4)];
     expect(earlierChats(rows, (id) => names[id])).toBe("design 2, Note 3");
+  });
+});
+
+describe("withoutCoveredFinishes", () => {
+  type Row = AgentItem & { lone?: true };
+  const said = (text: string, id = "said"): Row => ({
+    ...notice(text),
+    id: `supervisor-finished:${SUPERVISOR}:${id}`,
+    title: SUPERVISOR_FINISHED_TITLE,
+  });
+  const body = `\n\nAgent’s reply:\n\n${quoted("All checks passed.")}`;
+  const lone = (overrides: Partial<AgentItem> = {}): Row => ({
+    ...notice(`${sentence()}${body}`),
+    ...overrides,
+    lone: true,
+  });
+  const nameOf = (id: string) => (id === CHAT ? "Game QA" : undefined);
+  const ids = (rows: readonly Row[]) => rows.map((row) => row.id.split(":")[0]);
+
+  it("reads the chats a finished sentence names, in every form it takes", () => {
+    expect(finishedSentenceChats("Game QA finished: the tests pass.")).toEqual(["Game QA"]);
+    expect(finishedSentenceChats("Game QA and HUD polish finished.")).toEqual([
+      "Game QA",
+      "HUD polish",
+    ]);
+    expect(
+      finishedSentenceChats(
+        "Game QA finished: the tests pass. Release editor finished with no changes.",
+      ),
+    ).toEqual(["Game QA", "Release editor"]);
+    expect(finishedSentenceChats("A, B and 2 more finished.")).toEqual(["A", "B"]);
+  });
+
+  it("leaves out a lone finished row its sentence covers, and keeps every other", () => {
+    // Covered by the sentence after it: left out.
+    expect(
+      ids(withoutCoveredFinishes([lone(), said("Game QA finished with no changes.")], nameOf)),
+    ).toEqual(["supervisor-finished"]);
+    // Together with another chat, or each in its own sentence: still covered.
+    expect(
+      withoutCoveredFinishes(
+        [
+          lone(),
+          said("Game QA finished: the tests pass. Release editor finished with no changes."),
+        ],
+        nameOf,
+      ),
+    ).toHaveLength(1);
+    // A sentence about another chat, or none yet: kept.
+    expect(withoutCoveredFinishes([lone(), said("HUD polish finished.")], nameOf)).toHaveLength(2);
+    expect(withoutCoveredFinishes([lone()], nameOf)).toHaveLength(1);
+    // A failed turn has no sentence of its own: kept.
+    const failed = lone({
+      id: `supervisor-watch:${SUPERVISOR}:${CHAT}:turn-1:failed`,
+      text: `${sentence("failed")}${body}`,
+    });
+    expect(finishedNotice(failed)?.state).toBe("failed");
+    expect(withoutCoveredFinishes([failed, said("Game QA finished.")], nameOf)).toHaveLength(2);
+    // In a fold of two or more (not lone): kept, as folds are.
+    const folded: Row = { ...notice(`${sentence()}${body}`), earlierResults: [] } as Row;
+    expect(withoutCoveredFinishes([folded, said("Game QA finished.")], nameOf)).toHaveLength(2);
   });
 });

@@ -24,7 +24,12 @@ import { TurnStatusDock } from "./turn-status-dock";
 import { HIDE_NATIVE_SCROLLBAR, OverlayScrollbar } from "./overlay-scrollbar";
 import { activityHeading, activitySteps, groupTurnActivity, isActivityStep } from "./step-groups";
 import { answeredRuns } from "@/supervisor/answered-notice";
-import { finishedFolds, finishedRuns, noticeFolds } from "@/supervisor/finished-notice";
+import {
+  finishedFolds,
+  finishedRuns,
+  noticeFolds,
+  withoutCoveredFinishes,
+} from "@/supervisor/finished-notice";
 import { pausedRuns, queueNeedsReview } from "@/supervisor/paused-notice";
 import { SupervisorReferences, type SupervisorReference } from "@/supervisor/reference-context";
 import { useViewedAgent } from "@/notifications/context";
@@ -1166,13 +1171,17 @@ function useTimelineRows(
     const chats = new Set(references.flatMap((ref) => (ref.kind === "Agent" ? [ref.id] : [])));
     const reviews = new Set(review.split(" "));
     const known = (id: string) => chats.has(id);
+    // Chats by the name the Supervisor gives them in what it says.
+    const names = new Map(
+      references.flatMap((ref) => (ref.kind === "Agent" ? [[ref.id, ref.label] as const] : [])),
+    );
     const rows = activitySteps(timelineView(items, undefined, supervisor), waiting);
     const marked = finishedRuns(pausedRuns(rows));
     return groupTurnActivity(
       // The Supervisor gives answers, not a raw feed: its own conversation folds every run of its
       // update rows (see `noticeFolds`).
       supervisor
-        ? noticeFolds(marked)
+        ? withoutCoveredFinishes(noticeFolds(marked), (id) => names.get(id))
         : answeredRuns(
             finishedFolds(marked, known, (id) => reviews.has(id)),
             known,
