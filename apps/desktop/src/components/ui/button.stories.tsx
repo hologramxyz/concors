@@ -64,7 +64,7 @@ export const IconOnly: Story = {
   },
 };
 
-/** Disabled: the primary turns neutral grey with disabled text, never a faded yellow. */
+/** Disabled: the primary turns neutral grey with disabled text. */
 export const Disabled: Story = {
   args: { disabled: true },
   render: (args) => (
@@ -101,7 +101,7 @@ export const LongLabel: Story = {
   },
 };
 
-/** Keyboard focus draws the focus ring: ink in light, yellow in dark. */
+/** Keyboard focus draws the focus ring: ink in light, white in dark, 2px off a primary. */
 export const Focused: Story = {
   args: { children: "Save" },
   play: async ({ canvas, userEvent }) => {

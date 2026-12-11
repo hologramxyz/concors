@@ -154,25 +154,25 @@ provides.
 - Shadows come from Tailwind's defaults, up to 25px and 25%.
 - `font-medium` is used as the default emphasis 172 times.
 
-### More than one yellow action on screen (rule: one per view)
+### More than one primary action on screen (rule: one per view)
 
-Every `Button` without a variant is now yellow, so these views show more than one yellow action
-today. Polish round: keep one primary per view and make the rest `secondary`. Do not change them
-in this branch.
+Every `Button` without a variant is the primary (ink, white in dark), so these views show more
+than one primary action today. Polish round: keep one primary per view and make the rest
+`secondary`. Do not change them in this branch.
 
-- **Overview (Supervisor):** every Needs-you card has a yellow Allow (`supervisor/overview.tsx`
+- **Overview (Supervisor):** every Needs-you card has a primary Allow (`supervisor/overview.tsx`
   via `QuickApproval`), so a board with three waiting chats shows three. The review pane adds the
-  pending input's yellow accept beside its own (`supervisor/overview-review.tsx`).
-- **Chat, pending input:** the accept answer is yellow on the Needs-you card
+  pending input's primary accept beside its own (`supervisor/overview-review.tsx`).
+- **Chat, pending input:** the accept answer is primary on the Needs-you card
   (`agents/pending-input.tsx`), on desktop and on the phone (Allow once, `screens/design-system-fixes/app/07-phone-light.png`); answers should be secondary.
-- **Schedules:** the header's New schedule, and in the form every chosen weekday is a yellow pill
+- **Schedules:** the header's New schedule, and in the form every chosen weekday is a primary pill
   plus Save (`schedules/schedule-form.tsx`).
-- **Webhooks:** the header's New webhook plus a yellow Get secret on each agent-made row
+- **Webhooks:** the header's New webhook plus a primary Get secret on each agent-made row
   (`webhooks/page.tsx`).
-- **Pull request detail:** Merge and Comment both yellow (`pull-requests/detail.tsx`).
+- **Pull request detail:** Merge and Comment both primary (`pull-requests/detail.tsx`).
 - **Settings, SSH keys:** Set up SSH on this computer beside the add-key form's submit
   (`settings/ssh-keys-section.tsx`).
-- **Model picker:** a provider can show a yellow Update and a yellow Connect in the same popup
+- **Model picker:** a provider can show a primary Update and a primary Connect in the same popup
   (`agents/provider-update.tsx`, `agents/provider-account-footer.tsx`).
 - **Sign-in screen:** Continue with Apple and Continue with email (`auth/auth-screen.tsx`).
 - **Phone, empty project list:** Open folder and Manage machines side by side
@@ -221,7 +221,7 @@ are untouched. Screens wait for the polish round.
 | Keyboard shortcuts editor (`shortcuts/editor.tsx:106`, `:218`)                                 | Boxes around each shortcut group, with no fill                                            | Groups still read by space; check                                                        | not in this capture                          |
 
 Also seen: on the Pull requests empty state, Clone repository has no visible fill and reads as
-text beside the yellow Open folder (`18-pull-requests`).
+text beside the primary Open folder (`18-pull-requests`).
 
 ## 4. What this branch did with it
 
@@ -249,7 +249,7 @@ These came through without touching a screen:
 - Dark mode with r = g = b everywhere.
 - No dividers: the title bar, settings and menu rules are gone. The composer's edge stays.
 - Chat text at 14px.
-- The yellow primary button with ink text (Connect, Allow once).
+- The primary button (Connect, Allow once): yellow with ink text when captured; ink (white in dark) since the monochrome change.
 - Pill buttons, and the fields' faint fill.
 - Glass menus, the hover card and the tooltip.
 - Solid dialogs on a flat dim.
@@ -277,7 +277,7 @@ These came through without touching a screen:
 - **Sidebar:** the selected row is the grey fill (`bg-sidebar-accent`), not the ink pill. Adopt
   SidebarItem.
 - **Settings sidebar:** the same. Adopt SidebarItem.
-- **Composer:** the send button is the old ink square (`bg-primary`), not the yellow pill. Adopt
+- **Composer:** the send button is the old ink square (`bg-primary`), not the pill. Adopt
   ComposerShell.
 - **Delete toast** (`agents/deferred-delete.tsx`): its own white card with a Tailwind shadow, not
   glass. Adopt Toast, which also gives it a real exit.

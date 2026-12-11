@@ -48,7 +48,7 @@ export const Empty: Story = {
   },
 };
 
-/** With a draft: the yellow send button, ink arrow. */
+/** With a draft: the ink send button with a white arrow (white with ink in dark). */
 export const WithDraft: Story = {
   render: ({ onSend }) => <Example onSend={onSend} initial="Run the tests again" />,
   play: async ({ args, canvas, userEvent }) => {

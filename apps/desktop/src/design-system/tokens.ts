@@ -51,6 +51,7 @@ export const primitive = {
     // Dark greys: red = green = blue for every one.
     dark: {
       100: "#ededed",
+      200: "#d6d6d6",
       300: "#a6a6a6",
       400: "#8f8f8f",
       500: "#5e5e5e",
@@ -151,8 +152,14 @@ export const semantic = {
   "text-disabled": { light: "{color.light.400}", dark: "{color.dark.500}" },
   "text-on-accent": both("{color.ink}"),
   link: { light: "{color.ink}", dark: "{color.dark.100}" },
-  // The brand: yellow is always a fill with ink on it. At most one yellow (primary) action per
-  // screen, popup or dialog; actions on rows and cards, Needs-you answers included, are secondary.
+  // The primary action: ink with white text in light, white with ink text in dark; hover and
+  // pressed one shade off. At most one primary action per screen, popup or dialog; actions on
+  // rows and cards, Needs-you answers included, are secondary. Never yellow.
+  action: { light: "{color.ink}", dark: "{color.dark.100}" },
+  "action-hover": { light: "{color.dark.700}", dark: "{color.white}" },
+  "action-pressed": { light: "{color.black}", dark: "{color.dark.200}" },
+  "text-on-action": { light: "{color.white}", dark: "{color.ink}" },
+  // The brand yellow: always a fill with ink on it.
   accent: both("{color.yellow.500}"),
   "accent-hover": both("{color.yellow.300}"),
   "accent-pressed": both("{color.yellow.600}"),
@@ -161,7 +168,7 @@ export const semantic = {
   "on-selected": { light: "{color.white}", dark: "{color.ink}" },
   "needs-you": both("{color.lilac.500}"),
   "on-needs-you": both("{color.ink}"),
-  "focus-ring": { light: "{color.ink}", dark: "{color.yellow.500}" },
+  "focus-ring": { light: "{color.ink}", dark: "{color.dark.100}" },
   // Fills of the text colour, for controls and hover.
   "fill-control": both(mix("text-primary", "6%")),
   "fill-hover": both(mix("text-primary", "6%")),
@@ -201,8 +208,8 @@ export const component = {
   "sidebar-row-radius": both("{radius.pill}"),
   "sidebar-row-text": both("color-mix(in srgb, var(--ds-text-primary) 85%, var(--ds-canvas))"),
   "segmented-track": both(mix("text-primary", "6%")),
-  "segmented-thumb": both("var(--ds-accent)"),
-  "segmented-thumb-ink": both("var(--ds-text-on-accent)"),
+  "segmented-thumb": both("var(--ds-action)"),
+  "segmented-thumb-ink": both("var(--ds-text-on-action)"),
   "segmented-thumb-disabled": both("var(--ds-surface-disabled)"),
   "segmented-thumb-ink-disabled": both("var(--ds-text-disabled)"),
   "toast-bg": both("var(--ds-glass)"),

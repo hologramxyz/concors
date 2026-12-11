@@ -23,7 +23,7 @@ export const Tones: Story = {
 
 /**
  * A card is one surface: what is inside is grouped by space and a label, never by a nested box.
- * Its actions are secondary; the view's one yellow action is not on a card.
+ * Its actions are secondary; the view's one primary action is not on a card.
  */
 export const CardOnSurface: Story = {
   render: () => (

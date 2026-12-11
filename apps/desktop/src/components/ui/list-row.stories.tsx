@@ -10,7 +10,7 @@ type Story = StoryObj;
 
 /**
  * Two groups set 24px apart under labels; no lines between rows. Actions on rows are secondary,
- * including the answer buttons on Needs-you rows: the view's one yellow action lives elsewhere.
+ * including the answer buttons on Needs-you rows: the view's one primary action lives elsewhere.
  */
 export const Grouped: Story = {
   render: () => (

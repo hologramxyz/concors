@@ -11,11 +11,12 @@ and geometric brand mark.
 The default look comes from the design system (`docs/design-system/README.md`): Soft with the
 Signal palette.
 
-- Primary actions are the brand yellow with ink labels, in both modes. Yellow is always a fill with
-  ink on it, never text or a thin line on paper.
+- Primary actions are ink with white labels in light and white with ink labels in dark. Yellow is
+  never on a button, switch, focus ring or selection; it is always a fill with ink on it, never
+  text or a thin line on paper.
 - The selected sidebar row is an ink pill with white text in light, a white pill with ink text in
   dark. The Needs-you count is a lilac pill with ink text.
-- Focus rings are ink in light and yellow in dark. Links are ink (white in dark) and underlined.
+- Focus rings are ink in light and white in dark. Links are ink (white in dark) and underlined.
 - Surfaces are neutral greys mixed from ink and paper in light, and neutral greys with red = green =
   blue in dark. Groups are set apart by space, not lines. Text selection is lilac in light and
   neutral grey in dark.

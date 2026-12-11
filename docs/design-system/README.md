@@ -25,10 +25,12 @@ glass, the ban list, and how yellow is used), then the **UI** components.
    ring in its place on focus; cards, rows and panels have no outline.
 4. **One brand colour.** Yellow is always a fill with ink on it. Lilac marks the Needs-you count.
    Everything else is neutral grey; dark greys have red = green = blue.
-5. **One yellow action per view.** At most one yellow (primary) action per screen, popup or
-   dialog. Actions on rows and cards are secondary (neutral) by default, and so are the answer
-   buttons on Needs-you rows and cards. Foundations → Rules → One yellow action shows right and
-   wrong side by side.
+5. **A monochrome primary, one per view.** The primary action is ink with white text in light and
+   white with ink text in dark; the send button, the List/Board thumb, the selected sidebar row
+   and the focus ring follow it. No button, switch, focus ring or selection is ever yellow. At
+   most one primary action per screen, popup or dialog. Actions on rows and cards are secondary
+   (neutral) by default, and so are the answer buttons on Needs-you rows and cards. Foundations →
+   Rules → Primary shows right and wrong side by side.
 6. **Readable.** Every text pair reaches 4.5:1 and every control 3:1, in light and dark. A test
    checks this.
 
@@ -46,11 +48,11 @@ glass, the ban list, and how yellow is used), then the **UI** components.
 All tokens live in `apps/desktop/src/design-system/tokens.ts`. `tokens.css` is generated from it,
 and `tokens.test.ts` fails if the two differ, so no value is written twice.
 
-| Layer         | What it holds                                                             | Examples                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Primitive** | Raw values. Only semantic and component tokens use them.                  | `--ds-color-yellow-500`, `--ds-color-dark-850`, `--ds-space-2` (8px), `--ds-radius-lg` (14px), `--ds-font-size-14`, `--ds-motion-duration-enter`, `--ds-blur-glass`, `--ds-z-modal`                                                                                                                                                                                                                                                                          |
-| **Semantic**  | What a value is for, with a light and a dark value. Components use these. | `--ds-canvas`, `--ds-surface`, `--ds-surface-raised`, `--ds-surface-sunken`, `--ds-surface-disabled`, `--ds-glass` and `--ds-glass-solid`, `--ds-text-primary`, `-secondary`, `-tertiary` and `-disabled`, `--ds-accent` (yellow) with `-hover`, `-pressed` and `--ds-text-on-accent`, `--ds-selected` and `--ds-on-selected`, `--ds-needs-you` (lilac), `--ds-focus-ring`, `--ds-border-subtle`, `--ds-status-*` with `-bg`, `--ds-scrim`, `--ds-edge-fade` |
-| **Component** | A value only one component needs.                                         | `--ds-composer-*`, `--ds-sidebar-row-*`, `--ds-segmented-*`, `--ds-toast-*`                                                                                                                                                                                                                                                                                                                                                                                  |
+| Layer         | What it holds                                                             | Examples                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Primitive** | Raw values. Only semantic and component tokens use them.                  | `--ds-color-yellow-500`, `--ds-color-dark-850`, `--ds-space-2` (8px), `--ds-radius-lg` (14px), `--ds-font-size-14`, `--ds-motion-duration-enter`, `--ds-blur-glass`, `--ds-z-modal`                                                                                                                                                                                                                                                                                                                                                      |
+| **Semantic**  | What a value is for, with a light and a dark value. Components use these. | `--ds-canvas`, `--ds-surface`, `--ds-surface-raised`, `--ds-surface-sunken`, `--ds-surface-disabled`, `--ds-glass` and `--ds-glass-solid`, `--ds-text-primary`, `-secondary`, `-tertiary` and `-disabled`, `--ds-action` (the primary: ink, white in dark) with `-hover`, `-pressed` and `--ds-text-on-action`, `--ds-accent` (yellow) with `--ds-text-on-accent`, `--ds-selected` and `--ds-on-selected`, `--ds-needs-you` (lilac), `--ds-focus-ring`, `--ds-border-subtle`, `--ds-status-*` with `-bg`, `--ds-scrim`, `--ds-edge-fade` |
+| **Component** | A value only one component needs.                                         | `--ds-composer-*`, `--ds-sidebar-row-*`, `--ds-segmented-*`, `--ds-toast-*`                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 ### Using tokens
 
@@ -97,8 +99,8 @@ deprecated. Screens that still read them take the new look without changes.
 Two of them change meaning:
 
 - `--border` is now `--ds-divider`, which is transparent. That is spacing over lines.
-- `--primary` stays ink, not yellow, because status dots, spinners and avatars draw with it. The
-  primary button reads `--ds-accent`.
+- `--primary` stays ink (white in dark), because status dots, spinners and avatars draw with it.
+  The primary button reads `--ds-action`.
 
 ### The phone layout
 
@@ -113,28 +115,28 @@ Everything is in `apps/desktop/src/components/ui`, with a story beside each comp
 tests render every story in light and dark and fail on an accessibility violation, contrast
 included.
 
-| Component                          | What it is for                                                                                                                          |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Button                             | Primary (yellow), secondary and outline (a faint fill), ghost, destructive, link. Text actions are pills; icon-only buttons are square. |
-| Badge, Kbd                         | Labels and keys                                                                                                                         |
-| Input, Textarea, Input group       | Fields: a faint fill, no outline; focus draws the ring                                                                                  |
-| Tooltip, Hover card, Dropdown menu | Glass overlays                                                                                                                          |
-| Dialog, Mobile drawer              | Solid floating surface on a flat scrim; a bottom sheet on a phone                                                                       |
-| Command                            | Search and command list                                                                                                                 |
-| Separator                          | Keeps its place, draws nothing                                                                                                          |
-| Surface, Card                      | Tones; one surface per card                                                                                                             |
-| Glass surface                      | A frosted floating layer                                                                                                                |
-| Segmented control                  | List/Board style, with a sliding yellow thumb                                                                                           |
-| Tabs                               | One sliding indicator                                                                                                                   |
-| Sidebar item                       | Icon, label and trailing count. Selected is an ink pill, or white in dark.                                                              |
-| Count mark                         | The lilac Needs-you count, or a neutral count                                                                                           |
-| Status mark                        | Working, needs you, ready, done, failed                                                                                                 |
-| List row, List group               | Rows grouped by space under a section label                                                                                             |
-| Section label                      | The label that replaces a dividing line                                                                                                 |
-| Toast                              | A glass toast with a real exit (it stays mounted while it leaves)                                                                       |
-| Empty state, Skeleton              | Nothing yet; loading                                                                                                                    |
-| Composer shell                     | Glass with a visible edge, and the yellow send button                                                                                   |
-| Scroll area                        | Scrolling with the 12px edge fade                                                                                                       |
+| Component                          | What it is for                                                                                                                                      |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Button                             | Primary (ink, white in dark), secondary and outline (a faint fill), ghost, destructive, link. Text actions are pills; icon-only buttons are square. |
+| Badge, Kbd                         | Labels and keys                                                                                                                                     |
+| Input, Textarea, Input group       | Fields: a faint fill, no outline; focus draws the ring                                                                                              |
+| Tooltip, Hover card, Dropdown menu | Glass overlays                                                                                                                                      |
+| Dialog, Mobile drawer              | Solid floating surface on a flat scrim; a bottom sheet on a phone                                                                                   |
+| Command                            | Search and command list                                                                                                                             |
+| Separator                          | Keeps its place, draws nothing                                                                                                                      |
+| Surface, Card                      | Tones; one surface per card                                                                                                                         |
+| Glass surface                      | A frosted floating layer                                                                                                                            |
+| Segmented control                  | List/Board style, with a sliding ink thumb (white in dark)                                                                                          |
+| Tabs                               | One sliding indicator                                                                                                                               |
+| Sidebar item                       | Icon, label and trailing count. Selected is an ink pill, or white in dark.                                                                          |
+| Count mark                         | The lilac Needs-you count, or a neutral count                                                                                                       |
+| Status mark                        | Working, needs you, ready, done, failed                                                                                                             |
+| List row, List group               | Rows grouped by space under a section label                                                                                                         |
+| Section label                      | The label that replaces a dividing line                                                                                                             |
+| Toast                              | A glass toast with a real exit (it stays mounted while it leaves)                                                                                   |
+| Empty state, Skeleton              | Nothing yet; loading                                                                                                                                |
+| Composer shell                     | Glass with a visible edge, and the ink send button (white in dark)                                                                                  |
+| Scroll area                        | Scrolling with the 12px edge fade                                                                                                                   |
 
 ## How to add a token
 
@@ -158,19 +160,19 @@ included.
 
 ## Do and don't
 
-| Do                                                                                       | Don't                                                                         |
-| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Put ink text on a yellow fill.                                                           | Use yellow text, a yellow icon or a thin yellow line on light paper (1.01:1). |
-| Show the selected sidebar row as an ink pill, or white in dark.                          | Make it yellow beside the yellow Supervisor.                                  |
-| Give a view one yellow action; make row and card actions secondary.                      | Put a yellow button on every row or card, or two in one dialog.               |
-| Show the Needs-you count as a lilac pill with ink text.                                  | Show the count as a yellow pill.                                              |
-| Show a disabled yellow control in neutral grey (`bg-surface-disabled text-fg-disabled`). | Fade or dim the yellow: it turns olive.                                       |
-| Give a card one surface and group its contents by space and a label.                     | Put a filled box or a strip inside a card.                                    |
-| Separate groups with 20 to 24px of space.                                                | Draw a line between list rows or settings rows.                               |
-| Use glass on menus, popovers, tooltips, toasts and the composer.                         | Use glass on cards, rows, the reading area, or inside a scrolling list.       |
-| Read timing from `--ds-motion-*`, and let reduced motion make it instant.                | Hard-code `duration-200` or a `cubic-bezier`.                                 |
-| Use the status colours as marks and text.                                                | Fill a row or card with a status colour.                                      |
-| Use Geist, at 12, 13, 14 or 15px.                                                        | Add a size or a typeface.                                                     |
+| Do                                                                                | Don't                                                                         |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Put ink text on a yellow fill.                                                    | Use yellow text, a yellow icon or a thin yellow line on light paper (1.01:1). |
+| Show the selected sidebar row as an ink pill, or white in dark.                   | Make it, or any button, switch or focus ring, yellow.                         |
+| Give a view one primary action; make row and card actions secondary.              | Put a primary button on every row or card, or two in one dialog.              |
+| Show the Needs-you count as a lilac pill with ink text.                           | Show the count as a yellow pill.                                              |
+| Show a disabled primary in neutral grey (`bg-surface-disabled text-fg-disabled`). | Fade or dim the primary.                                                      |
+| Give a card one surface and group its contents by space and a label.              | Put a filled box or a strip inside a card.                                    |
+| Separate groups with 20 to 24px of space.                                         | Draw a line between list rows or settings rows.                               |
+| Use glass on menus, popovers, tooltips, toasts and the composer.                  | Use glass on cards, rows, the reading area, or inside a scrolling list.       |
+| Read timing from `--ds-motion-*`, and let reduced motion make it instant.         | Hard-code `duration-200` or a `cubic-bezier`.                                 |
+| Use the status colours as marks and text.                                         | Fill a row or card with a status colour.                                      |
+| Use Geist, at 12, 13, 14 or 15px.                                                 | Add a size or a typeface.                                                     |
 
 ## Where things are
 

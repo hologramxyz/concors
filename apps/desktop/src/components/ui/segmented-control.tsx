@@ -8,10 +8,10 @@ export interface SegmentedOption<T extends string> {
 }
 
 /**
- * A choice between a few equal options (List / Board): a radio group whose thumb, the brand
- * yellow with ink on it, slides between equal halves. Arrow keys move the choice, as in any radio
+ * A choice between a few equal options (List / Board): a radio group whose thumb, ink with white
+ * text (white with ink text in dark), slides between equal halves. Arrow keys move the choice, as in any radio
  * group; the thumb slides on the design system's switch timing and jumps under reduced motion.
- * Disabled, the thumb turns neutral grey, never a faded yellow.
+ * Disabled, the thumb turns neutral grey.
  */
 function SegmentedControl<T extends string>({
   options,

@@ -5,7 +5,7 @@ import { applyColorTheme, colorThemeTokens } from "./color-theme";
 it("preserves desktop theme surfaces", () => {
   const original = colorThemeTokens(DEFAULT_COLOR_THEME, "light");
   expect(original["ds-surface"]).toBeUndefined();
-  expect(original["ds-accent"]).toBeUndefined();
+  expect(original["ds-action"]).toBeUndefined();
   // Concors terminals share the design system's work-area surface.
   expect(original["terminal-background"]).toBe("#eaebed");
   expect(original["terminal-selection"]).toBe("#00000020");
@@ -13,8 +13,8 @@ it("preserves desktop theme surfaces", () => {
   for (const theme of COLOR_THEMES.filter((theme) => theme.id !== "concors")) {
     const tokens = colorThemeTokens(theme, "dark");
     expect(tokens["ds-surface"]).toBe(theme.dark.background);
-    expect(tokens["ds-accent"]).toBe(theme.dark.accent);
-    expect(tokens["ds-text-on-accent"]).toBe(theme.dark.accentForeground);
+    expect(tokens["ds-action"]).toBe(theme.dark.accent);
+    expect(tokens["ds-text-on-action"]).toBe(theme.dark.accentForeground);
     expect(tokens["terminal-background"]).toBe(theme.dark.background);
   }
 });
@@ -39,7 +39,7 @@ it("cleans up all palette overrides before restoring Concors", () => {
     const cleanupDefault = applyColorTheme(DEFAULT_COLOR_THEME, "light");
     expect(properties.get("--terminal-red")).toBe("#b42332");
     expect(properties.get("--syntax-keyword")).toBe("#cf222e");
-    expect(properties.has("--ds-accent")).toBe(false);
+    expect(properties.has("--ds-action")).toBe(false);
     cleanupDefault();
     expect(properties.size).toBe(0);
   } finally {

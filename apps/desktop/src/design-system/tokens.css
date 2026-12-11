@@ -22,6 +22,7 @@
   --ds-color-light-600: #5c5d60;
   --ds-color-light-700: #565657;
   --ds-color-dark-100: #ededed;
+  --ds-color-dark-200: #d6d6d6;
   --ds-color-dark-300: #a6a6a6;
   --ds-color-dark-400: #8f8f8f;
   --ds-color-dark-500: #5e5e5e;
@@ -118,6 +119,10 @@
   --ds-text-disabled: var(--ds-color-light-400);
   --ds-text-on-accent: var(--ds-color-ink);
   --ds-link: var(--ds-color-ink);
+  --ds-action: var(--ds-color-ink);
+  --ds-action-hover: var(--ds-color-dark-700);
+  --ds-action-pressed: var(--ds-color-black);
+  --ds-text-on-action: var(--ds-color-white);
   --ds-accent: var(--ds-color-yellow-500);
   --ds-accent-hover: var(--ds-color-yellow-300);
   --ds-accent-pressed: var(--ds-color-yellow-600);
@@ -154,8 +159,8 @@
   --ds-sidebar-row-radius: var(--ds-radius-pill);
   --ds-sidebar-row-text: color-mix(in srgb, var(--ds-text-primary) 85%, var(--ds-canvas));
   --ds-segmented-track: color-mix(in srgb, var(--ds-text-primary) 6%, transparent);
-  --ds-segmented-thumb: var(--ds-accent);
-  --ds-segmented-thumb-ink: var(--ds-text-on-accent);
+  --ds-segmented-thumb: var(--ds-action);
+  --ds-segmented-thumb-ink: var(--ds-text-on-action);
   --ds-segmented-thumb-disabled: var(--ds-surface-disabled);
   --ds-segmented-thumb-ink-disabled: var(--ds-text-disabled);
   --ds-toast-bg: var(--ds-glass);
@@ -179,6 +184,10 @@
   --ds-text-disabled: var(--ds-color-dark-500);
   --ds-text-on-accent: var(--ds-color-ink);
   --ds-link: var(--ds-color-dark-100);
+  --ds-action: var(--ds-color-dark-100);
+  --ds-action-hover: var(--ds-color-white);
+  --ds-action-pressed: var(--ds-color-dark-200);
+  --ds-text-on-action: var(--ds-color-ink);
   --ds-accent: var(--ds-color-yellow-500);
   --ds-accent-hover: var(--ds-color-yellow-300);
   --ds-accent-pressed: var(--ds-color-yellow-600);
@@ -186,7 +195,7 @@
   --ds-on-selected: var(--ds-color-ink);
   --ds-needs-you: var(--ds-color-lilac-500);
   --ds-on-needs-you: var(--ds-color-ink);
-  --ds-focus-ring: var(--ds-color-yellow-500);
+  --ds-focus-ring: var(--ds-color-dark-100);
   --ds-fill-control: color-mix(in srgb, var(--ds-text-primary) 6%, transparent);
   --ds-fill-hover: color-mix(in srgb, var(--ds-text-primary) 6%, transparent);
   --ds-fill-active: color-mix(in srgb, var(--ds-text-primary) 10%, transparent);
@@ -215,8 +224,8 @@
   --ds-sidebar-row-radius: var(--ds-radius-pill);
   --ds-sidebar-row-text: color-mix(in srgb, var(--ds-text-primary) 85%, var(--ds-canvas));
   --ds-segmented-track: color-mix(in srgb, var(--ds-text-primary) 6%, transparent);
-  --ds-segmented-thumb: var(--ds-accent);
-  --ds-segmented-thumb-ink: var(--ds-text-on-accent);
+  --ds-segmented-thumb: var(--ds-action);
+  --ds-segmented-thumb-ink: var(--ds-text-on-action);
   --ds-segmented-thumb-disabled: var(--ds-surface-disabled);
   --ds-segmented-thumb-ink-disabled: var(--ds-text-disabled);
   --ds-toast-bg: var(--ds-glass);

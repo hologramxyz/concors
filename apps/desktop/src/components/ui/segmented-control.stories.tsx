@@ -33,7 +33,7 @@ function ListBoard({
 
 export const Default: Story = { render: () => <ListBoard /> };
 
-/** The second option: the yellow thumb has slid across. */
+/** The second option: the ink thumb (white in dark) has slid across. */
 export const SecondSelected: Story = { render: () => <ListBoard initial="board" /> };
 
 /** Click and arrow keys move the choice, and focus follows it. */
@@ -54,7 +54,7 @@ export const Keyboard: Story = {
   },
 };
 
-/** Disabled: the thumb turns neutral grey, never a faded yellow, and the choice cannot move. */
+/** Disabled: the thumb turns neutral grey and the choice cannot move. */
 export const Disabled: Story = {
   render: () => <ListBoard disabled />,
   play: async ({ canvas, canvasElement }) => {

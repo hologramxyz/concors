@@ -26,7 +26,7 @@ export const TextInput: Story = {
   },
 };
 
-/** Focused: the outline becomes the focus ring, ink in light and yellow in dark. */
+/** Focused: the outline becomes the focus ring, ink in light and white in dark. */
 export const FocusedInput: Story = {
   render: () => <Input aria-label="Machine name" placeholder="my-machine" />,
   play: async ({ canvas, userEvent }) => {

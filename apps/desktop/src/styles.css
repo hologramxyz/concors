@@ -36,8 +36,8 @@
   --font-mono: var(--ds-font-mono);
 
   /* Design system colours (semantic tokens), as Tailwind colours: bg-surface, text-fg-secondary,
-     bg-brand text-on-brand, bg-selected text-on-selected, ring-focus… `brand` is the design
-     system's accent (yellow); `accent` stays shadcn's hover fill. */
+     bg-action text-on-action, bg-selected text-on-selected, ring-focus… `action` is the primary
+     action (ink, white in dark); `brand` is the yellow; `accent` stays shadcn's hover fill. */
   --color-canvas: var(--ds-canvas);
   --color-surface: var(--ds-surface);
   --color-surface-raised: var(--ds-surface-raised);
@@ -49,6 +49,10 @@
   --color-fg-secondary: var(--ds-text-secondary);
   --color-fg-tertiary: var(--ds-text-tertiary);
   --color-fg-disabled: var(--ds-text-disabled);
+  --color-action: var(--ds-action);
+  --color-action-hover: var(--ds-action-hover);
+  --color-action-pressed: var(--ds-action-pressed);
+  --color-on-action: var(--ds-text-on-action);
   --color-brand: var(--ds-accent);
   --color-brand-hover: var(--ds-accent-hover);
   --color-brand-pressed: var(--ds-accent-pressed);
@@ -163,8 +167,8 @@
   --card-foreground: var(--ds-text-primary); /* deprecated */
   --popover: var(--ds-glass-solid); /* deprecated: --ds-glass-solid (or --ds-glass) */
   --popover-foreground: var(--ds-text-primary); /* deprecated */
-  /* Ink, not the brand: status dots, spinners and avatars draw with it. The primary button reads
-     --ds-accent. */
+  /* Ink (white in dark): status dots, spinners and avatars draw with it. The primary button reads
+     --ds-action. */
   --primary: var(--ds-text-primary); /* deprecated: --ds-text-primary or --ds-selected */
   --primary-foreground: var(--ds-on-selected); /* deprecated: --ds-on-selected */
   --secondary: var(--raised-fill); /* deprecated: --ds-fill-active */

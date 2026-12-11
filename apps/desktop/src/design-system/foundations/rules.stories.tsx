@@ -62,35 +62,8 @@ export const Yellow: Story = {
   render: () => (
     <Page
       title="How yellow is used"
-      lead="One brand colour. Yellow is always a fill with ink text or ink icons on it, never text, icons or thin lines on light paper."
+      lead="Yellow is always a fill with ink text or ink icons on it, never text, icons or thin lines on light paper. It is never on a button, switch, focus ring or selection: those are ink (white in dark)."
     >
-      <Section title="Do">
-        <div className="flex flex-wrap items-center gap-ds-4">
-          <Button>Primary action</Button>
-          <Button size="icon" aria-label="Send message" className="rounded-ds-pill!">
-            <ArrowUp />
-          </Button>
-          <SegmentedControl
-            aria-label="View"
-            value="list"
-            onValueChange={() => undefined}
-            options={[
-              { value: "list", label: "List" },
-              { value: "board", label: "Board" },
-            ]}
-          />
-        </div>
-        <ul className="list-disc pl-ds-5 text-[length:var(--text-ui)] text-fg-secondary">
-          <li>
-            The primary button, the composer's send button, the List/Board thumb, brand marks.
-          </li>
-          <li>The focus ring in dark only. In light the focus ring is ink.</li>
-          <li>
-            At most one yellow action per screen, popup or dialog. Actions on rows and cards,
-            including the answers on Needs-you rows, are secondary.
-          </li>
-        </ul>
-      </Section>
       <Section title="Not yellow">
         <div className="flex w-64 flex-col gap-ds-1 bg-canvas p-ds-2">
           <SidebarItem
@@ -102,10 +75,9 @@ export const Yellow: Story = {
         </div>
         <ul className="list-disc pl-ds-5 text-[length:var(--text-ui)] text-fg-secondary">
           <li>
-            The selected sidebar row is an ink pill (a white pill in dark), so no yellow block sits
-            beside the yellow Supervisor character.
+            Buttons, the composer's send button, the List/Board thumb, the selected sidebar row and
+            the focus ring are ink (white in dark). See Primary action.
           </li>
-          <li>The Needs-you count is a lilac pill with ink text, in both themes.</li>
           <li>Never yellow text, yellow icons or a thin yellow line on light paper: 1.01:1.</li>
           <li>The Supervisor character keeps its own colour and animation.</li>
         </ul>
@@ -114,8 +86,8 @@ export const Yellow: Story = {
   ),
 };
 
-function NeedsYouView({ yellowRows }: { yellowRows: boolean }) {
-  const answer = yellowRows ? "default" : "secondary";
+function NeedsYouView({ primaryRows }: { primaryRows: boolean }) {
+  const answer = primaryRows ? "default" : "secondary";
   return (
     <div className="flex w-80 flex-col gap-ds-3 bg-surface p-ds-3">
       <div className="flex items-center justify-between">
@@ -126,7 +98,7 @@ function NeedsYouView({ yellowRows }: { yellowRows: boolean }) {
         label="Needs you"
         // Two copies of the same view sit side by side: name each group apart.
         aria-labelledby={undefined}
-        aria-label={yellowRows ? "Needs you, don't" : "Needs you, do"}
+        aria-label={primaryRows ? "Needs you, don't" : "Needs you, do"}
       >
         <ListRow
           leading={<StatusMark status="needs-you" label="Needs you" />}
@@ -144,23 +116,52 @@ function NeedsYouView({ yellowRows }: { yellowRows: boolean }) {
 }
 
 /**
- * At most one yellow (primary) action per screen, popup or dialog. Row and card actions,
- * including the answers on Needs-you rows, are secondary.
+ * The primary action is monochrome: ink with white text in light, white with ink text in dark,
+ * hover and pressed one shade off, neutral grey when disabled. At most one per screen, popup or
+ * dialog; row and card actions, Needs-you answers included, are secondary.
  */
-export const OneYellowAction: Story = {
+export const Primary: Story = {
   render: () => (
     <Page
-      title="One yellow action per view"
-      lead="At most one yellow (primary) action per screen, popup or dialog. Actions on rows and cards are secondary, including the answers on Needs-you rows."
+      title="Primary action"
+      lead="Ink with white text in light, white with ink text in dark; hover and pressed one shade off; neutral grey when disabled. The send button, the List/Board thumb, the selected sidebar row and the focus ring follow the same rule. Never yellow."
     >
-      <div className="flex flex-wrap gap-ds-6">
-        <Section title="Do">
-          <NeedsYouView yellowRows={false} />
-        </Section>
-        <Section title="Don't">
-          <NeedsYouView yellowRows />
-        </Section>
-      </div>
+      <Section title="Controls">
+        <div className="flex flex-wrap items-center gap-ds-4">
+          <Button>Primary action</Button>
+          <Button disabled>Disabled</Button>
+          <Button size="icon" aria-label="Send message" className="rounded-ds-pill!">
+            <ArrowUp />
+          </Button>
+          <SegmentedControl
+            aria-label="View"
+            value="list"
+            onValueChange={() => undefined}
+            options={[
+              { value: "list", label: "List" },
+              { value: "board", label: "Board" },
+            ]}
+          />
+        </div>
+        <div className="flex w-64 flex-col gap-ds-1 bg-canvas p-ds-2">
+          <SidebarItem label="Supervisor" selected />
+          <SidebarItem label="Schedules" />
+        </div>
+      </Section>
+      <Section title="One primary action per view">
+        <p className="max-w-xl text-[length:var(--text-ui)] text-fg-secondary">
+          At most one primary action per screen, popup or dialog. Actions on rows and cards are
+          secondary, including the answers on Needs-you rows.
+        </p>
+        <div className="flex flex-wrap gap-ds-6">
+          <Section title="Do">
+            <NeedsYouView primaryRows={false} />
+          </Section>
+          <Section title="Don't">
+            <NeedsYouView primaryRows />
+          </Section>
+        </div>
+      </Section>
     </Page>
   ),
 };
