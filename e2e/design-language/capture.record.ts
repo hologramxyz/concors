@@ -6,7 +6,7 @@ import { signedIn } from "../signed-in.ts";
 import { SCENE_HOME, holdSupervisorTurn, seedScene } from "./scene.ts";
 
 /**
- * EXPLORATION ONLY (explore/design-language-v2, -bold, -v3 and -v4, never merged). One take per look and theme: the
+ * EXPLORATION ONLY (explore/design-language-v2, -bold, -v3, -v4 and -v5, never merged). One take per look and theme: the
  * key screens as screenshots, the new screens first (Overview, the Needs you dialog, the Supervisor
  * page, Customize, the sidebar, the activity row and a split), then the same short walkthrough
  * recorded as video in a second window, then the screens that come after it. Every take starts a
@@ -14,18 +14,18 @@ import { SCENE_HOME, holdSupervisorTurn, seedScene } from "./scene.ts";
  * pictures and videos compare like for like. See `playwright.config.ts` beside it for how to run it.
  */
 const design = (process.env["DESIGN"] ?? "off") as "off" | "soft";
-/** PALETTE=mono | signal | cobalt | morph | petrol | vermilion | fine: the brand palette on Soft. */
-const palette = process.env["PALETTE"] ?? "mono";
+/** PALETTE=signal | mono | cobalt: the brand palette on Soft (Signal by default). */
+const palette = process.env["PALETTE"] ?? "signal";
 const folder = design === "off" ? "baseline" : `${design}-${palette}`;
-const shotsDir = join(import.meta.dirname, "../../screens/design-language-v4", folder);
-const videosDir = join(import.meta.dirname, "../../../design-language-videos/v4");
+const shotsDir = join(import.meta.dirname, "../../screens/design-language-v5", folder);
+const videosDir = join(import.meta.dirname, "../../../design-language-videos/v5");
 /** DL_ONLY=n2,n3 takes only those screens, and no walkthrough: for trying a look while building it. */
 const only = process.env["DL_ONLY"]?.split(",").map((name) => name.trim());
 const DAEMON = "http://127.0.0.1:7459";
 const WS = "ws://127.0.0.1:7459/ws";
 const DATA = "/tmp/concors-design-language-v2/daemon";
 const START = design === "off" ? "/?design=off" : `/?design=${design}&palette=${palette}`;
-const checksDir = join(import.meta.dirname, "../../test-results/design-language-v4-checks");
+const checksDir = join(import.meta.dirname, "../../test-results/design-language-v5-checks");
 
 test("design language capture", async ({ page, browser }, info) => {
   test.setTimeout(15 * 60_000);
@@ -165,6 +165,8 @@ async function capture(page: Page, browser: Browser, theme: "light" | "dark", su
 
   // b. The Needs you dialog: a question with an option picked, a permission, a plan.
   await shot("n3-needs-you-question", async () => {
+    // Over the Board, the same for every palette and whichever screens were taken before.
+    await openOverview(page, "Board");
     await $.reviewRow("Level select").click({ position: { x: 8, y: 6 } });
     await expect($.review.getByRole("radio").first()).toBeVisible();
     await $.review.getByRole("radio").first().click();
@@ -173,6 +175,8 @@ async function capture(page: Page, browser: Browser, theme: "light" | "dark", su
   await page.keyboard.press("Escape");
   await expect($.review).toHaveCount(0);
   await shot("n4-needs-you-permission", async () => {
+    // Over the Board, the same for every palette and whichever screens were taken before.
+    await openOverview(page, "Board");
     await $.reviewRow("Game QA").click({ position: { x: 8, y: 6 } });
     await expect($.review.getByRole("button", { name: "Allow once" })).toBeVisible();
     await $.review.getByRole("button", { name: "Allow once" }).hover();
@@ -180,6 +184,8 @@ async function capture(page: Page, browser: Browser, theme: "light" | "dark", su
   await page.keyboard.press("Escape");
   await expect($.review).toHaveCount(0);
   await shot("n5-needs-you-plan", async () => {
+    // Over the Board, the same for every palette and whichever screens were taken before.
+    await openOverview(page, "Board");
     await $.reviewRow("Save system").click({ position: { x: 8, y: 6 } });
     await expect($.review).toBeVisible();
     await away();
@@ -700,6 +706,13 @@ function banProbe() {
       ["::after", getComputedStyle(element, "::after")],
     ] as const) {
       if (pseudo && (s.content === "none" || s.content === "normal")) continue;
+      // v5: the one gradient allowed is the chat's edge fade, a mask on its scroll area.
+      const mask = s.maskImage || s.webkitMaskImage || "";
+      if (
+        mask.includes("gradient") &&
+        (pseudo || !element.matches(".chat-timeline-shell > .chat-scroll"))
+      )
+        note("gradient", `${name(element)}${pseudo}: mask`);
       const image = s.backgroundImage;
       if (image.includes("gradient")) {
         // A gradient of one colour is a solid fill drawn the long way (the app's raised-opaque fill).

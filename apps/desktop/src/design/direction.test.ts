@@ -29,8 +29,8 @@ describe("pickDesignDirection", () => {
 });
 
 describe("pickDesignPalette", () => {
-  it("is mono when nothing was picked", () => {
-    expect(pickDesignPalette(null, null)).toEqual({ palette: "mono", remember: undefined });
+  it("is Signal when nothing was picked", () => {
+    expect(pickDesignPalette(null, null)).toEqual({ palette: "signal", remember: undefined });
   });
   it("switches to and remembers a palette from the address", () => {
     expect(pickDesignPalette(" Signal ", "cobalt")).toEqual({
@@ -39,8 +39,8 @@ describe("pickDesignPalette", () => {
     });
   });
   it("keeps the remembered palette, and ignores unknown values", () => {
-    expect(pickDesignPalette(null, "petrol")).toEqual({ palette: "petrol", remember: undefined });
-    expect(pickDesignPalette("teal", "fine")).toEqual({ palette: "fine", remember: undefined });
-    expect(pickDesignPalette(null, "teal")).toEqual({ palette: "mono", remember: undefined });
+    expect(pickDesignPalette(null, "cobalt")).toEqual({ palette: "cobalt", remember: undefined });
+    expect(pickDesignPalette("teal", "mono")).toEqual({ palette: "mono", remember: undefined });
+    expect(pickDesignPalette(null, "petrol")).toEqual({ palette: "signal", remember: undefined });
   });
 });

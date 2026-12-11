@@ -2,10 +2,10 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
 /**
- * EXPLORATION ONLY (explore/design-language-v2, -bold, -v3 and -v4, never merged). Key screen i: the mobile workspace's
+ * EXPLORATION ONLY (explore/design-language-v2, -bold, -v3, -v4 and -v5, never merged). Key screen i: the mobile workspace's
  * chat with an approval, at 390 × 844, for today's look and each look, light and dark.
  */
-const shots = join(import.meta.dirname, "../../screens/design-language-v4");
+const shots = join(import.meta.dirname, "../../screens/design-language-v5");
 test.use({ deviceScaleFactor: 1 });
 for (const colorScheme of ["light", "dark"] as const)
   for (const design of ["off", "soft"] as const)
@@ -26,10 +26,10 @@ for (const colorScheme of ["light", "dark"] as const)
       if (design !== "off")
         await frame.locator("html").evaluate((root, value) => {
           root.dataset["design"] = value;
-          root.dataset["palette"] = "mono";
+          root.dataset["palette"] = "signal";
         }, design);
       await page.waitForTimeout(800);
-      const folder = design === "off" ? "baseline" : "soft-mono";
+      const folder = design === "off" ? "baseline" : "soft-signal";
       await page.screenshot({
         path: join(shots, folder, `i1-phone-${colorScheme}.png`),
         style: ".__expo_fast_refresh { visibility: hidden !important; }",

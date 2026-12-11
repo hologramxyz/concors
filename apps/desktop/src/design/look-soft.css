@@ -27,6 +27,12 @@
   --dl-brand-ink: var(--dl-paper);
   --dl-brand-line: var(--dl-ink);
   --dl-brand-lift: #000000; /* white text on the brand: hover darkens */
+  /* v5: the selected sidebar row is never the brand: an ink pill with white text in light, a white
+     pill with ink text in dark. The Needs you count has its own colour (Signal: lilac with ink). */
+  --dl-selected: var(--dl-ink);
+  --dl-selected-ink: #ffffff;
+  --dl-count: var(--dl-brand);
+  --dl-count-ink: var(--dl-brand-ink);
   --link: var(--dl-brand-line);
   --background: color-mix(in srgb, var(--dl-ink) 5%, var(--dl-paper)); /* the work area */
   --foreground: var(--dl-ink);
@@ -137,9 +143,9 @@
   --dl-text-base: 13px;
   --dl-text-lg: 13px;
   --dl-text-xl: 13px;
-  --dl-text-prose: 13px;
-  --dl-leading-prose: 21px;
-  --dl-text-composer: 13px;
+  --dl-text-prose: 14px; /* v5: chat text 14px */
+  --dl-leading-prose: 22px;
+  --dl-text-composer: 14px;
   --dl-text-title: 15px;
   --dl-weight-title: 600;
   --dl-weight-strong: 500;
@@ -150,6 +156,7 @@
   --dl-hover-fill: rgb(255 255 255 / 0.6);
   --dl-picked-edge: inset 0 0 0 1px rgb(30 34 48 / 0.22);
 
+  --dl-edge-fade: 12px;
   --dl-dur-hover: 180ms;
   --dl-dur-enter: 220ms;
   --dl-dur-exit: 180ms;
@@ -193,6 +200,8 @@
   --dl-brand-ink: #121212;
   --dl-brand-line: #ededed;
   --dl-brand-lift: #ffffff;
+  --dl-selected: #ededed;
+  --dl-selected-ink: #121212;
   --ring: var(--dl-brand-line);
   --link: var(--dl-brand-line);
   --sidebar: #121212; /* the window's canvas */
@@ -216,23 +225,24 @@
   border-width: 0;
 }
 
-/* The sidebar: rows are pills; hovered a light pill, the selected one a solid ink pill. */
+/* The sidebar: rows are pills; hovered a light pill, the selected one an ink pill in light and a
+   white pill in dark (never the brand, so no yellow block sits beside the yellow Supervisor). */
 :root[data-design="soft"] nav[aria-label="Primary"] .rounded-md {
   border-radius: 999px;
 }
 :root[data-design="soft"] nav[aria-label="Primary"] .bg-sidebar-accent {
-  background-color: var(--dl-brand);
+  background-color: var(--dl-selected);
 }
 :root[data-design="soft"] nav[aria-label="Primary"] :is(.bg-sidebar-accent, .bg-sidebar-accent *) {
-  color: var(--dl-brand-ink);
+  color: var(--dl-selected-ink);
 }
-/* Settings' own sidebar: its current page is the same brand pill. */
+/* Settings' own sidebar: its current page is the same pill. */
 :root[data-design="soft"] nav[aria-label="Settings"] .rounded-md {
   border-radius: 999px;
 }
 :root[data-design="soft"] nav[aria-label="Settings"] [aria-current="page"] {
-  background-color: var(--dl-brand);
-  color: var(--dl-brand-ink);
+  background-color: var(--dl-selected);
+  color: var(--dl-selected-ink);
 }
 
 /* The Supervisor's summary: one surface in the card tone. */
@@ -371,17 +381,22 @@
 /* ------------------------------------------------------------------------------------------------
  * Brand (round 4)
  *
- * The brand colour is the primary action, the selected sidebar pill, the List/Board switch, focus
- * rings, links and the Needs you count, and nothing else: the shared primary token stays ink, as
- * status dots, spinners and avatars draw with it and a light brand cannot be a mark on paper. The count is a small brand pill with the number on it,
- * so a light brand (yellow, lime) is always a fill with ink on it, never a thin mark on paper. In
- * the selected sidebar pill the count turns over: the brand's ink with the brand on it.
+ * The brand colour is the primary action, the composer's send button, the List/Board switch's
+ * thumb, focus rings (a light brand's ring is ink on paper) and links (ink, underlined, for a light
+ * brand), and nothing else: the shared primary token stays ink, as status dots, spinners and
+ * avatars draw with it, and a light brand is always a fill with ink on it. The Needs you count is
+ * its own small pill (--dl-count: lilac in Signal); the selected sidebar row is never the brand.
  * --------------------------------------------------------------------------------------------- */
-:root[data-design="soft"] [data-slot="button"][data-variant="default"] {
+:root[data-design="soft"]
+  :is([data-slot="button"][data-variant="default"], .agent-composer-form button[type="submit"]) {
   background-color: var(--dl-brand);
   color: var(--dl-brand-ink);
 }
-:root[data-design="soft"] [data-slot="button"][data-variant="default"]:hover:not(:disabled) {
+:root[data-design="soft"]
+  :is(
+    [data-slot="button"][data-variant="default"],
+    .agent-composer-form button[type="submit"]
+  ):hover:not(:disabled) {
   /* Hovered, the fill moves away from its text colour, so the pair only gains contrast. */
   background-color: color-mix(in srgb, var(--dl-brand) 88%, var(--dl-brand-lift));
 }
@@ -391,14 +406,30 @@
   height: 18px;
   padding-inline: 6px;
   border-radius: 999px;
-  background-color: var(--dl-brand);
-  color: var(--dl-brand-ink);
+  background-color: var(--dl-count);
+  color: var(--dl-count-ink);
   font-variant-numeric: tabular-nums;
 }
 :root[data-design="soft"] :is([data-needs-you-count], [data-needs-you-label])::before {
   display: none;
 }
 :root[data-design="soft"] nav[aria-label="Primary"] .bg-sidebar-accent [data-needs-you-count] {
-  background-color: var(--dl-brand-ink);
-  color: var(--dl-brand);
+  color: var(--dl-count-ink);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * The chat's edge fade (v5, the one functional gradient)
+ *
+ * A 12px fade mask at the top and bottom of a scrolling chat, so a line leaving the view fades
+ * instead of being cut mid-line. It is a mask on the scroll area (transparency only, no colour),
+ * inside the padding the timeline already keeps, so at rest nothing is faded.
+ * --------------------------------------------------------------------------------------------- */
+:root[data-design="soft"] .chat-timeline-shell > .chat-scroll {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--dl-edge-fade),
+    #000 calc(100% - var(--dl-edge-fade)),
+    transparent
+  );
 }

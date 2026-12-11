@@ -8,9 +8,9 @@
  * remembered from an earlier round (a, b, c, glass, midnight, bright, linear, terminal) is ignored, so it falls back
  * to today's.
  *
- * Round 4 adds brand palettes on Soft: `?palette=mono`, `signal`, `cobalt`, `morph`, `petrol`,
- * `vermilion` or `fine` sets `data-palette` on the root and is remembered the same way; mono is the
- * default.
+ * Round 4 added brand palettes on Soft; v5 keeps three: `?palette=signal` (the default), `mono` or
+ * `cobalt` sets `data-palette` on the root and is remembered the same way. A palette remembered
+ * from round 4 that was dropped (morph, petrol, vermilion, fine) falls back to Signal.
  *
  * A look is a token, type and motion layer: it changes no behaviour, copy or layout logic. Once one
  * is picked this module and the attribute go away, and the winning values move into the real
@@ -40,15 +40,7 @@ export function pickDesignDirection(
   return { direction: isDirection(stored) ? stored : null, remember: undefined };
 }
 
-export const DESIGN_PALETTES = [
-  "mono",
-  "signal",
-  "cobalt",
-  "morph",
-  "petrol",
-  "vermilion",
-  "fine",
-] as const;
+export const DESIGN_PALETTES = ["signal", "mono", "cobalt"] as const;
 export type DesignPalette = (typeof DESIGN_PALETTES)[number];
 
 export const DESIGN_PALETTE_KEY = "concors.design-palette.explore";
@@ -56,14 +48,14 @@ export const DESIGN_PALETTE_KEY = "concors.design-palette.explore";
 const isPalette = (value: string | null | undefined): value is DesignPalette =>
   DESIGN_PALETTES.some((palette) => palette === value);
 
-/** The palette to show, and what to remember, the same way as the direction; mono by default. */
+/** The palette to show, and what to remember, the same way as the direction; Signal by default. */
 export function pickDesignPalette(
   param: string | null,
   stored: string | null,
 ): { palette: DesignPalette; remember: DesignPalette | undefined } {
   const asked = param?.trim().toLowerCase();
   if (isPalette(asked)) return { palette: asked, remember: asked };
-  return { palette: isPalette(stored) ? stored : "mono", remember: undefined };
+  return { palette: isPalette(stored) ? stored : "signal", remember: undefined };
 }
 
 const read = (key: string) => {
