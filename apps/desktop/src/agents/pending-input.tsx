@@ -9,6 +9,7 @@ import type { AgentItem, AgentPending } from "@concors/protocol";
 import { AgentMarkdown } from "./markdown";
 import { Button } from "@/components/ui/button";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
+import { useExitGhost } from "@/design/exit-ghost";
 import { useShortPath } from "./short-path";
 import { withoutRecommended } from "./choice-label";
 export function PendingInput({
@@ -118,6 +119,8 @@ export function PendingInput({
   // With neither a plan nor details, the header sits straight on the answers, as evenly spaced.
   const body = pending.plan !== undefined || reviewable;
   const section = useRef<HTMLElement>(null);
+  // EXPLORATION ONLY (explore/design-language-bold): seen leaving in a design look; nothing else.
+  useExitGhost(section, ".chat-prompts");
   const formId = useId();
   // Only when it appears: a reader who scrolled away keeps their place.
   const [revealOnce] = useState(reveal);

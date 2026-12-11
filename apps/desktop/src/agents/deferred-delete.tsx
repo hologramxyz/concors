@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useExitGhostRef } from "@/design/exit-ghost";
 import type { ChatActions, TabPlace } from "./chat-actions";
 import type { ChatToDelete } from "./chat-limit";
 
@@ -146,8 +147,11 @@ export function useDeferredDelete({
     return () => clearTimeout(timer);
   }, [notice]);
 
+  // EXPLORATION ONLY (explore/design-language-bold): seen leaving in a design look; nothing else.
+  const leaves = useExitGhostRef("");
   const toast = notice && (
     <div
+      ref={leaves}
       role="status"
       // EXPLORATION ONLY (explore/design-language): a hook for the design direction layer.
       data-slot="toast"

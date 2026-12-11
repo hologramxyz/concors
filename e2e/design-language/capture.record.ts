@@ -6,22 +6,24 @@ import { signedIn } from "../signed-in.ts";
 import { SCENE_HOME, holdSupervisorTurn, seedScene } from "./scene.ts";
 
 /**
- * EXPLORATION ONLY (explore/design-language-v2, never merged). One take per design and theme: the
+ * EXPLORATION ONLY (explore/design-language-v2 and -bold, never merged). One take per look and theme: the
  * key screens as screenshots, the new screens first (Overview, the Needs you dialog, the Supervisor
  * page, Customize, the sidebar, the activity row and a split), then the same short walkthrough
  * recorded as video in a second window, then the screens that come after it. Every take starts a
  * fresh daemon (`daemon.ts`) and seeds the same scene (`scene.ts`), at the same window size, so the
  * pictures and videos compare like for like. See `playwright.config.ts` beside it for how to run it.
  */
-const design = (process.env["DESIGN"] ?? "off") as "off" | "a" | "b" | "c";
+const design = (process.env["DESIGN"] ?? "off") as "off" | "glass" | "midnight" | "bright";
 const folder = design === "off" ? "baseline" : design;
-const shotsDir = join(import.meta.dirname, "../../screens/design-language", folder);
-const videosDir = join(import.meta.dirname, "../../../design-language-videos/v2");
+const shotsDir = join(import.meta.dirname, "../../screens/design-language-bold", folder);
+const videosDir = join(import.meta.dirname, "../../../design-language-videos/bold");
+/** DL_ONLY=n2,n3 takes only those screens, and no walkthrough: for trying a look while building it. */
+const only = process.env["DL_ONLY"]?.split(",").map((name) => name.trim());
 const DAEMON = "http://127.0.0.1:7459";
 const WS = "ws://127.0.0.1:7459/ws";
 const DATA = "/tmp/concors-design-language-v2/daemon";
 const START = `/?design=${design}`;
-const checksDir = join(import.meta.dirname, "../../test-results/design-language-checks");
+const checksDir = join(import.meta.dirname, "../../test-results/design-language-bold-checks");
 
 test("design language capture", async ({ page, browser }, info) => {
   test.setTimeout(15 * 60_000);
@@ -123,6 +125,7 @@ async function capture(page: Page, browser: Browser, theme: "light" | "dark", su
   const contrast: Record<string, ContrastMiss[]> = {};
   /** A screenshot once things settle; a step that fails is noted and the take goes on. */
   const shot = async (name: string, step?: () => Promise<unknown>) => {
+    if (only && !only.some((prefix) => name.startsWith(`${prefix}-`))) return;
     try {
       if (step) await step();
       await page.waitForTimeout(700);
@@ -299,9 +302,10 @@ async function capture(page: Page, browser: Browser, theme: "light" | "dark", su
   await home();
 
   // The walkthrough, recorded in a window of its own so the video starts with it.
-  await walkthrough(browser, theme).catch((error: unknown) =>
-    failures.push(`walkthrough: ${String(error).split("\n").slice(0, 4).join(" ")}`),
-  );
+  if (!only)
+    await walkthrough(browser, theme).catch((error: unknown) =>
+      failures.push(`walkthrough: ${String(error).split("\n").slice(0, 4).join(" ")}`),
+    );
 
   // c. The Supervisor page with a turn running.
   await holdSupervisorTurn(WS, supervisor).catch((error: unknown) =>

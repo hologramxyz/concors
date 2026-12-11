@@ -1,0 +1,44 @@
+/*
+ * EXPLORATION ONLY: branches explore/design-language*, never merged.
+ *
+ * Last of the design layer, so it wins over every look (doubly specific, and after them).
+ *
+ * Reduced motion: every look collapses to instant changes; nothing drifts, breathes or sweeps.
+ * Reduced transparency: every glass surface becomes its solid colour, and nothing is blurred.
+ */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design][data-design] {
+    --dl-dur-hover: 0ms;
+    --dl-dur-enter: 0ms;
+    --dl-dur-exit: 0ms;
+    --dl-dur-list: 0ms;
+    --dl-dur-pane: 0ms;
+    --dl-dur-done: 0ms;
+    --dl-dur-switch: 0ms;
+    --dl-enter-scale: 1;
+    --dl-exit-scale: 1;
+    --dl-pop-shift: 0px;
+    --dl-dialog-rise: 0px;
+    --dl-list-rise: 0px;
+    --dl-press-scale: 1;
+    --dl-press-shift: 0px;
+    --dl-card-lift: 0px;
+  }
+  :root[data-design] .agent-shimmer {
+    animation: none;
+  }
+  :root[data-design] .app-frame::before {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-design][data-design] {
+    --dl-glass-filter: none;
+    --dl-sidebar-filter: none;
+    --dl-scrim-blur: 0px;
+    --dl-overlay-bg: var(--dl-overlay-solid);
+    --dl-sidebar-bg: var(--dl-sidebar-solid);
+    --dl-canvas-image: none;
+  }
+}
