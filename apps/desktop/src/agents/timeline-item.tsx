@@ -221,8 +221,13 @@ function TimelineItemRow({
           item.kind === "user"
             ? cn(
                 "mobile-user-bubble ml-auto rounded-2xl bg-raised-fill px-4 py-3",
-                // Among the Supervisor's bubbles, it hugs its words, as narrow as they allow.
-                !bubbles ? "max-w-[90%]" : compact ? "w-fit max-w-[80%]" : "w-fit max-w-[70%]",
+                // Among the Supervisor's bubbles, it hugs its words, as narrow as they allow, with
+                // the smallest radius at the foot of the person's side.
+                !bubbles
+                  ? "max-w-[90%]"
+                  : compact
+                    ? "w-fit max-w-[80%] rounded-br-xs"
+                    : "w-fit max-w-[70%] rounded-br-xs",
               )
             : "py-1"
         }
@@ -858,8 +863,8 @@ function SupervisorBubble({
         </span>
         <div className={cn("min-w-0", compact ? "flex-1" : "max-w-[70%]")}>
           {place.named && <BubbleName at={place.at} />}
-          {/* The person's bubbles' radius, so every bubble on the page has the same corners. */}
-          <div className="rounded-2xl bg-card px-3.5 py-1.5">{children}</div>
+          {/* The person's bubbles' radius, with the smallest at the foot of the Supervisor's side. */}
+          <div className="rounded-2xl rounded-bl-xs bg-card px-3.5 py-1.5">{children}</div>
         </div>
       </div>
       {footer && <div className="pl-7">{footer}</div>}
