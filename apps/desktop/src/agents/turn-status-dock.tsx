@@ -10,15 +10,18 @@ export function TurnStatusDock({
   tool,
   startedAt,
   compact,
+  said,
 }: {
   plan: AgentItem | undefined;
   waiting: string | undefined;
   tool: string | undefined;
   startedAt: string | null;
   compact: boolean;
+  /** The Supervisor's own line, in plain words (see `supervisorLiveLine`), in place of the rest. */
+  said?: string | undefined;
 }) {
-  const voice = useLiveVoice(!waiting && !tool);
-  const label = waiting ?? tool;
+  const voice = useLiveVoice(!said && !waiting && !tool);
+  const label = said ?? waiting ?? tool;
   return (
     <div data-turn-status className="min-w-0 space-y-1" aria-label="Turn status">
       {plan && (

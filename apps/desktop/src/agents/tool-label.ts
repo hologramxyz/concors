@@ -104,7 +104,7 @@ export function isConcorsControl(item: AgentItem): boolean {
 }
 
 /** The kind of a Concors control call and its operation, or undefined while it cannot be read. */
-function controlOperation(input: string | undefined) {
+export function controlOperation(input: string | undefined) {
   if (!input?.trim()) return undefined;
   try {
     const args = JSON.parse(input) as { operation?: unknown };

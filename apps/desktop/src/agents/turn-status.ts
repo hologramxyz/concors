@@ -1,7 +1,13 @@
 import type { AgentItem } from "@concors/protocol";
 import { mergeItem, mergeItems } from "@concors/client-core";
 import { stepKind, stepTarget } from "./step-groups";
-import { toolDisplayName } from "./tool-label";
+import {
+  controlOperation,
+  controlStep,
+  isConcorsControl,
+  toolDisplayName,
+  type NameOf,
+} from "./tool-label";
 
 export const LIVE_VERBS = {
   tool: "Using",
@@ -51,4 +57,31 @@ export function currentToolLabel(items: AgentItem[], turnId: string | null | und
   if (!kind) return toolDisplayName(tool.title);
   const target = stepTarget(tool, kind);
   return target ? `${LIVE_VERBS[kind]} ${target}` : LIVE_VERBS[kind];
+}
+
+/**
+ * What the Supervisor is doing now, in plain words, for the live line under its last message:
+ * "Waiting on you" while it asks the person, "Checking Game QA" as it reads a chat, "Reading the
+ * Overview" as it looks at what waits and runs, its other steps as their own lines say them while
+ * they run ("Sending instructions to Game QA"), and "Thinking" between steps. Never a tool's or a
+ * model's name: a step that is not its own tool is "Working".
+ */
+export function supervisorLiveLine(
+  step: AgentItem | undefined,
+  nameOf: NameOf,
+  waiting: boolean,
+): string {
+  if (waiting) return "Waiting on you";
+  if (!step) return "Thinking";
+  if (!isConcorsControl(step) || step.presentation?.type !== "mcp") return "Working";
+  const op = controlOperation(step.presentation.input);
+  if (!op) return "Thinking";
+  if (op.kind === "read") {
+    const name = typeof op.sessionId === "string" ? nameOf(op.sessionId)?.trim() : undefined;
+    return `Checking ${name || "a chat"}`;
+  }
+  if (op.kind === "status" || op.kind === "workspaces" || op.kind === "sessions")
+    return "Reading the Overview";
+  const said = controlStep(step, nameOf, true);
+  return said?.target ? `${said.verb} ${said.target}` : "Working";
 }

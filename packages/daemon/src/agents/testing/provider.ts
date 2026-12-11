@@ -497,6 +497,11 @@ export class TestAgentProvider implements AgentProvider {
       void this.supervisorExplainedApproval(turnId).catch(() => this.finish("failed", turnId));
       return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
+    if (this.tools?.env?.CONCORS_CONTROL_URL && text === "primitive-supervisor-steps") {
+      const turnId = this.turnId;
+      void this.supervisorSlowSteps(turnId).catch(() => this.finish("failed", turnId));
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
     if (this.tools?.env?.CONCORS_CONTROL_URL && text === "primitive-control-run") {
       const turnId = this.turnId;
       void this.supervisorControlRun(turnId).catch(() => this.finish("failed", turnId));
@@ -1209,6 +1214,32 @@ export class TestAgentProvider implements AgentProvider {
         },
       });
     this.reply(turnId, "Both chats are on it.");
+  }
+  /**
+   * A Supervisor turn whose steps take a moment each, so its live line can be read as it goes:
+   * thinking, then reading what waits, then checking Game QA, then its reply.
+   */
+  private async supervisorSlowSteps(turnId: string) {
+    const { sessions } = (await this.supervisorControl({ kind: "sessions" })) as {
+      sessions: { id: string; name: string }[];
+    };
+    const qa = sessions.find((session) => session.name === "Game QA");
+    const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    await pause(1500);
+    const steps = [{ kind: "status" }, { kind: "read", sessionId: qa?.id ?? "" }];
+    for (const [index, operation] of steps.entries()) {
+      if (this.turnId !== turnId || this.closed) return;
+      const item = {
+        id: `slow-control-${index}-${turnId}`,
+        type: "mcpToolCall",
+        tool: "mcp__concors-supervisor__concors_control",
+        arguments: { operation },
+      };
+      this.emit("item/started", { item: { ...item, status: "inProgress" } });
+      await pause(2500);
+      this.emit("item/completed", { item: { ...item, status: "completed", result: "ok" } });
+    }
+    this.reply(turnId, "Game QA is waiting on its tests.");
   }
   private reply(turnId: string, text: string) {
     if (this.turnId !== turnId || this.closed) return;

@@ -1089,3 +1089,38 @@ test("Dismiss puts a Needs you item away until its chat changes, its menu snooze
     await cleanup();
   }
 });
+
+test("while the Supervisor works, one plain line under its last message says what it is doing, then goes", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const cleanup = await seedSupervisorWorkspaces(url, { delegate: false });
+  try {
+    const popup = await openPopup(page);
+    const composer = replyOf(popup);
+    await composer.fill("primitive-supervisor-steps");
+    await composer.press("Enter");
+    const line = popup.locator("[data-live-line] [role=status]");
+    // Step by step, in plain words: never a tool's or a model's name.
+    const seen: string[] = [];
+    await expect
+      .poll(
+        async () => {
+          const text = (await line.textContent().catch(() => null))?.trim();
+          if (text && seen.at(-1) !== text) seen.push(text);
+          return seen.includes("Checking Game QA");
+        },
+        { timeout: 20_000, intervals: [100] },
+      )
+      .toBe(true);
+    expect(seen).toContain("Reading the Overview");
+    expect(seen.join(" ")).not.toMatch(/concors|control|codex|claude|mcp/i);
+    // Its turn ends: the line goes.
+    await expect(popup.getByText("Game QA is waiting on its tests.")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(popup.locator("[data-live-line]")).toHaveCount(0);
+  } finally {
+    await cleanup();
+  }
+});

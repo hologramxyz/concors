@@ -17,7 +17,7 @@ import { useShownThroughQuickSave } from "@/workspace/steady-save";
 import { AgentComposer } from "./composer";
 import { TimelineItem } from "./timeline-item";
 import { TurnActivity } from "./turn-activity";
-import { activeTurnPlan, currentToolLabel } from "./turn-status";
+import { activeTurnPlan, currentToolLabel, supervisorLiveLine } from "./turn-status";
 import { TurnStatusDock } from "./turn-status-dock";
 import { HIDE_NATIVE_SCROLLBAR, OverlayScrollbar } from "./overlay-scrollbar";
 import { activitySteps, groupTurnActivity } from "./step-groups";
@@ -794,6 +794,15 @@ export function Chat({
       )
     : undefined;
   const liveState = liveCharacterState({ step, waiting: waitingFor, turnItems });
+  // The Supervisor's own live line names chats as the sidebar does.
+  const everyAgent = useAgents();
+  const nameOfChat = useCallback(
+    (id: string) => {
+      const chat = everyAgent.find((candidate) => candidate.id === id);
+      return chat ? chat.paneName || chat.tabName || chat.name : undefined;
+    },
+    [everyAgent],
+  );
   const failedLast = ownTurn && agent?.status === "failed" ? view.at(-1) : undefined;
   const failedRow = failedLast?.kind === "system" && failedLast.status === "failed";
   const turnState = supervisorTurnState(phase, liveState, failedRow);
@@ -811,6 +820,7 @@ export function Chat({
       waiting={waitingFor}
       startedAt={agent.turnStartedAt}
       compact={compact}
+      said={ownTurn ? supervisorLiveLine(step, nameOfChat, !!waitingFor) : undefined}
     />
   );
   const forkReady = connected && !busy && !!agent && canFork(agent);
