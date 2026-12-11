@@ -136,6 +136,14 @@
   --dl-inset-bg: color-mix(in srgb, var(--muted) 60%, transparent); /* a card's inner line */
   --dl-toast-shadow: var(--dl-overlay-shadow);
   --dl-skeleton: color-mix(in srgb, var(--muted) 60%, transparent);
+
+  /* Flattening (round 3: one surface per card, status never fills). */
+  --dl-rule: var(--border); /* the hairline that replaces an inner box */
+  --dl-inset-rule-width: 0px; /* a hairline before a card's inner line, instead of its box */
+  --dl-hover-fill: color-mix(in srgb, var(--foreground) 5%, transparent);
+  --dl-picked-fill: transparent; /* a picked option in a question */
+  --dl-picked-edge: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 35%, transparent);
+  --dl-status-mark-radius: 999px; /* dots; Terminal makes them squares */
 }
 
 /* ------------------------------------------------------------------------------------------------
@@ -597,9 +605,6 @@
   box-shadow: var(--dl-chat-card-shadow);
   border-radius: var(--dl-card-radius);
 }
-:root[data-design] :is([data-chat-card-group="need-you"], [data-chat-card-group="your-call"]) {
-  box-shadow: var(--dl-chat-card-shadow);
-}
 /* A Board card's inner line (what it is waiting for, its last words). */
 :root[data-design] [data-board-card] .bg-muted\/60 {
   background-color: var(--dl-inset-bg);
@@ -608,4 +613,111 @@
 :root[data-design] [data-board-loading] {
   border-radius: var(--dl-card-radius);
   background-color: var(--dl-skeleton);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Shared layer: flat surfaces (round 3)
+ *
+ * A card or row is one surface. Every filled box, strip or panel inside one becomes plain text or a
+ * hairline, and status colours are marks, never fills. All CSS, on hooks the app already has.
+ * --------------------------------------------------------------------------------------------- */
+
+/* A Board card's inner line (what it waits for, its last words): plain text, or text after a
+   hairline where a look sets one. */
+:root[data-design] [data-board-card] .bg-muted\/60 {
+  background-color: transparent;
+  border-radius: 0;
+  padding-inline: calc(var(--dl-inset-rule-width) * 8) 0;
+  box-shadow: inset var(--dl-inset-rule-width) 0 0 var(--dl-rule);
+}
+
+/* The List's group headers: no tinted strip, a hairline under them instead. They stay opaque, as
+   they stick to the top while the List scrolls. */
+:root[data-design] [data-overview-list] .sticky.z-10 {
+  --band: transparent;
+  border-radius: 0;
+  box-shadow: inset 0 -1px 0 var(--dl-rule);
+}
+:root[data-design] [data-overview-list] .sticky.z-10:is(:hover, :has(:focus-visible)) {
+  --band: var(--dl-hover-fill);
+}
+
+/* A question's options: the picked one is marked by an edge, not a filled box; the letter keys are
+   outlined, the picked key filled in the ink primary (a selection, not a box). */
+:root[data-design] [data-choice-row] {
+  background-color: transparent;
+}
+:root[data-design] [data-choice-row]:hover {
+  background-color: var(--dl-hover-fill);
+}
+:root[data-design] [data-choice-row][aria-checked="true"] {
+  background-color: var(--dl-picked-fill);
+  box-shadow: var(--dl-picked-edge);
+}
+:root[data-design] [data-choice-row] > span[aria-hidden]:first-child {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--dl-rule);
+}
+:root[data-design] [data-choice-row][aria-checked="true"] > span[aria-hidden]:first-child {
+  background-color: var(--primary);
+  box-shadow: none;
+}
+/* The request card's footer and the machine status bar: no tinted strip, the hairline above stays. */
+:root[data-design] :is([data-pending-input] footer, [data-usage-status]) {
+  background-color: transparent;
+}
+
+/* The Supervisor's summary: one group of rows split by hairlines, not a stack of filled boxes. */
+:root[data-design] [data-chat-cards] {
+  border-radius: var(--dl-card-radius);
+  box-shadow: 0 0 0 1px var(--dl-rule);
+  overflow: hidden;
+}
+:root[data-design] [data-chat-cards] > * + * {
+  margin-top: 0;
+}
+:root[data-design] [data-chat-card] {
+  background-color: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+:root[data-design] [data-chat-cards] > [data-chat-card] + [data-chat-card] {
+  box-shadow: inset 0 1px 0 var(--dl-rule);
+}
+:root[data-design] [data-chat-cards-more] {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 6px 12px;
+  box-shadow: inset 0 1px 0 var(--dl-rule);
+}
+:root[data-design] [data-chat-card] > button:hover {
+  background-color: var(--dl-hover-fill);
+}
+
+/* Needs you counts: the number in the text colour after a small warning mark, not a yellow pill. */
+:root[data-design] :is([data-needs-you-count], [data-needs-you-label]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background-color: transparent;
+  color: var(--foreground);
+  padding-inline: 0;
+}
+:root[data-design] :is([data-needs-you-count], [data-needs-you-label])::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: var(--dl-status-mark-radius);
+  background-color: var(--warning);
+}
+
+/* The Supervisor's name under its character: no frosted label, no shadow; plain text. The character
+   itself is never touched. */
+:root[data-design] [data-supervisor-header] div:has(> [data-bot-name]) {
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
 }

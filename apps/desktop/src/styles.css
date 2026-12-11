@@ -6,6 +6,7 @@
 /* EXPLORATION ONLY (explore/design-language*): the design language looks, each switched on by
    data-design on the root. With no attribute, nothing in them applies. */
 @import "./design/directions.css";
+@import "./design/look-linear.css";
 @import "./design/reduced.css";
 
 @custom-variant dark (&:is(.dark *));
