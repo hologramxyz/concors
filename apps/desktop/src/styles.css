@@ -8,6 +8,7 @@
 @import "./design/fonts.css";
 @import "./design/directions.css";
 @import "./design/look-glass.css";
+@import "./design/look-midnight.css";
 @import "./design/reduced.css";
 
 @custom-variant dark (&:is(.dark *));

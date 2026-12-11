@@ -1,0 +1,353 @@
+/*
+ * EXPLORATION ONLY: branch explore/design-language-bold, never merged.
+ *
+ * MIDNIGHT STUDIO. A near-black window (soft paper in light) holds the content in one inset,
+ * rounded panel; the sidebar sits straight on the canvas, no panel of its own. The composer is the
+ * hero: larger, layered (a deep field in a lit frame), with a slowly turning colour edge while it
+ * is focused and while the agent works, and a soft glow behind it. Titles and greetings are set in
+ * a confident display face at large sizes (Bricolage Grotesque, with Figtree for the UI and Geist
+ * Mono). Controls are pills. What needs you (its cards, the popup, the Supervisor's waiting rows)
+ * glows softly. Suggestion rows are text first, without boxes. Loading shows a slow sheen.
+ *
+ * No blur anywhere: depth comes from the panel, the light edges and the glows.
+ */
+@property --dl-edge-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+:root[data-design="midnight"] {
+  --corner-radius: 12px;
+  --background: #fbfaf6; /* the inset panel */
+  --foreground: #1b1a17;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --muted-foreground: #615f58;
+  --border: rgb(40 30 10 / 0.1);
+  --input: rgb(40 30 10 / 0.14);
+  --raised-fill: rgb(40 30 10 / 0.07);
+  --accent: rgb(40 30 10 / 0.06);
+  --ring: color-mix(in srgb, #6a5cf0 70%, transparent);
+  --sidebar: #ebe7de;
+  --sidebar-foreground: #4a4840;
+  --sidebar-accent: rgb(40 30 10 / 0.08);
+  --sidebar-border: transparent;
+  --selection: #dcd6f5;
+
+  /* The studio's own colours: Concors blue running into violet, for edges and glows only. */
+  --dl-mid-blue: #4e74e6;
+  --dl-mid-violet: #8a6cf2;
+  --dl-mid-teal: #3fb6c9;
+
+  --dl-font-ui: "DL Figtree", "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --dl-font-display: "DL Bricolage Grotesque", "DL Figtree", ui-sans-serif, sans-serif;
+  --dl-display-weight: 650;
+  --dl-display-tracking: -0.02em;
+  --dl-page-title-size: 20px;
+  --dl-lane-title-size: 16px;
+  --dl-popup-title-size: 26px;
+  --dl-start-size: 46px;
+  --dl-bot-name-size: 18px;
+
+  --dl-canvas: #e9e5dc;
+  --dl-body-bg: #e9e5dc;
+  --dl-sidebar-bg: transparent;
+  --dl-sheet-radius: 22px;
+  --dl-sheet-inset: 10px;
+  --dl-sheet-border: transparent;
+  --dl-sheet-shadow:
+    0 0 0 1px rgb(40 30 10 / 0.07), 0 1px 2px rgb(40 30 10 / 0.05),
+    0 24px 60px -30px rgb(40 30 10 / 0.25);
+
+  --dl-overlay-bg: var(--popover);
+  --dl-overlay-edge: 0 0 0 1px rgb(40 30 10 / 0.09);
+  --dl-overlay-shadow: 0 2px 6px rgb(40 30 10 / 0.06), 0 28px 70px -20px rgb(40 30 10 / 0.3);
+  --dl-overlay-radius: 18px;
+  --dl-dialog-shadow: 0 4px 12px rgb(40 30 10 / 0.06), 0 40px 100px -30px rgb(60 50 160 / 0.35);
+  --dl-dialog-radius: 26px;
+  --dl-scrim: rgb(30 26 20 / 0.32);
+  --dl-scrim-blur: 0px;
+  --dl-toast-shadow:
+    0 18px 40px -16px rgb(40 30 10 / 0.3),
+    0 0 40px -10px color-mix(in srgb, var(--dl-mid-violet) 35%, transparent);
+
+  --dl-card-bg: var(--card);
+  --dl-card-border: rgb(40 30 10 / 0.08);
+  --dl-card-shadow: 0 1px 2px rgb(40 30 10 / 0.05);
+  --dl-card-shadow-hover: 0 0 0 1px rgb(40 30 10 / 0.14), 0 10px 26px -14px rgb(40 30 10 / 0.25);
+  --dl-card-radius: 16px;
+  --dl-card-pad: 14px;
+  --dl-card-gap: 6px;
+  --dl-card-lift: 0px;
+  --dl-lane-gap: 10px;
+  --dl-featured-glow:
+    0 0 0 1px color-mix(in srgb, var(--warning) 45%, transparent),
+    0 16px 44px -14px color-mix(in srgb, var(--warning) 55%, transparent);
+  --dl-chat-card-bg: #ffffff;
+  --dl-chat-card-shadow: 0 0 0 1px rgb(40 30 10 / 0.07);
+  --dl-inset-bg: rgb(40 30 10 / 0.05);
+  --dl-skeleton: rgb(40 30 10 / 0.06);
+  --dl-sheen: rgb(255 255 255 / 0.7);
+
+  --dl-composer-radius: 26px;
+  --dl-composer-fill: #ffffff;
+  --dl-composer-frame: rgb(40 30 10 / 0.12);
+  --dl-composer-shadow:
+    0 0 0 6px rgb(40 30 10 / 0.025), 0 2px 6px rgb(40 30 10 / 0.05),
+    0 22px 44px -26px color-mix(in srgb, var(--dl-mid-violet) 60%, transparent);
+  --dl-composer-shadow-focus:
+    0 0 0 6px color-mix(in srgb, var(--dl-mid-violet) 10%, transparent),
+    0 2px 6px rgb(40 30 10 / 0.05),
+    0 24px 48px -24px color-mix(in srgb, var(--dl-mid-blue) 70%, transparent);
+  --dl-control-radius: 999px;
+  --dl-item-radius: 10px;
+
+  --dl-switch-bg: rgb(40 30 10 / 0.06);
+  --dl-switch-edge: 0 0 0 1px rgb(40 30 10 / 0.06);
+  --dl-switch-radius: 999px;
+  --dl-switch-pad: 3px;
+  --dl-switch-thumb: #1b1a17;
+  --dl-switch-thumb-ink: #ffffff;
+  --dl-switch-thumb-shadow: 0 4px 12px -4px rgb(40 30 10 / 0.4);
+  --dl-switch-thumb-radius: 999px;
+
+  --dl-text-tiny: 11px;
+  --dl-text-xs: 12px;
+  --dl-text-ui: 13px;
+  --dl-text-sm: 14px;
+  --dl-text-md: 15px;
+  --dl-text-base: 16px;
+  --dl-text-lg: 18px;
+  --dl-text-xl: 21px;
+  --dl-text-prose: 15px;
+  --dl-leading-prose: 25px;
+  --dl-text-composer: 16.5px;
+  --dl-text-title: 22px;
+  --dl-weight-title: 650;
+  --dl-weight-strong: 600;
+
+  /* Motion: cinematic arrivals, quick exits; the composer's edge turns while it works. */
+  --dl-dur-hover: 140ms;
+  --dl-dur-enter: 260ms;
+  --dl-dur-exit: 140ms;
+  --dl-dur-list: 240ms;
+  --dl-dur-pane: 280ms;
+  --dl-dur-done: 1000ms;
+  --dl-dur-switch: 280ms;
+  --dl-ease-standard: cubic-bezier(0.3, 0, 0.2, 1);
+  --dl-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --dl-ease-exit: cubic-bezier(0.5, 0, 0.75, 0);
+  --dl-ease-done: cubic-bezier(0.22, 1, 0.36, 1);
+  --dl-ease-switch: cubic-bezier(0.22, 1, 0.36, 1);
+  --dl-enter-scale: 0.97;
+  --dl-exit-scale: 0.985;
+  --dl-pop-shift: 8px;
+  --dl-dialog-rise: 14px;
+  --dl-list-rise: 10px;
+  --dl-press-scale: 0.97;
+  --dl-press-shift: 0px;
+  --dl-done-scale: 0.98;
+  --dl-done-glow: color-mix(in srgb, var(--success) 70%, transparent);
+  --dl-working-period: 2.2s;
+  --dl-working-dim: 0.45;
+  --dl-edge-period: 4.5s;
+  --dl-sheen-period: 1.6s;
+}
+
+:root[data-design="midnight"].dark {
+  --background: #0d0d11;
+  --foreground: #efeff3;
+  --card: #15151b;
+  --popover: #17171e;
+  --muted-foreground: #9c9ca8;
+  --border: rgb(255 255 255 / 0.08);
+  --input: rgb(255 255 255 / 0.12);
+  --raised-fill: rgb(255 255 255 / 0.07);
+  --accent: rgb(255 255 255 / 0.07);
+  --sidebar: #050507;
+  --sidebar-foreground: #a2a2ad;
+  --sidebar-accent: rgb(255 255 255 / 0.08);
+  --selection: #30295a;
+  --dl-mid-blue: #6d8cf0;
+  --dl-mid-violet: #9b82ff;
+  --dl-mid-teal: #4fc6d6;
+
+  --dl-canvas: #050507;
+  --dl-body-bg: #050507;
+  --dl-sheet-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.05), 0 0 0 1px rgb(255 255 255 / 0.06),
+    0 30px 80px -30px rgb(0 0 0 / 0.9);
+
+  --dl-overlay-edge: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 0 0 1px rgb(255 255 255 / 0.09);
+  --dl-overlay-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.85);
+  --dl-dialog-shadow:
+    0 40px 100px -24px rgb(0 0 0 / 0.9),
+    0 0 90px -30px color-mix(in srgb, var(--dl-mid-violet) 40%, transparent);
+  --dl-scrim: rgb(0 0 0 / 0.6);
+  --dl-toast-shadow:
+    0 20px 50px -16px rgb(0 0 0 / 0.8),
+    0 0 50px -14px color-mix(in srgb, var(--dl-mid-violet) 45%, transparent);
+
+  --dl-card-border: rgb(255 255 255 / 0.07);
+  --dl-card-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+  --dl-card-shadow-hover:
+    inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(255 255 255 / 0.14),
+    0 14px 34px -16px rgb(0 0 0 / 0.8);
+  --dl-featured-glow:
+    0 0 0 1px color-mix(in srgb, var(--warning) 30%, transparent),
+    0 18px 50px -16px color-mix(in srgb, var(--warning) 32%, transparent);
+  --dl-chat-card-bg: #15151b;
+  --dl-chat-card-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 0 0 1px rgb(255 255 255 / 0.06);
+  --dl-inset-bg: rgb(255 255 255 / 0.045);
+  --dl-skeleton: rgb(255 255 255 / 0.05);
+  --dl-sheen: rgb(255 255 255 / 0.06);
+
+  --dl-composer-fill: #111116;
+  --dl-composer-frame: rgb(255 255 255 / 0.1);
+  --dl-composer-shadow:
+    0 0 0 6px rgb(255 255 255 / 0.02),
+    0 22px 44px -26px color-mix(in srgb, var(--dl-mid-violet) 55%, transparent);
+  --dl-composer-shadow-focus:
+    0 0 0 6px color-mix(in srgb, var(--dl-mid-violet) 9%, transparent),
+    0 24px 48px -24px color-mix(in srgb, var(--dl-mid-blue) 65%, transparent);
+
+  --dl-switch-bg: rgb(255 255 255 / 0.05);
+  --dl-switch-edge: 0 0 0 1px rgb(255 255 255 / 0.06);
+  --dl-switch-thumb: #efeff3;
+  --dl-switch-thumb-ink: #0d0d11;
+  --dl-switch-thumb-shadow: 0 4px 14px -4px rgb(0 0 0 / 0.6);
+}
+
+/* The sidebar sits on the canvas, not in a panel; its selected row is a pill. */
+:root[data-design="midnight"]
+  nav[aria-label="Primary"]
+  :is([data-sidebar-row] > button, a, button) {
+  border-radius: 999px;
+}
+
+/* The composer: a deep field inside a lit frame. Focused, or while its agent works, the frame turns
+   into a slowly rotating colour edge. */
+:root[data-design="midnight"] .agent-composer-form {
+  padding: 10px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--dl-composer-fill), var(--dl-composer-fill)) padding-box,
+    linear-gradient(var(--dl-composer-frame), var(--dl-composer-frame)) border-box;
+}
+:root[data-design="midnight"] .agent-composer-input {
+  min-height: 4.75rem;
+  line-height: 1.5;
+}
+@keyframes dl-midnight-edge {
+  to {
+    --dl-edge-angle: 360deg;
+  }
+}
+:root[data-design="midnight"] .agent-composer-form:focus-within,
+:root[data-design="midnight"]
+  :is([data-pane-id], [data-supervisor-main]):has([data-turn-status] .agent-shimmer)
+  .agent-composer-form {
+  background:
+    linear-gradient(var(--dl-composer-fill), var(--dl-composer-fill)) padding-box,
+    conic-gradient(
+        from var(--dl-edge-angle),
+        var(--dl-mid-blue),
+        var(--dl-mid-violet),
+        var(--dl-mid-teal),
+        var(--dl-mid-blue)
+      )
+      border-box;
+  animation: dl-midnight-edge var(--dl-edge-period) linear infinite;
+}
+:root[data-design="midnight"]
+  :is([data-pane-id], [data-supervisor-main]):has([data-turn-status] .agent-shimmer)
+  .agent-composer-form {
+  box-shadow: var(--dl-composer-shadow-focus);
+}
+
+/* Featured: the Needs you popup and its reply glow. */
+:root[data-design="midnight"] [data-needs-you-popup] {
+  box-shadow:
+    var(--dl-overlay-edge),
+    var(--dl-overlay-shadow),
+    0 0 80px -24px color-mix(in srgb, var(--warning) 45%, transparent);
+}
+:root[data-design="midnight"] [data-needs-you-popup] {
+  border-radius: 24px;
+}
+:root[data-design="midnight"] [data-needs-you-reply] > div {
+  border-radius: 999px;
+}
+
+/* Empty states: the greeting is the display face, large; suggestions are text first, no boxes. */
+:root[data-design="midnight"] .start-heading-icon {
+  opacity: 0.85;
+}
+:root[data-design="midnight"] [data-quick-action] {
+  background-color: transparent;
+  padding-block: 9px;
+  color: var(--muted-foreground);
+}
+:root[data-design="midnight"] [data-quick-action]:is(:hover, :focus-visible) {
+  background-color: transparent;
+  color: var(--foreground);
+}
+:root[data-design="midnight"] [data-quick-action] > svg:last-child {
+  transition: translate var(--dl-dur-hover) var(--dl-ease-enter);
+}
+:root[data-design="midnight"] [data-quick-action]:is(:hover, :focus-visible) > svg:last-child {
+  translate: 4px 0;
+}
+
+/* Inputs in a row (search, filters) are pills; a multi-line field keeps soft corners. */
+:root[data-design="midnight"] [data-slot="textarea"] {
+  border-radius: 16px;
+}
+
+/* Loading: skeletons in the cards' shape, with a slow sheen passing over them. */
+@keyframes dl-midnight-sheen {
+  from {
+    background-position: -150% 0;
+  }
+  to {
+    background-position: 250% 0;
+  }
+}
+:root[data-design="midnight"] [data-board-loading] {
+  background-image: linear-gradient(100deg, transparent 30%, var(--dl-sheen) 50%, transparent 70%);
+  background-size: 50% 100%;
+  background-repeat: no-repeat;
+  animation: dl-midnight-sheen var(--dl-sheen-period) ease-in-out infinite;
+}
+
+/* Completion: a card landing in Done blooms with a soft success light that spreads and fades. */
+@keyframes dl-midnight-bloom {
+  0% {
+    box-shadow:
+      0 0 0 1px var(--dl-card-border),
+      0 0 0 0 color-mix(in srgb, var(--success) 55%, transparent),
+      0 0 0 0 color-mix(in srgb, var(--success) 30%, transparent);
+  }
+  60% {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--success) 50%, transparent),
+      0 0 0 6px color-mix(in srgb, var(--success) 0%, transparent),
+      0 0 40px 4px color-mix(in srgb, var(--success) 20%, transparent);
+  }
+}
+:root[data-design="midnight"] [data-board-column="Done"] [data-board-card],
+:root[data-design="midnight"] article[data-answered] {
+  animation:
+    dl-arrive var(--dl-dur-list) var(--dl-ease-enter) backwards,
+    dl-midnight-bloom var(--dl-dur-done) var(--dl-ease-done) backwards;
+}
+
+/* Reduced motion: the edge holds still (its colours stay) and the sheen stops. Through the tokens,
+   so no rule above, however specific, keeps them moving. */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design="midnight"][data-design] {
+    --dl-edge-period: 0s;
+    --dl-sheen-period: 0s;
+  }
+}
