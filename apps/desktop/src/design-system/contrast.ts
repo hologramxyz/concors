@@ -1,0 +1,124 @@
+/**
+ * The contrast check for the semantic tokens: every text and control pair the design system
+ * promises, measured in light and dark. contrast.test.ts fails if a token change breaks one; the
+ * Storybook Foundations page shows the same numbers.
+ *
+ * Pairs are measured on literal colours: a translucent token (a fill, a tint, the glass) is first
+ * composited over the surface it sits on. What this does not measure: colour themes other than
+ * the default (their own contrast tests live with the theme presets), and pixels on screen (the
+ * Storybook a11y tests and the app captures do that).
+ */
+import { contrastRatio, mixColor } from "@/theme/color-math";
+import { resolveSemantic, semantic, type SemanticToken } from "./tokens";
+
+export type Mode = "light" | "dark";
+/** WCAG 2: 4.5:1 for text, 3:1 for large text and for the parts of a control that identify it. */
+export type PairKind = "text" | "control";
+
+export interface ContrastPair {
+  fg: SemanticToken;
+  bg: SemanticToken;
+  kind: PairKind;
+  /** What the pair is, in the words a reader of the Foundations page needs. */
+  use: string;
+  /** A translucent foreground or background sits on this surface first. */
+  over?: SemanticToken;
+}
+
+const SURFACES: SemanticToken[] = [
+  "canvas",
+  "surface",
+  "surface-raised",
+  "surface-sunken",
+  "glass-solid",
+];
+
+const onEverySurface = (fg: SemanticToken, use: string, kind: PairKind = "text") =>
+  SURFACES.map((bg): ContrastPair => ({ fg, bg, kind, use }));
+
+export const CONTRAST_PAIRS: ContrastPair[] = [
+  ...onEverySurface("text-primary", "Body text"),
+  ...onEverySurface("text-secondary", "Secondary text"),
+  ...onEverySurface("text-tertiary", "Tertiary text (meta, timestamps)"),
+  ...onEverySurface("link", "Links (underlined)"),
+  {
+    fg: "text-primary",
+    bg: "fill-active",
+    over: "surface",
+    kind: "text",
+    use: "Text on a selected or active row",
+  },
+  {
+    fg: "text-primary",
+    bg: "fill-hover",
+    over: "surface-raised",
+    kind: "text",
+    use: "Text on a hovered row",
+  },
+  { fg: "text-on-accent", bg: "accent", kind: "text", use: "Primary button" },
+  { fg: "text-on-accent", bg: "accent-hover", kind: "text", use: "Primary button, hovered" },
+  { fg: "text-on-accent", bg: "accent-pressed", kind: "text", use: "Primary button, pressed" },
+  { fg: "on-selected", bg: "selected", kind: "text", use: "Selected sidebar row" },
+  { fg: "on-needs-you", bg: "needs-you", kind: "text", use: "Needs-you count" },
+  ...(["success", "warning", "danger", "info"] as const).flatMap((status): ContrastPair[] => [
+    ...onEverySurface(`status-${status}`, `Status text: ${status}`),
+    {
+      fg: `status-${status}`,
+      bg: `status-${status}-bg`,
+      over: "surface",
+      kind: "text",
+      use: `Status text on its tint: ${status}`,
+    },
+  ]),
+  ...onEverySurface("status-neutral", "Neutral status mark", "control"),
+  ...onEverySurface("focus-ring", "Focus ring", "control"),
+  { fg: "selected", bg: "canvas", kind: "control", use: "Selected pill against the sidebar" },
+];
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const MIX = /^color-mix\(in srgb, var\(--ds-([a-z-]+)\) (\d+(?:\.\d+)?)%, transparent\)$/;
+const RGBA = /^rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\)$/;
+const hex2 = (n: number) => Math.round(n).toString(16).padStart(2, "0");
+
+/** A token as an opaque hex colour, compositing a translucent one over `under`. */
+export function opaqueToken(token: SemanticToken, mode: Mode, under: string): string {
+  const value = resolveSemantic(mode)[token];
+  if (HEX.test(value)) return value.toLowerCase();
+  const mix = MIX.exec(value);
+  if (mix) {
+    const base = opaqueToken(mix[1] as SemanticToken, mode, under);
+    return mixColor(under, base, Number(mix[2]) / 100);
+  }
+  const rgba = RGBA.exec(value);
+  if (rgba) {
+    const color = `#${hex2(Number(rgba[1]))}${hex2(Number(rgba[2]))}${hex2(Number(rgba[3]))}`;
+    return mixColor(under, color, Number(rgba[4]));
+  }
+  throw new Error(`Cannot measure --ds-${token}: ${value}`);
+}
+
+export interface ContrastResult extends ContrastPair {
+  mode: Mode;
+  ratio: number;
+  needs: number;
+  passes: boolean;
+}
+
+export function measure(pair: ContrastPair, mode: Mode): ContrastResult {
+  const under = opaqueToken(pair.over ?? "surface", mode, "#808080");
+  const bg = opaqueToken(pair.bg, mode, under);
+  const fg = opaqueToken(pair.fg, mode, bg);
+  const ratio = Math.round(contrastRatio(fg, bg) * 100) / 100;
+  const needs = pair.kind === "text" ? 4.5 : 3;
+  return { ...pair, mode, ratio, needs, passes: ratio >= needs };
+}
+
+export function contrastReport(): ContrastResult[] {
+  return (["light", "dark"] as const).flatMap((mode) =>
+    CONTRAST_PAIRS.map((pair) => measure(pair, mode)),
+  );
+}
+
+/** Every semantic token the report covers, so a new token without a pair is noticed. */
+export const MEASURED = new Set(CONTRAST_PAIRS.flatMap((pair) => [pair.fg, pair.bg]));
+export const ALL_SEMANTIC = Object.keys(semantic) as SemanticToken[];
