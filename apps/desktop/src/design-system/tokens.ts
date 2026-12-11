@@ -186,6 +186,9 @@ export const semantic = {
   // every surface it sits on, so it is plain where to type. A mix of the text colour, so colour
   // themes keep it in step. Cards, rows and panels have no outline.
   "border-field": { light: mix("text-primary", "50%"), dark: mix("text-primary", "45%") },
+  // A field focused by a click or by the app: the outline one shade up. The full focus ring is for
+  // keyboard focus only (a field reached with Tab).
+  "border-field-focus": { light: mix("text-primary", "70%"), dark: mix("text-primary", "65%") },
   // Status: a readable foreground and a faint tint behind it.
   "status-success": { light: "{color.success.light}", dark: "{color.success.dark}" },
   "status-warning": { light: "{color.warning.light}", dark: "{color.warning.dark}" },

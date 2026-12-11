@@ -68,6 +68,7 @@
   --color-border-subtle: var(--ds-border-subtle);
   --color-border-control: var(--ds-border-control);
   --color-border-field: var(--ds-border-field);
+  --color-border-field-focus: var(--ds-border-field-focus);
   --color-scrim: var(--ds-scrim);
   --color-status-success: var(--ds-status-success);
   --color-status-warning: var(--ds-status-warning);
@@ -1345,7 +1346,15 @@ html[data-pane-resizing="row"] * {
 .agent-composer-form {
   border-color: var(--ds-border-field);
 }
-.agent-composer-form:focus-within,
+/* The composer is focused whenever a chat is open: a click or the app's own focus steps its edge
+   up a shade; only keyboard focus (Tab) draws the full 2px focus ring. */
+.agent-composer-form:focus-within {
+  border-color: var(--ds-border-field-focus);
+}
 .agent-composer-form[data-dropping] {
   border-color: var(--ds-focus-ring);
+}
+.agent-composer-form:has([data-keyboard-focus]) {
+  border-color: var(--ds-focus-ring);
+  box-shadow: 0 0 0 1px var(--ds-focus-ring);
 }

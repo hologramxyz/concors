@@ -98,6 +98,17 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
   // the composer's edge on its own background (glass, measured as its solid fallback and as the
   // translucent glass over the work area).
   ...onEverySurface("border-field", "Field outline (input, textarea, input group)", "control"),
+  ...onEverySurface(
+    "border-field-focus",
+    "Field outline, focused by a click or the app",
+    "control",
+  ),
+  {
+    fg: "border-field-focus",
+    bg: "composer-bg-solid",
+    kind: "control",
+    use: "Composer edge, focused by a click or the app (solid)",
+  },
   {
     fg: "border-field",
     bg: "fill-control",

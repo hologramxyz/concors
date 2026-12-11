@@ -26,12 +26,25 @@ export const TextInput: Story = {
   },
 };
 
-/** Focused: the outline becomes the focus ring, ink in light and white in dark. */
+/** Focused by a click: the outline steps up one shade, with no focus ring. */
 export const FocusedInput: Story = {
   render: () => <Input aria-label="Machine name" placeholder="my-machine" />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("textbox", { name: "Machine name" }));
-    await expect(canvas.getByRole("textbox", { name: "Machine name" })).toHaveFocus();
+    const input = canvas.getByRole("textbox", { name: "Machine name" });
+    await userEvent.click(input);
+    await expect(input).toHaveFocus();
+    await expect(input).not.toHaveAttribute("data-keyboard-focus");
+  },
+};
+
+/** Focused from the keyboard (Tab): the full focus ring, ink in light and white in dark. */
+export const KeyboardFocusedInput: Story = {
+  render: () => <Input aria-label="Machine name" placeholder="my-machine" />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.tab();
+    const input = canvas.getByRole("textbox", { name: "Machine name" });
+    await expect(input).toHaveFocus();
+    await expect(input).toHaveAttribute("data-keyboard-focus");
   },
 };
 
