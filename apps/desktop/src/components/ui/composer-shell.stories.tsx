@@ -57,24 +57,31 @@ export const WithDraft: Story = {
   },
 };
 
-/** Focused by a click or by the app (a chat just opened): the edge steps up one shade. */
+const edge = (element: HTMLElement) => {
+  const form = element.closest("form");
+  return form ? getComputedStyle(form).boxShadow : "";
+};
+
+/** Focused by a click or by the app (a chat just opened): the edge does not change. */
 export const Focused: Story = {
   render: ({ onSend }) => <Example onSend={onSend} />,
   play: async ({ canvas, userEvent }) => {
     const message = canvas.getByRole("textbox", { name: "Message" });
+    const before = edge(message);
     await userEvent.click(message);
     await expect(message).toHaveFocus();
-    await expect(message).not.toHaveAttribute("data-keyboard-focus");
+    await expect(edge(message)).toBe(before);
   },
 };
 
-/** Focused from the keyboard (Tab): the edge becomes the focus ring. */
+/** Focused from the keyboard (Tab): still the same edge; the caret shows focus. */
 export const KeyboardFocus: Story = {
   render: ({ onSend }) => <Example onSend={onSend} />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.tab();
     const message = canvas.getByRole("textbox", { name: "Message" });
+    const before = edge(message);
+    await userEvent.tab();
     await expect(message).toHaveFocus();
-    await expect(message).toHaveAttribute("data-keyboard-focus");
+    await expect(edge(message)).toBe(before);
   },
 };

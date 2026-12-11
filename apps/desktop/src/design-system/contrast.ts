@@ -111,9 +111,9 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
     kind: "control",
     use: "Needs-you count against the selected pill",
   },
-  // Field outlines: an input, textarea or input group on any surface, against its own fill, and
-  // the composer's edge on its own background (glass, measured as its solid fallback and as the
-  // translucent glass over the work area).
+  // Field outlines: an input, textarea or input group on any surface, and against its own fill.
+  // The composer is exempt: it sits on the raised surface, which sets it apart from the page, and
+  // its faint edge and lack of a focus edge are a decision (the caret shows focus).
   ...onEverySurface("border-field", "Field outline (input, textarea, input group)", "control"),
   ...onEverySurface(
     "border-field-focus",
@@ -128,12 +128,6 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
     use: "Field edge on keyboard focus, against the field",
   },
   {
-    fg: "focus-ring",
-    bg: "composer-bg-solid",
-    kind: "control",
-    use: "Composer edge on keyboard focus (solid)",
-  },
-  {
     fg: "status-danger",
     bg: "fill-control",
     over: "surface",
@@ -141,30 +135,11 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
     use: "Invalid field edge, against the field",
   },
   {
-    fg: "border-field-focus",
-    bg: "composer-bg-solid",
-    kind: "control",
-    use: "Composer edge, focused by a click or the app (solid)",
-  },
-  {
     fg: "border-field",
     bg: "fill-control",
     over: "surface",
     kind: "control",
     use: "Field outline against the field's own fill",
-  },
-  {
-    fg: "border-field",
-    bg: "composer-bg-solid",
-    kind: "control",
-    use: "Composer edge (solid, reduced transparency)",
-  },
-  {
-    fg: "border-field",
-    bg: "composer-bg",
-    over: "surface",
-    kind: "control",
-    use: "Composer edge (glass over the work area)",
   },
 ];
 

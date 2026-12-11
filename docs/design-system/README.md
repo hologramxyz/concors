@@ -18,11 +18,11 @@ glass, the ban list, attention and the primary action), then the **UI** componen
 1. **Minimal.** One surface per card and one colour that means something (yellow: attention). No decoration that carries no meaning.
 2. **Soft.** Depth comes from tone (canvas, surface, raised, sunken) and from glass on floating
    layers. The only shadow is the floating elevation (`--ds-shadow-floating`: two faint layers in
-   light, nearly none in dark) under menus, popovers, toasts, the composer and dialogs.
+   light, nearly none in dark) under menus, popovers, toasts and dialogs.
 3. **Spacing over lines.** Groups are set apart by space (8px inside a group, 20 to 24px between
    groups) and by a section label. Only four lines stay: the split-pane seam, the files sidebar's
-   edge, table cells, and the composer's edge. Fields (inputs, textareas, input groups and the
-   composer) keep an outline that reaches 3:1 on any surface (`--ds-border-field`), with the focus
+   edge, table cells, and the composer's faint edge (the composer is exempt from the 3:1 field outline: its raised surface sets it apart). Fields (inputs, textareas and input groups) keep
+   an outline that reaches 3:1 on any surface (`--ds-border-field`), with the focus
    ring in its place on focus; cards, rows and panels have no outline.
 4. **Yellow means attention.** Yellow is only for what needs the user: the Needs-you count, the
    Needs-you label under the Supervisor, needs-you marks and attention notices. It is always a
@@ -80,8 +80,8 @@ and `tokens.test.ts` fails if the two differ, so no value is written twice.
 `action` is the primary action and `attention` is the yellow. Tailwind's `accent` stays shadcn's
 hover fill (a deprecated alias); the design system has no `accent` token any more.
 
-Radii are 8 (small parts), 12 (fields, the composer, the segmented track), 16 (cards, menus,
-popovers, toasts), 24 (dialogs, sheets, the phone drawer) and a pill (buttons, sidebar rows,
+Radii are 8 (small parts), 12 (fields, the segmented track), 16 (cards, menus,
+popovers, toasts), 24 (dialogs, sheets, the phone drawer, the composer) and a pill (buttons, sidebar rows,
 counts). Tailwind's `rounded-*` names map onto them: `xs`, `sm` and `md` 8, `lg` 12, `xl` 16, `2xl`
 and up 24. Square corners set them all to 0; rounded moves each one step up (xl to 32).
 
@@ -140,28 +140,28 @@ Everything is in `apps/desktop/src/components/ui`, with a story beside each comp
 tests render every story in light and dark and fail on an accessibility violation, contrast
 included.
 
-| Component                          | What it is for                                                                                                                                      |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Button                             | Primary (ink, white in dark), secondary and outline (a faint fill), ghost, destructive, link. Text actions are pills; icon-only buttons are square. |
-| Badge, Kbd                         | Labels and keys                                                                                                                                     |
-| Input, Textarea, Input group       | Fields: a faint fill, no outline; focus draws the ring                                                                                              |
-| Tooltip, Hover card, Dropdown menu | Glass overlays                                                                                                                                      |
-| Dialog, Mobile drawer              | Solid floating surface on a flat scrim; a bottom sheet on a phone                                                                                   |
-| Command                            | Search and command list                                                                                                                             |
-| Separator                          | Keeps its place, draws nothing                                                                                                                      |
-| Surface, Card                      | Tones; one surface per card                                                                                                                         |
-| Glass surface                      | A frosted floating layer                                                                                                                            |
-| Segmented control                  | List/Board style, with a sliding ink thumb (white in dark)                                                                                          |
-| Tabs                               | One sliding indicator                                                                                                                               |
-| Sidebar item                       | Icon, label and trailing count. Selected is an ink pill, or a lighter grey pill with white text in dark.                                            |
-| Count mark                         | The yellow Needs-you count, or a neutral count                                                                                                      |
-| Status mark                        | Working, needs you, ready, done, failed                                                                                                             |
-| List row, List group               | Rows grouped by space under a section label                                                                                                         |
-| Section label                      | The label that replaces a dividing line                                                                                                             |
-| Toast                              | A glass toast with a real exit (it stays mounted while it leaves)                                                                                   |
-| Empty state, Skeleton              | Nothing yet; loading                                                                                                                                |
-| Composer shell                     | Glass with a visible edge, and the ink send button (white in dark)                                                                                  |
-| Scroll area                        | Scrolling with the 12px edge fade                                                                                                                   |
+| Component                          | What it is for                                                                                                                                                                   |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Button                             | Primary (ink, white in dark), secondary and outline (a faint fill), ghost, destructive, link. Text actions are pills; icon-only buttons are square.                              |
+| Badge, Kbd                         | Labels and keys                                                                                                                                                                  |
+| Input, Textarea, Input group       | Fields: a faint fill, no outline; focus draws the ring                                                                                                                           |
+| Tooltip, Hover card, Dropdown menu | Glass overlays                                                                                                                                                                   |
+| Dialog, Mobile drawer              | Solid floating surface on a flat scrim; a bottom sheet on a phone                                                                                                                |
+| Command                            | Search and command list                                                                                                                                                          |
+| Separator                          | Keeps its place, draws nothing                                                                                                                                                   |
+| Surface, Card                      | Tones; one surface per card                                                                                                                                                      |
+| Glass surface                      | A frosted floating layer                                                                                                                                                         |
+| Segmented control                  | List/Board style, with a sliding ink thumb (white in dark)                                                                                                                       |
+| Tabs                               | One sliding indicator                                                                                                                                                            |
+| Sidebar item                       | Icon, label and trailing count. Selected is an ink pill, or a lighter grey pill with white text in dark.                                                                         |
+| Count mark                         | The yellow Needs-you count, or a neutral count                                                                                                                                   |
+| Status mark                        | Working, needs you, ready, done, failed                                                                                                                                          |
+| List row, List group               | Rows grouped by space under a section label                                                                                                                                      |
+| Section label                      | The label that replaces a dividing line                                                                                                                                          |
+| Toast                              | A glass toast with a real exit (it stays mounted while it leaves)                                                                                                                |
+| Empty state, Skeleton              | Nothing yet; loading                                                                                                                                                             |
+| Composer shell                     | The soft hero: raised surface, 24px corners, 12px padding, one faint edge, no shadow and no focus edge (the caret shows focus); 28px round tool buttons and a filled send button |
+| Scroll area                        | Scrolling with the 12px edge fade                                                                                                                                                |
 
 ## How to add a token
 
@@ -194,7 +194,7 @@ included.
 | Show a disabled primary in neutral grey (`bg-surface-disabled text-fg-disabled`).          | Fade or dim the primary.                                                      |
 | Give a card one surface and group its contents by space and a label.                       | Put a filled box or a strip inside a card.                                    |
 | Separate groups with 20 to 24px of space.                                                  | Draw a line between list rows or settings rows.                               |
-| Use glass on menus, popovers, tooltips, toasts and the composer.                           | Use glass on cards, rows, the reading area, or inside a scrolling list.       |
+| Use glass on menus, popovers, tooltips and toasts.                                         | Use glass on cards, rows, the reading area, or inside a scrolling list.       |
 | Read timing from `--ds-motion-*`, and let reduced motion make it instant.                  | Hard-code `duration-200` or a `cubic-bezier`.                                 |
 | Use the status colours as marks and text.                                                  | Fill a row or card with a status colour.                                      |
 | Use Geist, at 12, 14, 16, 20 or 24px.                                                      | Add a size or a typeface.                                                     |

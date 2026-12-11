@@ -4,11 +4,11 @@ import { cn } from "cn";
 import { Button } from "./button";
 
 /**
- * The box people type into: a glass surface with a visible 1px edge (the field outline, 3:1; one
- * of the four lines the design system keeps), the input, a row of controls, and the send button
- * in ink with a white arrow (white with an ink arrow in dark). Focus from a click or the app
- * steps the edge up a shade; keyboard focus (Tab) turns the 1px edge full ink (white in dark).
- * The send button is disabled, in neutral grey, until `canSend`.
+ * The box people type into, a soft hero: the raised surface, 24px corners, 12px padding and one
+ * faint 1px edge, with no shadow. It shows no focus treatment at all, on a click or from the
+ * keyboard: the caret shows focus. Tool buttons are 28px, round and unfilled in the secondary text
+ * colour; the send button is 28px, round and filled in ink (white in dark), neutral grey and
+ * disabled until `canSend`.
  */
 function ComposerShell({
   children,
@@ -32,8 +32,9 @@ function ComposerShell({
         if (canSend) onSend?.();
       }}
       className={cn(
-        "flex flex-col gap-ds-2 rounded-(--ds-composer-radius) bg-(--ds-composer-bg) p-ds-2 text-fg-primary [box-shadow:var(--ds-composer-edge),var(--ds-glass-edge),var(--ds-shadow-floating)] backdrop-blur-(--ds-glass-blur) backdrop-saturate-(--ds-glass-saturate) transition-shadow duration-(--ds-motion-duration-hover) focus-within:[box-shadow:0_0_0_1px_var(--ds-border-field-focus),var(--ds-glass-edge),var(--ds-shadow-floating)] has-[[data-keyboard-focus]]:[box-shadow:0_0_0_1px_var(--ds-focus-ring),var(--ds-glass-edge),var(--ds-shadow-floating)]",
-        "[@media(prefers-reduced-transparency:reduce)]:bg-(--ds-composer-bg-solid) [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none",
+        "flex flex-col gap-ds-2 rounded-(--ds-composer-radius) bg-(--ds-composer-bg) p-(--ds-composer-padding) text-fg-primary [box-shadow:var(--ds-composer-edge)]",
+        // Tool buttons: 28px, round, no fill at rest, secondary text.
+        "[&_[data-slot=button][data-variant=ghost]]:rounded-ds-pill [&_[data-slot=button][data-variant=ghost]]:text-fg-secondary",
         className,
       )}
       {...props}

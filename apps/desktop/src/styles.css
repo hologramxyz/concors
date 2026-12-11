@@ -1372,8 +1372,7 @@ html[data-pane-resizing="row"] * {
 /*
  * The four lines the design system keeps (the shared --border is clear): the split-pane seam and
  * the files sidebar's edge, where two scrolling areas meet, on --ds-border-subtle; table cells in
- * chat (above, with .chat-markdown); and the composer's edge, which like every field's outline is
- * --ds-border-field (3:1), so it is plain where to type.
+ * chat (above, with .chat-markdown); and the composer's faint edge (below).
  */
 .pane-resize-handle {
   background-color: var(--ds-border-subtle);
@@ -1381,17 +1380,35 @@ html[data-pane-resizing="row"] * {
 .files-sidebar-content {
   border-color: var(--ds-border-subtle);
 }
+/* The app's composer, as the design system's Composer shell: the raised surface, 24px corners,
+   12px padding, one faint 1px edge and no shadow. No focus treatment at all (the caret shows
+   focus); only a file dragged over it draws the focus colour. */
 .agent-composer-form {
-  border-color: var(--ds-border-field);
+  border-radius: var(--ds-composer-radius);
+  padding: var(--ds-composer-padding);
+  background-color: var(--ds-composer-bg);
+  box-shadow: none;
 }
-/* The composer is focused whenever a chat is open: a click or the app's own focus steps its edge
-   up a shade; only keyboard focus (Tab) turns the 1px edge full ink (white in dark). */
+.agent-composer-form,
 .agent-composer-form:focus-within {
-  border-color: var(--ds-border-field-focus);
+  border-color: var(--ds-border-subtle);
 }
 .agent-composer-form[data-dropping] {
   border-color: var(--ds-focus-ring);
 }
-.agent-composer-form:has([data-keyboard-focus]) {
-  border-color: var(--ds-focus-ring);
+/* Tool buttons: 28px, round, no fill at rest, secondary text. Send: 28px, round, filled. */
+/* 16px on a 28px control already draws it round (a pill when it has a label), and still follows
+   the corner preference: square takes it to 0, rounded makes it larger. */
+.agent-composer-form .agent-control {
+  border-radius: var(--ds-radius-lg);
+}
+/* The API key warning keeps its own colour (docs/design-system/audit.md, polish round). */
+.agent-composer-form .agent-control:not(.agent-control-warning) {
+  color: var(--ds-text-secondary);
+}
+.agent-composer-form button[type="submit"] {
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+  border-radius: var(--ds-radius-lg);
 }

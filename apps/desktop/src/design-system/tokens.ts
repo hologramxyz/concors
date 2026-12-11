@@ -256,10 +256,13 @@ export const component = {
   "page-title-size": both("{font.size.16}"),
   "page-title-leading": both("{font.leading.16}"),
   "page-title-weight": both("{font.weight.medium}"),
-  "composer-bg": { light: "rgb(255 255 255 / 0.85)", dark: "rgb(44 44 44 / 0.85)" },
-  "composer-bg-solid": { light: "{color.light.0}", dark: "{color.dark.700}" },
-  "composer-edge": both("0 0 0 1px var(--ds-border-field)"),
-  "composer-radius": both("{radius.md}"),
+  // The composer, a soft hero: the raised tone, one faint 1px edge, no shadow and no focus
+  // treatment (the caret shows focus). Exempt from the field outline's 3:1: the raised surface
+  // already sets it apart from the page.
+  "composer-bg": both("var(--ds-surface-raised)"),
+  "composer-edge": both("0 0 0 1px var(--ds-border-subtle)"),
+  "composer-radius": both("{radius.xl}"),
+  "composer-padding": both("{space.3}"),
   "sidebar-row-height": both("{size.control}"),
   "sidebar-row-radius": both("{radius.pill}"),
   "sidebar-row-text": both("color-mix(in srgb, var(--ds-text-primary) 85%, var(--ds-canvas))"),
