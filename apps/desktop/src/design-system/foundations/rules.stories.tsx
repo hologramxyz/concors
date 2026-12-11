@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, Hand } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { CountMark } from "@/components/ui/count-mark";
 import { GlassSurface } from "@/components/ui/glass-surface";
+import { Input } from "@/components/ui/input";
 import { ListGroup, ListRow } from "@/components/ui/list-row";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SidebarItem } from "@/components/ui/sidebar-item";
@@ -58,28 +59,61 @@ export const BanList: Story = {
 };
 
 /** Yellow is always a fill with ink on it. */
-export const Yellow: Story = {
+/**
+ * Yellow means "this needs you", nothing else: the Needs-you count and label, needs-you marks and
+ * attention notices. Always a fill with ink on it; small marks on light are the amber (3:1).
+ */
+export const Attention: Story = {
   render: () => (
     <Page
-      title="How yellow is used"
-      lead="Yellow is always a fill with ink text or ink icons on it, never text, icons or thin lines on light paper. It is never on a button, switch, focus ring or selection: those are ink (white in dark)."
+      title="Attention"
+      lead="Yellow means this needs you, nothing else. It is always a fill with ink text or an ink icon on it. Small marks (dots, squares) on light surfaces are a darker amber that reaches 3:1; on dark they are the yellow itself. Lilac is only for text selection."
     >
-      <Section title="Not yellow">
+      <Section title="Do">
+        <div className="flex flex-wrap items-center gap-ds-4">
+          <CountMark count={3} tone="needs-you" label="need you" />
+          <span className="inline-flex h-[18px] items-center rounded-ds-pill bg-attention px-ds-2 text-xs font-medium text-on-attention">
+            2 need you
+          </span>
+          <StatusMark status="needs-you" label="Needs you" />
+          <StatusMark status="needs-you" shape="square" label="Needs you" />
+          <div className="flex items-center gap-ds-2 rounded-ds-md bg-attention px-ds-3 py-ds-2 text-[length:var(--text-ui)] text-on-attention">
+            <Hand aria-hidden="true" className="size-3.5" />
+            Save system is waiting for your answer
+          </div>
+        </div>
         <div className="flex w-64 flex-col gap-ds-1 bg-canvas p-ds-2">
           <SidebarItem
             label="Supervisor"
             selected
-            trailing={<CountMark count={3} tone="needs-you" />}
+            trailing={<CountMark count={3} tone="needs-you" label="need you" />}
           />
-          <SidebarItem label="Schedules" />
+          <SidebarItem
+            label="Schedules"
+            trailing={<CountMark count={1} tone="needs-you" label="needs you" />}
+          />
+        </div>
+        <ul className="list-disc pl-ds-5 text-[length:var(--text-ui)] text-fg-secondary">
+          <li>The Needs-you count and the Needs-you label under the Supervisor.</li>
+          <li>Needs-you marks, and notices that ask for the user's answer.</li>
+          <li>The Supervisor character keeps its own colour and animation.</li>
+        </ul>
+      </Section>
+      <Section title="Don't">
+        <div className="flex flex-wrap items-center gap-ds-4">
+          <Button className="bg-attention text-on-attention hover:bg-attention">Continue</Button>
+          <Input
+            aria-label="Name, don't"
+            defaultValue="A yellow focus ring"
+            className="w-48 border-attention ring-2 ring-attention"
+          />
         </div>
         <ul className="list-disc pl-ds-5 text-[length:var(--text-ui)] text-fg-secondary">
           <li>
-            Buttons, the composer's send button, the List/Board thumb, the selected sidebar row and
-            the focus ring are ink (white in dark). See Primary action.
+            Never on a button, switch, link, focus ring or selection: those are ink (white in dark).
+            See Primary action.
           </li>
           <li>Never yellow text, yellow icons or a thin yellow line on light paper: 1.01:1.</li>
-          <li>The Supervisor character keeps its own colour and animation.</li>
         </ul>
       </Section>
     </Page>

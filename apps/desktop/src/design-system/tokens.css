@@ -5,9 +5,8 @@
 
 /* Primitive tokens. */
 :root {
-  --ds-color-yellow-300: #fcff75;
   --ds-color-yellow-500: #fbff53;
-  --ds-color-yellow-600: #e4e74d;
+  --ds-color-amber-700: #997500;
   --ds-color-lilac-500: #c1b7fe;
   --ds-color-ink: #121212;
   --ds-color-paper: #f5f6f8;
@@ -117,18 +116,17 @@
   --ds-text-secondary: var(--ds-color-light-700);
   --ds-text-tertiary: var(--ds-color-light-600);
   --ds-text-disabled: var(--ds-color-light-400);
-  --ds-text-on-accent: var(--ds-color-ink);
   --ds-link: var(--ds-color-ink);
   --ds-action: var(--ds-color-ink);
   --ds-action-hover: var(--ds-color-dark-700);
   --ds-action-pressed: var(--ds-color-black);
   --ds-text-on-action: var(--ds-color-white);
-  --ds-accent: var(--ds-color-yellow-500);
-  --ds-accent-hover: var(--ds-color-yellow-300);
-  --ds-accent-pressed: var(--ds-color-yellow-600);
+  --ds-attention: var(--ds-color-yellow-500);
+  --ds-text-on-attention: var(--ds-color-ink);
+  --ds-attention-mark: var(--ds-color-amber-700);
   --ds-selected: var(--ds-color-ink);
   --ds-on-selected: var(--ds-color-white);
-  --ds-needs-you: var(--ds-color-lilac-500);
+  --ds-needs-you: var(--ds-color-yellow-500);
   --ds-on-needs-you: var(--ds-color-ink);
   --ds-focus-ring: var(--ds-color-ink);
   --ds-fill-control: color-mix(in srgb, var(--ds-text-primary) 6%, transparent);
@@ -182,18 +180,17 @@
   --ds-text-secondary: var(--ds-color-dark-300);
   --ds-text-tertiary: var(--ds-color-dark-400);
   --ds-text-disabled: var(--ds-color-dark-500);
-  --ds-text-on-accent: var(--ds-color-ink);
   --ds-link: var(--ds-color-dark-100);
   --ds-action: var(--ds-color-dark-100);
   --ds-action-hover: var(--ds-color-white);
   --ds-action-pressed: var(--ds-color-dark-200);
   --ds-text-on-action: var(--ds-color-ink);
-  --ds-accent: var(--ds-color-yellow-500);
-  --ds-accent-hover: var(--ds-color-yellow-300);
-  --ds-accent-pressed: var(--ds-color-yellow-600);
+  --ds-attention: var(--ds-color-yellow-500);
+  --ds-text-on-attention: var(--ds-color-ink);
+  --ds-attention-mark: var(--ds-color-yellow-500);
   --ds-selected: var(--ds-color-dark-100);
   --ds-on-selected: var(--ds-color-ink);
-  --ds-needs-you: var(--ds-color-lilac-500);
+  --ds-needs-you: var(--ds-color-yellow-500);
   --ds-on-needs-you: var(--ds-color-ink);
   --ds-focus-ring: var(--ds-color-dark-100);
   --ds-fill-control: color-mix(in srgb, var(--ds-text-primary) 6%, transparent);

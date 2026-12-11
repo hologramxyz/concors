@@ -6,7 +6,8 @@ export type Status = "working" | "needs-you" | "ready" | "done" | "failed";
 /** Each status's colour. Marks are status colours, never fills of a row or card. */
 const COLOR: Record<Status, string> = {
   working: "bg-status-neutral",
-  "needs-you": "bg-needs-you",
+  // Attention: the amber on light (3:1), the yellow on dark.
+  "needs-you": "bg-attention-mark",
   ready: "bg-status-info",
   done: "bg-status-success",
   failed: "bg-status-danger",

@@ -3,9 +3,9 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 
 /**
- * A count: the Needs-you count is a lilac pill with ink text, in both themes; a neutral count is
- * a faint pill in the secondary text colour. Read as a number by assistive tech, with `label`
- * saying what it counts when the surrounding text does not.
+ * A count: the Needs-you count is a yellow pill with ink text (attention), in both themes; a
+ * neutral count is a faint pill in the secondary text colour. Read as a number by assistive tech,
+ * with `label` saying what it counts when the surrounding text does not.
  */
 const countVariants = cva(
   "inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-ds-pill px-1.5 text-xs font-medium tabular-nums",

@@ -24,7 +24,7 @@ export const Rows: Story = {
   ),
 };
 
-/** The selected row with its count: the lilac count stays readable on the ink pill. */
+/** The selected row with its count: the yellow count stays readable on the ink pill. */
 export const SelectedWithCount: Story = {
   render: () => (
     <div className="w-56 bg-canvas p-2">

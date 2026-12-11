@@ -178,6 +178,18 @@ than one primary action today. Polish round: keep one primary per view and make 
 - **Phone, empty project list:** Open folder and Manage machines side by side
   (`mobile/shell.tsx`).
 
+### Attention is yellow, but the app still draws its own
+
+Yellow now means "this needs you" (the Needs-you count and label, needs-you marks, attention
+notices), through `CountMark tone="needs-you"`, `StatusMark status="needs-you"` and
+`bg-attention`. The app's screens still draw their own and do not use yellow yet. Polish round:
+
+- **Sidebar attention badge and dots** (`workspace/sidebar-item.tsx`, `AttentionBadge`, and the
+  agent dots): the destructive red, not the attention mark.
+- **Supervisor count and Needs-you label** (`supervisor/overview.tsx`): counts in the destructive
+  colour. Adopt `CountMark` and the attention fill.
+- **Phone workspace switcher** (`mobile/workspace-switcher.tsx`): the same `AttentionBadge`.
+
 ### Watch list: text sizes (Tailwind `text-base`, `text-lg` and `text-xl` are all 15px now)
 
 Page and dialog titles at 15px are the decision, so page titles that used `text-xl` (Schedules,

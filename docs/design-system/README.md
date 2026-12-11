@@ -6,16 +6,16 @@ It has two parts:
 - **design tokens**, the single source of truth for every value;
 - **shared components** built only from those tokens, documented and tested in Storybook.
 
-The look is **Soft with the Signal palette**: neutral surfaces, one brand colour (yellow), groups
+The look is **Soft with the Signal palette**: neutral surfaces, a monochrome primary, yellow only for what needs you, groups
 set apart by space rather than lines, and glass only on floating layers.
 
 **To open Storybook,** run `pnpm --filter @concors/desktop storybook` and open
 <http://localhost:6006>. Start with **Foundations** (colour, contrast, type, spacing, radii, motion,
-glass, the ban list, and how yellow is used), then the **UI** components.
+glass, the ban list, attention and the primary action), then the **UI** components.
 
 ## Principles
 
-1. **Minimal.** One surface per card and one brand colour. No decoration that carries no meaning.
+1. **Minimal.** One surface per card and one colour that means something (yellow: attention). No decoration that carries no meaning.
 2. **Soft.** Depth comes from tone (canvas, surface, raised, sunken) and from glass on floating
    layers. The only shadow is one soft ambient shadow under a floating layer.
 3. **Spacing over lines.** Groups are set apart by space (8px inside a group, 20 to 24px between
@@ -23,7 +23,10 @@ glass, the ban list, and how yellow is used), then the **UI** components.
    edge, table cells, and the composer's edge. Fields (inputs, textareas, input groups and the
    composer) keep an outline that reaches 3:1 on any surface (`--ds-border-field`), with the focus
    ring in its place on focus; cards, rows and panels have no outline.
-4. **One brand colour.** Yellow is always a fill with ink on it. Lilac marks the Needs-you count.
+4. **Yellow means attention.** Yellow is only for what needs the user: the Needs-you count, the
+   Needs-you label under the Supervisor, needs-you marks and attention notices. It is always a
+   fill with ink text or an ink icon on it. Small marks on light surfaces are a darker amber
+   (`--ds-attention-mark`, 3:1); on dark they are the yellow. Lilac is only for text selection.
    Everything else is neutral grey; dark greys have red = green = blue.
 5. **A monochrome primary, one per view.** The primary action is ink with white text in light and
    white with ink text in dark; the send button, the List/Board thumb, the selected sidebar row
@@ -48,17 +51,17 @@ glass, the ban list, and how yellow is used), then the **UI** components.
 All tokens live in `apps/desktop/src/design-system/tokens.ts`. `tokens.css` is generated from it,
 and `tokens.test.ts` fails if the two differ, so no value is written twice.
 
-| Layer         | What it holds                                                             | Examples                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Primitive** | Raw values. Only semantic and component tokens use them.                  | `--ds-color-yellow-500`, `--ds-color-dark-850`, `--ds-space-2` (8px), `--ds-radius-lg` (14px), `--ds-font-size-14`, `--ds-motion-duration-enter`, `--ds-blur-glass`, `--ds-z-modal`                                                                                                                                                                                                                                                                                                                                                      |
-| **Semantic**  | What a value is for, with a light and a dark value. Components use these. | `--ds-canvas`, `--ds-surface`, `--ds-surface-raised`, `--ds-surface-sunken`, `--ds-surface-disabled`, `--ds-glass` and `--ds-glass-solid`, `--ds-text-primary`, `-secondary`, `-tertiary` and `-disabled`, `--ds-action` (the primary: ink, white in dark) with `-hover`, `-pressed` and `--ds-text-on-action`, `--ds-accent` (yellow) with `--ds-text-on-accent`, `--ds-selected` and `--ds-on-selected`, `--ds-needs-you` (lilac), `--ds-focus-ring`, `--ds-border-subtle`, `--ds-status-*` with `-bg`, `--ds-scrim`, `--ds-edge-fade` |
-| **Component** | A value only one component needs.                                         | `--ds-composer-*`, `--ds-sidebar-row-*`, `--ds-segmented-*`, `--ds-toast-*`                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Layer         | What it holds                                                             | Examples                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Primitive** | Raw values. Only semantic and component tokens use them.                  | `--ds-color-yellow-500`, `--ds-color-dark-850`, `--ds-space-2` (8px), `--ds-radius-lg` (14px), `--ds-font-size-14`, `--ds-motion-duration-enter`, `--ds-blur-glass`, `--ds-z-modal`                                                                                                                                                                                                                                                                                                                                                                                                        |
+| **Semantic**  | What a value is for, with a light and a dark value. Components use these. | `--ds-canvas`, `--ds-surface`, `--ds-surface-raised`, `--ds-surface-sunken`, `--ds-surface-disabled`, `--ds-glass` and `--ds-glass-solid`, `--ds-text-primary`, `-secondary`, `-tertiary` and `-disabled`, `--ds-action` (the primary: ink, white in dark) with `-hover`, `-pressed` and `--ds-text-on-action`, `--ds-attention` (yellow) with `--ds-text-on-attention` and `--ds-attention-mark` (amber on light), `--ds-selected` and `--ds-on-selected`, `--ds-needs-you` (yellow), `--ds-focus-ring`, `--ds-border-subtle`, `--ds-status-*` with `-bg`, `--ds-scrim`, `--ds-edge-fade` |
+| **Component** | A value only one component needs.                                         | `--ds-composer-*`, `--ds-sidebar-row-*`, `--ds-segmented-*`, `--ds-toast-*`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 ### Using tokens
 
 - **In CSS:** `var(--ds-surface-raised)`.
 - **In Tailwind:** the semantic colours are Tailwind colours, for example `bg-surface`,
-  `bg-surface-raised`, `text-fg-secondary`, `bg-brand text-on-brand`,
+  `bg-surface-raised`, `text-fg-secondary`, `bg-action text-on-action` (the primary), `bg-attention text-on-attention`, `bg-attention-mark`,
   `bg-selected text-on-selected`, `bg-needs-you text-on-needs-you`, `ring-focus`,
   `bg-fill-hover` and `text-status-danger`. The scales are `p-ds-2`, `gap-ds-3` and `rounded-ds-lg`.
   Type sizes use Tailwind's own names, which resolve to the four token sizes: `text-xs` (12),
@@ -71,8 +74,8 @@ and `tokens.test.ts` fails if the two differ, so no value is written twice.
 - **In TypeScript:** `ds["text-secondary"]` gives `var(--ds-text-secondary)`, and
   `resolveSemantic("dark")` gives the literal values. The contrast check uses the literal values.
 
-`brand` is the design system's accent, because Tailwind's `accent` is shadcn's hover fill (kept as
-a deprecated alias).
+`action` is the primary action and `attention` is the yellow. Tailwind's `accent` stays shadcn's
+hover fill (a deprecated alias); the design system has no `accent` token any more.
 
 ### Naming
 
@@ -87,7 +90,7 @@ a deprecated alias).
 
 - Light values sit on `:root` and dark values on `.dark`, the app's existing light/dark switch.
 - Settings → Appearance colour themes map onto the semantic tokens at run time
-  (`theme/color-theme.ts`). Each theme's accent becomes the brand fill and the focus ring.
+  (`theme/color-theme.ts`). Each theme's accent becomes the primary action and the focus ring; no theme changes the attention yellow.
 - **Concors**, the default, sets nothing: its look is the tokens themselves, which is Signal.
 
 ### Old names are aliases
@@ -129,7 +132,7 @@ included.
 | Segmented control                  | List/Board style, with a sliding ink thumb (white in dark)                                                                                          |
 | Tabs                               | One sliding indicator                                                                                                                               |
 | Sidebar item                       | Icon, label and trailing count. Selected is an ink pill, or white in dark.                                                                          |
-| Count mark                         | The lilac Needs-you count, or a neutral count                                                                                                       |
+| Count mark                         | The yellow Needs-you count, or a neutral count                                                                                                      |
 | Status mark                        | Working, needs you, ready, done, failed                                                                                                             |
 | List row, List group               | Rows grouped by space under a section label                                                                                                         |
 | Section label                      | The label that replaces a dividing line                                                                                                             |
@@ -160,19 +163,19 @@ included.
 
 ## Do and don't
 
-| Do                                                                                | Don't                                                                         |
-| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Put ink text on a yellow fill.                                                    | Use yellow text, a yellow icon or a thin yellow line on light paper (1.01:1). |
-| Show the selected sidebar row as an ink pill, or white in dark.                   | Make it, or any button, switch or focus ring, yellow.                         |
-| Give a view one primary action; make row and card actions secondary.              | Put a primary button on every row or card, or two in one dialog.              |
-| Show the Needs-you count as a lilac pill with ink text.                           | Show the count as a yellow pill.                                              |
-| Show a disabled primary in neutral grey (`bg-surface-disabled text-fg-disabled`). | Fade or dim the primary.                                                      |
-| Give a card one surface and group its contents by space and a label.              | Put a filled box or a strip inside a card.                                    |
-| Separate groups with 20 to 24px of space.                                         | Draw a line between list rows or settings rows.                               |
-| Use glass on menus, popovers, tooltips, toasts and the composer.                  | Use glass on cards, rows, the reading area, or inside a scrolling list.       |
-| Read timing from `--ds-motion-*`, and let reduced motion make it instant.         | Hard-code `duration-200` or a `cubic-bezier`.                                 |
-| Use the status colours as marks and text.                                         | Fill a row or card with a status colour.                                      |
-| Use Geist, at 12, 13, 14 or 15px.                                                 | Add a size or a typeface.                                                     |
+| Do                                                                                         | Don't                                                                         |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| Put ink text on a yellow fill; use the amber for small marks on light.                     | Use yellow text, a yellow icon or a thin yellow line on light paper (1.01:1). |
+| Show the selected sidebar row as an ink pill, or white in dark.                            | Make it, or any button, switch or focus ring, yellow.                         |
+| Give a view one primary action; make row and card actions secondary.                       | Put a primary button on every row or card, or two in one dialog.              |
+| Show the Needs-you count, needs-you marks and attention notices in yellow, with ink on it. | Use yellow on a button, link, focus ring, switch or selection.                |
+| Show a disabled primary in neutral grey (`bg-surface-disabled text-fg-disabled`).          | Fade or dim the primary.                                                      |
+| Give a card one surface and group its contents by space and a label.                       | Put a filled box or a strip inside a card.                                    |
+| Separate groups with 20 to 24px of space.                                                  | Draw a line between list rows or settings rows.                               |
+| Use glass on menus, popovers, tooltips, toasts and the composer.                           | Use glass on cards, rows, the reading area, or inside a scrolling list.       |
+| Read timing from `--ds-motion-*`, and let reduced motion make it instant.                  | Hard-code `duration-200` or a `cubic-bezier`.                                 |
+| Use the status colours as marks and text.                                                  | Fill a row or card with a status colour.                                      |
+| Use Geist, at 12, 13, 14 or 15px.                                                          | Add a size or a typeface.                                                     |
 
 ## Where things are
 

@@ -31,7 +31,7 @@ const flat = (node: object, path: string[] = []): [string, string][] =>
       : [[[...path, key].join("."), String(value)]],
   );
 
-/** The raw palette: Signal (yellow, lilac, ink, paper), the light and dark greys, status colours. */
+/** The raw palette: Signal (the attention yellow and its amber, the selection lilac, ink, paper), the light and dark greys, status colours. */
 export const Primitives: Story = {
   render: () => (
     <Page
@@ -48,7 +48,7 @@ export const Primitives: Story = {
 };
 
 const COLOUR_TOKENS = (Object.keys(semantic) as SemanticToken[]).filter((name) =>
-  /^(canvas|surface|glass$|glass-solid|text|link|accent|selected|on-|needs|focus|fill|divider|border|status|scrim|selection)/.test(
+  /^(canvas|surface|glass$|glass-solid|text|link|action|attention|selected|on-|needs|focus|fill|divider|border|status|scrim|selection)/.test(
     name,
   ),
 );

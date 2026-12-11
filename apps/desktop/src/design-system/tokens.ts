@@ -29,9 +29,11 @@ interface Tree {
 
 export const primitive = {
   color: {
-    // Signal: the brand yellow, its hover and pressed shades (12% toward white, 10% toward ink),
-    // the lilac secondary, ink, paper and the board's neutral (never used for text: 4.2:1).
-    yellow: { 300: "#fcff75", 500: "#fbff53", 600: "#e4e74d" },
+    // Signal: the yellow (attention), the lilac of text selection, ink, paper and the board's
+    // neutral (never used for text: 4.2:1). The amber is the yellow with its hue turned 15° toward
+    // orange and darkened until a small mark reaches 3:1 on every light surface.
+    yellow: { 500: "#fbff53" },
+    amber: { 700: "#997500" },
     lilac: { 500: "#c1b7fe" },
     ink: "#121212",
     paper: "#f5f6f8",
@@ -150,7 +152,6 @@ export const semantic = {
   "text-secondary": { light: "{color.light.700}", dark: "{color.dark.300}" },
   "text-tertiary": { light: "{color.light.600}", dark: "{color.dark.400}" },
   "text-disabled": { light: "{color.light.400}", dark: "{color.dark.500}" },
-  "text-on-accent": both("{color.ink}"),
   link: { light: "{color.ink}", dark: "{color.dark.100}" },
   // The primary action: ink with white text in light, white with ink text in dark; hover and
   // pressed one shade off. At most one primary action per screen, popup or dialog; actions on
@@ -159,14 +160,17 @@ export const semantic = {
   "action-hover": { light: "{color.dark.700}", dark: "{color.white}" },
   "action-pressed": { light: "{color.black}", dark: "{color.dark.200}" },
   "text-on-action": { light: "{color.white}", dark: "{color.ink}" },
-  // The brand yellow: always a fill with ink on it.
-  accent: both("{color.yellow.500}"),
-  "accent-hover": both("{color.yellow.300}"),
-  "accent-pressed": both("{color.yellow.600}"),
+  // Attention: yellow means "this needs you", nothing else. The Needs-you count and label, needs-
+  // you marks and attention notices; always a fill with ink text or an ink icon on it. Never a
+  // button, link, focus ring or selection. A small mark (a dot or square) on a light surface is
+  // the amber, which reaches 3:1; on dark it is the yellow itself.
+  attention: both("{color.yellow.500}"),
+  "text-on-attention": both("{color.ink}"),
+  "attention-mark": { light: "{color.amber.700}", dark: "{color.yellow.500}" },
   // Selection: an ink pill in light, a white pill in dark; never the brand.
   selected: { light: "{color.ink}", dark: "{color.dark.100}" },
   "on-selected": { light: "{color.white}", dark: "{color.ink}" },
-  "needs-you": both("{color.lilac.500}"),
+  "needs-you": both("{color.yellow.500}"),
   "on-needs-you": both("{color.ink}"),
   "focus-ring": { light: "{color.ink}", dark: "{color.dark.100}" },
   // Fills of the text colour, for controls and hover.

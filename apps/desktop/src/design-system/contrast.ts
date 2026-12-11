@@ -71,9 +71,8 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
   { fg: "text-on-action", bg: "action-hover", kind: "text", use: "Primary button, hovered" },
   { fg: "text-on-action", bg: "action-pressed", kind: "text", use: "Primary button, pressed" },
   ...onEverySurface("action", "Primary button against the surface", "control"),
-  { fg: "text-on-accent", bg: "accent", kind: "text", use: "Ink on the yellow" },
-  { fg: "text-on-accent", bg: "accent-hover", kind: "text", use: "Ink on the yellow, lighter" },
-  { fg: "text-on-accent", bg: "accent-pressed", kind: "text", use: "Ink on the yellow, darker" },
+  { fg: "text-on-attention", bg: "attention", kind: "text", use: "Attention: ink on the yellow" },
+  ...onEverySurface("attention-mark", "Attention mark (dot or square): amber on light", "control"),
   {
     fg: "text-disabled",
     bg: "surface-disabled",

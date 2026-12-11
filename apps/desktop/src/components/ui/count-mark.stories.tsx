@@ -6,7 +6,7 @@ const meta: Meta = { title: "UI/Count mark" };
 export default meta;
 type Story = StoryObj;
 
-/** The lilac Needs-you count and a neutral count, at one, two and three digits. */
+/** The yellow Needs-you count (attention) and a neutral count, at one, two and three digits. */
 export const Tones: Story = {
   render: () => (
     <div className="flex flex-col gap-3 bg-surface p-4">

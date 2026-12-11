@@ -37,7 +37,8 @@
 
   /* Design system colours (semantic tokens), as Tailwind colours: bg-surface, text-fg-secondary,
      bg-action text-on-action, bg-selected text-on-selected, ring-focus… `action` is the primary
-     action (ink, white in dark); `brand` is the yellow; `accent` stays shadcn's hover fill. */
+     action (ink, white in dark); `attention` is the yellow, for what needs you; `accent` stays
+     shadcn's hover fill. */
   --color-canvas: var(--ds-canvas);
   --color-surface: var(--ds-surface);
   --color-surface-raised: var(--ds-surface-raised);
@@ -53,10 +54,9 @@
   --color-action-hover: var(--ds-action-hover);
   --color-action-pressed: var(--ds-action-pressed);
   --color-on-action: var(--ds-text-on-action);
-  --color-brand: var(--ds-accent);
-  --color-brand-hover: var(--ds-accent-hover);
-  --color-brand-pressed: var(--ds-accent-pressed);
-  --color-on-brand: var(--ds-text-on-accent);
+  --color-attention: var(--ds-attention);
+  --color-on-attention: var(--ds-text-on-attention);
+  --color-attention-mark: var(--ds-attention-mark);
   --color-selected: var(--ds-selected);
   --color-on-selected: var(--ds-on-selected);
   --color-needs-you: var(--ds-needs-you);
