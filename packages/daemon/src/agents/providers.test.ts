@@ -1052,6 +1052,9 @@ it("keeps an Antigravity chat's answers in place when agy replays its history", 
   // the chat files under the steer; its history then saves them as two turns. Matched by number,
   // reopening the chat copied the first answer to the bottom and wrote over the one shown.
   const { c, id } = await setup();
+  await writeFile(join(directory, "agy" + (process.platform === "win32" ? ".cmd" : "")), "", {
+    mode: 0o755,
+  });
   const result = await c.requestAgent(
     {
       kind: "switch-provider",
