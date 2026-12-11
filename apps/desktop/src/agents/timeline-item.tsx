@@ -858,7 +858,8 @@ function SupervisorBubble({
         </span>
         <div className={cn("min-w-0", compact ? "flex-1" : "max-w-[70%]")}>
           {place.named && <BubbleName at={place.at} />}
-          <div className="rounded-lg bg-card px-3.5 py-1.5">{children}</div>
+          {/* The person's bubbles' radius, so every bubble on the page has the same corners. */}
+          <div className="rounded-2xl bg-card px-3.5 py-1.5">{children}</div>
         </div>
       </div>
       {footer && <div className="pl-7">{footer}</div>}
