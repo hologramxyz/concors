@@ -1,8 +1,16 @@
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
-/** The phone layout's workspace chat at 390 × 844, light and dark (see mobile.config.ts). */
-const shots = join(import.meta.dirname, "../../screens/design-system/app");
+/**
+ * The phone layout's workspace chat at 390 × 844, light and dark (see mobile.config.ts).
+ * DS_SHOTS (relative to the repo) and DS_PHONE_NAME choose where it goes and its name.
+ */
+const shots = join(
+  import.meta.dirname,
+  "../..",
+  process.env["DS_SHOTS"] ?? "screens/design-system/app",
+);
+const name = process.env["DS_PHONE_NAME"] ?? "11-phone";
 test.use({ deviceScaleFactor: 1 });
 for (const colorScheme of ["light", "dark"] as const)
   test(`phone ${colorScheme}`, async ({ page }) => {
@@ -21,7 +29,7 @@ for (const colorScheme of ["light", "dark"] as const)
     await expect(frame.getByRole("textbox", { name: "Message Codex" })).toBeVisible();
     await page.waitForTimeout(800);
     await page.screenshot({
-      path: join(shots, `11-phone-${colorScheme}.png`),
+      path: join(shots, `${name}-${colorScheme}.png`),
       style: ".__expo_fast_refresh { visibility: hidden !important; }",
     });
   });

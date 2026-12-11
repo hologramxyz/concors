@@ -164,7 +164,7 @@ in this branch.
   via `QuickApproval`), so a board with three waiting chats shows three. The review pane adds the
   pending input's yellow accept beside its own (`supervisor/overview-review.tsx`).
 - **Chat, pending input:** the accept answer is yellow on the Needs-you card
-  (`agents/pending-input.tsx`); answers should be secondary.
+  (`agents/pending-input.tsx`), on desktop and on the phone (Allow once, `screens/design-system-fixes/app/07-phone-light.png`); answers should be secondary.
 - **Schedules:** the header's New schedule, and in the form every chosen weekday is a yellow pill
   plus Save (`schedules/schedule-form.tsx`).
 - **Webhooks:** the header's New webhook plus a yellow Get secret on each agent-made row

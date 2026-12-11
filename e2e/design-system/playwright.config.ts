@@ -8,11 +8,13 @@ import base from "../../playwright.config.ts";
  * named `*.record.ts`). Writes to screens/design-system/app/.
  *
  *   CONCORS_E2E_WEB_PORT=1491 pnpm exec playwright test --config e2e/design-system/playwright.config.ts
+ *
+ * DS_CAPTURE=fixes.record.ts takes the fixes round's screens instead (screens/design-system-fixes/).
  */
 export default defineConfig({
   ...base,
   testDir: ".",
-  testMatch: "capture.record.ts",
+  testMatch: process.env["DS_CAPTURE"] ?? "capture.record.ts",
   outputDir: "../../test-results/design-system",
   timeout: 5 * 60_000,
   use: {
