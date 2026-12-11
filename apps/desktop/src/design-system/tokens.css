@@ -6,7 +6,7 @@
 /* Primitive tokens. */
 :root {
   --ds-color-yellow-500: #fbff53;
-  --ds-color-amber-700: #997500;
+  --ds-color-amber-light: #626410;
   --ds-color-lilac-500: #c1b7fe;
   --ds-color-ink: #121212;
   --ds-color-paper: #f5f6f8;
@@ -32,14 +32,22 @@
   --ds-color-dark-850: #1a1a1a;
   --ds-color-dark-900: #161616;
   --ds-color-dark-950: #121212;
-  --ds-color-success-light: #1c6b38;
-  --ds-color-success-dark: #4cc274;
-  --ds-color-warning-light: #7a5200;
-  --ds-color-warning-dark: #e0b04a;
-  --ds-color-danger-light: #b42332;
-  --ds-color-danger-dark: #ff7b72;
-  --ds-color-info-light: #2b56c4;
-  --ds-color-info-dark: #8aa4ff;
+  --ds-color-success-light: #2c6f41;
+  --ds-color-success-dark: #4db26c;
+  --ds-color-warning-light: #7f5605;
+  --ds-color-warning-dark: #cb8c12;
+  --ds-color-danger-light: #8f4645;
+  --ds-color-danger-dark: #e37372;
+  --ds-color-info-light: #435d98;
+  --ds-color-info-dark: #6f96f0;
+  --ds-color-tint-success-light: #daeede;
+  --ds-color-tint-success-dark: #1e3423;
+  --ds-color-tint-warning-light: #f4e6d2;
+  --ds-color-tint-warning-dark: #392b16;
+  --ds-color-tint-danger-light: #fce1df;
+  --ds-color-tint-danger-dark: #402625;
+  --ds-color-tint-info-light: #dee8fd;
+  --ds-color-tint-info-dark: #242d42;
   --ds-space-1: 4px;
   --ds-space-2: 8px;
   --ds-space-3: 12px;
@@ -126,7 +134,7 @@
   --ds-text-on-action: var(--ds-color-white);
   --ds-attention: var(--ds-color-yellow-500);
   --ds-text-on-attention: var(--ds-color-ink);
-  --ds-attention-mark: var(--ds-color-amber-700);
+  --ds-attention-mark: var(--ds-color-amber-light);
   --ds-selected: var(--ds-color-ink);
   --ds-on-selected: var(--ds-color-white);
   --ds-needs-you: var(--ds-color-yellow-500);
@@ -144,10 +152,10 @@
   --ds-status-warning: var(--ds-color-warning-light);
   --ds-status-danger: var(--ds-color-danger-light);
   --ds-status-info: var(--ds-color-info-light);
-  --ds-status-success-bg: color-mix(in srgb, var(--ds-status-success) 12%, transparent);
-  --ds-status-warning-bg: color-mix(in srgb, var(--ds-status-warning) 12%, transparent);
-  --ds-status-danger-bg: color-mix(in srgb, var(--ds-status-danger) 12%, transparent);
-  --ds-status-info-bg: color-mix(in srgb, var(--ds-status-info) 12%, transparent);
+  --ds-status-success-bg: var(--ds-color-tint-success-light);
+  --ds-status-warning-bg: var(--ds-color-tint-warning-light);
+  --ds-status-danger-bg: var(--ds-color-tint-danger-light);
+  --ds-status-info-bg: var(--ds-color-tint-info-light);
   --ds-status-neutral: var(--ds-color-light-600);
   --ds-scrim: rgb(0 0 0 / 0.16);
   --ds-shadow-floating: var(--ds-shadow-ambient);
@@ -209,10 +217,10 @@
   --ds-status-warning: var(--ds-color-warning-dark);
   --ds-status-danger: var(--ds-color-danger-dark);
   --ds-status-info: var(--ds-color-info-dark);
-  --ds-status-success-bg: color-mix(in srgb, var(--ds-status-success) 12%, transparent);
-  --ds-status-warning-bg: color-mix(in srgb, var(--ds-status-warning) 12%, transparent);
-  --ds-status-danger-bg: color-mix(in srgb, var(--ds-status-danger) 12%, transparent);
-  --ds-status-info-bg: color-mix(in srgb, var(--ds-status-info) 12%, transparent);
+  --ds-status-success-bg: var(--ds-color-tint-success-dark);
+  --ds-status-warning-bg: var(--ds-color-tint-warning-dark);
+  --ds-status-danger-bg: var(--ds-color-tint-danger-dark);
+  --ds-status-info-bg: var(--ds-color-tint-info-dark);
   --ds-status-neutral: var(--ds-color-dark-400);
   --ds-scrim: rgb(0 0 0 / 0.5);
   --ds-shadow-floating: var(--ds-shadow-ambient);

@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import { contrastReport, type ContrastResult } from "../contrast";
+import { formatOklch } from "../oklch";
 import { primitive, resolveSemantic, semantic, type SemanticToken } from "../tokens";
-import { Page } from "./page";
+import { Page, Section } from "./page";
 
 const meta: Meta = { title: "Foundations/Colour", parameters: { layout: "fullscreen" } };
 export default meta;
@@ -19,30 +20,81 @@ function Swatch({ color, name }: { color: string; name: string }) {
       <span className="flex flex-col">
         <span className="font-medium">{name}</span>
         <span className="font-mono text-fg-secondary">{color}</span>
+        <span className="font-mono text-fg-secondary">{formatOklch(color)}</span>
       </span>
     </div>
   );
 }
 
-const flat = (node: object, path: string[] = []): [string, string][] =>
-  Object.entries(node).flatMap(([key, value]) =>
-    typeof value === "object"
-      ? flat(value, [...path, key])
-      : [[[...path, key].join("."), String(value)]],
-  );
+const STATUSES = ["success", "warning", "danger", "info"] as const;
+const { color } = primitive;
 
-/** The raw palette: Signal (the attention yellow and its amber, the selection lilac, ink, paper), the light and dark greys, status colours. */
+/** The raw palette by role, each colour with its hex and OKLCH values. */
+const GROUPS: [string, string, [string, string][]][] = [
+  [
+    "Brand",
+    "Kept as they are: ink, paper, the board's neutral and the lilac of text selection.",
+    [
+      ["ink", color.ink],
+      ["paper", color.paper],
+      ["neutral", color.neutral],
+      ["lilac.500", color.lilac[500]],
+      ["white", color.white],
+      ["black", color.black],
+    ],
+  ],
+  [
+    "Attention",
+    "The yellow, kept as is, and the amber of small marks on light: the yellow's hue on the light status scale.",
+    [
+      ["yellow.500", color.yellow[500]],
+      ["amber.light", color.amber.light],
+    ],
+  ],
+  [
+    "Status",
+    "One OKLCH lightness and chroma per theme; only the hue changes.",
+    STATUSES.flatMap((s): [string, string][] => [
+      [`${s}.light`, color[s].light],
+      [`${s}.dark`, color[s].dark],
+    ]),
+  ],
+  [
+    "Status tints",
+    "The backgrounds behind status text, on one lightness and chroma per theme of their own.",
+    STATUSES.flatMap((s): [string, string][] => [
+      [`tint.${s}.light`, color.tint[s].light],
+      [`tint.${s}.dark`, color.tint[s].dark],
+    ]),
+  ],
+  [
+    "Greys, light",
+    "Mixed from ink and paper.",
+    Object.entries(color.light).map(([step, hex]): [string, string] => [`light.${step}`, hex]),
+  ],
+  [
+    "Greys, dark",
+    "Red = green = blue for every one.",
+    Object.entries(color.dark).map(([step, hex]): [string, string] => [`dark.${step}`, hex]),
+  ],
+];
+
 export const Primitives: Story = {
   render: () => (
     <Page
       title="Colour: primitives"
-      lead="The raw palette. Nothing uses these directly except the semantic tokens. Dark greys have red = green = blue."
+      lead="The raw palette, by role. Nothing uses these directly except the semantic tokens."
     >
-      <div className="grid grid-cols-4 gap-ds-4">
-        {flat(primitive.color).map(([name, color]) => (
-          <Swatch key={name} name={name} color={color} />
-        ))}
-      </div>
+      {GROUPS.map(([title, note, swatches]) => (
+        <Section key={title} title={title}>
+          <p className="text-xs text-fg-secondary">{note}</p>
+          <div className="grid grid-cols-4 gap-ds-4">
+            {swatches.map(([name, hex]) => (
+              <Swatch key={name} name={name} color={hex} />
+            ))}
+          </div>
+        </Section>
+      ))}
     </Page>
   ),
 };

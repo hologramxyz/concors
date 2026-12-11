@@ -29,11 +29,12 @@ interface Tree {
 
 export const primitive = {
   color: {
-    // Signal: the yellow (attention), the lilac of text selection, ink, paper and the board's
-    // neutral (never used for text: 4.2:1). The amber is the yellow with its hue turned 15° toward
-    // orange and darkened until a small mark reaches 3:1 on every light surface.
+    // Signal (brand, kept as is): the yellow (attention), the lilac of text selection, ink, paper
+    // and the board's neutral (never used for text: 4.2:1).
     yellow: { 500: "#fbff53" },
-    amber: { 700: "#997500" },
+    // The amber of small attention marks on light: the yellow's own hue on the light status scale
+    // (STATUS_SCALE below). On dark, marks are the yellow itself.
+    amber: { light: "#626410" },
     lilac: { 500: "#c1b7fe" },
     ink: "#121212",
     paper: "#f5f6f8",
@@ -65,11 +66,20 @@ export const primitive = {
       900: "#161616",
       950: "#121212",
     },
-    // Status colours, each readable as text (4.5:1) on every surface of its theme.
-    success: { light: "#1c6b38", dark: "#4cc274" },
-    warning: { light: "#7a5200", dark: "#e0b04a" },
-    danger: { light: "#b42332", dark: "#ff7b72" },
-    info: { light: "#2b56c4", dark: "#8aa4ff" },
+    // Status colours on one OKLCH scale (STATUS_SCALE below): in each theme every status colour
+    // has the same lightness and chroma and only the hue changes. Readable as text (4.5:1) on every
+    // surface of its theme and on its own tint.
+    success: { light: "#2c6f41", dark: "#4db26c" },
+    warning: { light: "#7f5605", dark: "#cb8c12" },
+    danger: { light: "#8f4645", dark: "#e37372" },
+    info: { light: "#435d98", dark: "#6f96f0" },
+    // Status tints (the backgrounds behind status text), on one OKLCH scale of their own.
+    tint: {
+      success: { light: "#daeede", dark: "#1e3423" },
+      warning: { light: "#f4e6d2", dark: "#392b16" },
+      danger: { light: "#fce1df", dark: "#402625" },
+      info: { light: "#dee8fd", dark: "#242d42" },
+    },
   },
   space: {
     1: "4px",
@@ -138,6 +148,16 @@ const both = (value: Value): Pair => ({ light: value, dark: value });
 const mix = (token: string, amount: string) =>
   `color-mix(in srgb, var(--ds-${token}) ${amount}, transparent)`;
 
+/**
+ * The OKLCH scale the status colours, their tints and the amber are built on: one lightness and
+ * one chroma per theme, a hue per colour. tokens.test.ts checks every hex above against it.
+ */
+export const STATUS_SCALE = {
+  hue: { danger: 22, warning: 76, success: 151, info: 265, amber: 111 },
+  text: { light: { l: 0.485, c: 0.1 }, dark: { l: 0.685, c: 0.14 } },
+  tint: { light: { l: 0.93, c: 0.03 }, dark: { l: 0.3, c: 0.04 } },
+} as const;
+
 export const semantic = {
   // Surfaces, from the window's canvas up.
   canvas: { light: "{color.light.150}", dark: "{color.dark.950}" },
@@ -172,7 +192,7 @@ export const semantic = {
   // the amber, which reaches 3:1; on dark it is the yellow itself.
   attention: both("{color.yellow.500}"),
   "text-on-attention": both("{color.ink}"),
-  "attention-mark": { light: "{color.amber.700}", dark: "{color.yellow.500}" },
+  "attention-mark": { light: "{color.amber.light}", dark: "{color.yellow.500}" },
   // Selection: an ink pill in light, a white pill in dark; never the brand.
   selected: { light: "{color.ink}", dark: "{color.dark.100}" },
   "on-selected": { light: "{color.white}", dark: "{color.ink}" },
@@ -200,10 +220,10 @@ export const semantic = {
   "status-warning": { light: "{color.warning.light}", dark: "{color.warning.dark}" },
   "status-danger": { light: "{color.danger.light}", dark: "{color.danger.dark}" },
   "status-info": { light: "{color.info.light}", dark: "{color.info.dark}" },
-  "status-success-bg": both(mix("status-success", "12%")),
-  "status-warning-bg": both(mix("status-warning", "12%")),
-  "status-danger-bg": both(mix("status-danger", "12%")),
-  "status-info-bg": both(mix("status-info", "12%")),
+  "status-success-bg": { light: "{color.tint.success.light}", dark: "{color.tint.success.dark}" },
+  "status-warning-bg": { light: "{color.tint.warning.light}", dark: "{color.tint.warning.dark}" },
+  "status-danger-bg": { light: "{color.tint.danger.light}", dark: "{color.tint.danger.dark}" },
+  "status-info-bg": { light: "{color.tint.info.light}", dark: "{color.tint.info.dark}" },
   "status-neutral": { light: "{color.light.600}", dark: "{color.dark.400}" },
   // Overlays and edges.
   scrim: { light: "rgb(0 0 0 / 0.16)", dark: "rgb(0 0 0 / 0.5)" },
