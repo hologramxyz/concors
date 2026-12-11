@@ -327,16 +327,8 @@ test("the collapsed sidebar's toggle tooltip follows menu colors in light, dark 
       const tooltip = page.getByRole("tooltip");
       await expect(tooltip).toBeVisible();
       await expect(tooltip).toContainText("Expand sidebar");
-      // The tooltip is the menu's color, translucent over a blur.
-      const expected = await page.evaluate((background) => {
-        const probe = document.createElement("div");
-        probe.style.backgroundColor = `color-mix(in oklab, ${background} 60%, transparent)`;
-        document.body.append(probe);
-        const color = getComputedStyle(probe).backgroundColor;
-        probe.remove();
-        return color;
-      }, colors.background);
-      await expect(tooltip).toHaveCSS("background-color", expected);
+      // The tooltip is the same glass as the menu: one translucent colour over a blur.
+      await expect(tooltip).toHaveCSS("background-color", colors.background);
       await expect(tooltip).toHaveCSS("color", colors.foreground);
       await expect(tooltip).toHaveCSS("opacity", "1");
       backgrounds.push(colors.background);
@@ -348,5 +340,7 @@ test("the collapsed sidebar's toggle tooltip follows menu colors in light, dark 
   }
   expect(backgrounds[0]).not.toBe(backgrounds[1]);
   expect(backgrounds[2]).not.toBe(backgrounds[3]);
-  expect(backgrounds[1]).not.toBe(backgrounds[3]);
+  // Glass is neutral: a custom palette tints the app, not its menus and tooltips.
+  expect(backgrounds[0]).toBe(backgrounds[2]);
+  expect(backgrounds[1]).toBe(backgrounds[3]);
 });

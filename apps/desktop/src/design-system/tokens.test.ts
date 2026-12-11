@@ -11,6 +11,17 @@ describe("design tokens", () => {
     expect(file).toBe(tokensCss());
   });
 
+  it("the splash painted before the app loads is the work area's surface, light and dark", () => {
+    const css = readFileSync(
+      fileURLToPath(new URL("../startup/startup.css", import.meta.url)),
+      "utf8",
+    );
+    const splash = (selector: string) =>
+      css.match(new RegExp(`${selector} \\{[^}]*--startup-background: (#[0-9a-f]{6})`))?.[1];
+    expect(splash(":root")).toBe(resolveSemantic("light").surface);
+    expect(splash(":root\\.dark")).toBe(resolveSemantic("dark").surface);
+  });
+
   it("every reference names a real primitive", () => {
     for (const mode of ["light", "dark"] as const)
       for (const value of Object.values(resolveSemantic(mode))) expect(value).not.toMatch(/\{/);
