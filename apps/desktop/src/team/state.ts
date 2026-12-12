@@ -78,7 +78,7 @@ export function useTeamDraft(team: string, room: string, parent: string | null) 
   const key = JSON.stringify([team, room, parent]);
   const entry = useSyncExternalStore(drafts.subscribe, () => drafts.read(key));
   return [
-    entry?.text ?? "",
+    entry,
     (text: string) => drafts.write(key, text),
     () => {
       if (drafts.read(key) === entry) drafts.write(key, "");

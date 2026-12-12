@@ -153,7 +153,7 @@ export function TeamBotCharacterMark({
   }
 
   const state = working ? "thinking" : "idle";
-  const paused = !working && (!animate || reduced);
+  const paused = reduced || (!working && !animate);
 
   return (
     <span
@@ -170,7 +170,7 @@ export function TeamBotCharacterMark({
         state={state}
         size={size}
         label=""
-        bodyMotion={working}
+        bodyMotion={working && !reduced}
         furMotion={false}
         brushing={false}
         cursorTracking={animate && !working && !reduced}

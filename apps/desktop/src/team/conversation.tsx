@@ -1,4 +1,4 @@
-import { Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { EditMessage, MessageActions, type MessageAction } from "./message-actions";
 import type { TeamRoomView, TeamMessage, TeamView } from "@concors/api-client";
 import type { WorkspaceSnapshot } from "@concors/protocol";
@@ -22,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "cn";
+import { AgentMarkdown } from "@/agents/markdown";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
 import { Button } from "@/components/ui/button";
@@ -73,19 +74,29 @@ function day(at: string) {
 }
 const scopes = ["All", "Threads", "Pins", "Saved"] as const;
 
-function WorkingRow({
-  name,
-  appearance,
-  size = 28,
-}: {
-  name: string;
-  appearance?: Record<string, unknown> | null | undefined;
-  size?: number;
-}) {
+// Draft edits and room polls should not parse the entire transcript again.
+const BotAnswer = memo(AgentMarkdown);
+const dmColumn = "mx-auto max-w-[800px]";
+const promptClass =
+  "ml-auto w-fit max-w-[86%] rounded-[20px] bg-muted px-4 py-2.5 text-[15px] leading-6 wrap-anywhere";
+interface Sending {
+  id: string;
+  draft: { text: string };
+  threadId: string | null;
+}
+
+function WorkingRow({ bot }: { bot: TeamView["bots"][number] | undefined }) {
+  const name = bot?.name ?? "bot";
   return (
-    <div className="my-2 flex items-center gap-3 px-2 py-1" aria-live="polite" data-team-working="">
-      <BotAvatar name={name} appearance={appearance} size={size} working />
-      <span className="team-shimmer text-sm font-medium tracking-tight">Working</span>
+    <div role="status" className="my-3 flex items-center gap-2.5 py-1" data-team-working="">
+      <BotAvatar name={name} appearance={bot?.appearance} size={32} working />
+      <span className="truncate text-ui font-medium">@{name}</span>
+      <span className="shrink-0 text-ui text-muted-foreground">Working</span>
+      <span aria-hidden="true" className="team-typing flex gap-1 text-muted-foreground">
+        <span />
+        <span />
+        <span />
+      </span>
     </div>
   );
 }
@@ -147,12 +158,13 @@ export function TeamConversation({
 }) {
   const { user, data, home, go, markSeen, openSettings, seen, starred, toggleStar } = useTeam();
   const room = view.rooms.find((r) => r.id === id);
+  const bot = room?.kind === "dm" ? view.bots.find((b) => room.bots.includes(b.id)) : undefined;
   const thread = useApiResource("team-room:" + teamId + ":" + id, () => api.teamRoom(teamId, id));
   const conn = useContext(TerminalConnectionContext);
   const [workspaceId, setWorkspaceId] = useState("");
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null),
-    [pending, setPending] = useState(false),
-    [threadPending, setThreadPending] = useState(false),
+    [pending, setPending] = useState<Sending | null>(null),
+    [threadPending, setThreadPending] = useState<Sending | null>(null),
     [error, setError] = useState(""),
     [adding, setAdding] = useState(false),
     [customizingBot, setCustomizingBot] = useState(false),
@@ -162,10 +174,15 @@ export function TeamConversation({
     [searchQuery, setSearchQuery] = useState(""),
     [highlightedId, setHighlightedId] = useState<string | null>(null),
     [details, setDetails] = useState(true);
-  const [draft, setDraft, clearDraft] = useTeamDraft(teamId, id, null);
-  const [threadDraft, setThreadDraft, clearReply] = useTeamDraft(teamId, id, activeThreadId);
+  const [entry, setDraft, clearDraft] = useTeamDraft(teamId, id, null);
+  const [threadEntry, setThreadDraft, clearReply] = useTeamDraft(teamId, id, activeThreadId);
+  // Keep the submitted draft until acknowledgement. Typing the same text again is a new draft.
+  const draft = bot && entry === pending?.draft ? "" : (entry?.text ?? "");
+  const threadDraft = bot && threadEntry === threadPending?.draft ? "" : (threadEntry?.text ?? "");
   const retry = useRef({ id: crypto.randomUUID(), key: "" });
   const threadRetry = useRef({ id: crypto.randomUUID(), key: "" });
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const threadComposer = useRef<HTMLTextAreaElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const [wasSeen] = useState(() => seen[id]);
   const [away, setAway] = useState(false);
@@ -298,6 +315,22 @@ export function TeamConversation({
   const cardsOf = (m: TeamMessage) =>
     m.cards.filter((c) => c.kind !== "action" || actionHome.get(c.id) === m.id);
 
+  const workingTurns = (thread.data?.turns ?? []).filter((t) => t.status === "reserved");
+  const mainWorking = workingTurns.filter((t) => !messageById.get(t.messageId)?.threadId);
+  const threadWorking = activeThreadId
+    ? workingTurns.filter((t) => messageById.get(t.messageId)?.threadId === activeThreadId)
+    : [];
+
+  // Keep one indicator from submission through the first poll, even if a poll beats the POST.
+  const sending = bot && pending && !messageById.has(pending.id) ? pending : null;
+  const sendingReply =
+    bot &&
+    threadPending &&
+    threadPending.threadId === activeThreadId &&
+    !messageById.has(threadPending.id)
+      ? threadPending
+      : null;
+
   const latestTopId = topMessages.at(-1)?.id;
   const firstNew = wasSeen
     ? topMessages.find((m) => Date.parse(m.createdAt) > Date.parse(wasSeen) && m.userId !== user)
@@ -308,13 +341,14 @@ export function TeamConversation({
     if (!away) markSeen(id, lastAt);
   }, [id, lastAt, markSeen, away]);
   useEffect(() => {
-    if (nearEnd.current || latestAuthor === user) end.current?.scrollIntoView({ block: "nearest" });
+    if (sending || nearEnd.current || latestAuthor === user)
+      end.current?.scrollIntoView({ block: "nearest" });
     else setNewBelow(true);
-  }, [latestTopId, latestAuthor, user, thread.data?.turns.length]);
+  }, [latestTopId, latestAuthor, user, mainWorking.length, sending]);
   const activeReplyCount = activeThreadId ? (repliesByThread.get(activeThreadId)?.length ?? 0) : 0;
   useEffect(() => {
     if (activeThreadId) threadEnd.current?.scrollIntoView({ block: "nearest" });
-  }, [activeThreadId, activeReplyCount]);
+  }, [activeThreadId, activeReplyCount, threadWorking.length, sendingReply]);
 
   const roomActions = thread.data?.actions;
   useEffect(() => {
@@ -374,12 +408,13 @@ export function TeamConversation({
         </select>
       </label>
     ) : null;
-  const bot = room.kind === "dm" ? view.bots.find((b) => room.bots.includes(b.id)) : undefined;
   const name = roomName(room, view, user);
 
-  const sendMessage = async (text: string, threadId: string | null) => {
+  const sendMessage = async (threadId: string | null) => {
     const busy = threadId ? threadPending : pending;
-    if (!text.trim() || busy) return;
+    const submitted = threadId ? threadEntry : entry;
+    if (!submitted?.text.trim() || busy) return;
+    const { text } = submitted;
     const handles = new Set(
       [
         ...text
@@ -415,8 +450,8 @@ export function TeamConversation({
     const ref = threadId ? threadRetry : retry;
     const key = JSON.stringify([text, binding, threadId]);
     if (key !== ref.current.key) ref.current = { key, id: crypto.randomUUID() };
-    if (threadId) setThreadPending(true);
-    else setPending(true);
+    const setSending = threadId ? setThreadPending : setPending;
+    setSending({ id: ref.current.id, draft: submitted, threadId });
     setError("");
     try {
       await api.sendTeamMessage(teamId, id, {
@@ -428,12 +463,17 @@ export function TeamConversation({
       if (threadId) clearReply();
       else clearDraft();
       ref.current.key = "";
+      // A poll already in flight can predate this message.
+      thread.resource.invalidate();
+      if (bot) await thread.refresh();
+      else void thread.refresh();
     } catch (e) {
       setError(describeAuthError(e));
+      void thread.refresh();
     } finally {
-      if (threadId) setThreadPending(false);
-      else setPending(false);
-      await Promise.all([thread.refresh(), data.refresh(), home.refresh()]);
+      setSending(null);
+      void data.refresh();
+      void home.refresh();
     }
   };
 
@@ -482,12 +522,6 @@ export function TeamConversation({
     onSettled: () => Promise.all([thread.refresh(), data.refresh()]),
   };
 
-  const workingTurns = (thread.data?.turns ?? []).filter((t) => t.status === "reserved");
-  const mainWorking = workingTurns.filter((t) => !messageById.get(t.messageId)?.threadId);
-  const threadWorking = activeThreadId
-    ? workingTurns.filter((t) => messageById.get(t.messageId)?.threadId === activeThreadId)
-    : [];
-
   const people = view.members.filter((m) => room.people.includes(m.id));
   const bots = view.bots.filter((b) => room.bots.includes(b.id));
   const activeParent = activeThreadId ? messageById.get(activeThreadId) : undefined;
@@ -502,7 +536,27 @@ export function TeamConversation({
       .catch((e) => setError(describeAuthError(e)));
   };
 
-  const renderChannelMessage = (
+  const renderWorking = (turns: typeof workingTurns, outgoing: Sending | null) => {
+    const rows = turns.map(({ messageId, botId }) => ({ messageId, botId }));
+    if (outgoing && bot) rows.push({ messageId: outgoing.id, botId: bot.id });
+    return (
+      <>
+        {outgoing && (
+          <div className="mb-5 flex flex-col items-end">
+            <div className={promptClass}>
+              <MentionText text={outgoing.draft.text} view={view} />
+            </div>
+            <div aria-hidden="true" className="mt-1 h-[28px]" />
+          </div>
+        )}
+        {rows.map(({ messageId, botId }) => (
+          <WorkingRow key={messageId + botId} bot={view.bots.find((b) => b.id === botId)} />
+        ))}
+      </>
+    );
+  };
+
+  const renderMessage = (
     m: TeamMessage,
     previous: TeamMessage | undefined,
     options: { allowReply: boolean },
@@ -530,59 +584,84 @@ export function TeamConversation({
       [],
     );
 
+    const mine = !!user && !m.botId && m.userId === user;
+    const inThread = !options.allowReply;
+    const currentDraft = inThread ? threadDraft : draft;
+    const fillComposer = (text: string) => {
+      setError("");
+      if (inThread) setThreadDraft(text);
+      else setDraft(text);
+      requestAnimationFrame(() => (inThread ? threadComposer : composer).current?.focus());
+    };
+    const actions = !m.deletedAt && editing !== m.id && (
+      <MessageActions
+        message={m}
+        roomId={id}
+        saved={saved}
+        mine={mine}
+        agentChat={!!bot}
+        askAgain={
+          bot && mine && (options.allowReply || m.threadId)
+            ? () => {
+                if (currentDraft && currentDraft !== m.text) {
+                  setError("Finish your current draft before asking again.");
+                  return;
+                }
+                fillComposer(m.text);
+              }
+            : undefined
+        }
+        react={(emoji) => toggleReaction(m.id, emoji)}
+        reply={options.allowReply ? () => setActiveThreadId(m.id) : undefined}
+        edit={() => setEditing(m.id)}
+        update={updateMessage}
+        onError={setError}
+        quote={(text) => {
+          const quote =
+            text
+              .split("\n")
+              .map((line) => "> " + line)
+              .join("\n") + "\n";
+          const next = quote + currentDraft;
+          if (next.length > 4000) {
+            setError("That quote would exceed 4,000 characters.");
+            return;
+          }
+          fillComposer(next);
+        }}
+      />
+    );
     return (
       <article
         key={m.id}
         data-team-message={m.id}
         className={cn(
-          "group/msg relative flex gap-3 rounded-lg px-2.5 transition-colors hover:bg-muted/35",
-          grouped ? "py-0.5" : "mt-2 py-1.5",
+          "group/msg relative rounded-lg transition-colors",
+          bot ? "mb-5" : "flex gap-3 px-2.5 hover:bg-muted/35",
+          !bot && (grouped ? "py-0.5" : "mt-2 py-1.5"),
           m.pinnedAt && "bg-amber-400/10",
           highlightedId === m.id && "bg-[color-mix(in_srgb,var(--link)_14%,transparent)]",
         )}
       >
-        {!m.deletedAt && editing !== m.id && (
-          <MessageActions
-            message={m}
-            roomId={id}
-            saved={saved}
-            mine={!!user && !m.botId && m.userId === user}
-            react={(emoji) => toggleReaction(m.id, emoji)}
-            reply={options.allowReply ? () => setActiveThreadId(m.id) : undefined}
-            edit={() => setEditing(m.id)}
-            update={updateMessage}
-            onError={setError}
-            quote={() => {
-              const quote =
-                m.text
-                  .split("\n")
-                  .map((line) => "> " + line)
-                  .join("\n") + "\n";
-              const inThread = !options.allowReply;
-              const next = quote + (inThread ? threadDraft : draft);
-              if (next.length > 4000) {
-                setError("That quote would exceed 4,000 characters.");
-                return;
-              }
-              if (inThread) setThreadDraft(next);
-              else setDraft(next);
-            }}
-          />
+        {!bot && actions}
+        {!bot && (
+          <div className="w-8 shrink-0 pt-0.5">
+            {!grouped ? (
+              <AuthorAvatar author={author} size={32} />
+            ) : (
+              <time className="block text-center text-[10px] text-muted-foreground opacity-0 group-hover/msg:opacity-100">
+                {new Date(m.createdAt).toLocaleTimeString(undefined, {
+                  hour: "numeric",
+                  minute: "2-digit",
+                  hour12: false,
+                })}
+              </time>
+            )}
+          </div>
         )}
-        <div className="w-8 shrink-0 pt-0.5">
-          {!grouped ? (
-            <AuthorAvatar author={author} size={32} />
-          ) : (
-            <time className="block text-center text-[10px] text-muted-foreground opacity-0 group-hover/msg:opacity-100">
-              {new Date(m.createdAt).toLocaleTimeString(undefined, {
-                hour: "numeric",
-                minute: "2-digit",
-                hour12: false,
-              })}
-            </time>
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
+        <div
+          className={cn("min-w-0 flex-1", bot && mine && "flex flex-col items-end [&_form]:w-full")}
+        >
           {(m.pinnedAt || saved) && (
             <div className="mb-0.5 flex items-center gap-1 text-xs text-muted-foreground">
               {m.pinnedAt && (
@@ -599,7 +678,7 @@ export function TeamConversation({
               )}
             </div>
           )}
-          {!grouped && (
+          {!bot && !grouped && (
             <header className="mb-0.5 flex items-baseline gap-2">
               <span className="font-semibold">
                 {author
@@ -626,9 +705,18 @@ export function TeamConversation({
               }
               close={() => setEditing(null)}
             />
+          ) : bot && m.botId ? (
+            m.text && (
+              <div data-team-text="">
+                <BotAnswer>{m.text}</BotAnswer>
+              </div>
+            )
           ) : (
             m.text && (
-              <div className="text-[14.5px] leading-relaxed break-words">
+              <div
+                data-team-text=""
+                className={bot && mine ? promptClass : "text-[14.5px] leading-relaxed break-words"}
+              >
                 <MentionText text={m.text} view={view} />
                 {m.editedAt && (
                   <span
@@ -654,6 +742,7 @@ export function TeamConversation({
             view={view}
             onToggle={(emoji) => toggleReaction(m.id, emoji)}
           />
+          {bot && actions}
           {replies.length > 0 && (
             <button
               type="button"
@@ -661,11 +750,13 @@ export function TeamConversation({
               onClick={() => setActiveThreadId(m.id)}
               className="group/thread mt-1.5 inline-flex max-w-full items-center gap-2 rounded-lg border border-transparent px-1.5 py-1 text-xs transition-colors hover:border-border/70 hover:bg-card"
             >
-              <AvatarStack>
-                {uniqueRepliers.slice(0, 4).map((r) => (
-                  <AuthorAvatar key={r.key} author={r.author} size={18} />
-                ))}
-              </AvatarStack>
+              {!bot && (
+                <AvatarStack>
+                  {uniqueRepliers.slice(0, 4).map((r) => (
+                    <AuthorAvatar key={r.key} author={r.author} size={18} />
+                  ))}
+                </AvatarStack>
+              )}
               <span className="font-semibold text-[var(--link)] group-hover/thread:underline">
                 {replies.length} {replies.length === 1 ? "reply" : "replies"}
               </span>
@@ -756,6 +847,17 @@ export function TeamConversation({
       >
         <Search className="size-4" />
       </Button>
+      {bot && bot.owner === user && topMessages.length > 0 && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Customize @${bot.name} character`}
+          className={details && !activeParent ? "lg:hidden" : undefined}
+          onClick={() => setCustomizingBot(true)}
+        >
+          <Palette />
+        </Button>
+      )}
       {bot ? (
         <Button
           variant="ghost"
@@ -991,8 +1093,16 @@ export function TeamConversation({
                 </Button>
               </div>
             )}
-            <div className="w-full px-3 py-4 sm:px-6 sm:py-5">
-              {bot && (
+            <div className={cn("w-full px-3 py-4 sm:px-6 sm:py-5", bot && dmColumn)}>
+              {bot && !thread.data && !thread.error && !sending && (
+                <div role="status" className="space-y-6 py-3 motion-safe:animate-pulse">
+                  <span className="sr-only">Loading conversation</span>
+                  <div className="ml-auto h-10 w-2/5 rounded-full bg-muted" />
+                  <div className="h-3 w-3/4 rounded-full bg-muted" />
+                  <div className="h-3 w-1/2 rounded-full bg-muted" />
+                </div>
+              )}
+              {bot && thread.data && !topMessages.length && !sending && (
                 <div className="flex flex-col items-center gap-2 pt-4 pb-6 text-center">
                   {bot.owner === user ? (
                     <button
@@ -1001,26 +1111,14 @@ export function TeamConversation({
                       onClick={() => setCustomizingBot(true)}
                       className="rounded-2xl p-1 transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <BotAvatar
-                        name={bot.name}
-                        appearance={bot.appearance}
-                        size={64}
-                        animate
-                        working={mainWorking.length > 0}
-                      />
+                      <BotAvatar name={bot.name} appearance={bot.appearance} size={64} animate />
                     </button>
                   ) : (
-                    <BotAvatar
-                      name={bot.name}
-                      appearance={bot.appearance}
-                      size={64}
-                      animate
-                      working={mainWorking.length > 0}
-                    />
+                    <BotAvatar name={bot.name} appearance={bot.appearance} size={64} animate />
                   )}
                   <div className="text-lg font-semibold">@{bot.name}</div>
                   <p className="max-w-md text-ui text-muted-foreground">{bot.instructions}</p>
-                  {thread.data && !topMessages.length && !draft && (
+                  {!draft && (
                     <div
                       aria-label="Suggested messages"
                       role="group"
@@ -1064,38 +1162,29 @@ export function TeamConversation({
                 const date = day(m.createdAt);
                 return (
                   <Fragment key={m.id}>
-                    {(!previous || day(previous.createdAt) !== date) && (
-                      <div className="my-3 flex items-center">
-                        <span className="h-px flex-1 bg-border" />
-                        <span className="rounded-full border bg-card px-3 py-1 text-xs font-medium shadow-xs">
-                          {date}
-                        </span>
-                        <span className="h-px flex-1 bg-border" />
-                      </div>
-                    )}
+                    {(!previous || day(previous.createdAt) !== date) &&
+                      (!bot || previous || date !== "Today") && (
+                        <div className="my-3 flex items-center">
+                          <span className="h-px flex-1 bg-border" />
+                          <span className="rounded-full border bg-card px-3 py-1 text-xs font-medium shadow-xs">
+                            {date}
+                          </span>
+                          <span className="h-px flex-1 bg-border" />
+                        </div>
+                      )}
                     {firstNew === m.id && (
                       <div className="mt-2 flex items-center gap-2 text-xs font-medium text-destructive">
                         <span className="h-px flex-1 bg-current" />
                         New
                       </div>
                     )}
-                    {renderChannelMessage(m, firstNew === m.id ? undefined : previous, {
+                    {renderMessage(m, firstNew === m.id ? undefined : previous, {
                       allowReply: true,
                     })}
                   </Fragment>
                 );
               })}
-              {mainWorking.map((t) => {
-                const b = view.bots.find((x) => x.id === t.botId);
-                return (
-                  <WorkingRow
-                    key={t.id}
-                    name={b?.name ?? "bot"}
-                    appearance={b?.appearance}
-                    size={bot ? 28 : 30}
-                  />
-                );
-              })}
+              {renderWorking(mainWorking, sending)}
               <div ref={end} />
             </div>
           </div>
@@ -1111,7 +1200,7 @@ export function TeamConversation({
             </Button>
           )}
         </div>
-        <div className="w-full px-3 pb-3 sm:px-6 sm:pb-4">
+        <div className={cn("w-full px-3 pb-3 sm:px-6 sm:pb-4", bot && dmColumn)}>
           {!!(error || thread.error) && (
             <p role="alert" className="mb-2 text-xs text-destructive">
               {error || describeAuthError(thread.error)}
@@ -1119,6 +1208,7 @@ export function TeamConversation({
           )}
           {picker}
           <TeamComposer
+            input={composer}
             mode={bot ? "agent" : "slack"}
             room={room}
             view={view}
@@ -1133,8 +1223,8 @@ export function TeamConversation({
             onEditLast={() => editLast(topMessages)}
             draft={draft}
             onDraft={setDraft}
-            pending={pending}
-            onSend={() => void sendMessage(draft, null)}
+            pending={!!pending}
+            onSend={() => void sendMessage(null)}
             placeholder={
               bot
                 ? "Message @" + bot.name
@@ -1168,7 +1258,7 @@ export function TeamConversation({
             </Button>
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
-            {renderChannelMessage(activeParent, undefined, { allowReply: false })}
+            {renderMessage(activeParent, undefined, { allowReply: false })}
             <div className="my-3 flex items-center gap-3 px-2">
               <span className="text-xs font-medium text-muted-foreground">
                 {activeReplies.length} {activeReplies.length === 1 ? "reply" : "replies"}
@@ -1176,25 +1266,16 @@ export function TeamConversation({
               <span className="h-px flex-1 bg-border/70" />
             </div>
             {activeReplies.map((r, i) =>
-              renderChannelMessage(r, activeReplies[i - 1], { allowReply: false }),
+              renderMessage(r, activeReplies[i - 1], { allowReply: false }),
             )}
-            {threadWorking.map((t) => {
-              const b = view.bots.find((x) => x.id === t.botId);
-              return (
-                <WorkingRow
-                  key={t.id}
-                  name={b?.name ?? "bot"}
-                  appearance={b?.appearance}
-                  size={28}
-                />
-              );
-            })}
+            {renderWorking(threadWorking, sendingReply)}
             <div ref={threadEnd} />
           </div>
           <div className="border-t px-3 py-3">
             {picker}
             <TeamComposer
-              mode="slack"
+              input={threadComposer}
+              mode={bot ? "agent" : "slack"}
               compact
               room={room}
               view={view}
@@ -1202,8 +1283,8 @@ export function TeamConversation({
               onEditLast={() => editLast(activeReplies)}
               draft={threadDraft}
               onDraft={setThreadDraft}
-              pending={threadPending}
-              onSend={() => void sendMessage(threadDraft, activeParent.id)}
+              pending={!!threadPending}
+              onSend={() => void sendMessage(activeParent.id)}
               placeholder="Reply…"
             />
           </div>

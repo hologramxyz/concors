@@ -11,10 +11,15 @@ import {
   Pin,
   PinOff,
   Quote,
+  RotateCcw,
   SmilePlus,
+  ThumbsUp,
+  ThumbsDown,
   Trash2,
 } from "lucide-react";
 import { cn } from "cn";
+import { CopyButton } from "@/agents/markdown";
+import { copyText } from "@/lib/clipboard";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,6 +41,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { EmojiPicker } from "./emoji-picker";
 import { TaskEditor } from "./task-editor";
 import { QUICK_EMOJIS } from "./emojis";
+import { shortTime } from "./state";
 const quick = QUICK_EMOJIS.slice(0, 4);
 export type MessageAction = Extract<TeamCommand, { messageId: string }>;
 export function MessageActions({
@@ -43,6 +49,8 @@ export function MessageActions({
   roomId,
   saved,
   mine,
+  agentChat,
+  askAgain,
   react,
   reply,
   quote,
@@ -54,15 +62,18 @@ export function MessageActions({
   roomId: string;
   saved: boolean;
   mine: boolean;
+  agentChat: boolean;
+  askAgain: (() => void) | undefined;
   react: (emoji: string) => void;
   reply: (() => void) | undefined;
-  quote: () => void;
+  quote: (text: string) => void;
   update: (command: MessageAction) => Promise<boolean>;
   edit: () => void;
   onError: (error: string) => void;
 }) {
   const compact = useContext(CompactLayoutContext);
   const [dialog, setDialog] = useState<"emoji" | "delete" | "task" | null>(null);
+  const [selection, setSelection] = useState("");
   const close = () => setDialog(null);
   const target = { roomId, messageId: m.id };
   const save = () => void update({ kind: "save_message", active: !saved, ...target });
@@ -72,12 +83,68 @@ export function MessageActions({
     <>
       <div
         className={cn(
-          compact
-            ? "order-last -mr-2"
-            : "pointer-events-none absolute -top-3.5 right-2 z-10 flex items-center rounded-lg border bg-popover p-0.5 opacity-0 shadow-sm transition-opacity group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:opacity-100",
+          agentChat
+            ? cn(
+                "mt-1 flex max-w-full flex-wrap items-center text-muted-foreground [&_.mobile-copy-button]:size-[28px] [&_svg]:size-[15px]",
+                mine &&
+                  !compact &&
+                  "transition-opacity group-hover/msg:!opacity-100 focus-within:!opacity-100 has-[[data-state=open]]:!opacity-100 [@media(hover:hover)]:opacity-0",
+              )
+            : compact
+              ? "order-last -mr-2"
+              : "pointer-events-none absolute -top-3.5 right-2 z-10 flex items-center rounded-lg border bg-popover p-0.5 opacity-0 shadow-sm transition-opacity group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:opacity-100",
         )}
       >
-        {!compact && (
+        {agentChat && (
+          <>
+            {m.text && <CopyButton text={m.text} />}
+            {mine && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Edit message"
+                title="Edit message"
+                onClick={edit}
+              >
+                <Pencil />
+              </Button>
+            )}
+            {askAgain && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Ask again"
+                title="Ask again in composer"
+                onClick={askAgain}
+              >
+                <RotateCcw />
+              </Button>
+            )}
+            {m.botId && (
+              <>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="React with 👍"
+                  title="Thumbs up"
+                  onClick={() => react("👍")}
+                >
+                  <ThumbsUp />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="React with 👎"
+                  title="Thumbs down"
+                  onClick={() => react("👎")}
+                >
+                  <ThumbsDown />
+                </Button>
+              </>
+            )}
+          </>
+        )}
+        {!compact && !agentChat && (
           <>
             {quick.map((emoji) => (
               <button
@@ -99,6 +166,10 @@ export function MessageActions({
             >
               <SmilePlus />
             </Button>
+          </>
+        )}
+        {(!compact || agentChat) && (
+          <>
             {reply && (
               <Button
                 variant="ghost"
@@ -121,7 +192,11 @@ export function MessageActions({
             </Button>
           </>
         )}
-        <DropdownMenu>
+        <DropdownMenu
+          onOpenChange={(open) => {
+            if (!open) setSelection("");
+          }}
+        >
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
@@ -129,6 +204,18 @@ export function MessageActions({
               className={compact ? "size-10" : ""}
               aria-label={compact ? "Message actions" : "More actions"}
               title="More actions"
+              onPointerDownCapture={(e) => {
+                // Read the selection before the menu takes focus. Never copy across messages.
+                const body = e.currentTarget
+                  .closest("[data-team-message]")
+                  ?.querySelector("[data-team-text]");
+                const range = window.getSelection();
+                setSelection(
+                  range && body?.contains(range.anchorNode) && body.contains(range.focusNode)
+                    ? range.toString()
+                    : "",
+                );
+              }}
             >
               <Ellipsis />
             </Button>
@@ -137,27 +224,29 @@ export function MessageActions({
             align="end"
             className={cn("w-56", compact && "[&_[role=menuitem]]:min-h-10")}
           >
-            {compact && (
-              <>
-                <div className="grid grid-cols-5">
-                  {quick.map((emoji) => (
-                    <DropdownMenuItem
-                      key={emoji}
-                      className="justify-center text-lg"
-                      aria-label={"React with " + emoji}
-                      onSelect={() => react(emoji)}
-                    >
-                      {emoji}
-                    </DropdownMenuItem>
-                  ))}
+            {(compact || agentChat) && (
+              <div className="grid grid-cols-5">
+                {quick.map((emoji) => (
                   <DropdownMenuItem
-                    className="justify-center"
-                    aria-label="Add reaction"
-                    onSelect={() => setDialog("emoji")}
+                    key={emoji}
+                    className="justify-center text-lg"
+                    aria-label={"React with " + emoji}
+                    onSelect={() => react(emoji)}
                   >
-                    <SmilePlus />
+                    {emoji}
                   </DropdownMenuItem>
-                </div>
+                ))}
+                <DropdownMenuItem
+                  className="justify-center"
+                  aria-label="Add reaction"
+                  onSelect={() => setDialog("emoji")}
+                >
+                  <SmilePlus />
+                </DropdownMenuItem>
+              </div>
+            )}
+            {compact && !agentChat && (
+              <>
                 {reply && (
                   <DropdownMenuItem onSelect={reply}>
                     <MessageSquare />
@@ -170,9 +259,9 @@ export function MessageActions({
                 </DropdownMenuItem>
               </>
             )}
-            <DropdownMenuItem onSelect={quote}>
+            <DropdownMenuItem onSelect={() => quote(selection || m.text)}>
               <Quote />
-              Quote reply
+              {selection ? "Quote selection" : "Quote reply"}
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => void update({ kind: "pin_message", ...target, active: !m.pinnedAt })}
@@ -196,14 +285,14 @@ export function MessageActions({
             <DropdownMenuItem
               onSelect={async () => {
                 try {
-                  await navigator.clipboard.writeText(m.text);
+                  await copyText(selection || m.text);
                 } catch {
                   onError("Couldn’t access the clipboard. Select the message text to copy it.");
                 }
               }}
             >
               <Clipboard />
-              Copy text
+              {selection ? "Copy selection" : "Copy text"}
             </DropdownMenuItem>
             {mine && (
               <>
@@ -220,6 +309,20 @@ export function MessageActions({
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+        {agentChat && (
+          <time
+            dateTime={m.createdAt}
+            title={new Date(m.createdAt).toLocaleString()}
+            className={cn(
+              "px-1.5 text-xs tabular-nums",
+              mine && "order-first",
+              !compact &&
+                "opacity-0 transition-opacity group-focus-within/msg:opacity-100 group-hover/msg:opacity-100",
+            )}
+          >
+            {shortTime(m.createdAt)}
+          </time>
+        )}
       </div>
       {dialog === "emoji" && <EmojiPicker select={react} close={close} />}
       {dialog === "task" && (

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useState, type RefObject } from "react";
 import type { TeamView } from "@concors/api-client";
 import {
   ArrowUp,
@@ -89,6 +89,7 @@ function prefixLine(
  *   and send button.
  */
 export function TeamComposer({
+  input,
   mode = "slack",
   compact = false,
   room,
@@ -104,6 +105,7 @@ export function TeamComposer({
   onEditLast,
   placeholder,
 }: {
+  input: RefObject<HTMLTextAreaElement | null>;
   mode?: "slack" | "agent";
   compact?: boolean;
   room: TeamView["rooms"][number];
@@ -119,7 +121,13 @@ export function TeamComposer({
   onEditLast?: () => void;
   placeholder: string;
 }) {
-  const input = useRef<HTMLTextAreaElement>(null);
+  // A suggested or reused prompt can span several lines without an input event.
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (!field) return;
+    field.style.setProperty("height", "auto");
+    field.style.setProperty("height", Math.min(field.scrollHeight, 200) + "px");
+  }, [draft, input]);
   const [caret, setCaret] = useState(0);
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -343,8 +351,6 @@ export function TeamComposer({
           onDraft(e.target.value);
           setCaret(e.target.selectionStart);
           setActive(0);
-          e.target.style.height = "auto";
-          e.target.style.height = Math.min(e.target.scrollHeight, 200) + "px";
         }}
         onSelect={sync}
         onClick={sync}
@@ -436,7 +442,7 @@ export function TeamComposer({
           <Button
             type="submit"
             size="icon-sm"
-            aria-label="Send message"
+            aria-label={compact ? "Send reply" : "Send message"}
             disabled={!canSend}
             className="rounded-full"
           >
