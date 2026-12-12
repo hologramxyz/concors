@@ -34,7 +34,7 @@ enableProviders(directory, ["pi"]);
 // Keep shell startup files from replacing the harmless test executable in PATH.
 if (process.platform !== "win32") process.env["SHELL"] = "/bin/sh";
 const port = Number(process.env["CONCORS_E2E_DAEMON_PORT"] ?? 7429);
-if (![7429, 7430].includes(port)) throw new Error("Invalid fixture daemon port");
+if (![7429, 7430, 7431].includes(port)) throw new Error("Invalid fixture daemon port");
 const server = createDaemonServer(loadDaemonConfig({ port, logLevel: "warn" }, {}), {
   workspacePath: join(directory, "workspace.sqlite"),
   claudeHome: join(directory, "claude-home"),

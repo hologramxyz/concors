@@ -257,7 +257,9 @@ export function overviewRows(
             ? "Working"
             : state === "done"
               ? "Ready for review"
-              : delivery || (shown.has(agent.id) && agent.turnId)
+              : // A chat that has had a turn. A restart interrupts the turn and clears its ID, but
+                // not when it started, so the chat stays listed as the sidebar keeps it.
+                delivery || (shown.has(agent.id) && (agent.turnId || agent.turnStartedAt))
                 ? "Done"
                 : null;
     if (!group) return [];

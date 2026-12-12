@@ -606,3 +606,29 @@ describe("madeFiles", () => {
     expect(madeFiles(agent("Game QA"), 2)).toBe(2);
   });
 });
+
+describe("after the agents restart", () => {
+  it("keeps every open chat that had a turn, though the restart cleared its turn", () => {
+    const interrupted = {
+      status: "interrupted",
+      turnId: null,
+      turnStartedAt: "2026-11-18T09:30:00.000Z",
+      error: "The daemon restarted. Your saved conversation can be continued.",
+    } as const;
+    const waited = agent("List folder contents", interrupted);
+    const worked = agent("Release name question", interrupted);
+    const fresh = agent("New chat");
+    const shown = new Set([waited.id, worked.id, fresh.id]);
+    const rows = overviewRows(
+      [waited, worked, fresh],
+      [],
+      shown,
+      null,
+      Date.parse(waited.updatedAt),
+    );
+    expect(rows.map((row) => [row.agent.name, row.group])).toEqual([
+      ["List folder contents", "Done"],
+      ["Release name question", "Done"],
+    ]);
+  });
+});
