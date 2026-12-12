@@ -19,6 +19,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from "react";
+import { holdLookForSave, useSteadyLook } from "@/workspace/steady-save";
 import { FolderOpen, LoaderCircle, Menu, Search } from "lucide-react";
 import type { DaemonConnection } from "@concors/daemon-client";
 import type { MobileState, MobileTarget } from "@concors/client-core";
@@ -185,6 +186,8 @@ function MobileWorkspaceContent({
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // Only the look waits: what `pending` disables is disabled at once, as it always was.
+  const busyLook = useSteadyLook(pending);
   const mutating = useRef(false);
   const [replica, setReplica] = useState<{
     machineId: string | null;
@@ -483,6 +486,8 @@ function MobileWorkspaceContent({
       throw new Error("Wait for the workspace to be ready");
     if (!selecting) {
       mutating.current = true;
+      // The controls this save disables keep their look while it is quick (see `steady-save.ts`).
+      holdLookForSave(busyLook);
       setPending(true);
     }
     try {
@@ -1122,6 +1127,12 @@ function MobileWorkspaceContent({
                     <ProjectSetupDialog
                       key={host.machineId}
                       machineId={host.direct ? "local" : (host.machineId ?? "local")}
+                      machineName={
+                        !host.direct &&
+                        host.machines.filter((machine) => machine.status !== "deleted").length > 1
+                          ? host.machines.find((machine) => machine.id === host.machineId)?.name
+                          : undefined
+                      }
                       githubEnabled={!host.direct}
                       mode={addingProject}
                       onClose={() => setAddingProject(null)}
