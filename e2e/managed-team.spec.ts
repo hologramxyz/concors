@@ -149,7 +149,14 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await button(page, "Customize character").click();
     const customizeDialog = page.locator("[data-team-bot-customize]");
     await expect(customizeDialog).toBeVisible();
+    await expect(customizeDialog.getByRole("radio", { name: "Flat" })).toBeChecked();
+    const glass = customizeDialog.getByRole("radio", { name: "Glass" });
+    await glass.press("Space");
     await customizeDialog.getByRole("button", { name: "Save character" }).click();
+    await expect(customizeDialog).toHaveCount(0);
+    await button(page, "Customize character").click();
+    await expect(glass).toBeChecked();
+    await page.keyboard.press("Escape");
     await expect(customizeDialog).toHaveCount(0);
     // A paid bot and a human may have the same handle.
     await button(page, "New bot").click();

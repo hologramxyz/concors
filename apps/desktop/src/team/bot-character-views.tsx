@@ -91,7 +91,7 @@ function paletteColor(id: string): string {
   return `rgb(${base.join(" ")})`;
 }
 
-/** Resolves a team bot's saved appearance, or a distinct deterministic 3D character from its name. */
+/** Unsaved bots keep the Flat material and derive their body, color and face from their name. */
 function resolveBotAppearance(
   name: string,
   stored?: Record<string, unknown> | null,
@@ -103,14 +103,11 @@ function resolveBotAppearance(
   const h = hashName(name.toLowerCase());
   const body = BODIES[h % BODIES.length]?.id ?? DEFAULT_APPEARANCE.body;
   const palette = PALETTES[Math.floor(h / 7) % PALETTES.length]?.id ?? DEFAULT_APPEARANCE.palette;
-  const material =
-    MATERIALS[Math.floor(h / 53) % MATERIALS.length]?.id ?? DEFAULT_APPEARANCE.material;
   const face = FACES[Math.floor(h / 19) % FACES.length]?.id ?? DEFAULT_APPEARANCE.face;
   const candidate: CharacterAppearance = {
     ...DEFAULT_APPEARANCE,
     body,
     palette,
-    material,
     face,
   };
   const checked = validateAppearance(candidate);
