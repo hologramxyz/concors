@@ -3,13 +3,15 @@ import { ApiError, type TeamAction } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import { describeAuthError } from "@/auth/auth-state";
+import { resumeReports, type Delivery } from "./reports";
 import { runPersonalAction, type Approval } from "./machine";
 
 /** How a bot's request went on this machine, as this app saw it. The result stays here. */
-export type Outcome =
+export type Outcome = (
   | { status: "running" }
   | { status: "done"; result: string }
-  | { status: "failed"; error: string; retryable: boolean };
+  | { status: "failed"; error: string; retryable: boolean }
+) & { delivery?: Delivery };
 
 const outcomes = new Map<string, Outcome>();
 const queues = new Map<string, Promise<void>>();
@@ -25,6 +27,20 @@ const subscribe = (listener: () => void) => {
 };
 export function useOutcome(id: string) {
   return useSyncExternalStore(subscribe, () => outcomes.get(id));
+}
+
+/** A restored report has the final state but no local workspace details. */
+export function resumeActions(user: string) {
+  return resumeReports(user, (id, status, delivery) => {
+    const prior = outcomes.get(id);
+    const outcome: Outcome =
+      prior?.status === status
+        ? prior
+        : status === "done"
+          ? { status, result: "" }
+          : { status, error: "", retryable: false };
+    settle(id, { ...outcome, delivery });
+  });
 }
 
 export function needsConfirmation(action: TeamAction, now = Date.now()) {
@@ -70,16 +86,19 @@ export function runOnce(
     return;
   let claimed = false;
   settle(action.id, { status: "running" });
+  const finish = (outcome: Outcome | null) => {
+    const delivery = outcomes.get(action.id)?.delivery;
+    settle(action.id, outcome && delivery ? { ...outcome, delivery } : outcome);
+  };
   const key = `${machine}:${action.project}`;
   const prior = queues.get(key) ?? Promise.resolve();
   const next = prior.then(() =>
     runPersonalAction(action, machine, connection, approval, () => {
       claimed = true;
     })
-      .then((result) => settle(action.id, { status: "done", result }))
+      .then((result) => finish({ status: "done", result }))
       .catch((error: unknown) =>
-        settle(
-          action.id,
+        finish(
           !claimed && error instanceof ApiError && error.status === 409
             ? null
             : { status: "failed", error: describeAuthError(error), retryable: !claimed },

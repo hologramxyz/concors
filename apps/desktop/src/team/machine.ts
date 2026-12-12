@@ -12,6 +12,7 @@ import {
   type WorkspaceOperation,
 } from "@concors/protocol";
 import { api } from "@/auth/api";
+import { reportAction } from "./reports";
 
 /** Discovery is addressed to the exact daemon, even when several computers call themselves
  * "local". Only its directory, never the Supervisor conversation or credentials, goes back. */
@@ -239,22 +240,10 @@ export async function runPersonalAction(
     }
   } catch (error) {
     const reason = error instanceof Error ? error.message : "It could not be read.";
-    await api.teamAction(
-      action.id,
-      machine,
-      project.id,
-      "failed",
-      reads(op) ? reason.slice(0, 8000) : undefined,
-    );
+    await reportAction(action, userId, "failed", reads(op) ? reason.slice(0, 8000) : undefined);
     throw error;
   }
-  await api.teamAction(
-    action.id,
-    machine,
-    project.id,
-    "done",
-    reads(op) ? detail.slice(0, 8000) : undefined,
-  );
+  await reportAction(action, userId, "done", reads(op) ? detail.slice(0, 8000) : undefined);
   return detail || "Completed on " + project.name;
 }
 const reads = (op: TeamOperation) => op.kind === "read_session" || op.kind === "inspect_pr";

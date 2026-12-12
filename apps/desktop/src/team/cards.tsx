@@ -163,6 +163,8 @@ function ActionLine({
     local?.status === "failed" && local.retryable && action.status !== "pending"
       ? undefined
       : local;
+  // A poll can confirm delivery even if the HTTP response was lost.
+  const delivery = outcome?.status === action.status ? "sent" : outcome?.delivery;
   const retry = outcome?.status === "failed" && outcome.retryable;
   const [confirming, setConfirming] = useState(false);
   const [open, setOpen] = useState(false);
@@ -206,6 +208,8 @@ function ActionLine({
         <span className="text-foreground/85">{describeOperation(action.operation)}</span>
         {project && <span>· {project.name}</span>}
         <span>· {status}</span>
+        {delivery === "waiting" && <span>· Waiting to sync</span>}
+        {delivery === "rejected" && <span>· Couldn’t sync with the team</span>}
         {(stale || retry) && here && connection && (
           <button
             type="button"
@@ -242,7 +246,7 @@ function ActionLine({
           }}
         />
       )}
-      {outcome?.status === "failed" && (
+      {outcome?.status === "failed" && outcome.error && (
         <p role="alert" className="mt-0.5 text-destructive">
           {outcome.error}
         </p>
@@ -250,7 +254,11 @@ function ActionLine({
       {open && result && (
         <div className="mt-1.5 max-w-xl rounded-lg border bg-muted/40 px-3 py-2">
           <p className="mb-1 text-xs">
-            {read ? "Sent to the bot, which answers from it" : "Only you can see this"}
+            {read && delivery === "waiting"
+              ? "Waiting to send to the bot"
+              : read && delivery !== "rejected"
+                ? "Sent to the bot, which answers from it"
+                : "Only you can see this"}
           </p>
           <pre className={cn("max-h-48 overflow-auto font-mono text-xs whitespace-pre-wrap")}>
             {result}
