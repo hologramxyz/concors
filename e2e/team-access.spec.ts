@@ -13,6 +13,7 @@ test("a regular account keeps personal artifacts without loading Teams, even wit
   ).toBeEnabled();
   await expect(page.getByRole("button", { name: "Pull requests", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Tasks", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Supervisor|Overview)$/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Artifacts", exact: true }).click();
   await expect(page.getByText("Previews running on this machine.", { exact: true })).toBeVisible();
   await expect(page.getByText("From the team")).toHaveCount(0);
@@ -40,7 +41,9 @@ test("an unfunded pilot admin can see Usage without checkout", async ({ page }) 
       },
     }),
   );
-  await page.goto("/");
+  await page.goto("/?view=supervisor");
+  await expect(page.getByRole("button", { name: "Tasks", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Supervisor|Overview)$/ })).toHaveCount(0);
   await page.getByRole("button", { name: /^Account:/ }).click();
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Usage", exact: true }).click();
