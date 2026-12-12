@@ -806,7 +806,8 @@ function AppContent() {
                         )}
                         <div className="workspace-surface my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background shadow-xs">
                           {!(view === "projects" && activeProject) &&
-                            !(view === "teams" && (signedIn || guest)) && (
+                            !(view === "teams" && (signedIn || guest)) &&
+                            view !== "pull-requests" && (
                               <header
                                 data-tauri-drag-region={
                                   windowChrome.enabled || windowChrome.inset ? "deep" : undefined
@@ -975,6 +976,7 @@ function AppContent() {
                                 view={pullRequestsView}
                                 scrollContainer={mainScroll}
                                 onNavigate={setPullRequestsView}
+                                sidebarToggle={titleBarToggle}
                               />
                             ) : view === "projects" ? (
                               workspace ? (

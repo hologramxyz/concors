@@ -78,7 +78,12 @@ export function TeamHeader({
     >
       {!compact && leading}
       {!compact && icon}
-      <h2 className={compact ? "sr-only" : "min-w-0 truncate text-ui font-medium"}>{title}</h2>
+      <h2
+        data-page-title=""
+        className={compact ? "sr-only" : "min-w-0 truncate text-ui font-medium"}
+      >
+        {title}
+      </h2>
       {detail && !compact && (
         <span className="min-w-0 truncate text-xs text-muted-foreground">{detail}</span>
       )}
