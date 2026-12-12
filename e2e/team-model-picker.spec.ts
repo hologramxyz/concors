@@ -21,6 +21,7 @@ test("bot owners can compare providers, filter models and change a model without
   );
   expect(new Set(sources).size).toBe(6);
   await expect(picker.getByText("$1.40")).toBeVisible();
+  await expect(picker.getByText("Gemini 4 Neon")).toBeInViewport({ ratio: 1 });
   await picker.getByRole("button", { name: /Moonshot AI/ }).click();
   await expect(picker.getByText("GLM 5.4")).toHaveCount(0);
   const moonshot = await picker

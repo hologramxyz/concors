@@ -90,10 +90,7 @@ export function ModelPicker({
           <ChevronDown className="size-3.5 shrink-0 opacity-60" />
         </Button>
       </DialogTrigger>
-      <DialogContent
-        size="wide"
-        className="h-[min(46rem,90dvh)] gap-0 overflow-hidden p-0 sm:h-[min(36rem,90dvh)]"
-      >
+      <DialogContent size="wide" className="h-[min(46rem,90dvh)] gap-0 overflow-hidden p-0">
         <ModelChoices
           home={info}
           current={model}
