@@ -8,9 +8,30 @@ test("bot owners can compare providers, filter models and change a model without
   await page.getByPlaceholder("Message @chief").fill("Keep this draft");
   await button("Bot model").click();
   const picker = page.getByRole("dialog", { name: "Choose a model" });
+  const logos = picker.getByRole("group", { name: "Providers" }).locator("img");
+  await expect(logos).toHaveCount(6);
+  const sources = await logos.evaluateAll(async (images) =>
+    Promise.all(
+      images.map(async (image) => {
+        if (!(image instanceof HTMLImageElement)) throw new Error("Missing provider logo");
+        await image.decode();
+        return image.currentSrc;
+      }),
+    ),
+  );
+  expect(new Set(sources).size).toBe(6);
   await expect(picker.getByText("$0.0605")).toBeVisible();
   await picker.getByRole("button", { name: /Moonshot AI/ }).click();
   await expect(picker.getByText("GLM 4.7 Flash")).toHaveCount(0);
+  const moonshot = await picker
+    .getByRole("button", { name: /Moonshot AI/ })
+    .locator("img")
+    .getAttribute("src");
+  if (!moonshot) throw new Error("Missing Moonshot logo");
+  await expect(picker.getByRole("heading", { name: "Moonshot AI" }).locator("img")).toHaveAttribute(
+    "src",
+    moonshot,
+  );
   const search = picker.getByRole("searchbox");
   await search.fill("missing");
   await button("Clear filters").click();
@@ -18,6 +39,7 @@ test("bot owners can compare providers, filter models and change a model without
   await search.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(button("Bot model")).toContainText("Kimi K2.7 Code");
+  await expect(button("Bot model").locator("img")).toHaveAttribute("src", moonshot);
   await expect(page.getByPlaceholder("Message @chief")).toHaveValue("Keep this draft");
   await button("New bot").click();
   await page.getByPlaceholder("chief").fill("planner");

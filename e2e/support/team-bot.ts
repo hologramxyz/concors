@@ -29,6 +29,30 @@ export async function openBot(page: Page, owned = true) {
       outputPerMillion: 0.4,
       contextWindow: 131072,
     },
+    {
+      id: "anthropic/claude-haiku-4.5",
+      provider: "Anthropic",
+      name: "Claude Haiku 4.5",
+      inputPerMillion: 1,
+      outputPerMillion: 5,
+      contextWindow: 200000,
+    },
+    {
+      id: "openai/gpt-5-mini",
+      provider: "OpenAI",
+      name: "GPT-5 Mini",
+      inputPerMillion: 0.25,
+      outputPerMillion: 2,
+      contextWindow: 400000,
+    },
+    {
+      id: "google/gemini-3.1-flash-lite",
+      provider: "Google",
+      name: "Gemini 3.1 Flash Lite",
+      inputPerMillion: 0.25,
+      outputPerMillion: 1.5,
+      contextWindow: 1048576,
+    },
   ];
   let model = "deepseek/deepseek-v4-flash";
   await page.route("**/api/v1/team/**", async (route) => {
