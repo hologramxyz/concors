@@ -28,7 +28,7 @@ function groupModels(home: TeamHome) {
     const details = home.modelDetails?.find((entry) => entry.id === id);
     return {
       id,
-      provider: details?.provider ?? (id.includes("/") ? id.split("/")[0]! : "Other"),
+      provider: details?.provider ?? (id.includes("/") ? id.slice(0, id.indexOf("/")) : "Other"),
       name: details?.name ?? shortModelName(id),
       details,
     };
@@ -134,7 +134,7 @@ function ModelChoices({
     ...groups.map(([name, models]) => ({
       name,
       count: models.length,
-      icon: <ModelLogo model={models[0]!.id} size={16} />,
+      icon: <ModelLogo model={models[0]?.id ?? name} size={16} />,
     })),
   ];
   return (
@@ -208,7 +208,7 @@ function ModelChoices({
             {matches.map(({ title, rows }) => (
               <section key={title} aria-label={title} className="mb-2">
                 <h3 className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-muted-foreground">
-                  <ModelLogo model={rows[0]!.id} size={15} /> {title}
+                  <ModelLogo model={rows[0]?.id ?? title} size={15} /> {title}
                 </h3>
                 {rows.map(({ id, name, details }) => (
                   <button
