@@ -82,7 +82,10 @@ export function ModelPicker({
           <ChevronDown className="size-3.5 shrink-0 opacity-60" />
         </Button>
       </DialogTrigger>
-      <DialogContent size="wide" className="h-[min(36rem,90dvh)] gap-0 overflow-hidden p-0">
+      <DialogContent
+        size="wide"
+        className="h-[min(46rem,90dvh)] gap-0 overflow-hidden p-0 sm:h-[min(36rem,90dvh)]"
+      >
         <ModelChoices
           home={info}
           current={model}
@@ -166,7 +169,7 @@ function ModelChoices({
         <div
           role="group"
           aria-label="Providers"
-          className="chat-scroll grid max-h-[35%] shrink-0 grid-cols-2 gap-1 overflow-x-hidden overflow-y-auto border-b bg-muted/25 p-2 sm:flex sm:max-h-none sm:w-48 sm:flex-col sm:border-r sm:border-b-0 sm:p-3"
+          className="chat-scroll grid max-h-[45%] shrink-0 grid-cols-2 gap-1 overflow-x-hidden overflow-y-auto border-b bg-muted/25 p-2 sm:flex sm:max-h-none sm:w-48 sm:flex-col sm:border-r sm:border-b-0 sm:p-3"
         >
           {filters.map(({ name, icon, count }) => (
             <button
@@ -174,7 +177,7 @@ function ModelChoices({
               type="button"
               aria-pressed={provider === name}
               onClick={() => setProvider(name)}
-              className="flex min-w-0 shrink-0 items-center gap-2 rounded-lg px-2 py-2 text-left text-ui hover:bg-muted aria-pressed:bg-foreground/10 aria-pressed:font-medium"
+              className="flex min-w-0 shrink-0 items-center gap-2 rounded-lg px-2 py-2 text-left text-ui hover:bg-muted aria-pressed:bg-foreground/10 aria-pressed:font-medium max-sm:first:col-span-2"
             >
               {icon}
               <span className="min-w-0 wrap-anywhere">{name || "All providers"}</span>

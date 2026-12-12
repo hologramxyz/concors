@@ -48,6 +48,7 @@ test("bot owners can compare providers, filter models and change a model without
   const providers = picker.getByRole("group", { name: "Providers" });
   await expect(providers).toBeVisible();
   expect(await providers.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(providers.getByRole("button", { name: /Google/ })).toBeInViewport({ ratio: 1 });
   await expect(picker.getByRole("button", { name: /DeepSeek V4 Flash/ })).toHaveAttribute(
     "aria-pressed",
     "true",
