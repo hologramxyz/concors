@@ -1,36 +1,60 @@
 import type { Page } from "@playwright/test";
 import { expect, signedIn } from "../signed-in";
 
-export async function openBot(page: Page, owned = true) {
+export async function openBot(page: Page, owned = true, initialModel?: string) {
   await signedIn(page, "Pilot member", undefined, { teamPilot: true });
   const user = "e2e-user";
   const modelDetails = [
     {
-      id: "deepseek/deepseek-v4-flash",
+      id: "deepseek/deepseek-v4.1-flash-1017",
       provider: "DeepSeek",
-      name: "DeepSeek V4 Flash",
-      inputPerMillion: 0.09,
-      outputPerMillion: 0.18,
+      name: "DeepSeek V4.1 Flash 1017",
+      inputPerMillion: 0.045,
+      outputPerMillion: 0.25,
       contextWindow: 1048576,
     },
     {
-      id: "moonshotai/kimi-k2.7-code",
+      id: "moonshotai/kimi-k3.1-pro",
       provider: "Moonshot AI",
-      name: "Kimi K2.7 Code",
-      inputPerMillion: 0.63,
-      outputPerMillion: 3.5,
-      contextWindow: 262144,
+      name: "Kimi K3.1 Pro",
+      inputPerMillion: 0.253,
+      outputPerMillion: 8.1,
+      contextWindow: 770000,
     },
     {
-      id: "z-ai/glm-4.7-flash",
+      id: "z-ai/glm-5.4",
       provider: "Z.ai",
-      name: "GLM 4.7 Flash",
-      inputPerMillion: 0.0605,
-      outputPerMillion: 0.4,
-      contextWindow: 131072,
+      name: "GLM 5.4",
+      inputPerMillion: 1.4,
+      outputPerMillion: 4.4,
+      contextWindow: 1048576,
+    },
+    {
+      id: "anthropic/claude-fable-5.2",
+      provider: "Anthropic",
+      name: "Claude Fable 5.2",
+      inputPerMillion: 8,
+      outputPerMillion: 40,
+      contextWindow: 1000000,
+    },
+    {
+      id: "openai/gpt-6.3-astra",
+      provider: "OpenAI",
+      name: "GPT-6.3 Astra",
+      inputPerMillion: 8,
+      outputPerMillion: 40,
+      contextWindow: 1050000,
+    },
+    {
+      id: "google/gemini-4-neon",
+      provider: "Google",
+      name: "Gemini 4 Neon",
+      inputPerMillion: 3,
+      outputPerMillion: 15,
+      contextWindow: 1048576,
     },
   ];
-  let model = "deepseek/deepseek-v4-flash";
+  let model = initialModel ?? modelDetails[0]?.id;
   await page.route("**/api/v1/team/**", async (route) => {
     if (route.request().method() === "OPTIONS") return route.fallback();
     const path = new URL(route.request().url()).pathname;

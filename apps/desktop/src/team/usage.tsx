@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Section, SettingsCard } from "@/views/settings-primitives";
+import { ModelLogo } from "./model-logo";
 import { useTeam } from "./state";
 
 // Keep sub-cent charges visible and never round an insufficient balance up to the minimum.
@@ -78,7 +79,8 @@ export function UsageSettings() {
               <ul className="divide-y">
                 {info.ledger.map((row, i) => (
                   <li key={i} className="flex items-center justify-between gap-3 px-4 py-3 text-ui">
-                    <div className="min-w-0">
+                    <ModelLogo model={row.model} size={18} />
+                    <div className="min-w-0 flex-1 wrap-anywhere">
                       <div className="font-medium">@{row.bot}</div>
                       <div className="mt-0.5 text-xs text-muted-foreground">
                         {new Date(row.at).toLocaleString([], {

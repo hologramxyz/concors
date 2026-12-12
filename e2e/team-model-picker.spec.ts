@@ -8,16 +8,39 @@ test("bot owners can compare providers, filter models and change a model without
   await page.getByPlaceholder("Message @chief").fill("Keep this draft");
   await button("Bot model").click();
   const picker = page.getByRole("dialog", { name: "Choose a model" });
-  await expect(picker.getByText("$0.0605")).toBeVisible();
+  const logos = picker.getByRole("group", { name: "Providers" }).locator("img");
+  await expect(logos).toHaveCount(6);
+  const sources = await logos.evaluateAll(async (images) =>
+    Promise.all(
+      images.map(async (image) => {
+        if (!(image instanceof HTMLImageElement)) throw new Error("Missing provider logo");
+        await image.decode();
+        return image.currentSrc;
+      }),
+    ),
+  );
+  expect(new Set(sources).size).toBe(6);
+  await expect(picker.getByText("$1.40")).toBeVisible();
+  await expect(picker.getByText("Gemini 4 Neon")).toBeInViewport({ ratio: 1 });
   await picker.getByRole("button", { name: /Moonshot AI/ }).click();
-  await expect(picker.getByText("GLM 4.7 Flash")).toHaveCount(0);
+  await expect(picker.getByText("GLM 5.4")).toHaveCount(0);
+  const moonshot = await picker
+    .getByRole("button", { name: /Moonshot AI/ })
+    .locator("img")
+    .getAttribute("src");
+  if (!moonshot) throw new Error("Missing Moonshot logo");
+  await expect(picker.getByRole("heading", { name: "Moonshot AI" }).locator("img")).toHaveAttribute(
+    "src",
+    moonshot,
+  );
   const search = picker.getByRole("searchbox");
   await search.fill("missing");
   await button("Clear filters").click();
   await search.fill("kimi");
   await search.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(button("Bot model")).toContainText("Kimi K2.7 Code");
+  await expect(button("Bot model")).toContainText("Kimi K3.1 Pro");
+  await expect(button("Bot model").locator("img")).toHaveAttribute("src", moonshot);
   await expect(page.getByPlaceholder("Message @chief")).toHaveValue("Keep this draft");
   await button("New bot").click();
   await page.getByPlaceholder("chief").fill("planner");
@@ -26,11 +49,26 @@ test("bot owners can compare providers, filter models and change a model without
   const providers = picker.getByRole("group", { name: "Providers" });
   await expect(providers).toBeVisible();
   expect(await providers.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await expect(picker.getByRole("button", { name: /DeepSeek V4 Flash/ })).toHaveAttribute(
+  await expect(providers.getByRole("button", { name: /Google/ })).toBeInViewport({ ratio: 1 });
+  await expect(picker.getByRole("button", { name: /DeepSeek V4\.1 Flash 1017/ })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await picker.getByText("GLM 4.7 Flash").click();
-  await expect(button("Model")).toContainText("GLM 4.7 Flash");
+  await picker.getByText("GLM 5.4").click();
+  await expect(button("Model")).toContainText("GLM 5.4");
   await expect(page.getByPlaceholder("chief")).toHaveValue("planner");
+});
+
+test("retired bots wait for an explicit replacement and show only available models", async ({
+  page,
+}) => {
+  const button = await openBot(page, true, "openai/gpt-5-mini");
+  await expect(button("Bot model")).toContainText("Replace model");
+  await button("Bot model").click();
+  const picker = page.getByRole("dialog", { name: "Choose a model" });
+  await expect(picker.getByRole("status")).toContainText("previous model is unavailable");
+  await expect(picker.getByText(/GPT-5 Mini/i)).toHaveCount(0);
+  await expect(picker.locator("section button[aria-pressed=true]")).toHaveCount(0);
+  await picker.getByText("GPT-6.3 Astra").click();
+  await expect(button("Bot model")).toContainText("GPT-6.3 Astra");
 });

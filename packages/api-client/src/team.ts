@@ -208,6 +208,11 @@ export const teamReaction = z.object({
   emoji: z.string(),
 });
 export type TeamReaction = z.infer<typeof teamReaction>;
+export const replySnapshot = z.object({
+  seq: z.number().int().nonnegative(),
+  text: z.string().max(8000),
+});
+export const replyFrame = z.union([replySnapshot, z.object({ done: z.literal(true) })]);
 export const roomView = z.object({
   typing: z
     .array(z.object({ userId: id, threadId: id.nullable(), expiresAt: z.iso.datetime() }))
@@ -230,7 +235,16 @@ export const roomView = z.object({
     }),
   ),
   reactions: z.array(teamReaction).default([]),
-  turns: z.array(z.object({ id, messageId: id, botId: id, status: z.string() })),
+  turns: z.array(
+    z.object({
+      id,
+      messageId: id,
+      botId: id,
+      status: z.string(),
+      // Present only for active turns on servers that support streaming.
+      stream: replySnapshot.optional(),
+    }),
+  ),
   actions: z.array(teamAction),
 });
 export type TeamRoomView = z.infer<typeof roomView>;

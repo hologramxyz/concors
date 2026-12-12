@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { TeamHome } from "@concors/api-client";
-import { Check, ChevronDown, LayoutGrid, Search } from "lucide-react";
+import { Check, ChevronDown, LayoutGrid, Search, TriangleAlert } from "lucide-react";
 import { cn } from "cn";
 import { describeAuthError } from "@/auth/auth-state";
 import { Button } from "@/components/ui/button";
@@ -57,6 +57,7 @@ export function ModelPicker({
   const [open, setOpen] = useState(false);
   const info = home.data;
   if (!info?.models.length) return null;
+  const retired = !info.models.includes(model);
   const name =
     info.modelDetails?.find((entry) => entry.id === model)?.name ?? shortModelName(model);
   return (
@@ -75,14 +76,21 @@ export function ModelPicker({
             placement === "field" && "h-9 w-full px-2.5",
           )}
         >
-          <ModelLogo model={model} size={15} />
+          {retired ? (
+            <TriangleAlert
+              aria-hidden="true"
+              className="size-4 text-amber-600 dark:text-amber-400"
+            />
+          ) : (
+            <ModelLogo model={model} size={15} />
+          )}
           <span className={cn("truncate", placement === "field" && "flex-1 text-left")}>
-            {name}
+            {retired ? "Replace model" : name}
           </span>
           <ChevronDown className="size-3.5 shrink-0 opacity-60" />
         </Button>
       </DialogTrigger>
-      <DialogContent size="wide" className="h-[min(36rem,90dvh)] gap-0 overflow-hidden p-0">
+      <DialogContent size="wide" className="h-[min(46rem,90dvh)] gap-0 overflow-hidden p-0">
         <ModelChoices
           home={info}
           current={model}
@@ -134,13 +142,19 @@ function ModelChoices({
     ...groups.map(([name, models]) => ({
       name,
       count: models.length,
-      icon: <ModelLogo model={models[0]?.id ?? name} size={16} />,
+      icon: <ModelLogo model={models[0]?.id ?? name} size={18} />,
     })),
   ];
   return (
     <>
       <div className="space-y-3 border-b px-5 py-4">
         <DialogTitle>Choose a model</DialogTitle>
+        {!home.models.includes(current) && (
+          <p role="status" className="text-ui text-muted-foreground">
+            This bot’s previous model is unavailable. Choose a replacement to resume chat and
+            automations.
+          </p>
+        )}
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -166,7 +180,7 @@ function ModelChoices({
         <div
           role="group"
           aria-label="Providers"
-          className="chat-scroll grid max-h-[35%] shrink-0 grid-cols-2 gap-1 overflow-x-hidden overflow-y-auto border-b bg-muted/25 p-2 sm:flex sm:max-h-none sm:w-48 sm:flex-col sm:border-r sm:border-b-0 sm:p-3"
+          className="chat-scroll grid max-h-[45%] shrink-0 grid-cols-2 gap-1 overflow-x-hidden overflow-y-auto border-b bg-muted/25 p-2 sm:flex sm:max-h-none sm:w-48 sm:flex-col sm:border-r sm:border-b-0 sm:p-3"
         >
           {filters.map(({ name, icon, count }) => (
             <button
@@ -174,7 +188,7 @@ function ModelChoices({
               type="button"
               aria-pressed={provider === name}
               onClick={() => setProvider(name)}
-              className="flex min-w-0 shrink-0 items-center gap-2 rounded-lg px-2 py-2 text-left text-ui hover:bg-muted aria-pressed:bg-foreground/10 aria-pressed:font-medium"
+              className="flex min-w-0 shrink-0 items-center gap-2 rounded-lg px-2 py-2 text-left text-ui hover:bg-muted aria-pressed:bg-foreground/10 aria-pressed:font-medium max-sm:first:col-span-2"
             >
               {icon}
               <span className="min-w-0 wrap-anywhere">{name || "All providers"}</span>
@@ -208,7 +222,7 @@ function ModelChoices({
             {matches.map(({ title, rows }) => (
               <section key={title} aria-label={title} className="mb-2">
                 <h3 className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-muted-foreground">
-                  <ModelLogo model={rows[0]?.id ?? title} size={15} /> {title}
+                  <ModelLogo model={rows[0]?.id ?? title} size={16} /> {title}
                 </h3>
                 {rows.map(({ id, name, details }) => (
                   <button
