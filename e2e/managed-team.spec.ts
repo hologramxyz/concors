@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, signedIn, test } from "./signed-in";
 import { seedProject } from "./support/projects";
 interface Person {
@@ -14,6 +14,20 @@ interface Person {
 interface Fixture {
   url: string;
   users: [Person, Person];
+}
+
+async function expectDialogFits(dialog: Locator) {
+  await expect
+    .poll(() =>
+      dialog.evaluate((root) =>
+        [root, ...root.querySelectorAll("*")].every(
+          (area) =>
+            (area !== root && getComputedStyle(area).overflowY !== "auto") ||
+            area.scrollWidth <= area.clientWidth,
+        ),
+      ),
+    )
+    .toBe(true);
 }
 async function connect(page: Page, fixture: Fixture, person: Person) {
   await signedIn(page, person.name, undefined, {
@@ -149,6 +163,10 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await button(page, "Customize character").click();
     const customizeDialog = page.locator("[data-team-bot-customize]");
     await expect(customizeDialog).toBeVisible();
+    const desktop = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 750 });
+    await expectDialogFits(customizeDialog);
+    if (desktop) await page.setViewportSize(desktop);
     await expect(customizeDialog.getByRole("radio", { name: "Flat" })).toBeChecked();
     const glass = customizeDialog.getByRole("radio", { name: "Glass" });
     await glass.press("Space");
@@ -265,6 +283,10 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await page.getByRole("button", { name: "Channel settings", exact: true }).click();
     const settingsDialog = page.locator("[data-team-channel-settings]");
     await expect(settingsDialog).toBeVisible();
+    await expectDialogFits(settingsDialog);
+    await settingsDialog.getByRole("tab", { name: /Members/ }).click();
+    await expectDialogFits(settingsDialog);
+    await settingsDialog.getByRole("tab", { name: "About" }).click();
     await settingsDialog.getByLabel("Topic").fill("Shipping v1 checklist");
     await settingsDialog.getByRole("button", { name: "Save changes" }).click();
     await expect(settingsDialog.getByRole("status")).toContainText("Saved");

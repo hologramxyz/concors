@@ -106,7 +106,7 @@ export function ChannelSettingsDialog({
         className="gap-0 overflow-hidden p-0 sm:max-w-lg"
         data-team-channel-settings=""
       >
-        <DialogHeader className="border-b px-5 pt-5 pb-0">
+        <DialogHeader className="border-b px-6 pt-5 pr-12">
           <DialogTitle className="flex items-center gap-1.5 text-base">
             {visibility === "private" ? (
               <Lock className="size-4 text-muted-foreground" />
@@ -147,7 +147,7 @@ export function ChannelSettingsDialog({
         {tab === "about" ? (
           <form
             onSubmit={(e) => void save(e)}
-            className="grid max-h-[70vh] gap-4 overflow-y-auto p-5"
+            className="grid max-h-[70dvh] grid-cols-1 gap-4 overflow-x-hidden overflow-y-auto p-6"
           >
             <label className="grid gap-1.5 text-ui">
               <span className="text-xs font-medium text-muted-foreground">Channel name</span>
@@ -179,6 +179,7 @@ export function ChannelSettingsDialog({
               <span className="text-xs font-medium text-muted-foreground">Description</span>
               <Textarea
                 name="description"
+                className="min-w-0 resize-y"
                 rows={2}
                 maxLength={1000}
                 placeholder="What is this channel for?"
@@ -190,7 +191,7 @@ export function ChannelSettingsDialog({
               />
             </label>
 
-            <fieldset disabled={!canChangeVisibility} className="grid gap-1.5">
+            <fieldset disabled={!canChangeVisibility} className="grid min-w-0 gap-1.5">
               <legend className="text-xs font-medium text-muted-foreground">Visibility</legend>
               {!canChangeVisibility && (
                 <p className="text-xs text-muted-foreground">
@@ -239,7 +240,7 @@ export function ChannelSettingsDialog({
               </div>
             </fieldset>
 
-            <fieldset className="grid gap-1.5">
+            <fieldset className="grid min-w-0 gap-1.5">
               <legend className="text-xs font-medium text-muted-foreground">
                 Unread indicators on this device
               </legend>
@@ -296,8 +297,8 @@ export function ChannelSettingsDialog({
             </DialogFooter>
           </form>
         ) : (
-          <div className="grid max-h-[70vh] gap-3 overflow-y-auto p-5">
-            <div className="flex items-center justify-between gap-2">
+          <div className="grid max-h-[70dvh] grid-cols-1 gap-3 overflow-x-hidden overflow-y-auto p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs text-muted-foreground">
                 {people.length} {people.length === 1 ? "person" : "people"}
                 {bots.length > 0 && ` · ${bots.length} ${bots.length === 1 ? "bot" : "bots"}`}
@@ -332,7 +333,7 @@ export function ChannelSettingsDialog({
                   <BotAvatar name={b.name} appearance={b.appearance} size={24} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 text-ui font-medium">
-                      <span>@{b.name}</span>
+                      <span className="truncate">@{b.name}</span>
                       <span className="rounded bg-muted px-1.5 py-px text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
                         Bot
                       </span>

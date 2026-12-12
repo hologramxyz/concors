@@ -28,7 +28,7 @@ import { shortModelName, useTeam } from "./state";
 
 const value = (f: FormData, key: string) => String(f.get(key) ?? "").trim();
 const values = (f: FormData, key: string) => f.getAll(key).map(String);
-const field = "grid gap-1.5 text-ui";
+const field = "grid min-w-0 grid-cols-1 gap-1.5 text-ui";
 
 /** A form that shows its own errors and stays put while it works. */
 function useSubmit(run: (form: FormData) => Promise<void>) {
@@ -69,17 +69,17 @@ function Choice({
 }) {
   return (
     <div className="flex items-center gap-2 rounded-lg pr-2 hover:bg-muted has-checked:bg-muted/60">
-      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-2 py-1.5 text-ui">
+      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-2 py-1.5 text-ui wrap-anywhere">
         <input
           type={type}
           name={name}
           value={id}
           defaultChecked={checked}
-          className="size-4 accent-[var(--foreground)]"
+          className="size-4 shrink-0 accent-[var(--foreground)]"
         />
         {children}
       </label>
-      {aside && <span className="shrink-0 truncate text-xs text-muted-foreground">{aside}</span>}
+      {aside && <span className="max-w-[45%] truncate text-xs text-muted-foreground">{aside}</span>}
     </div>
   );
 }
@@ -96,7 +96,7 @@ function Picker({
 }) {
   if (!people.length && !bots?.length) return null;
   return (
-    <fieldset className="grid gap-0.5">
+    <fieldset className="grid min-w-0 grid-cols-1 gap-0.5">
       {title && <legend className="mb-1 text-xs font-medium text-muted-foreground">{title}</legend>}
       {people.map((p) => (
         <Choice key={p.id} name="people" value={p.id} checked={selected.includes(p.id)}>
@@ -110,9 +110,9 @@ function Picker({
           name="bots"
           value={b.id}
           aside={
-            <span className="inline-flex items-center gap-1 font-mono">
+            <span className="flex items-center gap-1 font-mono">
               <ModelLogo model={b.model} size={12} />
-              {shortModelName(b.model)}
+              <span className="truncate">{shortModelName(b.model)}</span>
             </span>
           }
         >
@@ -216,13 +216,13 @@ export function ConversationDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
-        <form className="grid gap-4" onSubmit={onSubmit}>
+        <form className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
           {mode === "dm" && peers.length > 0 && (
-            <fieldset className="grid max-h-72 gap-0.5 overflow-y-auto">
+            <fieldset className="grid max-h-72 min-w-0 grid-cols-1 gap-0.5 overflow-y-auto">
               <legend className="sr-only">Recipient</legend>
               {peers.map((p) => (
                 <Choice key={p.id} type="radio" name="recipient" value={p.id}>
@@ -251,6 +251,7 @@ export function ConversationDialog({
                 <Textarea
                   required
                   name="instructions"
+                  className="min-w-0 resize-y"
                   maxLength={1800}
                   rows={3}
                   placeholder="Keep the release board current and ask a coding agent to review each PR."
@@ -279,7 +280,7 @@ export function ConversationDialog({
                   placeholder="What is this channel working on?"
                 />
               </label>
-              <fieldset className="grid gap-1.5">
+              <fieldset className="grid min-w-0 gap-1.5">
                 <legend className="text-ui">Visibility</legend>
                 <div className="grid grid-cols-2 gap-2">
                   {(
@@ -701,7 +702,7 @@ function ShareForm({
 }) {
   const { busy, error, onSubmit } = useSubmit((f) => onSave(values(f, "people")));
   return (
-    <form className="grid gap-4" onSubmit={onSubmit}>
+    <form className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
       <DialogHeader>
         <DialogTitle>Who can message @{bot.name}</DialogTitle>
         <DialogDescription>

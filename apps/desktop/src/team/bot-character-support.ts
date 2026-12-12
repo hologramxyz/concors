@@ -3,22 +3,23 @@ import { useEffect, useState } from "react";
 /** Smallest size (px) at which the 3D WebGL2 character draws; smaller marks use the same character’s glyph. */
 export const CHARACTER_MIN = 13;
 
-const motionQuery = () =>
-  typeof window === "undefined"
-    ? undefined
-    : window.matchMedia?.("(prefers-reduced-motion: reduce)");
-
-/** Whether Reduce Motion is enabled, tracking live system changes. */
-export function useReducedMotion() {
-  const [reduced, setReduced] = useState(() => motionQuery()?.matches ?? false);
+export function useMediaQuery(condition: string) {
+  const [matches, setMatches] = useState(
+    () => typeof window !== "undefined" && !!window.matchMedia?.(condition).matches,
+  );
   useEffect(() => {
-    const query = motionQuery();
+    const query = window.matchMedia?.(condition);
     if (!query) return;
-    const change = () => setReduced(query.matches);
+    const change = () => setMatches(query.matches);
+    change();
     query.addEventListener("change", change);
     return () => query.removeEventListener("change", change);
-  }, []);
-  return reduced;
+  }, [condition]);
+  return matches;
+}
+
+export function useReducedMotion() {
+  return useMediaQuery("(prefers-reduced-motion: reduce)");
 }
 
 /** Whether this browser can draw the WebGL2 character; checked once and cached. */

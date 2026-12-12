@@ -48,7 +48,7 @@ export function TaskEditor({
     >
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <form
-          className="grid min-w-0 gap-3 text-ui"
+          className="grid min-w-0 grid-cols-1 gap-3 text-ui"
           onKeyDown={(e) => {
             if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
               e.preventDefault();
@@ -139,6 +139,7 @@ export function TaskEditor({
           <label className="grid gap-1.5">
             Description
             <Textarea
+              className="min-w-0 resize-y"
               defaultValue={base.description ?? ""}
               name="description"
               placeholder="Add context, links, or acceptance criteria…"
@@ -146,7 +147,7 @@ export function TaskEditor({
               rows={3}
             />
           </label>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="grid gap-1.5">
               Status
               <select name="stage" className={selectClass} defaultValue={base.stage ?? "todo"}>

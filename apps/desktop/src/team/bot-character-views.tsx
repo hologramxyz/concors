@@ -37,7 +37,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { CHARACTER_MIN, canDrawCharacter, useReducedMotion } from "./bot-character-support";
+import {
+  CHARACTER_MIN,
+  canDrawCharacter,
+  useMediaQuery,
+  useReducedMotion,
+} from "./bot-character-support";
 
 const BODIES = [...defaultRegistry.bodies.values()];
 const PALETTES = [...defaultRegistry.palettes.values()];
@@ -52,7 +57,7 @@ const BODY_PENDING_MS = 150;
 const PENDING_OPACITY = 0.5;
 
 const GLYPH = "text-foreground";
-const GLYPH_GRID = "grid grid-cols-6 gap-1.5";
+const GLYPH_GRID = "grid grid-cols-6 gap-1.5 max-[380px]:grid-cols-4";
 const TILE =
   "mobile-tap-target relative flex min-w-0 cursor-pointer items-center justify-center rounded-lg border transition-colors hover:bg-muted/70 motion-reduce:transition-none has-checked:border-primary has-checked:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-default has-disabled:opacity-50";
 
@@ -297,8 +302,10 @@ export function TeamBotCustomizeDialog({
   onSave: (appearance: Record<string, unknown>) => Promise<void>;
   onClose: () => void;
 }) {
-  const phone = useContext(CompactLayoutContext);
-  const glyphSize = phone ? 44 : 40;
+  // The side-by-side layout needs a 400px control column plus room for the avatar.
+  const narrow = useMediaQuery("(max-width: 719px)");
+  const stacked = useContext(CompactLayoutContext) || narrow;
+  const glyphSize = stacked ? 44 : 40;
   const initialAppearance = useMemo(() => resolveBotAppearance(botName, stored), [botName, stored]);
   const [appearance, setAppearance] = useState<CharacterAppearance>(initialAppearance);
   const [pending, setPending] = useState(false);
@@ -356,9 +363,9 @@ export function TeamBotCustomizeDialog({
   const submitButton = (
     <Button
       type="submit"
-      size={phone ? "lg" : "xl"}
+      size={stacked ? "lg" : "xl"}
       disabled={!ready}
-      className={phone ? "w-full" : "w-full max-w-[280px]"}
+      className={stacked ? "w-full" : "w-full max-w-[280px]"}
     >
       {pending ? "Saving…" : "Save character"}
     </Button>
@@ -374,11 +381,11 @@ export function TeamBotCustomizeDialog({
       className="flex items-center justify-center rounded-full text-sm font-semibold text-white"
       style={{ width: size, height: size, background: paletteColor(appearance.palette) }}
     >
-      @{botName}
+      <span className="truncate">@{botName}</span>
     </div>
   );
 
-  const board = phone ? (
+  const board = stacked ? (
     <div
       data-bot-board=""
       className="flex max-h-[140px] min-w-0 shrink-0 flex-col items-center justify-center gap-1 rounded-lg bg-muted/50 p-2"
@@ -393,7 +400,7 @@ export function TeamBotCustomizeDialog({
           renderUnavailable={() => previewFallback(72)}
         />
       </div>
-      <div className="text-sm font-semibold">@{botName}</div>
+      <div className="max-w-full truncate text-sm font-semibold">@{botName}</div>
     </div>
   ) : (
     <div
@@ -414,7 +421,7 @@ export function TeamBotCustomizeDialog({
           renderUnavailable={() => previewFallback(120)}
         />
       </div>
-      <div className="text-base font-semibold">@{botName}</div>
+      <div className="max-w-full truncate text-base font-semibold">@{botName}</div>
       {errorMessage}
       {submitButton}
     </div>
@@ -441,7 +448,7 @@ export function TeamBotCustomizeDialog({
       </ChoiceGroup>
       <ChoiceGroup
         title="Color"
-        className={phone ? "grid grid-cols-6 justify-items-center" : "flex justify-between px-1"}
+        className={stacked ? "grid grid-cols-6 justify-items-center" : "flex justify-between px-1"}
       >
         {(group) =>
           PALETTES.map((palette) => (
@@ -538,13 +545,13 @@ export function TeamBotCustomizeDialog({
     >
       <DialogContent
         data-team-bot-customize=""
-        className={cn("overflow-hidden", !phone && "max-w-[820px] p-2")}
+        className={cn("overflow-hidden", !stacked && "max-w-[820px] p-2")}
         aria-describedby={undefined}
         showCloseButton={!pending}
       >
         <form
           className={cn(
-            phone
+            stacked
               ? "flex min-h-0 flex-1 flex-col"
               : "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_400px]",
           )}
@@ -561,7 +568,7 @@ export function TeamBotCustomizeDialog({
               .finally(() => setPending(false));
           }}
         >
-          {phone ? (
+          {stacked ? (
             <>
               <DialogHeader className="mb-4">
                 <DialogTitle>Customize @{botName}</DialogTitle>
