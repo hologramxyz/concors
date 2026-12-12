@@ -49,7 +49,7 @@ function Row({
             : "text-muted-foreground",
       )}
     >
-      <span className="flex size-4 shrink-0 items-center justify-center">{icon}</span>
+      <span className="flex h-4 min-w-4 shrink-0 items-center justify-center">{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {draft && !current && (
         <span title="Unsent draft">
@@ -200,7 +200,14 @@ export function TeamConversations({ active }: { active: boolean }) {
                   key={bot.id}
                   roomId={room?.id}
                   label={bot.name}
-                  icon={<BotAvatar name={bot.name} appearance={bot.appearance} size={18} />}
+                  icon={
+                    <BotAvatar
+                      name={bot.name}
+                      appearance={bot.appearance}
+                      size={24}
+                      className="-mx-0.5"
+                    />
+                  }
                   current={!!room && on(room.id)}
                   unread={!!room && !on(room.id) && isUnread(room, seen, user)}
                   onClick={() => void openBot(bot.id)}
