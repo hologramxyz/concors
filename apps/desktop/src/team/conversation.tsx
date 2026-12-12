@@ -617,17 +617,35 @@ export function TeamConversation({
         data-team-message={m.id}
         className={cn(
           "selectable group/msg relative rounded-lg transition-colors",
-          bot ? "mb-5" : "flex gap-3 px-2.5 hover:bg-muted/35",
-          !bot && (grouped ? "py-0.5" : "mt-2 py-1.5"),
+          bot
+            ? "mb-5"
+            : "grid grid-cols-[36px_minmax(0,1fr)_auto] items-start gap-x-2 px-3 hover:bg-muted/35",
+          !bot && (grouped ? "py-px" : "mt-3 py-1"),
           m.pinnedAt && "bg-amber-400/10",
           highlightedId === m.id && "bg-[color-mix(in_srgb,var(--link)_14%,transparent)]",
         )}
       >
+        {(m.pinnedAt || saved) && (
+          <div className="col-start-2 col-end-[-1] mb-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+            {m.pinnedAt && (
+              <>
+                <Pin size={12} />
+                Pinned
+              </>
+            )}
+            {saved && (
+              <>
+                <Bookmark className="text-[var(--link)]" size={12} />
+                Saved
+              </>
+            )}
+          </div>
+        )}
         {!bot && actions}
         {!bot && (
-          <div className="w-8 shrink-0 pt-0.5">
+          <div className="col-start-1 flex justify-center pt-0.5">
             {!grouped ? (
-              <AuthorAvatar author={author} size={32} />
+              <AuthorAvatar author={author} size={36} square />
             ) : (
               <time className="block text-center text-[10px] text-muted-foreground opacity-0 group-hover/msg:opacity-100">
                 {new Date(m.createdAt).toLocaleTimeString(undefined, {
@@ -642,25 +660,9 @@ export function TeamConversation({
         <div
           className={cn("min-w-0 flex-1", bot && mine && "flex flex-col items-end [&_form]:w-full")}
         >
-          {(m.pinnedAt || saved) && (
-            <div className="mb-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-              {m.pinnedAt && (
-                <>
-                  <Pin size={12} />
-                  Pinned
-                </>
-              )}
-              {saved && (
-                <>
-                  <Bookmark className="text-[var(--link)]" size={12} />
-                  Saved
-                </>
-              )}
-            </div>
-          )}
           {!bot && !grouped && (
-            <header className="mb-0.5 flex items-baseline gap-2">
-              <span className="font-semibold">
+            <header className="flex min-w-0 items-baseline gap-2 text-[15px] leading-5">
+              <span className="truncate font-bold">
                 {author
                   ? author.kind === "bot"
                     ? "@" + author.name
@@ -672,7 +674,9 @@ export function TeamConversation({
                   Bot
                 </span>
               )}
-              <time className="text-xs text-muted-foreground">{shortTime(m.createdAt)}</time>
+              <time dateTime={m.createdAt} className="shrink-0 text-xs text-muted-foreground">
+                {shortTime(m.createdAt)}
+              </time>
             </header>
           )}
           {m.deletedAt ? (
@@ -695,7 +699,11 @@ export function TeamConversation({
             m.text && (
               <div
                 data-team-text=""
-                className={bot && mine ? promptClass : "text-[14.5px] leading-relaxed break-words"}
+                className={
+                  bot && mine
+                    ? promptClass
+                    : "text-[15px] leading-[22px] break-words [&_pre]:mt-1 [&_pre]:rounded [&_pre]:px-2 [&_pre]:py-1.5 [&_pre]:text-[13px]"
+                }
               >
                 <MentionText text={m.text} view={view} />
                 {m.editedAt && (
