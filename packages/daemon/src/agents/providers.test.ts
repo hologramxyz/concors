@@ -1047,6 +1047,96 @@ it("marks a chat whose account hit its plan limit until a new turn or another ac
   if (activated.outcome.status !== "ok") throw new Error(activated.outcome.message);
   await expect.poll(() => c.agents[0]?.limit ?? null).toBeNull();
 });
+it("keeps an Antigravity chat's answers in place when agy replays its history", async () => {
+  // agy ends a prompt as soon as a steer arrives and streams both answers as one message, which
+  // the chat files under the steer; its history then saves them as two turns. Matched by number,
+  // reopening the chat copied the first answer to the bottom and wrote over the one shown.
+  const { c, id } = await setup();
+  await writeFile(join(directory, "agy" + (process.platform === "win32" ? ".cmd" : "")), "", {
+    mode: 0o755,
+  });
+  const result = await c.requestAgent(
+    {
+      kind: "switch-provider",
+      sessionId: id,
+      provider: "antigravity",
+      model: "fixture-antigravity",
+      expectedRevision: c.agents.find((a) => a.id === id)!.revision,
+    },
+    randomUUID(),
+  );
+  if (result.outcome.status !== "ok") throw new Error("Switch failed");
+  const chat = result.outcome.conversation.agent.id;
+  await expect.poll(() => c.agents.find((a) => a.id === chat)?.status).toBe("idle");
+  const thread = c.agents.find((a) => a.id === chat)!.threadId!;
+  const answer = "Rivers carve the stone.\n\nYou sent ???. What next?";
+  const request = TestAgentProvider.prototype.request;
+  const resumes: unknown[] = [];
+  const spy = vi.spyOn(TestAgentProvider.prototype, "request").mockImplementation(async function (
+    this: TestAgentProvider,
+    method,
+    params,
+  ) {
+    if (method === "turn/start") {
+      this.turnId = "streamed-turn";
+      const turn = { id: this.turnId, status: "inProgress", items: [] };
+      this.emit("turn/started", { turn });
+      setTimeout(() => {
+        this.emit("turn/nativeIdentity", { nativeTurnId: `acp:${thread}:1` });
+        this.emit("turn/nativeIdentity", { nativeTurnId: `acp:${thread}:2` });
+        this.emit("item/completed", {
+          item: { id: `acp:${thread}:2:message:1`, type: "agentMessage", text: answer },
+        });
+        this.finish();
+      }, 20);
+      return { turn };
+    }
+    if (method === "thread/resume") {
+      resumes.push(params);
+      return {
+        thread: {
+          id: thread,
+          turns: [
+            ["Write a poem", "Rivers carve the stone."],
+            ["???", "You sent ???. What next?"],
+          ].map(([prompt, reply], index) => ({
+            id: `acp:${thread}:${index + 1}`,
+            status: "completed",
+            items: [
+              {
+                id: `acp:${thread}:${index + 1}:user:0`,
+                type: "userMessage",
+                content: [{ type: "text", text: prompt }],
+              },
+              { id: `acp:${thread}:${index + 1}:message:1`, type: "agentMessage", text: reply },
+            ],
+          })),
+        },
+      };
+    }
+    return request.call(this, method, params);
+  });
+  try {
+    await c.requestAgent({ kind: "send", sessionId: chat, text: "Write a poem" }, randomUUID());
+    await expect.poll(() => c.agents.find((a) => a.id === chat)?.status).toBe("done");
+    const replies = async () => {
+      const read = await c.requestAgent({ kind: "read", sessionId: chat }, randomUUID());
+      if (read.outcome.status !== "ok") throw new Error(read.outcome.message);
+      return read.outcome.conversation.items
+        .filter((item) => item.kind === "assistant")
+        .map((item) => item.text);
+    };
+    expect(await replies()).toEqual([answer]);
+    // Restarts the agent, which resumes the session and replays it.
+    const reloaded = await c.requestAgent({ kind: "mcp-reload", sessionId: chat }, randomUUID());
+    expect(reloaded.outcome.status).toBe("ok");
+    expect(await replies()).toEqual([answer]);
+    // The resumed session numbers its turns after the two this chat already showed.
+    expect(resumes.at(-1)).toMatchObject({ threadId: thread, turnFloor: 2 });
+  } finally {
+    spy.mockRestore();
+  }
+});
 it("offers /clear in an Antigravity chat although it runs on the shared ACP engine", async () => {
   const { c, id } = await setup();
   await writeFile(join(directory, "agy" + (process.platform === "win32" ? ".cmd" : "")), "", {

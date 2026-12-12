@@ -241,6 +241,26 @@ jobs:
           name: mobile-browser-evidence-${{ matrix.suite }}-${{ matrix.shard }}
           path: apps/mobile/test-results/
 
+  # Renders every Storybook story in headless Chromium: a story that throws, a failing `play`
+  # interaction, or an accessibility violation fails the job. See docs/storybook.md.
+  storybook:
+    name: Storybook stories
+    if: inputs.release != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: scripts/install-playwright-chromium.sh
+      - run: pnpm --filter @concors/desktop test:stories
+      # Catches a story or addon that renders in tests but breaks the static build.
+      - run: pnpm --filter @concors/desktop storybook:build
+
   terminal-platforms:
     name: Terminal runtime (${{ matrix.os }})
     strategy:

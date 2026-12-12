@@ -1,5 +1,5 @@
 import { lazy, Suspense, useContext, useEffect, useState, useSyncExternalStore } from "react";
-import { RefreshCw, Save, WrapText, Search, Ellipsis, Copy, X } from "lucide-react";
+import { RefreshCw, Save, WrapText, Search, Ellipsis, Copy, X, Globe } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -21,6 +21,9 @@ import { previewKind } from "./preview-kind";
 import { VideoFileTab } from "./video-tab";
 import { useFileRequest } from "./use-file-request";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
+import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { canOpenPages, openPage } from "@/tauri/open-page";
+import { isHtmlPath, projectPage } from "./html-page";
 const CodeEditor = lazy(loadCodeEditor);
 
 export function FileTabLabel({ file }: { file: OpenFile }) {
@@ -103,6 +106,24 @@ function TextFileTab({ file }: { file: OpenFile }) {
     };
   }, [file.document, available, request]);
   const dirty = state.base !== null && state.content !== state.base.content;
+  const connection = useContext(TerminalConnectionContext);
+  const [opening, setOpening] = useState(false);
+  // The page as it is in the editor, drafts included, with the files beside it from the machine.
+  const openInBrowser = () => {
+    if (!connection || !available) return;
+    setOpening(true);
+    const target = { ...file.document.target, directory: file.directory };
+    openPage(
+      file.path.split("/").pop() || "page.html",
+      projectPage(connection, target, state.base ? state.content : undefined),
+    )
+      .catch((cause: unknown) =>
+        prompts.notify(
+          cause instanceof Error ? cause.message : "Could not open this page in your browser.",
+        ),
+      )
+      .finally(() => setOpening(false));
+  };
   const save = () => {
     if (available) void file.document.save(request);
   };
@@ -129,6 +150,17 @@ function TextFileTab({ file }: { file: OpenFile }) {
             onClick={() => setMode({ preview: !preview, navigation: file.navigation })}
           >
             {preview ? "Edit source" : "Preview"}
+          </Button>
+        )}
+        {isHtmlPath(file.path) && canOpenPages && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={!available || opening}
+            onClick={openInBrowser}
+          >
+            <Globe />
+            {opening ? "Opening…" : "Open in browser"}
           </Button>
         )}
         {compact ? (

@@ -488,3 +488,23 @@ it("keeps what it tracked when an older daemon's read does not report sub-agents
   await history.resume();
   expect(history.getSnapshot().subAgents.map((entry) => entry.id)).toEqual(["sub-5"]);
 });
+it("keeps showing the chat while a changed history reloads, then replaces it whole", async () => {
+  const { history, read, page } = fixture();
+  await history.load("latest");
+  const shown = history.getSnapshot();
+  const pending = deferred<AgentConversation>();
+  read.mockImplementationOnce(() => pending.promise);
+  history.invalidate({ ...agent, historyRevision: 1 });
+  // Emptying the window here dropped a reader mid-chat to its top until the machine answered.
+  expect(history.getSnapshot().items).toBe(shown.items);
+  expect(history.getSnapshot().reset).toBe(shown.reset);
+  // Items of the new history wait for its page, as do the window's edges.
+  history.receive(item(900));
+  expect(history.getSnapshot().items).toBe(shown.items);
+  await history.load("earlier");
+  await expect(history.reveal(10)).rejects.toThrow("Conversation changed");
+  expect(read).toHaveBeenCalledTimes(2);
+  pending.resolve({ ...page(), agent: { ...agent, historyRevision: 1 }, items: [item(900)] });
+  await vi.waitFor(() => expect(history.getSnapshot().items).toEqual([item(900)]));
+  expect(history.getSnapshot().reset).toBe(shown.reset + 1);
+});
