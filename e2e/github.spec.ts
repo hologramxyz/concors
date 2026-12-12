@@ -643,6 +643,66 @@ test("GitHub avatar is shared by the sidebar and settings without loading reposi
   await expect(avatar).toHaveCount(0);
 });
 
+test("the sidebar and settings keep the signed-in team member's photo when GitHub differs", async ({
+  page,
+}) => {
+  await signedIn(page, "Maya", undefined, { teamPilot: true });
+  await githubApi(page);
+  const image = "https://github.com/maya.png?size=96";
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/v1/team/**", async (route) => {
+    if (route.request().method() === "OPTIONS") return route.fallback();
+    if (new URL(route.request().url()).pathname.endsWith("/studio")) {
+      await pending;
+      return route.fulfill({
+        json: {
+          members: [
+            { id: "other", name: "Maya", image: "https://github.com/other.png" },
+            { id: "e2e-user", name: "Maya", image },
+          ],
+          rooms: [],
+          bots: [],
+          tasks: [],
+          artifacts: [],
+          pulls: [],
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        teams: [{ id: "studio", name: "Studio", owner: "e2e-user" }],
+        models: [],
+        invitations: [],
+        held: 0,
+        spent: 0,
+        turnReserve: 250000,
+        micros: 0,
+        ledger: [],
+      },
+    });
+  });
+  await page.goto("/");
+  const account = page.getByRole("button", { name: "Account: Maya" });
+  const avatar = account.locator("[data-account-avatar]");
+  await expect(avatar).toHaveAttribute("data-loading", "true");
+  await expect(avatar.locator("img")).toHaveCount(0);
+  release();
+  await expect(avatar.locator("img")).toHaveAttribute("src", image);
+  await page.locator("html").evaluate((el) => el.setAttribute("data-corner-style", "square"));
+  await expect(avatar).toHaveCSS("border-radius", "0px");
+  await account.click();
+  await expect(page.getByRole("menu").locator('[data-team-avatar="other"]')).toHaveCSS(
+    "border-radius",
+    "0px",
+  );
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("group", { name: "GitHub integration" })).toContainText("Connected");
+  await expect(page.locator("[data-account-avatar] img")).toHaveAttribute("src", image);
+});
+
 test("connecting GitHub updates the profile and sidebar avatar without a reload", async ({
   page,
 }) => {

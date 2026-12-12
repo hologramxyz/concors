@@ -58,6 +58,10 @@ export interface FileToSave {
   mime: string;
   data: string | Uint8Array;
 }
+/** The phone has no system folder window; Open folder there uses the in-app browser. */
+export async function pickFolder(): Promise<never> {
+  throw new Error("No system folder window on the phone");
+}
 export async function saveFile(): Promise<never> {
   throw new Error("Save files from the Concors desktop app.");
 }

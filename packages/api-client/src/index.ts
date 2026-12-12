@@ -113,3 +113,20 @@ export {
 } from "./github.ts";
 
 export { MachineIconSchema } from "./machine-icon.ts";
+export type {
+  TeamHome,
+  TeamAutomation,
+  TeamAutomationCommand,
+  TeamView,
+  TeamRoomView,
+  TeamMessage,
+  TeamReaction,
+  TeamBinding,
+  TeamCommand,
+  TeamOperation,
+  TeamAction,
+  TeamCard,
+  TaskStage,
+} from "./team.ts";
+
+export { teamCommandSchema } from "./team.ts";

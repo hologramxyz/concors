@@ -1,4 +1,3 @@
-import type { SupervisorReference } from "@/supervisor/reference-text";
 import {
   createContext,
   useCallback,
@@ -25,7 +24,6 @@ export interface ComposerAttempt {
   operation: Extract<AgentOperation, { kind: "send" | "queue-add" | "steer" }>;
 }
 interface Draft extends InputDraft {
-  references?: SupervisorReference[] | undefined;
   queue: InputDraft[];
   uncertain: boolean;
   busy: boolean;
@@ -61,7 +59,6 @@ function save(store: DraftStore, id: string, storageKey: string | null, draft: D
   if (
     !draft.message &&
     !draft.attachments.length &&
-    !draft.references?.length &&
     !draft.queue.length &&
     !draft.uncertain &&
     !draft.busy
@@ -77,7 +74,6 @@ function save(store: DraftStore, id: string, storageKey: string | null, draft: D
         draft: {
           ...saveable(draft),
           queue: draft.queue.map(saveable),
-          references: draft.references,
         },
         attempt: attempt ? { ...attempt, draft: saveable(attempt.draft) } : null,
       });
@@ -101,16 +97,14 @@ export function moveAgentDraft(
   const key = (id: string) => (machineId ? draftStorageKey(machineId, id) : null);
   const source = store.values.get(from);
   const target = store.values.get(to) ?? empty;
-  if (!source || (!source.message && !source.attachments.length && !source.references?.length))
-    return;
-  if (target.message || target.attachments.length || target.references?.length) return;
+  if (!source || (!source.message && !source.attachments.length)) return;
+  if (target.message || target.attachments.length) return;
   save(store, to, key(to), {
     ...target,
     message: source.message,
     attachments: source.attachments,
-    references: source.references,
   });
-  save(store, from, key(from), { ...source, message: "", attachments: [], references: [] });
+  save(store, from, key(from), { ...source, message: "", attachments: [] });
   notify(store, to);
   notify(store, from);
 }
@@ -185,7 +179,6 @@ export function useAgentDraft(connection: object | null, id: string, machineId?:
   return {
     draft: value.message,
     attachments: value.attachments,
-    references: value.references,
     queue: value.queue,
     uncertain: value.uncertain,
     busy: value.busy,
@@ -194,11 +187,6 @@ export function useAgentDraft(connection: object | null, id: string, machineId?:
       update((prior) => ({
         ...prior,
         message: typeof next === "function" ? next(prior.message) : next,
-      })),
-    setReferences: (next: SetStateAction<SupervisorReference[]>) =>
-      update((prior) => ({
-        ...prior,
-        references: typeof next === "function" ? next(prior.references ?? []) : next,
       })),
     setAttachments: (next: SetStateAction<DraftAttachment[]>) =>
       update((prior) => ({

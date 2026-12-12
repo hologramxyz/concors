@@ -1,18 +1,3 @@
-import {
-  MAX_SUPERVISOR_REFERENCES,
-  insertMention,
-  mentionGroups,
-  mentionQuery,
-  mentionRanges,
-  mentionedReferences,
-  splitSupervisorReferences,
-  withSupervisorReferences,
-  type SupervisorReference,
-} from "@/supervisor/reference-text";
-import { SupervisorReferencePicker } from "@/supervisor/references";
-import { MentionMenu } from "@/supervisor/mention-menu";
-import { useMentionBackdrop } from "./use-mention-backdrop";
-import { SupervisorClosedReferences, SupervisorReferences } from "@/supervisor/reference-context";
 import { AgentDraftScopeContext, useAgentDraft, type InputDraft as Draft } from "./draft";
 import { NO_RECALL, recallStep, type PromptRecall } from "./prompt-history";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -42,7 +27,6 @@ import {
   MAX_AGENT_IMAGE_BYTES,
   MAX_MESSAGE_ATTACHMENTS,
   MAX_UPLOAD_BYTES,
-  SUPERVISOR_AGENT_SETTINGS_CAPABILITY,
   type AgentInfo,
   type AgentSettings,
   type AgentAttachment,
@@ -61,11 +45,7 @@ import { usageView } from "./context-window";
 import { usePlanUsage } from "./use-plan-usage";
 import { AgentModelPicker } from "./model-picker";
 import { useModelMenuActions } from "./model-menu-actions";
-import {
-  mentionAtCaret,
-  modelMenuFooter,
-  nativeComposerControls,
-} from "./native-composer-controls";
+import { modelMenuFooter, nativeComposerControls } from "./native-composer-controls";
 import { accountName } from "./account-name";
 import { useProviderUpdate } from "./provider-update-state";
 import { openExternal } from "@/tauri/open-external";
@@ -74,12 +54,7 @@ import { useClippedControls } from "./use-clipped-controls";
 import { useComposerWheel } from "./composer-wheel";
 import { useTextareaAutosize } from "./use-textarea-autosize";
 import { FastModeToggle } from "./fast-mode-toggle";
-import {
-  codexPermissionModes,
-  effortName,
-  hasComposerOptions,
-  supervisorApprovalOption,
-} from "./composer-options";
+import { codexPermissionModes, effortName, hasComposerOptions } from "./composer-options";
 import { isNewChatStarting } from "./context";
 import { findAgentModel } from "@concors/protocol";
 import { useAgentModelSelection } from "./use-model-selection";
@@ -156,8 +131,6 @@ export function AgentComposer({
   /** The prompts sent in this chat, oldest first, which Up and Down bring back. */
   history?: readonly string[];
 }) {
-  const references = useContext(SupervisorReferences);
-  const closedReferences = useContext(SupervisorClosedReferences);
   const connection = useContext(TerminalConnectionContext);
   const compact = useContext(CompactLayoutContext);
   const visible = useContext(TabVisibility);
@@ -169,18 +142,12 @@ export function AgentComposer({
   const [editAck, setEditAck] = useState(0);
   const [recall, setRecall] = useState<PromptRecall>(NO_RECALL);
   const nativeEditSequence = useRef(0);
-  // The phone's Mention drawer, opened from the native toolbar: where the caret was, and where it
-  // goes when the field comes back.
-  const [mentionAt, setMentionAt] = useState<number | null>(null);
-  const [refocus, setRefocus] = useState<number | undefined>();
   const nativeField = useRef<HTMLDivElement>(null);
   const expanded = native ? nativeExpanded : webExpanded;
   const [keyboardHelp, setKeyboardHelp] = useState(false);
   const {
     draft,
     setDraft,
-    references: selectedReferences,
-    setReferences,
     attachments,
     setAttachments,
     queue,
@@ -206,7 +173,6 @@ export function AgentComposer({
     picker = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
-  const mentionBackdrop = useRef<HTMLDivElement>(null);
   useClippedControls(toolbar, !compact);
   useComposerWheel(form, !compact);
   const shortcutLabel = useShortcutLabels();
@@ -321,11 +287,6 @@ export function AgentComposer({
     () => !!form.current?.closest("[data-pane-id]")?.contains(document.activeElement),
   );
   useTextareaAutosize(textarea, draft, visible && !native && !dictation.active, expanded);
-  // Live mentions are tinted on a copy of the message drawn behind the box, which stays the
-  // real input: the words, caret, selection and copying are all the box's own.
-  const tinting = !native && references.length > 0;
-  useMentionBackdrop(textarea, mentionBackdrop, tinting);
-  const tinted = tinting ? mentionRanges(draft, selectedReferences ?? []) : [];
   // The dictated words were added at the end, so restore the caret and show the end.
   useLayoutEffect(() => {
     const el = textarea.current;
@@ -347,43 +308,6 @@ export function AgentComposer({
     }
   }, [dictation.active, visible, connected, busy, uncertain, agent.threadId]);
   useComposerMotion(form, compact && !native, expanded);
-  // A mention is written into the message as `@Name`; its reference keeps the ID, so it still
-  // resolves after a rename. Only references whose `@Name` is still in the text are sent.
-  const remember = (reference: SupervisorReference) => {
-    if (selectedReferences?.some((ref) => ref.kind === reference.kind && ref.id === reference.id))
-      return true;
-    if ((selectedReferences?.length ?? 0) >= MAX_SUPERVISOR_REFERENCES) {
-      setError("Mention up to eight agents or workspaces per message.");
-      return false;
-    }
-    setReferences((refs) => [...refs, reference]);
-    return true;
-  };
-  // The phone app's native field cannot open a menu as `@` is typed, so its toolbar has an "@" that
-  // opens the names in a drawer. The chosen one goes where the caret was.
-  const mentionable = native && references.length > 0;
-  const mentionDisabled = !connected || busy || uncertain || !!deferred;
-  const mentionPicker = mentionable && (
-    <SupervisorReferencePicker
-      references={references}
-      closed={closedReferences}
-      open={mentionAt !== null}
-      onOpenChange={(open) => {
-        if (open || mentionAt === null) return;
-        setMentionAt(null);
-        // Picking a name has already said where the caret goes.
-        setRefocus((at) => at ?? mentionAt);
-      }}
-      onSelect={(reference) => {
-        if (mentionAt === null) return;
-        const next = mentionAtCaret(draft, mentionAt, reference.label);
-        if (next && remember(reference)) {
-          setDraft(next.text);
-          setRefocus(next.caret);
-        }
-      }}
-    />
-  );
   const configure = async (next: AgentSettings) => {
     if (!connection || !advanced) return;
     setConfiguring(true);
@@ -492,14 +416,12 @@ export function AgentComposer({
         queueMessage: (value) => {
           setQueue((q) => [...q, value]);
           setDraft("");
-          setReferences([]);
           setAttachments([]);
         },
         submitMessage: () => send(input, steering),
         clearDraft: () => {
           if (!queued) {
             setDraft("");
-            setReferences([]);
             setAttachments([]);
           }
         },
@@ -532,19 +454,7 @@ export function AgentComposer({
       setDeferred({ alternate });
       return Promise.resolve(undefined);
     }
-    const message =
-      agent.supervisor && input.message.trim() && !input.message.trimStart().startsWith("/")
-        ? withSupervisorReferences(
-            input.message,
-            mentionedReferences(input.message, selectedReferences ?? []),
-          )
-        : input.message;
-    // Mentions add their references after the text, which can take a message past the daemon's
-    // limit, measured as it measures it: trimmed.
-    if (message !== input.message && message.trim().length > 16000) {
-      setError("Shorten your message or mention fewer agents before sending.");
-      return Promise.resolve(undefined);
-    }
+    const message = input.message;
     return submit(
       { ...input, message },
       false,
@@ -578,55 +488,6 @@ export function AgentComposer({
       ? []
       : matchCommands(agent.controls?.commands ?? [], slashTyped);
   const slashIndex = Math.min(slashActive, slashCommands.length - 1);
-  // `@` opens the mention list as `/` opens commands; Escape hides it for that exact draft.
-  const [caret, setCaret] = useState(0);
-  const [mentionDismissed, setMentionDismissed] = useState<string | null>(null);
-  const [mentionActive, setMentionActive] = useState(0);
-  const mentionTyped =
-    references.length && !native && !dictation.active && mentionDismissed !== draft
-      ? mentionQuery(draft, caret)
-      : null;
-  // The list keeps the order it opened with: agents re-sort by activity as they work, and the
-  // highlighted row must stay the one the person arrowed to.
-  const [mentionOrder, setMentionOrder] = useState<readonly SupervisorReference[] | null>(null);
-  // Closed chats wait under a fold the person can open; it shuts again with the list.
-  const [mentionClosedOpen, setMentionClosedOpen] = useState<boolean | null>(null);
-  if (mentionTyped && !mentionOrder) setMentionOrder(references);
-  if (!mentionTyped && mentionOrder) setMentionOrder(null);
-  if (!mentionTyped && mentionClosedOpen !== null) setMentionClosedOpen(null);
-  const mentionList = mentionTyped
-    ? mentionGroups(
-        mentionOrder ?? references,
-        closedReferences,
-        mentionTyped.query,
-        mentionClosedOpen,
-      )
-    : null;
-  // The keys move through every row in view, the closed ones too once they show.
-  const mentionMatches = mentionList?.rows ?? [];
-  const mentionIndex = Math.min(mentionActive, mentionMatches.length - 1);
-  // Where the caret goes once the chosen mention is in the box. It is placed as the new text
-  // commits, before the next key is handled: a frame later, keys typed in between would land at
-  // the end and the caret would then jump back before them.
-  const mentionCaret = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    const at = mentionCaret.current;
-    const field = textarea.current;
-    if (at === null || !field) return;
-    mentionCaret.current = null;
-    field.focus();
-    field.setSelectionRange(at, at);
-  }, [draft]);
-  const chooseMention = (reference: SupervisorReference) => {
-    if (!mentionTyped || !remember(reference)) return;
-    const next = insertMention(draft, mentionTyped.start, caret, reference.label);
-    setDraft(next.text);
-    setCaret(next.caret);
-    setMentionActive(0);
-    // The finished `@Name ` would match itself; the list returns once something else is typed.
-    setMentionDismissed(next.text);
-    mentionCaret.current = next.caret;
-  };
   const chooseCommand = (command: AgentCommand, complete = false) => {
     setSlashActive(0);
     if (complete || needsArguments(command)) {
@@ -836,13 +697,6 @@ export function AgentComposer({
     : undefined;
   const effortModel = findAgentModel(nativeModels.currentModels, nativeModels.selection.value);
   const controlsDisabled = !advanced || !connected || busy || configuring;
-  const canDelegateApprovals =
-    !!agent.supervisor &&
-    (agent.engine ?? agent.provider) === "codex" &&
-    connection?.state.status === "ready" &&
-    !!connection.state.daemon.capabilities?.includes(SUPERVISOR_AGENT_SETTINGS_CAPABILITY);
-  const toggleApprovalDelegation = () =>
-    void configure({ ...settings, delegateApprovals: !settings.delegateApprovals });
   // Same conditions as the attach button; while they fail, the window refuses the drop.
   const canDrop =
     !!advanced &&
@@ -891,7 +745,6 @@ export function AgentComposer({
         settings,
         effortModel,
         disabled: controlsDisabled,
-        canDelegateApprovals,
         modelDisabled: controlsDisabled || agent.status === "starting" || nativeModels.switching,
         providers: nativeModels.providers,
         page: nativeProvider,
@@ -911,8 +764,7 @@ export function AgentComposer({
             })
           : [],
       }),
-      mention: mentionable,
-      refocus,
+      mention: false,
       dictationHelp,
       usage: usageView(agent, planUsage),
       billing: billingView(agent.controls?.billing),
@@ -932,7 +784,6 @@ export function AgentComposer({
         }
       } else if (event.kind === "focus") {
         setNativeExpanded(event.focused);
-        if (event.focused) setRefocus(undefined);
       } else if (event.kind === "height") setNativeHeight(event.height);
       else if (event.kind === "attachments") {
         if (!advanced || !connected || busy || attaching || uncertain) return;
@@ -964,13 +815,6 @@ export function AgentComposer({
         } else if (event.control === "context" || event.control === "context-refresh") {
           // Like the desktop popover: plan usage is read while the sheet is open, not before.
           planUsage.refresh(agent.id, event.control === "context-refresh");
-        } else if (event.control === "mention") {
-          const text = event.text ?? draft;
-          const at = Math.min(Math.max(0, Number(event.value) || 0), text.length);
-          setRefocus(undefined);
-          // Without the drawer the field must still come back, or it stays waiting for it.
-          if (mentionable && !mentionDisabled) setMentionAt(at);
-          else setRefocus(at);
         } else if (event.control === "model-open") {
           // Like the desktop menu: it opens on the current provider, and asks then if it's signed in.
           setNativeProviderPage(agent.provider);
@@ -1010,12 +854,6 @@ export function AgentComposer({
             (!value || effortModel?.efforts?.includes(value))
           )
             void configure({ ...settings, effort: value || null });
-          else if (
-            event.control === "mode" &&
-            value === "delegate-approvals" &&
-            canDelegateApprovals
-          )
-            toggleApprovalDelegation();
           else if (
             event.control === "mode" &&
             (agent.engine ?? agent.provider) === "codex" &&
@@ -1200,12 +1038,8 @@ export function AgentComposer({
                   <Shield className="size-4" />
                 ),
             })),
-            ...(canDelegateApprovals ? [supervisorApprovalOption(settings.delegateApprovals)] : []),
           ]}
-          onSelect={(mode) => {
-            if (mode === "delegate-approvals" && canDelegateApprovals) toggleApprovalDelegation();
-            else void configure({ ...settings, mode: mode as AgentSettings["mode"] });
-          }}
+          onSelect={(mode) => void configure({ ...settings, mode: mode as AgentSettings["mode"] })}
         />
       )}
     </>
@@ -1262,8 +1096,7 @@ export function AgentComposer({
     >
       <span className="text-muted-foreground">Queued</span>
       <span className="min-w-0 flex-1 truncate">
-        {splitSupervisorReferences(entry.text).text ||
-          entry.attachments.map((a) => a.name).join(", ")}
+        {entry.text || entry.attachments.map((a) => a.name).join(", ")}
       </span>
       {compact && <QueuePosition index={i} count={all.length} />}
       {queueSteer && canSteer(entry.text, entry.attachments.length) && (
@@ -1345,8 +1178,7 @@ export function AgentComposer({
               >
                 <span className="text-muted-foreground">Queued</span>
                 <span className="min-w-0 flex-1 truncate">
-                  {splitSupervisorReferences(entry.message).text ||
-                    entry.attachments.map((a) => a.name).join(", ")}
+                  {entry.message || entry.attachments.map((a) => a.name).join(", ")}
                 </span>
                 {compact && <QueuePosition index={i} count={queue.length} />}
                 {!active && !busy && !uncertain && (
@@ -1507,7 +1339,6 @@ export function AgentComposer({
               ))}
             </div>
           )}
-          {mentionPicker}
           {dictation.active ? (
             <DictationRecording
               state={dictation}
@@ -1526,26 +1357,6 @@ export function AgentComposer({
             </>
           ) : (
             <>
-              {tinting && (
-                <div
-                  ref={mentionBackdrop}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute overflow-hidden text-transparent select-none"
-                >
-                  {tinted.flatMap((range, index) => [
-                    draft.slice(tinted[index - 1]?.end ?? 0, range.start),
-                    <span
-                      key={range.start}
-                      className="rounded-sm bg-muted box-decoration-clone shadow-[-1px_0_var(--color-muted),1px_0_var(--color-muted)]"
-                    >
-                      {draft.slice(range.start, range.end)}
-                    </span>,
-                  ])}
-                  {draft.slice(tinted.at(-1)?.end ?? 0)}
-                  {/* A box ending in a line break shows an empty last line; so does this. */}
-                  {draft.endsWith("\n") && "\u200b"}
-                </div>
-              )}
               <textarea
                 ref={textarea}
                 data-agent-composer
@@ -1562,12 +1373,9 @@ export function AgentComposer({
                 readOnly={!!deferred}
                 onChange={(e) => {
                   setDraft(e.target.value);
-                  setCaret(e.target.selectionStart);
                   setSlashActive(0);
-                  setMentionActive(0);
                   dictation.dismissError();
                 }}
-                onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
                 onPaste={(e) => {
                   if (deferred) return;
                   if (e.clipboardData.files.length) {
@@ -1584,29 +1392,6 @@ export function AgentComposer({
                       setDeferred(null);
                     } else if (e.key === "Enter") e.preventDefault();
                     return;
-                  }
-                  const mention = mentionMatches[mentionIndex];
-                  if (mention && !e.nativeEvent.isComposing) {
-                    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                      e.preventDefault();
-                      // Like commands, the list stacks upward from the best match.
-                      const step = e.key === "ArrowUp" ? 1 : -1;
-                      setMentionActive(
-                        (mentionIndex + step + mentionMatches.length) % mentionMatches.length,
-                      );
-                      return;
-                    }
-                    if ((e.key === "Enter" && !e.shiftKey) || (e.key === "Tab" && !e.shiftKey)) {
-                      e.preventDefault();
-                      chooseMention(mention);
-                      return;
-                    }
-                    if (e.key === "Escape") {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setMentionDismissed(draft);
-                      return;
-                    }
                   }
                   const command = slashCommands[slashIndex];
                   if (command && !e.nativeEvent.isComposing) {
@@ -1653,10 +1438,7 @@ export function AgentComposer({
                       e.preventDefault();
                       setRecall(step.recall);
                       // Replacing a text box's value puts the caret at its end, as a shell does.
-                      const recalled = splitSupervisorReferences(step.draft);
-                      setDraft(recalled.text);
-                      if (agent.supervisor && recalled.references.length)
-                        setReferences(recalled.references);
+                      setDraft(step.draft);
                       return;
                     }
                   }
@@ -1866,18 +1648,6 @@ export function AgentComposer({
           onActive={setSlashActive}
           onChoose={(command) => chooseCommand(command)}
           onDismiss={() => setSlashDismissed(draft)}
-        />
-        <MentionMenu
-          anchor={form}
-          matches={mentionMatches}
-          closedFrom={mentionList?.closedMatches ? mentionList.open.length : null}
-          closedOpen={!!mentionList?.closedOpen}
-          onToggleClosed={() => setMentionClosedOpen(!mentionList?.closedOpen)}
-          active={mentionIndex}
-          surface={owner}
-          onActive={setMentionActive}
-          onChoose={chooseMention}
-          onDismiss={() => setMentionDismissed(draft)}
         />
         {compact && expanded && keyboardHelp && dictationHelp && (
           <p role="status" className="px-2 text-xs text-muted-foreground">

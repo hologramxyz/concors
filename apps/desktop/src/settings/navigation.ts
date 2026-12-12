@@ -1,15 +1,19 @@
 import {
   Bell,
+  ChartNoAxesColumn,
   Info,
   CreditCard,
   KeyRound,
   Keyboard,
   Palette,
   UserRound,
+  UsersRound,
   Cloud,
   Users,
   Plug,
   Puzzle,
+  Clock,
+  Webhook,
   type LucideIcon,
 } from "lucide-react";
 
@@ -24,6 +28,10 @@ export type SettingsPage =
   | "subscriptions"
   | "machines"
   | "billing"
+  | "team"
+  | "usage"
+  | "schedules"
+  | "webhooks"
   | "ssh-keys"
   | "about";
 
@@ -49,6 +57,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     label: "Personal",
     items: [
       ACCOUNT_SETTINGS_ITEM,
+      { page: "usage", label: "Usage", icon: ChartNoAxesColumn },
       { page: "appearance", label: "Appearance", icon: Palette },
       { page: "shortcuts", label: "Shortcuts", icon: Keyboard },
       { page: "notifications", label: "Notifications", icon: Bell },
@@ -58,6 +67,9 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     label: "Workspace",
     items: [
       { page: "machines", label: "Machines", icon: Cloud },
+      { page: "team", label: "Team", icon: UsersRound },
+      { page: "schedules", label: "Schedules", icon: Clock },
+      { page: "webhooks", label: "Webhooks", icon: Webhook },
       // Providers is hidden while Concors supports only Codex, Claude Code and OpenCode: they are
       // installed when a machine is set up, and the page's own installs and updates diverge from
       // that. The page and its daemon support remain, so restoring it is this one line.

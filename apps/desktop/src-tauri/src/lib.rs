@@ -32,6 +32,8 @@ pub fn run() {
         // Opens links (Stripe Checkout, invoices) in the system browser instead of the webview.
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        // The system's folder window for Open folder; only `dialog:allow-open` is granted.
+        .plugin(tauri_plugin_dialog::init())
         // Size, position and maximized state only: Linux keeps its own decorations setting.
         .plugin(
             tauri_plugin_window_state::Builder::default()

@@ -5,6 +5,7 @@ import { reportNonMac } from "../../../e2e/support/platform.ts";
 import { openStepRuns } from "../../../e2e/support/agents.ts";
 import { BINDINGS, isCompactCommand } from "../../desktop/src/shortcuts/bindings";
 import { defaultKeymap, mainBinding, strokeLabel } from "../../desktop/src/shortcuts/keymap";
+import { openMobileSettingsPage } from "../../../e2e/support/mobile-settings.ts";
 const workspace = (page: Page) => page.frameLocator('iframe[title="Concors workspace"]');
 const activeChat = `${ids.tab}:${ids.pane}`;
 /** A tab's row under its workspace in the sidebar, which opens the tab. */
@@ -552,7 +553,7 @@ test("sidebar pushes the workspace and settings opens as a drawer over the same 
   // Chats are listed under their workspace, as on desktop, not in a section of their own.
   await expect(sidebar.getByText("Agents", { exact: true })).toHaveCount(0);
   await expect(tabRow(ui, "Mobile launch")).toBeVisible();
-  await expect(sidebar.getByText("Previews", { exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: "Artifacts", exact: true })).toBeVisible();
   await expect
     .poll(() => ui.getByTestId("mobile-workspace").evaluate((el) => el.getBoundingClientRect().x))
     .toBeGreaterThan(250);
@@ -645,13 +646,14 @@ test("folder workspaces and shared settings remain available from the sidebar", 
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
   await ui.getByRole("button", { name: "Open workspace menu", exact: true }).click();
   await ui.getByRole("button", { name: "Open folder", exact: true }).click();
+  await ui.getByRole("button", { name: "Type a path", exact: true }).click();
   await ui
     .getByRole("textbox", { name: "Folder path", exact: true })
     .fill("/home/demo/Phone project");
-  await ui.getByRole("button", { name: "Go", exact: true }).click();
+  await ui.getByRole("textbox", { name: "Folder path", exact: true }).press("Enter");
   await ui
     .getByRole("dialog", { name: "Open folder", exact: true })
-    .getByRole("button", { name: "Open folder", exact: true })
+    .getByRole("button", { name: "Open Phone project", exact: true })
     .click();
   await expect(ui.getByRole("dialog", { name: "Open folder" })).toHaveCount(0);
   await expect(switcher(ui)).toContainText("Phone project");
@@ -1815,12 +1817,7 @@ test("schedules and pull requests keep their page title in the header, with no t
   page,
 }) => {
   const ui = await enter(page);
-  await ui.locator("#mobile-sidebar-toggle").click();
-  await ui
-    .getByRole("dialog", { name: "Workspace sidebar" })
-    .getByRole("button", { name: /^Schedules(,|$)/ })
-    .first()
-    .click();
+  await openMobileSettingsPage(ui, "Schedules");
   await expect(ui.getByRole("heading", { level: 1, name: "Schedules", exact: true })).toBeVisible();
   await expect(ui.locator(".mobile-tab-strip")).toHaveCount(0);
   await expect(switcher(ui)).toHaveCount(0);
@@ -1901,7 +1898,9 @@ test("pages opened from a chat start below the header, and the chat scrolls unde
     ["Pull requests", /^Pull requests in your workspaces/],
     ["Schedules", /^Run your agents on a cadence/],
   ] as const) {
-    await openFromSidebar(name);
+    // Schedules is listed in Settings; Pull requests in the sidebar.
+    if (name === "Schedules") await openMobileSettingsPage(ui, name);
+    else await openFromSidebar(name);
     // The header names the page, so the page does not name it a second time.
     await expect(ui.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
     await expect(ui.getByRole("heading", { level: 2, name, exact: true })).toHaveCount(0);
@@ -1943,7 +1942,7 @@ test("the demo's Pull requests and Schedules pages show sample work, read-only f
   await expect(ui.getByText("Everything in this preview is simulated.")).toBeVisible();
   await expect(ui.getByRole("button", { name: /^Merge/ })).toBeDisabled();
   await expect(ui.getByRole("button", { name: /^Close/ })).toHaveCount(0);
-  await open("Schedules");
+  await openMobileSettingsPage(ui, "Schedules");
   await expect(ui.getByText(/Update the daemon/)).toHaveCount(0);
   await expect(ui.getByText("Morning review")).toBeVisible();
   await expect(ui.getByText("Dependency check")).toBeVisible();

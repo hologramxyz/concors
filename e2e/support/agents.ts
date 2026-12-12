@@ -31,11 +31,12 @@ export async function chooseProvider(scope: Scope, provider = "Codex", root: Sco
 
 /**
  * Opens every run of steps folded under one line ("Ran 3 commands and edited 1 file") in `scope`,
- * as a person would after opening a turn's activity to see each call.
+ * as a person would after opening a turn's activity to see each call. A turn's own row reads the
+ * same way, so its header is left as it is.
  */
 export async function openStepRuns(scope: Pick<Page, "locator">) {
   const folded = scope
-    .locator('button[aria-expanded="false"]')
+    .locator('button[aria-expanded="false"]:not([data-message-id] > button)')
     .filter({ hasText: /^(Ran|Read|Created|Edited|Searched|Used) \d/ });
   while ((await folded.count()) > 0) await folded.first().click();
 }

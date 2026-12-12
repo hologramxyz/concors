@@ -5,6 +5,24 @@ import type { MobileApiCall } from "@concors/client-core";
 export function dispatchMobileApi(api: ApiClient, call: MobileApiCall) {
   assertCompanionApiAllowed(call);
   switch (call.method) {
+    case "teamHome":
+      return api.teamHome(...call.args);
+    case "createTeam":
+      return api.createTeam(...call.args);
+    case "joinTeam":
+      return api.joinTeam(...call.args);
+    case "teamView":
+      return api.teamView(...call.args);
+    case "teamCommand":
+      return api.teamCommand(...call.args);
+    case "teamKanban":
+      return api.teamKanban(...call.args);
+    case "teamRoom":
+      return api.teamRoom(...call.args);
+    case "sendTeamMessage":
+      return api.sendTeamMessage(...call.args);
+    case "teamAction":
+      return api.teamAction(...call.args);
     case "getMachineCatalog":
       return api.getMachineCatalog();
     case "listMachines":
@@ -58,6 +76,15 @@ export function dispatchMobileApi(api: ApiClient, call: MobileApiCall) {
 export function assertCompanionApiAllowed(call: MobileApiCall) {
   if (
     ![
+      "teamHome",
+      "createTeam",
+      "joinTeam",
+      "teamView",
+      "teamCommand",
+      "teamKanban",
+      "teamRoom",
+      "sendTeamMessage",
+      "teamAction",
       "listMachines",
       "getMachine",
       "renameMachine",

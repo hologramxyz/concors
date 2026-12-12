@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
-import { Check, Folder, LayoutDashboard, PanelsTopLeft, Sparkles } from "lucide-react";
+import { Check, Folder, PanelsTopLeft, Sparkles } from "lucide-react";
 
 import { ConversationHistory } from "@/agents/conversation-history";
 import { TurnActivity } from "@/agents/turn-activity";
 import type { TimelineEntry } from "@/agents/thinking";
-import { Badge } from "@/components/ui/badge";
 import { PaneProfileIcon } from "@/workspace/profile-icon";
 
 function MiniWindow({
@@ -63,41 +62,6 @@ function SplitPanes() {
   );
 }
 
-function SupervisorPreview() {
-  const sessions = [
-    {
-      name: "Review auth changes",
-      project: "concors",
-      status: "Needs input",
-      color: "text-warning",
-    },
-    {
-      name: "Run workspace tests",
-      project: "concors",
-      status: "Working",
-      color: "text-muted-foreground",
-    },
-    { name: "Update release notes", project: "concors-web", status: "Done", color: "text-success" },
-  ];
-  return (
-    <MiniWindow title="Supervisor" icon={<LayoutDashboard />}>
-      <div className="space-y-1.5 p-2">
-        {sessions.map(({ name, project, status, color }) => (
-          <div key={name} className="flex items-center gap-2 rounded-md border px-2 py-1">
-            <span className="min-w-0 flex-1 truncate">
-              <span className="block font-medium">{name}</span>
-              <span className="text-[10px] text-muted-foreground">{project}</span>
-            </span>
-            <Badge variant="outline" className={color}>
-              {status}
-            </Badge>
-          </div>
-        ))}
-      </div>
-    </MiniWindow>
-  );
-}
-
 const history = new ConversationHistory(() => Promise.reject(new Error("Preview has no history")));
 function readStep(path: string, position: number): TimelineEntry {
   return {
@@ -149,7 +113,6 @@ function QuietSteps() {
 
 const previews = new Map<string, ReactNode>([
   ["split-panes", <SplitPanes />],
-  ["supervisor", <SupervisorPreview />],
   ["quiet-steps", <QuietSteps />],
 ]);
 

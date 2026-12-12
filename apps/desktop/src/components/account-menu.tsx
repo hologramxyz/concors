@@ -10,6 +10,8 @@ import {
   Settings,
   Smartphone,
   Sparkles,
+  UserPlus,
+  UsersRound,
 } from "lucide-react";
 import { useContext, useRef, useState, type ReactNode } from "react";
 import { useNativeSurface } from "@/components/native-surface";
@@ -24,6 +26,8 @@ import {
 } from "@/components/ui/dialog";
 
 import { initialOf, type SignedInAuth } from "@/auth/auth-state";
+import { PersonAvatar } from "@/team/avatars";
+import { TeamContext } from "@/team/state";
 import { MenuKeyChips } from "@/shortcuts/key-chips";
 import { startSetup } from "@/setup/store";
 import {
@@ -60,6 +64,9 @@ export function AccountMenu({
   whatsNew,
 }: AccountMenuProps) {
   const compact = useContext(CompactLayoutContext);
+  const team = useContext(TeamContext);
+  const members = team?.data.data?.members ?? [];
+  const owner = team?.team?.owner;
   const [mobileAppOpen, setMobileAppOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const openingWhatsNew = useRef(false);
@@ -85,6 +92,9 @@ export function AccountMenu({
             <>
               <span className="min-w-0 flex-1 truncate text-ui font-medium">
                 {auth ? auth.user.name : "This computer"}
+                {auth && team?.team && (
+                  <span className="font-normal text-muted-foreground"> · {team.team.name}</span>
+                )}
               </span>
               <ChevronsUpDown
                 className="size-3.5 shrink-0 text-muted-foreground"
@@ -113,6 +123,37 @@ export function AccountMenu({
               <DropdownMenuSeparator />
             </>
           )}
+          {auth && team?.team && (
+            <>
+              <DropdownMenuLabel className="px-[8px] pt-[6px] pb-1 text-xs font-normal text-muted-foreground">
+                {team.team.name}
+                {members.length > 0 &&
+                  " · " + members.length + (members.length === 1 ? " member" : " members")}
+              </DropdownMenuLabel>
+              {members.map((m) => (
+                <div key={m.id} className="flex items-center gap-2 px-[8px] py-1 text-ui">
+                  <PersonAvatar id={m.id} name={m.name} image={m.image} size={20} />
+                  <span className="min-w-0 flex-1 truncate">
+                    {m.name}
+                    {m.id === auth.user.id && <span className="text-muted-foreground"> (you)</span>}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {m.id === owner ? "Owner" : "Member"}
+                  </span>
+                </div>
+              ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem className="p-[8px] text-ui" onSelect={team.openSettings}>
+                <UserPlus aria-hidden="true" />
+                Invite people
+              </DropdownMenuItem>
+              <DropdownMenuItem className="p-[8px] text-ui" onSelect={team.openSettings}>
+                <UsersRound aria-hidden="true" />
+                Team settings
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           <DropdownMenuItem
             className="p-[8px] text-ui"
             onSelect={onOpenSettings}
@@ -124,6 +165,12 @@ export function AccountMenu({
             Settings
             <MenuKeyChips id="settings" />
           </DropdownMenuItem>
+          {auth && team?.user && !team.team && (
+            <DropdownMenuItem className="p-[8px] text-ui" onSelect={team.openSettings}>
+              <UserPlus aria-hidden="true" />
+              Create a team
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem className="p-[8px] text-ui" disabled={!canSetup} onSelect={startSetup}>
             <MapIcon aria-hidden="true" />
             Set up Concors
@@ -178,6 +225,7 @@ export function MobileAccountMenu({
   onOpenProfile?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const team = useContext(TeamContext);
   const person = auth?.user ?? profile;
   const name = person?.name || person?.email || "Your profile";
   const { src } = useAccountImage(person, !!auth);
@@ -249,6 +297,18 @@ export function MobileAccountMenu({
             <Settings aria-hidden="true" />
             Settings
           </button>
+          {auth && team?.user && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                team.openSettings();
+              }}
+            >
+              <UserPlus aria-hidden="true" />
+              {team.team ? "Invite people" : "Create a team"}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {

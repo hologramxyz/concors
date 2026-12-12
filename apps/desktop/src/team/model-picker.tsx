@@ -1,0 +1,284 @@
+import { useRef, useState } from "react";
+import type { TeamHome } from "@concors/api-client";
+import { Check, ChevronDown, LayoutGrid, Search, TriangleAlert } from "lucide-react";
+import { cn } from "cn";
+import { describeAuthError } from "@/auth/auth-state";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { ModelLogo } from "./model-logo";
+import { shortModelName, useTeam } from "./state";
+
+const price = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 4,
+});
+const context = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+
+// Always start from the server's ordered IDs. Descriptions can be missing on older servers.
+function groupModels(home: TeamHome) {
+  const models = home.models.map((id) => {
+    const details = home.modelDetails?.find((entry) => entry.id === id);
+    return {
+      id,
+      provider: details?.provider ?? (id.includes("/") ? id.slice(0, id.indexOf("/")) : "Other"),
+      name: details?.name ?? shortModelName(id),
+      details,
+    };
+  });
+  const groups = new Map<string, typeof models>();
+  for (const model of models) {
+    const group = groups.get(model.provider);
+    if (group) group.push(model);
+    else groups.set(model.provider, [model]);
+  }
+  return [...groups];
+}
+
+export function ModelPicker({
+  model,
+  label,
+  placement = "field",
+  onSelect,
+}: {
+  model: string;
+  label: string;
+  placement?: "field" | "composer" | "settings";
+  onSelect: (id: string) => void | Promise<void>;
+}) {
+  const { home } = useTeam();
+  const [open, setOpen] = useState(false);
+  const info = home.data;
+  if (!info?.models.length) return null;
+  const retired = !info.models.includes(model);
+  const name =
+    info.modelDetails?.find((entry) => entry.id === model)?.name ?? shortModelName(model);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button
+          type="button"
+          variant={placement === "composer" ? "ghost" : "outline"}
+          size="sm"
+          aria-label={label}
+          className={cn(
+            "min-w-0 gap-1.5 font-normal",
+            placement === "composer" &&
+              "h-7 max-w-56 rounded-full px-2.5 text-muted-foreground hover:text-foreground",
+            placement === "settings" && "h-8 max-w-52",
+            placement === "field" && "h-9 w-full px-2.5",
+          )}
+        >
+          {retired ? (
+            <TriangleAlert
+              aria-hidden="true"
+              className="size-4 text-amber-600 dark:text-amber-400"
+            />
+          ) : (
+            <ModelLogo model={model} size={15} />
+          )}
+          <span className={cn("truncate", placement === "field" && "flex-1 text-left")}>
+            {retired ? "Replace model" : name}
+          </span>
+          <ChevronDown className="size-3.5 shrink-0 opacity-60" />
+        </Button>
+      </DialogTrigger>
+      <DialogContent size="wide" className="h-[min(46rem,90dvh)] gap-0 overflow-hidden p-0">
+        <ModelChoices
+          home={info}
+          current={model}
+          choose={async (id) => {
+            if (id !== model) await onSelect(id);
+            setOpen(false);
+          }}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ModelChoices({
+  home,
+  current,
+  choose,
+}: {
+  home: TeamHome;
+  current: string;
+  choose: (id: string) => Promise<void>;
+}) {
+  const [search, setSearch] = useState("");
+  const [provider, setProvider] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const list = useRef<HTMLDivElement>(null);
+  const groups = groupModels(home);
+  const query = search.toLowerCase().trim();
+  const matches = groups.flatMap(([title, models]) => {
+    if (provider && title !== provider) return [];
+    const rows = models.filter((m) =>
+      [m.name, m.id, title].some((value) => value.toLowerCase().includes(query)),
+    );
+    return rows.length ? [{ title, rows }] : [];
+  });
+
+  const pick = async (id: string) => {
+    setBusy(true);
+    try {
+      await choose(id);
+    } catch (e) {
+      setError(describeAuthError(e));
+      setBusy(false);
+    }
+  };
+  const filters = [
+    { name: "", count: home.models.length, icon: <LayoutGrid className="size-4" /> },
+    ...groups.map(([name, models]) => ({
+      name,
+      count: models.length,
+      icon: <ModelLogo model={models[0]?.id ?? name} size={18} />,
+    })),
+  ];
+  return (
+    <>
+      <div className="space-y-3 border-b px-5 py-4">
+        <DialogTitle>Choose a model</DialogTitle>
+        {!home.models.includes(current) && (
+          <p role="status" className="text-ui text-muted-foreground">
+            This bot’s previous model is unavailable. Choose a replacement to resume chat and
+            automations.
+          </p>
+        )}
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            aria-label="Search models or providers"
+            placeholder="Search models or providers…"
+            className="h-9 pl-9"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === "ArrowDown" || event.key === "Enter") {
+                event.preventDefault();
+                const first = list.current?.querySelector("button");
+                if (event.key === "Enter") first?.click();
+                else first?.focus();
+              }
+            }}
+          />
+        </div>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+        <div
+          role="group"
+          aria-label="Providers"
+          className="chat-scroll grid max-h-[45%] shrink-0 grid-cols-2 gap-1 overflow-x-hidden overflow-y-auto border-b bg-muted/25 p-2 sm:flex sm:max-h-none sm:w-48 sm:flex-col sm:border-r sm:border-b-0 sm:p-3"
+        >
+          {filters.map(({ name, icon, count }) => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={provider === name}
+              onClick={() => setProvider(name)}
+              className="flex min-w-0 shrink-0 items-center gap-2 rounded-lg px-2 py-2 text-left text-ui hover:bg-muted aria-pressed:bg-foreground/10 aria-pressed:font-medium max-sm:first:col-span-2"
+            >
+              {icon}
+              <span className="min-w-0 wrap-anywhere">{name || "All providers"}</span>
+              <span className="ml-auto text-xs font-normal text-muted-foreground tabular-nums">
+                {count}
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex items-center gap-1 px-5 py-2 text-xs text-muted-foreground">
+            <span className="flex-1">Model</span>
+            <span className="hidden w-16 text-right sm:block">Context</span>
+            <span className="w-16 text-right">Input</span>
+            <span className="w-16 text-right">Output</span>
+          </div>
+          <div
+            ref={list}
+            key={JSON.stringify([query, provider])}
+            className="chat-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3"
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+              event.preventDefault();
+              const buttons = [...event.currentTarget.querySelectorAll("button")];
+              const next =
+                buttons.indexOf(event.target as HTMLButtonElement) +
+                (event.key === "ArrowDown" ? 1 : -1);
+              buttons[next]?.focus();
+            }}
+          >
+            {matches.map(({ title, rows }) => (
+              <section key={title} aria-label={title} className="mb-2">
+                <h3 className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-muted-foreground">
+                  <ModelLogo model={rows[0]?.id ?? title} size={16} /> {title}
+                </h3>
+                {rows.map(({ id, name, details }) => (
+                  <button
+                    type="button"
+                    key={id}
+                    disabled={busy}
+                    aria-pressed={id === current}
+                    className="flex w-full items-center gap-1 rounded-lg px-3 py-2.5 text-left text-ui hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-primary/10"
+                    onClick={() => void pick(id)}
+                  >
+                    <span className="flex min-w-0 flex-1 items-center gap-1.5 font-medium">
+                      <span className="min-w-0 wrap-anywhere">{name}</span>
+                      {id === current && <Check className="size-4 shrink-0" />}
+                    </span>
+                    <span className="hidden w-16 text-right text-xs text-muted-foreground tabular-nums sm:block">
+                      {details ? context.format(details.contextWindow) : "—"}
+                    </span>
+                    <span className="w-16 text-right text-xs tabular-nums">
+                      {details ? price.format(details.inputPerMillion) : "—"}
+                    </span>
+                    <span className="w-16 text-right text-xs tabular-nums">
+                      {details ? price.format(details.outputPerMillion) : "—"}
+                    </span>
+                  </button>
+                ))}
+              </section>
+            ))}
+            {!matches.length && (
+              <div className="grid h-full place-content-center gap-2 text-center text-ui text-muted-foreground">
+                <p role="status">No matching models</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setProvider("");
+                    setSearch("");
+                  }}
+                >
+                  Clear filters
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+      {error && (
+        <p role="alert" className="px-5 py-2 text-ui text-destructive">
+          {error}
+        </p>
+      )}
+      <DialogDescription className="border-t px-5 py-3 text-xs">
+        {home.modelDetails?.length
+          ? "Estimated USD per 1M tokens, before the 10% usage fee. Actual rates may vary."
+          : "This server does not provide price estimates."}
+      </DialogDescription>
+    </>
+  );
+}

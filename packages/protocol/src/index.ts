@@ -1,4 +1,5 @@
 export * from "./supervisor.ts";
+export * from "./kanban.ts";
 /**
  * @concors/protocol
  *

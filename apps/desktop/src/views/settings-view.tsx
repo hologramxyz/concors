@@ -6,7 +6,7 @@ import {
   type SubscriptionsSettingsProps,
 } from "@/settings/subscriptions-settings";
 import { NotificationSettings } from "@/notifications/settings";
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 
 import { activeOrganization, type SignedInAuth } from "@/auth/auth-state";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,9 @@ import { BillingSection } from "@/settings/billing-section";
 import type { SettingsPage } from "@/settings/navigation";
 import { SshKeysSection } from "@/settings/ssh-keys-section";
 import { ShortcutSettings } from "@/settings/shortcut-settings";
+import { UsageSettings } from "@/team/usage";
+import { TeamSettings } from "@/team/forms";
+import { TeamContext } from "@/team/state";
 import type { ThemePreference } from "@/theme/use-theme";
 import type { CornerStyle } from "@/theme/use-corner-style";
 
@@ -73,6 +76,7 @@ export function SettingsView({
   onSetActiveOrganization,
 }: SettingsViewProps) {
   const organization = auth ? activeOrganization(auth) : undefined;
+  const teams = useContext(TeamContext);
   let content: ReactNode;
 
   switch (page) {
@@ -130,6 +134,15 @@ export function SettingsView({
       content = (
         <BillingSection key={`billing-${organization?.id ?? ""}`} organization={organization} />
       );
+      break;
+    case "usage":
+    case "team":
+      content = teams?.user ? page === "usage" ? <UsageSettings /> : <TeamSettings /> : null;
+      break;
+    case "schedules":
+    case "webhooks":
+      // The app draws these two full width beside the settings list; this is never reached there.
+      content = null;
       break;
     case "ssh-keys":
       content = (

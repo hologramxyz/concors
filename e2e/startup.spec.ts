@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { managedHost } from "./support/managed-host.ts";
 import { seedProject } from "./support/projects.ts";
+import { openSettingsPage } from "./support/settings-pages.ts";
 
 /** The first shape of the logo mark, which index.html's startup screen is built with. */
 const MARK_PATH = /\sd="([^"]+)"/.exec(
@@ -25,6 +26,11 @@ const TERMINAL_CHUNK = /\/assets\/terminal-pane-[\w-]+\.js$/;
 test("a cold chat opens before desktop feature chunks and keeps painting during first navigation", async ({
   page,
 }) => {
+  // The first document can start idle downloads while Chromium is beginning the reload.
+  // Keep both documents cold so the observed requests belong to the tested navigation.
+  await page.addInitScript(() => {
+    window.requestIdleCallback = () => 0;
+  });
   await signedIn(page);
   await page.goto("/?view=workspaces");
   await seedProject(page, "Startup chat", process.cwd(), { initialPane: "default" });
@@ -42,9 +48,6 @@ test("a cold chat opens before desktop feature chunks and keeps painting during 
     },
   );
   try {
-    await page.addInitScript(() => {
-      window.requestIdleCallback = () => 0;
-    });
     await page.reload();
     await expect(composer).toBeEnabled();
     expect(requests).toEqual([]);
@@ -466,7 +469,9 @@ for (const [name, message] of [
       disconnect = () => client.close({ code: 1001, reason: "Test reconnect" });
     });
     await page.goto("/");
-    await page.getByRole("button", { name, exact: true }).click();
+    // Schedules is listed in Settings; Pull requests in the sidebar.
+    if (name === "Schedules") await openSettingsPage(page, name);
+    else await page.getByRole("button", { name, exact: true }).click();
     await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible();
     hold = true;
     disconnect();

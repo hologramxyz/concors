@@ -143,14 +143,20 @@ export async function signedIn(
   name = "E2E User",
   subscriptions = new SubscriptionLibrary(),
   /** Leave first-run setup to open, for the specs that test it. */
-  options: { freshSetup?: boolean; supervisorLanding?: boolean } = {},
+  options: {
+    freshSetup?: boolean;
+    userId?: string;
+    teamPilot?: boolean;
+    email?: string;
+  } = {},
 ): Promise<void> {
   if (!options.freshSetup) await skipSetup(page);
-  // Workspace-focused specs explicitly open the supported workspace deep link.
-  if (!options.supervisorLanding && !options.freshSetup)
+  // Workspace-focused specs open the workspace deep link; a link a spec opens itself is left as it is.
+  if (!options.freshSetup)
     await page.addInitScript(() => {
       if (window === window.top && location.pathname === "/") {
         const url = new URL(location.href);
+        if (url.searchParams.has("view")) return;
         url.searchParams.set("view", "workspaces");
         history.replaceState(null, "", url);
       }
@@ -190,10 +196,11 @@ export async function signedIn(
       path === "/api/v1/me"
         ? {
             user: {
-              id: "e2e-user",
+              id: options.userId ?? "e2e-user",
               name,
-              email: "e2e@example.com",
+              email: options.email ?? "e2e@example.com",
               emailVerified: true,
+              teamPilot: options.teamPilot ?? false,
               image: null,
               createdAt: "2026-09-07T00:00:00.000Z",
               updatedAt: "2026-09-07T00:00:00.000Z",

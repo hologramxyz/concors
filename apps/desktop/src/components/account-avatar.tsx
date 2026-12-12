@@ -21,15 +21,17 @@ export function AccountAvatar({
   githubEnabled?: boolean;
   className?: string;
 }) {
-  const { loading, src } = useAccountImage(user, githubEnabled);
+  const { loading, src, backgroundColor } = useAccountImage(user, githubEnabled);
   const fallback = user ? initialOf(user) : <UserRound className="size-4" />;
   return (
     <span
       aria-hidden="true"
       data-account-avatar=""
       data-loading={loading || undefined}
+      style={{ backgroundColor }}
       className={cn(
-        "inline-flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary text-xs font-semibold text-primary-foreground",
+        "inline-flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-primary text-xs font-semibold text-primary-foreground",
+        backgroundColor && "text-white",
         className,
       )}
     >
@@ -44,7 +46,7 @@ export function AccountAvatar({
   );
 }
 
-function AvatarImage({ src, fallback }: { src: string; fallback: ReactNode }) {
+export function AvatarImage({ src, fallback }: { src: string; fallback: ReactNode }) {
   const [failed, setFailed] = useState(false);
   return failed ? (
     fallback

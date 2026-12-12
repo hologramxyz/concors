@@ -34,7 +34,8 @@ export class AttentionEngine {
     this.#sink = sink;
   }
   observe(agent: AgentInfo, live: boolean, place: NoticePlace): void {
-    if (this.#disposed) return;
+    // Older phone clients can still run Supervisor, but its chat cannot open in this app.
+    if (this.#disposed || agent.supervisor) return;
     const previous = this.#known.get(agent.id);
     this.#known.set(agent.id, agent);
     const attention = agent.attention;

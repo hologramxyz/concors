@@ -1,0 +1,838 @@
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Check, ChevronDown, Globe, Lock, Mail, Plus, UserPlus, Users } from "lucide-react";
+import type { TeamCommand, TeamView } from "@concors/api-client";
+import { cn } from "cn";
+import { api } from "@/auth/api";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Row, Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
+import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
+import { ModelPicker } from "./model-picker";
+import { ModelLogo } from "./model-logo";
+import { shortModelName, useTeam } from "./state";
+
+const value = (f: FormData, key: string) => String(f.get(key) ?? "").trim();
+const values = (f: FormData, key: string) => f.getAll(key).map(String);
+const field = "grid min-w-0 grid-cols-1 gap-1.5 text-ui";
+
+/** A form that shows its own errors and stays put while it works. */
+function useSubmit(run: (form: FormData) => Promise<void>) {
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (busy) return;
+    const form = e.currentTarget;
+    setBusy(true);
+    setError("");
+    try {
+      await run(new FormData(form, (e.nativeEvent as SubmitEvent).submitter));
+      form.reset();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Request failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, error, onSubmit: (e: FormEvent<HTMLFormElement>) => void onSubmit(e) };
+}
+function Choice({
+  name,
+  value: id,
+  type = "checkbox",
+  checked,
+  aside,
+  children,
+}: {
+  name: string;
+  value: string;
+  type?: "checkbox" | "radio";
+  checked?: boolean;
+  /** Shown beside the choice, outside its label, so it is not part of the choice's name. */
+  aside?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-2 rounded-lg pr-2 hover:bg-muted has-checked:bg-muted/60">
+      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-2 py-1.5 text-ui wrap-anywhere">
+        <input
+          type={type}
+          name={name}
+          value={id}
+          defaultChecked={checked}
+          className="size-4 shrink-0 accent-[var(--foreground)]"
+        />
+        {children}
+      </label>
+      {aside && <span className="max-w-[45%] truncate text-xs text-muted-foreground">{aside}</span>}
+    </div>
+  );
+}
+function Picker({
+  title,
+  people,
+  bots,
+  selected = [],
+}: {
+  title?: string;
+  people: TeamView["members"];
+  bots?: TeamView["bots"];
+  selected?: string[];
+}) {
+  if (!people.length && !bots?.length) return null;
+  return (
+    <fieldset className="grid min-w-0 grid-cols-1 gap-0.5">
+      {title && <legend className="mb-1 text-xs font-medium text-muted-foreground">{title}</legend>}
+      {people.map((p) => (
+        <Choice key={p.id} name="people" value={p.id} checked={selected.includes(p.id)}>
+          <PersonAvatar id={p.id} name={p.name} image={p.image} size={20} />
+          {p.name}
+        </Choice>
+      ))}
+      {bots?.map((b) => (
+        <Choice
+          key={b.id}
+          name="bots"
+          value={b.id}
+          aside={
+            <span className="flex items-center gap-1 font-mono">
+              <ModelLogo model={b.model} size={12} />
+              <span className="truncate">{shortModelName(b.model)}</span>
+            </span>
+          }
+        >
+          <BotAvatar name={b.name} appearance={b.appearance} size={20} />@{b.name}
+        </Choice>
+      ))}
+    </fieldset>
+  );
+}
+
+type Bot = TeamView["bots"][number];
+
+function botProfile(form: FormData) {
+  const instructions = value(form, "instructions");
+  if (!instructions) throw new Error("Describe the bot’s responsibilities.");
+  return { name: value(form, "name").toLowerCase(), role: value(form, "role"), instructions };
+}
+
+function BotProfileFields({ bot }: { bot?: Bot }) {
+  return (
+    <>
+      <label className={field}>
+        Bot name
+        <div className="relative">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-muted-foreground"
+          >
+            @
+          </span>
+          <Input
+            required
+            name="name"
+            className="pl-7"
+            defaultValue={bot?.name}
+            maxLength={31}
+            pattern="[a-zA-Z][a-zA-Z0-9_\-]*"
+            title="Start with a letter. Use letters, numbers, underscores or hyphens."
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="chief"
+          />
+        </div>
+      </label>
+      <label className={field}>
+        <span>
+          Role{" "}
+          <span aria-hidden="true" className="text-xs text-muted-foreground">
+            (optional)
+          </span>
+        </span>
+        <Input name="role" maxLength={80} defaultValue={bot?.role} placeholder="Release manager" />
+      </label>
+      <label className={field}>
+        Responsibilities
+        <Textarea
+          required
+          name="instructions"
+          className="min-w-0 resize-y"
+          maxLength={1800}
+          rows={4}
+          defaultValue={bot?.instructions}
+          placeholder="Track release blockers, follow up on open reviews, and summarize what’s ready to ship."
+        />
+      </label>
+      <p className="-mt-2 text-xs leading-relaxed text-muted-foreground">
+        The bot uses this role and these instructions on every request. People who can use the bot
+        can read both.
+      </p>
+    </>
+  );
+}
+
+export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void }) {
+  const { team, data } = useTeam();
+  const { busy, error, onSubmit } = useSubmit(async (form) => {
+    if (!team) return;
+    const { name, role, instructions } = botProfile(form);
+    if (name !== bot.name || role !== bot.role || instructions !== bot.instructions) {
+      await api.teamCommand(team.id, {
+        kind: "configure_bot",
+        botId: bot.id,
+        ...(name !== bot.name ? { name } : {}),
+        ...(role !== bot.role ? { role } : {}),
+        ...(instructions !== bot.instructions ? { instructions } : {}),
+      });
+      await data.refresh();
+    }
+    onClose();
+  });
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) onClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-md" showCloseButton={!busy}>
+        <form className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
+          <DialogHeader>
+            <DialogTitle>Edit bot</DialogTitle>
+            <DialogDescription>
+              Renaming changes how you @mention the bot. Your conversations stay here.
+            </DialogDescription>
+          </DialogHeader>
+          <BotProfileFields bot={bot} />
+          {error && (
+            <p role="alert" className="text-ui text-destructive">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy}>
+              {busy ? "Saving…" : "Save changes"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Start a DM or a channel, make a bot, or add people and bots to a channel. */
+export function ConversationDialog({
+  mode,
+  roomId,
+  onClose,
+}: {
+  mode: "dm" | "channel" | "bot" | "add";
+  roomId?: string;
+  onClose: () => void;
+}) {
+  const { user, team, data, home, go } = useTeam();
+  const view = data.data;
+  const models = home.data?.models ?? [];
+  const [selectedModel, setSelectedModel] = useState(models[0] ?? "");
+  const [visibility, setVisibility] = useState<"public" | "private">("public");
+  const effectiveModel = models.includes(selectedModel) ? selectedModel : (models[0] ?? "");
+  const room = view?.rooms.find((r) => r.id === roomId);
+  const peers = view?.members.filter((m) => m.id !== user) ?? [];
+  const { busy, error, onSubmit } = useSubmit(async (f) => {
+    if (!team || !view) return;
+    let op: TeamCommand;
+    const people = values(f, "people"),
+      bots = values(f, "bots");
+    if (mode === "bot")
+      op = {
+        kind: "bot",
+        model: effectiveModel,
+        ...botProfile(f),
+        people,
+      };
+    else if (mode === "dm") {
+      const id = value(f, "recipient");
+      if (!peers.some((p) => p.id === id)) throw new Error("Choose a teammate");
+      op = {
+        kind: "room",
+        type: "dm",
+        name: "Direct message",
+        people: [id],
+        bots: [],
+      };
+    } else if (mode === "add" && roomId) op = { kind: "add", roomId, people, bots };
+    else {
+      const topic = value(f, "topic");
+      const description = value(f, "description");
+      op = {
+        kind: "room",
+        type: "channel",
+        name: value(f, "name"),
+        ...(topic ? { topic } : {}),
+        ...(description ? { description } : {}),
+        visibility,
+        people,
+        bots,
+      };
+    }
+    let result = await api.teamCommand(team.id, op);
+    // A new bot opens straight into a direct message with it.
+    if (mode === "bot")
+      result = await api.teamCommand(team.id, {
+        kind: "room",
+        type: "dm",
+        name: value(f, "name"),
+        people: [],
+        bots: [result.id],
+      });
+    await data.refresh();
+    onClose();
+    go("room", result.id);
+  });
+  if (!team || !view) return null;
+  const usable = view.bots.filter((b) => b.canDm);
+  const title = {
+    dm: "New direct message",
+    channel: "New channel",
+    bot: "New bot",
+    add: "Add to #" + (room?.name ?? "channel"),
+  }[mode];
+  const description = {
+    dm: peers.length ? "Choose a teammate to message." : "Invite a teammate to start messaging.",
+    channel: "People and bots together. Anyone here can ask the channel’s bots for help.",
+    bot: "Describe what your bot should do. Replies use the credits of whoever asks.",
+    add: "Everyone in the channel can mention the bots you add.",
+  }[mode];
+  const submit = {
+    dm: "Open direct message",
+    channel: "Create channel",
+    bot: "Create bot",
+    add: "Add participants",
+  }[mode];
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <form className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>{description}</DialogDescription>
+          </DialogHeader>
+          {mode === "dm" && peers.length > 0 && (
+            <fieldset className="grid max-h-72 min-w-0 grid-cols-1 gap-0.5 overflow-y-auto">
+              <legend className="sr-only">Recipient</legend>
+              {peers.map((p) => (
+                <Choice key={p.id} type="radio" name="recipient" value={p.id}>
+                  <PersonAvatar id={p.id} name={p.name} image={p.image} size={20} />
+                  {p.name}
+                </Choice>
+              ))}
+            </fieldset>
+          )}
+          {mode === "channel" && (
+            <label className={field}>
+              Channel name
+              <Input required name="name" maxLength={80} placeholder="release" />
+            </label>
+          )}
+          {mode === "bot" && (
+            <>
+              <BotProfileFields />
+              <div className={field}>
+                <span className="text-ui">Model</span>
+                {models.length > 0 ? (
+                  <ModelPicker label="Model" model={effectiveModel} onSelect={setSelectedModel} />
+                ) : (
+                  <p role="status" className="text-xs text-muted-foreground">
+                    Managed models are not configured on this server yet.
+                  </p>
+                )}
+              </div>
+              <Picker title="Who else can message it" people={peers} />
+            </>
+          )}
+          {mode === "channel" && (
+            <div className="grid gap-3">
+              <label className={field}>
+                Topic <span className="text-xs text-muted-foreground">(optional)</span>
+                <Input
+                  name="topic"
+                  maxLength={250}
+                  placeholder="What is this channel working on?"
+                />
+              </label>
+              <fieldset className="grid min-w-0 gap-1.5">
+                <legend className="text-ui">Visibility</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { id: "public", label: "Public", Icon: Globe },
+                      { id: "private", label: "Private", Icon: Lock },
+                    ] as const
+                  ).map(({ id, label, Icon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={visibility === id}
+                      onClick={() => setVisibility(id)}
+                      className={cn(
+                        "flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-ui transition-colors",
+                        visibility === id
+                          ? "border-foreground/50 bg-muted/60 font-medium"
+                          : "border-border text-muted-foreground hover:bg-muted/30",
+                      )}
+                    >
+                      <Icon className="size-3.5" />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+              <Picker title="People" people={peers} />
+              <Picker title="Bots" people={[]} bots={usable} />
+            </div>
+          )}
+          {mode === "add" && room && (
+            <div className="grid gap-3">
+              <Picker title="People" people={peers.filter((p) => !room.people.includes(p.id))} />
+              <Picker
+                title="Bots"
+                people={[]}
+                bots={usable.filter((b) => !room.bots.includes(b.id))}
+              />
+            </div>
+          )}
+          {error && (
+            <p role="alert" className="text-ui text-destructive">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={
+                busy || (mode === "bot" && !models.length) || (mode === "dm" && !peers.length)
+              }
+            >
+              {busy ? "Working…" : submit}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const box = "divide-y";
+
+function InvitationActions({ teamId, id, email }: { teamId: string; id: string; email: string }) {
+  const { data } = useTeam();
+  const [sent, setSent] = useState(false);
+  const manage = useSubmit(async (f) => {
+    setSent(false);
+    const action = value(f, "action");
+    if (action !== "resend" && action !== "revoke") return;
+    const kind = action === "resend" ? "resend_invite" : "revoke_invite";
+    await api.teamCommand(teamId, { kind, id });
+    if (kind === "resend_invite") setSent(true);
+    await data.refresh();
+  });
+  return (
+    <form className="flex flex-wrap items-center gap-1" onSubmit={manage.onSubmit}>
+      <Button
+        type="submit"
+        name="action"
+        value="resend"
+        size="sm"
+        variant="ghost"
+        disabled={manage.busy}
+        aria-label={"Resend invitation to " + email}
+      >
+        Resend
+      </Button>
+      <Button
+        type="submit"
+        name="action"
+        value="revoke"
+        size="sm"
+        variant="ghost"
+        disabled={manage.busy}
+        aria-label={"Revoke invitation to " + email}
+      >
+        Revoke
+      </Button>
+      {sent && (
+        <span role="status" className="text-xs text-muted-foreground">
+          Email resent
+        </span>
+      )}
+      {manage.error && (
+        <p role="alert" className="w-full text-ui text-destructive">
+          {manage.error}
+        </p>
+      )}
+    </form>
+  );
+}
+
+function JoinInvitation({ id, name }: { id: string; name: string }) {
+  const { home, switchTeam, go } = useTeam();
+  const join = useSubmit(async () => {
+    const r = await api.joinTeam(id);
+    await home.refresh();
+    switchTeam(r.id);
+    go("tasks");
+  });
+  return (
+    <form className="flex flex-wrap items-center gap-3 px-4 py-3" onSubmit={join.onSubmit}>
+      <Users className="size-4 text-muted-foreground" />
+      <span className="flex-1 text-ui">
+        You’re invited to <b>{name}</b>
+      </span>
+      <Button type="submit" size="sm" disabled={join.busy}>
+        Join {name}
+      </Button>
+      {join.error && (
+        <p role="alert" className="w-full text-ui text-destructive">
+          {join.error}
+        </p>
+      )}
+    </form>
+  );
+}
+
+export function TeamSettings() {
+  const { user, home, data, team, switchTeam } = useTeam();
+  const info = home.data;
+  const view = data.data;
+  const [notice, setNotice] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [newBot, setNewBot] = useState(false);
+  const [editing, setEditing] = useState<Bot | null>(null);
+  const [sharing, setSharing] = useState<TeamView["bots"][number] | null>(null);
+  const [customizing, setCustomizing] = useState<TeamView["bots"][number] | null>(null);
+  const create = useSubmit(async (f) => {
+    const r = await api.createTeam(value(f, "name"));
+    await home.refresh();
+    setCreating(false);
+    switchTeam(r.id);
+  });
+  const invite = useSubmit(async (f) => {
+    if (!team) return;
+    setNotice("");
+    const email = value(f, "email");
+    await api.teamCommand(team.id, { kind: "invite", email });
+    setNotice("Invitation emailed to " + email + ".");
+    await data.refresh();
+  });
+  if (!info) return <p className="text-muted-foreground">Loading your team…</p>;
+  const createForm = (
+    <form onSubmit={create.onSubmit} className="flex flex-wrap items-end gap-2 px-4 py-3.5">
+      <label className={cn(field, "min-w-48 flex-1")}>
+        Team name
+        <Input required name="name" maxLength={80} placeholder="Hologram" />
+      </label>
+      <Button type="submit" disabled={create.busy}>
+        Create team
+      </Button>
+      {create.error && (
+        <p role="alert" className="w-full text-ui text-destructive">
+          {create.error}
+        </p>
+      )}
+    </form>
+  );
+  return (
+    <>
+      <SettingsSection
+        title="Team"
+        description="Your team shares a task board, artifacts, channels and bots. Everyone keeps their own machines and chats."
+        actions={
+          info.teams.length > 0 && (
+            <Button variant="outline" size="sm" onClick={() => setCreating(true)}>
+              <Plus />
+              New team
+            </Button>
+          )
+        }
+      >
+        {info.invitations.length > 0 && (
+          <SettingsCard className="mb-3">
+            <div className={box}>
+              {info.invitations.map((i) => (
+                <JoinInvitation key={i.id} id={i.id} name={i.name} />
+              ))}
+            </div>
+          </SettingsCard>
+        )}
+        {team ? (
+          <SettingsCard className="mb-3">
+            <Row
+              label="Current team"
+              {...(info.teams.length > 1 ? { hint: "Switch to another" } : {})}
+            >
+              {info.teams.length > 1 ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm">
+                      {team.name}
+                      <ChevronDown className="size-3" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {info.teams.map((t) => (
+                      <DropdownMenuItem key={t.id} onSelect={() => switchTeam(t.id)}>
+                        <Check className={cn("size-4", t.id !== team.id && "invisible")} />
+                        {t.name}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : (
+                <span className="font-medium text-foreground">{team.name}</span>
+              )}
+            </Row>
+          </SettingsCard>
+        ) : (
+          <SettingsCard className="mb-3">{createForm}</SettingsCard>
+        )}
+      </SettingsSection>
+      {team && view && (
+        <SettingsSection
+          title="Members"
+          description="Use your teammate’s verified Concors email. Only pilot members can join. Invitations expire in 30 days."
+        >
+          <SettingsCard>
+            <div className={box}>
+              {view.members.map((m) => (
+                <div key={m.id} className="flex items-center gap-3 px-4 py-2.5">
+                  <PersonAvatar id={m.id} name={m.name} image={m.image} size={24} />
+                  <span className="min-w-0 flex-1 truncate text-ui">
+                    {m.name}
+                    {m.id === user && <span className="text-muted-foreground"> (you)</span>}
+                  </span>
+                  {m.id === team.owner && (
+                    <span className="text-xs text-muted-foreground">Owner</span>
+                  )}
+                </div>
+              ))}
+              {view.invites.map((i) => (
+                <div
+                  key={i.id}
+                  data-team-invite
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5"
+                >
+                  <Mail className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 flex-1 truncate text-ui text-muted-foreground">
+                    {i.email}
+                  </span>
+                  <span className="text-xs text-muted-foreground">Pending</span>
+                  {i.canRevoke && (
+                    <InvitationActions key={i.id} teamId={team.id} id={i.id} email={i.email} />
+                  )}
+                </div>
+              ))}
+              <form onSubmit={invite.onSubmit} className="flex flex-wrap items-end gap-2 px-4 py-3">
+                <label className={cn(field, "min-w-48 flex-1")}>
+                  Teammate’s email
+                  <Input
+                    name="email"
+                    type="email"
+                    required
+                    maxLength={254}
+                    placeholder="name@company.com"
+                    onChange={() => setNotice("")}
+                  />
+                </label>
+                <Button type="submit" disabled={invite.busy}>
+                  <UserPlus />
+                  {invite.busy ? "Sending…" : "Send invite"}
+                </Button>
+                {invite.error && (
+                  <p role="alert" className="w-full text-ui text-destructive">
+                    {invite.error}
+                  </p>
+                )}
+                {notice && (
+                  <p role="status" className="w-full text-xs text-muted-foreground">
+                    {notice}
+                  </p>
+                )}
+              </form>
+            </div>
+          </SettingsCard>
+        </SettingsSection>
+      )}
+      {team && view && (
+        <SettingsSection
+          title="Bots"
+          description="Bots keep the board current and get coding sessions going, always on the machine of whoever asks them."
+          actions={
+            <Button size="sm" variant="outline" onClick={() => setNewBot(true)}>
+              <Plus />
+              New bot
+            </Button>
+          }
+        >
+          <SettingsCard>
+            <div className={box}>
+              {view.bots.map((b) => (
+                <div key={b.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                  <BotAvatar name={b.name} appearance={b.appearance} size={32} />
+                  <div className="min-w-0 flex-1 basis-32">
+                    <div className="truncate font-medium">@{b.name}</div>
+                    <div className="truncate text-xs text-muted-foreground">
+                      {b.role || b.instructions}
+                    </div>
+                  </div>
+                  {b.owner === user && info.models.length > 0 ? (
+                    <ModelPicker
+                      label={"Model for @" + b.name}
+                      model={b.model}
+                      placement="settings"
+                      onSelect={async (model) => {
+                        await api.teamCommand(team.id, {
+                          kind: "configure_bot",
+                          botId: b.id,
+                          model,
+                        });
+                        await data.refresh();
+                      }}
+                    />
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
+                      <ModelLogo model={b.model} size={14} />
+                      {shortModelName(b.model)}
+                    </span>
+                  )}
+                  {b.owner === user && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Edit @${b.name}`}
+                      onClick={() => setEditing(b)}
+                    >
+                      Edit
+                    </Button>
+                  )}
+                  {b.owner === user && (
+                    <Button size="sm" variant="ghost" onClick={() => setCustomizing(b)}>
+                      Character
+                    </Button>
+                  )}
+                  {b.owner === user && (
+                    <Button size="sm" variant="ghost" onClick={() => setSharing(b)}>
+                      Sharing
+                    </Button>
+                  )}
+                </div>
+              ))}
+              {!view.bots.length && (
+                <p className="px-4 py-3.5 text-ui text-muted-foreground">
+                  Create a bot, describe its responsibilities, then mention it in a channel.
+                </p>
+              )}
+            </div>
+          </SettingsCard>
+        </SettingsSection>
+      )}
+      {creating && (
+        <Dialog open onOpenChange={(open) => !open && setCreating(false)}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>New team</DialogTitle>
+              <DialogDescription>You’ll be its owner and can invite people.</DialogDescription>
+            </DialogHeader>
+            {createForm}
+          </DialogContent>
+        </Dialog>
+      )}
+      {editing && <EditBotDialog bot={editing} onClose={() => setEditing(null)} />}
+      {newBot && <ConversationDialog mode="bot" onClose={() => setNewBot(false)} />}
+      {customizing && team && (
+        <CustomizeBotDialog
+          botName={customizing.name}
+          initialAppearance={customizing.appearance}
+          onSave={async (appearance) => {
+            await api.teamCommand(team.id, {
+              kind: "configure_bot",
+              botId: customizing.id,
+              appearance,
+            });
+            await data.refresh();
+          }}
+          onClose={() => setCustomizing(null)}
+        />
+      )}
+      {sharing && team && view && <ShareBotDialog bot={sharing} onClose={() => setSharing(null)} />}
+    </>
+  );
+}
+
+export function ShareBotDialog({
+  bot,
+  onClose,
+}: {
+  bot: TeamView["bots"][number];
+  onClose: () => void;
+}) {
+  const { user, team, data } = useTeam();
+  const { busy, error, onSubmit } = useSubmit(async (form) => {
+    if (!team) return;
+    await api.teamCommand(team.id, {
+      kind: "share",
+      botId: bot.id,
+      people: values(form, "people"),
+    });
+    await data.refresh();
+    onClose();
+  });
+  if (!team || !data.data || bot.owner !== user) return null;
+  const people = data.data.members.filter((member) => member.id !== user);
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <form className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
+          <DialogHeader>
+            <DialogTitle>Who can message @{bot.name}</DialogTitle>
+            <DialogDescription>
+              Anyone in a channel with it can mention it there. These people can also message it
+              directly.
+            </DialogDescription>
+          </DialogHeader>
+          <Picker people={people} selected={bot.sharedWith} />
+          {error && (
+            <p role="alert" className="text-ui text-destructive">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="submit" disabled={busy}>
+              Save
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

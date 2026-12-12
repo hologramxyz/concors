@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
 import { chooseProvider } from "./support/agents.ts";
+import { openSettingsPage } from "./support/settings-pages.ts";
 
 test("an agent makes a webhook for its chat, and the person takes its secret once", async ({
   page,
@@ -25,7 +26,7 @@ test("an agent makes a webhook for its chat, and the person takes its secret onc
     await expect(log).toContainText("Your webhook is ready.");
     await expect(log).not.toContainText("cwh_");
 
-    await page.getByRole("button", { name: "Webhooks", exact: true }).click();
+    await openSettingsPage(page, "Webhooks");
     await expect(page.getByText("ChatGPT inbound", { exact: true })).toBeVisible();
     await expect(page.getByText(/An agent made this webhook/)).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("agent-webhook.png") });

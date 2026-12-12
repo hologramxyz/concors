@@ -19,7 +19,7 @@ const item = (id: string, text = id): TimelineEntry => ({
 // Rows as the timeline derives them: fresh objects each time, equal in value.
 const derive = (streamed: string) => [
   { ...item("activity:t1"), activity: [item("a"), { ...item("b"), quiet: true as const }] },
-  { ...item("a1"), answered: [item("a1"), item("a2")] },
+  { ...item("a1"), group: [item("a1"), item("a2")] },
   { ...item("g"), group: [item("g"), item("h")] },
   item("reply", streamed),
 ];
@@ -35,12 +35,10 @@ describe("sameRow", () => {
   });
 
   it("tells apart any changed, added or missing field, nested or not", () => {
-    const [activity, answered] = derive("Hello");
+    const [activity, grouped] = derive("Hello");
     expect(sameRow(activity!, { ...activity!, activity: [item("a"), item("b")] })).toBe(false);
     expect(sameRow(activity!, { ...activity!, activity: [item("a")] })).toBe(false);
-    expect(sameRow(answered!, { ...answered!, answered: [item("a1"), item("a2", "x")] })).toBe(
-      false,
-    );
+    expect(sameRow(grouped!, { ...grouped!, group: [item("a1"), item("a2", "x")] })).toBe(false);
     expect(sameRow(item("a"), { ...item("a"), quiet: true })).toBe(false);
     expect(sameRow({ ...item("a"), quiet: true }, item("a"))).toBe(false);
     expect(sameRow(item("a"), { ...item("a"), revision: 1 })).toBe(false);

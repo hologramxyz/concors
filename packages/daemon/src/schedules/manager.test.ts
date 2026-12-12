@@ -497,6 +497,17 @@ it("agent scheduling tools share the registry, remain scoped, and reject browser
   });
   expect(mcp.status).toBe(200);
   expect((await mcp.json()).result.tools[0].name).toBe("concors_schedules");
+  const unbound = await fetch(url.replace("/schedules", "/mcp"), {
+    method: "POST",
+    headers: { ...headers, Accept: "application/json, text/event-stream" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: { name: "concors_kanban", arguments: { action: "list" } },
+    }),
+  });
+  expect(await unbound.json()).toMatchObject({ result: { isError: true } });
   const wrongScope = {
     ...request,
     requestId: randomUUID(),
@@ -607,5 +618,5 @@ it("an agent makes webhooks for its own chat, never seeing their secrets", async
   const names = ((await mcp.json()) as { result: { tools: { name: string }[] } }).result.tools.map(
     (tool) => tool.name,
   );
-  expect(names).toEqual(["concors_schedules", "concors_webhooks"]);
+  expect(names).toEqual(["concors_schedules", "concors_kanban", "concors_webhooks"]);
 });

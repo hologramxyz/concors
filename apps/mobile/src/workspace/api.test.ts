@@ -7,6 +7,7 @@ it("rejects every commerce RPC before dispatch, including a forged renderer requ
   const accessed = vi.fn();
   const api = new Proxy({} as ApiClient, { get: accessed });
   for (const method of [
+    "buyTeamCredits",
     "createMachine",
     "cancelMachine",
     "resumeMachine",
@@ -31,6 +32,13 @@ it("retains existing-machine access and SSH key management", () => {
 });
 it("dispatches only the explicit GitHub and machine metadata methods", async () => {
   const calls: MobileApiCall[] = [
+    { method: "teamHome", args: [] },
+    { method: "teamRoom", args: ["team", "room"] },
+    { method: "teamKanban", args: ["team", { action: "list" }] },
+    {
+      method: "sendTeamMessage",
+      args: ["team", "room", { id: "id", text: "hello", binding: null }],
+    },
     { method: "githubStatus", args: [] },
     { method: "connectGitHub", args: [] },
     { method: "disconnectGitHub", args: [] },

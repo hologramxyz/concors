@@ -2,6 +2,8 @@
 
 On desktop, click the microphone or press **Ctrl+D** in the focused Agent pane to replace the composer with a recording view. The shortcut uses physical Control on Mac too, is customizable in Settings → Shortcuts, and leaves terminal Ctrl+D alone. A volume meter beside the microphone and a waveform spanning the input show the actual microphone signal; the timer shows recording duration. The controls use the app's existing compact button sizes and theme colors.
 
+In Teams, focus the message box in a bot DM, channel, direct message or thread to use the same shortcut and microphone. **Edit** keeps the words in that conversation’s draft. **Cancel** restores the original draft. Messages over the 4,000-character limit stay in the composer for editing.
+
 - **Enter / Send:** stop capture, wait for the final transcript, and send the text through the existing chat submission path. Ctrl+Enter also sends. A working agent queues the message as usual. Empty dictation never sends an existing draft or attachment by itself.
 - **Edit:** finish capture and return the text to a focused, editable composer without sending.
 - **Cancel / Escape:** discard the current dictation and restore the draft from before recording. Existing attachments remain. Escape also stops a running agent in that pane.

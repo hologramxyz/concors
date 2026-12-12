@@ -7,6 +7,17 @@ import {
   parseMobileRendererMessage,
 } from "./mobile-bridge.ts";
 describe("mobile host boundary", () => {
+  it("forwards a team bot's originating daemon without sending workspace details", () => {
+    const binding = { machine: "local", daemonId: crypto.randomUUID() };
+    const message = { id: crypto.randomUUID(), text: "@agent review this", binding };
+    const args = [crypto.randomUUID(), crypto.randomUUID()];
+    expect(
+      MobileApiCallSchema.parse({
+        method: "sendTeamMessage",
+        args: [...args, { ...message, binding: { ...binding, layout: "private" } }],
+      }),
+    ).toEqual({ method: "sendTeamMessage", args: [...args, message] });
+  });
   it("accepts bounded installation metadata and discards unrelated fields", () => {
     expect(
       MobileStateSchema.shape.app.parse({ version: "0.1.0", build: "12", token: "secret" }),

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AgentItem } from "@concors/protocol";
 import {
   activityFailureLabel,
+  onlyFailedCommands,
   activitySteps,
   commandLine,
   groupTurnActivity,
@@ -14,7 +15,7 @@ import {
   stepSummary,
   stepTarget,
 } from "./step-groups";
-import { timelineView } from "./thinking";
+import { timelineView, type TimelineEntry } from "./thinking";
 
 let n = 0;
 const item = (extra: Partial<AgentItem>): AgentItem => ({
@@ -455,5 +456,92 @@ describe("stepSummary", () => {
     expect(stepSummary([edit("a.ts"), edit("a.ts"), thought("**x**"), read("a.ts")])).toBe(
       "Read 1 file and edited 1 file",
     );
+  });
+});
+
+describe("what an activity row says", () => {
+  const rows = (items: AgentItem[], waiting = new Set<string>()) =>
+    groupTurnActivity(activitySteps(timelineView(items), waiting)).flatMap((row) =>
+      row.activity ? [row.activity] : [],
+    );
+  const said = (activity: TimelineEntry[] | undefined) => stepSummary(activity ?? []);
+
+  it("says every call a run sums", () => {
+    const ten = Array.from({ length: 10 }, (_, i) => command(`ls ${i}`));
+    expect(rows([message("user"), ...ten]).map(said)).toEqual(["Ran 10 commands"]);
+  });
+
+  it("covers every run the row opens to, and nothing outside it", () => {
+    const split = [
+      message("user"),
+      command("rg --files"),
+      message("assistant"),
+      command("ls"),
+      read("a.ts"),
+    ];
+    const next = [
+      message("user", "next"),
+      { ...thought("Looking"), turnId: "next" },
+      command("ls", { turnId: "next" }),
+    ];
+    expect(rows([...split, ...next]).map(said)).toEqual([
+      "Ran 2 commands and read 1 file",
+      "Ran 1 command",
+    ]);
+  });
+
+  it("shows no row for a turn that has only thought so far", () => {
+    const turn = [message("user"), thought("Looking"), thought("Still looking")];
+    expect(rows(turn)).toEqual([]);
+    expect(rows([...turn, command("ls")]).map((activity) => activity.length)).toEqual([2]);
+  });
+
+  it("only grows while a turn runs, through a call that waits on an answer", () => {
+    const turn = [message("user"), thought("Looking"), command("ls")];
+    const labels: string[] = [];
+    const step = (waiting?: Set<string>) => labels.push(said(rows(turn, waiting)[0]));
+    step();
+    turn.push(command("pwd"));
+    step();
+    const asked = command("rm -rf build", { status: "running" });
+    turn.push(asked);
+    step();
+    step(new Set([asked.id]));
+    turn.push(permission());
+    step();
+    turn.push(message("assistant"), read("a.ts"));
+    step();
+    expect(labels).toEqual([
+      "Ran 1 command",
+      "Ran 2 commands",
+      "Ran 3 commands",
+      "Ran 3 commands",
+      "Ran 3 commands",
+      "Ran 3 commands and read 1 file",
+    ]);
+  });
+
+  it("keeps a turn's first call while it waits on an answer", () => {
+    const first = command("rm -rf build", { status: "running" });
+    const turn = [message("user"), first];
+    expect(said(rows(turn)[0])).toBe("Ran 1 command");
+    expect(said(rows(turn, new Set([first.id]))[0])).toBe("Ran 1 command");
+    turn.push(command("ls"));
+    expect(said(rows(turn, new Set([first.id]))[0])).toBe("Ran 2 commands");
+  });
+});
+
+describe("onlyFailedCommands", () => {
+  const failed = (text: string) => command(text, { status: "failed", detail: "Exit code: 1" });
+  it("holds when every call is a command and each one failed", () => {
+    expect(onlyFailedCommands([failed("pnpm test")])).toBe(true);
+    expect(onlyFailedCommands([thought("Looking"), failed("pnpm test"), failed("pnpm lint")])).toBe(
+      true,
+    );
+  });
+  it("does not hold for a command that passed, another kind of call, or none", () => {
+    expect(onlyFailedCommands([failed("pnpm test"), command("pnpm lint")])).toBe(false);
+    expect(onlyFailedCommands([failed("pnpm test"), read("a.ts")])).toBe(false);
+    expect(onlyFailedCommands([thought("Looking")])).toBe(false);
   });
 });
