@@ -1,9 +1,12 @@
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { CompactLayoutContext } from "@/components/compact-layout";
+import { Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { EditMessage, MessageActions, type MessageAction } from "./message-actions";
 import type { TeamRoomView, TeamMessage, TeamView } from "@concors/api-client";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import {
-  Ellipsis,
+  Star,
+  ArrowDown,
+  Bookmark,
+  Pin,
   BellOff,
   Check,
   ChevronDown,
@@ -14,7 +17,6 @@ import {
   MessageSquare,
   Search,
   Settings2,
-  SmilePlus,
   UserPlus,
   X,
 } from "lucide-react";
@@ -36,7 +38,7 @@ import { AvatarStack, BotAvatar, PersonAvatar } from "./avatars";
 import { MessageCards } from "./cards";
 import { ChannelSettingsDialog } from "./channel-settings";
 import { TeamComposer } from "./composer";
-import { QUICK_EMOJIS } from "./emojis";
+
 import { ConversationDialog } from "./forms";
 import { workspaceContext } from "./machine";
 import { ModelLogo } from "./model-logo";
@@ -54,7 +56,21 @@ import {
   type ChannelNotif,
 } from "./state";
 
-const QUICK_REACTIONS = ["👍", "🔥", "👀", "✅"] as const;
+function day(at: string) {
+  const date = new Date(at);
+  const today = new Date();
+  if (date.toDateString() === today.toDateString()) return "Today";
+  today.setDate(today.getDate() - 1);
+  return date.toDateString() === today.toDateString()
+    ? "Yesterday"
+    : date.toLocaleDateString(undefined, {
+        weekday: "long",
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      });
+}
+const scopes = ["All", "Threads", "Pins", "Saved"] as const;
 
 function WorkingRow({ name, size = 28 }: { name: string; size?: number }) {
   return (
@@ -87,6 +103,8 @@ function ReactionBar({
           <button
             key={emoji}
             type="button"
+            aria-pressed={mine}
+            aria-label={emoji + " " + users.length + " · " + users.map(nameOf).join(", ")}
             title={users.map(nameOf).join(", ")}
             onClick={() => onToggle(emoji)}
             className={cn(
@@ -96,7 +114,7 @@ function ReactionBar({
                 : "border-border/70 bg-muted/40 text-muted-foreground hover:border-border hover:bg-muted",
             )}
           >
-            <span>{emoji}</span>
+            <span className="text-sm">{emoji}</span>
             <span className="font-medium tabular-nums">{users.length}</span>
           </button>
         );
@@ -105,115 +123,6 @@ function ReactionBar({
   );
 }
 
-function MessageHoverBar({
-  onReact,
-  onReply,
-}: {
-  onReact: (emoji: string) => void;
-  onReply?: (() => void) | undefined;
-}) {
-  const compact = useContext(CompactLayoutContext);
-  if (compact)
-    return (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            aria-label="Message actions"
-            className="order-last flex size-10 shrink-0 items-center justify-center rounded-md text-muted-foreground active:bg-muted"
-          >
-            <Ellipsis className="size-5" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          {onReply && (
-            <DropdownMenuItem className="min-h-11" onSelect={onReply}>
-              <MessageSquare />
-              Reply in thread
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuLabel>React</DropdownMenuLabel>
-          <div className="grid grid-cols-4">
-            {QUICK_REACTIONS.map((emoji) => (
-              <DropdownMenuItem
-                key={emoji}
-                aria-label={`React with ${emoji}`}
-                onSelect={() => onReact(emoji)}
-                className="min-h-11 justify-center text-lg"
-              >
-                {emoji}
-              </DropdownMenuItem>
-            ))}
-          </div>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    );
-  return (
-    <div
-      className={cn(
-        "pointer-events-auto absolute -top-3.5 right-2 z-10 flex items-center gap-0.5 rounded-lg border bg-popover/95 p-0.5 shadow-sm backdrop-blur-xs transition-opacity",
-        "opacity-0 group-hover/msg:opacity-100 focus-within:opacity-100",
-      )}
-    >
-      {QUICK_REACTIONS.map((emoji) => (
-        <button
-          key={emoji}
-          type="button"
-          aria-label={`React with ${emoji}`}
-          onClick={() => onReact(emoji)}
-          className="flex size-7 items-center justify-center rounded-md text-sm transition-colors hover:bg-muted"
-        >
-          {emoji}
-        </button>
-      ))}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            aria-label="Add reaction"
-            title="Add reaction"
-            className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <SmilePlus className="size-3.5" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56 p-2">
-          <div className="grid grid-cols-8 gap-1">
-            {QUICK_EMOJIS.map((emoji) => (
-              <button
-                key={emoji}
-                type="button"
-                onClick={() => onReact(emoji)}
-                className="flex size-6 items-center justify-center rounded text-base hover:bg-muted"
-              >
-                {emoji}
-              </button>
-            ))}
-          </div>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {onReply && (
-        <button
-          type="button"
-          aria-label="Reply in thread"
-          title="Reply in thread"
-          onClick={onReply}
-          className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <MessageSquare className="size-3.5" />
-        </button>
-      )}
-    </div>
-  );
-}
-
-/**
- * A channel or direct message:
- * - Channels behave like Slack: top-level messages, hover reaction bar, emoji reaction pills,
- *   threaded replies in a right-hand drawer, and a Slack-style formatting composer.
- * - Agent DMs behave like Grok: clean bubbles, animated working avatar + shimmer, and a simple
- *   model-selector composer.
- */
 export function TeamConversation({
   id,
   teamId,
@@ -227,7 +136,7 @@ export function TeamConversation({
   machine: string;
   workspace: WorkspaceSnapshot | null;
 }) {
-  const { user, data, home, go, markSeen, openSettings } = useTeam();
+  const { user, data, home, go, markSeen, openSettings, seen, starred, toggleStar } = useTeam();
   const room = view.rooms.find((r) => r.id === id);
   const thread = useApiResource("team-room:" + teamId + ":" + id, () => api.teamRoom(teamId, id));
   const conn = useContext(TerminalConnectionContext);
@@ -248,11 +157,18 @@ export function TeamConversation({
   const retry = useRef({ id: crypto.randomUUID(), key: "" });
   const threadRetry = useRef({ id: crypto.randomUUID(), key: "" });
   const searchInput = useRef<HTMLInputElement>(null);
+  const [wasSeen] = useState(() => seen[id]);
+  const [away, setAway] = useState(false);
+  const [newBelow, setNewBelow] = useState(false);
+  const nearEnd = useRef(true);
   const end = useRef<HTMLDivElement>(null);
   const threadEnd = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setActiveThreadId(null);
+    setEditing(null);
+    setScope("All");
+    setOlder([]);
     setSearchOpen(false);
     setSearchQuery("");
     setChannelSettings(null);
@@ -270,6 +186,11 @@ export function TeamConversation({
     return () => clearInterval(i);
   }, [thread.resource]);
 
+  const [scope, setScope] = useState<(typeof scopes)[number]>("All");
+  const [editing, setEditing] = useState<string | null>(null);
+  const [pendingReactions, setPendingReactions] = useState<
+    { messageId: string; emoji: string; active: boolean }[]
+  >([]);
   const [older, setOlder] = useState<TeamRoomView[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const before = older.length ? older.at(-1)?.before : thread.data?.before;
@@ -290,12 +211,15 @@ export function TeamConversation({
     const pages = thread.data ? [thread.data, ...older] : older;
     const messages = new Map<string, TeamMessage>(),
       reactions: TeamRoomView["reactions"] = [];
+    const savedIds = new Set<string>();
     for (const page of pages) {
       const added = new Set<string>();
+      const saved = new Set(page.savedIds);
       for (const message of page.messages)
         if (!messages.has(message.id)) {
           messages.set(message.id, message);
           added.add(message.id);
+          if (saved.has(message.id)) savedIds.add(message.id);
         }
       reactions.push(...page.reactions.filter((r) => added.has(r.messageId)));
     }
@@ -303,6 +227,7 @@ export function TeamConversation({
       messages: [...messages.values()].sort(
         (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id),
       ),
+      savedIds,
       reactions,
       actions: [
         ...new Map(
@@ -343,8 +268,17 @@ export function TeamConversation({
       if (!list.includes(r.userId)) list.push(r.userId);
       perEmoji.set(r.emoji, list);
     }
+    if (user)
+      for (const { messageId, emoji, active } of pendingReactions) {
+        const perEmoji = map.get(messageId) ?? new Map<string, string[]>();
+        const others = (perEmoji.get(emoji) ?? []).filter((id) => id !== user);
+        if (active) others.push(user);
+        if (others.length) perEmoji.set(emoji, others);
+        else perEmoji.delete(emoji);
+        map.set(messageId, perEmoji);
+      }
     return map;
-  }, [allReactions]);
+  }, [allReactions, pendingReactions, user]);
 
   // A machine action is drawn once, under the message that asked for it.
   const actionHome = new Map<string, string>();
@@ -355,10 +289,18 @@ export function TeamConversation({
     m.cards.filter((c) => c.kind !== "action" || actionHome.get(c.id) === m.id);
 
   const latestTopId = topMessages.at(-1)?.id;
-  useEffect(() => markSeen(id, lastAt), [id, lastAt, markSeen]);
+  const firstNew = wasSeen
+    ? topMessages.find((m) => Date.parse(m.createdAt) > Date.parse(wasSeen) && m.userId !== user)
+        ?.id
+    : null;
+  const latestAuthor = topMessages.at(-1)?.userId;
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "nearest" });
-  }, [latestTopId, thread.data?.turns.length]);
+    if (!away) markSeen(id, lastAt);
+  }, [id, lastAt, markSeen, away]);
+  useEffect(() => {
+    if (nearEnd.current || latestAuthor === user) end.current?.scrollIntoView({ block: "nearest" });
+    else setNewBelow(true);
+  }, [latestTopId, latestAuthor, user, thread.data?.turns.length]);
   const activeReplyCount = activeThreadId ? (repliesByThread.get(activeThreadId)?.length ?? 0) : 0;
   useEffect(() => {
     if (activeThreadId) threadEnd.current?.scrollIntoView({ block: "nearest" });
@@ -373,15 +315,23 @@ export function TeamConversation({
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const searchMatches = useMemo(() => {
-    if (!normalizedQuery) return [];
+    if (!normalizedQuery && scope === "All") return [];
     return allMessages
-      .filter((m) => m.text.toLowerCase().includes(normalizedQuery))
+      .filter(
+        (m) =>
+          !m.deletedAt &&
+          (scope === "All" ||
+            (scope === "Pins" && m.pinnedAt) ||
+            (scope === "Saved" && history.savedIds.has(m.id)) ||
+            (scope === "Threads" && repliesByThread.has(m.id))) &&
+          m.text.toLowerCase().includes(normalizedQuery),
+      )
       .slice()
       .reverse();
-  }, [allMessages, normalizedQuery]);
+  }, [allMessages, normalizedQuery, history.savedIds, scope, repliesByThread]);
 
   const jumpToMessage = (m: TeamMessage) => {
-    if (m.threadId) setActiveThreadId(m.threadId);
+    setActiveThreadId(m.threadId ?? (scope === "Threads" ? m.id : null));
     setHighlightedId(m.id);
     requestAnimationFrame(() => {
       const el = document.querySelector(`[data-team-message="${CSS.escape(m.id)}"]`);
@@ -421,9 +371,11 @@ export function TeamConversation({
     const busy = threadId ? threadPending : pending;
     if (!text.trim() || busy) return;
     const handles = new Set(
-      [...text.matchAll(/(?:^|\s)@((?:bot:)?[\p{L}\p{M}\p{N}_'-]+)/giu)].map((m) =>
-        m[1]?.toLowerCase(),
-      ),
+      [
+        ...text
+          .replace(/^[ \t]*>.*$/gm, "")
+          .matchAll(/(?:^|\s)@((?:bot:)?[\p{L}\p{M}\p{N}_'-]+)/giu),
+      ].map((m) => m[1]?.toLowerCase()),
     );
     const targetsBot =
       !!bot ||
@@ -467,14 +419,42 @@ export function TeamConversation({
     }
   };
 
-  const toggleReaction = (messageId: string, emoji: string) => {
+  const updateMessage = async (command: MessageAction) => {
     setError("");
-    void api
-      .teamCommand(teamId, { kind: "react", roomId: id, messageId, emoji })
-      .then(() => thread.refresh())
-      .catch((e) => setError(describeAuthError(e)));
+    try {
+      await api.teamCommand(teamId, command);
+      const index = older.findIndex((page) =>
+        page.messages.some((m) => m.id === command.messageId),
+      );
+      if (index >= 0) {
+        const cursor = index === 0 ? thread.data?.before : older[index - 1]?.before;
+        const page = await api.teamRoom(teamId, id, cursor);
+        setOlder((pages) => pages.map((current, i) => (i === index ? page : current)));
+      }
+      await thread.refresh();
+      return true;
+    } catch (err) {
+      setError(describeAuthError(err));
+      return false;
+    }
   };
-
+  const toggleReaction = (messageId: string, emoji: string) => {
+    if (!user || pendingReactions.some((r) => r.emoji === emoji && r.messageId === messageId))
+      return;
+    const reaction = {
+      messageId,
+      emoji,
+      active: !reactionsByMessage.get(messageId)?.get(emoji)?.includes(user),
+    };
+    setPendingReactions((prev) => [...prev, reaction]);
+    void updateMessage({ kind: "react", roomId: id, ...reaction }).finally(() =>
+      setPendingReactions((prev) => prev.filter((r) => r !== reaction)),
+    );
+  };
+  const editLast = (messages: TeamMessage[]) => {
+    const mine = messages.findLast((m) => user && m.userId === user && !m.botId && !m.deletedAt);
+    if (mine) setEditing(mine.id);
+  };
   const cardProps = {
     view,
     actions: history.actions,
@@ -512,9 +492,14 @@ export function TeamConversation({
     const author = authorOf(view, m);
     const grouped =
       !!previous &&
+      !m.pinnedAt &&
+      !previous.deletedAt &&
+      !m.deletedAt &&
+      day(previous.createdAt) === day(m.createdAt) &&
       previous.botId === m.botId &&
       previous.userId === m.userId &&
       Date.parse(m.createdAt) - Date.parse(previous.createdAt) < 5 * 60_000;
+    const saved = history.savedIds.has(m.id);
     const reactions = [...(reactionsByMessage.get(m.id)?.entries() ?? [])];
     const replies = options.allowReply ? (repliesByThread.get(m.id) ?? []) : [];
     const uniqueRepliers = replies.reduce<{ key: string; author: ReturnType<typeof authorOf> }[]>(
@@ -534,17 +519,68 @@ export function TeamConversation({
         className={cn(
           "group/msg relative flex gap-3 rounded-lg px-2.5 transition-colors hover:bg-muted/35",
           grouped ? "py-0.5" : "mt-2 py-1.5",
+          m.pinnedAt && "bg-amber-400/10",
           highlightedId === m.id && "bg-[color-mix(in_srgb,var(--link)_14%,transparent)]",
         )}
       >
-        <MessageHoverBar
-          onReact={(emoji) => toggleReaction(m.id, emoji)}
-          onReply={options.allowReply ? () => setActiveThreadId(m.id) : undefined}
-        />
+        {!m.deletedAt && editing !== m.id && (
+          <MessageActions
+            message={m}
+            roomId={id}
+            saved={saved}
+            mine={!!user && !m.botId && m.userId === user}
+            react={(emoji) => toggleReaction(m.id, emoji)}
+            reply={options.allowReply ? () => setActiveThreadId(m.id) : undefined}
+            edit={() => setEditing(m.id)}
+            update={updateMessage}
+            onError={setError}
+            quote={() => {
+              const quote =
+                m.text
+                  .split("\n")
+                  .map((line) => "> " + line)
+                  .join("\n") + "\n";
+              const inThread = !options.allowReply;
+              const next = quote + (inThread ? threadDraft : draft);
+              if (next.length > 4000) {
+                setError("That quote would exceed 4,000 characters.");
+                return;
+              }
+              if (inThread) setThreadDraft(next);
+              else setDraft(next);
+            }}
+          />
+        )}
         <div className="w-8 shrink-0 pt-0.5">
-          {!grouped && <AuthorAvatar author={author} size={32} />}
+          {!grouped ? (
+            <AuthorAvatar author={author} size={32} />
+          ) : (
+            <time className="block text-center text-[10px] text-muted-foreground opacity-0 group-hover/msg:opacity-100">
+              {new Date(m.createdAt).toLocaleTimeString(undefined, {
+                hour: "numeric",
+                minute: "2-digit",
+                hour12: false,
+              })}
+            </time>
+          )}
         </div>
         <div className="min-w-0 flex-1">
+          {(m.pinnedAt || saved) && (
+            <div className="mb-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+              {m.pinnedAt && (
+                <>
+                  <Pin size={12} />
+                  Pinned
+                </>
+              )}
+              {saved && (
+                <>
+                  <Bookmark className="text-[var(--link)]" size={12} />
+                  Saved
+                </>
+              )}
+            </div>
+          )}
           {!grouped && (
             <header className="mb-0.5 flex items-baseline gap-2">
               <span className="font-semibold">
@@ -562,10 +598,30 @@ export function TeamConversation({
               <time className="text-xs text-muted-foreground">{shortTime(m.createdAt)}</time>
             </header>
           )}
-          {m.text && (
-            <div className="text-[14.5px] leading-relaxed break-words">
-              <MentionText text={m.text} view={view} />
-            </div>
+          {m.deletedAt ? (
+            <p className="text-muted-foreground italic">Message deleted</p>
+          ) : editing === m.id ? (
+            <EditMessage
+              message={m}
+              save={(text) =>
+                updateMessage({ kind: "edit_message", messageId: m.id, roomId: id, text })
+              }
+              close={() => setEditing(null)}
+            />
+          ) : (
+            m.text && (
+              <div className="text-[14.5px] leading-relaxed break-words">
+                <MentionText text={m.text} view={view} />
+                {m.editedAt && (
+                  <span
+                    title={new Date(m.editedAt).toLocaleString()}
+                    className="ml-1 text-xs text-muted-foreground"
+                  >
+                    (edited)
+                  </span>
+                )}
+              </div>
+            )
           )}
           <MessageCards cards={cardsOf(m)} {...cardProps} />
           <ReactionBar
@@ -647,12 +703,27 @@ export function TeamConversation({
       }
     >
       <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label={starred.includes(id) ? "Unstar conversation" : "Star conversation"}
+        title={starred.includes(id) ? "Unstar conversation" : "Star conversation"}
+        aria-pressed={starred.includes(id)}
+        onClick={() => toggleStar(id)}
+      >
+        <Star
+          className={
+            starred.includes(id) ? "fill-amber-400 text-amber-500" : "text-muted-foreground"
+          }
+        />
+      </Button>
+      <Button
         variant={searchOpen ? "secondary" : "ghost"}
         size="icon-sm"
         aria-label="Search conversation"
         aria-pressed={searchOpen}
         title="Search messages"
         onClick={() => {
+          setScope("All");
           setSearchOpen((v) => {
             if (v) setSearchQuery("");
             return !v;
@@ -741,13 +812,36 @@ export function TeamConversation({
 
   return (
     <section className="relative isolate flex h-full min-h-0">
-      <div
-        className={cn("flex min-w-0 flex-1 flex-col", activeParent && !bot && "max-sm:invisible")}
-      >
+      <div className={cn("flex min-w-0 flex-1 flex-col", activeParent && "max-sm:invisible")}>
         {header}
+        <div className="flex shrink-0 items-center gap-4 overflow-x-auto border-b px-4 text-xs text-muted-foreground">
+          {scopes.map((s, i) => {
+            const Icon = [MessageSquare, MessageSquare, Pin, Bookmark][i] ?? MessageSquare;
+            const selected = (searchOpen ? scope : "All") === s;
+            return (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={selected}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1.5 border-b-2 py-2.5 font-medium hover:text-foreground",
+                  selected ? "border-foreground text-foreground" : "border-transparent",
+                )}
+                onClick={() => {
+                  setScope(s);
+                  setSearchOpen(s !== "All");
+                  setSearchQuery("");
+                }}
+              >
+                {s !== "All" && <Icon className="size-3.5" />}
+                {s === "All" ? "Messages" : s}
+              </button>
+            );
+          })}
+        </div>
         {searchOpen && (
           <div className="border-b bg-muted/25 px-3 py-2 sm:px-4" data-team-search="">
-            <div className="mx-auto max-w-3xl">
+            <div className="w-full">
               <div className="flex items-center gap-2">
                 <Search className="size-3.5 shrink-0 text-muted-foreground" />
                 <Input
@@ -767,7 +861,7 @@ export function TeamConversation({
                   }
                   className="h-8 border-0 bg-transparent px-0 text-ui shadow-none focus-visible:ring-0"
                 />
-                {normalizedQuery && (
+                {(normalizedQuery || scope !== "All") && (
                   <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                     {searchMatches.length} {searchMatches.length === 1 ? "match" : "matches"}
                   </span>
@@ -785,7 +879,7 @@ export function TeamConversation({
                   <X className="size-3.5" />
                 </Button>
               </div>
-              {normalizedQuery && (
+              {(normalizedQuery || scope !== "All") && (
                 <div className="mt-1.5 max-h-52 divide-y overflow-y-auto rounded-lg border bg-background">
                   {searchMatches.length > 0 ? (
                     searchMatches.map((m) => {
@@ -825,126 +919,145 @@ export function TeamConversation({
                     })
                   ) : (
                     <p className="px-3 py-2.5 text-xs text-muted-foreground">
-                      No messages match “{searchQuery.trim()}”.
-                      {before && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => void loadEarlier()}
-                          disabled={loadingHistory}
-                        >
-                          Search earlier messages
-                        </Button>
-                      )}
+                      {normalizedQuery
+                        ? "No matching messages."
+                        : scope === "Threads"
+                          ? "No threads yet."
+                          : scope === "Saved"
+                            ? "Save messages for later. Only you can see your saves."
+                            : "Pin a message to keep it handy for everyone here."}
                     </p>
+                  )}
+                  {before && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => void loadEarlier()}
+                      disabled={loadingHistory}
+                    >
+                      Search earlier messages
+                    </Button>
                   )}
                 </div>
               )}
             </div>
           </div>
         )}
-        <div role="log" aria-label="Conversation" className="min-h-0 flex-1 overflow-y-auto">
-          {before && (
-            <div className="flex justify-center py-2">
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={loadingHistory}
-                onClick={() => void loadEarlier()}
-              >
-                {loadingHistory ? "Loading…" : "Load earlier messages"}
-              </Button>
-            </div>
-          )}
-          <div className="mx-auto max-w-3xl px-3 py-4 sm:px-6 sm:py-5">
-            {bot && (
-              <div className="flex flex-col items-center gap-2 pt-4 pb-6 text-center">
-                <BotAvatar name={bot.name} size={56} working={mainWorking.length > 0} />
-                <div className="text-lg font-semibold">@{bot.name}</div>
-                <p className="max-w-md text-ui text-muted-foreground">{bot.instructions}</p>
-                {thread.data && !topMessages.length && !draft && (
-                  <div
-                    aria-label="Suggested messages"
-                    role="group"
-                    className="mt-3 flex max-w-md flex-wrap justify-center gap-2"
-                  >
-                    {[
-                      "What’s in review?",
-                      "Summarize the latest team notes",
-                      "Help me plan my next task",
-                    ].map((prompt) => (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        key={prompt}
-                        onClick={() => setDraft(prompt)}
-                      >
-                        {prompt}
-                      </Button>
-                    ))}
-                  </div>
-                )}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div
+            role="log"
+            aria-label="Conversation"
+            className="min-h-0 flex-1 overflow-y-auto"
+            onScroll={(e) => {
+              const log = e.currentTarget;
+              nearEnd.current = log.scrollHeight - log.scrollTop - log.clientHeight < 56;
+              setAway(!nearEnd.current);
+              if (nearEnd.current) setNewBelow(false);
+            }}
+          >
+            {before && (
+              <div className="flex justify-center py-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={loadingHistory}
+                  onClick={() => void loadEarlier()}
+                >
+                  {loadingHistory ? "Loading…" : "Load earlier messages"}
+                </Button>
               </div>
             )}
-            {!topMessages.length && !bot && (
-              <div className="py-10 text-center">
-                <p className="text-ui text-muted-foreground">
-                  {room.kind === "channel"
-                    ? "This is the start of #" + name + ". Type @ to mention teammates or bots."
-                    : "This is the start of your conversation with " + name + "."}
-                </p>
-                {room.kind === "channel" && room.description && (
-                  <p className="mx-auto mt-1.5 max-w-md text-xs text-muted-foreground/80">
-                    {room.description}
-                  </p>
-                )}
-              </div>
-            )}
-            {topMessages.map((m, i) => {
-              if (bot) {
-                // In a 1-on-1 bot DM, any message without botId is from the person, never the bot.
-                const mine = !m.botId;
-                return (
-                  <div
-                    key={m.id}
-                    data-team-message={m.id}
-                    className={cn(
-                      "my-2.5 flex items-end gap-2.5 rounded-xl px-1.5 py-0.5 transition-colors",
-                      mine && "justify-end",
-                      highlightedId === m.id &&
-                        "bg-[color-mix(in_srgb,var(--link)_14%,transparent)]",
-                    )}
-                  >
-                    {!mine && <BotAvatar name={bot.name} size={26} />}
+            <div className="w-full px-3 py-4 sm:px-6 sm:py-5">
+              {bot && (
+                <div className="flex flex-col items-center gap-2 pt-4 pb-6 text-center">
+                  <BotAvatar name={bot.name} size={56} working={mainWorking.length > 0} />
+                  <div className="text-lg font-semibold">@{bot.name}</div>
+                  <p className="max-w-md text-ui text-muted-foreground">{bot.instructions}</p>
+                  {thread.data && !topMessages.length && !draft && (
                     <div
-                      className={cn("flex max-w-[80%] min-w-0 flex-col gap-2", mine && "items-end")}
+                      aria-label="Suggested messages"
+                      role="group"
+                      className="mt-3 flex max-w-md flex-wrap justify-center gap-2"
                     >
-                      {m.text && (
-                        <div
-                          className={cn(
-                            "rounded-2xl px-4 py-2.5 text-[14.5px] leading-relaxed break-words",
-                            mine ? "rounded-br-md bg-muted" : "rounded-bl-md border bg-card",
-                          )}
+                      {[
+                        "What’s in review?",
+                        "Summarize the latest team notes",
+                        "Help me plan my next task",
+                      ].map((prompt) => (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          key={prompt}
+                          onClick={() => setDraft(prompt)}
                         >
-                          <MentionText text={m.text} view={view} />
-                        </div>
-                      )}
-                      <MessageCards cards={cardsOf(m)} {...cardProps} />
+                          {prompt}
+                        </Button>
+                      ))}
                     </div>
-                  </div>
+                  )}
+                </div>
+              )}
+              {!topMessages.length && !bot && (
+                <div className="py-10 text-center">
+                  <p className="text-ui text-muted-foreground">
+                    {room.kind === "channel"
+                      ? "This is the start of #" + name + ". Type @ to mention teammates or bots."
+                      : "This is the start of your conversation with " + name + "."}
+                  </p>
+                  {room.kind === "channel" && room.description && (
+                    <p className="mx-auto mt-1.5 max-w-md text-xs text-muted-foreground/80">
+                      {room.description}
+                    </p>
+                  )}
+                </div>
+              )}
+              {topMessages.map((m, i) => {
+                const previous = topMessages[i - 1];
+                const date = day(m.createdAt);
+                return (
+                  <Fragment key={m.id}>
+                    {(!previous || day(previous.createdAt) !== date) && (
+                      <div className="my-3 flex items-center">
+                        <span className="h-px flex-1 bg-border" />
+                        <span className="rounded-full border bg-card px-3 py-1 text-xs font-medium shadow-xs">
+                          {date}
+                        </span>
+                        <span className="h-px flex-1 bg-border" />
+                      </div>
+                    )}
+                    {firstNew === m.id && (
+                      <div className="mt-2 flex items-center gap-2 text-xs font-medium text-destructive">
+                        <span className="h-px flex-1 bg-current" />
+                        New
+                      </div>
+                    )}
+                    {renderChannelMessage(m, firstNew === m.id ? undefined : previous, {
+                      allowReply: true,
+                    })}
+                  </Fragment>
                 );
-              }
-              return renderChannelMessage(m, topMessages[i - 1], { allowReply: true });
-            })}
-            {mainWorking.map((t) => {
-              const b = view.bots.find((x) => x.id === t.botId);
-              return <WorkingRow key={t.id} name={b?.name ?? "bot"} size={bot ? 24 : 28} />;
-            })}
-            <div ref={end} />
+              })}
+              {mainWorking.map((t) => {
+                const b = view.bots.find((x) => x.id === t.botId);
+                return <WorkingRow key={t.id} name={b?.name ?? "bot"} size={bot ? 24 : 28} />;
+              })}
+              <div ref={end} />
+            </div>
           </div>
+          {away && (
+            <Button
+              variant={newBelow ? "default" : "outline"}
+              size="sm"
+              className="absolute right-5 bottom-3 z-10 rounded-full shadow-sm"
+              onClick={() => end.current?.scrollIntoView({ block: "nearest" })}
+            >
+              <ArrowDown />
+              {newBelow ? "New messages" : "Jump to latest"}
+            </Button>
+          )}
         </div>
-        <div className="mx-auto w-full max-w-3xl px-3 pb-3 sm:px-6 sm:pb-4">
+        <div className="w-full px-3 pb-3 sm:px-6 sm:pb-4">
           {!!(error || thread.error) && (
             <p role="alert" className="mb-2 text-xs text-destructive">
               {error || describeAuthError(thread.error)}
@@ -963,6 +1076,7 @@ export function TeamConversation({
                 ? (next) => updateBotModel(bot.id, bot.model, next)
                 : undefined
             }
+            onEditLast={() => editLast(topMessages)}
             draft={draft}
             onDraft={setDraft}
             pending={pending}
@@ -978,7 +1092,7 @@ export function TeamConversation({
         </div>
       </div>
 
-      {!bot && activeParent && (
+      {activeParent && (
         <aside
           aria-label="Thread"
           data-team-thread-panel=""
@@ -1024,6 +1138,7 @@ export function TeamConversation({
               room={room}
               view={view}
               user={user}
+              onEditLast={() => editLast(activeReplies)}
               draft={threadDraft}
               onDraft={setThreadDraft}
               pending={threadPending}
@@ -1034,7 +1149,7 @@ export function TeamConversation({
         </aside>
       )}
 
-      {bot && details && (
+      {bot && details && !activeParent && (
         <aside
           aria-label="Bot details"
           data-team-bot-details=""
