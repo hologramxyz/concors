@@ -192,6 +192,7 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
     topic: z.string().max(250).optional(),
     description: z.string().max(1000).optional(),
     visibility: z.enum(["public", "private"]).optional(),
+    expectedVisibility: z.enum(["public", "private"]).optional(),
   }),
   z.object({ kind: z.literal("add"), roomId: z.uuid(), people, bots }),
   z.object({

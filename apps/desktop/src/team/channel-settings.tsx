@@ -45,7 +45,9 @@ export function ChannelSettingsDialog({
   onAddMembers: () => void;
   onClose: () => void;
 }) {
-  const { user, data } = useTeam();
+  const { user, data, team } = useTeam();
+  const canChangeVisibility = !!user && team?.owner === user;
+  const [initial, setInitial] = useState(room);
   const [tab, setTab] = useState<"about" | "members">(initialTab);
   const [name, setName] = useState(room.name);
   const [topic, setTopic] = useState(room.topic);
@@ -58,10 +60,10 @@ export function ChannelSettingsDialog({
   const people = view.members.filter((m) => room.people.includes(m.id));
   const bots = view.bots.filter((b) => room.bots.includes(b.id));
   const dirty =
-    name.trim() !== room.name ||
-    topic.trim() !== room.topic ||
-    description.trim() !== room.description ||
-    visibility !== room.visibility;
+    name.trim() !== initial.name ||
+    topic.trim() !== initial.topic ||
+    description.trim() !== initial.description ||
+    visibility !== initial.visibility;
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -73,12 +75,23 @@ export function ChannelSettingsDialog({
       await api.teamCommand(teamId, {
         kind: "update_room",
         roomId: room.id,
+        ...(name.trim() !== initial.name && { name: name.trim() }),
+        ...(topic.trim() !== initial.topic && { topic: topic.trim() }),
+        ...(description.trim() !== initial.description && { description: description.trim() }),
+        ...(canChangeVisibility &&
+          visibility !== initial.visibility && {
+            visibility,
+            expectedVisibility: initial.visibility,
+          }),
+      });
+      await data.refresh();
+      setInitial({
+        ...initial,
         name: name.trim(),
         topic: topic.trim(),
         description: description.trim(),
         visibility,
       });
-      await data.refresh();
       setSaved(true);
     } catch (err) {
       setError(describeAuthError(err));
@@ -177,8 +190,13 @@ export function ChannelSettingsDialog({
               />
             </label>
 
-            <fieldset className="grid gap-1.5">
+            <fieldset disabled={!canChangeVisibility} className="grid gap-1.5">
               <legend className="text-xs font-medium text-muted-foreground">Visibility</legend>
+              {!canChangeVisibility && (
+                <p className="text-xs text-muted-foreground">
+                  Only the team owner can change visibility.
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 {(
                   [
