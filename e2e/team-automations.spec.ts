@@ -32,10 +32,16 @@ test("bot owners can schedule, pause, edit and remove private automations", asyn
       json: { id, token: command.trigger?.kind === "webhook" ? "show-once" : undefined },
     });
   });
-  await button("Automations").click();
+  await expect(button("Automations")).toHaveCount(0);
+  await button("Bot settings").click();
+  const tab = (name: string) => page.getByRole("tab", { name });
+  await tab("Automations").click();
   await button("New automation").click();
   await page.getByLabel("Name", { exact: true }).fill("Briefing");
   await page.getByLabel("Prompt", { exact: true }).fill("Summarize the board.");
+  await tab("Access").click();
+  await tab("Automations").click();
+  await expect(page.getByLabel("Prompt", { exact: true })).toHaveValue("Summarize the board.");
   await button("Fri").click();
   await page.getByLabel("Run at").fill("10:15");
   await button("Create automation").click();
@@ -57,6 +63,9 @@ test("bot owners can schedule, pause, edit and remove private automations", asyn
   await button("Edit").click();
   await button("Webhook").click();
   await button("Save changes").click();
+  await tab("General").click();
+  await expect(page.getByLabel("Authorization header", { exact: true })).toBeHidden();
+  await tab("Automations").click();
   await expect(page.getByLabel("Authorization header", { exact: true })).toHaveValue(
     "Bearer show-once",
   );
@@ -72,4 +81,13 @@ test("a shared bot does not expose owner controls", async ({ page }) => {
   await expect(page.getByPlaceholder("Message @chief")).toBeVisible();
   await expect(button("Automations")).toHaveCount(0);
   await expect(button("Bot model")).toHaveCount(0);
+  await button("Bot settings").click();
+  await expect(page.getByRole("tab", { name: "Automations" })).toHaveCount(0);
+  await expect(button("Change bot model")).toHaveCount(0);
+  await expect(button("Customize character")).toHaveCount(0);
+  await expect(button("Edit bot")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Access" }).click();
+  await expect(button("Manage access")).toHaveCount(0);
+  await expect(button("Add to channel")).toHaveCount(0);
+  await expect(page.getByRole("tabpanel").getByText("Maya")).toBeVisible();
 });
