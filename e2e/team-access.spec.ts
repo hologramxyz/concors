@@ -1,0 +1,52 @@
+import { expect, signedIn, test } from "./signed-in";
+test("a regular account keeps personal artifacts without loading Teams, even with a team link", async ({
+  page,
+}) => {
+  await signedIn(page);
+  const calls: string[] = [];
+  page.on("request", (req) => {
+    if (req.url().includes("/api/v1/team/")) calls.push(req.url());
+  });
+  await page.goto("/?view=teams");
+  await expect(
+    page.getByRole("button", { name: "Open workspace menu", exact: true }).first(),
+  ).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Pull requests", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tasks", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Artifacts", exact: true }).click();
+  await expect(page.getByText("Previews running on this machine.", { exact: true })).toBeVisible();
+  await expect(page.getByText("From the team")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Account:/ }).click();
+  await expect(page.getByRole("menuitem", { name: "Create a team" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  const nav = page.getByRole("navigation", { name: "Settings" });
+  await expect(nav).toBeVisible();
+  await expect(nav.getByRole("button", { name: /^(Team|Usage)$/ })).toHaveCount(0);
+  expect(calls).toEqual([]);
+});
+test("an unfunded pilot admin can see Usage without checkout", async ({ page }) => {
+  await signedIn(page, undefined, undefined, { teamPilot: true });
+  await page.route("**/api/v1/team/", (route) =>
+    route.fulfill({
+      json: {
+        teams: [],
+        invitations: [],
+        models: [],
+        turnReserve: 250000,
+        micros: 0,
+        spent: 0,
+        held: 0,
+        ledger: [],
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Account:/ }).click();
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Usage", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Bot credits" })).toContainText(
+    "You need $0.25 available per bot",
+  );
+  await expect(page.getByText("No bot activity yet.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /buy|add .*credits/i })).toHaveCount(0);
+});
