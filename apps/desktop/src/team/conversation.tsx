@@ -10,10 +10,7 @@ import {
   BellOff,
   ChevronRight,
   Hash,
-  Info,
   Lock,
-  Palette,
-  Pencil,
   Search,
   Settings,
   UserPlus,
@@ -35,17 +32,15 @@ import { Input } from "@/components/ui/input";
 import { useApiResource } from "@/data/api-resource";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { AvatarStack, BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
-import { BotAutomations } from "./automations";
+import { BotSettings } from "./bot-settings";
 import { MessageCards } from "./cards";
 import { ChannelSettingsDialog } from "./channel-settings";
 import { canStreamReplies, StreamingReply, WorkingRow } from "./streaming-reply";
 import { TypingIndicator } from "./typing-indicator";
 import { TeamComposer } from "./composer";
 
-import { ConversationDialog, EditBotDialog } from "./forms";
+import { ConversationDialog } from "./forms";
 import { displacedPage, type HistoryPage } from "./history";
-import { ModelPicker } from "./model-picker";
-import { ModelLogo } from "./model-logo";
 import { needsConfirmation, runOnce, runsHere } from "./actions";
 import { AuthorAvatar, MentionText, TeamHeader } from "./parts";
 import {
@@ -53,7 +48,6 @@ import {
   useTeamDraft,
   readChannelNotif,
   roomName,
-  shortModelName,
   shortTime,
   useTeam,
   writeChannelNotif,
@@ -141,7 +135,7 @@ export function TeamConversation({
   machine: string;
   workspace: WorkspaceSnapshot | null;
 }) {
-  const { user, data, home, go, markSeen, openSettings, seen, starred, toggleStar } = useTeam();
+  const { user, data, home, markSeen, seen, starred, toggleStar } = useTeam();
   const room = view.rooms.find((r) => r.id === id);
   const bot = room?.kind === "dm" ? view.bots.find((b) => room.bots.includes(b.id)) : undefined;
   const thread = useApiResource("team-room:" + teamId + ":" + id, () => api.teamRoom(teamId, id));
@@ -152,13 +146,11 @@ export function TeamConversation({
     [error, setError] = useState(""),
     [adding, setAdding] = useState(false),
     [customizingBot, setCustomizingBot] = useState(false),
-    [editingBot, setEditingBot] = useState(false),
     [channelSettings, setChannelSettings] = useState<"about" | "members" | null>(null),
     [notif, setNotif] = useState<ChannelNotif>(() => readChannelNotif(id, user)),
     [searchOpen, setSearchOpen] = useState(false),
     [searchQuery, setSearchQuery] = useState(""),
-    [highlightedId, setHighlightedId] = useState<string | null>(null),
-    [details, setDetails] = useState(true);
+    [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [entry, setDraft, clearDraft, readDraft] = useTeamDraft(teamId, id, null);
   const [threadEntry, setThreadDraft, clearReply, readReply] = useTeamDraft(
     teamId,
@@ -837,42 +829,17 @@ export function TeamConversation({
       >
         <Search className="size-4" />
       </Button>
-      {bot && bot.owner === user && (
-        <BotAutomations key={id} team={teamId} room={id} name={bot.name} />
-      )}
-      {bot && bot.owner === user && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Edit bot"
-          title="Edit bot"
-          className={details && !activeParent ? "lg:hidden" : undefined}
-          onClick={() => setEditingBot(true)}
-        >
-          <Pencil />
-        </Button>
-      )}
-      {bot && bot.owner === user && topMessages.length > 0 && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`Customize @${bot.name} character`}
-          className={details && !activeParent ? "lg:hidden" : undefined}
-          onClick={() => setCustomizingBot(true)}
-        >
-          <Palette />
-        </Button>
-      )}
       {bot ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="max-lg:hidden"
-          onClick={() => setDetails(!details)}
-        >
-          <Info />
-          {details ? "Hide details" : "Details"}
-        </Button>
+        <BotSettings
+          key={id}
+          teamId={teamId}
+          room={id}
+          bot={bot}
+          view={view}
+          working={mainWorking.length > 0}
+          onCustomize={() => setCustomizingBot(true)}
+          onModel={(model) => updateBotModel(bot.id, model)}
+        />
       ) : (
         <>
           {room.kind === "channel" ? (
@@ -1290,156 +1257,7 @@ export function TeamConversation({
         </aside>
       )}
 
-      {bot && details && !activeParent && (
-        <aside
-          aria-label="Bot details"
-          data-team-bot-details=""
-          className="hidden w-80 shrink-0 flex-col border-l bg-background lg:flex"
-        >
-          <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
-            <h3 className="text-ui font-semibold">Bot details</h3>
-            <span className="flex-1" />
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Close bot details"
-              onClick={() => setDetails(false)}
-            >
-              <X className="size-4" />
-            </Button>
-          </header>
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-            <div className="flex flex-col items-center gap-1.5 rounded-xl border bg-card/60 px-4 py-5 text-center">
-              <BotAvatar
-                name={bot.name}
-                appearance={bot.appearance}
-                size={60}
-                animate
-                working={mainWorking.length > 0}
-              />
-              <div className="mt-1 max-w-full truncate font-semibold">@{bot.name}</div>
-              {bot.role && (
-                <p className="text-center text-ui wrap-anywhere text-muted-foreground">
-                  {bot.role}
-                </p>
-              )}
-              {bot.owner !== user && (
-                <div className="text-xs text-muted-foreground">
-                  {ownerName(view, bot.owner)}’s bot
-                </div>
-              )}
-              {bot.owner === user && (
-                <div className="mt-2 grid w-full grid-cols-2 gap-2">
-                  <Button variant="outline" size="sm" onClick={() => setEditingBot(true)}>
-                    <Pencil className="size-3.5" />
-                    Edit bot
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-label="Customize character"
-                    onClick={() => setCustomizingBot(true)}
-                  >
-                    <Palette className="size-3.5" />
-                    Character
-                  </Button>
-                </div>
-              )}
-            </div>
-
-            <DetailCard label="Model">
-              {bot.owner === user && (home.data?.models.length ?? 0) > 0 ? (
-                <ModelPicker
-                  label="Change bot model"
-                  model={bot.model}
-                  onSelect={(model) => updateBotModel(bot.id, model)}
-                />
-              ) : (
-                <div className="flex items-center gap-2 rounded-lg border bg-muted/30 px-2.5 py-2">
-                  <ModelLogo model={bot.model} size={15} />
-                  <span className="truncate font-mono text-xs">{shortModelName(bot.model)}</span>
-                </div>
-              )}
-            </DetailCard>
-
-            <DetailCard label="Responsibilities">
-              <p className="text-ui leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground/90">
-                {bot.instructions}
-              </p>
-            </DetailCard>
-
-            <DetailCard label="Access">
-              <ul className="space-y-1.5">
-                {[
-                  ...new Set([bot.owner, ...bot.sharedWith, ...(bot.canDm && user ? [user] : [])]),
-                ].map((pid) => {
-                  const memberName = ownerName(view, pid);
-                  return (
-                    <li key={pid} className="flex items-center gap-2 text-ui">
-                      <PersonAvatar
-                        id={pid}
-                        name={memberName}
-                        image={view.members.find((p) => p.id === pid)?.image}
-                        size={20}
-                      />
-                      <span className="min-w-0 flex-1 truncate">
-                        {pid === user ? "You" : memberName}
-                      </span>
-                      {pid === bot.owner && (
-                        <span className="text-xs text-muted-foreground">Owner</span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </DetailCard>
-
-            <DetailCard label="Channels">
-              {(() => {
-                const botChannels = view.rooms.filter(
-                  (r) => r.kind === "channel" && r.bots.includes(bot.id),
-                );
-                if (!botChannels.length) {
-                  return <p className="text-xs text-muted-foreground">Not in any channels yet.</p>;
-                }
-                return (
-                  <div className="flex flex-wrap gap-1.5">
-                    {botChannels.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => go("room", c.id)}
-                        className="inline-flex items-center gap-1 rounded-md border bg-muted/40 px-2 py-1 text-xs font-medium transition-colors hover:bg-muted"
-                      >
-                        {c.visibility === "private" ? (
-                          <Lock className="size-3 text-muted-foreground" />
-                        ) : (
-                          <Hash className="size-3 text-muted-foreground" />
-                        )}
-                        {c.name}
-                      </button>
-                    ))}
-                  </div>
-                );
-              })()}
-            </DetailCard>
-
-            <p className="px-1 text-xs leading-relaxed text-muted-foreground">
-              Replies use your credits. Tasks and notes are shared with the team. This bot can work
-              across workspaces on your connected machine using your accounts.
-            </p>
-            {bot.owner === user && (
-              <Button variant="outline" size="sm" className="w-full" onClick={openSettings}>
-                Manage in team settings
-              </Button>
-            )}
-          </div>
-        </aside>
-      )}
       {adding && <ConversationDialog mode="add" roomId={id} onClose={() => setAdding(false)} />}
-      {editingBot && bot && bot.owner === user && (
-        <EditBotDialog bot={bot} onClose={() => setEditingBot(false)} />
-      )}
       {customizingBot && bot && bot.owner === user && (
         <CustomizeBotDialog
           botName={bot.name}
@@ -1467,19 +1285,5 @@ export function TeamConversation({
         />
       )}
     </section>
-  );
-}
-
-function ownerName(view: TeamView, id: string) {
-  return view.members.find((m) => m.id === id)?.name ?? "a teammate";
-}
-function DetailCard({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <div className="px-0.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-        {label}
-      </div>
-      <div>{children}</div>
-    </div>
   );
 }

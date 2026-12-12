@@ -15,16 +15,6 @@ import type { TeamAutomation, TeamAutomationCommand } from "@concors/api-client"
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useApiResource } from "@/data/api-resource";
@@ -34,6 +24,7 @@ interface Chat {
   team: string;
   room: string;
   name: string;
+  active: boolean;
 }
 type Trigger = TeamAutomation["trigger"];
 const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -131,7 +122,7 @@ function AutomationForm({
     });
   };
   return (
-    <form onSubmit={submit} className="grid gap-4 text-ui">
+    <form onSubmit={submit} className="grid grid-cols-1 gap-4 text-ui">
       <label className="grid gap-1.5">
         Name
         <Input
@@ -241,23 +232,23 @@ function AutomationForm({
       {rule?.kind === "webhook" && kind !== "webhook" && (
         <p>Saving will revoke the current webhook token.</p>
       )}
-      <DialogFooter>
+      <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" disabled={busy} variant="outline" onClick={cancel}>
           Cancel
         </Button>
         <Button type="submit" disabled={busy || (kind === "weekly" && !selected.length)}>
           {initial ? "Save changes" : "Create automation"}
         </Button>
-      </DialogFooter>
+      </div>
     </form>
   );
 }
 
-function AutomationManager({ team, room, name }: Chat) {
+export function BotAutomations({ team, room, name, active }: Chat) {
   const list = useApiResource(
     "team-automations:" + team + ":" + room,
     () => api.teamAutomations(team, room),
-    { staleTime: 0 },
+    { staleTime: 0, enabled: active },
   );
   const [edit, setEdit] = useState<TeamAutomation | "new" | null>(null);
   const [confirm, setConfirm] = useState<{ kind: "delete" | "rotate"; id: string } | null>(null);
@@ -266,10 +257,10 @@ function AutomationManager({ team, room, name }: Chat) {
   const [error, setError] = useState("");
   const { resource } = list;
   useEffect(() => {
-    if (edit || busy || secret) return;
+    if (!active || edit || busy || secret) return;
     const timer = setInterval(() => void resource.load(0), 15000);
     return () => clearInterval(timer);
-  }, [resource, edit, busy, secret]);
+  }, [active, resource, edit, busy, secret]);
   const change = async (command: TeamAutomationCommand) => {
     if (busy) return;
     setBusy(true);
@@ -287,51 +278,61 @@ function AutomationManager({ team, room, name }: Chat) {
       setBusy(false);
     }
   };
-  const title = secret
-    ? "Connect your webhook"
-    : edit === "new"
-      ? "New automation"
-      : edit
-        ? "Edit automation"
-        : "Automations";
+  const create = list.data && (
+    <Button
+      disabled={busy}
+      onClick={() => {
+        setEdit("new");
+        setConfirm(null);
+        setError("");
+      }}
+    >
+      <Plus />
+      New automation
+    </Button>
+  );
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription className="text-ui">
-          {secret
-            ? "Copy the token now. It’s shown only once. Anyone with it can trigger this prompt and spend your credits."
-            : "Runs in your private chat with @" +
-              name +
-              ", even when Concors is closed. Each run needs $0.25 available and uses your credits. It has no access to your machine."}
-        </DialogDescription>
-      </DialogHeader>
+    <div className="grid grid-cols-1 gap-4">
       {secret && (
         <>
+          <h3 className="font-medium">Connect your webhook</h3>
+          <p className="leading-relaxed text-muted-foreground">
+            Copy the token now. It’s shown only once. Anyone with it can trigger this prompt and
+            spend your credits.
+          </p>
           <CopyField label="POST URL" value={(list.data?.webhookBase ?? "") + secret.id} />
           <CopyField label="Authorization header" value={"Bearer " + secret.token} />
           <p className="text-ui text-muted-foreground">
             Send a unique Idempotency-Key header per event to prevent duplicate runs on retries.
           </p>
-          <DialogFooter>
+          <div className="flex flex-wrap justify-end gap-2">
             <Button onClick={() => setSecret(null)}>Done</Button>
-          </DialogFooter>
+          </div>
         </>
       )}
       {edit && (
-        <AutomationForm
-          initial={edit === "new" ? null : edit}
-          busy={busy}
-          cancel={() => {
-            setError("");
-            setEdit(null);
-          }}
-          save={(command) => void change(command)}
-        />
+        <>
+          <h3 className="font-medium">{edit === "new" ? "New automation" : "Edit automation"}</h3>
+          <AutomationForm
+            initial={edit === "new" ? null : edit}
+            busy={busy}
+            cancel={() => {
+              setError("");
+              setEdit(null);
+            }}
+            save={(command) => void change(command)}
+          />
+        </>
       )}
       {!edit && !secret && (
         <>
-          <DialogBody className="grid gap-3">
+          {list.data && list.data.items.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-medium">Schedules and webhooks</h3>
+              {create}
+            </div>
+          )}
+          <div className="grid grid-cols-1 gap-3">
             {!list.data && !list.error && (
               <p role="status" className="text-ui">
                 Loading automations…
@@ -339,11 +340,14 @@ function AutomationManager({ team, room, name }: Chat) {
             )}
             {list.data?.items.length === 0 && (
               <div className="grid justify-items-center gap-2 rounded-xl border border-dashed p-7 text-center">
-                <CalendarClock className="mb-1 size-6 text-muted-foreground" />
-                <span className="text-sm font-medium">No automations yet</span>
-                <p className="text-ui text-muted-foreground">
+                <span className="mb-1 rounded-xl bg-muted p-3">
+                  <CalendarClock className="size-6" />
+                </span>
+                <h3 className="text-sm font-medium">No automations yet</h3>
+                <p className="mb-2 max-w-72 leading-relaxed text-muted-foreground">
                   Schedule a recurring briefing or trigger a prompt from a webhook.
                 </p>
+                {create}
               </div>
             )}
             {list.data?.items.map((item) => {
@@ -455,22 +459,7 @@ function AutomationManager({ team, room, name }: Chat) {
                 </div>
               );
             })}
-          </DialogBody>
-          {list.data && (
-            <DialogFooter>
-              <Button
-                disabled={busy}
-                onClick={() => {
-                  setEdit("new");
-                  setConfirm(null);
-                  setError("");
-                }}
-              >
-                <Plus />
-                New automation
-              </Button>
-            </DialogFooter>
-          )}
+          </div>
         </>
       )}
       {!!(error || list.error) && (
@@ -478,28 +467,12 @@ function AutomationManager({ team, room, name }: Chat) {
           {error || describeAuthError(list.error)}
         </p>
       )}
-    </>
-  );
-}
-
-export function BotAutomations(props: Chat) {
-  return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label="Automations"
-          title="Automations"
-          className="max-sm:px-1.5"
-        >
-          <CalendarClock />
-          <span className="max-sm:hidden">Automations</span>
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <AutomationManager {...props} />
-      </DialogContent>
-    </Dialog>
+      {!secret && (
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Automations run in your private chat with @{name} even when Concors is closed. Each run
+          uses your credits and needs $0.25 available. Automations can’t access your machine.
+        </p>
+      )}
+    </div>
   );
 }
