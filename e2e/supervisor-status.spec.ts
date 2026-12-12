@@ -988,6 +988,23 @@ test("in the Needs you dialog, a question with no choices offers the Supervisor'
     await expect(box).toHaveValue("");
     await expect(tab).toHaveText("Tab");
     await expect(box).toHaveAccessibleDescription("Tab");
+    // Right after the suggestion's last word, on its line, a small gap between.
+    const at = await tab.evaluate((key) => {
+      const text = key.parentElement?.firstChild;
+      if (!(text instanceof Text)) return null;
+      const range = document.createRange();
+      range.setStart(text, text.length - 1);
+      range.setEnd(text, text.length);
+      const word = range.getBoundingClientRect();
+      const own = key.getBoundingClientRect();
+      return {
+        gap: own.left - word.right,
+        middle: (own.top + own.bottom) / 2 - (word.top + word.bottom) / 2,
+      };
+    });
+    expect(at?.gap).toBeGreaterThan(4);
+    expect(at?.gap).toBeLessThan(12);
+    expect(Math.abs(at?.middle ?? 99)).toBeLessThan(3);
     await expect(confirm).toBeDisabled();
     // Typing anything else replaces it; clearing the box brings it back.
     await box.fill("Spring");

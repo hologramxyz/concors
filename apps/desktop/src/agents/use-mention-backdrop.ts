@@ -38,7 +38,7 @@ const COPIED = [
 ] as const;
 
 /** Lays `copy` over `input`'s box with its text styles and scroll position. */
-function syncBackdrop(input: HTMLTextAreaElement | null, copy: HTMLDivElement | null) {
+export function syncBackdrop(input: HTMLTextAreaElement | null, copy: HTMLDivElement | null) {
   const parent = copy?.offsetParent;
   if (!input || !copy || !(parent instanceof HTMLElement)) return;
   const style = getComputedStyle(input);

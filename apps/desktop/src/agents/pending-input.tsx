@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { useShortPath } from "./short-path";
 import { withoutRecommended } from "./choice-label";
-import { Kbd } from "@/components/ui/kbd";
+import { SuggestionKey } from "./suggestion-key";
 export function PendingInput({
   pending,
   item,
@@ -104,6 +104,8 @@ export function PendingInput({
     plain && !q.isSecret && (!q.options?.length || !!otherOpen[q.id]);
   const offeredIn = suggested ? pending.questions.find(boxShown)?.id : undefined;
   const hintId = useId();
+  // The box showing the suggestion, which its key is laid after.
+  const hintBox = useRef<HTMLTextAreaElement>(null);
   const heading =
     asker && pending.kind === "questions" ? `${asker} needs your input` : pending.title;
   const label = (decision: "accept" | "decline" | "cancel") =>
@@ -577,6 +579,7 @@ export function PendingInput({
                           <div className={`relative ${q.options?.length ? "mt-2" : ""}`}>
                             <textarea
                               {...field}
+                              ref={hint ? hintBox : undefined}
                               data-answer-box=""
                               data-suggestion={hint}
                               placeholder={hint ?? field.placeholder}
@@ -585,7 +588,7 @@ export function PendingInput({
                               // Opened by a click on "Something else": focused to type in. Chosen
                               // from the keyboard, focus stays on the rows, so Up and Down still move.
                               autoFocus={!!q.options?.length && otherFocus}
-                              className={`${field.className} block max-h-64 resize-y ${hint ? "pr-12" : ""}`}
+                              className={`${field.className} block max-h-64 resize-y`}
                               onChange={(e) => changeText(e.target.value)}
                               onKeyDown={(event) => {
                                 const box = event.currentTarget;
@@ -617,15 +620,7 @@ export function PendingInput({
                                 if (!disabled && !unanswered) box.form?.requestSubmit();
                               }}
                             />
-                            {hint && (
-                              <Kbd
-                                id={hintId}
-                                data-suggestion-key=""
-                                className="absolute top-2 right-2"
-                              >
-                                Tab
-                              </Kbd>
-                            )}
+                            {hint && <SuggestionKey textarea={hintBox} text={hint} id={hintId} />}
                           </div>
                         );
                       })()

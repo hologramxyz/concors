@@ -107,7 +107,7 @@ import {
   OneSendButtonContext,
   type ComposerSuggestion,
 } from "./composer-extras";
-import { Kbd } from "@/components/ui/kbd";
+import { SuggestionKey } from "./suggestion-key";
 import { mentionedBot } from "@/supervisor/reference-text";
 import { BotIcon } from "@/supervisor/bot-icon";
 import { BotShapeContext } from "@/supervisor/bot-shape-context";
@@ -1789,14 +1789,12 @@ export function AgentComposer({
                     if (!uncertain) void followUp(undefined, !compact && (e.metaKey || e.ctrlKey));
                   }
                 }}
-                className={`agent-composer-input relative ${compact ? "max-h-48" : "max-h-[min(40cqh,26rem)]"} min-h-16 w-full resize-none bg-transparent px-3 py-3 outline-none ${preparing ? "" : "read-only:opacity-50 disabled:opacity-50"} ${suggestion && !compact ? "pr-12" : ""}`}
+                className={`agent-composer-input relative ${compact ? "max-h-48" : "max-h-[min(40cqh,26rem)]"} min-h-16 w-full resize-none bg-transparent px-3 py-3 outline-none ${preparing ? "" : "read-only:opacity-50 disabled:opacity-50"}`}
               />
               {suggestion && !compact && (
-                // At the right end of the suggestion's line: the key that fills it in, as menus and
+                // Right after the suggestion's last word: the key that fills it in, as menus and
                 // tooltips show their keys.
-                <Kbd data-suggestion-key="" className="absolute top-[17px] right-[17px]">
-                  Tab
-                </Kbd>
+                <SuggestionKey textarea={textarea} text={suggestion.text} />
               )}
               {botMarks.length > 0 && (
                 // Over the box, a bot mention's "@" shows the bot's avatar, as its chip will once
