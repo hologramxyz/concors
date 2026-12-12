@@ -142,6 +142,7 @@ export const roomView = z.object({
       botId: id.nullable(),
       threadId: id.nullable().default(null),
       text: z.string(),
+      followUpNeedsCredits: z.boolean().optional(),
       cards: z.array(teamCard).default([]),
       createdAt: z.string(),
     }),

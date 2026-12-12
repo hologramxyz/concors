@@ -568,6 +568,12 @@ export function TeamConversation({
             </div>
           )}
           <MessageCards cards={cardsOf(m)} {...cardProps} />
+          {m.followUpNeedsCredits && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Only you can see this. The bot couldn’t follow up because you have insufficient
+              credits. Check Settings → Usage.
+            </p>
+          )}
           <ReactionBar
             entries={reactions}
             user={user}
@@ -931,6 +937,12 @@ export function TeamConversation({
                         </div>
                       )}
                       <MessageCards cards={cardsOf(m)} {...cardProps} />
+                      {m.followUpNeedsCredits && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Only you can see this. The bot couldn’t follow up because you have
+                          insufficient credits. Check Settings → Usage.
+                        </p>
+                      )}
                     </div>
                   </div>
                 );
