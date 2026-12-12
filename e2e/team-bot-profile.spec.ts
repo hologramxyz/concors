@@ -17,6 +17,7 @@ test("an owner can rename a bot without losing its character or the current draf
       ]);
   const before = await character("chief");
   await page.getByPlaceholder("Message @chief").fill("Keep this draft");
+  await button("Bot settings").click();
   await button("Edit bot").click();
   const dialog = page.getByRole("dialog", { name: "Edit bot" });
   const role = dialog.getByRole("textbox", { name: "Role", exact: true });
@@ -26,8 +27,9 @@ test("an owner can rename a bot without losing its character or the current draf
   await role.fill("Release manager");
   await duties.fill("Check releases.\nReport blockers.");
   await button("Save changes").click();
+  await expect(page.getByRole("tabpanel", { name: "General" })).toContainText("Release manager");
+  await button("Close bot settings").click();
   await expect(page.getByPlaceholder("Message @dispatch")).toHaveValue("Keep this draft");
-  await expect(page.locator("[data-team-bot-details]")).toContainText("Release manager");
   expect(await character("dispatch")).toEqual(before);
 
   await page.reload();
@@ -50,8 +52,10 @@ test("a teammate can read a shared bot's responsibilities but cannot edit them",
   page,
 }) => {
   const button = await openBot(page, false);
-  await expect(page.locator("[data-team-bot-details]")).toContainText("Coordinate QA");
+  await button("Bot settings").click();
+  await expect(page.getByRole("tabpanel", { name: "General" })).toContainText("Coordinate QA");
   await expect(button("Edit bot")).toHaveCount(0);
+  await button("Close bot settings").click();
   await button("Account: Pilot member").click();
   await page.getByRole("menuitem", { name: "Team settings" }).click();
   await expect(page.getByRole("region", { name: "Bots", exact: true })).toContainText("@chief");

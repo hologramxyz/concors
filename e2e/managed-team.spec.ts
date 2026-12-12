@@ -164,25 +164,27 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await page.getByLabel(caller.name, { exact: true }).check();
     await button(page, "Create bot").click();
     await expect(page.getByRole("heading", { name: "qa-lead", exact: true })).toBeVisible();
-    await expect(page.locator("[data-team-bot-details]")).toContainText("QA lead");
+    await button(page, "Bot settings").click();
+    const general = page.getByRole("tabpanel", { name: "General" });
+    await expect(general).toContainText("QA lead");
     // Exercise the real server contract without waiting for or paying for a turn.
-    await button(page, "Automations").click();
+    await page.getByRole("tab", { name: "Automations" }).click();
     await button(page, "New automation").click();
-    const schedule = page.getByRole("dialog", { name: "New automation" });
-    await schedule.getByLabel("Name", { exact: true }).fill("QA report");
-    await schedule.getByLabel("Prompt", { exact: true }).fill("Check the board for blockers.");
+    const automations = page.getByRole("tabpanel", { name: "Automations" });
+    await automations.getByLabel("Name", { exact: true }).fill("QA report");
+    await automations.getByLabel("Prompt", { exact: true }).fill("Check the board for blockers.");
     await button(page, "Create automation").click();
-    const automations = page.getByRole("dialog", { name: "Automations" });
     await expect(automations.getByText(/Next run/)).toBeVisible();
     await button(page, "Pause").click();
     await expect(automations.getByText("Paused")).toBeVisible();
     await page.keyboard.press("Escape");
-    await button(page, "Automations").click();
+    await button(page, "Bot settings").click();
+    await page.getByRole("tab", { name: "Automations" }).click();
     await button(page, "Delete QA report").click();
     await button(page, "Delete automation").click();
     await expect(automations.getByText("No automations yet")).toBeVisible();
-    await page.keyboard.press("Escape");
-    // Customize the bot's 3D character from the Bot Details sidebar and save it to the server.
+    await page.getByRole("tab", { name: "General" }).click();
+    // Save the character without leaving the bot's settings.
     await button(page, "Customize character").click();
     const customizeDialog = page.locator("[data-team-bot-customize]");
     await expect(customizeDialog).toBeVisible();
@@ -202,12 +204,13 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await profile.getByLabel("Bot name").fill("chief");
     await profile.getByLabel("Responsibilities").fill("Coordinate QA and report release blockers.");
     await button(page, "Save changes").click();
-    await expect(page.getByRole("heading", { name: "chief", exact: true })).toBeVisible();
-    await expect(page.locator("[data-team-bot-details]")).toContainText("report release blockers");
+    await expect(general).toContainText("report release blockers");
     await button(page, "Customize character").click();
     await expect(glass).toBeChecked();
     await page.keyboard.press("Escape");
     await expect(customizeDialog).toHaveCount(0);
+    await button(page, "Close bot settings").click();
+    await expect(page.getByRole("heading", { name: "chief", exact: true })).toBeVisible();
     // A paid bot and a human may have the same handle.
     await button(page, "New bot").click();
     await page.getByLabel("Bot name").fill("maya");
