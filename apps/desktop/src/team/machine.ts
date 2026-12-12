@@ -158,10 +158,22 @@ export async function runPersonalAction(
     }
   } catch (error) {
     const reason = error instanceof Error ? error.message : "It could not be read.";
-    await api.teamAction(action.id, machine, project.id, "failed", reads(op) ? reason : undefined);
+    await api.teamAction(
+      action.id,
+      machine,
+      project.id,
+      "failed",
+      reads(op) ? reason.slice(0, 8000) : undefined,
+    );
     throw error;
   }
-  await api.teamAction(action.id, machine, project.id, "done", reads(op) ? detail : undefined);
+  await api.teamAction(
+    action.id,
+    machine,
+    project.id,
+    "done",
+    reads(op) ? detail.slice(0, 8000) : undefined,
+  );
   return detail || "Completed on " + project.name;
 }
 const reads = (op: TeamOperation) => op.kind === "read_session" || op.kind === "inspect_pr";

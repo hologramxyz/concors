@@ -102,3 +102,20 @@ it("merges the head the requester's machine reads when the bot names no commit",
   // Only reads go back to the agent.
   expect(api.teamAction).toHaveBeenLastCalledWith("a", "mine", "p", "done", undefined);
 });
+it("bounds the entire PR result before reporting completion, including its metadata", async () => {
+  const { action, connection, requestPullRequests } = setup({
+    kind: "inspect_pr",
+    repository: "example/repo",
+    number: 1,
+  });
+  const body = "x".repeat(20_000);
+  requestPullRequests.mockResolvedValue({
+    outcome: {
+      status: "detail",
+      detail: { title: "Launch", state: "open", review: "approved", headSha: "a".repeat(40), body },
+    },
+  });
+  const local = await runPersonalAction(action, "mine", connection);
+  expect(local).toContain(body);
+  expect(api.teamAction).toHaveBeenLastCalledWith("a", "mine", "p", "done", local.slice(0, 8000));
+});
