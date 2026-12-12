@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { openExternal } from "@/tauri";
 import { TeamConversation } from "./conversation";
 import { RunningPreviews } from "@/host/running-previews";
-import { ConversationDialog, JoinWithCode } from "./forms";
+import { ConversationDialog } from "./forms";
 import { TeamHeader } from "./parts";
 import { TeamHeaderLeadingContext, useTeam } from "./state";
 
@@ -76,12 +76,6 @@ function TeamPageBody({
           <Button onClick={openSettings}>
             {home.data.invitations.length ? "See invitation" : "Create a team"}
           </Button>
-          <div className="mt-4 w-full border-t pt-4">
-            <p className="mb-2 text-left text-ui text-muted-foreground">
-              Someone sent you an invite code?
-            </p>
-            <JoinWithCode />
-          </div>
         </div>
       </div>
     );

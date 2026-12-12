@@ -102,13 +102,24 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await page.getByRole("menuitem", { name: "Create a team" }).click();
     await page.getByLabel("Team name").fill("Hologram");
     await button(page, "Create team").click();
-    // An invite is a code, so it works for someone with no account yet; no email is needed.
-    await button(page, "Invite").click();
-    await expect(page.getByRole("status")).toContainText(/Invite copied|Send them invite code/);
+    const recipient = page.getByLabel("Teammate’s email");
+    await recipient.fill(caller.email);
+    await button(page, "Send invite").click();
+    await expect(page.getByRole("status")).toContainText("Invitation emailed to " + caller.email);
     const invite = page.locator("[data-team-invite]");
-    const pattern = /[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}/;
-    await expect(invite).toContainText(pattern);
-    const code = pattern.exec(await invite.innerText())?.[0] ?? "";
+    await expect(invite).toContainText(caller.email);
+    await expect(invite).toContainText("Pending");
+    const delivery = async () =>
+      JSON.parse(await readFile(path + ".email", "utf8")) as {
+        id: string;
+        email: string;
+        team: string;
+      };
+    const first = await delivery();
+    expect(first).toMatchObject({ email: caller.email, team: "Hologram" });
+    await button(page, "Resend invitation to " + caller.email).click();
+    await expect(invite.getByRole("status")).toHaveText("Email resent");
+    expect((await delivery()).id).not.toBe(first.id);
     const other = await peer.newPage();
     other.setDefaultTimeout(15000);
     // The two clients each have their own local daemon and independent provider settings.
@@ -123,10 +134,9 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await connect(other, fixture, caller);
     await mkdir(join(dir, "qa"));
     await seedProject(other, "Personal QA", join(dir, "qa"), { url: "ws://127.0.0.1:7430/ws" });
-    // Signed in with no team, Teams asks for the code; they type it loosely.
-    await button(other, "Tasks").click();
-    await other.getByLabel("Invite code").fill(code.toLowerCase());
-    await button(other, "Join team").click();
+    await button(other, "Join Hologram").click();
+    const settings = other.getByRole("region", { name: "Team", exact: true });
+    await settings.getByRole("button", { name: "Join Hologram", exact: true }).click();
     await expect(other.getByRole("navigation", { name: "Primary" })).toContainText("Channels");
     await expect(page.locator("[data-team-invite]")).toHaveCount(0, { timeout: 20000 });
     await button(page, "New bot").click();

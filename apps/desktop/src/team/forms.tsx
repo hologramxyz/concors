@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Check, ChevronDown, Globe, Lock, Mail, Plus, Ticket, UserPlus, Users } from "lucide-react";
+import { Check, ChevronDown, Globe, Lock, Mail, Plus, UserPlus, Users } from "lucide-react";
 import type { TeamCommand, TeamView } from "@concors/api-client";
 import { cn } from "cn";
 import { api } from "@/auth/api";
@@ -20,10 +20,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { copyText } from "@/lib/clipboard";
 import { Row, Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
 import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
-import { formatCode, inviteMessage } from "./invites";
 import { ModelLogo } from "./model-logo";
 import { shortModelName, useTeam } from "./state";
 
@@ -42,7 +40,7 @@ function useSubmit(run: (form: FormData) => Promise<void>) {
     setBusy(true);
     setError("");
     try {
-      await run(new FormData(form));
+      await run(new FormData(form, (e.nativeEvent as SubmitEvent).submitter));
       form.reset();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Request failed");
@@ -381,34 +379,75 @@ export function ConversationDialog({
 
 const box = "divide-y";
 
-/** Where someone given an invite code joins its team, whether or not they have one yet. */
-export function JoinWithCode({ className }: { className?: string }) {
-  const { home, switchTeam } = useTeam();
-  const join = useSubmit(async (f) => {
-    const r = await api.redeemTeamInvite(value(f, "code"));
-    await home.refresh();
-    switchTeam(r.id);
+function InvitationActions({ teamId, id, email }: { teamId: string; id: string; email: string }) {
+  const { data } = useTeam();
+  const [sent, setSent] = useState(false);
+  const manage = useSubmit(async (f) => {
+    setSent(false);
+    const action = value(f, "action");
+    if (action !== "resend" && action !== "revoke") return;
+    const kind = action === "resend" ? "resend_invite" : "revoke_invite";
+    await api.teamCommand(teamId, { kind, id });
+    if (kind === "resend_invite") setSent(true);
+    await data.refresh();
   });
   return (
-    <form onSubmit={join.onSubmit} className={cn("flex flex-wrap items-end gap-2", className)}>
-      <label className={cn(field, "min-w-48 flex-1 text-left")}>
-        Invite code
-        <Input
-          required
-          name="code"
-          maxLength={64}
-          placeholder="XXXX-XXXX-XXXX"
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
-          className="font-mono"
-        />
-      </label>
-      <Button type="submit" variant="outline" disabled={join.busy}>
-        Join team
+    <form className="flex flex-wrap items-center gap-1" onSubmit={manage.onSubmit}>
+      <Button
+        type="submit"
+        name="action"
+        value="resend"
+        size="sm"
+        variant="ghost"
+        disabled={manage.busy}
+        aria-label={"Resend invitation to " + email}
+      >
+        Resend
+      </Button>
+      <Button
+        type="submit"
+        name="action"
+        value="revoke"
+        size="sm"
+        variant="ghost"
+        disabled={manage.busy}
+        aria-label={"Revoke invitation to " + email}
+      >
+        Revoke
+      </Button>
+      {sent && (
+        <span role="status" className="text-xs text-muted-foreground">
+          Email resent
+        </span>
+      )}
+      {manage.error && (
+        <p role="alert" className="w-full text-ui text-destructive">
+          {manage.error}
+        </p>
+      )}
+    </form>
+  );
+}
+
+function JoinInvitation({ id, name }: { id: string; name: string }) {
+  const { home, switchTeam, go } = useTeam();
+  const join = useSubmit(async () => {
+    const r = await api.joinTeam(id);
+    await home.refresh();
+    switchTeam(r.id);
+    go("tasks");
+  });
+  return (
+    <form className="flex flex-wrap items-center gap-3 px-4 py-3" onSubmit={join.onSubmit}>
+      <Users className="size-4 text-muted-foreground" />
+      <span className="flex-1 text-ui">
+        You’re invited to <b>{name}</b>
+      </span>
+      <Button type="submit" size="sm" disabled={join.busy}>
+        Join {name}
       </Button>
       {join.error && (
-        <p role="alert" className="w-full text-left text-ui text-destructive">
+        <p role="alert" className="w-full text-ui text-destructive">
           {join.error}
         </p>
       )}
@@ -416,10 +455,6 @@ export function JoinWithCode({ className }: { className?: string }) {
   );
 }
 
-/**
- * Settings → Team: which team, who is in it, its agents. Inviting people
- * and joining with a code happen here too.
- */
 export function TeamSettings() {
   const { user, home, data, team, switchTeam } = useTeam();
   const info = home.data;
@@ -435,22 +470,13 @@ export function TeamSettings() {
     setCreating(false);
     switchTeam(r.id);
   });
-  // The invitation provides team membership to a user who already has pilot access.
-  const copyInvite = async (code: string) => {
-    if (!team) return;
-    try {
-      await copyText(inviteMessage(team.name, code));
-      setNotice("Invite copied. Send it to them; the code works once, within 30 days.");
-    } catch {
-      setNotice("Send them invite code " + formatCode(code) + "; it works once, within 30 days.");
-    }
-  };
   const invite = useSubmit(async (f) => {
     if (!team) return;
+    setNotice("");
     const email = value(f, "email");
-    const r = await api.inviteToTeam(team.id, email || undefined);
+    await api.teamCommand(team.id, { kind: "invite", email });
+    setNotice("Invitation emailed to " + email + ".");
     await data.refresh();
-    await copyInvite(r.code);
   });
   if (!info) return <p className="text-muted-foreground">Loading your team…</p>;
   const createForm = (
@@ -487,22 +513,7 @@ export function TeamSettings() {
           <SettingsCard className="mb-3">
             <div className={box}>
               {info.invitations.map((i) => (
-                <div key={i.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <Users className="size-4 text-muted-foreground" />
-                  <span className="flex-1 text-ui">
-                    You’re invited to <b>{i.name}</b>
-                  </span>
-                  <Button
-                    size="sm"
-                    onClick={async () => {
-                      const r = await api.joinTeam(i.id);
-                      await home.refresh();
-                      switchTeam(r.id);
-                    }}
-                  >
-                    Join {i.name}
-                  </Button>
-                </div>
+                <JoinInvitation key={i.id} id={i.id} name={i.name} />
               ))}
             </div>
           </SettingsCard>
@@ -538,14 +549,11 @@ export function TeamSettings() {
         ) : (
           <SettingsCard className="mb-3">{createForm}</SettingsCard>
         )}
-        <SettingsCard>
-          <JoinWithCode className="px-4 py-3.5" />
-        </SettingsCard>
       </SettingsSection>
       {team && view && (
         <SettingsSection
           title="Members"
-          description="Invite another pilot admin. They can sign in with their designated account and enter the code."
+          description="Use your teammate’s verified Concors email. Only pilot members can join. Invitations expire in 30 days."
         >
           <SettingsCard>
             <div className={box}>
@@ -561,49 +569,37 @@ export function TeamSettings() {
                   )}
                 </div>
               ))}
-              {view.invites.map(({ code, ...i }) => (
+              {view.invites.map((i) => (
                 <div
                   key={i.id}
                   data-team-invite
                   className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5"
                 >
-                  {i.email ? (
-                    <Mail className="size-4 shrink-0 text-muted-foreground" />
-                  ) : (
-                    <Ticket className="size-4 shrink-0 text-muted-foreground" />
-                  )}
+                  <Mail className="size-4 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 flex-1 truncate text-ui text-muted-foreground">
-                    {i.email ?? "Invite"}
-                    {code && <span className="font-mono"> · {formatCode(code)}</span>}
+                    {i.email}
                   </span>
-                  <span className="text-xs text-muted-foreground">Invited</span>
-                  {code && (
-                    <Button size="sm" variant="ghost" onClick={() => void copyInvite(code)}>
-                      Copy invite
-                    </Button>
-                  )}
+                  <span className="text-xs text-muted-foreground">Pending</span>
                   {i.canRevoke && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={async () => {
-                        await api.teamCommand(team.id, { kind: "revoke_invite", id: i.id });
-                        await data.refresh();
-                      }}
-                    >
-                      Revoke
-                    </Button>
+                    <InvitationActions key={i.id} teamId={team.id} id={i.id} email={i.email} />
                   )}
                 </div>
               ))}
               <form onSubmit={invite.onSubmit} className="flex flex-wrap items-end gap-2 px-4 py-3">
                 <label className={cn(field, "min-w-48 flex-1")}>
-                  <span className="sr-only">Their email, optional</span>
-                  <Input name="email" type="email" placeholder="Their email (optional)" />
+                  Teammate’s email
+                  <Input
+                    name="email"
+                    type="email"
+                    required
+                    maxLength={254}
+                    placeholder="name@company.com"
+                    onChange={() => setNotice("")}
+                  />
                 </label>
                 <Button type="submit" disabled={invite.busy}>
                   <UserPlus />
-                  Invite
+                  {invite.busy ? "Sending…" : "Send invite"}
                 </Button>
                 {invite.error && (
                   <p role="alert" className="w-full text-ui text-destructive">
