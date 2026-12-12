@@ -18,6 +18,7 @@ import {
   EXPLANATIONS_KEPT,
   Explanations,
   NO_EXPLANATION,
+  QUESTION_BEFORE_WORK,
   cleanExplanation,
   explainPrompt,
   explainTrigger,
@@ -812,5 +813,81 @@ describe("the pick and the judgement", () => {
     });
     expect(pickLines("Hm.\nANSWER: NONE")).toEqual({ text: "Hm." });
     expect(pickLines(`ANSWER: ${"x".repeat(400)}`).answer).toHaveLength(300);
+  });
+});
+
+describe("a question asked before any work", () => {
+  const store = () => {
+    const records = new Map<string, unknown>();
+    return {
+      supervisorRecord: (key: string) => records.get(key),
+      saveSupervisorRecord: (key: string, value: unknown) => void records.set(key, value),
+      supervisorRecordEntries: () => [],
+      deleteSupervisorRecords: () => undefined,
+    };
+  };
+  const answer = {
+    text: "This chat is paused and has not started any work yet.\nANSWER: Winter update\nRISK: safe - an answer to its question",
+    model: "m",
+  };
+  const question = {
+    chat: "Release editor",
+    workspace: "",
+    waiting: "Question for the person: What should the release be called?",
+    kind: "question" as const,
+    trigger: "",
+    said: "",
+  };
+
+  it("says plainly that it has a question before it starts, and keeps Supervisor's answer", async () => {
+    const explanations = new Explanations(store(), async () => answer);
+    explanations.start("k", "claude", () => ({ ...question, started: false }));
+    expect(await explanations.read("k")).toMatchObject({
+      status: "ready",
+      text: QUESTION_BEFORE_WORK,
+      answer: "Winter update",
+      risk: "safe",
+    });
+    expect(QUESTION_BEFORE_WORK).toBe("It has a question for you before it starts.");
+  });
+
+  it("keeps the model's words once the chat has worked, or where that is not known", async () => {
+    for (const started of [true, undefined]) {
+      const explanations = new Explanations(store(), async () => ({
+        ...answer,
+        text: "Release editor wants a name for the release.\nANSWER: Winter update\nRISK: safe - an answer to its question",
+      }));
+      explanations.start("k", "claude", () => ({ ...question, started }));
+      expect(await explanations.read("k")).toMatchObject({
+        status: "ready",
+        text: "Release editor wants a name for the release.",
+      });
+    }
+  });
+
+  it("is still left out when the model would only restate the question", async () => {
+    const explanations = new Explanations(store(), async () => ({
+      ...answer,
+      text: `${NO_EXPLANATION}\nANSWER: Winter update\nRISK: safe - an answer to its question`,
+    }));
+    explanations.start("k", "claude", () => ({ ...question, started: false }));
+    expect(await explanations.read("k")).toMatchObject({ status: "skipped" });
+  });
+
+  it("leaves approvals as the model words them", async () => {
+    const explanations = new Explanations(store(), async () => ({
+      text: "Notes wants to write a poem.",
+      model: "m",
+    }));
+    explanations.start("k", "claude", () => ({
+      ...question,
+      kind: "approval",
+      waiting: "Approval requested: Write",
+      started: false,
+    }));
+    expect(await explanations.read("k")).toMatchObject({
+      status: "ready",
+      text: "Notes wants to write a poem.",
+    });
   });
 });

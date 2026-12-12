@@ -24,9 +24,9 @@ export const EXPLANATION_MAX_WORDS = EXPLANATION_WORDS + 5;
 /**
  * Which instructions a saved explanation was written under. One saved under other instructions is
  * written again the next time its item is asked for. Above both 2 (main's, without a pick) and 8
- * (the Overview prototype's), so neither is reused.
+ * (the Overview prototype's), so neither is reused. 11: a question before any work says so plainly.
  */
-export const EXPLANATION_VERSION = 10;
+export const EXPLANATION_VERSION = 11;
 /** How long Supervisor's suggested answer to a question with no choices may be. */
 export const ANSWER_LIMIT = 300;
 /** How long one may take before the card shows what it shows without one. */
@@ -80,7 +80,19 @@ export interface ExplainContext {
   trigger: string;
   /** The chat's last message before it asked, failed or stopped. */
   said: string;
+  /**
+   * Whether the turn had done any work before it waited: a tool call, a plan or words of its own.
+   * Unset where it is not known, which reads as started.
+   */
+  started?: boolean | undefined;
 }
+
+/** A question asked before the chat did any work, in place of the model's sentence. */
+export const QUESTION_BEFORE_WORK = "It has a question for you before it starts.";
+
+/** Whether the item is a question asked before the chat did any work this turn. */
+export const questionBeforeWork = (context: Pick<ExplainContext, "kind" | "started">) =>
+  context.kind === "question" && context.started === false;
 
 /** Who wrote the message that started the turn. */
 export type TriggerSource = { kind: "person" } | { kind: "supervisor" };
@@ -700,6 +712,10 @@ export class Explanations {
           ...(retried ? { retried } : {}),
         });
         if (first && restates(first)) return save({ status: "skipped", ...meta(false) });
+        // Asked before any work, a question's line says only that: the model's guess at why tends
+        // to read as the chat being stuck. Its pick and its suggested answer still stand.
+        if (first && questionBeforeWork(facts))
+          return save({ status: "ready", text: QUESTION_BEFORE_WORK, ...meta(false) });
         // Over the limit, or breaking a rule: asked once more with the limit restated and what
         // to leave out, then cut at a whole sentence.
         const repeats = first ? repeated(first, facts) : [];

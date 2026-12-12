@@ -39,6 +39,8 @@ describe("withoutFiller", () => {
     expect(withoutFiller("Its last turn stopped with an error.")).toBe(
       "Its last turn stopped with an error.",
     );
+    // The daemon's line for a question before any work gives way to the chat's own words too.
+    expect(withoutFiller("It has a question for you before it starts.")).toBe("");
   });
 });
 

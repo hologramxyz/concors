@@ -1539,6 +1539,7 @@ export class SupervisorManager {
     const first = items.find((item) => item.kind === "user");
     const prompt = first?.text.split(SUPERVISOR_REFERENCES_MARKER)[0]?.trim() ?? "";
     const kind = explainKind(agent, key);
+    const said = latestReply(this.store, agent, items)?.text.trim() ?? "";
     return {
       // A chat known only by its first message has no name to call it by: "This chat".
       chat: hasChosenChatName(agent) ? agent.paneName || agent.tabName || agent.name : "",
@@ -1564,7 +1565,16 @@ export class SupervisorManager {
         first?.origin?.supervisorId ? { kind: "supervisor" } : { kind: "person" },
         prompt,
       ),
-      said: latestReply(this.store, agent, items)?.text.trim() ?? "",
+      said,
+      // Any work in the turn before it waited: a tool call, a plan, or words of its own.
+      started:
+        !!said ||
+        items.some(
+          (item) =>
+            item.kind === "tool" ||
+            item.kind === "plan" ||
+            (item.kind === "assistant" && !!item.text.trim()),
+        ),
     };
   }
 

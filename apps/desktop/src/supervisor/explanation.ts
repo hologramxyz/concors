@@ -119,6 +119,8 @@ export function pickLine(pick: string): string {
  */
 const FILLER = [
   /^it has a question for you\.?$/i,
+  // The daemon's own line for a question asked before any work.
+  /^it has a question for you before it starts\.?$/i,
   /^it wants your ok before it goes on\.?$/i,
   /^once you answer,? it carries on\.?$/i,
 ];
