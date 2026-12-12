@@ -4,8 +4,6 @@ import {
   ArrowUp,
   AtSign,
   Bold,
-  Check,
-  ChevronDown,
   Code,
   Italic,
   Link2,
@@ -28,19 +26,10 @@ import { useCommand } from "@/shortcuts/context";
 import { useShortcutLabels } from "@/shortcuts/preferences-context";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { BotAvatar, PersonAvatar } from "./avatars";
 import { EmojiPicker } from "./emoji-picker";
 import { useTyping } from "./typing";
-import { ModelLogo } from "./model-logo";
-import { shortModelName } from "./state";
+import { ModelPicker } from "./model-picker";
 
 interface Candidate {
   kind: "bot" | "person";
@@ -109,7 +98,6 @@ export function TeamComposer({
   view,
   user,
   model,
-  models,
   onModel,
   draft,
   onDraft,
@@ -127,8 +115,7 @@ export function TeamComposer({
   view: TeamView;
   user: string | null;
   model?: string | undefined;
-  models?: string[] | undefined;
-  onModel?: ((model: string) => void) | undefined;
+  onModel?: ((model: string) => Promise<void>) | undefined;
   draft: string;
   onDraft: (text: string) => void;
   pending: boolean;
@@ -527,37 +514,8 @@ export function TeamComposer({
 
       {mode === "agent" ? (
         <div className="flex items-center gap-1.5 px-2.5 pb-2.5">
-          {model && models && models.length > 0 && onModel && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label="Bot model"
-                  className="h-7 max-w-56 gap-1.5 rounded-full px-2.5 text-muted-foreground hover:text-foreground"
-                >
-                  <ModelLogo model={model} size={14} />
-                  <span className="truncate font-mono text-xs">{shortModelName(model)}</span>
-                  <ChevronDown className="size-3 shrink-0 opacity-70" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-72">
-                <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-                  Model for this bot
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                {models.map((m) => (
-                  <DropdownMenuItem key={m} onSelect={() => onModel(m)} className="gap-2">
-                    <ModelLogo model={m} size={14} />
-                    <span className="min-w-0 flex-1 truncate font-mono text-xs">
-                      {shortModelName(m)}
-                    </span>
-                    <Check className={cn("size-3.5 shrink-0", m !== model && "invisible")} />
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+          {model && onModel && (
+            <ModelPicker label="Bot model" placement="composer" model={model} onSelect={onModel} />
           )}
           <span className="flex-1" />
           {microphone}

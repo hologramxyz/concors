@@ -8,7 +8,6 @@ import {
   Bookmark,
   Pin,
   BellOff,
-  Check,
   ChevronDown,
   ChevronRight,
   Hash,
@@ -43,6 +42,7 @@ import { TeamComposer } from "./composer";
 
 import { ConversationDialog } from "./forms";
 import { displacedPage, type HistoryPage } from "./history";
+import { ModelPicker } from "./model-picker";
 import { ModelLogo } from "./model-logo";
 import { needsConfirmation, runOnce, runsHere } from "./actions";
 import { AuthorAvatar, MentionText, TeamHeader } from "./parts";
@@ -525,13 +525,9 @@ export function TeamConversation({
   const activeParent = activeThreadId ? messageById.get(activeThreadId) : undefined;
   const activeReplies = activeThreadId ? (repliesByThread.get(activeThreadId) ?? []) : [];
 
-  const updateBotModel = (botId: string, currentModel: string, next: string) => {
-    if (next === currentModel) return;
-    setError("");
-    void api
-      .teamCommand(teamId, { kind: "configure_bot", botId, model: next })
-      .then(() => data.refresh())
-      .catch((e) => setError(describeAuthError(e)));
+  const updateBotModel = async (botId: string, model: string) => {
+    await api.teamCommand(teamId, { kind: "configure_bot", botId, model });
+    await data.refresh();
   };
 
   const renderWorking = (turns: typeof workingTurns, outgoing: Sending | null) => {
@@ -1189,12 +1185,7 @@ export function TeamConversation({
             view={view}
             user={user}
             model={bot && bot.owner === user ? bot.model : undefined}
-            models={bot && bot.owner === user ? home.data?.models : undefined}
-            onModel={
-              bot && bot.owner === user
-                ? (next) => updateBotModel(bot.id, bot.model, next)
-                : undefined
-            }
+            onModel={bot && bot.owner === user ? (next) => updateBotModel(bot.id, next) : undefined}
             onEditLast={() => editLast(topMessages)}
             draft={draft}
             onDraft={setDraft}
@@ -1330,42 +1321,11 @@ export function TeamConversation({
 
             <DetailCard label="Model">
               {bot.owner === user && (home.data?.models.length ?? 0) > 0 ? (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      aria-label="Change bot model"
-                      className="h-9 w-full justify-between px-2.5 font-normal"
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <ModelLogo model={bot.model} size={15} />
-                        <span className="truncate font-mono text-xs">
-                          {shortModelName(bot.model)}
-                        </span>
-                      </span>
-                      <ChevronDown className="size-3.5 shrink-0 opacity-60" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-72">
-                    {(home.data?.models ?? []).map((m) => (
-                      <DropdownMenuItem
-                        key={m}
-                        className="gap-2"
-                        onSelect={() => updateBotModel(bot.id, bot.model, m)}
-                      >
-                        <ModelLogo model={m} size={14} />
-                        <span className="min-w-0 flex-1 truncate font-mono text-xs">
-                          {shortModelName(m)}
-                        </span>
-                        <Check
-                          className={cn("size-3.5 shrink-0", m !== bot.model && "invisible")}
-                        />
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <ModelPicker
+                  label="Change bot model"
+                  model={bot.model}
+                  onSelect={(model) => updateBotModel(bot.id, model)}
+                />
               ) : (
                 <div className="flex items-center gap-2 rounded-lg border bg-muted/30 px-2.5 py-2">
                   <ModelLogo model={bot.model} size={15} />
