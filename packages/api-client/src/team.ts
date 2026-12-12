@@ -143,13 +143,12 @@ export const teamView = z.object({
   ),
   // This person's recent requests still waiting for their machine, from any conversation.
   actions: z.array(teamAction).default([]),
-  // Pending invitations. A code is shown only to whoever made it and to the owner.
+  // Email links stay in the recipient’s inbox.
   invites: z
     .array(
       z.object({
         id,
-        email: z.string().nullable(),
-        code: z.string().nullable(),
+        email: z.string(),
         canRevoke: z.boolean(),
         createdAt: z.string(),
       }),
@@ -203,7 +202,8 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
     threadId: z.uuid().nullable(),
     active: z.boolean(),
   }),
-  z.object({ kind: z.literal("invite"), email: z.email().max(254).optional() }),
+  z.object({ kind: z.literal("invite"), email: z.email().max(254) }),
+  z.object({ kind: z.literal("resend_invite"), id: z.uuid() }),
   z.object({ kind: z.literal("revoke_invite"), id: z.uuid() }),
   z.object({
     kind: z.literal("bot"),
@@ -297,4 +297,3 @@ export interface TeamBinding {
   daemonId: string;
 }
 export const teamReceipt = z.object({ id });
-export const teamInvite = teamReceipt.extend({ code: z.string() });
