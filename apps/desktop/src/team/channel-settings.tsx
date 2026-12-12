@@ -309,7 +309,7 @@ export function ChannelSettingsDialog({
               ))}
               {bots.map((b) => (
                 <div key={b.id} className="flex items-center gap-3 px-3.5 py-2.5">
-                  <BotAvatar name={b.name} size={24} />
+                  <BotAvatar name={b.name} appearance={b.appearance} size={24} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 text-ui font-medium">
                       <span>@{b.name}</span>

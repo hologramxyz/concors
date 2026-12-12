@@ -34,7 +34,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { copyText } from "@/lib/clipboard";
 import { openExternal } from "@/tauri";
 import { Row, Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
-import { BotAvatar, PersonAvatar } from "./avatars";
+import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
 import { formatCode, inviteMessage } from "./invites";
 import { ModelLogo } from "./model-logo";
 import { shortModelName, useTeam } from "./state";
@@ -129,7 +129,7 @@ function Picker({
             </span>
           }
         >
-          <BotAvatar name={b.name} size={20} />@{b.name}
+          <BotAvatar name={b.name} appearance={b.appearance} size={20} />@{b.name}
         </Choice>
       ))}
     </fieldset>
@@ -245,7 +245,7 @@ export function ConversationDialog({
               ))}
               {usable.map((b) => (
                 <Choice key={b.id} type="radio" name="recipient" value={"bot:" + b.id} aside="Bot">
-                  <BotAvatar name={b.name} size={20} />@{b.name}
+                  <BotAvatar name={b.name} appearance={b.appearance} size={20} />@{b.name}
                 </Choice>
               ))}
               {!peers.length && !usable.length && (
@@ -456,6 +456,7 @@ export function TeamSettings() {
   const [creating, setCreating] = useState(false);
   const [newBot, setNewBot] = useState(false);
   const [sharing, setSharing] = useState<TeamView["bots"][number] | null>(null);
+  const [customizing, setCustomizing] = useState<TeamView["bots"][number] | null>(null);
   const create = useSubmit(async (f) => {
     const r = await api.createTeam(value(f, "name"));
     await home.refresh();
@@ -662,7 +663,7 @@ export function TeamSettings() {
             <div className={box}>
               {view.bots.map((b) => (
                 <div key={b.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <BotAvatar name={b.name} size={28} />
+                  <BotAvatar name={b.name} appearance={b.appearance} size={32} />
                   <div className="min-w-0 flex-1">
                     <div className="font-medium">@{b.name}</div>
                     <div className="truncate text-xs text-muted-foreground">{b.instructions}</div>
@@ -715,6 +716,11 @@ export function TeamSettings() {
                       <ModelLogo model={b.model} size={14} />
                       {shortModelName(b.model)}
                     </span>
+                  )}
+                  {b.owner === user && (
+                    <Button size="sm" variant="ghost" onClick={() => setCustomizing(b)}>
+                      Character
+                    </Button>
                   )}
                   {b.owner === user && (
                     <Button size="sm" variant="ghost" onClick={() => setSharing(b)}>
@@ -804,6 +810,21 @@ export function TeamSettings() {
         </Dialog>
       )}
       {newBot && <ConversationDialog mode="bot" onClose={() => setNewBot(false)} />}
+      {customizing && team && (
+        <CustomizeBotDialog
+          botName={customizing.name}
+          initialAppearance={customizing.appearance}
+          onSave={async (appearance) => {
+            await api.teamCommand(team.id, {
+              kind: "configure_bot",
+              botId: customizing.id,
+              appearance,
+            });
+            await data.refresh();
+          }}
+          onClose={() => setCustomizing(null)}
+        />
+      )}
       {sharing && team && view && (
         <Dialog open onOpenChange={(open) => !open && setSharing(null)}>
           <DialogContent className="sm:max-w-md">

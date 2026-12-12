@@ -169,7 +169,7 @@ export function TeamConversations({ active }: { active: boolean }) {
                 <Row
                   key={bot.id}
                   label={bot.name}
-                  icon={<BotAvatar name={bot.name} size={18} />}
+                  icon={<BotAvatar name={bot.name} appearance={bot.appearance} size={18} />}
                   current={!!room && on(room.id)}
                   unread={!!room && !on(room.id) && isUnread(room, seen)}
                   onClick={() => void openBot(bot.id)}

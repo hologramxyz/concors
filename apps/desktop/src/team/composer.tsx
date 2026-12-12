@@ -38,6 +38,7 @@ interface Candidate {
   name: string;
   handle: string;
   detail: string;
+  appearance?: Record<string, unknown> | null;
 }
 
 function wrapSelection(
@@ -133,6 +134,7 @@ export function TeamComposer({
         name: b.name,
         handle: b.name.toLowerCase(),
         detail: b.instructions,
+        appearance: b.appearance,
       })),
     ...view.members
       .filter((m) => m.id !== user && (room.kind === "channel" || room.people.includes(m.id)))
@@ -219,7 +221,7 @@ export function TeamComposer({
               )}
             >
               {c.kind === "bot" ? (
-                <BotAvatar name={c.name} size={20} />
+                <BotAvatar name={c.name} appearance={c.appearance} size={20} />
               ) : (
                 <PersonAvatar id={c.id} name={c.name} size={20} />
               )}
