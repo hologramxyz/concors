@@ -218,7 +218,7 @@ test("chats keep their drafts and live status while the sidebar is collapsed", a
     await codex.fill("hello from the compact rail");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     // The open chat has seen its finished turn, so its tab carries no badge.
-    await expect(page.getByText(/^Worked for /)).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Copy message", exact: true })).toHaveCount(1);
     await expect(codexTab.locator('[data-provider="codex"]')).toBeVisible();
     await expect(codexTab.locator("[data-agent-status-badge]")).toHaveCount(0);
     await codex.fill("Keep this draft");
