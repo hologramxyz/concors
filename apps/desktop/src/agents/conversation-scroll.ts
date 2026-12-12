@@ -17,6 +17,13 @@ interface ReadingPosition {
 /** The anchor lives as long as its cached message window, even if the workspace unmounts. */
 const readingPositions = new WeakMap<ConversationHistory, ReadingPosition>();
 
+/** The message rows the reader can see; a folded run's rows keep a box under its shut panel. */
+function shownMessages(viewport: HTMLElement) {
+  return Array.from(viewport.querySelectorAll<HTMLElement>("[data-message-id]")).filter(
+    (item) => !item.closest("[data-collapsed]"),
+  );
+}
+
 /** Anchor a visible message, not total height: either edge may be trimmed as pages move. */
 export function useConversationScroll(
   conversation: ReturnType<typeof useConversation>,
@@ -71,9 +78,7 @@ export function useConversationScroll(
       return;
     }
     const top = viewport.getBoundingClientRect().top;
-    const item = Array.from(viewport.querySelectorAll<HTMLElement>("[data-message-id]")).find(
-      (item) => item.getBoundingClientRect().bottom > top,
-    );
+    const item = shownMessages(viewport).find((item) => item.getBoundingClientRect().bottom > top);
     if (!item?.dataset.messageId || !restored.current) return;
     anchor.current = {
       id: item.dataset.messageId,
@@ -117,15 +122,20 @@ export function useConversationScroll(
     if (restored.current?.history !== history || restored.current.reset !== historyReset) {
       restored.current = { history, reset: historyReset };
       const saved = readingPositions.get(history);
-      anchor.current = saved?.reset === historyReset ? saved : null;
+      // A reloaded window (the history changed under it) keeps the reader on the message they
+      // were reading when it is still there; only a window that lost it goes to the bottom.
+      anchor.current =
+        saved &&
+        (saved.reset === historyReset ||
+          shownMessages(viewport).some((item) => item.dataset.messageId === saved.id))
+          ? { ...saved, reset: historyReset }
+          : null;
       following.current = !anchor.current && !hasNewer;
     }
     if (following.current && !hasNewer) pin();
     else if (anchor.current) {
       const saved = anchor.current;
-      const item = Array.from(viewport.querySelectorAll<HTMLElement>("[data-message-id]")).find(
-        (item) => item.dataset.messageId === saved.id,
-      );
+      const item = shownMessages(viewport).find((item) => item.dataset.messageId === saved.id);
       if (item)
         viewport.scrollTop +=
           item.getBoundingClientRect().top - viewport.getBoundingClientRect().top - saved.top;

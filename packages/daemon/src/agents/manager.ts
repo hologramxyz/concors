@@ -596,6 +596,11 @@ export class AgentManager {
           await provider.request(info.threadId ? "thread/resume" : "thread/start", {
             ...options,
             ...(info.threadId ? { threadId: info.threadId } : {}),
+            // ACP numbers turns by counting, and a replay can count fewer than were shown (see
+            // the ACP provider): new turns go on after the highest number this chat already used.
+            ...(info.threadId && (info.engine ?? info.provider) === "acp"
+              ? { turnFloor: this.#store.highestNativeTurn(info.id, `acp:${info.threadId}:`) }
+              : {}),
           }),
         );
       } catch (error) {

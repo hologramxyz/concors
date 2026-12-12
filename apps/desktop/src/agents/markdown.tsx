@@ -19,6 +19,8 @@ import { Check, Copy, ImageOff } from "lucide-react";
 import type { AgentItem } from "@concors/protocol";
 import { downloadProjectFile } from "@/files/download";
 import { locateFileTarget } from "@/files/locate";
+import { isHtmlPath, projectPage } from "@/files/html-page";
+import { canOpenPages, openPage } from "@/tauri/open-page";
 import { copyText } from "@/lib/clipboard";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { openExternal, openPreview } from "@/tauri/open-external";
@@ -268,6 +270,16 @@ function MarkdownLink({ children: content, href, node: _node, ...props }: LinkPr
             ),
           }))
       : undefined;
+  const browse =
+    target && connection && canOpenPages && isHtmlPath(target.path)
+      ? () =>
+          openPage(
+            target.path.split("/").pop() || "page.html",
+            locateFileTarget(connection, target).then((located) =>
+              projectPage(connection, located),
+            ),
+          )
+      : undefined;
   return (
     <LinkMenu
       open={open ?? (() => void openExternal(href).catch(() => undefined))}
@@ -275,6 +287,7 @@ function MarkdownLink({ children: content, href, node: _node, ...props }: LinkPr
       copy={target?.path ?? href}
       copyLabel={open ? "Copy path" : "Copy link"}
       download={download}
+      browse={browse}
     >
       <a
         {...props}

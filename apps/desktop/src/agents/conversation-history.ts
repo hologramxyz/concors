@@ -45,6 +45,12 @@ export class ConversationHistory {
   private bidirectional = false;
   private following = true;
   private newest = -1;
+  /**
+   * The history changed under the window (a replay, a rewind): what shows is stale until the
+   * latest page replaces it. It stays on screen meanwhile; emptying the chat dropped the reader
+   * to the top while the machine answered.
+   */
+  private stale = false;
   private read: (cursor: HistoryCursor) => Promise<AgentConversation>;
   constructor(read: (cursor: HistoryCursor) => Promise<AgentConversation>) {
     this.read = read;
@@ -73,15 +79,7 @@ export class ConversationHistory {
     this.cancel();
     this.revision = revision;
     this.newest = -1;
-    this.update({
-      items: [],
-      turnStatus: [],
-      subAgents: [],
-      ready: false,
-      hasEarlier: false,
-      hasNewer: false,
-      reset: this.snapshot.reset + 1,
-    });
+    this.stale = true;
     void this.load("latest");
   };
   receive = (item: AgentItem) => {
@@ -91,11 +89,12 @@ export class ConversationHistory {
     const turnStatus = mergeTurnStatus(current.turnStatus, [item]);
     // Until the latest page arrives it includes everything saved so far. Older daemons replay a
     // chat's whole history as items before answering its first read, which drew it from the top.
-    const items = current.ready ? mergeItem(current.items, item) : current.items;
+    const items = current.ready && !this.stale ? mergeItem(current.items, item) : current.items;
     // A merge that kept the length replaced a row it already had.
     const existing = items.length === current.items.length;
     if (
       !current.ready ||
+      this.stale ||
       (!existing && (current.hasNewer || item.position < (current.items[0]?.position ?? 0)))
     ) {
       if (turnStatus !== current.turnStatus) this.update({ turnStatus });
@@ -115,6 +114,7 @@ export class ConversationHistory {
   }
   /** Jump through the message index without retaining every intervening tool result. */
   reveal = async (position: number): Promise<void> => {
+    if (this.stale) throw new Error("Conversation changed. Select the message again.");
     this.cancel();
     if (this.snapshot.items.some((item) => item.position === position)) return;
     const generation = this.generation;
@@ -173,7 +173,7 @@ export class ConversationHistory {
   };
   load = async (direction: HistoryDirection): Promise<void> => {
     const current = this.snapshot;
-    if (direction !== "latest" && (current.loading || !current.ready)) return;
+    if (direction !== "latest" && (current.loading || !current.ready || this.stale)) return;
     if (direction === "earlier" && (!current.hasEarlier || !current.items.length)) return;
     if (
       direction === "newer" &&
@@ -188,7 +188,7 @@ export class ConversationHistory {
    */
   resume = async (): Promise<void> => {
     const current = this.snapshot;
-    if (!current.ready || !current.items.length) return this.load("latest");
+    if (!current.ready || !current.items.length || this.stale) return this.load("latest");
     // A reader paged away from the tail keeps paging forward from where they are.
     if (this.bidirectional && current.hasNewer) return;
     return this.fetch(this.bidirectional ? "newer" : "latest", true);
@@ -217,8 +217,9 @@ export class ConversationHistory {
         this.invalidate(page.agent);
         return;
       }
-      const reset = revision !== this.revision;
+      const reset = revision !== this.revision || this.stale;
       this.revision = revision;
+      this.stale = false;
       this.bidirectional = page.hasNewer !== undefined;
       if (reset) this.newest = -1;
       this.newest = Math.max(this.newest, page.items.at(-1)?.position ?? -1);

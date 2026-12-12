@@ -1071,6 +1071,7 @@ it("keeps an Antigravity chat's answers in place when agy replays its history", 
   const thread = c.agents.find((a) => a.id === chat)!.threadId!;
   const answer = "Rivers carve the stone.\n\nYou sent ???. What next?";
   const request = TestAgentProvider.prototype.request;
+  const resumes: unknown[] = [];
   const spy = vi.spyOn(TestAgentProvider.prototype, "request").mockImplementation(async function (
     this: TestAgentProvider,
     method,
@@ -1090,7 +1091,8 @@ it("keeps an Antigravity chat's answers in place when agy replays its history", 
       }, 20);
       return { turn };
     }
-    if (method === "thread/resume")
+    if (method === "thread/resume") {
+      resumes.push(params);
       return {
         thread: {
           id: thread,
@@ -1111,6 +1113,7 @@ it("keeps an Antigravity chat's answers in place when agy replays its history", 
           })),
         },
       };
+    }
     return request.call(this, method, params);
   });
   try {
@@ -1128,6 +1131,8 @@ it("keeps an Antigravity chat's answers in place when agy replays its history", 
     const reloaded = await c.requestAgent({ kind: "mcp-reload", sessionId: chat }, randomUUID());
     expect(reloaded.outcome.status).toBe("ok");
     expect(await replies()).toEqual([answer]);
+    // The resumed session numbers its turns after the two this chat already showed.
+    expect(resumes.at(-1)).toMatchObject({ threadId: thread, turnFloor: 2 });
   } finally {
     spy.mockRestore();
   }

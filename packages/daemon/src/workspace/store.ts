@@ -951,6 +951,23 @@ export class WorkspaceStore {
       )
       .run(sessionId, nativeId, turnId);
   }
+  /**
+   * The highest number among a session's native turn IDs that start with `prefix`, for a provider
+   * that numbers its turns itself (ACP's `acp:<thread>:<n>`); 0 when it has none.
+   */
+  highestNativeTurn(sessionId: string, prefix: string): number {
+    const rows = this.#db
+      .prepare(
+        "SELECT native_id FROM agent_native_turns WHERE session_id = ? AND substr(native_id, 1, ?) = ?",
+      )
+      .all(sessionId, prefix.length, prefix);
+    let highest = 0;
+    for (const row of rows) {
+      const n = Number(String(row["native_id"]).slice(prefix.length));
+      if (Number.isInteger(n) && n > highest) highest = n;
+    }
+    return highest;
+  }
   nativeTurnId(sessionId: string, turnId: string): string {
     const row = this.#db
       .prepare(
