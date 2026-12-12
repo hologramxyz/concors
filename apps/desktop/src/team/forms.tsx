@@ -784,55 +784,55 @@ export function TeamSettings() {
           onClose={() => setCustomizing(null)}
         />
       )}
-      {sharing && team && view && (
-        <Dialog open onOpenChange={(open) => !open && setSharing(null)}>
-          <DialogContent className="sm:max-w-md">
-            <ShareForm
-              bot={sharing}
-              people={view.members.filter((m) => m.id !== user)}
-              onSave={async (people) => {
-                await api.teamCommand(team.id, { kind: "share", botId: sharing.id, people });
-                await data.refresh();
-                setSharing(null);
-              }}
-            />
-          </DialogContent>
-        </Dialog>
-      )}
+      {sharing && team && view && <ShareBotDialog bot={sharing} onClose={() => setSharing(null)} />}
     </>
   );
 }
 
-function ShareForm({
+export function ShareBotDialog({
   bot,
-  people,
-  onSave,
+  onClose,
 }: {
   bot: TeamView["bots"][number];
-  people: TeamView["members"];
-  onSave: (people: string[]) => Promise<void>;
+  onClose: () => void;
 }) {
-  const { busy, error, onSubmit } = useSubmit((f) => onSave(values(f, "people")));
+  const { user, team, data } = useTeam();
+  const { busy, error, onSubmit } = useSubmit(async (form) => {
+    if (!team) return;
+    await api.teamCommand(team.id, {
+      kind: "share",
+      botId: bot.id,
+      people: values(form, "people"),
+    });
+    await data.refresh();
+    onClose();
+  });
+  if (!team || !data.data || bot.owner !== user) return null;
+  const people = data.data.members.filter((member) => member.id !== user);
   return (
-    <form className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
-      <DialogHeader>
-        <DialogTitle>Who can message @{bot.name}</DialogTitle>
-        <DialogDescription>
-          Anyone in a channel with it can mention it there. These people can also message it
-          directly.
-        </DialogDescription>
-      </DialogHeader>
-      <Picker people={people} selected={bot.sharedWith} />
-      {error && (
-        <p role="alert" className="text-ui text-destructive">
-          {error}
-        </p>
-      )}
-      <DialogFooter>
-        <Button type="submit" disabled={busy}>
-          Save
-        </Button>
-      </DialogFooter>
-    </form>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <form className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
+          <DialogHeader>
+            <DialogTitle>Who can message @{bot.name}</DialogTitle>
+            <DialogDescription>
+              Anyone in a channel with it can mention it there. These people can also message it
+              directly.
+            </DialogDescription>
+          </DialogHeader>
+          <Picker people={people} selected={bot.sharedWith} />
+          {error && (
+            <p role="alert" className="text-ui text-destructive">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="submit" disabled={busy}>
+              Save
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
