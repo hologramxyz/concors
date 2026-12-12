@@ -47,6 +47,7 @@ interface Candidate {
   name: string;
   handle: string;
   detail: string;
+  image?: string | null | undefined;
   appearance?: Record<string, unknown> | null;
 }
 
@@ -210,6 +211,7 @@ export function TeamComposer({
         name: m.name,
         handle: (m.name.trim().split(/\s+/)[0] ?? m.name).toLowerCase(),
         detail: "Teammate",
+        image: m.image,
       })),
     ...view.bots
       .filter((b) => room.bots.includes(b.id))
@@ -342,7 +344,7 @@ export function TeamComposer({
               {c.kind === "bot" ? (
                 <BotAvatar name={c.name} appearance={c.appearance} size={20} />
               ) : (
-                <PersonAvatar id={c.id} name={c.name} size={20} />
+                <PersonAvatar id={c.id} name={c.name} image={c.image} size={20} />
               )}
               <span className="font-medium">{c.kind === "bot" ? "@" + c.handle : c.name}</span>
               <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">

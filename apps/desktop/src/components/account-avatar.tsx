@@ -44,7 +44,7 @@ export function AccountAvatar({
   );
 }
 
-function AvatarImage({ src, fallback }: { src: string; fallback: ReactNode }) {
+export function AvatarImage({ src, fallback }: { src: string; fallback: ReactNode }) {
   const [failed, setFailed] = useState(false);
   return failed ? (
     fallback

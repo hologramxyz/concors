@@ -102,7 +102,7 @@ export function AuthorAvatar({
 }: {
   author:
     | { kind: "bot"; id: string; name: string; appearance?: Record<string, unknown> | null }
-    | { kind: "person"; id: string; name: string }
+    | ({ kind: "person" } & TeamView["members"][number])
     | null;
   size?: number;
 }) {
@@ -110,7 +110,7 @@ export function AuthorAvatar({
   return author.kind === "bot" ? (
     <BotAvatar name={author.name} appearance={author.appearance} size={size} />
   ) : (
-    <PersonAvatar id={author.id} name={author.name} size={size} />
+    <PersonAvatar {...author} size={size} />
   );
 }
 

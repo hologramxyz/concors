@@ -502,6 +502,7 @@ export function TeamConversation({
   };
 
   const people = view.members.filter((m) => room.people.includes(m.id));
+  const peer = people.find((p) => p.id !== user);
   const bots = view.bots.filter((b) => room.bots.includes(b.id));
   const activeParent = activeThreadId ? messageById.get(activeThreadId) : undefined;
   const activeReplies = activeThreadId ? (repliesByThread.get(activeThreadId) ?? []) : [];
@@ -762,7 +763,7 @@ export function TeamConversation({
         ) : bot ? (
           <BotAvatar name={bot.name} appearance={bot.appearance} size={20} />
         ) : (
-          <PersonAvatar id={people.find((p) => p.id !== user)?.id ?? id} name={name} size={20} />
+          <PersonAvatar id={peer?.id ?? id} name={name} image={peer?.image} size={20} />
         )
       }
       title={
@@ -850,7 +851,7 @@ export function TeamConversation({
               >
                 <AvatarStack>
                   {people.slice(0, 4).map((p) => (
-                    <PersonAvatar key={p.id} id={p.id} name={p.name} size={20} />
+                    <PersonAvatar key={p.id} id={p.id} name={p.name} image={p.image} size={20} />
                   ))}
                   {bots.slice(0, 3).map((b) => (
                     <BotAvatar key={b.id} name={b.name} appearance={b.appearance} size={20} />
@@ -883,7 +884,7 @@ export function TeamConversation({
                 <Button variant="ghost" size="sm" aria-label="Members">
                   <AvatarStack>
                     {people.slice(0, 4).map((p) => (
-                      <PersonAvatar key={p.id} id={p.id} name={p.name} size={20} />
+                      <PersonAvatar key={p.id} id={p.id} name={p.name} image={p.image} size={20} />
                     ))}
                   </AvatarStack>
                   <span className="tabular-nums">{people.length}</span>
@@ -893,7 +894,7 @@ export function TeamConversation({
                 <DropdownMenuLabel>In this conversation</DropdownMenuLabel>
                 {people.map((p) => (
                   <DropdownMenuItem key={p.id}>
-                    <PersonAvatar id={p.id} name={p.name} size={20} />
+                    <PersonAvatar id={p.id} name={p.name} image={p.image} size={20} />
                     {p.name}
                     {p.id === user && <span className="text-muted-foreground">(you)</span>}
                   </DropdownMenuItem>
@@ -1339,7 +1340,12 @@ export function TeamConversation({
                   const memberName = ownerName(view, pid);
                   return (
                     <li key={pid} className="flex items-center gap-2 text-ui">
-                      <PersonAvatar id={pid} name={memberName} size={20} />
+                      <PersonAvatar
+                        id={pid}
+                        name={memberName}
+                        image={view.members.find((p) => p.id === pid)?.image}
+                        size={20}
+                      />
                       <span className="min-w-0 flex-1 truncate">
                         {pid === user ? "You" : memberName}
                       </span>

@@ -246,14 +246,21 @@ export function TeamConversations({ active }: { active: boolean }) {
         <SidebarSection title="Direct messages" action={add("dm", "New direct message")}>
           <div className="space-y-0.5">
             {directMessages.map((room) => {
-              const peerId = room.people.find((p) => p !== user) ?? room.id;
+              const peer = view.members.find((p) => p.id !== user && room.people.includes(p.id));
               const label = roomName(room, view, user);
               return (
                 <Row
                   key={room.id}
                   roomId={room.id}
                   label={label}
-                  icon={<PersonAvatar id={peerId} name={label} size={18} />}
+                  icon={
+                    <PersonAvatar
+                      id={peer?.id ?? room.id}
+                      name={label}
+                      image={peer?.image}
+                      size={20}
+                    />
+                  }
                   current={on(room.id)}
                   unread={!on(room.id) && isUnread(room, seen, user)}
                   onClick={() => go("room", room.id)}

@@ -83,7 +83,7 @@ export const teamAction = z.object({
   createdAt: z.string().optional(),
 });
 export const teamView = z.object({
-  members: z.array(entry),
+  members: z.array(entry.extend({ image: z.string().nullish() })),
   rooms: z.array(
     entry.extend({
       kind: z.enum(["dm", "channel"]),

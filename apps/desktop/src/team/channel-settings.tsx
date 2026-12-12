@@ -318,7 +318,7 @@ export function ChannelSettingsDialog({
             <div className="divide-y overflow-hidden rounded-lg border">
               {people.map((p) => (
                 <div key={p.id} className="flex items-center gap-3 px-3.5 py-2.5">
-                  <PersonAvatar id={p.id} name={p.name} size={24} />
+                  <PersonAvatar id={p.id} name={p.name} image={p.image} size={24} />
                   <span className="min-w-0 flex-1 truncate text-ui font-medium">
                     {p.name}
                     {p.id === user && (

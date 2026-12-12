@@ -132,7 +132,7 @@ export function AccountMenu({
               </DropdownMenuLabel>
               {members.map((m) => (
                 <div key={m.id} className="flex items-center gap-2 px-[8px] py-1 text-ui">
-                  <PersonAvatar id={m.id} name={m.name} size={20} />
+                  <PersonAvatar id={m.id} name={m.name} image={m.image} size={20} />
                   <span className="min-w-0 flex-1 truncate">
                     {m.name}
                     {m.id === auth.user.id && <span className="text-muted-foreground"> (you)</span>}

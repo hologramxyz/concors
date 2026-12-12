@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import { AvatarImage } from "@/components/account-avatar";
 import { cn } from "cn";
 import { CHARACTER_MIN, canDrawCharacter } from "./bot-character-support";
 
@@ -10,10 +11,7 @@ const LazyTeamBotCustomizeDialog = lazy(() =>
   characterViews().then((m) => ({ default: m.TeamBotCustomizeDialog })),
 );
 
-/**
- * A bot is a flat shape with two eyes; a person is their initial on a color. Both follow from
- * the name, so everyone on a team sees the same face for the same bot or person.
- */
+// Bot shapes and fallback colors are stable across clients.
 const BOT_COLORS = [
   "#8b8ef5",
   "#2ec4a6",
@@ -173,21 +171,28 @@ export function CustomizeBotDialog({
 export function PersonAvatar({
   id,
   name,
+  image,
   size = 20,
   className,
 }: {
   id: string;
   name: string;
+  image?: string | null | undefined;
   size?: number;
-  className?: string;
+  className?: string | undefined;
 }) {
+  const initial = (
+    <span
+      data-initial={(name.trim()[0] ?? "?").toUpperCase()}
+      className="before:content-[attr(data-initial)]"
+    />
+  );
   return (
     <span
       aria-hidden="true"
-      // The initial is drawn, not written, so it never joins the name of what it sits in.
-      data-initial={(name.trim()[0] ?? "?").toUpperCase()}
+      data-team-avatar={id}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white select-none before:content-[attr(data-initial)]",
+        "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold text-white select-none",
         className,
       )}
       style={{
@@ -196,7 +201,13 @@ export function PersonAvatar({
         fontSize: Math.max(9, Math.round(size * 0.42)),
         background: PERSON_COLORS[hash(id) % PERSON_COLORS.length],
       }}
-    />
+    >
+      {image?.startsWith("https://") ? (
+        <AvatarImage key={image} src={image} fallback={initial} />
+      ) : (
+        initial
+      )}
+    </span>
   );
 }
 

@@ -91,7 +91,7 @@ function Picker({
   selected = [],
 }: {
   title?: string;
-  people: { id: string; name: string }[];
+  people: TeamView["members"];
   bots?: TeamView["bots"];
   selected?: string[];
 }) {
@@ -101,7 +101,7 @@ function Picker({
       {title && <legend className="mb-1 text-xs font-medium text-muted-foreground">{title}</legend>}
       {people.map((p) => (
         <Choice key={p.id} name="people" value={p.id} checked={selected.includes(p.id)}>
-          <PersonAvatar id={p.id} name={p.name} size={20} />
+          <PersonAvatar id={p.id} name={p.name} image={p.image} size={20} />
           {p.name}
         </Choice>
       ))}
@@ -227,7 +227,7 @@ export function ConversationDialog({
               <legend className="sr-only">Recipient</legend>
               {peers.map((p) => (
                 <Choice key={p.id} type="radio" name="recipient" value={p.id}>
-                  <PersonAvatar id={p.id} name={p.name} size={20} />
+                  <PersonAvatar id={p.id} name={p.name} image={p.image} size={20} />
                   {p.name}
                 </Choice>
               ))}
@@ -551,7 +551,7 @@ export function TeamSettings() {
             <div className={box}>
               {view.members.map((m) => (
                 <div key={m.id} className="flex items-center gap-3 px-4 py-2.5">
-                  <PersonAvatar id={m.id} name={m.name} size={24} />
+                  <PersonAvatar id={m.id} name={m.name} image={m.image} size={24} />
                   <span className="min-w-0 flex-1 truncate text-ui">
                     {m.name}
                     {m.id === user && <span className="text-muted-foreground"> (you)</span>}
@@ -762,7 +762,7 @@ function ShareForm({
   onSave,
 }: {
   bot: TeamView["bots"][number];
-  people: { id: string; name: string }[];
+  people: TeamView["members"];
   onSave: (people: string[]) => Promise<void>;
 }) {
   const { busy, error, onSubmit } = useSubmit((f) => onSave(values(f, "people")));

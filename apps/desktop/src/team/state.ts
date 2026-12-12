@@ -194,7 +194,7 @@ export function authorOf(view: TeamView, ids: { botId: string | null; userId: st
   if (bot)
     return { kind: "bot" as const, id: bot.id, name: bot.name, appearance: bot.appearance ?? null };
   const person = ids.userId ? view.members.find((m) => m.id === ids.userId) : undefined;
-  if (person) return { kind: "person" as const, id: person.id, name: person.name };
+  if (person) return { kind: "person" as const, ...person };
   return null;
 }
 export const STAGES = [
