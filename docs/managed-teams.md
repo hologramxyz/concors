@@ -1,6 +1,6 @@
 # Teams pilot
 
-The server enables Teams only for explicitly designated pilot admins. Other users keep Workspaces, Pull requests and personal Artifacts. An invite cannot enable the pilot. The server setup guide in `concors-server/docs/managed-team-pilot.md` covers migrations through `0040_collaboration`, the `TEAM_PILOT_ADMIN_IDS` list and manual credit grants.
+Teams is available only to designated pilot admins. Sign in to Concors with the approved GitHub account. Connecting a repository or receiving an invitation cannot enable the pilot. Other users keep Workspaces, Pull requests and personal Artifacts. The server setup guide in `concors-server/docs/managed-team-pilot.md` covers the GitHub sign-in list and manual credit grants.
 
 For pilot admins, the sidebar has **Tasks**, **Pull requests** and **Artifacts**, then **Bots**, **Channels**, **Direct messages** and **Workspaces**. Use the account menu to invite people or manage the team. Check personal bot credits in **Settings → Usage**. Open `/?view=teams` to get to Teams with your machine offline.
 
