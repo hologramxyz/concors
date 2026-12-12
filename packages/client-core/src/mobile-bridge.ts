@@ -9,6 +9,7 @@ import {
 } from "@concors/api-client";
 import {
   ClientMessageSchema,
+  KanbanInputSchema,
   DaemonMessageSchema,
   ProcessPreviewSchema,
   ThemeSelectionSchema,
@@ -33,7 +34,11 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
   }),
   z.object({ method: z.literal("teamView"), args: z.tuple([z.uuid()]) }),
   z.object({ method: z.literal("teamCommand"), args: z.tuple([z.uuid(), teamCommandSchema]) }),
-  z.object({ method: z.literal("teamRoom"), args: z.tuple([z.uuid(), z.uuid()]) }),
+  z.object({ method: z.literal("teamKanban"), args: z.tuple([z.uuid(), KanbanInputSchema]) }),
+  z.object({
+    method: z.literal("teamRoom"),
+    args: z.tuple([z.uuid(), z.uuid(), z.uuid().nullish()]),
+  }),
   z.object({
     method: z.literal("sendTeamMessage"),
     args: z.tuple([
@@ -55,7 +60,7 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
       z.uuid(),
       id,
       z.uuid(),
-      z.enum(["claimed", "done", "failed"]),
+      z.enum(["claimed", "manual", "done", "failed"]),
       // What a read returned. A missing argument crosses the WebView as JSON null.
       z.string().max(20000).nullish(),
     ]),

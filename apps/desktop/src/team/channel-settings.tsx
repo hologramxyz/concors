@@ -20,9 +20,9 @@ import { ModelLogo } from "./model-logo";
 import { shortModelName, useTeam, type ChannelNotif } from "./state";
 
 const NOTIF_OPTIONS: { id: ChannelNotif; label: string; hint: string }[] = [
-  { id: "all", label: "All messages", hint: "Notify on every new message" },
+  { id: "all", label: "All messages", hint: "Mark unread for every new message" },
   { id: "mentions", label: "Mentions only", hint: "Only when @mentioned or replied to" },
-  { id: "muted", label: "Muted", hint: "Mute notifications for this channel" },
+  { id: "muted", label: "Muted", hint: "Hide unread indicators" },
 ];
 
 /** Slack-style channel settings modal: About (name, topic, description, visibility, notifications) & Members. */
@@ -222,7 +222,9 @@ export function ChannelSettingsDialog({
             </fieldset>
 
             <fieldset className="grid gap-1.5">
-              <legend className="text-xs font-medium text-muted-foreground">Notifications</legend>
+              <legend className="text-xs font-medium text-muted-foreground">
+                Unread indicators on this device
+              </legend>
               <div className="divide-y overflow-hidden rounded-lg border">
                 {NOTIF_OPTIONS.map((opt) => (
                   <button

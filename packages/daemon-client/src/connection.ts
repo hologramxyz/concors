@@ -6,6 +6,8 @@ import {
   type SupervisorSharing,
 } from "@concors/protocol";
 import {
+  KANBAN_CAPABILITY,
+  type KanbanInput,
   SCHEDULES_CAPABILITY,
   ScheduleRequestSchema,
   type AgentSchedule,
@@ -563,6 +565,48 @@ export class DaemonConnection {
   #selecting: { commandId: string; selection: WorkspaceSnapshot["selection"] } | null = null;
   #projectSetups: ProjectSetup[] = [];
   #agents: AgentInfo[] = [];
+  #boards = new Map<string, { teamId: string; userId: string }>();
+  #boardHandler: ((input: KanbanInput) => Promise<unknown>) | undefined;
+  #activeTeam: { userId: string; teamId: string } | undefined;
+  useTeamBoard(userId: string, teamId: string, handler: (input: KanbanInput) => Promise<unknown>) {
+    this.#boardHandler = handler;
+    this.#activeTeam = { userId, teamId };
+    return () => {
+      if (this.#boardHandler === handler) {
+        this.#boardHandler = undefined;
+        this.#activeTeam = undefined;
+      }
+    };
+  }
+  bindTeamBoard(sessionId: string, teamId: string, userId: string) {
+    if (
+      this.#state.status !== "ready" ||
+      !this.#state.daemon.capabilities?.includes(KANBAN_CAPABILITY)
+    )
+      return;
+    this.#boards.set(sessionId, { teamId, userId });
+    this.#socket?.send(JSON.stringify({ type: "kanban.bind", sessionId }));
+  }
+  async #callBoard(sessionId: string, input: KanbanInput) {
+    const bound = this.#boards.get(sessionId);
+    if (
+      !bound ||
+      !this.#boardHandler ||
+      this.#activeTeam?.userId !== bound.userId ||
+      this.#activeTeam.teamId !== bound.teamId
+    )
+      return { isError: true, text: "Open the original team to use its board." };
+    try {
+      const text = JSON.stringify(await this.#boardHandler(input));
+      if (text && text.length <= 64000) return { isError: false, text };
+    } catch {
+      /* Account data and raw API errors stay out of tool output. */
+    }
+    return {
+      isError: true,
+      text: "Board request failed. Verify team access and task fields, then check the board before retrying.",
+    };
+  }
   #schedules: AgentSchedule[] | null = null;
   #triggers: AgentTrigger[] | null = null;
   readonly #triggerListeners = new Set<(triggers: AgentTrigger[] | null) => void>();
@@ -1425,6 +1469,19 @@ export class DaemonConnection {
             }
             break;
           }
+          case "kanban.call": {
+            void this.#callBoard(message.sessionId, message.input).then((result) => {
+              if (isCurrent())
+                socket.send(
+                  JSON.stringify({
+                    type: "kanban.result",
+                    requestId: message.requestId,
+                    ...result,
+                  }),
+                );
+            });
+            break;
+          }
           case "schedule.result": {
             const pending = this.#scheduleRequests.get(message.requestId);
             if (pending) {
@@ -1695,6 +1752,8 @@ export class DaemonConnection {
   #subscribeWorkspace(): void {
     this.#resync = { agents: new Set(), terminals: new Set() };
     this.#socket?.send(JSON.stringify({ type: "workspace.subscribe" }));
+    for (const [sessionId, { teamId, userId }] of this.#boards)
+      this.bindTeamBoard(sessionId, teamId, userId);
   }
 
   /** Drops what the daemon no longer reports and publishes the settled lists at once. */

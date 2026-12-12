@@ -1,4 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useMemo,
+  useSyncExternalStore,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { api } from "@/auth/api";
 import { useApiResource } from "@/data/api-resource";
 import type { TeamView } from "@concors/api-client";
@@ -25,10 +34,43 @@ function readSeen(user: string | null): Seen {
  * A conversation is unread when its latest message is newer than when this person last had it
  * open on this device. Opening it, or a new message arriving while it is open, marks it read.
  */
-export function isUnread(room: TeamView["rooms"][number], seen: Seen) {
-  if (!room.lastAt) return false;
+export function isUnread(room: TeamView["rooms"][number], seen: Seen, user: string) {
+  const preference = readChannelNotif(room.id, user);
+  const latest = preference === "mentions" ? room.lastMentionAt : room.lastAt;
+  if (!latest || preference === "muted") return false;
   const at = seen[room.id];
-  return !at || Date.parse(room.lastAt) > Date.parse(at);
+  return !at || Date.parse(latest) > Date.parse(at);
+}
+function draftStore(owner: string | null) {
+  const entries = new Map<string, { text: string }>();
+  const listeners = new Set<() => void>();
+  return {
+    owner,
+    read: (key: string) => entries.get(key),
+    subscribe: (notify: () => void) => {
+      listeners.add(notify);
+      return () => {
+        listeners.delete(notify);
+      };
+    },
+    write(key: string, text: string) {
+      if (text) entries.set(key, { text });
+      else entries.delete(key);
+      for (const listener of listeners) listener();
+    },
+  };
+}
+export function useTeamDraft(team: string, room: string, parent: string | null) {
+  const { drafts } = useTeam();
+  const key = JSON.stringify([team, room, parent]);
+  const entry = useSyncExternalStore(drafts.subscribe, () => drafts.read(key));
+  return [
+    entry?.text ?? "",
+    (text: string) => drafts.write(key, text),
+    () => {
+      if (drafts.read(key) === entry) drafts.write(key, "");
+    },
+  ] as const;
 }
 export function useTeamState({
   user,
@@ -43,6 +85,7 @@ export function useTeamState({
   /** The phone app spends credits bought on desktop. */
   allowCheckout: boolean;
 }) {
+  const drafts = useMemo(() => draftStore(user), [user]);
   const home = useApiResource("team-home", () => api.teamHome(), { enabled: !!user });
   const [selected, setSelected] = useState<string | null>(null);
   const team = home.data?.teams.find((t) => t.id === selected) ?? home.data?.teams[0];
@@ -98,6 +141,7 @@ export function useTeamState({
     switchTeam,
     seen,
     markSeen,
+    drafts,
     openSettings,
     allowCheckout,
   };
@@ -138,19 +182,24 @@ export function shortTime(at: string) {
 export const TeamHeaderLeadingContext = createContext<ReactNode>(null);
 
 export type ChannelNotif = "all" | "mentions" | "muted";
-const notifKey = (roomId: string) => "concors:team-notif:" + roomId;
-export function readChannelNotif(roomId: string): ChannelNotif {
+const notifKey = (roomId: string, user: string | null) =>
+  "concors:team-notif:" + user + ":" + roomId;
+const localPrefs = new Map<string, ChannelNotif>();
+export function readChannelNotif(roomId: string, user: string | null): ChannelNotif {
+  const key = notifKey(roomId, user);
   try {
-    const raw = localStorage.getItem(notifKey(roomId));
+    const raw = localStorage.getItem(key);
     if (raw === "mentions" || raw === "muted") return raw;
     return "all";
   } catch {
-    return "all";
+    return localPrefs.get(key) ?? "all";
   }
 }
-export function writeChannelNotif(roomId: string, pref: ChannelNotif) {
+export function writeChannelNotif(roomId: string, pref: ChannelNotif, user: string | null) {
+  const key = notifKey(roomId, user);
+  localPrefs.set(key, pref);
   try {
-    localStorage.setItem(notifKey(roomId), pref);
+    localStorage.setItem(key, pref);
   } catch {
     // Best-effort local preference.
   }

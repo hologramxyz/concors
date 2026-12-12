@@ -1,7 +1,8 @@
 import { useContext, useEffect } from "react";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import { runOnce, runsHere } from "./actions";
+import { needsConfirmation, runOnce, runsHere } from "./actions";
+import { api } from "@/auth/api";
 import { useTeam } from "./state";
 
 /**
@@ -15,12 +16,17 @@ export function TeamActionRunner({
   machine: string;
   workspace: WorkspaceSnapshot | null;
 }) {
-  const { data } = useTeam();
+  const { data, user, team } = useTeam();
   const connection = useContext(TerminalConnectionContext);
+  const id = team?.id;
+  useEffect(() => {
+    if (user && id && connection)
+      return connection.useTeamBoard(user, id, (input) => api.teamKanban(id, input));
+  }, [user, id, connection]);
   const actions = data.data?.actions;
   useEffect(() => {
     for (const action of actions ?? [])
-      if (runsHere(action, machine, workspace, connection))
+      if (!needsConfirmation(action) && runsHere(action, machine, workspace, connection))
         runOnce(action, machine, connection, () => data.refresh());
   }, [actions, machine, workspace, connection, data]);
   return null;

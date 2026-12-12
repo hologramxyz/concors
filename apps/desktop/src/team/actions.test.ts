@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { TeamAction } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
 import { runPersonalAction } from "./machine";
-import { runOnce } from "./actions";
+import { needsConfirmation, runOnce } from "./actions";
 
 vi.mock("./machine", () => ({ runPersonalAction: vi.fn() }));
 
@@ -17,6 +17,19 @@ function action(id: string, project = "p1"): TeamAction {
   };
 }
 
+it("only runs fresh non-merge requests without confirmation", () => {
+  const now = Date.now(),
+    fresh = { ...action("fresh"), createdAt: new Date(now - 899999).toISOString() };
+  expect(needsConfirmation(fresh, now)).toBe(false);
+  expect(needsConfirmation(fresh, now + 1)).toBe(true);
+  expect(needsConfirmation(action("unknown"), now)).toBe(true);
+  expect(
+    needsConfirmation(
+      { ...fresh, operation: { kind: "merge_pr", repository: "example/project", number: 1 } },
+      now,
+    ),
+  ).toBe(true);
+});
 describe("runOnce", () => {
   it("serializes actions targeting the same workspace so their project versions do not race", async () => {
     const order: string[] = [];

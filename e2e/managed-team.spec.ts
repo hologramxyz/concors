@@ -19,7 +19,8 @@ async function connect(page: Page, fixture: Fixture, person: Person) {
   await signedIn(page, person.name, undefined, { userId: person.id, email: person.email });
   await page.route("**/api/v1/team/**", async (route) => {
     if (route.request().method() === "OPTIONS") return route.fallback();
-    const path = new URL(route.request().url()).pathname;
+    const uri = new URL(route.request().url());
+    const path = uri.pathname + uri.search;
     const response = await route.fetch({
       url: fixture.url + path,
       headers: { authorization: "Bearer " + person.token, "content-type": "application/json" },
@@ -48,7 +49,7 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     "Set the control-plane checkout and a disposable PostgreSQL URL for this cross-repository test.",
   );
   if (!server || !database) return;
-  test.setTimeout(90000);
+  test.setTimeout(150000);
   const dir = await mkdtemp(join(tmpdir(), "team-browser-")),
     path = join(dir, "sessions.json");
   const child = spawn(
@@ -128,10 +129,17 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await expect(customizeDialog).toBeVisible();
     await customizeDialog.getByRole("button", { name: "Save character" }).click();
     await expect(customizeDialog).toHaveCount(0);
+    // A paid bot and a human may have the same handle.
+    await button(page, "New bot").click();
+    await page.getByLabel("Bot name").fill("maya");
+    await page.getByLabel("Job", { exact: true }).fill("Help with design");
+    await button(page, "Create bot").click();
+    await expect(page.getByRole("heading", { name: "maya", exact: true })).toBeVisible();
     await button(page, "New channel").click();
     await page.getByLabel("Channel name").fill("shipping");
     await page.getByLabel(caller.name, { exact: true }).check();
     await page.getByLabel("@chief", { exact: true }).check();
+    await page.getByLabel("@maya", { exact: true }).check();
     await button(page, "Create channel").click();
     // The agreed layout: the team's Tasks, Pull requests and Artifacts, then Bots, Channels,
     // Direct messages, and this person's workspaces.
@@ -142,7 +150,7 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await expect(primary).toContainText("Direct messages");
     await expect(primary.getByRole("button", { name: "chief", exact: true })).toBeVisible();
     await button(other, "shipping").click();
-    // Channels stay Slack-clean (no workspace picker); the sender's own active workspace is bound automatically.
+    await other.getByLabel("Bot workspace").selectOption({ label: "Personal QA" });
     await other
       .getByLabel("Message", { exact: true })
       .fill("@chief start a QA session and create the release checklist");
@@ -176,6 +184,18 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await expect(other.locator("[data-team-thread-summary]").first()).toContainText("1 reply", {
       timeout: 20000,
     });
+    const reply = threadPanel.getByLabel("Thread reply", { exact: true });
+    await reply.fill("Unsent release question");
+    await button(page, "Close thread").click();
+    const second = page.getByRole("log").locator("[data-team-message]").nth(1);
+    await second.hover();
+    await second.getByRole("button", { name: "Reply in thread" }).click();
+    await expect(reply).toHaveValue("");
+    await button(page, "Close thread").click();
+    await firstMsg.locator("[data-team-thread-summary]").click();
+    await expect(reply).toHaveValue("Unsent release question");
+    await button(page, "Close thread").click();
+    await page.screenshot({ path: testInfo.outputPath("team-channel.png") });
     // Channel settings (topic) and in-chat search.
     await page.getByRole("button", { name: "Channel settings", exact: true }).click();
     const settingsDialog = page.locator("[data-team-channel-settings]");
@@ -199,18 +219,93 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await expect(log.locator('[data-team-card="pr"]')).toContainText(
       "Show pull requests in workspaces",
     );
+    const input = other.getByLabel("Message", { exact: true });
+    await expect(input).toHaveValue("");
+    await input.pressSequentially("@may");
+    await expect(other.getByRole("option", { name: /@bot:maya/ })).toBeVisible();
+    await other.getByRole("option", { name: /Maya Teammate/ }).click();
+    await expect(input).toHaveValue("@Maya ");
+    await input.pressSequentially("can you check?");
+    const sent = other.waitForRequest(
+      (req) => req.method() === "POST" && req.url().includes("/rooms/"),
+    );
+    await button(other, "Send message").click();
+    expect((await sent).postDataJSON()).toMatchObject({ binding: null });
+    await expect(page.getByRole("log")).toContainText("can you check?");
     await button(other, "Tasks").click();
     await expect(other.getByRole("region", { name: "In review" })).toContainText(
       "Release checklist",
     );
+    // The coding session used the real loopback MCP, through the initiating client.
+    await expect(other.getByText("Check onboarding", { exact: true })).toBeVisible({
+      timeout: 15000,
+    });
     await button(other, "List").click();
     await button(other, "Board").click();
     await other.screenshot({ path: testInfo.outputPath("team-board.png") });
+    await other.getByText("Check onboarding", { exact: true }).click();
+    await button(other, "Edit task").click();
+    await other.getByLabel("Task title").fill("Verify first login");
+    await other.getByLabel("Assignee").selectOption({ label: owner.name });
+    await button(other, "Save changes").click();
+    await expect(other.getByRole("complementary", { name: "Task" })).toContainText(
+      "Verify first login",
+    );
+    await button(other, "Close task").click();
+    await button(page, "Tasks").click();
+    await expect(page.getByText("Verify first login", { exact: true })).toBeVisible({
+      timeout: 15000,
+    });
+    const handoff = page.getByText("Verify first login", { exact: true });
+    const doneColumn = page.getByRole("region", { name: "Done", exact: true });
+    await handoff.dragTo(doneColumn);
+    await expect(doneColumn).toContainText("Verify first login");
+    await expect(other.getByRole("region", { name: "Done", exact: true })).toContainText(
+      "Verify first login",
+      { timeout: 15000 },
+    );
+    await other.screenshot({ path: testInfo.outputPath("team-assigned.png") });
     await button(other, "Artifacts").click();
     await expect(other.getByText("QA notes", { exact: true })).toBeVisible();
+    await button(page, "New direct message").click();
+    await page.getByRole("radio", { name: caller.name }).check();
+    await button(page, "Open direct message").click();
+    const compose = page.getByLabel("Message", { exact: true });
+    await expect(page.getByLabel("Bot workspace")).toHaveCount(0);
+    await compose.fill("Have you tried the latest build?");
+    let release!: () => void;
+    const delay = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/rooms/*", async (route) => {
+      if (route.request().method() === "POST") await delay;
+      await route.fallback();
+    });
+    await button(page, "Send message").click();
+    await compose.fill("Second message draft");
+    release();
+    await expect(page.getByRole("log")).toContainText("Have you tried");
+    await expect(compose).toHaveValue("Second message draft");
+    await button(page, "shipping").click();
+    await expect(compose).toHaveValue("");
+    await button(page, caller.name).click();
+    await expect(compose).toHaveValue("Second message draft");
+    await primary.getByRole("button", { name: owner.name, exact: true }).click();
+    await expect(other.getByRole("log")).toContainText("Have you tried");
+    await other.getByLabel("Message", { exact: true }).fill("Yes, it works here.");
+    await button(other, "Send message").click();
+    await expect(page.getByRole("log")).toContainText("Yes, it works here.");
+    await other.screenshot({ path: testInfo.outputPath("team-dm.png") });
+    await button(other, "chief").click();
+    await button(other, "What’s in review?").click();
+    await expect(other.getByPlaceholder("Message @chief")).toHaveValue("What’s in review?");
+    await other.getByPlaceholder("Message @chief").fill("What is ready for review?");
+    await button(other, "Send message").click();
+    await expect(other.getByRole("log")).toContainText("Moved the checklist to review");
+    await expect(page.getByRole("log")).not.toContainText("What is ready for review?");
     await other.getByRole("button", { name: "Account: " + caller.name }).click();
     await other.getByRole("menuitem", { name: "Invite people" }).click();
-    await expect(other.getByRole("region", { name: "Bot credits" })).toContainText("$9.98 left");
+    await expect(other.getByRole("region", { name: "Bot credits" })).toContainText("$9.97 left");
   } finally {
     // Both apps keep polling; stop forwarding before the control plane goes away.
     await page.unrouteAll({ behavior: "ignoreErrors" });
