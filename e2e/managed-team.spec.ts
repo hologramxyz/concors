@@ -156,7 +156,7 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await expect(primary).toContainText("Direct messages");
     await expect(primary.getByRole("button", { name: "chief", exact: true })).toBeVisible();
     await button(other, "shipping").click();
-    await other.getByLabel("Bot workspace").selectOption({ label: "Personal QA" });
+    await expect(other.getByLabel("Bot workspace")).toHaveCount(0);
     await other
       .getByLabel("Message", { exact: true })
       .fill("@chief start a QA session and create the release checklist");
@@ -415,6 +415,7 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await expect(page.getByRole("log")).toContainText("Message deleted", { timeout: 10000 });
     await expect(page.getByRole("log")).not.toContainText("Ready to ship!");
     await button(other, "chief").click();
+    await expect(other.getByLabel("Bot workspace")).toHaveCount(0);
     await button(other, "What’s in review?").click();
     await expect(other.getByPlaceholder("Message @chief")).toHaveValue("What’s in review?");
     await other.getByPlaceholder("Message @chief").fill("What is ready for review?");

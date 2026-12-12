@@ -37,6 +37,19 @@ export const teamCard = z.object({
 export type TeamCard = z.infer<typeof teamCard>;
 const pr = { repository: z.string(), number: z.number().int().positive() };
 export const teamOperation = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("concors_control"),
+    operation: z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("workspaces") }),
+      z.object({ kind: z.literal("layout"), projectId: z.uuid() }),
+      z.object({
+        kind: z.literal("sessions"),
+        projectId: z.uuid().optional(),
+        query: z.string().max(500).optional(),
+        offset: z.number().int().nonnegative().default(0),
+      }),
+    ]),
+  }),
   z.object({ kind: z.literal("create_tab"), name: z.string() }),
   z.object({ kind: z.literal("rename_tab"), name: z.string(), tabId: id }),
   z.object({
@@ -272,8 +285,7 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
 export type TeamCommand = z.infer<typeof teamCommandSchema>;
 export interface TeamBinding {
   machine: string;
-  project: string;
-  layout: string;
+  daemonId: string;
 }
 export const teamReceipt = z.object({ id });
 export const teamInvite = teamReceipt.extend({ code: z.string() });

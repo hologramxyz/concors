@@ -29,7 +29,7 @@ function setup(operation: TeamOperation) {
 it("checks the machine binding before claiming anything", async () => {
   const { action, connection } = setup({ kind: "create_tab", name: "QA" });
   await expect(runPersonalAction(action, "another", connection)).rejects.toThrow(
-    "machine and workspace",
+    "machine you sent this request from",
   );
   expect(api.teamAction).not.toHaveBeenCalled();
 });
@@ -118,4 +118,32 @@ it("bounds the entire PR result before reporting completion, including its metad
   const local = await runPersonalAction(action, "mine", connection);
   expect(local).toContain(body);
   expect(api.teamAction).toHaveBeenLastCalledWith("a", "mine", "p", "done", local.slice(0, 8000));
+});
+it("only routes Supervisor discovery to the sender's exact daemon, even with no projects", async () => {
+  const { action, connection } = setup({
+    kind: "concors_control",
+    operation: { kind: "workspaces" },
+  });
+  const requestSupervisor = vi
+    .fn()
+    .mockResolvedValue({ outcome: { status: "ok", discovery: '{"workspaces":[]}' } });
+  Object.assign(connection, {
+    state: { status: "ready", daemon: { capabilities: ["team-discovery-v1"] } },
+    workspace: { epoch: "e", machineId: "device", projects: [] },
+    requestSupervisor,
+  });
+  await expect(runPersonalAction(action, "mine", connection)).rejects.toThrow("machine changed");
+  expect(api.teamAction).not.toHaveBeenCalled();
+  await runPersonalAction({ ...action, project: "device" }, "mine", connection);
+  expect(requestSupervisor).toHaveBeenCalledWith(
+    { kind: "team-discovery", operation: { kind: "workspaces" } },
+    expect.any(String),
+  );
+  expect(api.teamAction).toHaveBeenLastCalledWith(
+    "a",
+    "mine",
+    "device",
+    "done",
+    '{"workspaces":[]}',
+  );
 });

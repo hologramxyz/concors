@@ -42,7 +42,9 @@ export function runsHere(
     action.machine === machine &&
     !!connection &&
     connection.state.status === "ready" &&
-    !!workspace?.projects.some((p) => p.id === action.project)
+    (action.operation.kind === "concors_control"
+      ? workspace?.machineId === action.project
+      : !!workspace?.projects.some((p) => p.id === action.project))
   );
 }
 

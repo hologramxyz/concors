@@ -41,7 +41,6 @@ import { ChannelSettingsDialog } from "./channel-settings";
 import { TeamComposer } from "./composer";
 
 import { ConversationDialog } from "./forms";
-import { workspaceContext } from "./machine";
 import { ModelLogo } from "./model-logo";
 import { needsConfirmation, runOnce, runsHere } from "./actions";
 import { AuthorAvatar, MentionText, TeamHeader } from "./parts";
@@ -159,7 +158,6 @@ export function TeamConversation({
   const bot = room?.kind === "dm" ? view.bots.find((b) => room.bots.includes(b.id)) : undefined;
   const thread = useApiResource("team-room:" + teamId + ":" + id, () => api.teamRoom(teamId, id));
   const conn = useContext(TerminalConnectionContext);
-  const [workspaceId, setWorkspaceId] = useState("");
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null),
     [pending, setPending] = useState<Sending | null>(null),
     [threadPending, setThreadPending] = useState<Sending | null>(null),
@@ -380,26 +378,6 @@ export function TeamConversation({
 
   if (!room) return <p className="p-6 text-muted-foreground">This conversation is unavailable.</p>;
 
-  const project = workspace?.projects.find((p) => p.id === workspaceId);
-  const picker =
-    room.bots.length && workspace?.projects.length ? (
-      <label className="mb-1.5 flex items-center gap-2 text-xs text-muted-foreground">
-        Bot workspace
-        <select
-          aria-label="Bot workspace"
-          className="max-w-[60%] truncate rounded-md border bg-background px-2 py-1 text-foreground"
-          value={project?.id ?? ""}
-          onChange={(event) => setWorkspaceId(event.target.value)}
-        >
-          <option value="">No local workspace</option>
-          {workspace.projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </label>
-    ) : null;
   const name = roomName(room, view, user);
 
   const sendMessage = async (threadId: string | null) => {
@@ -441,8 +419,12 @@ export function TeamConversation({
       return;
     }
     const binding =
-      project && botCount
-        ? { machine, project: project.id, layout: workspaceContext(project) }
+      botCount &&
+      machine &&
+      workspace &&
+      conn?.state.status === "ready" &&
+      conn.workspace?.machineId === workspace.machineId
+        ? { machine, daemonId: workspace.machineId }
         : null;
     const ref = threadId ? threadRetry : retry;
     const key = JSON.stringify([text, binding, threadId]);
@@ -1163,7 +1145,6 @@ export function TeamConversation({
               {error || describeAuthError(thread.error)}
             </p>
           )}
-          {picker}
           <TeamComposer
             input={composer}
             mode={bot ? "agent" : "slack"}
@@ -1229,7 +1210,6 @@ export function TeamConversation({
             <div ref={threadEnd} />
           </div>
           <div className="border-t px-3 py-3">
-            {picker}
             <TeamComposer
               key={activeParent.id}
               input={threadComposer}
@@ -1403,8 +1383,8 @@ export function TeamConversation({
             </DetailCard>
 
             <p className="px-1 text-xs leading-relaxed text-muted-foreground">
-              Replies use your credits. Tasks and notes are shared with the team. Choose a workspace
-              to let this bot run local actions with your accounts.
+              Replies use your credits. Tasks and notes are shared with the team. This bot can work
+              across workspaces on your connected machine using your accounts.
             </p>
             {bot.owner === user && (
               <Button variant="outline" size="sm" className="w-full" onClick={openSettings}>

@@ -1,20 +1,55 @@
 import type { DaemonConnection } from "@concors/daemon-client";
 import type { TeamAction, TeamOperation } from "@concors/api-client";
-import type { AgentOperation, WorkspaceOperation, WorkspaceProject } from "@concors/protocol";
+import {
+  TEAM_DISCOVERY_CAPABILITY,
+  type AgentOperation,
+  type WorkspaceOperation,
+} from "@concors/protocol";
 import { api } from "@/auth/api";
 
-export function workspaceContext(project: WorkspaceProject) {
-  return JSON.stringify({
-    name: project.name,
-    tabs: project.tabs.map((t) => ({
-      id: t.id,
-      name: t.name,
-      panes: t.nodes
-        .filter((n) => n.kind === "pane")
-        .map((n) => ({ id: n.id, name: n.name, sessionId: n.sessionId })),
-    })),
-  }).slice(0, 5000);
+/** Discovery is addressed to the exact daemon, even when several computers call themselves
+ * "local". Only its directory, never the Supervisor conversation or credentials, goes back. */
+async function discover(action: TeamAction, machine: string, c: DaemonConnection) {
+  if (c.workspace?.machineId !== action.project) throw new Error("The selected machine changed.");
+  const { operation: op } = await api.teamAction(action.id, machine, action.project, "claimed");
+  let result: string;
+  try {
+    if (
+      op.kind !== "concors_control" ||
+      c.state.status !== "ready" ||
+      c.workspace?.machineId !== action.project
+    )
+      throw new Error("The workspace connection changed.");
+    if (c.state.daemon.capabilities?.includes(TEAM_DISCOVERY_CAPABILITY)) {
+      const { outcome } = await c.requestSupervisor(
+        { kind: "team-discovery", operation: op.operation },
+        crypto.randomUUID(),
+      );
+      if (outcome.status === "error") throw new Error(outcome.message);
+      if (!outcome.discovery) throw new Error("Missing discovery result.");
+      result = outcome.discovery;
+    } else {
+      // Previous daemons already send the open projects. A saved-chat search needs the update.
+      if (op.operation.kind !== "workspaces")
+        throw new Error("Update this machine to search its chats and layouts.");
+      result = JSON.stringify({
+        workspaces: c.workspace.projects.map(({ id, name }) => ({ id, name })),
+      });
+    }
+  } catch (error) {
+    await api.teamAction(
+      action.id,
+      machine,
+      action.project,
+      "failed",
+      error instanceof Error ? error.message.slice(0, 500) : "Discovery failed.",
+    );
+    throw error;
+  }
+  await api.teamAction(action.id, machine, action.project, "done", result);
+  return result;
 }
+
 /**
  * Runs what a bot asked of the requester's own machine, with their accounts. The server hands it
  * only to them and only one of their apps can claim it, so it runs once, on its own. What a read
@@ -27,9 +62,11 @@ export async function runPersonalAction(
   manual = false,
 ) {
   const workspace = c.workspace;
-  const project = workspace?.projects.find((p) => p.id === action.project);
-  if (c.state.status !== "ready" || !workspace || !project || action.machine !== machine)
-    throw new Error("Open the machine and workspace selected when you sent this request.");
+  if (c.state.status !== "ready" || !workspace || action.machine !== machine)
+    throw new Error("Open the machine you sent this request from.");
+  if (action.operation.kind === "concors_control") return discover(action, machine, c);
+  const project = workspace.projects.find((p) => p.id === action.project);
+  if (!project) throw new Error("Open the workspace for this request.");
   const epoch = workspace.epoch;
   const current = () => {
     const p = c.workspace?.projects.find((p) => p.id === project.id);
@@ -58,6 +95,7 @@ export async function runPersonalAction(
     teamId,
     userId,
   } = await api.teamAction(action.id, machine, project.id, manual ? "manual" : "claimed");
+  if (op.kind === "concors_control") throw new Error("Unexpected discovery request.");
   let detail = "";
   try {
     const target = { projectId: project.id, expectedVersion: current().version };
@@ -181,6 +219,8 @@ const reads = (op: TeamOperation) => op.kind === "read_session" || op.kind === "
 export function describeOperation(op: TeamOperation) {
   const provider = (p: string) => (p === "claude" ? "Claude" : "Codex");
   switch (op.kind) {
+    case "concors_control":
+      return "Find " + op.operation.kind;
     case "start_session":
       return provider(op.provider) + " session “" + op.name + "”";
     case "follow_up":
