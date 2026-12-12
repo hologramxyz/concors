@@ -5,6 +5,19 @@ export const teamHome = z.object({
   teams: z.array(entry.extend({ owner: id.nullable() })),
   invitations: z.array(entry),
   models: z.array(z.string()),
+  // Older servers only send the ordered IDs.
+  modelDetails: z
+    .array(
+      z.object({
+        id,
+        provider: z.string(),
+        name: z.string(),
+        inputPerMillion: z.number().nonnegative(),
+        outputPerMillion: z.number().nonnegative(),
+        contextWindow: z.number().positive(),
+      }),
+    )
+    .optional(),
   turnReserve: z.number(),
   spent: z.number(),
   held: z.number(),
