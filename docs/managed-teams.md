@@ -14,17 +14,25 @@ For pilot admins, the sidebar has **Tasks**, **Pull requests** and **Artifacts**
 
 Managed inference spends the prompting person’s prepaid balance. Each addressed agent reserves up to $0.25, then charges the provider-reported cost plus 10%, rounded up to a microdollar and capped at that reservation. Unused credit is returned. Local coding uses the subscription configured on the sender’s machine. New balances start at zero. Each bot needs $0.25 available, including for a follow-up. Ask the pilot operator for a grant. There is no self-service checkout.
 
-## Bot profiles
+## Bot settings
 
-Open a bot you own and choose **Edit bot** in **Bot details**, or go to **Settings → Team** and choose **Edit** beside its name. Enter an optional **Role** such as “Release manager” and describe the work under **Responsibilities**. For example, “Check release blockers and list any that still need an owner.” People who can use the bot can read both fields. The bot receives them on each new request, including scheduled runs.
+Open **Bots → your bot → Settings** in the top right of the chat.
+
+- **General** shows the character, model and job. Owners can customize the character, choose a model or select **Edit bot** to change the name, role and responsibilities.
+- **Access** shows the bot’s channels that you can see. Owners can add the bot to a channel and manage private sharing. Anyone in a channel with the bot can mention it there.
+- **Automations** is private to the owner. You can switch tabs while drafting an automation or copying a webhook token. Closing settings clears unsaved drafts and hides the token.
+
+### Profile
+
+For bots you own, you can also open **Settings → Team** and choose **Edit** beside the bot’s name. Enter an optional **Role** such as “Release manager” and describe the work under **Responsibilities**. For example, “Check release blockers and list any that still need an owner.” People who can use the bot can read both fields. The bot receives them on each new request, including scheduled runs.
 
 Renaming changes the handle for future @mentions. The bot keeps its conversations, character, sharing and schedules. Existing job descriptions appear under **Responsibilities**.
 
-## Models and automations
+### Models and automations
 
 When creating a bot or opening one you own, select its model to compare providers. The picker lists one reviewed model per provider. Type a model or provider name to filter the choices. The price columns estimate input and output costs per million tokens before the 10% usage fee. The selected model applies to the whole bot, including its scheduled runs. If a model is retired, the owner must use **Replace model** in the bot chat before messages and scheduled runs can use credits again.
 
-Open **Bots → your bot → Automations → New automation**. Enter a name and the prompt you want repeated. Choose days and a time in your local time zone, a fixed interval, or an incoming webhook. Scheduled runs keep the time zone saved at creation, including daylight saving changes. You can pause a trigger, change it or delete it from the same panel.
+Open **Settings → Automations → New automation**. Enter a name and the prompt you want repeated. Choose days and a time in your local time zone, a fixed interval, or an incoming webhook. Scheduled runs keep the time zone saved at creation, including daylight saving changes. You can pause a trigger, change it or delete it from the same panel.
 
 Automations run on the server with the owner’s credits and post results to the owner’s private bot conversation. The app can be closed. Use them for work such as summarizing the board or preparing a briefing. They cannot open a workspace or control a machine. Each run needs at least $0.25 available. If a run is skipped, the panel shows why.
 
