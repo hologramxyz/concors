@@ -1,7 +1,7 @@
 import { approvalParts, leadPreview } from "./approval-summary";
 import { approvalDetails, reviewView, type ApprovalView } from "./approval-details";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { Check, ChevronRight, MessageCircleQuestionMark, ShieldAlert } from "lucide-react";
 import { Collapse } from "./collapse";
 import { OverlayScroll } from "./overlay-scrollbar";
@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { useShortPath } from "./short-path";
 import { withoutRecommended } from "./choice-label";
-import { SuggestionKey } from "./suggestion-key";
+import { AnswerBox } from "./answer-box";
 export function PendingInput({
   pending,
   item,
@@ -104,8 +104,6 @@ export function PendingInput({
     plain && !q.isSecret && (!q.options?.length || !!otherOpen[q.id]);
   const offeredIn = suggested ? pending.questions.find(boxShown)?.id : undefined;
   const hintId = useId();
-  // The box showing the suggestion, which its key is laid after.
-  const hintBox = useRef<HTMLTextAreaElement>(null);
   const heading =
     asker && pending.kind === "questions" ? `${asker} needs your input` : pending.title;
   const label = (decision: "accept" | "decline" | "cancel") =>
@@ -577,18 +575,15 @@ export function PendingInput({
                         const hint = offeredIn === q.id && !other[q.id] ? suggested : undefined;
                         return (
                           <div className={`relative ${q.options?.length ? "mt-2" : ""}`}>
-                            <textarea
+                            <AnswerBox
                               {...field}
-                              ref={hint ? hintBox : undefined}
-                              data-answer-box=""
-                              data-suggestion={hint}
+                              hint={hint}
+                              hintId={hintId}
                               placeholder={hint ?? field.placeholder}
-                              aria-describedby={hint ? hintId : undefined}
-                              rows={q.multiline ? 3 : 2}
                               // Opened by a click on "Something else": focused to type in. Chosen
                               // from the keyboard, focus stays on the rows, so Up and Down still move.
                               autoFocus={!!q.options?.length && otherFocus}
-                              className={`${field.className} block max-h-64 resize-y`}
+                              className={textSize}
                               onChange={(e) => changeText(e.target.value)}
                               onKeyDown={(event) => {
                                 const box = event.currentTarget;
@@ -604,10 +599,10 @@ export function PendingInput({
                                   !event.nativeEvent.isComposing
                                 ) {
                                   event.preventDefault();
-                                  changeText(hint);
-                                  requestAnimationFrame(() =>
-                                    box.setSelectionRange(hint.length, hint.length),
-                                  );
+                                  // Filled at once, the caret then at its end: a frame later, it
+                                  // could land in words typed meanwhile.
+                                  flushSync(() => changeText(hint));
+                                  box.setSelectionRange(hint.length, hint.length);
                                   return;
                                 }
                                 if (
@@ -620,7 +615,6 @@ export function PendingInput({
                                 if (!disabled && !unanswered) box.form?.requestSubmit();
                               }}
                             />
-                            {hint && <SuggestionKey textarea={hintBox} text={hint} id={hintId} />}
                           </div>
                         );
                       })()

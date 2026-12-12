@@ -79,7 +79,7 @@ export function SuggestionKey({
       ref={copy}
       aria-hidden="true"
       data-suggestion-copy=""
-      className="pointer-events-none absolute overflow-hidden whitespace-pre-wrap text-transparent select-none"
+      className="pointer-events-none absolute overflow-hidden border-transparent whitespace-pre-wrap text-transparent select-none"
     >
       {text}
       <Kbd ref={key} id={id} data-suggestion-key="" className="ms-2.5 align-middle">
