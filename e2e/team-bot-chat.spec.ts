@@ -147,6 +147,16 @@ test("a bot DM shows just the animated character while working and actions on th
   posted.resolve(true);
   await expect(log.locator("[data-team-message]")).toHaveCount(1);
   await expect(working).toHaveCount(1);
+  const bubble = log.locator("[data-team-message] [data-team-text]");
+  const root = page.locator("html");
+  const style = await root.getAttribute("data-corner-style");
+  await root.evaluate((el) => el.setAttribute("data-corner-style", "square"));
+  await expect(bubble).toHaveCSS("border-radius", "0px");
+  await root.evaluate((el, previous) => {
+    if (previous) el.setAttribute("data-corner-style", previous);
+    else el.removeAttribute("data-corner-style");
+  }, style);
+  await expect(bubble).not.toHaveCSS("border-radius", "0px");
   await expect(
     thinking.locator('[data-material-status="ready"], [data-body-glyph]').first(),
   ).toBeVisible();

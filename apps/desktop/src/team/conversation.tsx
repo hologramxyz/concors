@@ -76,7 +76,7 @@ function day(at: string) {
 const BotAnswer = memo(AgentMarkdown);
 const dmColumn = "mx-auto max-w-[800px]";
 const promptClass =
-  "ml-auto w-fit max-w-[86%] rounded-[20px] bg-muted px-4 py-2.5 text-[15px] leading-6 wrap-anywhere";
+  "ml-auto w-fit max-w-[86%] rounded-2xl bg-muted px-4 py-2.5 text-[15px] leading-6 wrap-anywhere";
 interface Sending {
   id: string;
   draft: { text: string };
