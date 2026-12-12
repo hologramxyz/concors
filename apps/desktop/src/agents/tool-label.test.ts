@@ -39,6 +39,29 @@ describe("tool labels", () => {
     expect(toolDisplayName("mcp.workspace.inspect")).toBe("mcp.workspace.inspect");
   });
 
+  it.each([
+    [
+      "mcp__concors-schedules__concors_kanban",
+      '{"action":"comment","id":"id","comment":"private"}',
+      "Add a comment",
+    ],
+    ["concors-schedules · concors_kanban", '{"action":"update","archived":true}', "Archive task"],
+    ["concors_kanban", '{"action":"move","id":"id","stage":"review"}', "Move task"],
+    [
+      "concors_schedules",
+      '{"operation":{"kind":"create","schedule":{"prompt":"private"}}}',
+      "Create schedule",
+    ],
+    ["concors_webhooks", '{"action":"disable","id":"123"}', "Disable webhook"],
+    ["concors_webhooks", '{"action":"toString"}', ""],
+    ["concors_kanban", '{"comment":"unfinished', ""],
+    ["other · concors_kanban", '{"action":"get","id":"abc"}', "get, abc"],
+  ])("summarizes %s by its operation when it belongs to Concors", (title, input, expected) => {
+    expect(toolSummary(item("call", { title, presentation: { type: "mcp", input } }))).toBe(
+      expected,
+    );
+  });
+
   it("summarizes a call by its arguments, not its own name again", () => {
     expect(argumentsSummary('{"query":"select:Read","max_results":5}')).toBe("select:Read");
     expect(argumentsSummary('{"operation":{"kind":"read","sessionId":"s1"}}')).toBe("read, s1");
