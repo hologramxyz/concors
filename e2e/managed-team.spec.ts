@@ -17,15 +17,19 @@ interface Fixture {
 }
 
 async function expectDialogFits(dialog: Locator) {
+  // Changing width can remount the 3D character previews. Allow the same
+  // rendering time as other interactions before judging the settled layout.
   await expect
-    .poll(() =>
-      dialog.evaluate((root) =>
-        [root, ...root.querySelectorAll("*")].every(
-          (area) =>
-            (area !== root && getComputedStyle(area).overflowY !== "auto") ||
-            area.scrollWidth <= area.clientWidth,
+    .poll(
+      () =>
+        dialog.evaluate((root) =>
+          [root, ...root.querySelectorAll("*")].every(
+            (area) =>
+              (area !== root && getComputedStyle(area).overflowY !== "auto") ||
+              area.scrollWidth <= area.clientWidth,
+          ),
         ),
-      ),
+      { timeout: 15000 },
     )
     .toBe(true);
 }
@@ -159,6 +163,23 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await page.getByLabel(caller.name, { exact: true }).check();
     await button(page, "Create bot").click();
     await expect(page.getByRole("heading", { name: "chief", exact: true })).toBeVisible();
+    // Exercise the real server contract without waiting for or paying for a turn.
+    await button(page, "Automations").click();
+    await button(page, "New automation").click();
+    const schedule = page.getByRole("dialog", { name: "New automation" });
+    await schedule.getByLabel("Name", { exact: true }).fill("QA report");
+    await schedule.getByLabel("Prompt", { exact: true }).fill("Check the board for blockers.");
+    await button(page, "Create automation").click();
+    const automations = page.getByRole("dialog", { name: "Automations" });
+    await expect(automations.getByText(/Next run/)).toBeVisible();
+    await button(page, "Pause").click();
+    await expect(automations.getByText("Paused")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await button(page, "Automations").click();
+    await button(page, "Delete QA report").click();
+    await button(page, "Delete automation").click();
+    await expect(automations.getByText("No automations yet")).toBeVisible();
+    await page.keyboard.press("Escape");
     // Customize the bot's 3D character from the Bot Details sidebar and save it to the server.
     await button(page, "Customize character").click();
     const customizeDialog = page.locator("[data-team-bot-customize]");

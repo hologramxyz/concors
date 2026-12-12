@@ -1,5 +1,7 @@
 import {
   teamHome,
+  teamAutomations,
+  type TeamAutomationCommand,
   teamView,
   roomView,
   teamReceipt,
@@ -739,6 +741,21 @@ export class ApiClient {
       await this.#request("POST", "/api/v1/team/" + encodeURIComponent(id) + "/kanban", {
         body: input,
         schema: z.record(z.string(), z.unknown()),
+      })
+    ).data;
+  }
+  async teamAutomations(team: string, room: string) {
+    return (
+      await this.#request("GET", this.teamRoomPath(team, room) + "/automations", {
+        schema: teamAutomations,
+      })
+    ).data;
+  }
+  async changeTeamAutomation(team: string, room: string, body: TeamAutomationCommand) {
+    return (
+      await this.#request("POST", this.teamRoomPath(team, room) + "/automations", {
+        body,
+        schema: teamReceipt.extend({ token: z.string().optional() }),
       })
     ).data;
   }

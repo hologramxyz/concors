@@ -33,6 +33,40 @@ export const teamHome = z.object({
     }),
   ),
 });
+const botTrigger = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("weekly"),
+    days: z.array(z.number()),
+    time: z.string(),
+    timezone: z.string(),
+  }),
+  z.object({ kind: z.literal("interval"), minutes: z.number() }),
+  z.object({ kind: z.literal("webhook") }),
+]);
+
+export const teamAutomations = z.object({
+  webhookBase: z.url(),
+  items: z.array(
+    z.object({
+      id,
+      name: z.string(),
+      prompt: z.string(),
+      trigger: botTrigger,
+      enabled: z.boolean(),
+      nextAt: z.string().nullable(),
+      lastAt: z.string().nullable(),
+      lastError: z.string().nullable(),
+      status: z.enum(["reserved", "done", "failed"]).nullable(),
+    }),
+  ),
+});
+
+export type TeamAutomation = z.infer<typeof teamAutomations>["items"][number];
+export type TeamAutomationCommand =
+  | ({ kind: "save"; id?: string } & Pick<TeamAutomation, "name" | "prompt" | "trigger">)
+  | { kind: "enable"; id: string; enabled: boolean }
+  | { kind: "delete" | "rotate"; id: string };
+
 const taskFields = {
   priority: z.enum(["none", "urgent", "high", "medium", "low"]).optional(),
   dueDate: z.iso.date().nullable().optional(),

@@ -14,6 +14,16 @@ For pilot admins, the sidebar has **Tasks**, **Pull requests** and **Artifacts**
 
 Managed inference spends the prompting person’s prepaid balance. Each addressed agent reserves up to $0.25, then charges the provider-reported cost plus 10%, rounded up to a microdollar and capped at that reservation. Unused credit is returned. Local coding uses the subscription configured on the sender’s machine. New balances start at zero. Each bot needs $0.25 available, including for a follow-up. Ask the pilot operator for a grant. There is no self-service checkout.
 
+## Models and automations
+
+When creating a bot or opening one you own, select its model to compare providers. Type a model or provider name to filter the choices. The price columns estimate input and output costs per million tokens before the 10% usage fee. The selected model applies to the whole bot, including its scheduled runs.
+
+Open **Bots → your bot → Automations → New automation**. Enter a name and the prompt you want repeated. Choose days and a time in your local time zone, a fixed interval, or an incoming webhook. Scheduled runs keep the time zone saved at creation, including daylight saving changes. You can pause a trigger, change it or delete it from the same panel.
+
+Automations run on the server with the owner’s credits and post results to the owner’s private bot conversation. The app can be closed. Use them for work such as summarizing the board or preparing a briefing. They cannot open a workspace or control a machine. Each run needs at least $0.25 available. If a run is skipped, the panel shows why.
+
+For a webhook, save the URL and the **Authorization** header value shown at creation. Configure your integration to POST to the URL with that header. Use a unique **Idempotency-Key** per event and reuse it for retries. A webhook runs the saved prompt at most once every 15 minutes. The server ignores the request body. Keep the token private. **Replace token** immediately invalidates the previous token.
+
 ## Try the board with a bot
 
 Ask a bot to find tasks in review, summarize earlier messages, read a shared note, or assign a task to a teammate. Tasks and published notes are visible to the whole team even when you ask from a DM. Suggestions in an empty bot conversation fill the composer so you can review before sending.
@@ -22,7 +32,7 @@ Managed bots can use `concors_kanban` directly. A coding session started by a te
 
 ## Pilot verification
 
-Deploy the control plane before the client. Check that migration `0041_team_typing` has run, the email sender is configured and the server has a managed model available. Give two designated pilot admins test credits through the server’s grant command. Each must sign in with the approved GitHub account before the invitation can be sent.
+Deploy the control plane before the client. Apply all migrations in the server release and verify the latest one against `concors-server/docs/managed-team-pilot.md` at the deployed commit. For the current pilot this includes `0042_team_bot_automations`. Check that the email sender is configured and the server has a managed model available. Give two designated pilot admins test credits through the server’s grant command. Each must sign in with the approved GitHub account before the invitation can be sent.
 
 Start with two team members on separate machines, the second accepting an email invitation. Have the second member ask the first member’s agent to start a session, share a preview, move a task and review a test PR. Check both balances, where the session ran and who can see its result. Merge a throwaway PR through an agent, then repeat the pass on a phone.
 

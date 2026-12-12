@@ -34,6 +34,7 @@ import { Input } from "@/components/ui/input";
 import { useApiResource } from "@/data/api-resource";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { AvatarStack, BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
+import { BotAutomations } from "./automations";
 import { MessageCards } from "./cards";
 import { ChannelSettingsDialog } from "./channel-settings";
 import { TypingIndicator } from "./typing-indicator";
@@ -824,6 +825,9 @@ export function TeamConversation({
       >
         <Search className="size-4" />
       </Button>
+      {bot && bot.owner === user && (
+        <BotAutomations key={id} team={teamId} room={id} name={bot.name} />
+      )}
       {bot && bot.owner === user && topMessages.length > 0 && (
         <Button
           variant="ghost"
