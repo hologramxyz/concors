@@ -190,6 +190,21 @@ export function TeamComposer({
     field.style.setProperty("height", Math.min(field.scrollHeight, 200) + "px");
   }, [draft, input, dictation.active]);
   const [caret, setCaret] = useState(0);
+  const pendingCaret = useRef<{ text: string; position: number } | null>(null);
+  // A frame callback can run after the next keystrokes and move them into the middle of a word.
+  // Restore the caret as soon as React commits the inserted mention or emoji.
+  useLayoutEffect(() => {
+    const selection = pendingCaret.current;
+    pendingCaret.current = null;
+    if (selection?.text !== draft) return;
+    input.current?.focus();
+    input.current?.setSelectionRange(selection.position, selection.position);
+  });
+  const insertAt = (next: string, position: number) => {
+    pendingCaret.current = { text: next, position };
+    setCaret(position);
+    onDraft(next);
+  };
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
@@ -238,26 +253,15 @@ export function TeamComposer({
     const tag = c.kind === "bot" ? c.handle : (c.name.trim().split(/\s+/)[0] ?? c.name);
     const before = draft.slice(0, caret).replace(/@([\w-]*)$/, "@" + tag + " ");
     const next = before + draft.slice(caret);
-    onDraft(next);
+    insertAt(next, before.length);
     setDismissed(next);
-    requestAnimationFrame(() => {
-      input.current?.focus();
-      input.current?.setSelectionRange(before.length, before.length);
-      setCaret(before.length);
-    });
   };
 
   const insertText = (snippet: string) => {
     const start = input.current?.selectionStart ?? draft.length;
     const end = input.current?.selectionEnd ?? draft.length;
     const next = draft.slice(0, start) + snippet + draft.slice(end);
-    onDraft(next);
-    requestAnimationFrame(() => {
-      input.current?.focus();
-      const pos = start + snippet.length;
-      input.current?.setSelectionRange(pos, pos);
-      setCaret(pos);
-    });
+    insertAt(next, start + snippet.length);
   };
 
   const sync = () => setCaret(input.current?.selectionStart ?? draft.length);
@@ -562,10 +566,8 @@ export function TeamComposer({
             title="Mention"
             onClick={() => {
               const next = draft + (draft && !draft.endsWith(" ") ? " @" : "@");
-              onDraft(next);
+              insertAt(next, next.length);
               setDismissed(null);
-              setCaret(next.length);
-              requestAnimationFrame(() => input.current?.focus());
             }}
           >
             <AtSign className="size-4" />
