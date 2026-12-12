@@ -1,16 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import {
-  Check,
-  ChevronDown,
-  CreditCard,
-  Globe,
-  Lock,
-  Mail,
-  Plus,
-  Ticket,
-  UserPlus,
-  Users,
-} from "lucide-react";
+import { Check, ChevronDown, Globe, Lock, Mail, Plus, Ticket, UserPlus, Users } from "lucide-react";
 import type { TeamCommand, TeamView } from "@concors/api-client";
 import { cn } from "cn";
 import { api } from "@/auth/api";
@@ -32,7 +21,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { copyText } from "@/lib/clipboard";
-import { openExternal } from "@/tauri";
 import { Row, Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
 import { BotAvatar, PersonAvatar } from "./avatars";
 import { formatCode, inviteMessage } from "./invites";
@@ -445,11 +433,11 @@ export function JoinWithCode({ className }: { className?: string }) {
 }
 
 /**
- * Settings → Team: which team, who is in it, its agents and this person's credits. Inviting people
+ * Settings → Team: which team, who is in it, its agents. Inviting people
  * and joining with a code happen here too.
  */
 export function TeamSettings() {
-  const { user, home, data, team, switchTeam, allowCheckout } = useTeam();
+  const { user, home, data, team, switchTeam } = useTeam();
   const info = home.data;
   const view = data.data;
   const [notice, setNotice] = useState("");
@@ -732,66 +720,6 @@ export function TeamSettings() {
           </SettingsCard>
         </SettingsSection>
       )}
-      <SettingsSection
-        title="Bot credits"
-        description="Your bots’ replies cost what the model charges plus 10%. Coding sessions use the accounts on your own machine."
-      >
-        <SettingsCard>
-          <div className="flex flex-wrap items-center gap-3 px-4 py-3.5">
-            <CreditCard className="size-5 text-muted-foreground" />
-            <div className="flex-1">
-              <div className="font-medium">${(info.micros / 1e6).toFixed(2)} left</div>
-              {!allowCheckout && (
-                <div className="text-xs text-muted-foreground">Add credits on the desktop app.</div>
-              )}
-            </div>
-            {allowCheckout && (
-              <Button
-                disabled={!info.checkoutAvailable}
-                onClick={async () => {
-                  const r = await api.buyTeamCredits();
-                  await openExternal(r.url);
-                }}
-              >
-                Add $10 in credits
-              </Button>
-            )}
-          </div>
-          {info.ledger.length > 0 && (
-            <div className="border-t px-4 py-3">
-              <table className="w-full text-xs">
-                <thead className="text-left text-muted-foreground">
-                  <tr>
-                    <th className="pb-1 font-medium">Model</th>
-                    <th className="pb-1 font-medium">When</th>
-                    <th className="pb-1 text-right font-medium">Charged</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {info.ledger.slice(0, 8).map((row, i) => (
-                    <tr key={i} className="border-t">
-                      <td className="max-w-32 truncate py-1.5 font-mono">{row.model}</td>
-                      <td className="py-1.5 text-muted-foreground">
-                        {new Date(row.at).toLocaleString([], {
-                          month: "short",
-                          day: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                        {row.status !== "done" &&
-                          " · " + (row.status === "reserved" ? "running" : "not charged")}
-                      </td>
-                      <td className="py-1.5 text-right tabular-nums">
-                        ${((row.charged ?? 0) / 1e6).toFixed(4)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </SettingsCard>
-      </SettingsSection>
       {creating && (
         <Dialog open onOpenChange={(open) => !open && setCreating(false)}>
           <DialogContent className="sm:max-w-md">
