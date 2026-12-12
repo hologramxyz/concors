@@ -450,7 +450,7 @@ export function TeamSettings() {
     setCreating(false);
     switchTeam(r.id);
   });
-  // Anyone on the team can invite, account or not: the invite is a message with a code.
+  // The invitation provides team membership to a user who already has pilot access.
   const copyInvite = async (code: string) => {
     if (!team) return;
     try {
@@ -560,7 +560,7 @@ export function TeamSettings() {
       {team && view && (
         <SettingsSection
           title="Members"
-          description="Anyone on the team can invite. They get Concors, sign in with any email, and enter the code."
+          description="Invite another pilot admin. They can sign in with their designated account and enter the code."
         >
           <SettingsCard>
             <div className={box}>
