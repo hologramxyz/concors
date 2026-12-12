@@ -84,10 +84,9 @@ export function TeamHeader({
       >
         {title}
       </h2>
-      {detail && !compact && (
-        <span className="min-w-0 truncate text-xs text-muted-foreground">{detail}</span>
-      )}
-      <span className="flex-1" />
+      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+        {!compact && detail}
+      </span>
       <div className="flex shrink-0 items-center gap-1" data-tauri-drag-region="false">
         {children}
       </div>
