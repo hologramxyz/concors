@@ -66,9 +66,3 @@ export const ReviewChatContext = createContext<
 export const NeedsYouOrderContext = createContext<
   ((itemId: string, at: string, sessions: readonly string[] | null) => void) | null
 >(null);
-
-/**
- * The Needs you items snoozed now, as "session key" (see `useSnoozed`): a Needs you message leaves
- * them out until they are back.
- */
-export const SnoozedContext = createContext<ReadonlySet<string>>(new Set());

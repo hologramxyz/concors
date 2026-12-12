@@ -7,7 +7,7 @@ const GAP = 8;
 
 /**
  * The app's toast with Undo: a short line at the top of the window, Undo when there is something
- * to take back, and a close button. A deleted chat and a dismissed Needs you item use it. Where a
+ * to take back, and a close button. A deleted chat uses it. Where a
  * page floats its own header at the top (the Supervisor's avatar, name and pill, marked
  * `data-toast-clear`), the toast sits just below it, centred on it, never over it.
  */

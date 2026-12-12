@@ -13,10 +13,10 @@ import {
   SUPERVISOR_STATUS_TITLE,
   SupervisorStatusSchema,
   SupervisorControlSchema,
+  SupervisorRequestSchema,
   supervisorExplainKey,
   type AgentOperation,
   type SupervisorDelivery,
-  type SupervisorRequest,
 } from "@concors/protocol";
 import type { z } from "zod";
 import { WorkspaceStore } from "../workspace/store.ts";
@@ -26,6 +26,7 @@ import { TestAgentProvider } from "../agents/testing/provider.ts";
 import {
   FRESH_CONVERSATION_RECORD,
   HANDOFF_DEDUPE_RECORD,
+  SNOOZE_RECORD,
   TITLE_RECORD,
   SupervisorManager,
   changedFiles,
@@ -3366,36 +3367,28 @@ it("says in one sentence when watched chats finish needing nothing: once, togeth
   expect(said()).toHaveLength(2);
 }, 30_000);
 
-it("keeps a snoozed Needs you item across a restart, until its time, its chat changes or Undo", async () => {
+it("ignores an older app's snooze, and drops what older daemons kept of it on start", async () => {
   const f = await setup();
   const target = await f.target();
   await f.request({ kind: "send", sessionId: target.id, text: "Please approve the test command" });
   await expect.poll(() => f.store.agent(target.id).pending.length).toBe(1);
   const key = f.store.agent(target.id).pending[0]!.id;
-  const ask = (operation: SupervisorRequest["operation"]) =>
-    f.manager.request({ type: "supervisor.request", requestId: randomUUID(), operation });
-  const snoozed = () => {
-    const result = ask({ kind: "status" });
-    return result.outcome.status === "ok" ? result.outcome.snoozed : undefined;
-  };
-  expect(snoozed()).toEqual([]);
-  // Until its chat changes: kept, also after a restart.
-  ask({ kind: "snooze", sessionId: target.id, key, until: null });
-  expect(snoozed()).toEqual([{ sessionId: target.id, key, until: null }]);
+  const ask = (operation: unknown) =>
+    f.manager.request(
+      SupervisorRequestSchema.parse({
+        type: "supervisor.request",
+        requestId: randomUUID(),
+        operation,
+      }),
+    );
+  // An older app's snooze, as it sent one: answered as done, with nothing kept or left out.
+  const result = ask({ kind: "snooze", sessionId: target.id, key, until: null });
+  expect(result.outcome.status).toBe("ok");
+  expect(result.outcome).not.toHaveProperty("snoozed");
+  expect(f.store.supervisorRecordEntries(SNOOZE_RECORD)).toEqual([]);
+  // A snooze an older daemon kept is gone after a restart.
+  f.store.saveSupervisorRecord(SNOOZE_RECORD + target.id, { key, until: null, at: "x" });
   f.restart();
-  expect(snoozed()).toEqual([{ sessionId: target.id, key, until: null }]);
-  // Undo brings it back at once.
-  ask({ kind: "snooze", sessionId: target.id, key, until: null, clear: true });
-  expect(snoozed()).toEqual([]);
-  // Until a time: back once it has passed.
-  const soon = new Date(Date.now() + 300).toISOString();
-  ask({ kind: "snooze", sessionId: target.id, key, until: soon });
-  expect(snoozed()).toEqual([{ sessionId: target.id, key, until: soon }]);
-  await new Promise((resolve) => setTimeout(resolve, 400));
-  expect(snoozed()).toEqual([]);
-  // Its chat moves on (answered): back, whatever the time.
-  ask({ kind: "snooze", sessionId: target.id, key, until: null });
-  await f.request({ kind: "respond", sessionId: target.id, pendingId: key, decision: "accept" });
-  await expect.poll(() => f.store.agent(target.id).pending.length).toBe(0);
-  expect(snoozed()).toEqual([]);
+  expect(f.store.supervisorRecordEntries(SNOOZE_RECORD)).toEqual([]);
+  expect(f.store.agent(target.id).pending.map((pending) => pending.id)).toEqual([key]);
 });

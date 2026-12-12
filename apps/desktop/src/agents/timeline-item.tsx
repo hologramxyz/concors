@@ -52,7 +52,6 @@ import {
   LatestAnswerContext,
   NeedsYouOrderContext,
   ReviewChatContext,
-  SnoozedContext,
 } from "@/supervisor/chat-cards";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
@@ -1063,15 +1062,10 @@ function NeedsYouMessage({
   at: string;
   items: readonly SupervisorStatusItem[];
 }) {
-  // A snoozed item is left out until it is back; an answered or dismissed line has its outcome,
-  // set in place by the daemon.
-  const snoozed = useContext(SnoozedContext);
-  const shown = items.filter(
-    (entry) => entry.outcome || !snoozed.has(`${entry.sessionId} ${entry.pendingId ?? ""}`),
-  );
-  const several = new Set(shown.map((entry) => entry.workspace)).size > 1;
-  const open = shown.filter((entry) => !entry.outcome);
-  // Done once every line is answered; a snoozed one is not.
+  // An answered line has its outcome, set in place by the daemon.
+  const several = new Set(items.map((entry) => entry.workspace)).size > 1;
+  const open = items.filter((entry) => !entry.outcome);
+  // Done once every line is answered.
   const done = items.every((entry) => entry.outcome);
   // Its open chats in its order: the dialog steps through them so, and the page's pill follows the
   // newest message still listing something.
@@ -1102,7 +1096,7 @@ function NeedsYouMessage({
         )}
       </h3>
       <ul className="-mx-2">
-        {shown.map((entry) => (
+        {items.map((entry) => (
           <NeedsYouLine
             key={entry.id}
             entry={entry}

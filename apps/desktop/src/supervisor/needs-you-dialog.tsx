@@ -17,7 +17,6 @@ import { reviewTitle } from "./plain-status";
 import { shortPaths } from "./card-path";
 import { reviewKey, severalWorkspaces, type OverviewRow } from "./overview-model";
 import { OverviewReview } from "./overview-review";
-import type { SnoozeChoice } from "./snooze";
 import { SupervisorMark } from "./supervisor-look";
 import { needsYouSpot } from "./needs-you-spot";
 
@@ -41,7 +40,6 @@ export function NeedsYouDialog({
   canAsk,
   onSend,
   onOpenAgent,
-  onDismiss,
 }: {
   workspace: WorkspaceSnapshot | null;
   rows: OverviewRow[];
@@ -58,8 +56,6 @@ export function NeedsYouDialog({
   /** Sends the person's words to the Supervisor with the item's chat mentioned. */
   onSend: (agent: AgentInfo, text: string) => Promise<void>;
   onOpenAgent: (sessionId: string) => void;
-  /** Dismisses or snoozes an item; absent where the daemon cannot keep it. */
-  onDismiss?: ((row: OverviewRow, choice: SnoozeChoice) => void) | undefined;
 }) {
   const supervisorName = useSupervisorName();
   const keys = rows.map(reviewKey);
@@ -205,7 +201,6 @@ export function NeedsYouDialog({
               }}
               step={{ key: reviewKey(active), direction: review?.direction }}
               onClose={close}
-              onDismiss={onDismiss && ((choice) => onDismiss(active, choice))}
               onOpen={() => {
                 returnFocus.current = false;
                 close();
