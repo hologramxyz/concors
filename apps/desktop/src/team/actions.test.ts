@@ -55,3 +55,41 @@ describe("runOnce", () => {
     expect(order).toEqual(["start:a1", "end:a1", "start:a2", "end:a2"]);
   });
 });
+
+it("offers one manual retry for an unclaimed action without polling it in a loop", async () => {
+  const request = action("offline");
+  const connection = {} as DaemonConnection;
+  const settled = vi.fn();
+  const run = vi
+    .mocked(runPersonalAction)
+    .mockReset()
+    .mockRejectedValueOnce(new Error("Offline"))
+    .mockResolvedValue("done");
+  runOnce(request, "local", connection, settled);
+  await vi.waitFor(() => expect(settled).toHaveBeenCalledTimes(1));
+  runOnce(request, "local", connection, settled);
+  runOnce({ ...request, status: "claimed" }, "local", connection, settled, "manual");
+  runOnce(request, "local", connection, settled, "manual");
+  runOnce(request, "local", connection, settled, "manual");
+  await vi.waitFor(() => expect(settled).toHaveBeenCalledTimes(2));
+  expect(run).toHaveBeenCalledTimes(2);
+  expect(run.mock.calls[1]?.[3]).toBe("manual");
+});
+
+it("does not replay a claimed action after losing the completion response", async () => {
+  const request = action("lost-response");
+  const connection = {} as DaemonConnection;
+  const settled = vi.fn();
+  const run = vi
+    .mocked(runPersonalAction)
+    .mockReset()
+    .mockImplementation(async (_a, _m, _c, _approval, claimed) => {
+      claimed?.();
+      throw new Error("Lost connection");
+    });
+  runOnce(request, "local", connection, settled);
+  await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce());
+  runOnce(request, "local", connection, settled, "manual");
+  await Promise.resolve();
+  expect(run).toHaveBeenCalledOnce();
+});

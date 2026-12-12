@@ -41,6 +41,7 @@ import { ChannelSettingsDialog } from "./channel-settings";
 import { TeamComposer } from "./composer";
 
 import { ConversationDialog } from "./forms";
+import { displacedPage, type HistoryPage } from "./history";
 import { ModelLogo } from "./model-logo";
 import { needsConfirmation, runOnce, runsHere } from "./actions";
 import { AuthorAvatar, MentionText, TeamHeader } from "./parts";
@@ -194,7 +195,7 @@ export function TeamConversation({
   useEffect(() => {
     setActiveThreadId(null);
     setEditing(null);
-    setOlder([]);
+    setArchive(null);
     setSearchOpen(false);
     setSearchQuery("");
     setChannelSettings(null);
@@ -216,16 +217,27 @@ export function TeamConversation({
   const [pendingReactions, setPendingReactions] = useState<
     { messageId: string; emoji: string; active: boolean }[]
   >([]);
-  const [older, setOlder] = useState<TeamRoomView[]>([]);
+  // Once someone requests history, the live page and the older pages must stay contiguous,
+  // even if a poll lands while that first history request is in flight.
+  const [archive, setArchive] = useState<{ live: TeamRoomView; older: HistoryPage[] } | null>(null);
+  if (archive && archive.live !== thread.data) {
+    const live = thread.data;
+    const displaced = live && displacedPage(archive.live, live);
+    setArchive(live && { live, older: displaced ? [displaced, ...archive.older] : archive.older });
+  }
+  const older = archive?.older;
   const [loadingHistory, setLoadingHistory] = useState(false);
-  const before = older.length ? older.at(-1)?.before : thread.data?.before;
+  const before = older?.length ? older.at(-1)?.page.before : thread.data?.before;
   const loadEarlier = async () => {
-    if (!before || loadingHistory) return;
+    if (!before || loadingHistory || !thread.data) return;
+    if (!archive) setArchive({ live: thread.data, older: [] });
     setLoadingHistory(true);
     setError("");
     try {
       const page = await api.teamRoom(teamId, id, before);
-      setOlder((previous) => [...previous, page]);
+      setArchive(
+        (current) => current && { ...current, older: [...current.older, { cursor: before, page }] },
+      );
     } catch (e) {
       setError(describeAuthError(e));
     } finally {
@@ -233,7 +245,8 @@ export function TeamConversation({
     }
   };
   const history = useMemo(() => {
-    const pages = thread.data ? [thread.data, ...older] : older;
+    const pages = older?.map((entry) => entry.page) ?? [];
+    if (thread.data) pages.unshift(thread.data);
     const messages = new Map<string, TeamMessage>(),
       reactions: TeamRoomView["reactions"] = [];
     const savedIds = new Set<string>();
@@ -460,13 +473,20 @@ export function TeamConversation({
     setError("");
     try {
       await api.teamCommand(teamId, command);
-      const index = older.findIndex((page) =>
+      const entry = older?.find(({ page }) =>
         page.messages.some((m) => m.id === command.messageId),
       );
-      if (index >= 0) {
-        const cursor = index === 0 ? thread.data?.before : older[index - 1]?.before;
-        const page = await api.teamRoom(teamId, id, cursor);
-        setOlder((pages) => pages.map((current, i) => (i === index ? page : current)));
+      if (entry) {
+        const page = await api.teamRoom(teamId, id, entry.cursor);
+        setArchive(
+          (current) =>
+            current && {
+              ...current,
+              older: current.older.map((item) =>
+                item.cursor === entry.cursor ? { ...item, page } : item,
+              ),
+            },
+        );
       }
       await thread.refresh();
       return true;

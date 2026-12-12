@@ -214,7 +214,7 @@ export function PullRequestsPage({
             </Button>
           )}
         </TeamHeader>
-        <div ref={bodyScroll} className="min-h-0 flex-1 overflow-y-auto">
+        <div ref={bodyScroll} data-pull-request-list="" className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-3 py-4 sm:px-6 sm:py-6">
             <p className="text-ui text-muted-foreground">
               Pull requests in your workspaces&rsquo; GitHub repositories.

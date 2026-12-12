@@ -3,15 +3,22 @@ import type { TeamAction, TeamOperation } from "@concors/api-client";
 import {
   TEAM_DISCOVERY_CAPABILITY,
   type AgentOperation,
+  type MergeMethod,
   type WorkspaceOperation,
 } from "@concors/protocol";
 import { api } from "@/auth/api";
 
 /** Discovery is addressed to the exact daemon, even when several computers call themselves
  * "local". Only its directory, never the Supervisor conversation or credentials, goes back. */
-async function discover(action: TeamAction, machine: string, c: DaemonConnection) {
+async function discover(
+  action: TeamAction,
+  machine: string,
+  c: DaemonConnection,
+  onClaim?: () => void,
+) {
   if (c.workspace?.machineId !== action.project) throw new Error("The selected machine changed.");
   const { operation: op } = await api.teamAction(action.id, machine, action.project, "claimed");
+  onClaim?.();
   let result: string;
   try {
     if (
@@ -47,7 +54,30 @@ async function discover(action: TeamAction, machine: string, c: DaemonConnection
     throw error;
   }
   await api.teamAction(action.id, machine, action.project, "done", result);
-  return result;
+  // A live lookup has no result card. Keep the private directory out of the UI outcome cache.
+  return "Lookup complete";
+}
+
+export type Approval =
+  | "manual"
+  | {
+      repository: string;
+      number: number;
+      method: MergeMethod;
+      expectedHeadSha: string;
+    };
+
+function checkApproval(op: TeamOperation, approval?: Approval) {
+  if (op.kind !== "merge_pr" && typeof approval !== "object") return;
+  if (
+    op.kind !== "merge_pr" ||
+    typeof approval !== "object" ||
+    op.repository !== approval.repository ||
+    op.number !== approval.number
+  )
+    throw new Error("Review this pull request before merging.");
+  if (op.sha && op.sha !== approval.expectedHeadSha)
+    throw new Error("The pull request changed after the bot looked at it.");
 }
 
 /**
@@ -59,12 +89,14 @@ export async function runPersonalAction(
   action: TeamAction,
   machine: string,
   c: DaemonConnection,
-  manual = false,
+  approval?: Approval,
+  onClaim?: () => void,
 ) {
   const workspace = c.workspace;
   if (c.state.status !== "ready" || !workspace || action.machine !== machine)
     throw new Error("Open the machine you sent this request from.");
-  if (action.operation.kind === "concors_control") return discover(action, machine, c);
+  checkApproval(action.operation, approval);
+  if (action.operation.kind === "concors_control") return discover(action, machine, c, onClaim);
   const project = workspace.projects.find((p) => p.id === action.project);
   if (!project) throw new Error("Open the workspace for this request.");
   const epoch = workspace.epoch;
@@ -94,10 +126,13 @@ export async function runPersonalAction(
     operation: op,
     teamId,
     userId,
-  } = await api.teamAction(action.id, machine, project.id, manual ? "manual" : "claimed");
-  if (op.kind === "concors_control") throw new Error("Unexpected discovery request.");
+  } = await api.teamAction(action.id, machine, project.id, approval ? "manual" : "claimed");
+  onClaim?.();
   let detail = "";
   try {
+    // The server returns the operation it actually claimed. Keep confirmation bound to its target.
+    checkApproval(op, approval);
+    if (op.kind === "concors_control") throw new Error("Unexpected discovery request.");
     const target = { projectId: project.id, expectedVersion: current().version };
     const createTab = async (name: string) => {
       const tabId = crypto.randomUUID(),
@@ -136,7 +171,17 @@ export async function runPersonalAction(
       });
     } else if (op.kind === "rename_tab") {
       await edit({ kind: "tab.rename", ...target, tabId: op.tabId, name: op.name });
-    } else if (op.kind === "review_pr" || op.kind === "inspect_pr" || op.kind === "merge_pr") {
+    } else if (op.kind === "merge_pr") {
+      if (typeof approval !== "object") throw new Error("Confirm the merge first.");
+      // GitHub rejects a push after confirmation, even while this action waits in the queue.
+      const { outcome } = await c.requestPullRequests(
+        { kind: "merge", epoch, projectId: project.id, ...approval },
+        crypto.randomUUID(),
+      );
+      if (outcome.status !== "updated")
+        throw new Error("message" in outcome ? outcome.message : "Merge was not confirmed.");
+      detail = "Merged " + op.repository + " #" + op.number;
+    } else if (op.kind === "review_pr" || op.kind === "inspect_pr") {
       const pr = { epoch, projectId: project.id, repository: op.repository, number: op.number };
       const { outcome } = await c.requestPullRequests(
         { kind: "detail", ...pr },
@@ -145,21 +190,7 @@ export async function runPersonalAction(
       if (outcome.status !== "detail")
         throw new Error("message" in outcome ? outcome.message : "Pull request unavailable");
       const info = outcome.detail;
-      if (op.kind === "merge_pr") {
-        const method = info.mergeMethods[0];
-        if (!method) throw new Error("This pull request cannot be merged from here.");
-        // The head this machine reads now is what merges; a commit the bot named must still be it.
-        if (op.sha && op.sha !== info.headSha)
-          throw new Error("The pull request changed after the bot looked at it.");
-        current();
-        const { outcome: merged } = await c.requestPullRequests(
-          { kind: "merge", ...pr, method, expectedHeadSha: info.headSha },
-          crypto.randomUUID(),
-        );
-        if (merged.status !== "updated")
-          throw new Error("message" in merged ? merged.message : "Merge was not confirmed.");
-        detail = "Merged " + op.repository + " #" + op.number;
-      } else if (op.kind === "review_pr") {
+      if (op.kind === "review_pr") {
         detail = await start(
           "Review PR #" + op.number,
           op.provider,

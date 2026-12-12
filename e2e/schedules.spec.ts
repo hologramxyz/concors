@@ -177,24 +177,23 @@ test("a schedule's files are uploaded, kept, edited and sent with each run", asy
   }
 });
 
-test("pages without tabs start where a chat's content does, under an empty strip", async ({
+test("Pull requests and Artifacts share one header at the top of the workspace", async ({
   page,
 }) => {
-  const directory = await mkdtemp(join(tmpdir(), "concors-page-strip-"));
-  try {
-    await signedIn(page);
-    await page.goto("/");
-    await seedProject(page, "Strip project", directory, { initialPane: "default" });
-    const tabs = await page.locator("[data-workspace-tab-row]").boundingBox();
-    await page.getByRole("button", { name: "Pull requests", exact: true }).click();
-    const main = await page.getByRole("main").boundingBox();
-    expect(main?.y).toBe((tabs?.y ?? 0) + (tabs?.height ?? 0));
-    const strip = page.getByRole("banner");
-    await expect(strip).toHaveCSS("border-bottom-color", "rgba(0, 0, 0, 0)");
-    await expect(strip.getByRole("heading")).toHaveClass(/sr-only/);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
+  await signedIn(page);
+  await page.goto("/");
+  const main = page.getByRole("main");
+  const header = main.locator("header").first();
+  const positions = [];
+  for (const name of ["Artifacts", "Pull requests"]) {
+    await page.getByRole("button", { name, exact: true }).click();
+    await expect(header.getByRole("heading", { name, exact: true })).toBeVisible();
+    await expect(page.locator("[data-workspace-tab-row]")).toHaveCount(0);
+    const box = await header.boundingBox();
+    expect(box?.y).toBe((await main.boundingBox())?.y);
+    positions.push([box?.y, box?.height]);
   }
+  expect(positions[1]).toEqual(positions[0]);
 });
 
 test("the schedule form keeps to its labels and to the window", async ({ page }) => {
