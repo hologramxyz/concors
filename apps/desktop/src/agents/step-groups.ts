@@ -143,6 +143,16 @@ export function isActivityStep(item: TimelineEntry): boolean {
   return !!item.quiet || item.presentation?.type === "thinking";
 }
 
+/** Whether a run of folded steps shows as one line that sums them ("Ran 2 commands"): two calls up. */
+export function summedRun(rows: readonly TimelineEntry[]): boolean {
+  return rows.filter((row) => stepKind(row) !== "thinking").length >= 2;
+}
+
+/** A call or thought, folded or still waiting on an answer: what an activity row holds. */
+function isAction(row: TimelineEntry): boolean {
+  return isActivityStep(row) || stepKind(row) !== undefined;
+}
+
 /**
  * Keep a turn's calls together, including failures and retries. The span keeps
  * intervening messages and cards in order so the renderer can leave them visible.
@@ -156,19 +166,23 @@ export function groupTurnActivity(rows: readonly TimelineEntry[]): TimelineEntry
     let first = -1;
     let anchor: TimelineEntry | undefined;
     let last = -1;
+    let called = false;
     for (let row: TimelineEntry | undefined = head; row; row = rows[end]) {
       // Supervisor watches can post a system notice under their own turn while this turn runs.
       if (row.turnId !== turnId && (first === -1 || row.kind !== "system")) break;
-      if (isActivityStep(row)) {
+      // A call that waits on an answer stays in the span it ran in, so the row keeps naming it.
+      if (isAction(row)) {
         if (!anchor) {
           first = end;
           anchor = row;
         }
         last = end;
+        called ||= stepKind(row) !== "thinking" && row.presentation?.type !== "thinking";
       }
       end += 1;
     }
-    if (!anchor) view.push(...rows.slice(start, end));
+    // A turn that has only thought so far has nothing to say it did: its thoughts show as they are.
+    if (!anchor || !called) view.push(...rows.slice(start, end));
     else {
       view.push(
         ...rows.slice(start, first),
@@ -188,6 +202,21 @@ export function activityFailureLabel(rows: readonly TimelineEntry[]): string | u
   if (!failures.length) return undefined;
   const noun = failures.every((item) => stepKind(item) === "command") ? "command" : "step";
   return `${failures.length} ${noun}${failures.length === 1 ? "" : "s"} failed`;
+}
+
+/** Whether every call in `rows` is a command and every one failed, so the failure says it all. */
+export function onlyFailedCommands(rows: readonly TimelineEntry[]): boolean {
+  const calls = rows.filter((row) => {
+    const kind = stepKind(row);
+    return !!kind && kind !== "thinking";
+  });
+  return (
+    calls.length > 0 &&
+    calls.every(
+      (call) =>
+        stepKind(call) === "command" && call.status === "failed" && call.approval !== DECLINED,
+    )
+  );
 }
 
 /**

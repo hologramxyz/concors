@@ -43,7 +43,7 @@ test("chat presents native forms, plan review, file content and durable attachme
     const activity = page.getByRole("article", { name: "Turn activity", exact: true });
     await activity
       .last()
-      .getByRole("button", { name: /^Worked for/ })
+      .getByRole("button", { name: /^(?:Worked for|Ran|Read|Created|Edited|Searched|Used) / })
       .click();
     await activity
       .last()
@@ -57,7 +57,9 @@ test("chat presents native forms, plan review, file content and durable attachme
     await send("primitive-tool-run");
     const run = activity.last();
     await expect(activity).toHaveCount(2);
-    await run.getByRole("button", { name: /^Worked for/ }).click();
+    await run
+      .getByRole("button", { name: /^(?:Worked for|Ran|Read|Created|Edited|Searched|Used) / })
+      .click();
     await openStepRuns(run);
     await expect(run.getByRole("article", { name: "Tool call", exact: true })).toHaveCount(4);
     await expect(run).toContainText("Tool search");
@@ -68,9 +70,11 @@ test("chat presents native forms, plan review, file content and durable attachme
       mimeType: "text/markdown",
       buffer: Buffer.from("# Durable attachment preview"),
     });
-    const turns = await page.getByText(/^Worked for /).count();
+    const turns = await page.getByRole("button", { name: "Copy message", exact: true }).count();
     await send("Read these notes");
-    await expect(page.getByText(/^Worked for /)).toHaveCount(turns + 1);
+    await expect(page.getByRole("button", { name: "Copy message", exact: true })).toHaveCount(
+      turns + 1,
+    );
     await expect(page.getByLabel("Agent status: Ready").first()).toBeVisible();
     await page.reload();
     await page.getByRole("button", { name: "notes.md", exact: true }).click();
@@ -97,7 +101,9 @@ test("a command failure and its retry stay in one timed activity group", async (
     const timeline = page.getByRole("log");
     const activity = timeline.getByRole("article", { name: "Turn activity", exact: true });
     await expect(activity).toHaveCount(1);
-    const activityButton = activity.getByRole("button", { name: /Activity.*1 command failed/ });
+    const activityButton = activity.getByRole("button", {
+      name: /^Ran 4 commands 1 command failed$/,
+    });
     await expect(activityButton).toHaveAttribute("aria-expanded", "false");
     const waiting = page.locator("[data-chat-footer] [data-live-line]");
     await expect(waiting).toHaveText("Waiting for your approval");
@@ -153,6 +159,31 @@ test("a command failure and its retry stay in one timed activity group", async (
     await openStepRuns(activity);
     await expect(calls).toHaveCount(4);
     await expect(calls.nth(1)).toContainText(/pnpm test.*Exit code 103/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("a turn whose only command failed says so once", async ({ page }) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-failed-ui-"));
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Failed command", directory);
+    await page.getByRole("button", { name: "New tab options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill("primitive-failed-command");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    const activity = page.getByRole("log").getByRole("article", { name: "Turn activity" });
+    // The turn ends within a second, so the row keeps what it says rather than a time.
+    const header = activity.getByRole("button", { name: "1 command failed", exact: true });
+    await expect(header).toBeVisible();
+    await expect(activity).not.toContainText("Ran 1 command");
+    await header.click();
+    await expect(activity.getByRole("article", { name: "Tool call", exact: true })).toContainText(
+      "Exit code 1",
+    );
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
