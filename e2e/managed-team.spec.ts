@@ -135,7 +135,7 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await mkdir(join(dir, "qa"));
     await seedProject(other, "Personal QA", join(dir, "qa"), { url: "ws://127.0.0.1:7430/ws" });
     await button(other, "Join Hologram").click();
-    const settings = other.getByRole("dialog");
+    const settings = other.getByRole("region", { name: "Team", exact: true });
     await settings.getByRole("button", { name: "Join Hologram", exact: true }).click();
     await expect(other.getByRole("navigation", { name: "Primary" })).toContainText("Channels");
     await expect(page.locator("[data-team-invite]")).toHaveCount(0, { timeout: 20000 });

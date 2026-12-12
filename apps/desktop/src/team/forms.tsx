@@ -430,11 +430,12 @@ function InvitationActions({ teamId, id, email }: { teamId: string; id: string; 
 }
 
 function JoinInvitation({ id, name }: { id: string; name: string }) {
-  const { home, switchTeam } = useTeam();
+  const { home, switchTeam, go } = useTeam();
   const join = useSubmit(async () => {
     const r = await api.joinTeam(id);
     await home.refresh();
     switchTeam(r.id);
+    go("tasks");
   });
   return (
     <form className="flex flex-wrap items-center gap-3 px-4 py-3" onSubmit={join.onSubmit}>
