@@ -17,6 +17,13 @@ export const teamHome = z.object({
     }),
   ),
 });
+const taskFields = {
+  priority: z.enum(["none", "urgent", "high", "medium", "low"]).optional(),
+  dueDate: z.iso.date().nullable().optional(),
+  labels: z.array(z.string().trim().min(1).max(32)).max(10).optional(),
+  estimate: z.number().int().min(0).max(100).nullable().optional(),
+  parentId: z.uuid().nullable().optional(),
+};
 export const taskStage = z.enum(["backlog", "todo", "working", "review", "done"]);
 export type TaskStage = z.infer<typeof taskStage>;
 /** What a bot's tools produced, kept on its message and drawn as a card. */
@@ -92,6 +99,11 @@ export const teamView = z.object({
       description: z.string().nullable(),
       assigneeId: id.nullish(),
       stage: taskStage,
+      ...taskFields,
+      number: z.number().optional(),
+      position: z.number().optional(),
+      archivedAt: z.string().nullish(),
+      commentCount: z.number().optional(),
       createdAt: z.string().optional(),
     }),
   ),
@@ -135,11 +147,15 @@ export const teamReaction = z.object({
 export type TeamReaction = z.infer<typeof teamReaction>;
 export const roomView = z.object({
   before: z.uuid().nullish(),
+  savedIds: z.array(id).optional(),
   messages: z.array(
     z.object({
       id,
       userId: id.nullable(),
       botId: id.nullable(),
+      editedAt: z.string().nullish(),
+      pinnedAt: z.string().nullish(),
+      deletedAt: z.string().nullish(),
       threadId: id.nullable().default(null),
       text: z.string(),
       cards: z.array(teamCard).default([]),
@@ -196,6 +212,7 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("add"), roomId: z.uuid(), people, bots }),
   z.object({
     kind: z.literal("task"),
+    ...taskFields,
     title: z.string().min(1).max(120),
     description: z.string().max(4000).optional(),
     stage: taskStage,
@@ -203,14 +220,42 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("update_task"),
+    ...taskFields,
+    archived: z.boolean().optional(),
+    stage: taskStage.optional(),
     id: z.uuid(),
     title: z.string().min(1).max(120).optional(),
     description: z.string().max(4000).optional(),
     assigneeId: id.nullish(),
   }),
-  z.object({ kind: z.literal("move_task"), id: z.uuid(), stage: taskStage }),
+  z.object({
+    kind: z.literal("move_task"),
+    beforeId: z.uuid().nullish(),
+    id: z.uuid(),
+    stage: taskStage,
+  }),
+  z.object({
+    kind: z.literal("edit_message"),
+    roomId: z.uuid(),
+    messageId: z.uuid(),
+    text: z.string().trim().min(1).max(4000),
+  }),
+  z.object({ kind: z.literal("delete_message"), roomId: z.uuid(), messageId: z.uuid() }),
+  z.object({
+    kind: z.literal("save_message"),
+    roomId: z.uuid(),
+    messageId: z.uuid(),
+    active: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal("pin_message"),
+    roomId: z.uuid(),
+    messageId: z.uuid(),
+    active: z.boolean(),
+  }),
   z.object({
     kind: z.literal("react"),
+    active: z.boolean().optional(),
     roomId: z.uuid(),
     messageId: z.uuid(),
     emoji: z.string().min(1).max(32),
