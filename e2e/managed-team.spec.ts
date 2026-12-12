@@ -16,7 +16,11 @@ interface Fixture {
   users: [Person, Person];
 }
 async function connect(page: Page, fixture: Fixture, person: Person) {
-  await signedIn(page, person.name, undefined, { userId: person.id, email: person.email });
+  await signedIn(page, person.name, undefined, {
+    teamPilot: true,
+    userId: person.id,
+    email: person.email,
+  });
   await page.route("**/api/v1/team/**", async (route) => {
     if (route.request().method() === "OPTIONS") return route.fallback();
     const uri = new URL(route.request().url());
@@ -299,7 +303,14 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await expect(page.getByRole("log")).not.toContainText("What is ready for review?");
     await other.getByRole("button", { name: "Account: " + caller.name }).click();
     await other.getByRole("menuitem", { name: "Invite people" }).click();
-    await expect(other.getByRole("region", { name: "Bot credits" })).toContainText("$9.97 left");
+    await button(other, "Usage").click();
+    const credits = other.getByRole("region", { name: "Bot credits" });
+    await expect(credits).toContainText("$9.967");
+    await expect(credits).toContainText("$0.033");
+    await expect(
+      other.getByRole("region", { name: "Recent activity" }).getByRole("listitem"),
+    ).toHaveCount(3);
+    await other.screenshot({ path: testInfo.outputPath("usage.png") });
   } finally {
     // Both apps keep polling; stop forwarding before the control plane goes away.
     await page.unrouteAll({ behavior: "ignoreErrors" });
