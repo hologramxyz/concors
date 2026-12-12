@@ -110,6 +110,76 @@ test("notices above a short composer scroll, and nothing is out of reach", async
   }
 });
 
+test("a notice card in a short pane stays whole above the composer, and the start screen makes room first", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const { directory, pane } = await chatOverAnotherPane(page, "Short card");
+  try {
+    const card = pane.getByRole("region", { name: "Codex account connection" });
+    await expect(card).toBeVisible();
+    const handle = await splitVertically(page);
+    // The card's whole box in the pane and clear of the composer; what the start screen shows.
+    const room = () =>
+      pane.evaluate((root) => {
+        const outer = root.getBoundingClientRect();
+        const box = root.querySelector('[aria-label="Codex account connection"]');
+        const form = root.querySelector("form");
+        const shown = (selector: string) => {
+          const element = root.querySelector(selector);
+          return !!element && element.getBoundingClientRect().height > 0;
+        };
+        // Every box that clips the card, up to the pane.
+        let top = outer.top;
+        let bottom = outer.bottom;
+        for (let node = box?.parentElement; node && node !== root; node = node.parentElement) {
+          if (getComputedStyle(node).overflowY === "visible") continue;
+          const clip = node.getBoundingClientRect();
+          top = Math.max(top, clip.top);
+          bottom = Math.min(bottom, clip.bottom);
+        }
+        const area = box?.getBoundingClientRect();
+        const field = form?.getBoundingClientRect();
+        return {
+          height: Math.round(outer.height),
+          whole: !!area && area.top >= top - 0.5 && area.bottom <= bottom + 0.5,
+          clear: !!area && !!field && area.bottom <= field.top + 0.5,
+          icon: shown(".start-heading-icon"),
+          heading: shown(".start-heading h2"),
+          size: parseFloat(
+            getComputedStyle(root.querySelector(".start-heading h2") ?? root).fontSize,
+          ),
+        };
+      });
+    // Split, the top half: the card is whole, above the composer.
+    const half = await room();
+    expect(half.whole, `pane ${half.height}px tall`).toBe(true);
+    expect(half.clear, `pane ${half.height}px tall`).toBe(true);
+    const seen: Awaited<ReturnType<typeof room>>[] = [];
+    for (let y = 560; y >= 300; y -= 20) {
+      await dragDividerTo(page, handle, y);
+      const state = await room();
+      seen.push(state);
+      const where = `pane ${state.height}px tall`;
+      expect(state.whole, where).toBe(true);
+      expect(state.clear, where).toBe(true);
+      if (state.icon) expect(state.heading, where).toBe(true);
+    }
+    // The heading took the next size down before the icon went, and the icon before the heading.
+    const tallest = (test: (state: (typeof seen)[number]) => boolean) =>
+      Math.max(0, ...seen.filter(test).map((state) => state.height));
+    const sizes = seen.filter((state) => state.heading).map((state) => state.size);
+    expect(Math.max(...sizes)).toBeGreaterThan(Math.min(...sizes));
+    expect(tallest((state) => state.heading && state.size === Math.min(...sizes))).toBeGreaterThan(
+      tallest((state) => !state.icon),
+    );
+    expect(tallest((state) => !state.icon)).toBeGreaterThan(tallest((state) => !state.heading));
+    expect(seen.at(-1)).toMatchObject({ icon: false, heading: false });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("a short pane with an existing chat scrolls its messages above a whole composer", async ({
   page,
 }) => {

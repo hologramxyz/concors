@@ -313,6 +313,7 @@ function AccountPrompt({
     return (
       <section
         aria-label={`${label} installation`}
+        data-notice-card=""
         className="rounded-xl border bg-muted/50 p-3 text-sm"
       >
         <div className="flex items-start justify-between gap-3">
@@ -391,6 +392,7 @@ function AccountPrompt({
   return (
     <section
       aria-label={`${label} account connection`}
+      data-notice-card=""
       className="account-prompt rounded-xl border bg-muted/50 p-3 text-sm"
     >
       <div className="flex items-start justify-between gap-3">
