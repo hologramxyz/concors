@@ -226,10 +226,22 @@ test("while open, new items join the open Needs you message, and answering from 
     await expect.poll(() => daemon.agent(cleanup.ui)?.pending.length).toBe(0);
     expect(daemon.agent(cleanup.notes)?.pending).toHaveLength(1);
     expect(daemon.agent(cleanup.tests)?.pending).toHaveLength(1);
-    // Its line is crossed out and muted, the count one less; it now opens its chat.
+    // Its line is muted with only the request crossed out, not its chat's name; the count one
+    // less; it now opens its chat.
     const lint = answer.locator(`[data-needs-you-line="${cleanup.ui}"]`).first();
     await expect(lint).toHaveAttribute("data-needs-you-outcome", "allowed", { timeout: 1000 });
-    await expect(lint.locator(".line-through")).toHaveClass(/text-muted-foreground/);
+    await expect(lint.locator(".line-through")).toHaveCount(1);
+    await expect(lint.locator("[data-needs-you-request]")).toHaveCSS(
+      "text-decoration-line",
+      "line-through",
+    );
+    await expect(lint.getByText("HUD polish", { exact: true })).not.toHaveCSS(
+      "text-decoration-line",
+      "line-through",
+    );
+    await expect(
+      lint.locator(".text-muted-foreground", { hasText: "HUD polish" }).first(),
+    ).toBeVisible();
     const open = answer.locator("[data-needs-you-line]:not([data-needs-you-outcome])");
     await expect(answer.locator("h3")).toHaveText(`Needs you${await open.count()}`);
     await expect(lint.getByRole("button")).not.toHaveAttribute("aria-haspopup");
@@ -563,7 +575,8 @@ test("a Needs you message follows its round: answered lines cross out within a s
     await respond(cleanup.tests, "accept");
     const qa = message.locator(`[data-needs-you-line="${cleanup.tests}"]`);
     await expect(qa).toHaveAttribute("data-needs-you-outcome", "allowed", { timeout: 1000 });
-    await expect(qa.locator(".line-through")).toBeVisible();
+    await expect(qa.locator("[data-needs-you-request]")).toHaveClass(/line-through/);
+    await expect(qa.locator(".line-through")).toHaveCount(1);
     await expect(qa.getByRole("button")).toHaveAccessibleName(/, allowed$/);
     await expect(message.locator("h3")).toHaveText("Needs you1");
     // The pill follows what is still open.

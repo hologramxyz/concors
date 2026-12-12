@@ -1126,7 +1126,8 @@ function NeedsYouLine({
   const review = useContext(ReviewChatContext);
   const openChat = useContext(SessionLinkContext);
   const compact = useContext(CompactLayoutContext);
-  // Answered or dismissed: crossed out and muted, and it opens its chat, never the dialog.
+  // Answered: muted with its request crossed out, its chat's name not, and it opens its chat,
+  // never the dialog.
   const done = !!entry.outcome;
   const words = `${workspace ? `${workspace} / ` : ""}${entry.chat} ${lineWords(entry)}`;
   return (
@@ -1151,7 +1152,7 @@ function NeedsYouLine({
         <span
           className={cn(
             "min-w-0 flex-1 break-words",
-            done ? "text-muted-foreground line-through" : "text-foreground",
+            done ? "text-muted-foreground" : "text-foreground",
           )}
         >
           {workspace && (
@@ -1164,7 +1165,10 @@ function NeedsYouLine({
               </span>
             </>
           )}
-          <span className="font-medium">{entry.chat}</span> {lineWords(entry)}
+          <span className="font-medium">{entry.chat}</span>{" "}
+          <span data-needs-you-request="" className={done ? "line-through" : undefined}>
+            {lineWords(entry)}
+          </span>
         </span>
       </button>
     </li>
