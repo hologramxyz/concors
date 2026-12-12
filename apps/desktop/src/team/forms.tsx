@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Row, Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
 import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
+import { ModelPicker } from "./model-picker";
 import { ModelLogo } from "./model-logo";
 import { shortModelName, useTeam } from "./state";
 
@@ -258,41 +259,7 @@ export function ConversationDialog({
               <div className={field}>
                 <span className="text-ui">Model</span>
                 {models.length > 0 ? (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        aria-label="Model"
-                        className="h-9 w-full justify-between px-2.5 font-normal"
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          <ModelLogo model={effectiveModel} size={15} />
-                          <span className="truncate font-mono text-xs">
-                            {shortModelName(effectiveModel)}
-                          </span>
-                        </span>
-                        <ChevronDown className="size-3.5 shrink-0 opacity-60" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start" className="w-72">
-                      {models.map((m) => (
-                        <DropdownMenuItem
-                          key={m}
-                          onSelect={() => setSelectedModel(m)}
-                          className="gap-2"
-                        >
-                          <ModelLogo model={m} size={14} />
-                          <span className="min-w-0 flex-1 truncate font-mono text-xs">
-                            {shortModelName(m)}
-                          </span>
-                          <Check
-                            className={cn("size-3.5 shrink-0", m !== effectiveModel && "invisible")}
-                          />
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <ModelPicker label="Model" model={effectiveModel} onSelect={setSelectedModel} />
                 ) : (
                   <p role="status" className="text-xs text-muted-foreground">
                     Managed models are not configured on this server yet.
@@ -637,48 +604,19 @@ export function TeamSettings() {
                     <div className="truncate text-xs text-muted-foreground">{b.instructions}</div>
                   </div>
                   {b.owner === user && info.models.length > 0 ? (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          aria-label={"Model for @" + b.name}
-                          className="h-8 max-w-52 gap-1.5 font-normal"
-                        >
-                          <ModelLogo model={b.model} size={14} />
-                          <span className="truncate font-mono text-xs">
-                            {shortModelName(b.model)}
-                          </span>
-                          <ChevronDown className="size-3 shrink-0 opacity-60" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-68">
-                        {info.models.map((m) => (
-                          <DropdownMenuItem
-                            key={m}
-                            className="gap-2"
-                            onSelect={async () => {
-                              if (m === b.model) return;
-                              await api.teamCommand(team.id, {
-                                kind: "configure_bot",
-                                botId: b.id,
-                                model: m,
-                              });
-                              await data.refresh();
-                            }}
-                          >
-                            <ModelLogo model={m} size={14} />
-                            <span className="min-w-0 flex-1 truncate font-mono text-xs">
-                              {shortModelName(m)}
-                            </span>
-                            <Check
-                              className={cn("size-3.5 shrink-0", m !== b.model && "invisible")}
-                            />
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    <ModelPicker
+                      label={"Model for @" + b.name}
+                      model={b.model}
+                      placement="settings"
+                      onSelect={async (model) => {
+                        await api.teamCommand(team.id, {
+                          kind: "configure_bot",
+                          botId: b.id,
+                          model,
+                        });
+                        await data.refresh();
+                      }}
+                    />
                   ) : (
                     <span className="inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
                       <ModelLogo model={b.model} size={14} />
