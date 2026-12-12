@@ -191,20 +191,12 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await firstMsg.getByRole("button", { name: "Save for later" }).click();
     await button(page, "Star conversation").click();
     await expect(button(page, "Unstar conversation")).toBeVisible();
-    await button(page, "Saved").click();
-    await expect(page.locator("[data-team-search]")).toContainText("start a QA session");
-    await button(other, "Saved").click();
-    await expect(other.locator("[data-team-search]")).not.toContainText("start a QA session");
-    await button(other, "Messages").click();
-    await button(page, "Messages").click();
+    await expect(firstMsg.getByText("Saved", { exact: true })).toBeVisible();
+    await expect(peerFirst.getByText("Saved", { exact: true })).toHaveCount(0);
     await firstMsg.hover();
     await firstMsg.getByRole("button", { name: "More actions" }).click();
     await page.getByRole("menuitem", { name: "Pin message" }).click();
-    await button(other, "Pins").click();
-    await expect(other.locator("[data-team-search]")).toContainText("start a QA session", {
-      timeout: 10000,
-    });
-    await button(other, "Messages").click();
+    await expect(peerFirst.getByText("Pinned", { exact: true })).toBeVisible({ timeout: 10000 });
     await firstMsg.hover();
     await firstMsg.getByRole("button", { name: "Reply in thread" }).click();
     const threadPanel = page.locator("[data-team-thread-panel]");

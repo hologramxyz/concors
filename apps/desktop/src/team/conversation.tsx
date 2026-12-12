@@ -14,7 +14,6 @@ import {
   Hash,
   Info,
   Lock,
-  MessageSquare,
   Palette,
   Search,
   Settings2,
@@ -72,7 +71,6 @@ function day(at: string) {
         year: "numeric",
       });
 }
-const scopes = ["All", "Threads", "Pins", "Saved"] as const;
 
 // Draft edits and room polls should not parse the entire transcript again.
 const BotAnswer = memo(AgentMarkdown);
@@ -194,7 +192,6 @@ export function TeamConversation({
   useEffect(() => {
     setActiveThreadId(null);
     setEditing(null);
-    setScope("All");
     setOlder([]);
     setSearchOpen(false);
     setSearchQuery("");
@@ -213,7 +210,6 @@ export function TeamConversation({
     return () => clearInterval(i);
   }, [thread.resource]);
 
-  const [scope, setScope] = useState<(typeof scopes)[number]>("All");
   const [editing, setEditing] = useState<string | null>(null);
   const [pendingReactions, setPendingReactions] = useState<
     { messageId: string; emoji: string; active: boolean }[]
@@ -359,23 +355,15 @@ export function TeamConversation({
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const searchMatches = useMemo(() => {
-    if (!normalizedQuery && scope === "All") return [];
+    if (!normalizedQuery) return [];
     return allMessages
-      .filter(
-        (m) =>
-          !m.deletedAt &&
-          (scope === "All" ||
-            (scope === "Pins" && m.pinnedAt) ||
-            (scope === "Saved" && history.savedIds.has(m.id)) ||
-            (scope === "Threads" && repliesByThread.has(m.id))) &&
-          m.text.toLowerCase().includes(normalizedQuery),
-      )
+      .filter((m) => !m.deletedAt && m.text.toLowerCase().includes(normalizedQuery))
       .slice()
       .reverse();
-  }, [allMessages, normalizedQuery, history.savedIds, scope, repliesByThread]);
+  }, [allMessages, normalizedQuery]);
 
   const jumpToMessage = (m: TeamMessage) => {
-    setActiveThreadId(m.threadId ?? (scope === "Threads" ? m.id : null));
+    setActiveThreadId(m.threadId);
     setHighlightedId(m.id);
     requestAnimationFrame(() => {
       const el = document.querySelector(`[data-team-message="${CSS.escape(m.id)}"]`);
@@ -807,15 +795,7 @@ export function TeamConversation({
           name
         )
       }
-      detail={
-        bot
-          ? bot.owner === user
-            ? "Your bot"
-            : ownerName(view, bot.owner) + "’s bot"
-          : room.kind === "channel" && room.topic
-            ? room.topic
-            : undefined
-      }
+      detail={room.kind === "channel" && room.topic ? room.topic : undefined}
     >
       <Button
         size="icon-sm"
@@ -838,7 +818,6 @@ export function TeamConversation({
         aria-pressed={searchOpen}
         title="Search messages"
         onClick={() => {
-          setScope("All");
           setSearchOpen((v) => {
             if (v) setSearchQuery("");
             return !v;
@@ -940,31 +919,6 @@ export function TeamConversation({
     <section className="relative isolate flex h-full min-h-0">
       <div className={cn("flex min-w-0 flex-1 flex-col", activeParent && "max-sm:invisible")}>
         {header}
-        <div className="flex shrink-0 items-center gap-4 overflow-x-auto border-b px-4 text-xs text-muted-foreground">
-          {scopes.map((s, i) => {
-            const Icon = [MessageSquare, MessageSquare, Pin, Bookmark][i] ?? MessageSquare;
-            const selected = (searchOpen ? scope : "All") === s;
-            return (
-              <button
-                key={s}
-                type="button"
-                aria-pressed={selected}
-                className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 border-b-2 py-2.5 font-medium hover:text-foreground",
-                  selected ? "border-foreground text-foreground" : "border-transparent",
-                )}
-                onClick={() => {
-                  setScope(s);
-                  setSearchOpen(s !== "All");
-                  setSearchQuery("");
-                }}
-              >
-                {s !== "All" && <Icon className="size-3.5" />}
-                {s === "All" ? "Messages" : s}
-              </button>
-            );
-          })}
-        </div>
         {searchOpen && (
           <div className="border-b bg-muted/25 px-3 py-2 sm:px-4" data-team-search="">
             <div className="w-full">
@@ -987,7 +941,7 @@ export function TeamConversation({
                   }
                   className="h-8 border-0 bg-transparent px-0 text-ui shadow-none focus-visible:ring-0"
                 />
-                {(normalizedQuery || scope !== "All") && (
+                {normalizedQuery && (
                   <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                     {searchMatches.length} {searchMatches.length === 1 ? "match" : "matches"}
                   </span>
@@ -1005,7 +959,7 @@ export function TeamConversation({
                   <X className="size-3.5" />
                 </Button>
               </div>
-              {(normalizedQuery || scope !== "All") && (
+              {normalizedQuery && (
                 <div className="mt-1.5 max-h-52 divide-y overflow-y-auto rounded-lg border bg-background">
                   {searchMatches.length > 0 ? (
                     searchMatches.map((m) => {
@@ -1045,13 +999,7 @@ export function TeamConversation({
                     })
                   ) : (
                     <p className="px-3 py-2.5 text-xs text-muted-foreground">
-                      {normalizedQuery
-                        ? "No matching messages."
-                        : scope === "Threads"
-                          ? "No threads yet."
-                          : scope === "Saved"
-                            ? "Save messages for later. Only you can see your saves."
-                            : "Pin a message to keep it handy for everyone here."}
+                      No matching messages.
                     </p>
                   )}
                   {before && (
@@ -1324,9 +1272,11 @@ export function TeamConversation({
                   Bot
                 </span>
               </div>
-              <div className="text-xs text-muted-foreground">
-                {bot.owner === user ? "Your bot" : ownerName(view, bot.owner) + "’s bot"}
-              </div>
+              {bot.owner !== user && (
+                <div className="text-xs text-muted-foreground">
+                  {ownerName(view, bot.owner)}’s bot
+                </div>
+              )}
               {bot.owner === user && (
                 <Button
                   type="button"

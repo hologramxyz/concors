@@ -97,6 +97,10 @@ test("a bot DM shows the author only while working and keeps actions on the comp
   await expect(entry.locator("[data-bot-avatar]")).toHaveCSS("width", "24px");
   await entry.click();
   const log = page.getByRole("log", { name: "Conversation" });
+  await expect(page.getByText("Your bot", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Messages|Threads|Pins|Saved)$/ })).toHaveCount(
+    0,
+  );
   const input = page.getByPlaceholder("Message @chief");
   await expect(log.getByRole("group", { name: "Suggested messages" })).toBeVisible();
   await input.fill(prompt);
