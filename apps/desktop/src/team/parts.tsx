@@ -97,10 +97,8 @@ export function TeamHeader({
 
 export function AuthorAvatar({
   author,
-  square,
   size = 20,
 }: {
-  square?: boolean;
   author:
     | { kind: "bot"; id: string; name: string; appearance?: Record<string, unknown> | null }
     | ({ kind: "person" } & TeamView["members"][number])
@@ -111,7 +109,7 @@ export function AuthorAvatar({
   return author.kind === "bot" ? (
     <BotAvatar name={author.name} appearance={author.appearance} size={size} />
   ) : (
-    <PersonAvatar {...author} size={size} className={square ? "rounded-lg" : undefined} />
+    <PersonAvatar {...author} size={size} />
   );
 }
 

@@ -30,7 +30,7 @@ export function AccountAvatar({
       data-loading={loading || undefined}
       style={{ backgroundColor }}
       className={cn(
-        "inline-flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary text-xs font-semibold text-primary-foreground",
+        "inline-flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-primary text-xs font-semibold text-primary-foreground",
         backgroundColor && "text-white",
         className,
       )}

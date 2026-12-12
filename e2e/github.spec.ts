@@ -691,7 +691,13 @@ test("the sidebar and settings keep the signed-in team member's photo when GitHu
   await expect(avatar.locator("img")).toHaveCount(0);
   release();
   await expect(avatar.locator("img")).toHaveAttribute("src", image);
+  await page.locator("html").evaluate((el) => el.setAttribute("data-corner-style", "square"));
+  await expect(avatar).toHaveCSS("border-radius", "0px");
   await account.click();
+  await expect(page.getByRole("menu").locator('[data-team-avatar="other"]')).toHaveCSS(
+    "border-radius",
+    "0px",
+  );
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("group", { name: "GitHub integration" })).toContainText("Connected");
   await expect(page.locator("[data-account-avatar] img")).toHaveAttribute("src", image);

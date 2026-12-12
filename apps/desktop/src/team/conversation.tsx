@@ -658,7 +658,7 @@ export function TeamConversation({
         {!bot && (
           <div className="col-start-1 flex justify-center pt-0.5">
             {!grouped ? (
-              <AuthorAvatar author={author} size={36} square />
+              <AuthorAvatar author={author} size={36} />
             ) : (
               <time className="block text-center text-[10px] text-muted-foreground opacity-0 group-hover/msg:opacity-100">
                 {new Date(m.createdAt).toLocaleTimeString(undefined, {

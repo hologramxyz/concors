@@ -80,13 +80,11 @@ export function PersonAvatar({
   name,
   image,
   size = 20,
-  className,
 }: {
   id: string;
   name: string;
   image?: string | null | undefined;
   size?: number;
-  className?: string | undefined;
 }) {
   const { src, backgroundColor } = memberPhoto(id, image);
   const initial = (
@@ -99,10 +97,7 @@ export function PersonAvatar({
     <span
       aria-hidden="true"
       data-team-avatar={id}
-      className={cn(
-        "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold text-white select-none",
-        className,
-      )}
+      className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-lg font-semibold text-white select-none"
       style={{
         width: size,
         height: size,
@@ -118,7 +113,7 @@ export function PersonAvatar({
 /** Overlapping faces, as a channel's header shows who is in it. */
 export function AvatarStack({ children }: { children: React.ReactNode }) {
   return (
-    <span className="flex items-center *:-ml-1.5 *:rounded-full *:ring-2 *:ring-background first:*:ml-0">
+    <span className="flex items-center *:-ml-1.5 *:rounded-lg *:ring-2 *:ring-background first:*:ml-0">
       {children}
     </span>
   );
