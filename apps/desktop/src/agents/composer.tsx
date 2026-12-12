@@ -242,6 +242,8 @@ export function AgentComposer({
   const uploads = !!connection?.uploads;
   // Attachments still uploading, or stopped, hold the message back until they are sent or removed.
   const waiting = unsent(attachments);
+  // A new chat's CLI takes seconds to start. Typing goes on meanwhile, and Send waits for it.
+  const agentStarting = !agent.threadId && agent.status === "starting";
   const failedUpload = attachments.find(
     (file): file is UploadAttachment => isUpload(file) && !!file.error,
   );
@@ -528,7 +530,12 @@ export function AgentComposer({
    * (⌘/Ctrl+Enter): into the running turn, or onto the queue. Messages that cannot steer queue.
    */
   const followUp = (input: Draft = { message: draft, attachments }, alternate = false) => {
-    if (unsent(input.attachments) && !input.attachments.some((f) => isUpload(f) && f.error)) {
+    if (
+      (agentStarting && (!!input.message.trim() || !!input.attachments.length)) ||
+      (unsent(input.attachments) && !input.attachments.some((f) => isUpload(f) && f.error))
+    ) {
+      // What goes later is the draft as it is then, so keep the text this press carried.
+      setDraft(input.message);
       setDeferred({ alternate });
       return Promise.resolve(undefined);
     }
@@ -554,14 +561,15 @@ export function AgentComposer({
     );
   };
   useEffect(() => {
-    if (!deferred || (waiting && !failedUpload)) return;
-    // The uploads settled outside React (the machine answered); the wait ends with them.
+    if (!deferred || ((waiting || agentStarting || !connected) && !failedUpload)) return;
+    // The uploads settled or the agent started outside React (the machine answered); the wait
+    // ends with them, once this chat can send again (its tab may be in the background).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setDeferred(null);
     if (!failedUpload) void followUp(undefined, deferred.alternate);
     // Runs when the uploads settle; followUp reads the composer as it is then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deferred, waiting, failedUpload]);
+  }, [deferred, waiting, agentStarting, connected, failedUpload]);
   // Escape hides the list for the exact draft it was pressed on; typing brings it back.
   const [slashDismissed, setSlashDismissed] = useState<string | null>(null);
   const [slashActive, setSlashActive] = useState(0);
@@ -869,7 +877,7 @@ export function AgentComposer({
       draft,
       editAck,
       expanded,
-      editable: writable && !busy && !uncertain && !deferred && !!agent.threadId,
+      editable: writable && !busy && !uncertain && !deferred && (!!agent.threadId || agentStarting),
       placeholder: prompt,
       active: looksActive,
       canSend:
@@ -880,7 +888,7 @@ export function AgentComposer({
         !busy &&
         !configuring &&
         !uncertain &&
-        !!agent.threadId,
+        (!!agent.threadId || agentStarting),
       canStop: connected && !!agent.turnId && !agent.turnId.startsWith("pending:"),
       canDictate,
       hasAttachments: !!attachments.length,
@@ -923,7 +931,7 @@ export function AgentComposer({
           connected &&
           !busy &&
           !uncertain &&
-          agent.threadId &&
+          (agent.threadId || agentStarting) &&
           event.sequence > nativeEditSequence.current
         ) {
           nativeEditSequence.current = event.sequence;
@@ -1398,7 +1406,13 @@ export function AgentComposer({
         )}
         {deferred && (
           <div data-composer-deferred className="flex items-center gap-2 text-xs">
-            <span role="status">Sending once the attachments finish uploading…</span>
+            <span role="status">
+              {agentStarting
+                ? `Sending once ${agentProviderName(agent.provider)} is ready…`
+                : waiting
+                  ? "Sending once the attachments finish uploading…"
+                  : "Sending…"}
+            </span>
             <button className="text-primary" onClick={() => setDeferred(null)}>
               Don’t send yet
             </button>
@@ -1557,7 +1571,7 @@ export function AgentComposer({
                 onClick={compact ? expand : undefined}
                 enterKeyHint={compact ? "enter" : "send"}
                 maxLength={16000}
-                disabled={!writable || busy || uncertain || !agent.threadId}
+                disabled={!writable || busy || uncertain || (!agent.threadId && !agentStarting)}
                 // Read-only, not disabled, so focus stays here for Escape and for typing after.
                 readOnly={!!deferred}
                 onChange={(e) => {
@@ -1825,7 +1839,9 @@ export function AgentComposer({
                           ? "Remove or retry the attachments that did not upload"
                           : waiting
                             ? `${sendLabel} once the attachments finish uploading`
-                            : sendLabel
+                            : agentStarting
+                              ? `${sendLabel} once ${agentProviderName(agent.provider)} is ready`
+                              : sendLabel
                       }
                       shortcut={compact ? `${MOD_KEY}+Enter` : "Enter"}
                     >
@@ -1841,7 +1857,7 @@ export function AgentComposer({
                           configuring ||
                           uncertain ||
                           (!draft.trim() && !attachments.length) ||
-                          !agent.threadId
+                          (!agent.threadId && !agentStarting)
                         }
                         className="rounded-lg bg-primary p-2 text-primary-foreground disabled:opacity-30"
                       >

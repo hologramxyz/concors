@@ -30,6 +30,10 @@ test("a cold chat opens before desktop feature chunks and keeps painting during 
   await seedProject(page, "Startup chat", process.cwd(), { initialPane: "default" });
   const composer = page.locator("textarea[data-agent-composer]");
   await expect(composer).toBeEnabled();
+  // The composer takes typing while the agent starts, which can be before this first load has
+  // fetched its idle feature chunks; let those finish so only the reload's requests are counted.
+  await expect(page.getByLabel("Agent and model", { exact: true })).toBeEnabled();
+  await page.waitForLoadState("networkidle");
 
   const settings = gate();
   const requests: string[] = [];
