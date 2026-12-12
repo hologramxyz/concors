@@ -21,6 +21,12 @@ async function connect(page: Page, fixture: Fixture, person: Person) {
     userId: person.id,
     email: person.email,
   });
+  await page.route("https://profiles.example.test/*", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><circle cx="24" cy="24" r="23" fill="teal"/></svg>',
+    }),
+  );
   await page.route("**/api/v1/team/**", async (route) => {
     if (route.request().method() === "OPTIONS") return route.fallback();
     const uri = new URL(route.request().url());
@@ -160,7 +166,11 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await other
       .getByLabel("Message", { exact: true })
       .fill("@chief start a QA session and create the release checklist");
+    const typing = page.locator("[data-team-typing]").first();
+    await expect(typing).toContainText("Leo is typing", { timeout: 7500 });
+    await expect(other.locator("[data-team-typing]").first()).toBeEmpty();
     await button(other, "Send message").click();
+    await expect(typing).toBeEmpty({ timeout: 7500 });
     // The session starts on the sender's own machine by itself; only the sender sees it.
     const action = other.locator('[data-team-action="start_session"]');
     await expect(action).toContainText("Codex session “Team QA”", { timeout: 20000 });
@@ -178,6 +188,17 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     ).toHaveCount(0);
     // Slack-style reactions and threads in the channel.
     const firstMsg = page.locator("[data-team-message]").first();
+    const photo = firstMsg.locator("[data-team-avatar] img");
+    await expect(photo).toHaveAttribute("src", "https://profiles.example.test/Leo.svg");
+    await expect(photo).toHaveJSProperty("naturalWidth", 48);
+    const avatar = await photo.boundingBox();
+    const heading = await firstMsg.locator("header").boundingBox();
+    const body = await firstMsg.locator("[data-team-text]").boundingBox();
+    if (!avatar || !heading || !body) throw new Error("The message layout is incomplete");
+    expect(avatar.width).toBe(36);
+    expect(Math.abs(avatar.y - heading.y)).toBeLessThanOrEqual(3);
+    expect(body.x).toBe(heading.x);
+    expect(heading.x - (avatar.x + avatar.width)).toBeGreaterThanOrEqual(6);
     await firstMsg.hover();
     await firstMsg.getByRole("button", { name: "React with 👍" }).click();
     await expect(firstMsg.locator("[data-team-reactions]")).toContainText("👍");
@@ -354,7 +375,15 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await expect(compose).toHaveValue("Second message draft");
     await primary.getByRole("button", { name: owner.name, exact: true }).click();
     await expect(other.getByRole("log")).toContainText("Have you tried");
+    await expect(
+      primary.getByRole("button", { name: owner.name, exact: true }).locator("img"),
+    ).toHaveAttribute("src", "https://profiles.example.test/Maya.svg");
+    await expect(other.getByRole("log").locator("[data-team-avatar] img").first()).toHaveAttribute(
+      "src",
+      "https://profiles.example.test/Maya.svg",
+    );
     await other.getByLabel("Message", { exact: true }).fill("Yes, it works here.");
+    await expect(typing).toContainText("Leo is typing", { timeout: 7500 });
     await button(other, "Send message").click();
     await expect(page.getByRole("log")).toContainText("Yes, it works here.");
     const dm = other.getByRole("log").locator("[data-team-message]").last();
