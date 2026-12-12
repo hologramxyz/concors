@@ -16,7 +16,7 @@ Managed inference spends the prompting person’s prepaid balance. Each addresse
 
 ## Models and automations
 
-When creating a bot or opening one you own, select its model to compare providers. Type a model or provider name to filter the choices. The price columns estimate input and output costs per million tokens before the 10% usage fee. The selected model applies to the whole bot, including its scheduled runs.
+When creating a bot or opening one you own, select its model to compare providers. The picker lists one reviewed model per provider. Type a model or provider name to filter the choices. The price columns estimate input and output costs per million tokens before the 10% usage fee. The selected model applies to the whole bot, including its scheduled runs. If a model is retired, the owner must use **Replace model** in the bot chat before messages and scheduled runs can use credits again.
 
 Open **Bots → your bot → Automations → New automation**. Enter a name and the prompt you want repeated. Choose days and a time in your local time zone, a fixed interval, or an incoming webhook. Scheduled runs keep the time zone saved at creation, including daylight saving changes. You can pause a trigger, change it or delete it from the same panel.
 
