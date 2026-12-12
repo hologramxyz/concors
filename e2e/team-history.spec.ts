@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { expect, signedIn, test } from "./signed-in";
 import { seedProject } from "./support/projects";
 
-test("a room keeps loaded history across polls and lets the requester retry a failed merge claim", async ({
+test("a room keeps loaded history and retries a merge claim and its final report separately", async ({
   page,
 }) => {
+  test.setTimeout(60_000);
   const directory = await mkdtemp(join(tmpdir(), "team-merge-"));
   try {
     // The daemon uses its in-process GitHub fixture for this repository.
@@ -37,15 +38,21 @@ test("a room keeps loaded history across polls and lets the requester retry a fa
     );
     let project: string | null = null;
     let arrived = false;
+    let status = "pending";
+    let canReport = false;
     const attempts: string[] = [];
     await page.route("**/api/v1/team/**", (route) => {
       if (route.request().method() === "OPTIONS") return route.fallback();
       const url = new URL(route.request().url());
       if (url.pathname.endsWith("/actions/" + actionId)) {
-        attempts.push(route.request().postDataJSON().state);
-        if (attempts.length === 1)
+        const { state } = route.request().postDataJSON();
+        attempts.push(state);
+        if (attempts.length === 1 || (state === "done" && !canReport))
           return route.fulfill({ status: 503, json: { message: "Try again" } });
-        return route.fulfill({ json: { id: actionId, operation } });
+        status = state === "manual" ? "claimed" : state;
+        return route.fulfill({
+          json: { id: actionId, operation, userId: "e2e-user", teamId: team },
+        });
       }
       if (url.pathname.endsWith("/rooms/" + room)) {
         const history = url.searchParams.has("before");
@@ -62,7 +69,7 @@ test("a room keeps loaded history across polls and lets the requester retry a fa
                 machine: "local",
                 project,
                 operation,
-                status: "pending",
+                status,
               },
             ],
           },
@@ -124,8 +131,23 @@ test("a room keeps loaded history across polls and lets the requester retry a fa
     await confirm.click();
     await dialog.getByRole("radio", { name: /Rebase and merge/ }).check();
     await dialog.getByRole("button", { name: "Rebase and merge" }).click();
-    await expect(log.locator("[data-team-action]")).toContainText("Done");
-    expect(attempts).toEqual(["manual", "manual", "done"]);
+    const card = log.locator("[data-team-action]");
+    await expect(card).toContainText(/Done.*Waiting to sync/);
+    await expect(confirm).toHaveCount(0);
+    await expect.poll(() => attempts.slice(0, 3)).toEqual(["manual", "manual", "done"]);
+    expect(status).toBe("claimed");
+
+    // Reopening the app while the API is unavailable must not replay a successful merge.
+    await page.reload();
+    await channel.click();
+    await expect(card).toContainText(/Done.*Waiting to sync/);
+    await expect(confirm).toHaveCount(0);
+    canReport = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect.poll(() => status, { timeout: 15000 }).toBe("done");
+    await expect(card).toContainText("Done");
+    await expect(card).not.toContainText("Waiting to sync");
+    expect(attempts.slice(3).every((state) => state === "done")).toBe(true);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
