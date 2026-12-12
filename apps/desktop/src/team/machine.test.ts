@@ -1,5 +1,10 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import type { TeamAction, TeamOperation } from "@concors/api-client";
+import {
+  ApiError,
+  ApiNetworkError,
+  type TeamAction,
+  type TeamOperation,
+} from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
 import { api } from "@/auth/api";
 import { runPersonalAction } from "./machine";
@@ -187,4 +192,32 @@ it("only routes bot discovery to the sender's exact daemon, even with no project
     "done",
     '{"workspaces":[]}',
   );
+});
+
+it("retries a transient discovery claim once and stops if another app claimed it", async () => {
+  const { action, connection } = setup({
+    kind: "concors_control",
+    operation: { kind: "workspaces" },
+  });
+  Object.assign(connection, {
+    workspace: { machineId: "p", projects: [] },
+    state: { status: "ready", daemon: {} },
+  });
+  const claim = vi.mocked(api.teamAction);
+  claim.mockRejectedValueOnce(new ApiError(503, "Try again"));
+  const onClaim = vi.fn();
+  await runPersonalAction(action, "mine", connection, undefined, onClaim);
+  expect(onClaim).toHaveBeenCalledOnce();
+  expect(claim.mock.calls.map((call) => call[3])).toEqual(["claimed", "claimed", "done"]);
+  for (const [error, attempts] of [
+    [new ApiError(409, "Already claimed"), 1],
+    [new ApiNetworkError("https://api.example", "Offline"), 2],
+  ] as const) {
+    claim.mockClear().mockRejectedValue(error);
+    await expect(runPersonalAction(action, "mine", connection, undefined, onClaim)).rejects.toBe(
+      error,
+    );
+    expect(claim).toHaveBeenCalledTimes(attempts);
+    expect(onClaim).toHaveBeenCalledOnce();
+  }
 });

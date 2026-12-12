@@ -1,5 +1,10 @@
 import type { DaemonConnection } from "@concors/daemon-client";
-import type { TeamAction, TeamOperation } from "@concors/api-client";
+import {
+  ApiError,
+  ApiNetworkError,
+  type TeamAction,
+  type TeamOperation,
+} from "@concors/api-client";
 import {
   TEAM_DISCOVERY_CAPABILITY,
   type AgentOperation,
@@ -17,7 +22,14 @@ async function discover(
   onClaim?: () => void,
 ) {
   if (c.workspace?.machineId !== action.project) throw new Error("The selected machine changed.");
-  const { operation: op } = await api.teamAction(action.id, machine, action.project, "claimed");
+  // This short-lived lookup has no card to retry from. Only retry the atomic claim once.
+  const claim = () => api.teamAction(action.id, machine, action.project, "claimed");
+  const { operation: op } = await claim().catch((error: unknown) => {
+    if (!(error instanceof ApiNetworkError || (error instanceof ApiError && error.status >= 500)))
+      throw error;
+    if (c.state.status !== "ready" || c.workspace?.machineId !== action.project) throw error;
+    return claim();
+  });
   onClaim?.();
   let result: string;
   try {
