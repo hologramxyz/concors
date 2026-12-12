@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { TeamHome } from "@concors/api-client";
-import { Check, ChevronDown, LayoutGrid, Search } from "lucide-react";
+import { Check, ChevronDown, LayoutGrid, Search, TriangleAlert } from "lucide-react";
 import { cn } from "cn";
 import { describeAuthError } from "@/auth/auth-state";
 import { Button } from "@/components/ui/button";
@@ -57,6 +57,7 @@ export function ModelPicker({
   const [open, setOpen] = useState(false);
   const info = home.data;
   if (!info?.models.length) return null;
+  const retired = !info.models.includes(model);
   const name =
     info.modelDetails?.find((entry) => entry.id === model)?.name ?? shortModelName(model);
   return (
@@ -75,9 +76,16 @@ export function ModelPicker({
             placement === "field" && "h-9 w-full px-2.5",
           )}
         >
-          <ModelLogo model={model} size={15} />
+          {retired ? (
+            <TriangleAlert
+              aria-hidden="true"
+              className="size-4 text-amber-600 dark:text-amber-400"
+            />
+          ) : (
+            <ModelLogo model={model} size={15} />
+          )}
           <span className={cn("truncate", placement === "field" && "flex-1 text-left")}>
-            {name}
+            {retired ? "Replace model" : name}
           </span>
           <ChevronDown className="size-3.5 shrink-0 opacity-60" />
         </Button>
@@ -144,6 +152,12 @@ function ModelChoices({
     <>
       <div className="space-y-3 border-b px-5 py-4">
         <DialogTitle>Choose a model</DialogTitle>
+        {!home.models.includes(current) && (
+          <p role="status" className="text-ui text-muted-foreground">
+            This bot’s previous model is unavailable. Choose a replacement to resume chat and
+            automations.
+          </p>
+        )}
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
