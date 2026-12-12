@@ -115,6 +115,8 @@ export {
 export { MachineIconSchema } from "./machine-icon.ts";
 export type {
   TeamHome,
+  TeamAutomation,
+  TeamAutomationCommand,
   TeamView,
   TeamRoomView,
   TeamMessage,
