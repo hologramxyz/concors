@@ -1,0 +1,130 @@
+import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
+import { ApiError, type TeamRoomView, type TeamView } from "@concors/api-client";
+import { AgentMarkdown } from "@/agents/markdown";
+import { api } from "@/auth/api";
+import type { Resource } from "@/data/resource-cache";
+import { BotAvatar } from "./avatars";
+import { MentionText } from "./parts";
+
+type Turn = TeamRoomView["turns"][number];
+
+// The native bridge only supports request/response calls. Its room reads also
+// carry the latest snapshot and use a shorter interval while an answer is live.
+export const canStreamReplies = "streamTeamReply" in api;
+
+/** Each run has its own cursor. Room polls and a reconnect can both be behind the live text. */
+function useReply(team: string, room: string, turn: Turn, resource: Resource<TeamRoomView>) {
+  const [live, setLive] = useState(turn.stream);
+  const enabled = turn.stream !== undefined && canStreamReplies;
+  const id = turn.id;
+  useEffect(() => {
+    if (!enabled) return;
+    let connection: AbortController | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let wait = 400;
+    const disconnect = () => {
+      clearTimeout(retry);
+      connection?.abort();
+    };
+    const connect = async () => {
+      disconnect();
+      if (document.hidden || !navigator.onLine) return;
+      connection = new AbortController();
+      const { signal } = connection;
+      try {
+        const done = await api.streamTeamReply(team, room, id, signal, (frame) => {
+          setLive((previous) => (!previous || frame.seq > previous.seq ? frame : previous));
+        });
+        if (signal.aborted) return;
+        if (done) {
+          // A poll started before settlement may still be in flight.
+          resource.invalidate();
+          void resource.load(0, true);
+          return;
+        }
+      } catch (error) {
+        if (signal.aborted) return;
+        if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+          void resource.load(0, true);
+          return;
+        }
+      }
+      retry = setTimeout(() => void connect(), wait);
+      wait = Math.min(5000, wait * 2);
+    };
+    const resume = () => void connect();
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("online", resume);
+    window.addEventListener("offline", disconnect);
+    resume();
+    return () => {
+      disconnect();
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("online", resume);
+      window.removeEventListener("offline", disconnect);
+    };
+  }, [team, room, id, enabled, resource]);
+  const current = live && (!turn.stream || live.seq > turn.stream.seq) ? live : turn.stream;
+  return current?.text ?? "";
+}
+
+export function WorkingRow({ bot }: { bot: TeamView["bots"][number] | undefined }) {
+  return (
+    <div
+      role="status"
+      aria-label="Agent is working"
+      className="my-3 flex py-1"
+      data-team-working=""
+    >
+      <BotAvatar name={bot?.name ?? "bot"} appearance={bot?.appearance} size={36} working />
+    </div>
+  );
+}
+
+export function StreamingReply({
+  team,
+  room,
+  turn,
+  view,
+  direct,
+  resource,
+  nearEnd,
+  end,
+}: {
+  team: string;
+  room: string;
+  turn: Turn;
+  view: TeamView;
+  direct: boolean;
+  resource: Resource<TeamRoomView>;
+  nearEnd: RefObject<boolean>;
+  end: RefObject<HTMLDivElement | null>;
+}) {
+  const text = useReply(team, room, turn, resource);
+  const bot = view.bots.find((b) => b.id === turn.botId);
+  useLayoutEffect(() => {
+    if (text && nearEnd.current) end.current?.scrollIntoView({ block: "nearest" });
+  }, [text, nearEnd, end]);
+
+  if (!text) return <WorkingRow bot={bot} />;
+  return (
+    <div
+      data-team-stream={turn.id}
+      aria-busy="true"
+      aria-live="off"
+      className="selectable mb-5 min-w-0 wrap-anywhere"
+    >
+      {direct ? (
+        <AgentMarkdown>{text}</AgentMarkdown>
+      ) : (
+        <div className="mt-3 flex items-start gap-2 px-3 py-1">
+          <BotAvatar name={bot?.name ?? "bot"} appearance={bot?.appearance} size={36} working />
+          <div className="min-w-0 text-[15px] leading-[22px]">
+            <div className="font-semibold">{bot?.name}</div>
+            <MentionText text={text} view={view} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

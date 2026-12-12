@@ -37,6 +37,7 @@ import { AvatarStack, BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avat
 import { BotAutomations } from "./automations";
 import { MessageCards } from "./cards";
 import { ChannelSettingsDialog } from "./channel-settings";
+import { canStreamReplies, StreamingReply, WorkingRow } from "./streaming-reply";
 import { TypingIndicator } from "./typing-indicator";
 import { TeamComposer } from "./composer";
 
@@ -82,19 +83,6 @@ interface Sending {
   id: string;
   draft: { text: string };
   threadId: string | null;
-}
-
-function WorkingRow({ bot }: { bot: TeamView["bots"][number] | undefined }) {
-  return (
-    <div
-      role="status"
-      aria-label="Agent is working"
-      className="my-3 flex py-1"
-      data-team-working=""
-    >
-      <BotAvatar name={bot?.name ?? "bot"} appearance={bot?.appearance} size={36} working />
-    </div>
-  );
 }
 
 function ReactionBar({
@@ -187,6 +175,7 @@ export function TeamConversation({
   const [away, setAway] = useState(false);
   const [newBelow, setNewBelow] = useState(false);
   const nearEnd = useRef(true);
+  const nearThreadEnd = useRef(true);
   const end = useRef<HTMLDivElement>(null);
   const threadEnd = useRef<HTMLDivElement>(null);
 
@@ -204,12 +193,22 @@ export function TeamConversation({
     if (searchOpen) requestAnimationFrame(() => searchInput.current?.focus());
   }, [searchOpen]);
 
+  const pollingReply = !canStreamReplies && thread.data?.turns.some((turn) => turn.stream);
   useEffect(() => {
-    const i = setInterval(() => {
-      if (document.visibilityState === "visible") void thread.resource.load(0, true);
-    }, 2500);
-    return () => clearInterval(i);
-  }, [thread.resource]);
+    const refresh = () => {
+      if (!document.hidden) void thread.resource.load(0, true);
+    };
+    // A cached room can predate a turn that started while another room was open.
+    refresh();
+    const i = setInterval(refresh, pollingReply ? 500 : 2500);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
+    return () => {
+      clearInterval(i);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("online", refresh);
+    };
+  }, [thread.resource, pollingReply]);
 
   const [editing, setEditing] = useState<string | null>(null);
   const [pendingReactions, setPendingReactions] = useState<
@@ -530,9 +529,9 @@ export function TeamConversation({
     await data.refresh();
   };
 
-  const renderWorking = (turns: typeof workingTurns, outgoing: Sending | null) => {
-    const rows = turns.map(({ messageId, botId }) => ({ messageId, botId }));
-    if (outgoing && bot) rows.push({ messageId: outgoing.id, botId: bot.id });
+  const renderWorking = (inThread: boolean) => {
+    const turns = inThread ? threadWorking : mainWorking;
+    const outgoing = inThread ? sendingReply : sending;
     return (
       <>
         {outgoing && (
@@ -543,9 +542,20 @@ export function TeamConversation({
             <div aria-hidden="true" className="mt-1 h-[28px]" />
           </div>
         )}
-        {rows.map(({ messageId, botId }) => (
-          <WorkingRow key={messageId + botId} bot={view.bots.find((b) => b.id === botId)} />
+        {turns.map((turn) => (
+          <StreamingReply
+            key={turn.id}
+            team={teamId}
+            room={id}
+            turn={turn}
+            view={view}
+            direct={!!bot}
+            resource={thread.resource}
+            nearEnd={inThread ? nearThreadEnd : nearEnd}
+            end={inThread ? threadEnd : end}
+          />
         ))}
+        {outgoing && <WorkingRow bot={bot} />}
       </>
     );
   };
@@ -1134,7 +1144,7 @@ export function TeamConversation({
                   </Fragment>
                 );
               })}
-              {renderWorking(mainWorking, sending)}
+              {renderWorking(false)}
               <div ref={end} />
             </div>
           </div>
@@ -1211,7 +1221,13 @@ export function TeamConversation({
               <X />
             </Button>
           </header>
-          <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+          <div
+            className="min-h-0 flex-1 overflow-y-auto px-3 py-3"
+            onScroll={(event) => {
+              const list = event.currentTarget;
+              nearThreadEnd.current = list.scrollHeight - list.scrollTop - list.clientHeight < 56;
+            }}
+          >
             {renderMessage(activeParent, undefined, { allowReply: false })}
             <div className="my-3 flex items-center gap-3 px-2">
               <span className="text-xs font-medium text-muted-foreground">
@@ -1222,7 +1238,7 @@ export function TeamConversation({
             {activeReplies.map((r, i) =>
               renderMessage(r, activeReplies[i - 1], { allowReply: false }),
             )}
-            {renderWorking(threadWorking, sendingReply)}
+            {renderWorking(true)}
             <div ref={threadEnd} />
           </div>
           <div className="border-t px-3 py-3">
