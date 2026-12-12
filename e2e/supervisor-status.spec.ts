@@ -1176,3 +1176,82 @@ test("while the Supervisor works, one plain line under its last message says wha
     await cleanup();
   }
 });
+
+test("the Needs you popup opens in one place under the pill, grows out of it on the Supervisor's page, and keeps its place", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const cleanup = await seedSupervisorWorkspaces(url, { delegate: false });
+  const daemon = await connect();
+  try {
+    await daemon.send(cleanup.tests, "Please approve the test command");
+    await daemon.send(cleanup.notes, "primitive-open-question");
+    for (const id of [cleanup.tests, cleanup.notes])
+      await expect.poll(() => daemon.agent(id)?.status).toBe("needs_input");
+    const popup = await openPopup(page);
+    const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
+    const shell = page.locator("[data-needs-you-dialog]");
+    const pill = popup.locator("[data-needs-you-label]");
+    const row = popup.locator("[data-supervisor-header] [data-toast-clear]");
+    const area = page.locator(".workspace-surface");
+    const middle = (box: { x: number; width: number } | null) => (box ? box.x + box.width / 2 : 0);
+    // Opened from the pill: just under the avatar, name and pill, on their centre line, grown out
+    // of the pill (the motion's origin on the pill's middle).
+    await expect(pill).toBeVisible({ timeout: 20_000 });
+    await pill.click();
+    await expect(dialog).toBeVisible();
+    await expect(shell).toHaveAttribute("data-needs-you-dialog", "pill");
+    expect(await shell.evaluate((el) => getComputedStyle(el).animationName)).toBe("needs-you-grow");
+    await expect(shell).toHaveCSS("opacity", "1");
+    const [box, under] = [await shell.boundingBox(), await row.boundingBox()];
+    if (!box || !under) throw new Error("Missing the popup or the Supervisor's row");
+    expect(box.y - (under.y + under.height)).toBeGreaterThan(0);
+    expect(box.y - (under.y + under.height)).toBeLessThan(16);
+    expect(Math.abs(middle(box) - middle(under))).toBeLessThan(1);
+    const [pillBox, origin] = [
+      await pill.boundingBox(),
+      await shell.evaluate((el) => getComputedStyle(el).transformOrigin),
+    ];
+    const [ox, oy] = origin.split(" ").map(parseFloat);
+    expect(Math.abs(box.x + (ox ?? 0) - middle(pillBox))).toBeLessThan(2);
+    expect(
+      Math.abs(box.y + (oy ?? 0) - ((pillBox?.y ?? 0) + (pillBox?.height ?? 0) / 2)),
+    ).toBeLessThan(2);
+    // Stepping to the next item keeps it in place; only its content changes.
+    await dialog.getByRole("button", { name: "Next item" }).click();
+    await expect(dialog.getByRole("status")).toHaveText(/^Needs you 2 of/);
+    expect((await shell.boundingBox())?.y).toBe(box.y);
+    expect(middle(await shell.boundingBox())).toBe(middle(box));
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    // From Overview: the same place, dropping in a little; centred on the main area.
+    await overviewNav(page).click();
+    const review = page
+      .locator("[data-overview-needs-row]")
+      .first()
+      .getByRole("button", { name: /^Review / });
+    await review.click({ position: { x: 8, y: 6 } });
+    await expect(dialog).toBeVisible();
+    await expect(shell).toHaveAttribute("data-needs-you-dialog", "drop");
+    expect(await shell.evaluate((el) => getComputedStyle(el).animationName)).toBe("needs-you-drop");
+    await expect(shell).toHaveCSS("opacity", "1");
+    expect((await shell.boundingBox())?.y).toBe(box.y);
+    expect(
+      Math.abs(middle(await shell.boundingBox()) - middle(await area.boundingBox())),
+    ).toBeLessThan(1);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    // Reduced motion: a fade only.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await review.click({ position: { x: 8, y: 6 } });
+    await expect(dialog).toBeVisible();
+    expect(await shell.evaluate((el) => getComputedStyle(el).animationName)).toBe(
+      "needs-you-fade-in",
+    );
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    daemon.close();
+    await cleanup();
+  }
+});

@@ -878,6 +878,75 @@ html[data-pane-resizing="row"] * {
 }
 /* The Supervisor's popup is small and read in passing: its replies and the person's messages at the
    body size and its line height. Code keeps its own smaller size. */
+/* The Needs you popup, in its one place under the Supervisor's avatar, name and pill (see
+   `needsYouSpot`): on the Supervisor's page it grows out of the pill and shrinks back into it, its
+   transform origin set on the pill's middle; elsewhere it drops in a little. It opens with the
+   sidebar lists' motion and closes as a dialog does. Reduced motion fades only. */
+@keyframes needs-you-grow {
+  from {
+    opacity: 0;
+    transform: scale(0.1);
+  }
+}
+@keyframes needs-you-shrink {
+  to {
+    opacity: 0;
+    transform: scale(0.1);
+  }
+}
+@keyframes needs-you-drop {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--spacing) * -2));
+  }
+}
+@keyframes needs-you-lift {
+  to {
+    opacity: 0;
+    transform: translateY(calc(var(--spacing) * -2));
+  }
+}
+@keyframes needs-you-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes needs-you-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+[data-needs-you-dialog] {
+  animation-duration: 200ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  animation-fill-mode: forwards;
+}
+[data-needs-you-dialog="pill"][data-state="open"] {
+  animation-name: needs-you-grow;
+}
+[data-needs-you-dialog="pill"][data-state="closed"] {
+  animation-name: needs-you-shrink;
+}
+/* Closing, it leaves with the dimmed layer behind it, in a dialog's close time, and takes no
+   clicks: shrinking into the pill, it sits over the pill a click reopens it from. */
+[data-needs-you-dialog][data-state="closed"] {
+  animation-duration: 100ms;
+  pointer-events: none;
+}
+[data-needs-you-dialog="drop"][data-state="open"] {
+  animation-name: needs-you-drop;
+}
+[data-needs-you-dialog="drop"][data-state="closed"] {
+  animation-name: needs-you-lift;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-needs-you-dialog][data-state="open"] {
+    animation-name: needs-you-fade-in;
+  }
+  [data-needs-you-dialog][data-state="closed"] {
+    animation-name: needs-you-fade-out;
+  }
+}
 [data-chat-frame="popup"] .chat-markdown {
   font-size: var(--text-ui);
   line-height: var(--text-ui--line-height);

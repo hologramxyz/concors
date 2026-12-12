@@ -25,6 +25,7 @@ import { SNOOZE_CHOICES, snoozeUntil, type SnoozeChoice } from "./snooze";
 import { refreshSupervisorStatus, useSnoozed } from "./use-overview";
 import { CompactLayoutContext, PaneVisibilityContext } from "@/components/compact-layout";
 import { SupervisorBoard } from "./board";
+import { PAGE_MARK, noteSupervisorRow } from "./needs-you-spot";
 import { NeedsYouDialog } from "./needs-you-dialog";
 import { OverviewList } from "./overview";
 import { orderedRows, toggleReview, useNeedsYouRows, type ReviewState } from "./needs-you-rows";
@@ -355,9 +356,6 @@ export function Overview({
   );
 }
 
-/** The Supervisor's live character floating at the top of its page: the prototype's size. */
-const PAGE_MARK = 40;
-
 /**
  * The Supervisor's page in the main area: its conversation, with its avatar floating centred at
  * the top of the chat and its name under it, as in the prototype; under them what needs the person
@@ -509,8 +507,11 @@ function SupervisorFloat({
     const element = root.current;
     if (!element) return;
     // The chat's first message starts under the fade as well.
-    const measure = () =>
+    const measure = () => {
       onHeight(element.getBoundingClientRect().height + (fade.current?.offsetHeight ?? 0));
+      // Where the Needs you popup opens, on this page and the others.
+      noteSupervisorRow();
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);

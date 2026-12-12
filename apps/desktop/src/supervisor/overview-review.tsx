@@ -362,11 +362,13 @@ export function OverviewReview({
           <div ref={setAnswers} className="flex flex-wrap items-center gap-1.5" />
         )}
         {/* Its buttons at the bottom right, apart from what is above by spacing alone: a question's
-          "Confirm", an approval's "Decline" then "Allow once", a failure's "Try again". */}
+          "Confirm", an approval's "Decline" then "Allow once", a failure's "Try again". In a
+          window too short for the popup, its body scrolls and they stay at its foot, on its fill, with
+          the popup's bottom padding (see `NeedsYouDialog`). */}
         {!inline && (
           <div
             data-overview-review-actions=""
-            className="flex shrink-0 flex-wrap items-center justify-end gap-2"
+            className="sticky bottom-0 -mx-5 -mt-2 flex shrink-0 flex-wrap items-center justify-end gap-2 bg-popover px-5 pt-2 pb-5"
           >
             {onDismiss && <DismissButton onDismiss={onDismiss} />}
             {/* A paused queue is resumed in its chat, which this opens, as its row's button does. */}

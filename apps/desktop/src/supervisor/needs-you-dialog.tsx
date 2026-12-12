@@ -1,4 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { cn } from "cn";
 import { useSupervisorName } from "./supervisor-identity";
 import { ArrowUp } from "lucide-react";
@@ -12,9 +19,11 @@ import { reviewKey, severalWorkspaces, type OverviewRow } from "./overview-model
 import { OverviewReview } from "./overview-review";
 import type { SnoozeChoice } from "./snooze";
 import { SupervisorMark } from "./supervisor-look";
+import { needsYouSpot } from "./needs-you-spot";
 
 /**
- * The review of what needs the person, as a centred dialog over the dimmed page: opened from a List
+ * The review of what needs the person, as a dialog over the dimmed page, always in one place at the
+ * top of the main content area (`needsYouSpot`): opened from a List
  * row or a Board card on that item, or from the Supervisor's Needs you count on the oldest. Its
  * previous and next step through the rest; once an item is answered it moves on to the next one
  * still waiting, and closes when none are left. Escape, its close button and the dimmed area close
@@ -76,12 +85,34 @@ export function NeedsYouDialog({
         : null,
     );
   });
-  // Where its top edge sat as it opened, centred: it stays there while the person steps between
-  // items, and only its height changes. Offsets leave out the opening zoom and the centring shift.
-  const [top, setTop] = useState<number | null>(null);
-  const anchor = useCallback((node: HTMLDivElement | null) => {
-    setTop(node ? Math.round(node.offsetTop - node.offsetHeight / 2) : null);
+  // One place, taken as it opens (see `needsYouSpot`): it stays there while the person steps
+  // between items, and only its height changes; a resized window moves it with the page.
+  const [spot, setSpot] = useState<{ top: number; centre: number; from: string } | null>(null);
+  const node = useRef<HTMLDivElement | null>(null);
+  const place = useCallback(() => {
+    const element = node.current;
+    if (!element) return;
+    const at = needsYouSpot();
+    const width = element.offsetWidth;
+    // Out of the pill on the Supervisor's page, scaled from its middle; elsewhere a short drop.
+    const from = at.pill
+      ? `${Math.round(at.pill.x - (at.centre - width / 2))}px ${Math.round(at.pill.y - at.top)}px`
+      : "";
+    setSpot({ top: at.top, centre: at.centre, from });
   }, []);
+  const anchor = useCallback(
+    (element: HTMLDivElement | null) => {
+      node.current = element;
+      if (element) place();
+      else setSpot(null);
+    },
+    [place],
+  );
+  useEffect(() => {
+    if (!spot) return;
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [spot, place]);
   const [reply, setReply] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -128,12 +159,19 @@ export function NeedsYouDialog({
           if (returnFocus.current && opener.current?.isConnected) opener.current.focus();
         }}
         ref={anchor}
-        style={top === null ? undefined : ({ "--needs-you-top": `${top}px` } as CSSProperties)}
+        data-needs-you-dialog={spot?.from ? "pill" : "drop"}
+        style={
+          spot
+            ? ({
+                "--needs-you-top": `${spot.top}px`,
+                left: `${spot.centre}px`,
+                transformOrigin: spot.from || undefined,
+              } as CSSProperties)
+            : { visibility: "hidden" }
+        }
         // The popup and its composer are two surfaces: the dialog itself draws neither.
         className={cn(
-          "max-w-[480px] gap-2 overflow-visible bg-transparent p-0 ring-0",
-          top !== null &&
-            "top-(--needs-you-top) max-h-[calc(100dvh-var(--needs-you-top)-1rem)] translate-y-0",
+          "top-(--needs-you-top) max-h-[calc(100dvh-var(--needs-you-top)-1rem)] max-w-[480px] translate-y-0 gap-2 overflow-visible bg-transparent p-0 ring-0",
         )}
       >
         {/* Named for assistive tech without a second heading: the item's own title is the heading. */}
@@ -142,7 +180,8 @@ export function NeedsYouDialog({
         </DialogTitle>
         <div
           data-needs-you-popup=""
-          className="chat-scroll min-h-0 overflow-y-auto overscroll-contain rounded-xl bg-popover p-5 text-popover-foreground ring-1 ring-foreground/10"
+          // Its bottom padding is its actions' own, which stay in view as the rest scrolls.
+          className="chat-scroll min-h-0 overflow-y-auto overscroll-contain rounded-xl bg-popover px-5 pt-5 text-popover-foreground ring-1 ring-foreground/10"
         >
           {active && (
             <OverviewReview
