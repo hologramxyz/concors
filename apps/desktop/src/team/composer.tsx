@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { BotAvatar, PersonAvatar } from "./avatars";
 import { EmojiPicker } from "./emoji-picker";
+import { useTyping } from "./typing";
 import { ModelLogo } from "./model-logo";
 import { shortModelName } from "./state";
 
@@ -99,6 +100,8 @@ function prefixLine(
  *   and send button.
  */
 export function TeamComposer({
+  teamId,
+  threadId,
   input,
   mode = "slack",
   compact = false,
@@ -115,6 +118,8 @@ export function TeamComposer({
   onEditLast,
   placeholder,
 }: {
+  teamId: string;
+  threadId: string | null;
   input: RefObject<HTMLTextAreaElement | null>;
   mode?: "slack" | "agent";
   compact?: boolean;
@@ -131,6 +136,10 @@ export function TeamComposer({
   onEditLast?: () => void;
   placeholder: string;
 }) {
+  const typing = useTyping(teamId, room.id, threadId, mode === "slack");
+  useLayoutEffect(() => {
+    if (pending || !draft) typing?.stop();
+  }, [pending, draft, typing]);
   const connection = useContext(TerminalConnectionContext);
   const connected = connection?.state.status === "ready";
   const mobile = useContext(CompactLayoutContext);
@@ -455,7 +464,9 @@ export function TeamComposer({
         maxLength={4000}
         value={draft}
         placeholder={placeholder}
+        onBlur={() => typing?.stop()}
         onChange={(e) => {
+          typing?.edit(e.target.value);
           dictation.dismissError();
           setHelp(false);
           onDraft(e.target.value);

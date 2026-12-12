@@ -163,6 +163,9 @@ export const teamReaction = z.object({
 });
 export type TeamReaction = z.infer<typeof teamReaction>;
 export const roomView = z.object({
+  typing: z
+    .array(z.object({ userId: id, threadId: id.nullable(), expiresAt: z.iso.datetime() }))
+    .optional(),
   before: z.uuid().nullish(),
   savedIds: z.array(id).optional(),
   messages: z.array(
@@ -194,6 +197,12 @@ const people = z.array(z.string().min(1).max(256)).max(64);
 const bots = z.array(z.uuid()).max(16);
 const label = z.string().min(1).max(80);
 export const teamCommandSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("typing"),
+    roomId: z.uuid(),
+    threadId: z.uuid().nullable(),
+    active: z.boolean(),
+  }),
   z.object({ kind: z.literal("invite"), email: z.email().max(254).optional() }),
   z.object({ kind: z.literal("revoke_invite"), id: z.uuid() }),
   z.object({

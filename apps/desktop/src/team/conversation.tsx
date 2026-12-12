@@ -38,6 +38,7 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { AvatarStack, BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
 import { MessageCards } from "./cards";
 import { ChannelSettingsDialog } from "./channel-settings";
+import { TypingIndicator } from "./typing-indicator";
 import { TeamComposer } from "./composer";
 
 import { ConversationDialog } from "./forms";
@@ -1154,7 +1155,17 @@ export function TeamConversation({
               {error || describeAuthError(thread.error)}
             </p>
           )}
+          {!bot && (
+            <TypingIndicator
+              typing={thread.data?.typing}
+              members={view.members}
+              user={user}
+              threadId={null}
+            />
+          )}
           <TeamComposer
+            teamId={teamId}
+            threadId={null}
             input={composer}
             mode={bot ? "agent" : "slack"}
             room={room}
@@ -1219,7 +1230,17 @@ export function TeamConversation({
             <div ref={threadEnd} />
           </div>
           <div className="border-t px-3 py-3">
+            {!bot && (
+              <TypingIndicator
+                typing={thread.data?.typing}
+                members={view.members}
+                user={user}
+                threadId={activeParent.id}
+              />
+            )}
             <TeamComposer
+              teamId={teamId}
+              threadId={activeParent.id}
               key={activeParent.id}
               input={threadComposer}
               mode={bot ? "agent" : "slack"}
