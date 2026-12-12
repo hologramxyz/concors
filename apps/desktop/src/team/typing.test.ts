@@ -25,14 +25,13 @@ it("shares only activity, throttles renewals and stops after idle or an empty dr
 
 it("sends a stop after an in-flight start even if it fails", async () => {
   vi.useFakeTimers();
-  const start = Promise.withResolvers<unknown>();
-  const report = vi.fn().mockReturnValueOnce(start.promise).mockResolvedValue({});
+  const start = new Promise((_, reject) => setTimeout(() => reject(new Error("offline")), 2));
+  const report = vi.fn().mockReturnValueOnce(start).mockResolvedValue({});
   const typing = typingReporter(report);
   typing.edit("draft");
   typing.stop();
   await vi.advanceTimersByTimeAsync(1);
   expect(report.mock.calls).toEqual([[true]]);
-  start.reject(new Error("offline"));
   await vi.advanceTimersByTimeAsync(1);
   expect(report.mock.calls).toEqual([[true], [false]]);
 });
