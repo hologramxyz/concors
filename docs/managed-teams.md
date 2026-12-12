@@ -32,7 +32,7 @@ Managed bots can use `concors_kanban` directly. A coding session started by a te
 
 ## Pilot verification
 
-The first team trial needs both pull requests, the control plane migrated through `0041_team_typing`, a configured email sender, a managed model from the server’s catalog and two designated admins with test credits. Start with two team members on separate machines, the second accepting an email invitation. Have the second member ask the first member’s agent to start a session, share a preview, move a task and review a test PR. Check both balances, where the session ran and who can see its result. Merge a throwaway PR through an agent, then repeat the pass on a phone.
+The first team trial needs both pull requests, the control plane migrated through `0042_team_bot_automations`, a configured email sender, a managed model from the server’s catalog and two designated admins with test credits. Start with two team members on separate machines, the second accepting an email invitation. Have the second member ask the first member’s agent to start a session, share a preview, move a task and review a test PR. Check both balances, where the session ran and who can see its result. Merge a throwaway PR through an agent, then repeat the pass on a phone.
 
 The repeatable browser acceptance test runs the real control-plane routes, PostgreSQL, two desktop clients and two independent daemons. Managed inference and coding harnesses use fixtures. It creates disposable identities, credits and workspaces. With dependencies installed in both checkouts, point to the control-plane checkout and a dedicated test database, then run:
 
