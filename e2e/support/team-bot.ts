@@ -61,6 +61,18 @@ export async function openBot(page: Page, owned = true, initialModel?: string) {
     instructions: "Coordinate QA",
     appearance: null as Record<string, unknown> | null,
   };
+  const channels = [
+    { id: "releases", name: "releases", kind: "channel", people: [user], bots: ["chief"] },
+    {
+      id: "design",
+      name: "design",
+      kind: "channel",
+      visibility: "private",
+      people: [user],
+      bots: [] as string[],
+    },
+  ];
+  let sharedWith: string[] = [];
   await page.route("**/api/v1/team/**", async (route) => {
     if (route.request().method() === "OPTIONS") return route.fallback();
     const path = new URL(route.request().url()).pathname;
@@ -81,15 +93,21 @@ export async function openBot(page: Page, owned = true, initialModel?: string) {
     if (path.endsWith("/pilot"))
       return route.fulfill({
         json: {
-          members: [{ id: user, name: "Pilot member" }],
-          rooms: [{ id: "chat", name: profile.name, kind: "dm", people: [user], bots: ["chief"] }],
+          members: [
+            { id: user, name: "Pilot member" },
+            { id: "other", name: "Maya" },
+          ],
+          rooms: [
+            ...channels,
+            { id: "chat", name: profile.name, kind: "dm", people: [user], bots: ["chief"] },
+          ],
           bots: [
             {
               id: "chief",
               ...profile,
               owner: owned ? user : "other",
               model,
-              sharedWith: [],
+              sharedWith,
               canDm: true,
             },
           ],
@@ -98,7 +116,7 @@ export async function openBot(page: Page, owned = true, initialModel?: string) {
           artifacts: [],
         },
       });
-    if (path.endsWith("/rooms/chat"))
+    if (path.includes("/rooms/"))
       return route.fulfill({ json: { messages: [], turns: [], actions: [] } });
     if (path.endsWith("/commands")) {
       const body = route.request().postDataJSON();
@@ -109,6 +127,12 @@ export async function openBot(page: Page, owned = true, initialModel?: string) {
         profile.name = body.name ?? profile.name;
         profile.role = body.role ?? profile.role;
         profile.instructions = body.instructions ?? profile.instructions;
+      } else if (body.kind === "share") {
+        expect(body.botId).toBe("chief");
+        sharedWith = body.people;
+      } else if (body.kind === "add") {
+        expect(body).toMatchObject({ roomId: "design", bots: ["chief"], people: [] });
+        channels.find((channel) => channel.id === body.roomId)?.bots.push(...body.bots);
       }
       return route.fulfill({ json: { id: "chat" } });
     }
