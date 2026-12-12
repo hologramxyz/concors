@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { AvatarImage } from "@/components/account-avatar";
 import { cn } from "cn";
+import { memberPhoto } from "./member-photo";
 
 const characterViews = () => import("./bot-character-views");
 const LazyTeamBotCharacterMark = lazy(() =>
@@ -9,14 +10,6 @@ const LazyTeamBotCharacterMark = lazy(() =>
 const LazyTeamBotCustomizeDialog = lazy(() =>
   characterViews().then((m) => ({ default: m.TeamBotCustomizeDialog })),
 );
-
-const PERSON_COLORS = ["#c2410c", "#2563eb", "#0f766e", "#7c3aed", "#b45309", "#be185d", "#4d7c0f"];
-
-function hash(text: string) {
-  let n = 0;
-  for (const ch of text) n = (n * 31 + ch.charCodeAt(0)) | 0;
-  return Math.abs(n);
-}
 
 // Keep the space stable until the character module is ready. A temporary avatar
 // here would change the bot's identity between first paint and the first frame.
@@ -95,6 +88,7 @@ export function PersonAvatar({
   size?: number;
   className?: string | undefined;
 }) {
+  const { src, backgroundColor } = memberPhoto(id, image);
   const initial = (
     <span
       data-initial={(name.trim()[0] ?? "?").toUpperCase()}
@@ -113,14 +107,10 @@ export function PersonAvatar({
         width: size,
         height: size,
         fontSize: Math.max(9, Math.round(size * 0.42)),
-        background: PERSON_COLORS[hash(id) % PERSON_COLORS.length],
+        backgroundColor,
       }}
     >
-      {image?.startsWith("https://") ? (
-        <AvatarImage key={image} src={image} fallback={initial} />
-      ) : (
-        initial
-      )}
+      {src ? <AvatarImage key={src} src={src} fallback={initial} /> : initial}
     </span>
   );
 }
