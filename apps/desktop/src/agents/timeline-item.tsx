@@ -499,7 +499,12 @@ function StepRow({
       : null;
   const code = failed ? exitCode(item) : undefined;
   const error = failed ? firstErrorLine(item) : "";
-  const extra = kind === "tool" ? toolSummary(item) : "";
+  const extra =
+    kind === "tool"
+      ? toolSummary(item)
+      : kind === "command" && !declined
+        ? item.presentation?.description?.trim()
+        : "";
   const target = useRef<HTMLSpanElement>(null);
   const cut = useCutOff(target, open);
   const openFile = useContext(FileLinkContext);

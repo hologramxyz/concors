@@ -73,6 +73,10 @@ export function nativeToolItem(
       ...base,
       type: "commandExecution",
       command: args["command"] ?? args["cmd"] ?? name,
+      // What the agent says the command is for, as Claude Code's shell tool takes it.
+      ...(text(args["description"]).trim()
+        ? { description: text(args["description"]).trim().slice(0, 300) }
+        : {}),
       cwd: text(args["cwd"] ?? args["workdir"]),
       aggregatedOutput: outputText(output),
       exitCode: result["exitCode"] ?? details["exitCode"],

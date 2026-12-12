@@ -93,10 +93,61 @@ export function commandSummary(command: string): string {
   return rest || trimmed;
 }
 
+// Collapsed Concors calls describe the operation. IDs, prompts and comments belong in details.
+const CONCORS_ACTIONS: Record<string, Record<string, string>> = {
+  concors_kanban: {
+    list: "List tasks",
+    get: "Read task",
+    members: "List team members",
+    create: "Create task",
+    update: "Update task",
+    move: "Move task",
+    comments: "Read comments",
+    comment: "Add a comment",
+  },
+  concors_schedules: {
+    list: "List schedules",
+    create: "Create schedule",
+    update: "Update schedule",
+    delete: "Delete schedule",
+    run: "Run schedule",
+  },
+  concors_webhooks: {
+    list: "List webhooks",
+    create: "Create webhook",
+    disable: "Disable webhook",
+    enable: "Enable webhook",
+    delete: "Delete webhook",
+  },
+};
+
+function concorsSummary(tool: string, input?: string): string {
+  const actions = CONCORS_ACTIONS[tool];
+  if (!actions || !input) return "";
+  try {
+    const args = JSON.parse(input) as {
+      operation?: { kind?: unknown };
+      action?: unknown;
+      archived?: unknown;
+    };
+    const action = tool === "concors_schedules" ? args?.operation?.kind : args?.action;
+    if (tool === "concors_kanban" && action === "update" && typeof args.archived === "boolean")
+      return args.archived ? "Archive task" : "Restore task";
+    return typeof action === "string" && Object.hasOwn(actions, action)
+      ? (actions[action] ?? "")
+      : "";
+  } catch {
+    // A still-streaming call may not have complete JSON yet.
+    return "";
+  }
+}
+
 /** The line beside a tool's name: what it ran on, never its own name again. */
 export function toolSummary(item: AgentItem): string {
   const { tool, server } = parseToolTitle(item.title);
   if (item.presentation?.type === "mcp") {
+    if ((!server || server === "concors-schedules") && Object.hasOwn(CONCORS_ACTIONS, tool))
+      return concorsSummary(tool, item.presentation.input);
     const args = argumentsSummary(item.presentation.input);
     if (args) return args;
   }

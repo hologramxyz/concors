@@ -36,6 +36,7 @@ const historyPullRequests = Array.from({ length: 35 }, (_, index) =>
 );
 
 export const fixturePullRequests: Record<string, PullRequest[]> = {
+  "hologram/team-merge": [pullRequest("hologram/team-merge", 42)],
   "hologram/app": [
     pullRequest("hologram/app", 42, {
       title: "Show pull requests in workspaces",

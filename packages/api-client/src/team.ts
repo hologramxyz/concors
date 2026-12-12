@@ -69,7 +69,7 @@ export const teamOperation = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("read_session"), sessionId: id }),
   z.object({ kind: z.literal("inspect_pr"), ...pr }),
   z.object({ kind: z.literal("review_pr"), ...pr, provider: z.enum(["claude", "codex"]) }),
-  // Without a commit, the requester's machine merges the head it reads.
+  // The requester confirms a specific head. A bot can also require a particular commit.
   z.object({ kind: z.literal("merge_pr"), ...pr, sha: z.string().optional() }),
 ]);
 /** Work a bot asked of the requester's own machine; only they are sent it. */

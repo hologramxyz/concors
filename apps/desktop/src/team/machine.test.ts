@@ -1,5 +1,10 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import type { TeamAction, TeamOperation } from "@concors/api-client";
+import {
+  ApiError,
+  ApiNetworkError,
+  type TeamAction,
+  type TeamOperation,
+} from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
 import { api } from "@/auth/api";
 import { runPersonalAction } from "./machine";
@@ -41,18 +46,20 @@ it("merges only while a commit the bot named is still the head, with a supported
     sha: "a".repeat(40),
   } as const;
   const { action, connection, requestPullRequests } = setup(op);
-  const detail = { status: "detail", detail: { headSha: op.sha, mergeMethods: ["rebase"] } };
-  requestPullRequests.mockResolvedValueOnce({
-    outcome: { ...detail, detail: { ...detail.detail, headSha: "b".repeat(40) } },
-  });
-  await expect(runPersonalAction(action, "mine", connection)).rejects.toThrow(
-    "changed after the bot looked",
+  const approval = {
+    repository: op.repository,
+    number: op.number,
+    method: "rebase",
+    expectedHeadSha: op.sha,
+  } as const;
+  await expect(
+    runPersonalAction(action, "mine", connection, { ...approval, expectedHeadSha: "b".repeat(40) }),
+  ).rejects.toThrow("changed after the bot looked");
+  expect(api.teamAction).not.toHaveBeenCalled();
+  requestPullRequests.mockResolvedValueOnce({ outcome: { status: "updated" } });
+  await expect(runPersonalAction(action, "mine", connection, approval)).resolves.toContain(
+    "Merged",
   );
-  expect(requestPullRequests).toHaveBeenCalledTimes(1);
-  requestPullRequests
-    .mockResolvedValueOnce({ outcome: detail })
-    .mockResolvedValueOnce({ outcome: { status: "updated" } });
-  await expect(runPersonalAction(action, "mine", connection)).resolves.toContain("Merged");
   expect(requestPullRequests).toHaveBeenLastCalledWith(
     expect.objectContaining({ kind: "merge", expectedHeadSha: op.sha, method: "rebase" }),
     expect.any(String),
@@ -84,23 +91,53 @@ it("sends what a read returned to the agent, and rejects sessions outside the wo
   );
   expect(wrong.requestAgent).not.toHaveBeenCalled();
 });
-it("merges the head the requester's machine reads when the bot names no commit", async () => {
+it("requires the approved commit and method even when the bot names no commit", async () => {
   const op = { kind: "merge_pr", repository: "example/repo", number: 8 } as const;
   const { action, connection, requestPullRequests } = setup(op);
-  const head = "c".repeat(40);
-  requestPullRequests
-    .mockResolvedValueOnce({
-      outcome: { status: "detail", detail: { headSha: head, mergeMethods: ["squash"] } },
-    })
-    .mockResolvedValueOnce({ outcome: { status: "updated" } });
-  await expect(runPersonalAction(action, "mine", connection)).resolves.toContain("Merged");
-  // GitHub refuses the merge if the branch moves between the read and the merge.
-  expect(requestPullRequests).toHaveBeenLastCalledWith(
-    expect.objectContaining({ kind: "merge", expectedHeadSha: head, method: "squash" }),
+  await expect(runPersonalAction(action, "mine", connection)).rejects.toThrow(
+    "Review this pull request",
+  );
+  await expect(runPersonalAction(action, "mine", connection, "manual")).rejects.toThrow(
+    "Review this pull request",
+  );
+  expect(api.teamAction).not.toHaveBeenCalled();
+  const approval = {
+    repository: op.repository,
+    number: op.number,
+    expectedHeadSha: "c".repeat(40),
+    method: "squash",
+  } as const;
+  requestPullRequests.mockResolvedValueOnce({
+    outcome: { status: "error", message: "Head changed" },
+  });
+  await expect(runPersonalAction(action, "mine", connection, approval)).rejects.toThrow(
+    "Head changed",
+  );
+  // No second read or retry that might pick up unreviewed commits.
+  expect(requestPullRequests).toHaveBeenCalledTimes(1);
+  expect(requestPullRequests).toHaveBeenCalledWith(
+    expect.objectContaining({ kind: "merge", ...approval }),
     expect.any(String),
   );
-  // Only reads go back to the agent.
-  expect(api.teamAction).toHaveBeenLastCalledWith("a", "mine", "p", "done", undefined);
+  expect(api.teamAction).toHaveBeenNthCalledWith(1, "a", "mine", "p", "manual");
+  expect(api.teamAction).toHaveBeenLastCalledWith("a", "mine", "p", "failed", undefined);
+});
+it("rejects a different target in the claim response", async () => {
+  const op = { kind: "merge_pr", repository: "example/repo", number: 8 } as const;
+  const { action, connection, requestPullRequests } = setup(op);
+  vi.mocked(api.teamAction).mockResolvedValueOnce({
+    id: action.id,
+    operation: { ...op, number: 9 },
+  });
+  await expect(
+    runPersonalAction(action, "mine", connection, {
+      repository: op.repository,
+      number: op.number,
+      expectedHeadSha: "c".repeat(40),
+      method: "squash",
+    }),
+  ).rejects.toThrow("Review this pull request");
+  expect(requestPullRequests).not.toHaveBeenCalled();
 });
 it("bounds the entire PR result before reporting completion, including its metadata", async () => {
   const { action, connection, requestPullRequests } = setup({
@@ -119,7 +156,7 @@ it("bounds the entire PR result before reporting completion, including its metad
   expect(local).toContain(body);
   expect(api.teamAction).toHaveBeenLastCalledWith("a", "mine", "p", "done", local.slice(0, 8000));
 });
-it("only routes Supervisor discovery to the sender's exact daemon, even with no projects", async () => {
+it("only routes bot discovery to the sender's exact daemon, even with no projects", async () => {
   const { action, connection } = setup({
     kind: "concors_control",
     operation: { kind: "workspaces" },
@@ -134,7 +171,16 @@ it("only routes Supervisor discovery to the sender's exact daemon, even with no 
   });
   await expect(runPersonalAction(action, "mine", connection)).rejects.toThrow("machine changed");
   expect(api.teamAction).not.toHaveBeenCalled();
-  await runPersonalAction({ ...action, project: "device" }, "mine", connection);
+  const claimed = vi.fn();
+  const local = await runPersonalAction(
+    { ...action, project: "device" },
+    "mine",
+    connection,
+    undefined,
+    claimed,
+  );
+  expect(claimed).toHaveBeenCalledOnce();
+  expect(local).not.toContain("workspaces");
   expect(requestSupervisor).toHaveBeenCalledWith(
     { kind: "team-discovery", operation: { kind: "workspaces" } },
     expect.any(String),
@@ -146,4 +192,32 @@ it("only routes Supervisor discovery to the sender's exact daemon, even with no 
     "done",
     '{"workspaces":[]}',
   );
+});
+
+it("retries a transient discovery claim once and stops if another app claimed it", async () => {
+  const { action, connection } = setup({
+    kind: "concors_control",
+    operation: { kind: "workspaces" },
+  });
+  Object.assign(connection, {
+    workspace: { machineId: "p", projects: [] },
+    state: { status: "ready", daemon: {} },
+  });
+  const claim = vi.mocked(api.teamAction);
+  claim.mockRejectedValueOnce(new ApiError(503, "Try again"));
+  const onClaim = vi.fn();
+  await runPersonalAction(action, "mine", connection, undefined, onClaim);
+  expect(onClaim).toHaveBeenCalledOnce();
+  expect(claim.mock.calls.map((call) => call[3])).toEqual(["claimed", "claimed", "done"]);
+  for (const [error, attempts] of [
+    [new ApiError(409, "Already claimed"), 1],
+    [new ApiNetworkError("https://api.example", "Offline"), 2],
+  ] as const) {
+    claim.mockClear().mockRejectedValue(error);
+    await expect(runPersonalAction(action, "mine", connection, undefined, onClaim)).rejects.toBe(
+      error,
+    );
+    expect(claim).toHaveBeenCalledTimes(attempts);
+    expect(onClaim).toHaveBeenCalledOnce();
+  }
 });

@@ -14,6 +14,9 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import { openExternal } from "@/tauri";
+import { MergeDialog } from "@/pull-requests/actions";
+import { usePullRequest } from "@/pull-requests/use-pull-request";
+import type { Approval } from "./machine";
 import { StageIcon } from "./parts";
 import { needsConfirmation, runOnce, runsHere, useOutcome } from "./actions";
 import { describeOperation } from "./machine";
@@ -154,7 +157,14 @@ function ActionLine({
   connection: DaemonConnection | null;
   onSettled: () => unknown;
 }) {
-  const outcome = useOutcome(action.id);
+  const local = useOutcome(action.id);
+  // Another device may have claimed the request since our failed attempt.
+  const outcome =
+    local?.status === "failed" && local.retryable && action.status !== "pending"
+      ? undefined
+      : local;
+  const retry = outcome?.status === "failed" && outcome.retryable;
+  const [confirming, setConfirming] = useState(false);
   const [open, setOpen] = useState(false);
   const project = workspace?.projects.find((p) => p.id === action.project);
   const here = runsHere(action, machine, workspace, connection);
@@ -196,13 +206,17 @@ function ActionLine({
         <span className="text-foreground/85">{describeOperation(action.operation)}</span>
         {project && <span>· {project.name}</span>}
         <span>· {status}</span>
-        {stale && here && connection && (
+        {(stale || retry) && here && connection && (
           <button
             type="button"
             className="text-[var(--link)] hover:underline"
-            onClick={() => runOnce(action, machine, connection, onSettled, true)}
+            onClick={() =>
+              action.operation.kind === "merge_pr"
+                ? setConfirming(true)
+                : runOnce(action, machine, connection, onSettled, "manual")
+            }
           >
-            {action.operation.kind === "merge_pr" ? "Confirm merge" : "Run now"}
+            {action.operation.kind === "merge_pr" ? "Confirm merge" : retry ? "Retry" : "Run now"}
           </button>
         )}
         {result && (
@@ -216,6 +230,18 @@ function ActionLine({
           </button>
         )}
       </div>
+      {confirming && here && connection && action.operation.kind === "merge_pr" && (
+        <TeamMergeDialog
+          workspace={workspace}
+          projectId={action.project}
+          operation={action.operation}
+          onClose={() => setConfirming(false)}
+          onConfirm={(approval) => {
+            setConfirming(false);
+            runOnce(action, machine, connection, onSettled, approval);
+          }}
+        />
+      )}
       {outcome?.status === "failed" && (
         <p role="alert" className="mt-0.5 text-destructive">
           {outcome.error}
@@ -232,5 +258,42 @@ function ActionLine({
         </div>
       )}
     </div>
+  );
+}
+
+function TeamMergeDialog({
+  workspace,
+  projectId,
+  operation,
+  onClose,
+  onConfirm,
+}: {
+  workspace: WorkspaceSnapshot | null;
+  projectId: string;
+  operation: Extract<TeamAction["operation"], { kind: "merge_pr" }>;
+  onClose: () => void;
+  onConfirm: (approval: Approval) => void;
+}) {
+  const { repository, number, sha } = operation;
+  const { detail, error } = usePullRequest(workspace, { projectId, repository, number });
+  const changed = detail && sha && sha !== detail.headSha;
+  return (
+    <MergeDialog
+      key={detail?.headSha}
+      number={number}
+      open
+      detail={changed ? null : detail}
+      loadError={
+        changed
+          ? "The pull request changed after the bot looked at it. Request a new review."
+          : error
+      }
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      onMerge={async (method, expectedHeadSha) =>
+        onConfirm({ repository, number, method, expectedHeadSha })
+      }
+    />
   );
 }

@@ -3,11 +3,13 @@ import { ApiError, type TeamAction } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import { describeAuthError } from "@/auth/auth-state";
-import { runPersonalAction } from "./machine";
+import { runPersonalAction, type Approval } from "./machine";
 
 /** How a bot's request went on this machine, as this app saw it. The result stays here. */
 export type Outcome =
-  { status: "running" } | { status: "done"; result: string } | { status: "failed"; error: string };
+  | { status: "running" }
+  | { status: "done"; result: string }
+  | { status: "failed"; error: string; retryable: boolean };
 
 const outcomes = new Map<string, Outcome>();
 const queues = new Map<string, Promise<void>>();
@@ -58,21 +60,29 @@ export function runOnce(
   machine: string,
   connection: DaemonConnection,
   then: () => unknown,
-  manual = false,
+  approval?: Approval,
 ) {
-  if (outcomes.has(action.id)) return;
+  const priorOutcome = outcomes.get(action.id);
+  if (action.status !== "pending") return;
+  // A temporary failure before claim can be retried explicitly. Never replay a claimed operation,
+  // even when the request reporting its result failed and the room still has an old snapshot.
+  if (priorOutcome && !(approval && priorOutcome.status === "failed" && priorOutcome.retryable))
+    return;
+  let claimed = false;
   settle(action.id, { status: "running" });
   const key = `${machine}:${action.project}`;
   const prior = queues.get(key) ?? Promise.resolve();
   const next = prior.then(() =>
-    runPersonalAction(action, machine, connection, manual)
+    runPersonalAction(action, machine, connection, approval, () => {
+      claimed = true;
+    })
       .then((result) => settle(action.id, { status: "done", result }))
       .catch((error: unknown) =>
         settle(
           action.id,
-          error instanceof ApiError && error.status === 409
+          !claimed && error instanceof ApiError && error.status === 409
             ? null
-            : { status: "failed", error: describeAuthError(error) },
+            : { status: "failed", error: describeAuthError(error), retryable: !claimed },
         ),
       )
       .finally(() => {

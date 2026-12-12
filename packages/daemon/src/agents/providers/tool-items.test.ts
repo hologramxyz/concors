@@ -101,3 +101,27 @@ it("reads an OpenCode task's sub-agent steps and type from its metadata", () => 
     ],
   });
 });
+
+it("keeps what the agent says a shell command is for, and nothing when it says nothing", () => {
+  const described = mapCodexItem(
+    nativeToolItem(
+      "a",
+      "Bash",
+      { command: "pnpm test", description: "  Run the test suite before the fix  " },
+      "",
+      true,
+      false,
+    ),
+    true,
+  );
+  expect(described?.presentation).toMatchObject({
+    type: "shell",
+    command: "pnpm test",
+    description: "Run the test suite before the fix",
+  });
+  const plain = mapCodexItem(
+    nativeToolItem("b", "Bash", { command: "pnpm test", description: " " }, "", true, false),
+    true,
+  );
+  expect(plain?.presentation).not.toHaveProperty("description");
+});
