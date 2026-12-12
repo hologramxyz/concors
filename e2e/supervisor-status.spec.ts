@@ -1255,3 +1255,80 @@ test("the Needs you popup opens in one place under the pill, grows out of it on 
     await cleanup();
   }
 });
+
+test("the Supervisor's text boxes keep their look when clicked or typed in, and show a 1px edge only when Tab reaches them", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const cleanup = await seedSupervisorWorkspaces(url, { delegate: false });
+  const daemon = await connect();
+  try {
+    await daemon.send(cleanup.notes, "primitive-open-question");
+    await expect.poll(() => daemon.agent(cleanup.notes)?.status).toBe("needs_input");
+    const popup = await openPopup(page);
+    const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
+    // The keyboard-focus colour, as the page computes it.
+    const ring = await page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.borderColor = "var(--ring)";
+      document.body.append(probe);
+      const colour = getComputedStyle(probe).borderColor;
+      probe.remove();
+      return colour;
+    });
+    const look = (box: Locator) =>
+      box.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return {
+          border: style.borderTopColor,
+          width: style.borderTopWidth,
+          shadow: style.boxShadow,
+          outline: style.outlineStyle,
+        };
+      });
+    // The popup's answer box: clicked, then typed in, it looks as it did; Tab gives it a 1px edge
+    // in the keyboard-focus colour and nothing thicker.
+    await lineOf(popup.locator("[data-needs-you-message]").last(), cleanup.notes).click();
+    const box = dialog.getByRole("textbox", { name: "What should the release be called?" });
+    await expect(box).toBeVisible({ timeout: 20_000 });
+    const rest = await look(box);
+    await box.click();
+    await expect(box).toBeFocused();
+    expect(await look(box)).toEqual(rest);
+    await page.keyboard.type("Spring");
+    expect(await look(box)).toEqual(rest);
+    await box.fill("");
+    await dialog.getByRole("button", { name: "Dismiss" }).focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveAttribute("data-tab-focus", "");
+    expect(await look(box)).toEqual({ ...rest, border: ring });
+    expect(rest.width).toBe("1px");
+    // The "Ask Supervisor about this" composer: a click changes nothing.
+    const ask = dialog.getByRole("textbox", { name: /^Ask .* about this$/ });
+    const surface = dialog.locator("[data-needs-you-reply] > div");
+    const quiet = await look(surface);
+    await ask.click();
+    await expect(ask).toBeFocused();
+    expect(await look(surface)).toEqual(quiet);
+    // Reached with Tab (as marked then), its ring takes the keyboard-focus colour, still 1px.
+    await ask.evaluate((el) => el.setAttribute("data-tab-focus", ""));
+    expect(await surface.evaluate((el) => getComputedStyle(el).boxShadow)).toContain(ring);
+    await ask.evaluate((el) => el.removeAttribute("data-tab-focus"));
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    // The Supervisor page's composer: a click and typing change nothing.
+    const composer = popup.getByRole("textbox", { name: /Message/ });
+    const form = popup.locator(".agent-composer-form");
+    const before = await look(form);
+    await composer.click();
+    await page.keyboard.type("Hello");
+    expect(await look(form)).toEqual(before);
+    // Reached with Tab (as marked then), its 1px border takes the keyboard-focus colour.
+    await composer.evaluate((el) => el.setAttribute("data-tab-focus", ""));
+    expect(await look(form)).toEqual({ ...before, border: ring });
+  } finally {
+    daemon.close();
+    await cleanup();
+  }
+});

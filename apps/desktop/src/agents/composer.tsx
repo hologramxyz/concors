@@ -1533,7 +1533,9 @@ export function AgentComposer({
               setError("Folders cannot be attached. Drop the files inside instead.");
           }}
           data-dropping={dropping || undefined}
-          className={`relative rounded-2xl border bg-background p-2 shadow-sm focus-within:border-primary/40 data-[dropping]:border-primary ${compact ? "mobile-composer" : "agent-composer-form"}`}
+          // The Supervisor's keeps its look as it is clicked or typed in, its edge taking the
+          // keyboard-focus colour only when Tab reaches its box; an agent chat's darkens on focus.
+          className={`relative rounded-2xl border bg-background p-2 shadow-sm ${agent.supervisor ? "has-data-tab-focus:border-ring" : "focus-within:border-primary/40"} data-[dropping]:border-primary ${compact ? "mobile-composer" : "agent-composer-form"}`}
         >
           {dropping && (
             <div

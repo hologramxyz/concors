@@ -226,8 +226,9 @@ export function NeedsYouDialog({
             }}
           >
             {/* Its avatar on the popup's text edge: the popup's side padding, with a ring that takes
-                no room for the border. */}
-            <div className="flex items-center gap-2 rounded-xl bg-background py-2 pr-2 pl-5 shadow-sm ring-1 ring-foreground/10 focus-within:ring-primary/40">
+                no room for the border. Its look holds as it is clicked or typed in; reached with
+                Tab, the ring takes the keyboard-focus colour. */}
+            <div className="flex items-center gap-2 rounded-xl bg-background py-2 pr-2 pl-5 shadow-sm ring-1 ring-foreground/10 has-data-tab-focus:ring-ring">
               <SupervisorMark size={16} className="text-foreground" />
               <input
                 id="needs-you-reply"
