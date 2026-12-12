@@ -20,9 +20,9 @@ test("bot owners can compare providers, filter models and change a model without
     ),
   );
   expect(new Set(sources).size).toBe(6);
-  await expect(picker.getByText("$0.0605")).toBeVisible();
+  await expect(picker.getByText("$1.40")).toBeVisible();
   await picker.getByRole("button", { name: /Moonshot AI/ }).click();
-  await expect(picker.getByText("GLM 4.7 Flash")).toHaveCount(0);
+  await expect(picker.getByText("GLM 5.4")).toHaveCount(0);
   const moonshot = await picker
     .getByRole("button", { name: /Moonshot AI/ })
     .locator("img")
@@ -38,7 +38,7 @@ test("bot owners can compare providers, filter models and change a model without
   await search.fill("kimi");
   await search.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(button("Bot model")).toContainText("Kimi K2.7 Code");
+  await expect(button("Bot model")).toContainText("Kimi K3.1 Pro");
   await expect(button("Bot model").locator("img")).toHaveAttribute("src", moonshot);
   await expect(page.getByPlaceholder("Message @chief")).toHaveValue("Keep this draft");
   await button("New bot").click();
@@ -49,11 +49,25 @@ test("bot owners can compare providers, filter models and change a model without
   await expect(providers).toBeVisible();
   expect(await providers.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await expect(providers.getByRole("button", { name: /Google/ })).toBeInViewport({ ratio: 1 });
-  await expect(picker.getByRole("button", { name: /DeepSeek V4 Flash/ })).toHaveAttribute(
+  await expect(picker.getByRole("button", { name: /DeepSeek V4\.1 Flash 1017/ })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await picker.getByText("GLM 4.7 Flash").click();
-  await expect(button("Model")).toContainText("GLM 4.7 Flash");
+  await picker.getByText("GLM 5.4").click();
+  await expect(button("Model")).toContainText("GLM 5.4");
   await expect(page.getByPlaceholder("chief")).toHaveValue("planner");
+});
+
+test("retired bots wait for an explicit replacement and show only available models", async ({
+  page,
+}) => {
+  const button = await openBot(page, true, "openai/gpt-5-mini");
+  await expect(button("Bot model")).toContainText("Replace model");
+  await button("Bot model").click();
+  const picker = page.getByRole("dialog", { name: "Choose a model" });
+  await expect(picker.getByRole("status")).toContainText("previous model is unavailable");
+  await expect(picker.getByText(/GPT-5 Mini/i)).toHaveCount(0);
+  await expect(picker.locator("section button[aria-pressed=true]")).toHaveCount(0);
+  await picker.getByText("GPT-6.3 Astra").click();
+  await expect(button("Bot model")).toContainText("GPT-6.3 Astra");
 });
