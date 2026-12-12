@@ -624,7 +624,7 @@ export function TeamConversation({
         key={m.id}
         data-team-message={m.id}
         className={cn(
-          "group/msg relative rounded-lg transition-colors",
+          "selectable group/msg relative rounded-lg transition-colors",
           bot ? "mb-5" : "flex gap-3 px-2.5 hover:bg-muted/35",
           !bot && (grouped ? "py-0.5" : "mt-2 py-1.5"),
           m.pinnedAt && "bg-amber-400/10",
