@@ -3,6 +3,8 @@ import {
   teamAutomations,
   type TeamAutomationCommand,
   teamView,
+  replyFrame,
+  type replySnapshot,
   roomView,
   teamReceipt,
   teamOperation,
@@ -768,6 +770,39 @@ export class ApiClient {
       )
     ).data;
   }
+  /** A dropped connection is not a completed turn. Reopen it to receive the current snapshot. */
+  async streamTeamReply(
+    team: string,
+    room: string,
+    turn: string,
+    signal: AbortSignal,
+    onText: (snapshot: z.infer<typeof replySnapshot>) => void,
+  ): Promise<boolean> {
+    const path = this.teamRoomPath(team, room) + "/turns/" + encodeURIComponent(turn) + "/stream";
+    const { response } = await this.#request("GET", path, { schema: null, stream: signal });
+    if (!response.body) return false;
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    try {
+      while (!signal.aborted) {
+        const chunk = await reader.read();
+        if (chunk.done || signal.aborted) return false;
+        const lines = (buffer + decoder.decode(chunk.value, { stream: true })).split("\n");
+        buffer = lines.pop() ?? "";
+        if (buffer.length > 65536) throw new Error("Invalid reply stream");
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const frame = replyFrame.parse(JSON.parse(line));
+          if ("done" in frame) return true;
+          onText(frame);
+        }
+      }
+      return false;
+    } finally {
+      await reader.cancel().catch(() => undefined);
+    }
+  }
   async sendTeamMessage(
     id: string,
     room: string,
@@ -801,12 +836,20 @@ export class ApiClient {
   async #request<T>(
     method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
     path: string,
-    options: { readonly body?: unknown; readonly schema: z.ZodType<T> | null },
+    options: {
+      readonly body?: unknown;
+      readonly schema: z.ZodType<T> | null;
+      readonly stream?: AbortSignal;
+    },
   ): Promise<{ data: T; response: Response }> {
     const headers = new Headers({ accept: "application/json" });
     const token = this.tokens.get();
     if (token !== null) headers.set("authorization", `Bearer ${token}`);
     const init: RequestInit = { method, headers, credentials: "include" };
+    if (options.stream) {
+      headers.set("accept", "application/x-ndjson");
+      init.signal = options.stream;
+    }
     if (options.body !== undefined) {
       headers.set("content-type", "application/json");
       init.body = JSON.stringify(options.body);
