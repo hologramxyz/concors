@@ -335,7 +335,10 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await button(other, "Artifacts").click();
     await expect(other.getByText("QA notes", { exact: true })).toBeVisible();
     await button(page, "New direct message").click();
-    await page.getByRole("radio", { name: caller.name }).check();
+    const recipients = page.getByRole("dialog", { name: "New direct message" });
+    await expect(recipients.getByRole("radio")).toHaveCount(1);
+    await expect(recipients.getByRole("button", { name: "New bot" })).toHaveCount(0);
+    await recipients.getByRole("radio", { name: caller.name }).check();
     await button(page, "Open direct message").click();
     const compose = page.getByLabel("Message", { exact: true });
     await expect(page.getByLabel("Bot workspace")).toHaveCount(0);

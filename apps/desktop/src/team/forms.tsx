@@ -141,6 +141,7 @@ export function ConversationDialog({
   const [visibility, setVisibility] = useState<"public" | "private">("public");
   const effectiveModel = models.includes(selectedModel) ? selectedModel : (models[0] ?? "");
   const room = view?.rooms.find((r) => r.id === roomId);
+  const peers = view?.members.filter((m) => m.id !== user) ?? [];
   const { busy, error, onSubmit } = useSubmit(async (f) => {
     if (!team || !view) return;
     let op: TeamCommand;
@@ -155,14 +156,14 @@ export function ConversationDialog({
         people,
       };
     else if (mode === "dm") {
-      const [kind, id] = value(f, "recipient").split(":");
-      if (!id) throw new Error("Choose a person or a bot");
+      const id = value(f, "recipient");
+      if (!peers.some((p) => p.id === id)) throw new Error("Choose a teammate");
       op = {
         kind: "room",
         type: "dm",
         name: "Direct message",
-        people: kind === "human" ? [id] : [],
-        bots: kind === "bot" ? [id] : [],
+        people: [id],
+        bots: [],
       };
     } else if (mode === "add" && roomId) op = { kind: "add", roomId, people, bots };
     else {
@@ -194,7 +195,6 @@ export function ConversationDialog({
     go("room", result.id);
   });
   if (!team || !view) return null;
-  const peers = view.members.filter((m) => m.id !== user);
   const usable = view.bots.filter((b) => b.canDm);
   const title = {
     dm: "New direct message",
@@ -203,7 +203,7 @@ export function ConversationDialog({
     add: "Add to #" + (room?.name ?? "channel"),
   }[mode];
   const description = {
-    dm: "Message a teammate, or a bot you can use.",
+    dm: peers.length ? "Choose a teammate to message." : "Invite a teammate to start messaging.",
     channel: "People and bots together. Anyone here can ask the channel’s bots for help.",
     bot: "Say its job in plain words, as you would to a new teammate. Its replies use the credits of whoever asks.",
     add: "Everyone in the channel can mention the bots you add.",
@@ -222,25 +222,15 @@ export function ConversationDialog({
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
-          {mode === "dm" && (
+          {mode === "dm" && peers.length > 0 && (
             <fieldset className="grid max-h-72 gap-0.5 overflow-y-auto">
               <legend className="sr-only">Recipient</legend>
               {peers.map((p) => (
-                <Choice key={p.id} type="radio" name="recipient" value={"human:" + p.id}>
+                <Choice key={p.id} type="radio" name="recipient" value={p.id}>
                   <PersonAvatar id={p.id} name={p.name} size={20} />
                   {p.name}
                 </Choice>
               ))}
-              {usable.map((b) => (
-                <Choice key={b.id} type="radio" name="recipient" value={"bot:" + b.id} aside="Bot">
-                  <BotAvatar name={b.name} appearance={b.appearance} size={20} />@{b.name}
-                </Choice>
-              ))}
-              {!peers.length && !usable.length && (
-                <p className="text-ui text-muted-foreground">
-                  Invite a teammate or make a bot first.
-                </p>
-              )}
             </fieldset>
           )}
           {(mode === "channel" || mode === "bot") && (
@@ -371,21 +361,15 @@ export function ConversationDialog({
             </p>
           )}
           <DialogFooter>
-            {mode === "dm" && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="sm:mr-auto"
-                onClick={() => go("bot")}
-              >
-                <Plus />
-                New bot
-              </Button>
-            )}
             <Button type="button" variant="ghost" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={busy || (mode === "bot" && !models.length)}>
+            <Button
+              type="submit"
+              disabled={
+                busy || (mode === "bot" && !models.length) || (mode === "dm" && !peers.length)
+              }
+            >
               {busy ? "Working…" : submit}
             </Button>
           </DialogFooter>
