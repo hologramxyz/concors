@@ -87,6 +87,10 @@ export function SettingsDrawer({
                 .filter((item) => item.page !== "billing")
                 .filter(
                   (item) =>
+                    host.me?.user.teamPilot || (item.page !== "team" && item.page !== "usage"),
+                )
+                .filter(
+                  (item) =>
                     !host.direct ||
                     [
                       "appearance",

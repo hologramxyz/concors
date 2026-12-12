@@ -172,7 +172,7 @@ function MobileWorkspaceContent({
     host.target.paneId ||
     host.target.sessionId ||
     host.direct ||
-    !host.me
+    !host.me?.user.teamPilot
       ? null
       : // Signed in, the team's board is the front page; the team's agents replaced Supervisor.
         { kind: "teams" },
@@ -604,7 +604,7 @@ function MobileWorkspaceContent({
   useCommand("focus-down", commandsAvailable && !!pane, () => cycleTab(1));
   return (
     <TeamProvider
-      user={host.direct ? null : (host.me?.user.id ?? null)}
+      user={!host.direct && host.me?.user.teamPilot ? host.me.user.id : null}
       onOpen={() => {
         setPage({ kind: "teams" });
         setSidebarOpen(false);
@@ -613,7 +613,6 @@ function MobileWorkspaceContent({
         setSidebarOpen(false);
         openSettings("team");
       }}
-      allowCheckout={false}
     >
       <TeamActionRunner machine={host.machineId ?? ""} workspace={workspace} />
       <ColorThemeProvider

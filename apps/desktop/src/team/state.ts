@@ -89,19 +89,18 @@ export function useTeamState({
   user,
   open,
   openSettings,
-  allowCheckout,
 }: {
   user: string | null;
   open: () => void;
-  /** Settings → Team: the team, its people, bots and the person's credits. */
+  /** Settings → Team: the team, its people and bots. */
   openSettings: () => void;
-  /** The phone app spends credits bought on desktop. */
-  allowCheckout: boolean;
 }) {
   const drafts = useMemo(() => draftStore(user), [user]);
-  const home = useApiResource("team-home", () => api.teamHome(), { enabled: !!user });
+  const home = useApiResource("team-home:" + user, () => api.teamHome(), { enabled: !!user });
   const [selected, setSelected] = useState<string | null>(null);
-  const team = home.data?.teams.find((t) => t.id === selected) ?? home.data?.teams[0];
+  const team = user
+    ? (home.data?.teams.find((t) => t.id === selected) ?? home.data?.teams[0])
+    : undefined;
   const id = team?.id ?? "";
   const data = useApiResource("team:" + id, () => api.teamView(id), { enabled: !!user && !!id });
   const [place, setPlace] = useState<Place>({ section: "tasks" });
@@ -172,7 +171,6 @@ export function useTeamState({
     markSeen,
     drafts,
     openSettings,
-    allowCheckout,
   };
 }
 export const TeamContext = createContext<ReturnType<typeof useTeamState> | null>(null);

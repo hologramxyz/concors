@@ -1,5 +1,6 @@
 import {
   Bell,
+  ChartNoAxesColumn,
   Info,
   CreditCard,
   KeyRound,
@@ -28,6 +29,7 @@ export type SettingsPage =
   | "machines"
   | "billing"
   | "team"
+  | "usage"
   | "schedules"
   | "webhooks"
   | "ssh-keys"
@@ -55,6 +57,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     label: "Personal",
     items: [
       ACCOUNT_SETTINGS_ITEM,
+      { page: "usage", label: "Usage", icon: ChartNoAxesColumn },
       { page: "appearance", label: "Appearance", icon: Palette },
       { page: "shortcuts", label: "Shortcuts", icon: Keyboard },
       { page: "notifications", label: "Notifications", icon: Bell },
@@ -64,7 +67,6 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     label: "Workspace",
     items: [
       { page: "machines", label: "Machines", icon: Cloud },
-      // The team's people and agents, and the credits this person's agents spend.
       { page: "team", label: "Team", icon: UsersRound },
       { page: "schedules", label: "Schedules", icon: Clock },
       { page: "webhooks", label: "Webhooks", icon: Webhook },

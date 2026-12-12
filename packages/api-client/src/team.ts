@@ -5,10 +5,13 @@ export const teamHome = z.object({
   teams: z.array(entry.extend({ owner: id.nullable() })),
   invitations: z.array(entry),
   models: z.array(z.string()),
-  checkoutAvailable: z.boolean(),
+  turnReserve: z.number(),
+  spent: z.number(),
+  held: z.number(),
   micros: z.number(),
   ledger: z.array(
     z.object({
+      bot: z.string(),
       model: z.string(),
       at: z.string(),
       status: z.string(),
@@ -159,6 +162,7 @@ export const roomView = z.object({
       deletedAt: z.string().nullish(),
       threadId: id.nullable().default(null),
       text: z.string(),
+      followUpNeedsCredits: z.boolean().optional(),
       cards: z.array(teamCard).default([]),
       createdAt: z.string(),
     }),
@@ -211,6 +215,7 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
     topic: z.string().max(250).optional(),
     description: z.string().max(1000).optional(),
     visibility: z.enum(["public", "private"]).optional(),
+    expectedVisibility: z.enum(["public", "private"]).optional(),
   }),
   z.object({ kind: z.literal("add"), roomId: z.uuid(), people, bots }),
   z.object({

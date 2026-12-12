@@ -387,21 +387,29 @@ export function TeamConversation({
           .matchAll(/(?:^|\s)@((?:bot:)?[\p{L}\p{M}\p{N}_'-]+)/giu),
       ].map((m) => m[1]?.toLowerCase()),
     );
-    const targetsBot =
-      !!bot ||
-      view.bots.some(
-        (b) =>
-          room.bots.includes(b.id) &&
-          (handles.has("bot:" + b.name) ||
-            (handles.has(b.name) &&
-              !view.members.some(
-                (m) =>
-                  (room.visibility === "public" || room.people.includes(m.id)) &&
-                  m.name.trim().split(/\s+/)[0]?.toLowerCase() === b.name,
-              ))),
+    const botCount = bot
+      ? 1
+      : view.bots.filter(
+          (b) =>
+            room.bots.includes(b.id) &&
+            (handles.has("bot:" + b.name) ||
+              (handles.has(b.name) &&
+                !view.members.some(
+                  (m) =>
+                    (room.visibility === "public" || room.people.includes(m.id)) &&
+                    m.name.trim().split(/\s+/)[0]?.toLowerCase() === b.name,
+                ))),
+        ).length;
+    const info = home.data;
+    if (botCount && info && info.micros < info.turnReserve * botCount) {
+      setError(
+        "You need $0.25 available per bot. Check Settings → Usage or ask the pilot operator for credits.",
       );
+      void home.refresh();
+      return;
+    }
     const binding =
-      project && targetsBot
+      project && botCount
         ? { machine, project: project.id, layout: workspaceContext(project) }
         : null;
     const ref = threadId ? threadRetry : retry;
@@ -634,6 +642,12 @@ export function TeamConversation({
             )
           )}
           <MessageCards cards={cardsOf(m)} {...cardProps} />
+          {m.followUpNeedsCredits && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Only you can see this. The bot couldn’t follow up because you have insufficient
+              credits. Check Settings → Usage.
+            </p>
+          )}
           <ReactionBar
             entries={reactions}
             user={user}

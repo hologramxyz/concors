@@ -19,6 +19,7 @@ import { BillingSection } from "@/settings/billing-section";
 import type { SettingsPage } from "@/settings/navigation";
 import { SshKeysSection } from "@/settings/ssh-keys-section";
 import { ShortcutSettings } from "@/settings/shortcut-settings";
+import { UsageSettings } from "@/team/usage";
 import { TeamSettings } from "@/team/forms";
 import { TeamContext } from "@/team/state";
 import type { ThemePreference } from "@/theme/use-theme";
@@ -75,7 +76,6 @@ export function SettingsView({
   onSetActiveOrganization,
 }: SettingsViewProps) {
   const organization = auth ? activeOrganization(auth) : undefined;
-  // Teams need the signed-in app around them; anywhere else the page says how to get there.
   const teams = useContext(TeamContext);
   let content: ReactNode;
 
@@ -135,17 +135,9 @@ export function SettingsView({
         <BillingSection key={`billing-${organization?.id ?? ""}`} organization={organization} />
       );
       break;
+    case "usage":
     case "team":
-      content =
-        auth && teams?.user ? (
-          <TeamSettings />
-        ) : (
-          <SignInRequired
-            title="Team"
-            description="A team shares a task board, channels and agents. Sign in to start one or join one."
-            onSignIn={onSignIn}
-          />
-        );
+      content = teams?.user ? page === "usage" ? <UsageSettings /> : <TeamSettings /> : null;
       break;
     case "schedules":
     case "webhooks":

@@ -132,8 +132,9 @@ function ArtifactsPage({ view, open }: { view: TeamView | null; open: string | u
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-4xl px-3 py-4 sm:px-6 sm:py-6">
           <p className="mb-5 text-ui text-muted-foreground">
-            What chats make: previews running on this machine, and the links and notes your team’s
-            bots share. A link opens with the access its own host requires.
+            {view
+              ? "Previews running on this machine and links and notes shared by your team’s bots."
+              : "Previews running on this machine."}
           </p>
           <h2 className="mb-2 text-ui font-semibold">Yours</h2>
           <RunningPreviews />

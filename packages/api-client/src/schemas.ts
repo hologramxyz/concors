@@ -13,6 +13,7 @@ export const ApiUserSchema = z.object({
   name: z.string(),
   email: z.string(),
   emailVerified: z.boolean(),
+  teamPilot: z.boolean().optional(),
   image: z
     .string()
     .nullish()

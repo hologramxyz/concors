@@ -737,9 +737,6 @@ export class ApiClient {
       })
     ).data;
   }
-  async buyTeamCredits() {
-    return (await this.#request("POST", "/api/v1/team/credits", { schema: RedirectSchema })).data;
-  }
   async teamView(id: string) {
     return (
       await this.#request("GET", "/api/v1/team/" + encodeURIComponent(id), { schema: teamView })

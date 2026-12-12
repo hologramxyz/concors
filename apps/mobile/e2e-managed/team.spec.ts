@@ -6,7 +6,7 @@ test("the signed-in phone opens a team board and sends a channel message through
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await signedIn(page);
+  await signedIn(page, undefined, undefined, { teamPilot: true });
   await managedHost(page, true);
   const team = crypto.randomUUID(),
     room = crypto.randomUUID(),
@@ -58,7 +58,9 @@ test("the signed-in phone opens a team board and sends a channel message through
         teams: [{ id: team, name: "Studio", owner: "e2e-user" }],
         invitations: [],
         models: [],
-        checkoutAvailable: false,
+        held: 0,
+        spent: 0,
+        turnReserve: 250000,
         micros: 0,
         ledger: [],
       },
