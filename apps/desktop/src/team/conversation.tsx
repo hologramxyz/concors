@@ -8,14 +8,13 @@ import {
   Bookmark,
   Pin,
   BellOff,
-  ChevronDown,
   ChevronRight,
   Hash,
   Info,
   Lock,
   Palette,
   Search,
-  Settings2,
+  Settings,
   UserPlus,
   X,
 } from "lucide-react";
@@ -788,29 +787,14 @@ export function TeamConversation({
           <PersonAvatar id={peer?.id ?? id} name={name} image={peer?.image} size={20} />
         )
       }
-      title={
-        room.kind === "channel" ? (
-          <button
-            type="button"
-            onClick={() => setChannelSettings("about")}
-            className="inline-flex max-w-full items-center gap-1 rounded-md px-1 py-0.5 text-left hover:bg-muted"
-            aria-label={`Channel settings for ${name}`}
-          >
-            <span className="truncate">{name}</span>
-            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-            {notif === "muted" && (
-              <BellOff
-                className="size-3.5 shrink-0 text-muted-foreground"
-                aria-label="Notifications muted"
-              />
-            )}
-          </button>
-        ) : (
-          name
-        )
-      }
-      detail={room.kind === "channel" && room.topic ? room.topic : undefined}
+      title={name}
     >
+      {room.kind === "channel" && notif === "muted" && (
+        <BellOff
+          className="size-3.5 shrink-0 text-muted-foreground"
+          aria-label="Notifications muted"
+        />
+      )}
       <Button
         size="icon-sm"
         variant="ghost"
@@ -897,7 +881,7 @@ export function TeamConversation({
                 title="Channel settings"
                 onClick={() => setChannelSettings("about")}
               >
-                <Settings2 className="size-4" />
+                <Settings className="size-4" />
               </Button>
             </>
           ) : (

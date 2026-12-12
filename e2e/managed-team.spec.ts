@@ -269,7 +269,14 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await settingsDialog.getByRole("button", { name: "Save changes" }).click();
     await expect(settingsDialog.getByRole("status")).toContainText("Saved");
     await settingsDialog.getByRole("button", { name: "Close", exact: true }).first().click();
-    await expect(page.locator("header").first()).toContainText("Shipping v1 checklist");
+    const header = page.locator("header").filter({ has: button(page, "Channel settings") });
+    await expect(header).not.toContainText("Shipping v1 checklist");
+    await expect(header.getByRole("button").last()).toHaveAccessibleName("Channel settings");
+    await header.getByRole("heading", { name: "shipping", exact: true }).click();
+    await expect(settingsDialog).toHaveCount(0);
+    await button(page, "Channel settings").click();
+    await expect(settingsDialog.getByLabel("Topic")).toHaveValue("Shipping v1 checklist");
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Search conversation", exact: true }).click();
     await page.getByLabel("Search messages").fill("Looks good");
     await expect(page.locator("[data-team-search]")).toContainText("1 match");
