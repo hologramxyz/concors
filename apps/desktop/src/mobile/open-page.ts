@@ -1,0 +1,5 @@
+/** The phone has no browser to hand a page to from here yet. */
+export const canOpenPages = false;
+export async function openPage(_name: string, _page: Promise<string>): Promise<void> {
+  throw new Error("Open this page from the desktop app.");
+}

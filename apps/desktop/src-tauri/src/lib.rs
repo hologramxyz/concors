@@ -15,6 +15,7 @@ mod downloads;
 mod menu;
 mod microphone;
 mod notifications;
+mod pages;
 mod sign_in;
 mod sound;
 mod ssh_key;
@@ -75,6 +76,7 @@ pub fn run() {
             update::app_installation,
             update::install_app_update,
             downloads::save_download,
+            pages::open_page,
             title_bar::title_bar_double_click,
         ])
         .build(tauri::generate_context!())

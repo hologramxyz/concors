@@ -129,6 +129,8 @@ interface Runtime {
   closed: boolean;
   cancelledTurn: string | null;
   reloadWhenIdle: boolean;
+  /** Whether this CLI has reported its mode yet: its first report is only where it starts. */
+  modeReported?: boolean;
   /** Sub-agent rows still working in the background, by item id; the CLI must stay up for them. */
   background: Set<string>;
   /**
@@ -603,6 +605,11 @@ export class AgentManager {
           await provider.request(info.threadId ? "thread/resume" : "thread/start", {
             ...options,
             ...(info.threadId ? { threadId: info.threadId } : {}),
+            // ACP numbers turns by counting, and a replay can count fewer than were shown (see
+            // the ACP provider): new turns go on after the highest number this chat already used.
+            ...(info.threadId && (info.engine ?? info.provider) === "acp"
+              ? { turnFloor: this.#store.highestNativeTurn(info.id, `acp:${info.threadId}:`) }
+              : {}),
           }),
         );
       } catch (error) {
@@ -707,11 +714,26 @@ export class AgentManager {
       // session). The first read of a chat starts its provider, so it replays before answering.
       const replay = { changed: false };
       this.#quiet.set(id, replay);
+      // ACP has no turn or message IDs, so both are numbered by counting (see the ACP provider),
+      // and a count can drift from the agent's own: agy ends a prompt as soon as a steer arrives,
+      // streams both answers as one, then saves them as two turns. Matched by number, a replay
+      // copied old answers to the bottom of the chat and wrote over the latest ones. A turn this
+      // chat recorded as it happened keeps what it showed; the replay only completes a message
+      // the chat never saw finish.
+      const counted = (info.engine ?? info.provider) === "acp";
       try {
         this.#store.transaction(() => {
-          for (const turn of response.thread.turns)
-            for (const raw of turn.items)
-              this.lifecycle(id, this.#store.nativeTurn(id, turn.id), raw, true);
+          for (const turn of response.thread.turns) {
+            const turnId = this.#store.nativeTurn(id, turn.id);
+            const recorded = counted && turnId !== turn.id;
+            for (const raw of turn.items) {
+              if (recorded) {
+                const saved = this.#store.agentItem(id, String(ObjectValue.parse(raw)["id"]));
+                if (!saved || saved.status === "completed") continue;
+              }
+              this.lifecycle(id, turnId, raw, true);
+            }
+          }
         });
       } finally {
         this.#quiet.delete(id);
@@ -2540,9 +2562,20 @@ export class AgentManager {
     }
     if (method === "session/controls/updated") {
       const controls = withClear(AgentControlsSchema.parse(params["controls"]), clearKey(info));
+      // A CLI starts in its own default mode (Claude in Always ask, agy in its saved Agent Mode),
+      // and the chat's next turn applies the mode chosen for it. So a freshly started CLI's mode
+      // names the chat's mode only when none was chosen; after that, only a change the agent made
+      // itself does, such as Claude leaving Plan once its plan is approved.
+      const runtime = this.#runtimes.get(id);
+      const started = !runtime?.modeReported;
+      if (runtime && controls.currentMode) runtime.modeReported = true;
+      const adopt =
+        !!controls.currentMode &&
+        (!info.settings?.nativeMode ||
+          (!started && controls.currentMode !== info.controls?.currentMode));
       this.updateQuietly(id, {
         controls,
-        ...(controls.currentMode
+        ...(adopt
           ? {
               settings: { ...(info.settings ?? defaultSettings), nativeMode: controls.currentMode },
             }

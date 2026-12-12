@@ -100,12 +100,16 @@
   --secondary: var(--raised-fill);
   --secondary-foreground: var(--foreground);
   --muted: var(--raised-fill);
-  --muted-foreground: #65665f;
+  /* At least 4.5:1 (WCAG AA) on the page, the sidebar and the raised fills over both; the Storybook
+     story tests check it. */
+  --muted-foreground: #545550;
   /* Selected and raised surfaces. Tinted from the theme's own text color, so any theme and surface works. */
   --raised-fill: color-mix(in srgb, var(--foreground) 12%, transparent);
   --accent: oklch(0.955 0 0);
   --accent-foreground: var(--foreground);
-  --destructive: oklch(0.6 0.2 25);
+  /* Dark enough for 4.5:1 as text on its own 10% tint (destructive buttons and badges) and on the
+     page; oklch(0.6 …) read 3.3:1 there. */
+  --destructive: oklch(0.5 0.2 25);
   --border: #d3d3cb;
   --input: #d3d3cb;
   --ring: var(--foreground);

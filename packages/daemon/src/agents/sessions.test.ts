@@ -257,6 +257,42 @@ it("streams one shared turn, reconnects without replay, persists history and res
   expect(providers).toHaveLength(2);
   expect(TestAgentProvider.turns).toBe(count + 1);
 });
+it("keeps a chat's chosen permission mode when its CLI starts again", async () => {
+  // Claude starts every session in Always ask, and agy in its own saved mode; reopening Concors
+  // started a new CLI, whose report replaced the mode the chat had been set to.
+  const { a, id } = await setup();
+  const modes = [
+    { id: "default", label: "Always ask" },
+    { id: "acceptEdits", label: "Accept edits" },
+  ];
+  const report = async (currentMode: string) => {
+    const provider = providers.at(-1)!;
+    const controls = (await provider.request("session/controls")) as Record<string, unknown>;
+    provider.emit("session/controls/updated", { controls: { ...controls, modes, currentMode } });
+  };
+  await report("default");
+  // With nothing chosen yet, the mode a new chat starts in is its mode.
+  await expect.poll(() => a.agents[0]?.settings?.nativeMode).toBe("default");
+  const configured = await action(a, {
+    kind: "configure",
+    sessionId: id,
+    expectedRevision: a.agents[0]!.revision,
+    settings: { ...a.agents[0]!.settings!, nativeMode: "acceptEdits" },
+  });
+  expect(configured.outcome.status).toBe("ok");
+  a.disconnect();
+  await server!.close();
+  const next = await open(await boot());
+  expect((await action(next, { kind: "read", sessionId: id })).outcome.status).toBe("ok");
+  await expect.poll(() => providers.length).toBe(2);
+  await report("default");
+  await expect.poll(() => next.agents[0]?.controls?.currentMode).toBe("default");
+  expect(next.agents[0]?.settings?.nativeMode).toBe("acceptEdits");
+  // A change the agent makes itself, such as leaving Plan once a plan is approved, still counts.
+  await report("acceptEdits");
+  await report("default");
+  await expect.poll(() => next.agents[0]?.settings?.nativeMode).toBe("default");
+});
 it("persists each interleaved delta with a stable position and a new revision", async () => {
   const { a, b, id } = await setup();
   await action(a, { kind: "send", sessionId: id, text: "hold the stream" });

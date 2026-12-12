@@ -14,10 +14,13 @@ import {
   type SessionNotification,
   type Client,
   type RequestPermissionRequest,
+  type StopReason,
 } from "@agentclientprotocol/sdk";
 import {
+  SUB_AGENT_STEPS,
   subscriptionEngine,
   unsupportedPlanUsage,
+  type AgentActivityStep,
   type AgentBilling,
   type AgentPlanUsage,
   type ProviderConfig,
@@ -83,6 +86,11 @@ export class AcpProvider extends EventProvider {
   private history: NativeTurn[] = [];
   private turnIndex = 0;
   private messageIndex = 0;
+  /**
+   * Whether this turn wrote a message or ran a tool, so one that ends with neither says so. Unset
+   * for a slash command, which may rightly answer with nothing.
+   */
+  private replied = true;
   private thoughtIndex = 0;
   private lastUpdate = "";
   private commandsReceived = false;
@@ -99,6 +107,116 @@ export class AcpProvider extends EventProvider {
     this.messageIndex = 0;
     this.thoughtIndex = 0;
     this.tools.clear();
+    this.subAgents = null;
+  }
+  /**
+   * The sub-agents agy started in this turn. `invoke_subagent` returns at once, as each works in
+   * the background, and the steps they take come through this session under tool call IDs
+   * prefixed with their own conversation's (`<conversation>:call_…`). Nothing ties a conversation
+   * to the call that started it, so the turn's sub-agents share one row, each conversation with
+   * its own steps, rather than a guess at which step belongs to which role.
+   */
+  private subAgents: {
+    id: string;
+    launched: { call: string; role: string; prompt: string }[];
+    conversations: string[];
+    steps: AgentActivityStep[];
+    failed: boolean;
+  } | null = null;
+  /** Routes agy's sub-agent calls and steps to the turn's sub-agent row; false for other tools. */
+  private subAgentUpdate(
+    id: string,
+    tool: Record<string, unknown>,
+    emit: (item: Record<string, unknown>, done?: boolean) => void,
+  ): boolean {
+    if (!this.antigravity) return false;
+    if (tool["name"] === "invoke_subagent") {
+      const input = object(tool["rawInput"] ?? {});
+      this.subAgents ??= { id, launched: [], conversations: [], steps: [], failed: false };
+      if (!this.subAgents.launched.some((a) => a.call === id))
+        this.subAgents.launched.push({
+          call: id,
+          role: string(input["Role"]),
+          prompt: string(input["Prompt"]),
+        });
+      if (tool["status"] === "failed") this.subAgents.failed = true;
+      this.showSubAgents(emit);
+      return true;
+    }
+    const split = id.lastIndexOf(":");
+    const group = this.subAgents;
+    if (split <= 0 || !group) return false;
+    const conversation = id.slice(0, split);
+    if (!group.conversations.includes(conversation)) group.conversations.push(conversation);
+    const input = object(tool["rawInput"] ?? {});
+    const step: AgentActivityStep = {
+      id: id.slice(-200),
+      title: (string(tool["name"]) || string(tool["kind"]) || "Tool").slice(0, 100),
+      text: (
+        string(input["CommandLine"]) ||
+        string(input["command"]) ||
+        string(input["path"]) ||
+        string(tool["title"])
+      ).slice(0, 300),
+      status:
+        tool["status"] === "completed"
+          ? "completed"
+          : tool["status"] === "failed"
+            ? "failed"
+            : "running",
+      childId: conversation.slice(0, 200),
+    };
+    const known = group.steps.find((s) => s.id === step.id);
+    if (known) Object.assign(known, step);
+    else group.steps = [...group.steps, step].slice(-SUB_AGENT_STEPS);
+    this.showSubAgents(emit);
+    return true;
+  }
+  private showSubAgents(
+    emit: (item: Record<string, unknown>, done?: boolean) => void,
+    end?: "completed" | "failed" | "interrupted",
+  ) {
+    const group = this.subAgents;
+    if (!group) return;
+    // A replayed sub-agent is one that has finished.
+    const status = end ?? (group.failed ? "failed" : this.loading ? "completed" : undefined);
+    // Sub-agents that have taken no step yet are listed too, under the call that started them.
+    const children = [
+      ...group.conversations,
+      ...group.launched.slice(group.conversations.length).map((a) => a.call),
+    ];
+    const single = group.launched.length === 1 ? group.launched[0] : undefined;
+    emit(
+      {
+        id: group.id,
+        type: "collabAgentToolCall",
+        tool: "invoke_subagent",
+        agentType: (single ? single.role : `${group.launched.length} sub-agents`).slice(0, 100),
+        prompt: single
+          ? single.prompt
+          : group.launched.map((a) => a.role || "Sub-agent").join(", "),
+        receiverThreadIds: children.map((child) => child.slice(0, 200)),
+        agentsStates: Object.fromEntries(
+          children.map((child) => [
+            child.slice(0, 200),
+            { status: status ?? "running", message: null },
+          ]),
+        ),
+        activity: group.steps,
+        status: status ?? "inProgress",
+      },
+      !!status,
+    );
+  }
+  /** agy waits for its sub-agents before it ends a turn, so they are done when it ends. */
+  protected override finish(error?: string) {
+    if (this.turnId)
+      this.showSubAgents(
+        (item, done) => this.item(item, done),
+        error ? "failed" : this.interrupted ? "interrupted" : "completed",
+      );
+    this.subAgents = null;
+    super.finish(error);
   }
   private terminals = new Map<
     string,
@@ -558,6 +676,7 @@ export class AcpProvider extends EventProvider {
       } else this.item(item, done);
     };
     if (update.sessionUpdate === "agent_message_chunk" && update.content.type === "text") {
+      if (update.content.text.trim()) this.replied = true;
       this.responseId ||= this.identity("message", ++this.messageIndex);
       this.responseText += update.content.text;
       emit({ id: this.responseId, type: "agentMessage", text: this.responseText }, false);
@@ -568,10 +687,12 @@ export class AcpProvider extends EventProvider {
       emit({ id: this.thoughtId, type: "reasoning", summary: [this.thoughtText] }, false);
     }
     if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") {
+      this.replied = true;
       this.responseId = "";
       this.responseText = "";
       const tool = { ...this.tools.get(update.toolCallId), ...object(update) };
       this.tools.set(update.toolCallId, tool);
+      if (this.subAgentUpdate(update.toolCallId, tool, emit)) return;
       const content = array(tool["content"]).map(object),
         done = tool["status"] === "completed" || tool["status"] === "failed";
       const diffs = content.filter((c) => c["type"] === "diff");
@@ -801,6 +922,12 @@ export class AcpProvider extends EventProvider {
       } finally {
         this.loading = false;
       }
+      // agy's replay runs consecutive user messages together, as after a prompt that got no
+      // reply (an interrupted one, or Gemini's empty answers), and it marks no boundary between
+      // them, so it can count fewer turns than were shown. Numbered from that count, the next
+      // replies took the IDs of earlier ones and replaced them far up the chat, and nothing new
+      // appeared. The chat says how far it got; new turns continue after that.
+      this.turnIndex = Math.max(this.turnIndex, Number(p["turnFloor"]) || 0);
       this.checkBilling();
       if (
         ["acp-cursor", "acp-kiro", "acp-trae"].includes(this.config.id) &&
@@ -913,6 +1040,7 @@ export class AcpProvider extends EventProvider {
     }
     const prompt = await this.promptBlocks(p);
     this.resetText();
+    this.replied = method !== "turn/start";
     this.turnIndex++;
     const result = this.begin(),
       turnId = this.turnId;
@@ -967,11 +1095,33 @@ export class AcpProvider extends EventProvider {
         if (!current()) return;
         if (response.stopReason === "cancelled") this.interrupted = true;
         this.flushText();
-        this.finish();
+        this.finish(this.interrupted ? undefined : this.silence(response.stopReason));
       })
       .catch((error: Error) => {
         if (current()) this.finish(error.message);
+        // agy's process for this session exited (as when it runs out of memory): the session is
+        // gone from this connection, and every later prompt would fail with "Session not found".
+        // Ending this agent lets the chat's next prompt resume the session in a fresh one.
+        if (/exited unexpectedly|Session not found/i.test(String(error.message)))
+          this.fail(new Error(error.message));
       });
+  }
+  /**
+   * Why a turn ended short of the reply it was asked for. The model can decline, run out of output
+   * or send back nothing at all (as Gemini sometimes does); the turn otherwise ends in silence,
+   * which looks like the chat hanging.
+   */
+  private silence(stop: StopReason): string | undefined {
+    const name = this.config.label;
+    if (stop === "refusal")
+      return `${name}'s model declined to answer. Rephrase the message, or try another model.`;
+    if (stop === "max_tokens")
+      return `${name} stopped because the reply reached the model's output limit. Send "continue" to carry on.`;
+    if (stop === "max_turn_requests")
+      return `${name} stopped because this turn reached its limit of model requests. Send "continue" to carry on.`;
+    if (!this.replied)
+      return `${name}'s model sent back an empty reply. This is usually temporary on the model's side: send the message again, or switch model.`;
+    return undefined;
   }
   /** Completes the message and thought being written, so what follows starts new ones. */
   private flushText() {

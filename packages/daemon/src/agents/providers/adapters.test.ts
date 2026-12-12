@@ -5,6 +5,8 @@ import {
   PROTOCOL_VERSION,
   RequestError,
   type PromptRequest,
+  type SessionNotification,
+  type StopReason,
 } from "@agentclientprotocol/sdk";
 import { AcpProvider } from "./acp.ts";
 import { EventEmitter } from "node:events";
@@ -1406,6 +1408,304 @@ it("steers Antigravity's running turn with a message sent while it works", async
     ]);
   }
 });
+it("says why an Antigravity turn ended without a reply, instead of ending in silence", async () => {
+  // Gemini sometimes ends a turn with only a thought, or declines: the chat looked like it hung.
+  const process = child();
+  const replies: (() => Promise<StopReason>)[] = [];
+  new AgentSideConnection(
+    (client) => {
+      const update = (sessionUpdate: "agent_message_chunk" | "agent_thought_chunk", text: string) =>
+        client.sessionUpdate({
+          sessionId: "s1",
+          update: { sessionUpdate, content: { type: "text", text } },
+        });
+      replies.push(
+        async () => (await update("agent_thought_chunk", "Considering the request."), "end_turn"),
+        async () => "refusal",
+        async () => (await update("agent_message_chunk", "Part of an answer"), "max_tokens"),
+        async () => (await update("agent_message_chunk", "Hello!"), "end_turn"),
+      );
+      return {
+        initialize: async () => ({
+          protocolVersion: PROTOCOL_VERSION,
+          agentCapabilities: {},
+          authMethods: [],
+        }),
+        authenticate: async () => ({}),
+        newSession: async () => ({ sessionId: "s1" }),
+        cancel: async () => {
+          /* Not exercised. */
+        },
+        prompt: async () => ({ stopReason: await replies.shift()!() }),
+      };
+    },
+    ndJsonStream(
+      Writable.toWeb(process.stdout as PassThrough),
+      Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+    ),
+  );
+  const provider = new AcpProvider(
+    tmpdir(),
+    async () => ({ decision: "decline" }),
+    { id: "antigravity", label: "Antigravity", engine: "acp", command: ["fixture"], enabled: true },
+    () => process,
+  );
+  const { notifications } = observe(provider);
+  await provider.initialize();
+  await provider.request("thread/start", {});
+  const ends: unknown[] = [];
+  for (let i = 0; i < 4; i++) {
+    await provider.request("turn/start", turn);
+    await expect
+      .poll(() => notifications.filter((n) => n.method === "turn/completed").length)
+      .toBe(i + 1);
+    const ended = object(
+      notifications.filter((n) => n.method === "turn/completed")[i]!.params["turn"],
+    );
+    ends.push([ended["status"], object(ended["error"] ?? {})["message"]]);
+  }
+  expect(ends).toEqual([
+    [
+      "failed",
+      "Antigravity's model sent back an empty reply. This is usually temporary on the model's side: send the message again, or switch model.",
+    ],
+    [
+      "failed",
+      "Antigravity's model declined to answer. Rephrase the message, or try another model.",
+    ],
+    [
+      "failed",
+      'Antigravity stopped because the reply reached the model\'s output limit. Send "continue" to carry on.',
+    ],
+    ["completed", undefined],
+  ]);
+});
+
+it("gives up an Antigravity session whose process exited, so the next prompt resumes it", async () => {
+  const process = child();
+  new AgentSideConnection(
+    () => ({
+      initialize: async () => ({
+        protocolVersion: PROTOCOL_VERSION,
+        agentCapabilities: {},
+        authMethods: [],
+      }),
+      authenticate: async () => ({}),
+      newSession: async () => ({ sessionId: "s1" }),
+      cancel: async () => {
+        /* Not exercised. */
+      },
+      // As agy's front answers once the worker serving the session dies.
+      prompt: async () => {
+        throw new RequestError(
+          -32603,
+          "The Antigravity process serving this session exited unexpectedly",
+        );
+      },
+    }),
+    ndJsonStream(
+      Writable.toWeb(process.stdout as PassThrough),
+      Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+    ),
+  );
+  const provider = new AcpProvider(
+    tmpdir(),
+    async () => ({ decision: "decline" }),
+    { id: "antigravity", label: "Antigravity", engine: "acp", command: ["fixture"], enabled: true },
+    () => process,
+  );
+  const failures: string[] = [];
+  provider.onFailure((error) => failures.push(error.message));
+  const { notifications } = observe(provider);
+  await provider.initialize();
+  await provider.request("thread/start", {});
+  await provider.request("turn/start", turn);
+  await expect
+    .poll(() => failures)
+    .toEqual(["The Antigravity process serving this session exited unexpectedly"]);
+  expect(
+    object(notifications.find((n) => n.method === "turn/completed")!.params["turn"])["status"],
+  ).toBe("failed");
+});
+
+it("shows Antigravity's sub-agents as sub-agent rows holding the steps each one took", async () => {
+  // As agy 1.5.28 reports them: `invoke_subagent` returns at once, and each sub-agent's steps
+  // come through the session under IDs prefixed with its own conversation's.
+  const process = child();
+  new AgentSideConnection(
+    (client) => {
+      const update = (u: Record<string, unknown>) =>
+        client.sessionUpdate({ sessionId: "s1", update: u as SessionNotification["update"] });
+      const invoke = async (id: string, role: string) => {
+        const call = {
+          toolCallId: id,
+          kind: "other",
+          title: "Run invoke_subagent",
+          name: "invoke_subagent",
+          rawInput: { Prompt: `${role}: count the files`, Role: role, TypeName: "self" },
+        };
+        await update({ ...call, sessionUpdate: "tool_call", status: "in_progress" });
+        await update({ ...call, sessionUpdate: "tool_call_update", status: "completed" });
+      };
+      const step = async (id: string, command: string, status: string) =>
+        update({
+          sessionUpdate: status === "pending" ? "tool_call" : "tool_call_update",
+          toolCallId: id,
+          kind: "execute",
+          name: "run_command",
+          title: command,
+          rawInput: { CommandLine: command },
+          status,
+        });
+      return {
+        initialize: async () => ({
+          protocolVersion: PROTOCOL_VERSION,
+          agentCapabilities: {},
+          authMethods: [],
+        }),
+        authenticate: async () => ({}),
+        newSession: async () => ({ sessionId: "s1" }),
+        cancel: async () => {
+          /* Not exercised. */
+        },
+        prompt: async () => {
+          await invoke("call_a", "File Counter");
+          await invoke("call_b", "Reviewer");
+          await step("conv-a:call_1", "ls -la", "pending");
+          await step("conv-b:call_1", "git diff", "pending");
+          await step("conv-a:call_1", "ls -la", "completed");
+          await step("conv-b:call_1", "git diff", "failed");
+          await step("call_main", "echo main", "pending");
+          await step("call_main", "echo main", "completed");
+          await update({
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "There are 0 files." },
+          });
+          return { stopReason: "end_turn" as const };
+        },
+      };
+    },
+    ndJsonStream(
+      Writable.toWeb(process.stdout as PassThrough),
+      Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+    ),
+  );
+  const provider = new AcpProvider(
+    tmpdir(),
+    async () => ({ decision: "accept" }),
+    { id: "antigravity", label: "Antigravity", engine: "acp", command: ["fixture"], enabled: true },
+    () => process,
+  );
+  const { notifications } = observe(provider);
+  await provider.initialize();
+  await provider.request("thread/start", {});
+  await provider.request("turn/start", turn);
+  await expect
+    .poll(() => notifications.filter((n) => n.method === "turn/completed").length)
+    .toBe(1);
+  const items = notifications
+    .filter((n) => n.method === "item/started" || n.method === "item/completed")
+    .map((n) => object(n.params["item"]));
+  const last = (id: string) => items.findLast((item) => item["id"] === id);
+  // The main agent's own command stays in the conversation; the sub-agents' do not.
+  expect(items.map((item) => item["id"])).not.toContain("conv-a:call_1");
+  expect(items.map((item) => item["id"])).not.toContain("conv-b:call_1");
+  expect(last("call_main")).toMatchObject({ type: "commandExecution" });
+  // While they run, the row is live although each call returned at once.
+  expect(items.find((item) => item["id"] === "call_a")).toMatchObject({
+    type: "collabAgentToolCall",
+    status: "inProgress",
+    agentType: "File Counter",
+  });
+  // Nothing says which conversation a call started, so the turn's sub-agents share one row,
+  // each conversation with the steps it took.
+  expect(items.map((item) => item["id"])).not.toContain("call_b");
+  expect(last("call_a")).toMatchObject({
+    type: "collabAgentToolCall",
+    agentType: "2 sub-agents",
+    prompt: "File Counter, Reviewer",
+    receiverThreadIds: ["conv-a", "conv-b"],
+    agentsStates: { "conv-a": { status: "completed" }, "conv-b": { status: "completed" } },
+    activity: [
+      { title: "run_command", text: "ls -la", status: "completed", childId: "conv-a" },
+      { title: "run_command", text: "git diff", status: "failed", childId: "conv-b" },
+    ],
+    status: "completed",
+  });
+  expect(
+    notifications.filter(
+      (n) => n.method === "item/completed" && object(n.params["item"])["id"] === "call_a",
+    ),
+  ).toHaveLength(1);
+});
+
+it("numbers a resumed Antigravity session's turns after those the chat already showed", async () => {
+  // agy replays a prompt that got no reply and the one after it as consecutive user messages,
+  // with nothing between them, so the replay counts one turn where the chat showed two.
+  const process = child();
+  new AgentSideConnection(
+    (client) => {
+      const update = (u: Record<string, unknown>) =>
+        client.sessionUpdate({ sessionId: "s1", update: u as SessionNotification["update"] });
+      return {
+        initialize: async () => ({
+          protocolVersion: PROTOCOL_VERSION,
+          agentCapabilities: { loadSession: true },
+          authMethods: [],
+        }),
+        authenticate: async () => ({}),
+        newSession: async () => ({ sessionId: "s1" }),
+        loadSession: async () => {
+          for (const text of ["Write an essay", "Reply exactly: BRAVO"])
+            await update({ sessionUpdate: "user_message_chunk", content: { type: "text", text } });
+          await update({
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "BRAVO" },
+          });
+          return {};
+        },
+        cancel: async () => {
+          /* Not exercised. */
+        },
+        prompt: async () => {
+          await update({
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "DELTA" },
+          });
+          return { stopReason: "end_turn" as const };
+        },
+      };
+    },
+    ndJsonStream(
+      Writable.toWeb(process.stdout as PassThrough),
+      Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+    ),
+  );
+  const provider = new AcpProvider(
+    tmpdir(),
+    async () => ({ decision: "decline" }),
+    { id: "antigravity", label: "Antigravity", engine: "acp", command: ["fixture"], enabled: true },
+    () => process,
+  );
+  const { notifications } = observe(provider);
+  await provider.initialize();
+  const resumed = object(await provider.request("thread/resume", { threadId: "s1", turnFloor: 2 }));
+  expect(object(resumed["thread"])["turns"]).toHaveLength(1);
+  await provider.request("turn/start", turn);
+  await expect
+    .poll(() => notifications.filter((n) => n.method === "turn/completed").length)
+    .toBe(1);
+  expect(notifications.find((n) => n.method === "turn/nativeIdentity")?.params).toMatchObject({
+    nativeTurnId: "acp:s1:3",
+  });
+  expect(
+    notifications
+      .filter((n) => n.method === "item/completed")
+      .map((n) => object(n.params["item"]))
+      .find((item) => item["type"] === "agentMessage"),
+  ).toMatchObject({ id: "acp:s1:3:message:1", text: "DELTA" });
+});
+
 it("learns every Antigravity model's efforts, not only the one agy starts on", async () => {
   const process = child();
   const efforts: Record<string, { options: string[]; current: string }> = {

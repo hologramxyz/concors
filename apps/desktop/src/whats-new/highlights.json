@@ -24,5 +24,33 @@
       "title": "Chats work right after connecting Antigravity",
       "body": "A chat opened before signing in to Antigravity is ready as soon as the account connects."
     }
+  ],
+  "0.20.15": [
+    {
+      "title": "Antigravity sub-agents",
+      "body": "Sub-agents Antigravity starts show as a live sub-agent row, with the steps each one takes, instead of mixing into the chat."
+    },
+    {
+      "title": "Easier-to-read red and grey text",
+      "body": "Delete buttons, error messages and secondary labels have stronger contrast in light mode, so they are easier to read."
+    },
+    {
+      "title": "Antigravity chats stay in order",
+      "body": "Reopening an Antigravity chat no longer brings back old answers at the bottom, and a stalled reply now says why."
+    }
+  ],
+  "0.20.16": [
+    {
+      "title": "Open web pages in your browser",
+      "body": "HTML files the agent makes open in your browser with one click, styles, scripts and images included."
+    },
+    {
+      "title": "Antigravity replies show up",
+      "body": "After reopening an Antigravity chat, new replies appear at the bottom again instead of replacing older ones."
+    },
+    {
+      "title": "The chat keeps your place",
+      "body": "Scrolling a working chat no longer jumps back to the top when its history reloads or loads more."
+    }
   ]
 }
