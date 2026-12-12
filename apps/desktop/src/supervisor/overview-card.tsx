@@ -23,16 +23,20 @@ import { TryAgain } from "./try-again";
 /**
  * A group's mark, the app's own for each state: the yellow dot for Needs you (red for a failure),
  * the working spinner, the review dot for Ready for review, and the step check for Done (a failed
- * turn's cross there). On each group's header and on each of its rows. An empty group's header
+ * turn's cross there; nothing for one stopped before it finished, its slot kept, so only what
+ * finished reads as finished). On each group's header and on each of its rows. An empty group's header
  * says so: Needs you's dot muted, and no spinner for Working, its slot kept so the name holds still.
  */
 export function GroupIcon({
   group,
   failed = false,
+  stopped = false,
   empty = false,
 }: {
   group: OverviewGroup;
   failed?: boolean;
+  /** A chat stopped before it finished: under Done, without the check. */
+  stopped?: boolean;
   /** A header whose group has no chats. */
   empty?: boolean;
 }) {
@@ -46,7 +50,7 @@ export function GroupIcon({
         <SidebarDot dot="done" />
       ) : failed ? (
         <XCircle className="size-3.5 text-destructive" />
-      ) : (
+      ) : stopped ? null : (
         <Check className="size-3.5 text-muted-foreground" />
       )}
     </span>
@@ -103,6 +107,8 @@ export function OverviewCard({
   // The written explanation is the Needs you dialog's alone; asked for here still, as before, so the
   // dialog has it at once. Rows and cards say what each needs in the same short words everywhere.
   const failed = needs?.action === "Failed" || (row.group === "Done" && agent.status === "failed");
+  // Stopped before it finished: under Done, muted, with no check.
+  const stopped = row.group === "Done" && agent.status === "interrupted";
   const explanation = useExplanation(
     agent,
     needs?.action === "Failed" ? "failed" : needs?.action === "Queue paused" ? "paused" : "request",
@@ -363,7 +369,7 @@ export function OverviewCard({
       // by the header's chevron and its gap, so the mark sits under the header's mark and the
       // words start under its label.
       <div className="pointer-events-none relative flex min-w-0 items-start gap-2 py-2 pr-2 pl-8">
-        <GroupIcon group={row.group} failed={failed} />
+        <GroupIcon group={row.group} failed={failed} stopped={stopped} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex min-h-[20px] min-w-0 items-center gap-2">
             {nameLine("flex-1 text-ui")}
@@ -396,7 +402,7 @@ export function OverviewCard({
       // tall; a long name or sentence wraps rather than being cut (from 1280 wide up, never cut).
       <div className="pointer-events-none relative flex min-h-[44px] min-w-0 items-center gap-[12px] px-3.5 py-1 text-ui">
         <span className="-mr-[calc(12px-var(--spacing)*2)] flex shrink-0">
-          <GroupIcon group={row.group} failed={failed} />
+          <GroupIcon group={row.group} failed={failed} stopped={stopped} />
         </span>
         {/* As wide as the widest "Workspace / Chat" on the List needs, from the width it always
             had up to about a third of the List; short of room, back down to the width it had. */}

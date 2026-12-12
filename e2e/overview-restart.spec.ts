@@ -58,6 +58,12 @@ async function listed(page: Page) {
   return { overview: overview.sort(), sidebar: sidebar.length };
 }
 
+/** A chat's List row. */
+const rowOf = (page: Page, chat: string) =>
+  page
+    .locator("[data-overview-list] li[data-overview-card]")
+    .filter({ has: page.locator("[data-overview-name]", { hasText: chat }) });
+
 test("after the agents restart, Overview shows every chat again in its column, as the sidebar and the Supervisor count them", async ({
   page,
 }) => {
@@ -108,6 +114,20 @@ test("after the agents restart, Overview shows every chat again in its column, a
       await expect(group("Done")).toContainText("HUD polish");
       await expect(group("Ready for review")).toContainText("Release editor");
       await expect.poll(needsYouCount(page)).toBe(0);
+      // Stopped before they finished: under Done, muted, saying so, and without the finished
+      // check; a finished chat, once opened, has its check there.
+      for (const chat of ["Game QA", "HUD polish"]) {
+        const row = rowOf(page, chat);
+        await expect(row.locator("[data-overview-sentence]")).toHaveText(
+          "Stopped before it finished",
+        );
+        await expect(row.locator("[data-overview-sentence]")).toHaveClass(/text-muted-foreground/);
+        await expect(row.locator("svg.lucide-check")).toHaveCount(0);
+      }
+      await list.getByRole("button", { name: "Open Release editor" }).click();
+      await overviewNav(page).click();
+      await expect(group("Done")).toContainText("Release editor", { timeout: 20_000 });
+      await expect(rowOf(page, "Release editor").locator("svg.lucide-check")).toHaveCount(1);
       // A chat that asks again is under Needs you, and the Supervisor counts it.
       const sent = await control.requestAgent(
         { kind: "send", sessionId: seeded.tests, text: "Please approve the test command" },

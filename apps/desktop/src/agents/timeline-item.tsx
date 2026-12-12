@@ -1254,6 +1254,7 @@ function ChatCard({
         ? "Ready for review"
         : "Needs you");
   const failed = agent?.status === "failed";
+  const stopped = agent?.status === "interrupted";
   const answerable = group === "Needs you" && !!agent;
   const state = group === "Needs you" ? "Needs you" : group === "Working" ? "Working" : "Finished";
   const files = entry.files ?? row?.files;
@@ -1293,7 +1294,7 @@ function ChatCard({
             {line}
           </span>
         </span>
-        <GroupIcon group={group} failed={failed} />
+        <GroupIcon group={group} failed={failed} stopped={stopped} />
       </button>
       {answerable && agent && (
         <div id={panel}>
@@ -1726,22 +1727,34 @@ function NoticeRow({
 /**
  * The mark Overview gives a chat in each state: the yellow dot while it waits on the person, red
  * for a failure; the spinner while it works; the review dot for a finish nobody has opened; the
- * check once seen.
+ * check once seen; nothing, its slot kept, for a turn stopped before it finished.
  */
-function NoticeMark({ state }: { state: "waiting" | "failed" | "working" | "review" | "done" }) {
+function NoticeMark({
+  state,
+}: {
+  state: "waiting" | "failed" | "working" | "review" | "done" | "stopped";
+}) {
   return state === "waiting" || state === "failed" ? (
     <GroupIcon group="Needs you" failed={state === "failed"} />
   ) : (
     <GroupIcon
       group={state === "working" ? "Working" : state === "review" ? "Ready for review" : "Done"}
+      stopped={state === "stopped"}
     />
   );
 }
 
 /** The mark for a chat's latest update: as Overview has the chat now; an older one is done. */
-function finishedMark(agent: AgentInfo | undefined, latest: boolean, failed: boolean) {
+function finishedMark(
+  agent: AgentInfo | undefined,
+  latest: boolean,
+  failed: boolean,
+  stopped: boolean,
+) {
   if (failed) return "failed" as const;
   if (latest && agent?.status === "working") return "working" as const;
+  // A turn stopped before it finished never shows the finished check.
+  if (stopped) return "stopped" as const;
   return latest && agent && chatDot(agent) === "done" ? ("review" as const) : ("done" as const);
 }
 
@@ -2041,7 +2054,9 @@ function FinishedRow({
   return (
     <NoticeRow
       label={`${chat.label} ${word.toLowerCase()}`}
-      mark={<NoticeMark state={finishedMark(agent, latest, failed)} />}
+      mark={
+        <NoticeMark state={finishedMark(agent, latest, failed, notice.state === "interrupted")} />
+      }
       chat={chat}
       sessionId={notice.sessionId}
       word={word}
