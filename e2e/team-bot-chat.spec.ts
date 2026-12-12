@@ -1,7 +1,7 @@
 import { mockDictation } from "./support/dictation";
 import { expect, signedIn, test } from "./signed-in";
 
-test("a bot DM shows the author only while working and keeps actions on the completed reply", async ({
+test("a bot DM shows just the animated character while working and actions on the reply", async ({
   page,
   context,
 }, testInfo) => {
@@ -136,12 +136,20 @@ test("a bot DM shows the author only while working and keeps actions on the comp
     window.testDictation.end();
   });
   const working = log.locator("[data-team-working]");
-  await expect(working).toContainText("@chief");
-  await expect(working.locator("[data-bot-working]")).toBeVisible();
+  const thinking = working.locator("[data-bot-working]");
+  await expect(thinking).toBeVisible();
+  await expect(thinking).toHaveAttribute("data-character-state", "thinking");
+  await expect(working).toHaveAccessibleName("Agent is working");
+  await expect(working).toHaveText("");
+  await expect(working.locator(".team-typing")).toHaveCount(0);
+  await expect(working.locator(":scope > *")).toHaveCount(1);
   await expect(log.getByText(prompt)).toHaveCount(1);
   posted.resolve(true);
   await expect(log.locator("[data-team-message]")).toHaveCount(1);
   await expect(working).toHaveCount(1);
+  await expect(
+    thinking.locator('[data-material-status="ready"], [data-body-glyph]').first(),
+  ).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("working.png") });
   done = true;
   const reply = log.locator('[data-team-message="answer"]');

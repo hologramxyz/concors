@@ -85,17 +85,14 @@ interface Sending {
 }
 
 function WorkingRow({ bot }: { bot: TeamView["bots"][number] | undefined }) {
-  const name = bot?.name ?? "bot";
   return (
-    <div role="status" className="my-3 flex items-center gap-2.5 py-1" data-team-working="">
-      <BotAvatar name={name} appearance={bot?.appearance} size={32} working />
-      <span className="truncate text-ui font-medium">@{name}</span>
-      <span className="shrink-0 text-ui text-muted-foreground">Working</span>
-      <span aria-hidden="true" className="team-typing flex gap-1 text-muted-foreground">
-        <span />
-        <span />
-        <span />
-      </span>
+    <div
+      role="status"
+      aria-label="Agent is working"
+      className="my-3 flex py-1"
+      data-team-working=""
+    >
+      <BotAvatar name={bot?.name ?? "bot"} appearance={bot?.appearance} size={36} working />
     </div>
   );
 }
