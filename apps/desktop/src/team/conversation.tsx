@@ -172,8 +172,12 @@ export function TeamConversation({
     [searchQuery, setSearchQuery] = useState(""),
     [highlightedId, setHighlightedId] = useState<string | null>(null),
     [details, setDetails] = useState(true);
-  const [entry, setDraft, clearDraft] = useTeamDraft(teamId, id, null);
-  const [threadEntry, setThreadDraft, clearReply] = useTeamDraft(teamId, id, activeThreadId);
+  const [entry, setDraft, clearDraft, readDraft] = useTeamDraft(teamId, id, null);
+  const [threadEntry, setThreadDraft, clearReply, readReply] = useTeamDraft(
+    teamId,
+    id,
+    activeThreadId,
+  );
   // Keep the submitted draft until acknowledgement. Typing the same text again is a new draft.
   const draft = bot && entry === pending?.draft ? "" : (entry?.text ?? "");
   const threadDraft = bot && threadEntry === threadPending?.draft ? "" : (threadEntry?.text ?? "");
@@ -400,9 +404,14 @@ export function TeamConversation({
 
   const sendMessage = async (threadId: string | null) => {
     const busy = threadId ? threadPending : pending;
-    const submitted = threadId ? threadEntry : entry;
+    // Dictation can supply its final words and submit before the next render.
+    const submitted = threadId ? readReply() : readDraft();
     if (!submitted?.text.trim() || busy) return;
     const { text } = submitted;
+    if (text.length > 4000) {
+      setError("Shorten your message to 4,000 characters before sending.");
+      return;
+    }
     const handles = new Set(
       [
         ...text
@@ -448,8 +457,8 @@ export function TeamConversation({
         binding,
         ...(threadId ? { threadId } : {}),
       });
-      if (threadId) clearReply();
-      else clearDraft();
+      if (threadId) clearReply(submitted);
+      else clearDraft(submitted);
       ref.current.key = "";
       // A poll already in flight can predate this message.
       thread.resource.invalidate();
@@ -1222,6 +1231,7 @@ export function TeamConversation({
           <div className="border-t px-3 py-3">
             {picker}
             <TeamComposer
+              key={activeParent.id}
               input={threadComposer}
               mode={bot ? "agent" : "slack"}
               compact

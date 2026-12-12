@@ -80,9 +80,10 @@ export function useTeamDraft(team: string, room: string, parent: string | null) 
   return [
     entry,
     (text: string) => drafts.write(key, text),
-    () => {
-      if (drafts.read(key) === entry) drafts.write(key, "");
+    (sent: { text: string }) => {
+      if (drafts.read(key) === sent) drafts.write(key, "");
     },
+    () => drafts.read(key),
   ] as const;
 }
 export function useTeamState({

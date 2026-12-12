@@ -1,3 +1,4 @@
+import { mockDictation } from "./support/dictation";
 import { expect, signedIn, test } from "./signed-in";
 
 test("a bot DM shows the author only while working and keeps actions on the completed reply", async ({
@@ -6,6 +7,7 @@ test("a bot DM shows the author only while working and keeps actions on the comp
 }, testInfo) => {
   test.setTimeout(90000);
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await mockDictation(page);
   await signedIn(page, "Pilot member", undefined, { teamPilot: true });
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const user = "e2e-user",
@@ -59,6 +61,7 @@ test("a bot DM shows the author only while working and keeps actions on the comp
     if (path.endsWith("/rooms/chat")) {
       if (route.request().method() === "POST") {
         sends++;
+        expect(route.request().postDataJSON().text).toBe(prompt);
         await posted.promise;
         messageId = route.request().postDataJSON().id;
         return route.fulfill({ json: { id: messageId } });
@@ -103,8 +106,22 @@ test("a bot DM shows the author only while working and keeps actions on the comp
   );
   const input = page.getByPlaceholder("Message @chief");
   await expect(log.getByRole("group", { name: "Suggested messages" })).toBeVisible();
-  await input.fill(prompt);
-  await input.press("Enter");
+  const mic = page.getByRole("button", { name: "Start dictation" });
+  const recording = page.getByRole("group", { name: "Dictation", exact: true });
+  await expect(mic).toBeEnabled();
+  await input.fill("How do");
+  await input.press("Control+d");
+  await expect(recording).toBeFocused();
+  await page.evaluate(() => window.testDictation.result("discard"));
+  await page.keyboard.press("Escape");
+  await expect(input).toHaveValue("How do");
+  await mic.click();
+  await page.evaluate(() => window.testDictation.result("I run the"));
+  await page.keyboard.press("Enter");
+  await page.evaluate(() => {
+    window.testDictation.result("I run the desktop tests?", true);
+    window.testDictation.end();
+  });
   const working = log.locator("[data-team-working]");
   await expect(working).toContainText("@chief");
   await expect(working.locator("[data-bot-working]")).toBeVisible();
@@ -127,8 +144,9 @@ test("a bot DM shows the author only while working and keeps actions on the comp
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe("pnpm --filter @concors/desktop test");
   await reply.locator("strong").evaluate((node) => window.getSelection()?.selectAllChildren(node));
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("desktop tests");
   await reply.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Copy selection" }).click();
+  await page.getByRole("menuitem", { name: "Copy selection" }).click({ timeout: 5000 });
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe("desktop tests");
@@ -140,4 +158,13 @@ test("a bot DM shows the author only while working and keeps actions on the comp
   await reply.getByRole("button", { name: "Reply in thread" }).click();
   await expect(page.getByLabel("Thread reply", { exact: true })).toBeVisible();
   await expect(page.locator("[data-team-thread-panel] [data-bot-avatar]")).toHaveCount(0);
+  const thread = page.getByLabel("Thread reply", { exact: true });
+  await thread.press("Control+d");
+  await expect(recording).toBeFocused();
+  await page.evaluate(() => window.testDictation.result("A reply"));
+  await page.getByRole("button", { name: "Edit dictated message" }).click();
+  await page.evaluate(() => window.testDictation.end());
+  await expect(thread).toHaveValue("A reply");
+  await expect(input).toHaveValue(prompt);
+  expect(sends).toBe(1);
 });

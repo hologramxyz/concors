@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type RefObject } from "react";
+import { useContext, useRef, useLayoutEffect, useState, type RefObject } from "react";
 import type { TeamView } from "@concors/api-client";
 import {
   ArrowUp,
@@ -9,6 +9,7 @@ import {
   Code,
   Italic,
   Link2,
+  Mic,
   List,
   ListOrdered,
   Quote,
@@ -18,6 +19,14 @@ import {
   Strikethrough,
 } from "lucide-react";
 import { cn } from "cn";
+import { useDictation } from "@/agents/dictation";
+import { DictationRecording } from "@/agents/dictation-recording";
+import { appendDictation } from "@/agents/dictation-session";
+import { ControlTooltip } from "@/agents/control-tooltip";
+import { CompactLayoutContext } from "@/components/compact-layout";
+import { useCommand } from "@/shortcuts/context";
+import { useShortcutLabels } from "@/shortcuts/preferences-context";
+import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -121,13 +130,68 @@ export function TeamComposer({
   onEditLast?: () => void;
   placeholder: string;
 }) {
+  const connection = useContext(TerminalConnectionContext);
+  const connected = connection?.state.status === "ready";
+  const mobile = useContext(CompactLayoutContext);
+  const shortcut = useShortcutLabels()("start-dictation");
+  const base = useRef("");
+  const recording = useRef(false);
+  const [help, setHelp] = useState(false);
+  const dictation = useDictation(
+    {
+      onTranscript: (words) => onDraft(appendDictation(base.current, words)),
+      onCancel: () => onDraft(base.current),
+      onFinish: (words, action) => {
+        const message = appendDictation(base.current, words);
+        onDraft(message);
+        if (action === "send" && connected && message.length <= 4000) onSend();
+      },
+    },
+    true,
+    connected,
+    connection,
+  );
+  const unavailable =
+    dictation.preparing ??
+    (!connected
+      ? "Connect to your machine to dictate."
+      : !dictation.supported || (mobile && !navigator.mediaDevices?.getUserMedia)
+        ? mobile
+          ? "Use the microphone on your phone’s keyboard to dictate."
+          : "Dictation is unavailable in this browser."
+        : null);
+  const start = () => {
+    if (unavailable) {
+      setHelp(true);
+      input.current?.focus();
+      return;
+    }
+    base.current = draft;
+    dictation.start();
+  };
+  const canRecord = !pending && draft.length < 4000 && !dictation.active;
+  useCommand(
+    "start-dictation",
+    canRecord && !unavailable,
+    start,
+    () => input.current === document.activeElement,
+  );
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (recording.current && field && document.activeElement === document.body) {
+      field.focus();
+      field.setSelectionRange(field.value.length, field.value.length);
+      field.scrollTo(0, field.scrollHeight);
+    }
+    recording.current = dictation.active;
+  }, [dictation.active, input]);
   // A suggested or reused prompt can span several lines without an input event.
   useLayoutEffect(() => {
     const field = input.current;
     if (!field) return;
     field.style.setProperty("height", "auto");
     field.style.setProperty("height", Math.min(field.scrollHeight, 200) + "px");
-  }, [draft, input]);
+  }, [draft, input, dictation.active]);
   const [caret, setCaret] = useState(0);
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -199,7 +263,43 @@ export function TeamComposer({
   };
 
   const sync = () => setCaret(input.current?.selectionStart ?? draft.length);
-  const canSend = !!draft.trim() && !pending;
+  const canSend = !!draft.trim() && draft.length <= 4000 && !pending;
+  const microphone = (
+    <ControlTooltip
+      text={unavailable ?? "Dictate a message"}
+      shortcut={!mobile && shortcut !== "Unassigned" ? shortcut : undefined}
+    >
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className="rounded-full text-muted-foreground"
+        aria-label="Start dictation"
+        disabled={!canRecord || (!mobile && !!unavailable)}
+        onClick={start}
+      >
+        <Mic className="size-4" />
+      </Button>
+    </ControlTooltip>
+  );
+  if (dictation.active)
+    return (
+      <div className="rounded-2xl border bg-card px-3 py-2 shadow-sm">
+        <DictationRecording
+          state={dictation}
+          onStop={dictation.stop}
+          onCancel={dictation.cancel}
+          canSend={connected && !pending}
+          queued={false}
+          levels={!mobile}
+        />
+      </div>
+    );
+  const notice =
+    dictation.error ??
+    (draft.length > 4000
+      ? "Shorten your message to 4,000 characters before sending."
+      : help && unavailable);
 
   const fmtBtn =
     "inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
@@ -215,6 +315,11 @@ export function TeamComposer({
         mode === "agent" ? "rounded-2xl shadow-sm" : "rounded-xl shadow-xs",
       )}
     >
+      {notice && (
+        <p role="alert" className="px-3 pt-2 text-xs text-muted-foreground">
+          {notice}
+        </p>
+      )}
       {options.length > 0 && (
         <div
           role="listbox"
@@ -341,6 +446,7 @@ export function TeamComposer({
       )}
 
       <textarea
+        data-agent-composer=""
         ref={input}
         aria-label={compact ? "Thread reply" : "Message"}
         rows={1}
@@ -348,6 +454,8 @@ export function TeamComposer({
         value={draft}
         placeholder={placeholder}
         onChange={(e) => {
+          dictation.dismissError();
+          setHelp(false);
           onDraft(e.target.value);
           setCaret(e.target.selectionStart);
           setActive(0);
@@ -439,6 +547,7 @@ export function TeamComposer({
             </DropdownMenu>
           )}
           <span className="flex-1" />
+          {microphone}
           <Button
             type="submit"
             size="icon-sm"
@@ -491,6 +600,7 @@ export function TeamComposer({
             <AtSign className="size-4" />
           </button>
           <span className="flex-1" />
+          {microphone}
           <button
             type="submit"
             aria-label={compact ? "Send reply" : "Send message"}
