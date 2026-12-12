@@ -92,6 +92,10 @@ test("bot owners can compare providers, filter models and change a model without
   await button("New bot").click();
   await page.getByPlaceholder("chief").fill("planner");
   await button("Model").click();
+  await page.setViewportSize({ width: 360, height: 720 });
+  const providers = picker.getByRole("group", { name: "Providers" });
+  await expect(providers).toBeVisible();
+  expect(await providers.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await expect(picker.getByRole("button", { name: /DeepSeek V4 Flash/ })).toHaveAttribute(
     "aria-pressed",
     "true",
