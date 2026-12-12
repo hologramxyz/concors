@@ -1327,43 +1327,13 @@ html[data-pane-resizing="row"] * {
     transform: translateY(1px) rotate(2deg) scale(1.04, 0.96);
   }
 }
-@keyframes team-bot-eyes-look {
-  0%,
-  100% {
-    transform: translate(0px, 0px) scaleY(1);
-  }
-  20% {
-    transform: translate(4px, -1px) scaleY(1);
-  }
-  36% {
-    transform: translate(4px, -1px) scaleY(0.14);
-  }
-  42% {
-    transform: translate(4px, -1px) scaleY(1);
-  }
-  62% {
-    transform: translate(-4px, -0.5px) scaleY(1);
-  }
-  78% {
-    transform: translate(-4px, -0.5px) scaleY(0.14);
-  }
-  84% {
-    transform: translate(-4px, -0.5px) scaleY(1);
-  }
-}
 .team-bot-working-body {
   transform-origin: center 85%;
   animation: team-bot-move 1.8s cubic-bezier(0.42, 0, 0.25, 1) infinite;
 }
-.team-bot-working-eyes {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: team-bot-eyes-look 2.6s ease-in-out infinite;
-}
 @media (prefers-reduced-motion: reduce) {
   .team-typing > span,
-  .team-bot-working-body,
-  .team-bot-working-eyes {
+  .team-bot-working-body {
     animation: none;
   }
 }

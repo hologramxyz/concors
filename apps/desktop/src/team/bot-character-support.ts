@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-/** Smallest size (px) at which the 3D WebGL2 character draws; smaller uses the flat SVG. */
+/** Smallest size (px) at which the 3D WebGL2 character draws; smaller marks use the same character’s glyph. */
 export const CHARACTER_MIN = 13;
 
 const motionQuery = () =>

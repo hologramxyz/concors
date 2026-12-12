@@ -128,65 +128,52 @@ export function TeamBotCharacterMark({
   size,
   working = false,
   animate = false,
-  flat,
-  className,
 }: {
   name: string;
   appearance?: Record<string, unknown> | null | undefined;
   size: number;
   working?: boolean;
   animate?: boolean;
-  flat: ReactNode;
-  className?: string | undefined;
 }) {
-  const [status, setStatus] = useState<MaterialStatus | null>(null);
   const reduced = useReducedMotion();
   const appearance = useMemo(() => resolveBotAppearance(name, stored), [name, stored]);
 
-  if (
-    size < CHARACTER_MIN ||
-    !canDrawCharacter() ||
-    status === "unsupported" ||
-    status === "failed"
-  ) {
-    return <>{flat}</>;
-  }
-
-  const state = working ? "thinking" : "idle";
-  const paused = reduced || (!working && !animate);
-
-  return (
-    <span
-      data-bot-avatar=""
-      data-bot-character={name}
-      data-bot-working={working ? "" : undefined}
-      data-character-state={state}
-      aria-hidden="true"
-      className={cn("inline-flex shrink-0 items-center justify-center", className)}
-      style={{ width: size, height: size }}
-    >
-      <SupervisorCharacter
-        appearance={appearance}
-        state={state}
+  // Retain the saved body, face and palette even on machines without WebGL.
+  const still = () => (
+    <span className={cn("inline-flex", working && "team-bot-working-body")}>
+      <BodyGlyph
+        shape={defaultRegistry.bodies.get(appearance.body) ?? supervisorBody}
+        face={defaultRegistry.faces.get(appearance.face)}
+        color={paletteColor(appearance.palette)}
         size={size}
-        label=""
-        bodyMotion={working && !reduced}
-        furMotion={false}
-        brushing={false}
-        cursorTracking={animate && !working && !reduced}
-        paused={paused}
-        onMaterialStatus={setStatus}
-        renderUnavailable={() => <>{flat}</>}
       />
     </span>
+  );
+  if (size < CHARACTER_MIN || !canDrawCharacter()) return still();
+
+  return (
+    <SupervisorCharacter
+      appearance={appearance}
+      state={working ? "thinking" : "idle"}
+      size={size}
+      label=""
+      bodyMotion={working && !reduced}
+      furMotion={false}
+      brushing={false}
+      cursorTracking={animate && !working && !reduced}
+      paused={reduced || (!working && !animate)}
+      renderUnavailable={still}
+    />
   );
 }
 
 function BodyGlyph({
+  color,
   shape,
   face,
   size,
 }: {
+  color?: string;
   shape: BodyShapeDefinition;
   face?: FaceDefinition | undefined;
   size: number;
@@ -210,8 +197,8 @@ function BodyGlyph({
       <path
         d={path}
         transform={`translate(${box.x} ${box.y})`}
-        fill="currentColor"
-        fillOpacity={GLYPH_OPACITY}
+        fill={color ?? "currentColor"}
+        fillOpacity={color ? 1 : GLYPH_OPACITY}
       />
       {face && (
         <g

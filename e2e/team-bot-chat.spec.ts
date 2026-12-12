@@ -95,9 +95,22 @@ test("a bot DM shows the author only while working and keeps actions on the comp
     return route.fallback();
   });
 
+  // Simulate a cold start. The old SVG used to appear while this chunk was in flight.
+  const character = Promise.withResolvers<boolean>();
+  await page.route("**/bot-character-views-*.js", async (route) => {
+    await character.promise;
+    await route.continue();
+  });
   await page.goto("/?view=teams");
   const entry = page.getByRole("button", { name: bot, exact: true });
-  await expect(entry.locator("[data-bot-avatar]")).toHaveCSS("width", "24px");
+  const avatar = entry.locator("[data-bot-avatar]");
+  await expect(avatar).toHaveCSS("width", "24px");
+  await expect(entry.locator("svg[data-bot-avatar]")).toHaveCount(0);
+  character.resolve(true);
+  await expect(
+    avatar.locator('[data-material-status="ready"], [data-body-glyph]').first(),
+  ).toBeVisible({ timeout: 15000 });
+  await expect(avatar).toHaveCSS("width", "24px");
   await entry.click();
   const log = page.getByRole("log", { name: "Conversation" });
   await expect(page.getByText("Your bot", { exact: true })).toHaveCount(0);
