@@ -28,6 +28,7 @@
     "@concors/client-core": "workspace:*",
     "@concors/daemon-client": "workspace:*",
     "@concors/protocol": "workspace:*",
+    "@concors/supervisor-character": "file:vendor/concors-supervisor-character-0.1.0.tgz",
     "@fontsource-variable/geist": "^5.3.0",
     "@fontsource-variable/geist-mono": "^5.3.0",
     "@getpaseo/highlight": "0.7.2",

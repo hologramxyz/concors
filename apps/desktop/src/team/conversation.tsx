@@ -15,6 +15,7 @@ import {
   Info,
   Lock,
   MessageSquare,
+  Palette,
   Search,
   Settings2,
   UserPlus,
@@ -34,7 +35,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { useApiResource } from "@/data/api-resource";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import { AvatarStack, BotAvatar, PersonAvatar } from "./avatars";
+import { AvatarStack, BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
 import { MessageCards } from "./cards";
 import { ChannelSettingsDialog } from "./channel-settings";
 import { TeamComposer } from "./composer";
@@ -72,10 +73,18 @@ function day(at: string) {
 }
 const scopes = ["All", "Threads", "Pins", "Saved"] as const;
 
-function WorkingRow({ name, size = 28 }: { name: string; size?: number }) {
+function WorkingRow({
+  name,
+  appearance,
+  size = 28,
+}: {
+  name: string;
+  appearance?: Record<string, unknown> | null | undefined;
+  size?: number;
+}) {
   return (
     <div className="my-2 flex items-center gap-3 px-2 py-1" aria-live="polite" data-team-working="">
-      <BotAvatar name={name} size={size} working />
+      <BotAvatar name={name} appearance={appearance} size={size} working />
       <span className="team-shimmer text-sm font-medium tracking-tight">Working</span>
     </div>
   );
@@ -146,6 +155,7 @@ export function TeamConversation({
     [threadPending, setThreadPending] = useState(false),
     [error, setError] = useState(""),
     [adding, setAdding] = useState(false),
+    [customizingBot, setCustomizingBot] = useState(false),
     [channelSettings, setChannelSettings] = useState<"about" | "members" | null>(null),
     [notif, setNotif] = useState<ChannelNotif>(() => readChannelNotif(id, user)),
     [searchOpen, setSearchOpen] = useState(false),
@@ -666,7 +676,7 @@ export function TeamConversation({
             <Hash className="size-4 shrink-0 text-muted-foreground" />
           )
         ) : bot ? (
-          <BotAvatar name={bot.name} size={20} />
+          <BotAvatar name={bot.name} appearance={bot.appearance} size={20} />
         ) : (
           <PersonAvatar id={people.find((p) => p.id !== user)?.id ?? id} name={name} size={20} />
         )
@@ -757,7 +767,7 @@ export function TeamConversation({
                     <PersonAvatar key={p.id} id={p.id} name={p.name} size={20} />
                   ))}
                   {bots.slice(0, 3).map((b) => (
-                    <BotAvatar key={b.id} name={b.name} size={20} />
+                    <BotAvatar key={b.id} name={b.name} appearance={b.appearance} size={20} />
                   ))}
                 </AvatarStack>
                 <span className="tabular-nums">{people.length + bots.length}</span>
@@ -970,7 +980,30 @@ export function TeamConversation({
             <div className="w-full px-3 py-4 sm:px-6 sm:py-5">
               {bot && (
                 <div className="flex flex-col items-center gap-2 pt-4 pb-6 text-center">
-                  <BotAvatar name={bot.name} size={56} working={mainWorking.length > 0} />
+                  {bot.owner === user ? (
+                    <button
+                      type="button"
+                      aria-label={`Customize @${bot.name} character`}
+                      onClick={() => setCustomizingBot(true)}
+                      className="rounded-2xl p-1 transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <BotAvatar
+                        name={bot.name}
+                        appearance={bot.appearance}
+                        size={64}
+                        animate
+                        working={mainWorking.length > 0}
+                      />
+                    </button>
+                  ) : (
+                    <BotAvatar
+                      name={bot.name}
+                      appearance={bot.appearance}
+                      size={64}
+                      animate
+                      working={mainWorking.length > 0}
+                    />
+                  )}
                   <div className="text-lg font-semibold">@{bot.name}</div>
                   <p className="max-w-md text-ui text-muted-foreground">{bot.instructions}</p>
                   {thread.data && !topMessages.length && !draft && (
@@ -1040,7 +1073,14 @@ export function TeamConversation({
               })}
               {mainWorking.map((t) => {
                 const b = view.bots.find((x) => x.id === t.botId);
-                return <WorkingRow key={t.id} name={b?.name ?? "bot"} size={bot ? 24 : 28} />;
+                return (
+                  <WorkingRow
+                    key={t.id}
+                    name={b?.name ?? "bot"}
+                    appearance={b?.appearance}
+                    size={bot ? 28 : 30}
+                  />
+                );
               })}
               <div ref={end} />
             </div>
@@ -1126,7 +1166,14 @@ export function TeamConversation({
             )}
             {threadWorking.map((t) => {
               const b = view.bots.find((x) => x.id === t.botId);
-              return <WorkingRow key={t.id} name={b?.name ?? "bot"} size={24} />;
+              return (
+                <WorkingRow
+                  key={t.id}
+                  name={b?.name ?? "bot"}
+                  appearance={b?.appearance}
+                  size={28}
+                />
+              );
             })}
             <div ref={threadEnd} />
           </div>
@@ -1169,7 +1216,13 @@ export function TeamConversation({
           </header>
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
             <div className="flex flex-col items-center gap-1.5 rounded-xl border bg-card/60 px-4 py-5 text-center">
-              <BotAvatar name={bot.name} size={52} working={mainWorking.length > 0} />
+              <BotAvatar
+                name={bot.name}
+                appearance={bot.appearance}
+                size={60}
+                animate
+                working={mainWorking.length > 0}
+              />
               <div className="mt-1 flex items-center gap-1.5 font-semibold">
                 <span>@{bot.name}</span>
                 <span className="rounded bg-muted px-1.5 py-px text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
@@ -1179,6 +1232,18 @@ export function TeamConversation({
               <div className="text-xs text-muted-foreground">
                 {bot.owner === user ? "Your bot" : ownerName(view, bot.owner) + "’s bot"}
               </div>
+              {bot.owner === user && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-2"
+                  onClick={() => setCustomizingBot(true)}
+                >
+                  <Palette className="size-3.5" />
+                  Customize character
+                </Button>
+              )}
             </div>
 
             <DetailCard label="Model">
@@ -1295,6 +1360,17 @@ export function TeamConversation({
         </aside>
       )}
       {adding && <ConversationDialog mode="add" roomId={id} onClose={() => setAdding(false)} />}
+      {customizingBot && bot && bot.owner === user && (
+        <CustomizeBotDialog
+          botName={bot.name}
+          initialAppearance={bot.appearance}
+          onSave={async (appearance) => {
+            await api.teamCommand(teamId, { kind: "configure_bot", botId: bot.id, appearance });
+            await data.refresh();
+          }}
+          onClose={() => setCustomizingBot(false)}
+        />
+      )}
       {channelSettings && room.kind === "channel" && (
         <ChannelSettingsDialog
           teamId={teamId}

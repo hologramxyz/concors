@@ -192,7 +192,8 @@ export function roomName(room: TeamView["rooms"][number], data: TeamView, user: 
 /** Who wrote a message or made a task: a bot by its handle, a person by name. */
 export function authorOf(view: TeamView, ids: { botId: string | null; userId: string | null }) {
   const bot = ids.botId ? view.bots.find((b) => b.id === ids.botId) : undefined;
-  if (bot) return { kind: "bot" as const, id: bot.id, name: bot.name };
+  if (bot)
+    return { kind: "bot" as const, id: bot.id, name: bot.name, appearance: bot.appearance ?? null };
   const person = ids.userId ? view.members.find((m) => m.id === ids.userId) : undefined;
   if (person) return { kind: "person" as const, id: person.id, name: person.name };
   return null;

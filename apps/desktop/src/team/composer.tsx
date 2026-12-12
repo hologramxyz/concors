@@ -38,6 +38,7 @@ interface Candidate {
   name: string;
   handle: string;
   detail: string;
+  appearance?: Record<string, unknown> | null;
 }
 
 function wrapSelection(
@@ -148,6 +149,7 @@ export function TeamComposer({
           ? "bot:" + b.name
           : b.name,
         detail: b.instructions,
+        appearance: b.appearance,
       })),
   ];
 
@@ -225,7 +227,7 @@ export function TeamComposer({
               )}
             >
               {c.kind === "bot" ? (
-                <BotAvatar name={c.name} size={20} />
+                <BotAvatar name={c.name} appearance={c.appearance} size={20} />
               ) : (
                 <PersonAvatar id={c.id} name={c.name} size={20} />
               )}

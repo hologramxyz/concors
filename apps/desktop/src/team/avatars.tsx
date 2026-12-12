@@ -1,4 +1,14 @@
+import { lazy, Suspense } from "react";
 import { cn } from "cn";
+import { CHARACTER_MIN, canDrawCharacter } from "./bot-character-support";
+
+const characterViews = () => import("./bot-character-views");
+const LazyTeamBotCharacterMark = lazy(() =>
+  characterViews().then((m) => ({ default: m.TeamBotCharacterMark })),
+);
+const LazyTeamBotCustomizeDialog = lazy(() =>
+  characterViews().then((m) => ({ default: m.TeamBotCustomizeDialog })),
+);
 
 /**
  * A bot is a flat shape with two eyes; a person is their initial on a color. Both follow from
@@ -87,19 +97,23 @@ const SHAPES_FALLBACK: (typeof SHAPES)[number] = {
 };
 export function BotAvatar({
   name,
+  appearance,
   size = 20,
   working = false,
+  animate = false,
   className,
 }: {
   name: string;
+  appearance?: Record<string, unknown> | null | undefined;
   size?: number;
   working?: boolean;
+  animate?: boolean;
   className?: string;
 }) {
   const n = hash(name.toLowerCase());
   const shape = SHAPES[n % SHAPES.length] ?? SHAPES_FALLBACK;
   const color = BOT_COLORS[Math.floor(n / SHAPES.length) % BOT_COLORS.length] ?? "#8b8ef5";
-  return (
+  const flat = (
     <svg
       aria-hidden="true"
       viewBox="0 0 100 100"
@@ -115,6 +129,44 @@ export function BotAvatar({
         <rect x="56" y={shape.eyes - 11} width="11" height="22" rx="5.5" fill="#111114" />
       </g>
     </svg>
+  );
+  if (size < CHARACTER_MIN || !canDrawCharacter()) return flat;
+  return (
+    <Suspense fallback={flat}>
+      <LazyTeamBotCharacterMark
+        name={name}
+        appearance={appearance}
+        size={size}
+        working={working}
+        animate={animate}
+        flat={flat}
+        className={className}
+      />
+    </Suspense>
+  );
+}
+
+/** Lazy-loaded 3D character customizer dialog for a Team Bot. */
+export function CustomizeBotDialog({
+  botName,
+  initialAppearance,
+  onSave,
+  onClose,
+}: {
+  botName: string;
+  initialAppearance?: Record<string, unknown> | null | undefined;
+  onSave: (appearance: Record<string, unknown>) => Promise<void>;
+  onClose: () => void;
+}) {
+  return (
+    <Suspense fallback={null}>
+      <LazyTeamBotCustomizeDialog
+        botName={botName}
+        initialAppearance={initialAppearance}
+        onSave={onSave}
+        onClose={onClose}
+      />
+    </Suspense>
   );
 }
 

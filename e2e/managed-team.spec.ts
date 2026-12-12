@@ -125,6 +125,12 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await page.getByLabel(caller.name, { exact: true }).check();
     await button(page, "Create bot").click();
     await expect(page.getByRole("heading", { name: "chief", exact: true })).toBeVisible();
+    // Customize the bot's 3D character from the Bot Details sidebar and save it to the server.
+    await button(page, "Customize character").click();
+    const customizeDialog = page.locator("[data-team-bot-customize]");
+    await expect(customizeDialog).toBeVisible();
+    await customizeDialog.getByRole("button", { name: "Save character" }).click();
+    await expect(customizeDialog).toHaveCount(0);
     // A paid bot and a human may have the same handle.
     await button(page, "New bot").click();
     await page.getByLabel("Bot name").fill("maya");

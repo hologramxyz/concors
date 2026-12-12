@@ -85,6 +85,7 @@ export const teamView = z.object({
     entry.extend({
       owner: id,
       model: z.string(),
+      appearance: z.record(z.string(), z.unknown()).nullable().default(null),
       sharedWith: id.array(),
       canDm: z.boolean(),
       instructions: z.string().default(""),
@@ -183,12 +184,14 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
     name: z.string().regex(/^[a-z][a-z0-9_-]{0,30}$/i),
     model: z.string().min(1).max(256),
     instructions: z.string().min(1).max(1800),
+    appearance: z.record(z.string(), z.unknown()).nullable().optional(),
     people,
   }),
   z.object({
     kind: z.literal("configure_bot"),
     botId: z.uuid(),
-    model: z.string().min(1).max(256),
+    model: z.string().min(1).max(256).optional(),
+    appearance: z.record(z.string(), z.unknown()).nullable().optional(),
   }),
   z.object({ kind: z.literal("share"), botId: z.uuid(), people }),
   z.object({

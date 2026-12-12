@@ -95,12 +95,15 @@ export function AuthorAvatar({
   author,
   size = 20,
 }: {
-  author: { kind: "bot" | "person"; id: string; name: string } | null;
+  author:
+    | { kind: "bot"; id: string; name: string; appearance?: Record<string, unknown> | null }
+    | { kind: "person"; id: string; name: string }
+    | null;
   size?: number;
 }) {
   if (!author) return <PersonAvatar id="?" name="?" size={size} />;
   return author.kind === "bot" ? (
-    <BotAvatar name={author.name} size={size} />
+    <BotAvatar name={author.name} appearance={author.appearance} size={size} />
   ) : (
     <PersonAvatar id={author.id} name={author.name} size={size} />
   );
