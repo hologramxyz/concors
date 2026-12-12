@@ -17,15 +17,19 @@ interface Fixture {
 }
 
 async function expectDialogFits(dialog: Locator) {
+  // Changing width can remount the 3D character previews. Allow the same
+  // rendering time as other interactions before judging the settled layout.
   await expect
-    .poll(() =>
-      dialog.evaluate((root) =>
-        [root, ...root.querySelectorAll("*")].every(
-          (area) =>
-            (area !== root && getComputedStyle(area).overflowY !== "auto") ||
-            area.scrollWidth <= area.clientWidth,
+    .poll(
+      () =>
+        dialog.evaluate((root) =>
+          [root, ...root.querySelectorAll("*")].every(
+            (area) =>
+              (area !== root && getComputedStyle(area).overflowY !== "auto") ||
+              area.scrollWidth <= area.clientWidth,
+          ),
         ),
-      ),
+      { timeout: 15000 },
     )
     .toBe(true);
 }
