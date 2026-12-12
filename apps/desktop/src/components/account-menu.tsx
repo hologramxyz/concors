@@ -149,7 +149,7 @@ export function AccountMenu({
               </DropdownMenuItem>
               <DropdownMenuItem className="p-[8px] text-ui" onSelect={team.openSettings}>
                 <UsersRound aria-hidden="true" />
-                Team settings and billing
+                Team settings
               </DropdownMenuItem>
               <DropdownMenuSeparator />
             </>
@@ -165,7 +165,7 @@ export function AccountMenu({
             Settings
             <MenuKeyChips id="settings" />
           </DropdownMenuItem>
-          {auth && team && !team.team && (
+          {auth && team?.user && !team.team && (
             <DropdownMenuItem className="p-[8px] text-ui" onSelect={team.openSettings}>
               <UserPlus aria-hidden="true" />
               Create a team
@@ -297,7 +297,7 @@ export function MobileAccountMenu({
             <Settings aria-hidden="true" />
             Settings
           </button>
-          {auth && team && (
+          {auth && team?.user && (
             <button
               type="button"
               onClick={() => {
