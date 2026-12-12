@@ -43,7 +43,7 @@ export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: 
   return (
     <div className="space-y-6">
       <section className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-medium">Channel access</h3>
           {owner && available.length > 0 && (
             <DropdownMenu>
@@ -97,7 +97,7 @@ export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: 
         )}
       </section>
       <section className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-medium">Private chat access</h3>
           {owner && (
             <Button size="sm" variant="outline" onClick={() => setSharing(true)}>

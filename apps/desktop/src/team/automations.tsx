@@ -122,7 +122,7 @@ function AutomationForm({
     });
   };
   return (
-    <form onSubmit={submit} className="grid grid-cols-1 gap-4 text-ui">
+    <form onSubmit={submit} className="@container grid grid-cols-1 gap-4 text-ui">
       <label className="grid gap-1.5">
         Name
         <Input
@@ -170,7 +170,11 @@ function AutomationForm({
       </fieldset>
       {kind === "weekly" && (
         <>
-          <div className="grid grid-cols-7 gap-1" role="group" aria-label="Repeat on">
+          <div
+            className="grid grid-cols-4 gap-1 @min-[328px]:grid-cols-7"
+            role="group"
+            aria-label="Repeat on"
+          >
             {days.map((label, i) => (
               <Button
                 key={label}
@@ -396,7 +400,7 @@ export function BotAutomations({ team, room, name, active }: Chat) {
                           ? "Delete this automation? Past messages and charges will stay in your history."
                           : "Replace the token? The current token will stop working immediately."}
                       </p>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         <Button variant="outline" disabled={busy} onClick={() => setConfirm(null)}>
                           Cancel
                         </Button>
