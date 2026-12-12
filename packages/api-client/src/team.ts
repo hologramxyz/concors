@@ -5,10 +5,13 @@ export const teamHome = z.object({
   teams: z.array(entry.extend({ owner: id.nullable() })),
   invitations: z.array(entry),
   models: z.array(z.string()),
-  checkoutAvailable: z.boolean(),
+  turnReserve: z.number(),
+  spent: z.number(),
+  held: z.number(),
   micros: z.number(),
   ledger: z.array(
     z.object({
+      bot: z.string(),
       model: z.string(),
       at: z.string(),
       status: z.string(),
