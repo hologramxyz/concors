@@ -175,9 +175,8 @@ test("Overview shows each session's status, what it needs, and the gist of its o
 });
 
 /**
- * Whether the dialog sits in its one place: centred on the main content area, near its top (under
- * where the Supervisor's avatar, name and pill sit on its page), and inside the window. Its top
- * edge holds still while its height changes.
+ * Whether the dialog sits where it opens outside the Supervisor's page: centred across the main
+ * content area, and inside it and the window. Its top edge holds still while its height changes.
  */
 async function inPlace(page: Page, card: Locator) {
   const [box, area, window] = [
@@ -186,11 +185,11 @@ async function inPlace(page: Page, card: Locator) {
     page.viewportSize(),
   ];
   if (!box || !area || !window) return false;
+  // Centred across the main area (not the window), and inside it top to bottom.
   return (
     Math.abs(box.x + box.width / 2 - (area.x + area.width / 2)) < 1 &&
     box.y > area.y &&
-    // Just under the row of a 40px avatar, its name and its pill, about 110px deep.
-    box.y < area.y + 130 &&
+    box.y + box.height <= area.y + area.height &&
     box.y + box.height <= window.height
   );
 }
@@ -244,8 +243,8 @@ test("Needs you reviews and answers approvals and questions in a dialog from the
     await expect(card).toContainText("Runs in ");
     await expect(card.getByRole("button", { name: "Decline" })).toBeVisible();
     // While its card is open, the row leaves its answers to the card. The card is a dialog over
-    // the dimmed page, in its one place at the top of the main area, not beside the row; its top
-    // edge stays where it opened as the command shows.
+    // the dimmed page, centred in the main area, not beside the row; its top edge stays where it
+    // opened as the command shows.
     await expect(page.locator('[data-slot="dialog-overlay"]')).toBeVisible();
     await expect.poll(() => inPlace(page, card)).toBe(true);
     await page.keyboard.press("Escape");
@@ -1018,8 +1017,7 @@ test("the review fits in the window without scrolling its answer controls", asyn
       if (!box) throw new Error("Row has no box");
       await trigger.click({ position: { x: 30, y: box.height - 8 } });
     };
-    // A dialog in its one place at the top of the main area, inside the window, no wider than the
-    // card was.
+    // A dialog centred in the main area, inside the window, no wider than the card was.
     const geometry = async () => {
       const [box, window] = [await card.boundingBox(), page.viewportSize()];
       if (!box || !window) throw new Error("Missing review geometry");
@@ -2058,11 +2056,13 @@ test("the Needs you dialog drops into its place from Overview and slides between
     await list(page)
       .getByRole("button", { name: "Review Game QA" })
       .click({ position: { x: 8, y: 6 } });
-    // Opened from Overview, it drops a little into its place (on the Supervisor's page it grows
-    // out of the pill instead); its first item does not slide.
+    // Opened from Overview, it fades and zooms a little in, centred (on the Supervisor's page it
+    // grows out of the pill instead); its first item does not slide.
     const shell = page.locator("[data-needs-you-dialog]");
-    await expect(shell).toHaveAttribute("data-needs-you-dialog", "drop");
-    expect(await shell.evaluate((el) => getComputedStyle(el).animationName)).toBe("needs-you-drop");
+    await expect(shell).toHaveAttribute("data-needs-you-dialog", "centre");
+    expect(await shell.evaluate((el) => getComputedStyle(el).animationName)).toBe(
+      "needs-you-zoom-in",
+    );
     await expect(step).toHaveAttribute("data-overview-review-step", "none");
     // Next slides the next item in from below, Previous from above.
     const next = dialog.getByRole("button", { name: "Next item" });

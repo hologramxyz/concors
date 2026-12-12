@@ -13,7 +13,7 @@ import { useStatusOnOpen } from "./use-status-on-open";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import { CompactLayoutContext, PaneVisibilityContext } from "@/components/compact-layout";
 import { SupervisorBoard } from "./board";
-import { PAGE_MARK, noteSupervisorRow } from "./needs-you-spot";
+import { PAGE_MARK } from "./needs-you-spot";
 import { NeedsYouDialog } from "./needs-you-dialog";
 import { OverviewList } from "./overview";
 import { orderedRows, toggleReview, useNeedsYouRows, type ReviewState } from "./needs-you-rows";
@@ -442,8 +442,6 @@ function SupervisorFloat({
     // The chat's first message starts under the fade as well.
     const measure = () => {
       onHeight(element.getBoundingClientRect().height + (fade.current?.offsetHeight ?? 0));
-      // Where the Needs you popup opens, on this page and the others.
-      noteSupervisorRow();
     };
     measure();
     const observer = new ResizeObserver(measure);

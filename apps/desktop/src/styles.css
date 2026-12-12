@@ -915,10 +915,10 @@ html[data-pane-resizing="row"] * {
 }
 /* The Supervisor's popup is small and read in passing: its replies and the person's messages at the
    body size and its line height. Code keeps its own smaller size. */
-/* The Needs you popup, in its one place under the Supervisor's avatar, name and pill (see
-   `needsYouSpot`): on the Supervisor's page it grows out of the pill and shrinks back into it, its
-   transform origin set on the pill's middle; elsewhere it drops in a little. It opens with the
-   sidebar lists' motion and closes as a dialog does. Reduced motion fades only. */
+/* The Needs you popup (see `needsYouSpot`): on the Supervisor's page it grows out of the pill
+   under the avatar and shrinks back into it, its transform origin set on the pill's middle, with
+   the sidebar lists' motion; elsewhere, centred in the main content area, it fades and zooms a
+   little as a dialog does. It closes in a dialog's close time. Reduced motion fades only. */
 @keyframes needs-you-grow {
   from {
     opacity: 0;
@@ -931,16 +931,16 @@ html[data-pane-resizing="row"] * {
     transform: scale(0.1);
   }
 }
-@keyframes needs-you-drop {
+@keyframes needs-you-zoom-in {
   from {
     opacity: 0;
-    transform: translateY(calc(var(--spacing) * -2));
+    transform: scale(0.95);
   }
 }
-@keyframes needs-you-lift {
+@keyframes needs-you-zoom-out {
   to {
     opacity: 0;
-    transform: translateY(calc(var(--spacing) * -2));
+    transform: scale(0.95);
   }
 }
 @keyframes needs-you-fade-in {
@@ -970,11 +970,13 @@ html[data-pane-resizing="row"] * {
   animation-duration: 100ms;
   pointer-events: none;
 }
-[data-needs-you-dialog="drop"][data-state="open"] {
-  animation-name: needs-you-drop;
+/* A dialog's open time and its 95% zoom. */
+[data-needs-you-dialog="centre"][data-state="open"] {
+  animation-name: needs-you-zoom-in;
+  animation-duration: 100ms;
 }
-[data-needs-you-dialog="drop"][data-state="closed"] {
-  animation-name: needs-you-lift;
+[data-needs-you-dialog="centre"][data-state="closed"] {
+  animation-name: needs-you-zoom-out;
 }
 @media (prefers-reduced-motion: reduce) {
   [data-needs-you-dialog][data-state="open"] {

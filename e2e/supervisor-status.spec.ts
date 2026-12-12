@@ -1106,7 +1106,8 @@ test("the Needs you popup has no Dismiss or snooze: only the item's answers, at 
         const box = row.getBoundingClientRect();
         return (
           last &&
-          Math.round(box.right - parseFloat(getComputedStyle(row).paddingRight) - last.right)
+          // Never -0, which a scaled box can round to.
+          (Math.round(box.right - parseFloat(getComputedStyle(row).paddingRight) - last.right) || 0)
         );
       });
     await needsYou
@@ -1177,7 +1178,7 @@ test("while the Supervisor works, one plain line under its last message says wha
   }
 });
 
-test("the Needs you popup opens in one place under the pill, grows out of it on the Supervisor's page, and keeps its place", async ({
+test("the Needs you popup grows out of the pill under the avatar on the Supervisor's page, opens centred in the main area elsewhere, and keeps its place", async ({
   page,
 }) => {
   test.setTimeout(150_000);
@@ -1224,23 +1225,59 @@ test("the Needs you popup opens in one place under the pill, grows out of it on 
     expect(middle(await shell.boundingBox())).toBe(middle(box));
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
-    // From Overview: the same place, dropping in a little; centred on the main area.
+    // From Overview's List and Board: centred in the main area, across and down (not the window,
+    // so the sidebar does not move it), fading and zooming a little in as a dialog does; stepping
+    // keeps its top edge where it opened.
+    const level = (box: { y: number; height: number } | null) => (box ? box.y + box.height / 2 : 0);
     await overviewNav(page).click();
     const review = page
       .locator("[data-overview-needs-row]")
       .first()
       .getByRole("button", { name: /^Review / });
+    for (const view of ["List", "Board"] as const) {
+      await page.getByRole("tab", { name: view, exact: true }).click();
+      await page
+        .locator(view === "List" ? "[data-overview-needs-row]" : "[data-board-card]")
+        .first()
+        .getByRole("button", { name: /^Review / })
+        .click({ position: { x: 8, y: 6 } });
+      await expect(dialog).toBeVisible();
+      await expect(shell).toHaveAttribute("data-needs-you-dialog", "centre");
+      expect(await shell.evaluate((el) => getComputedStyle(el).animationName)).toBe(
+        "needs-you-zoom-in",
+      );
+      await expect(shell).toHaveCSS("opacity", "1");
+      await shell.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      const [opened, frame] = [await shell.boundingBox(), await area.boundingBox()];
+      expect(Math.abs(middle(opened) - middle(frame))).toBeLessThan(1);
+      expect(Math.abs(level(opened) - level(frame))).toBeLessThan(2);
+      await dialog.getByRole("button", { name: "Next item" }).click();
+      await expect(dialog.getByRole("status")).toHaveText(/^Needs you 2 of/);
+      expect((await shell.boundingBox())?.y).toBe(opened?.y);
+      expect(middle(await shell.boundingBox())).toBe(middle(opened));
+      await page.keyboard.press("Escape");
+      await expect(shell).toHaveCount(0);
+    }
+    await page.getByRole("tab", { name: "List", exact: true }).click();
+    // In a short window it stays inside the main area, its body scrolling, its answers and the
+    // Ask composer in view.
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: size?.width ?? 1280, height: 360 });
     await review.click({ position: { x: 8, y: 6 } });
-    await expect(dialog).toBeVisible();
-    await expect(shell).toHaveAttribute("data-needs-you-dialog", "drop");
-    expect(await shell.evaluate((el) => getComputedStyle(el).animationName)).toBe("needs-you-drop");
-    await expect(shell).toHaveCSS("opacity", "1");
-    expect((await shell.boundingBox())?.y).toBe(box.y);
-    expect(
-      Math.abs(middle(await shell.boundingBox()) - middle(await area.boundingBox())),
-    ).toBeLessThan(1);
+    await expect(shell).toHaveAttribute("data-needs-you-dialog", "centre");
+    await shell.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    const [short, frame] = [await shell.boundingBox(), await area.boundingBox()];
+    expect(short?.y ?? 0).toBeGreaterThanOrEqual(frame?.y ?? 0);
+    expect((short?.y ?? 0) + (short?.height ?? 0)).toBeLessThanOrEqual(
+      (frame?.y ?? 0) + (frame?.height ?? 0),
+    );
+    await expect(dialog.locator("[data-overview-review-actions] button").first()).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(dialog.getByRole("textbox", { name: /^Ask / })).toBeInViewport({ ratio: 1 });
     await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
+    await expect(shell).toHaveCount(0);
+    if (size) await page.setViewportSize(size);
     // Reduced motion: a fade only.
     await page.emulateMedia({ reducedMotion: "reduce" });
     await review.click({ position: { x: 8, y: 6 } });

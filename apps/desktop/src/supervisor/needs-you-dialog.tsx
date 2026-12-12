@@ -21,8 +21,9 @@ import { SupervisorMark } from "./supervisor-look";
 import { needsYouSpot } from "./needs-you-spot";
 
 /**
- * The review of what needs the person, as a dialog over the dimmed page, always in one place at the
- * top of the main content area (`needsYouSpot`): opened from a List
+ * The review of what needs the person, as a dialog over the dimmed page (`needsYouSpot`): on the
+ * Supervisor's page under its Needs you pill, elsewhere centred in the main content area. Opened
+ * from a List
  * row or a Board card on that item, or from the Supervisor's Needs you count on the oldest. Its
  * previous and next step through the rest; once an item is answered it moves on to the next one
  * still waiting, and closes when none are left. Escape, its close button and the dimmed area close
@@ -81,24 +82,46 @@ export function NeedsYouDialog({
         : null,
     );
   });
-  // One place, taken as it opens (see `needsYouSpot`): it stays there while the person steps
-  // between items, and only its height changes; a resized window moves it with the page.
-  const [spot, setSpot] = useState<{ top: number; centre: number; from: string } | null>(null);
+  // One place, taken as it opens (see `needsYouSpot`): its top edge stays there while the person
+  // steps between items, and only its height changes; a resized window places it again.
+  const [spot, setSpot] = useState<{
+    top: number;
+    centre: number;
+    most: number;
+    from: string;
+  } | null>(null);
   const node = useRef<HTMLDivElement | null>(null);
+  // Whether it holds still now: once it moves on from the item it opened on (a step or an answer),
+  // or the person does anything in it (showing a command, say).
+  const stepped = useRef(false);
+  const openedOn = useRef<string | null>(null);
+  const activeKey = active ? reviewKey(active) : null;
+  useEffect(() => {
+    if (!activeKey) openedOn.current = null;
+    else if (!openedOn.current) openedOn.current = activeKey;
+    else if (openedOn.current !== activeKey) stepped.current = true;
+  }, [activeKey]);
   const place = useCallback(() => {
     const element = node.current;
     if (!element) return;
-    const at = needsYouSpot();
+    // Its whole height, its body unscrolled: the body's content, the composer and the gap between.
+    const body = element.querySelector<HTMLElement>("[data-needs-you-popup]");
+    const reply = element.querySelector<HTMLElement>("[data-needs-you-reply]");
+    const height =
+      (body?.scrollHeight ?? 0) +
+      (reply ? reply.offsetHeight + (parseFloat(getComputedStyle(element).rowGap) || 0) : 0);
+    const at = needsYouSpot(height);
     const width = element.offsetWidth;
-    // Out of the pill on the Supervisor's page, scaled from its middle; elsewhere a short drop.
+    // Out of the pill on the Supervisor's page, scaled from its middle; elsewhere from its centre.
     const from = at.pill
       ? `${Math.round(at.pill.x - (at.centre - width / 2))}px ${Math.round(at.pill.y - at.top)}px`
       : "";
-    setSpot({ top: at.top, centre: at.centre, from });
+    setSpot({ top: at.top, centre: at.centre, most: at.most, from });
   }, []);
   const anchor = useCallback(
     (element: HTMLDivElement | null) => {
       node.current = element;
+      stepped.current = false;
       if (element) place();
       else setSpot(null);
     },
@@ -109,6 +132,18 @@ export function NeedsYouDialog({
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
   }, [spot, place]);
+  // Centred, it stays centred while the item it opened on fills in (what the Supervisor says
+  // arrives after it opens); once the person steps or acts in it, it holds still.
+  const centred = !!spot && !spot.from;
+  useEffect(() => {
+    const body = node.current?.querySelector<HTMLElement>("[data-needs-you-popup]");
+    if (!centred || !body) return;
+    const observer = new ResizeObserver(() => {
+      if (!stepped.current) place();
+    });
+    for (const child of body.children) observer.observe(child);
+    return () => observer.disconnect();
+  }, [centred, place]);
   const [reply, setReply] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -155,11 +190,14 @@ export function NeedsYouDialog({
           if (returnFocus.current && opener.current?.isConnected) opener.current.focus();
         }}
         ref={anchor}
-        data-needs-you-dialog={spot?.from ? "pill" : "drop"}
+        onPointerDownCapture={() => (stepped.current = true)}
+        onKeyDownCapture={() => (stepped.current = true)}
+        data-needs-you-dialog={spot?.from ? "pill" : "centre"}
         style={
           spot
             ? ({
                 "--needs-you-top": `${spot.top}px`,
+                "--needs-you-most": `${spot.most}px`,
                 left: `${spot.centre}px`,
                 transformOrigin: spot.from || undefined,
               } as CSSProperties)
@@ -167,7 +205,7 @@ export function NeedsYouDialog({
         }
         // The popup and its composer are two surfaces: the dialog itself draws neither.
         className={cn(
-          "top-(--needs-you-top) max-h-[calc(100dvh-var(--needs-you-top)-1rem)] max-w-[480px] translate-y-0 gap-2 overflow-visible bg-transparent p-0 ring-0",
+          "top-(--needs-you-top) max-h-(--needs-you-most) max-w-[480px] translate-y-0 gap-2 overflow-visible bg-transparent p-0 ring-0",
         )}
       >
         {/* Named for assistive tech without a second heading: the item's own title is the heading. */}
