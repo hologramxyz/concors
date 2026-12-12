@@ -105,7 +105,9 @@ function resolveBotAppearance(
     const checked = validateAppearance(stored);
     if (checked.ok) return checked.appearance;
   }
-  const h = hashName(name.toLowerCase());
+  // Renaming a bot preserves the handle that generated its original character.
+  const seed = typeof stored?.["seed"] === "string" ? stored["seed"] : name;
+  const h = hashName(seed.toLowerCase());
   const body = BODIES[h % BODIES.length]?.id ?? DEFAULT_APPEARANCE.body;
   const palette = PALETTES[Math.floor(h / 7) % PALETTES.length]?.id ?? DEFAULT_APPEARANCE.palette;
   const face = FACES[Math.floor(h / 19) % FACES.length]?.id ?? DEFAULT_APPEARANCE.face;

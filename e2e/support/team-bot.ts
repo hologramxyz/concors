@@ -55,6 +55,12 @@ export async function openBot(page: Page, owned = true, initialModel?: string) {
     },
   ];
   let model = initialModel ?? modelDetails[0]?.id;
+  const profile = {
+    name: "chief",
+    role: "",
+    instructions: "Coordinate QA",
+    appearance: null as Record<string, unknown> | null,
+  };
   await page.route("**/api/v1/team/**", async (route) => {
     if (route.request().method() === "OPTIONS") return route.fallback();
     const path = new URL(route.request().url()).pathname;
@@ -76,11 +82,11 @@ export async function openBot(page: Page, owned = true, initialModel?: string) {
       return route.fulfill({
         json: {
           members: [{ id: user, name: "Pilot member" }],
-          rooms: [{ id: "chat", name: "chief", kind: "dm", people: [user], bots: ["chief"] }],
+          rooms: [{ id: "chat", name: profile.name, kind: "dm", people: [user], bots: ["chief"] }],
           bots: [
             {
               id: "chief",
-              name: "chief",
+              ...profile,
               owner: owned ? user : "other",
               model,
               sharedWith: [],
@@ -98,7 +104,11 @@ export async function openBot(page: Page, owned = true, initialModel?: string) {
       const body = route.request().postDataJSON();
       if (body.kind === "configure_bot") {
         expect(body.botId).toBe("chief");
-        model = body.model;
+        model = body.model ?? model;
+        if (body.name && !profile.appearance) profile.appearance = { seed: profile.name };
+        profile.name = body.name ?? profile.name;
+        profile.role = body.role ?? profile.role;
+        profile.instructions = body.instructions ?? profile.instructions;
       }
       return route.fulfill({ json: { id: "chat" } });
     }

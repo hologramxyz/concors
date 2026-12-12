@@ -13,6 +13,7 @@ import {
   Info,
   Lock,
   Palette,
+  Pencil,
   Search,
   Settings,
   UserPlus,
@@ -41,7 +42,7 @@ import { canStreamReplies, StreamingReply, WorkingRow } from "./streaming-reply"
 import { TypingIndicator } from "./typing-indicator";
 import { TeamComposer } from "./composer";
 
-import { ConversationDialog } from "./forms";
+import { ConversationDialog, EditBotDialog } from "./forms";
 import { displacedPage, type HistoryPage } from "./history";
 import { ModelPicker } from "./model-picker";
 import { ModelLogo } from "./model-logo";
@@ -151,6 +152,7 @@ export function TeamConversation({
     [error, setError] = useState(""),
     [adding, setAdding] = useState(false),
     [customizingBot, setCustomizingBot] = useState(false),
+    [editingBot, setEditingBot] = useState(false),
     [channelSettings, setChannelSettings] = useState<"about" | "members" | null>(null),
     [notif, setNotif] = useState<ChannelNotif>(() => readChannelNotif(id, user)),
     [searchOpen, setSearchOpen] = useState(false),
@@ -838,6 +840,18 @@ export function TeamConversation({
       {bot && bot.owner === user && (
         <BotAutomations key={id} team={teamId} room={id} name={bot.name} />
       )}
+      {bot && bot.owner === user && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Edit bot"
+          title="Edit bot"
+          className={details && !activeParent ? "lg:hidden" : undefined}
+          onClick={() => setEditingBot(true)}
+        >
+          <Pencil />
+        </Button>
+      )}
       {bot && bot.owner === user && topMessages.length > 0 && (
         <Button
           variant="ghost"
@@ -1077,7 +1091,12 @@ export function TeamConversation({
                     <BotAvatar name={bot.name} appearance={bot.appearance} size={64} animate />
                   )}
                   <div className="text-lg font-semibold">@{bot.name}</div>
-                  <p className="max-w-md text-ui text-muted-foreground">{bot.instructions}</p>
+                  {bot.role && (
+                    <div className="max-w-md text-ui font-medium wrap-anywhere">{bot.role}</div>
+                  )}
+                  <p className="max-w-md text-ui wrap-anywhere whitespace-pre-wrap text-muted-foreground">
+                    {bot.instructions}
+                  </p>
                   {!draft && (
                     <div
                       aria-label="Suggested messages"
@@ -1298,28 +1317,33 @@ export function TeamConversation({
                 animate
                 working={mainWorking.length > 0}
               />
-              <div className="mt-1 flex items-center gap-1.5 font-semibold">
-                <span>@{bot.name}</span>
-                <span className="rounded bg-muted px-1.5 py-px text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-                  Bot
-                </span>
-              </div>
+              <div className="mt-1 max-w-full truncate font-semibold">@{bot.name}</div>
+              {bot.role && (
+                <p className="text-center text-ui wrap-anywhere text-muted-foreground">
+                  {bot.role}
+                </p>
+              )}
               {bot.owner !== user && (
                 <div className="text-xs text-muted-foreground">
                   {ownerName(view, bot.owner)}’s bot
                 </div>
               )}
               {bot.owner === user && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="mt-2"
-                  onClick={() => setCustomizingBot(true)}
-                >
-                  <Palette className="size-3.5" />
-                  Customize character
-                </Button>
+                <div className="mt-2 grid w-full grid-cols-2 gap-2">
+                  <Button variant="outline" size="sm" onClick={() => setEditingBot(true)}>
+                    <Pencil className="size-3.5" />
+                    Edit bot
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label="Customize character"
+                    onClick={() => setCustomizingBot(true)}
+                  >
+                    <Palette className="size-3.5" />
+                    Character
+                  </Button>
+                </div>
               )}
             </div>
 
@@ -1338,8 +1362,10 @@ export function TeamConversation({
               )}
             </DetailCard>
 
-            <DetailCard label="Job">
-              <p className="text-ui leading-relaxed text-foreground/90">{bot.instructions}</p>
+            <DetailCard label="Responsibilities">
+              <p className="text-ui leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground/90">
+                {bot.instructions}
+              </p>
             </DetailCard>
 
             <DetailCard label="Access">
@@ -1411,6 +1437,9 @@ export function TeamConversation({
         </aside>
       )}
       {adding && <ConversationDialog mode="add" roomId={id} onClose={() => setAdding(false)} />}
+      {editingBot && bot && bot.owner === user && (
+        <EditBotDialog bot={bot} onClose={() => setEditingBot(false)} />
+      )}
       {customizingBot && bot && bot.owner === user && (
         <CustomizeBotDialog
           botName={bot.name}

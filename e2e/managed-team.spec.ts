@@ -158,11 +158,13 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await expect(other.getByRole("navigation", { name: "Primary" })).toContainText("Channels");
     await expect(page.locator("[data-team-invite]")).toHaveCount(0, { timeout: 20000 });
     await button(page, "New bot").click();
-    await page.getByLabel("Bot name").fill("chief");
-    await page.getByLabel("Job", { exact: true }).fill("Coordinate QA");
+    await page.getByLabel("Bot name").fill("qa-lead");
+    await page.getByRole("textbox", { name: "Role", exact: true }).fill("QA lead");
+    await page.getByLabel("Responsibilities", { exact: true }).fill("Coordinate QA");
     await page.getByLabel(caller.name, { exact: true }).check();
     await button(page, "Create bot").click();
-    await expect(page.getByRole("heading", { name: "chief", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "qa-lead", exact: true })).toBeVisible();
+    await expect(page.locator("[data-team-bot-details]")).toContainText("QA lead");
     // Exercise the real server contract without waiting for or paying for a turn.
     await button(page, "Automations").click();
     await button(page, "New automation").click();
@@ -193,6 +195,15 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await glass.press("Space");
     await customizeDialog.getByRole("button", { name: "Save character" }).click();
     await expect(customizeDialog).toHaveCount(0);
+    // Renaming changes the handle teammates use below and keeps the saved character.
+    await button(page, "Edit bot").click();
+    const profile = page.getByRole("dialog", { name: "Edit bot" });
+    await expect(profile.getByRole("textbox", { name: "Role" })).toHaveValue("QA lead");
+    await profile.getByLabel("Bot name").fill("chief");
+    await profile.getByLabel("Responsibilities").fill("Coordinate QA and report release blockers.");
+    await button(page, "Save changes").click();
+    await expect(page.getByRole("heading", { name: "chief", exact: true })).toBeVisible();
+    await expect(page.locator("[data-team-bot-details]")).toContainText("report release blockers");
     await button(page, "Customize character").click();
     await expect(glass).toBeChecked();
     await page.keyboard.press("Escape");
@@ -200,7 +211,7 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     // A paid bot and a human may have the same handle.
     await button(page, "New bot").click();
     await page.getByLabel("Bot name").fill("maya");
-    await page.getByLabel("Job", { exact: true }).fill("Help with design");
+    await page.getByLabel("Responsibilities", { exact: true }).fill("Help with design");
     await button(page, "Create bot").click();
     await expect(page.getByRole("heading", { name: "maya", exact: true })).toBeVisible();
     await button(page, "New channel").click();
@@ -341,6 +352,7 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await other.getByRole("option", { name: /Maya Teammate/ }).click();
     await expect(input).toHaveValue("@Maya ");
     await input.pressSequentially("can you check?");
+    await expect(input).toHaveValue("@Maya can you check?");
     const sent = other.waitForRequest(
       (req) => req.method() === "POST" && req.url().includes("/rooms/"),
     );

@@ -233,7 +233,7 @@ export function TeamComposer({
         handle: roomMembers.some((m) => m.name.trim().split(/\s+/)[0]?.toLowerCase() === b.name)
           ? "bot:" + b.name
           : b.name,
-        detail: b.instructions,
+        detail: b.role || b.instructions,
         appearance: b.appearance,
       })),
   ];

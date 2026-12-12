@@ -123,6 +123,121 @@ function Picker({
   );
 }
 
+type Bot = TeamView["bots"][number];
+
+function botProfile(form: FormData) {
+  const instructions = value(form, "instructions");
+  if (!instructions) throw new Error("Describe the bot’s responsibilities.");
+  return { name: value(form, "name").toLowerCase(), role: value(form, "role"), instructions };
+}
+
+function BotProfileFields({ bot }: { bot?: Bot }) {
+  return (
+    <>
+      <label className={field}>
+        Bot name
+        <div className="relative">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-muted-foreground"
+          >
+            @
+          </span>
+          <Input
+            required
+            name="name"
+            className="pl-7"
+            defaultValue={bot?.name}
+            maxLength={31}
+            pattern="[a-zA-Z][a-zA-Z0-9_\-]*"
+            title="Start with a letter. Use letters, numbers, underscores or hyphens."
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="chief"
+          />
+        </div>
+      </label>
+      <label className={field}>
+        <span>
+          Role{" "}
+          <span aria-hidden="true" className="text-xs text-muted-foreground">
+            (optional)
+          </span>
+        </span>
+        <Input name="role" maxLength={80} defaultValue={bot?.role} placeholder="Release manager" />
+      </label>
+      <label className={field}>
+        Responsibilities
+        <Textarea
+          required
+          name="instructions"
+          className="min-w-0 resize-y"
+          maxLength={1800}
+          rows={4}
+          defaultValue={bot?.instructions}
+          placeholder="Track release blockers, follow up on open reviews, and summarize what’s ready to ship."
+        />
+      </label>
+      <p className="-mt-2 text-xs leading-relaxed text-muted-foreground">
+        The bot uses this role and these instructions on every request. People who can use the bot
+        can read both.
+      </p>
+    </>
+  );
+}
+
+export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void }) {
+  const { team, data } = useTeam();
+  const { busy, error, onSubmit } = useSubmit(async (form) => {
+    if (!team) return;
+    const { name, role, instructions } = botProfile(form);
+    if (name !== bot.name || role !== bot.role || instructions !== bot.instructions) {
+      await api.teamCommand(team.id, {
+        kind: "configure_bot",
+        botId: bot.id,
+        ...(name !== bot.name ? { name } : {}),
+        ...(role !== bot.role ? { role } : {}),
+        ...(instructions !== bot.instructions ? { instructions } : {}),
+      });
+      await data.refresh();
+    }
+    onClose();
+  });
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) onClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-md" showCloseButton={!busy}>
+        <form className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
+          <DialogHeader>
+            <DialogTitle>Edit bot</DialogTitle>
+            <DialogDescription>
+              Renaming changes how you @mention the bot. Your conversations stay here.
+            </DialogDescription>
+          </DialogHeader>
+          <BotProfileFields bot={bot} />
+          {error && (
+            <p role="alert" className="text-ui text-destructive">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy}>
+              {busy ? "Saving…" : "Save changes"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** Start a DM or a channel, make a bot, or add people and bots to a channel. */
 export function ConversationDialog({
   mode,
@@ -150,8 +265,7 @@ export function ConversationDialog({
       op = {
         kind: "bot",
         model: effectiveModel,
-        name: value(f, "name"),
-        instructions: value(f, "instructions"),
+        ...botProfile(f),
         people,
       };
     else if (mode === "dm") {
@@ -204,7 +318,7 @@ export function ConversationDialog({
   const description = {
     dm: peers.length ? "Choose a teammate to message." : "Invite a teammate to start messaging.",
     channel: "People and bots together. Anyone here can ask the channel’s bots for help.",
-    bot: "Say its job in plain words, as you would to a new teammate. Its replies use the credits of whoever asks.",
+    bot: "Describe what your bot should do. Replies use the credits of whoever asks.",
     add: "Everyone in the channel can mention the bots you add.",
   }[mode];
   const submit = {
@@ -232,31 +346,15 @@ export function ConversationDialog({
               ))}
             </fieldset>
           )}
-          {(mode === "channel" || mode === "bot") && (
+          {mode === "channel" && (
             <label className={field}>
-              {mode === "bot" ? "Bot name" : "Channel name"}
-              <Input
-                required
-                name="name"
-                maxLength={mode === "bot" ? 31 : 80}
-                pattern={mode === "bot" ? "[a-zA-Z][a-zA-Z0-9_\\-]*" : undefined}
-                placeholder={mode === "bot" ? "chief" : "release"}
-              />
+              Channel name
+              <Input required name="name" maxLength={80} placeholder="release" />
             </label>
           )}
           {mode === "bot" && (
             <>
-              <label className={field}>
-                Job
-                <Textarea
-                  required
-                  name="instructions"
-                  className="min-w-0 resize-y"
-                  maxLength={1800}
-                  rows={3}
-                  placeholder="Keep the release board current and ask a coding agent to review each PR."
-                />
-              </label>
+              <BotProfileFields />
               <div className={field}>
                 <span className="text-ui">Model</span>
                 {models.length > 0 ? (
@@ -430,6 +528,7 @@ export function TeamSettings() {
   const [notice, setNotice] = useState("");
   const [creating, setCreating] = useState(false);
   const [newBot, setNewBot] = useState(false);
+  const [editing, setEditing] = useState<Bot | null>(null);
   const [sharing, setSharing] = useState<TeamView["bots"][number] | null>(null);
   const [customizing, setCustomizing] = useState<TeamView["bots"][number] | null>(null);
   const create = useSubmit(async (f) => {
@@ -600,9 +699,11 @@ export function TeamSettings() {
               {view.bots.map((b) => (
                 <div key={b.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                   <BotAvatar name={b.name} appearance={b.appearance} size={32} />
-                  <div className="min-w-0 flex-1">
-                    <div className="font-medium">@{b.name}</div>
-                    <div className="truncate text-xs text-muted-foreground">{b.instructions}</div>
+                  <div className="min-w-0 flex-1 basis-32">
+                    <div className="truncate font-medium">@{b.name}</div>
+                    <div className="truncate text-xs text-muted-foreground">
+                      {b.role || b.instructions}
+                    </div>
                   </div>
                   {b.owner === user && info.models.length > 0 ? (
                     <ModelPicker
@@ -625,6 +726,16 @@ export function TeamSettings() {
                     </span>
                   )}
                   {b.owner === user && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Edit @${b.name}`}
+                      onClick={() => setEditing(b)}
+                    >
+                      Edit
+                    </Button>
+                  )}
+                  {b.owner === user && (
                     <Button size="sm" variant="ghost" onClick={() => setCustomizing(b)}>
                       Character
                     </Button>
@@ -638,7 +749,7 @@ export function TeamSettings() {
               ))}
               {!view.bots.length && (
                 <p className="px-4 py-3.5 text-ui text-muted-foreground">
-                  No bots yet. Make one, give it a job, then mention it in a channel.
+                  Create a bot, describe its responsibilities, then mention it in a channel.
                 </p>
               )}
             </div>
@@ -656,6 +767,7 @@ export function TeamSettings() {
           </DialogContent>
         </Dialog>
       )}
+      {editing && <EditBotDialog bot={editing} onClose={() => setEditing(null)} />}
       {newBot && <ConversationDialog mode="bot" onClose={() => setNewBot(false)} />}
       {customizing && team && (
         <CustomizeBotDialog

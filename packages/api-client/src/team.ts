@@ -151,6 +151,7 @@ export const teamView = z.object({
       appearance: z.record(z.string(), z.unknown()).nullable().default(null),
       sharedWith: id.array(),
       canDm: z.boolean(),
+      role: z.string().default(""),
       instructions: z.string().default(""),
     }),
   ),
@@ -256,6 +257,13 @@ export type TeamAction = z.infer<typeof teamAction>;
 const people = z.array(z.string().min(1).max(256)).max(64);
 const bots = z.array(z.uuid()).max(16);
 const label = z.string().min(1).max(80);
+const botName = z.string().regex(/^[a-z][a-z0-9_-]{0,30}$/i);
+const botRole = z
+  .string()
+  .trim()
+  .max(80)
+  .regex(/^[^\r\n]*$/);
+const responsibilities = z.string().trim().min(1).max(1800);
 export const teamCommandSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("typing"),
@@ -268,15 +276,19 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("revoke_invite"), id: z.uuid() }),
   z.object({
     kind: z.literal("bot"),
-    name: z.string().regex(/^[a-z][a-z0-9_-]{0,30}$/i),
+    name: botName,
+    role: botRole.optional(),
     model: z.string().min(1).max(256),
-    instructions: z.string().min(1).max(1800),
+    instructions: responsibilities,
     appearance: z.record(z.string(), z.unknown()).nullable().optional(),
     people,
   }),
   z.object({
     kind: z.literal("configure_bot"),
     botId: z.uuid(),
+    name: botName.optional(),
+    role: botRole.optional(),
+    instructions: responsibilities.optional(),
     model: z.string().min(1).max(256).optional(),
     appearance: z.record(z.string(), z.unknown()).nullable().optional(),
   }),

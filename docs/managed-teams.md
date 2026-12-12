@@ -14,6 +14,12 @@ For pilot admins, the sidebar has **Tasks**, **Pull requests** and **Artifacts**
 
 Managed inference spends the prompting person’s prepaid balance. Each addressed agent reserves up to $0.25, then charges the provider-reported cost plus 10%, rounded up to a microdollar and capped at that reservation. Unused credit is returned. Local coding uses the subscription configured on the sender’s machine. New balances start at zero. Each bot needs $0.25 available, including for a follow-up. Ask the pilot operator for a grant. There is no self-service checkout.
 
+## Bot profiles
+
+Open a bot you own and choose **Edit bot** in **Bot details**, or go to **Settings → Team** and choose **Edit** beside its name. Enter an optional **Role** such as “Release manager” and describe the work under **Responsibilities**. For example, “Check release blockers and list any that still need an owner.” People who can use the bot can read both fields. The bot receives them on each new request, including scheduled runs.
+
+Renaming changes the handle for future @mentions. The bot keeps its conversations, character, sharing and schedules. Existing job descriptions appear under **Responsibilities**.
+
 ## Models and automations
 
 When creating a bot or opening one you own, select its model to compare providers. The picker lists one reviewed model per provider. Type a model or provider name to filter the choices. The price columns estimate input and output costs per million tokens before the 10% usage fee. The selected model applies to the whole bot, including its scheduled runs. If a model is retired, the owner must use **Replace model** in the bot chat before messages and scheduled runs can use credits again.
@@ -32,7 +38,7 @@ Managed bots can use `concors_kanban` directly. A coding session started by a te
 
 ## Pilot verification
 
-The first team trial needs both pull requests, the control plane migrated through `0043_team_reply_stream`, a configured email sender, a managed model from the server’s catalog and two designated admins with test credits. Start with two team members on separate machines, the second accepting an email invitation. Have the second member ask the first member’s agent to start a session, share a preview, move a task and review a test PR. Check both balances, where the session ran and who can see its result. Merge a throwaway PR through an agent, then repeat the pass on a phone.
+The first team trial needs both pull requests, the control plane migrated through `0044_team_bot_role`, a configured email sender, a managed model from the server’s catalog and two designated admins with test credits. Start with two team members on separate machines, the second accepting an email invitation. Have the second member ask the first member’s agent to start a session, share a preview, move a task and review a test PR. Check both balances, where the session ran and who can see its result. Merge a throwaway PR through an agent, then repeat the pass on a phone.
 
 The repeatable browser acceptance test runs the real control-plane routes, PostgreSQL, two desktop clients and two independent daemons. Managed inference and coding harnesses use fixtures. It creates disposable identities, credits and workspaces. With dependencies installed in both checkouts, point to the control-plane checkout and a dedicated test database, then run:
 
